@@ -240,27 +240,30 @@ def compared(r: dict, k: str) -> tuple[str, str]:
     if abs(c / b - 1) < 0.03:
         return "Same", "speed" if k == "s" else "cost"
     if k == "s" and b / c >= 1.3:
-        return f"{b / c:.1f}x", "faster"
+        return f"{b / c:.1f}&times;", "faster"
     return f"{abs(100 * (c / b - 1)):.0f}%", {"s": ("faster", "slower"), "usd": ("cheaper", "more expensive")}[k][c > b]
 
 
-def board(title: str, what: str, first: dict, again: dict, note: str) -> str:
-    """One card: time and cost, the first time and from the second time on, as bars on one scale for each measure."""
-    top = {k: max(*first[k], *again[k]) for k in ("s", "usd")}
+def board(title: str, what: str, first: dict, again: dict, note: str, top: dict) -> str:
+    """Keep the two measures on consistent scales across tasks and lookups."""
     show = {"s": lambda v: f"{v:.1f}s", "usd": lambda v: f"${v:.2f}"}
-    label = {"s": "Average time", "usd": "Cost of 100"}
-    out = [f'<div class="bench"><h3>{title}</h3><p>{what}</p>']
-    for name, r, kind in (("First time", first, "first"), ("Second time on", again, "again")):
-        out.append(f'<div class="when {kind}"><h4>{name}</h4><div class="pair">')
-        for k in ("s", "usd"):
-            big, word = compared(r, k)
-            out.append(f'<div><p class="verdict"><b>{big}</b> {word}</p><p class="what">{label[k]}</p>')
+    label = {"s": "Average time", "usd": "Cost per 100 runs"}
+    out = [f'<div class="bench"><div class="subject"><h3>{title}</h3><p>{what}</p><p class="cap">{note}</p></div>',
+           '<div class="measure" aria-hidden="true">' + "".join(f"<span>{metric}</span>" for metric in label.values()) + "</div>"]
+    for name, r in (("First run", first), ("Repeats", again)):
+        out.append(f'<div class="when"><h4>{name}</h4>')
+        for k, metric in label.items():
+            out.append(f'<div><span class="sr">{metric}</span>')
             for arm, who in enumerate(("Compass", "Browser Use")):
-                v = r[k][arm]  # --v lets the bars grow at speeds that match the numbers
-                out.append(f'<div class="meter{"" if arm else " us"}" style="--v:{v / top[k]:.3f}"><span>{who}</span><em><i></i></em><b>{show[k](v)}</b></div>')
+                v = r[k][arm]
+                out.append(f'<div class="meter{"" if arm else " us"}" style="--v:{v / top[k]:.3f}"><span class="sr">{who}</span><em><i></i></em><b>{show[k](v)}</b></div>')
             out.append("</div>")
-        out.append("</div></div>")
-    return "".join(out) + f'<p class="cap">{note}</p></div>'
+        out.append("</div>")
+    out.append('<div class="verdict">')
+    for k in label:
+        big, word = compared(again, k)
+        out.append(f'<p><span class="sr">Compass on repeats: </span><b>{big}</b> {word}</p>')
+    return "".join(out) + "</div></div>"
 
 
 def full_table(r: dict) -> str:
@@ -330,15 +333,17 @@ def render(src: Path, destination: Path) -> None:
     ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in FAQ]}
     r, film = results(src), demo()
+    groups = ("task_first", "task_again", "look_first", "look_again")
+    top = {k: max(max(r[g][k]) for g in groups) for k in ("s", "usd")}
     day = date.fromisoformat(film["recorded"])
     fill = {
         "TABS": "".join(tabs), "PANELS": "".join(panels), "PROMPT_CMD": cmd(PROMPT, "Message for your agent"), "SITE": SITE,
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
-        "BOARDS": board("Doing a task", "Like logging in, filtering a shop or filling a cart.", r["task_first"], r["task_again"],
-                        f"Right answers: Compass {r['task_all']['right'][0]} of {r['task_all']['n']}, Browser Use {r['task_all']['right'][1]}.")
-        + board("Looking something up", "Like a package's latest version or licence.", r["look_first"], r["look_again"],
-                f"Right answers: both {r['look_all']['right'][0]} of {r['look_all']['n']}."),
+        "BOARDS": board("Browser tasks", "Sign in, filter products or fill a cart.", r["task_first"], r["task_again"],
+                        f"Correct out of {r['task_all']['n']}: <br>Compass {r['task_all']['right'][0]}, Browser Use {r['task_all']['right'][1]}.", top)
+        + board("Lookups", "Find a package's version or licence.", r["look_first"], r["look_again"],
+                f"Both got all {r['look_all']['n']} right.", top),
         "FULL_TABLE": full_table(r), "LEARN_USD": f"${r['look_first']['usd'][0] / 100:.2f}", "TASK_FIRST_USD": f"${r['task_first']['usd'][0] / 100:.2f}",
         **{f"{k.upper()}{arm}": f"{r[k]['s'][i]:.{d}f}" for k, d in (("task_saved", 1), ("task_stuck", 0)) for i, arm in enumerate(("", "_BU"))},
         **{f"N_{k.upper()}": str(r[k]["n"]) for k in ("task_all", "task_again", "task_saved", "task_stuck", "look_all")},

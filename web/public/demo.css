@@ -27,26 +27,19 @@
 .who small { font-size: 13px; color: #96969c }
 .track { display: block }
 .track .bar { position: relative; display: block; height: 26px; border-radius: 5px; overflow: hidden; background: var(--course) }
-.track i { position: absolute; inset-block: 0; background: #6d78b8 }
+.track i { position: absolute; inset-block: 0; background: var(--first) }
 .track em { position: absolute; inset-block: 0; left: 0; width: 3px; background: white; opacity: 0 }
 .run[aria-pressed=true] em { opacity: 1 }
 .took { text-align: right; font-size: 19px; font-weight: 540; font-variant-numeric: tabular-nums; letter-spacing: -.03em }
 .key { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 12px; padding-left: 14px; font-size: 14px }
 .key i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; background: var(--course) }
-.key i.think { background: #6d78b8 }
-.can { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px 4% }
-.can h3 { margin-top: 18px; font-size: 19px }
-.mini { display: flex; flex-direction: column; min-height: 186px; padding: 16px 18px; border: 1px solid #303030; border-radius: 14px; background: var(--panel) }
-.mini p { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; padding: 7px 0; font-size: 15px; color: var(--ink) }
-.mini p::before { content: ""; width: 9px; height: 9px; margin: 0 5px; border-radius: 50%; background: #4a4a50 }
-.mini mark { padding: 1px 9px; border: 1px dashed #a85b37; border-radius: 6px; background: #24150e; color: #ff9967; font-size: 14px }
-.mini small { margin-top: auto; padding-top: 10px; font-size: 13px; color: #96969c }
-.mini.ok p::before { content: "✓"; width: 19px; height: 19px; margin: 0; background: var(--course); color: #140b05; font-size: 12px; font-weight: 700; line-height: 19px; text-align: center }
-.mini.ok mark { border-style: solid }
-.mini.ok small { color: #ff9967 }
-.mini.ask-first p:last-of-type { margin-top: 4px; padding: 10px 12px; border: 1px solid #6b3a22; border-radius: 10px; background: #17100c }
-.mini.ask-first p:last-of-type::before { background: var(--course); box-shadow: 0 0 12px #ff601a }
-.mini.ask-first p:last-of-type mark { margin-left: auto; border: 0; background: var(--course); color: #140b05; font-weight: 560 }
+.key i.think { background: var(--first) }
+.can { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 36px }
+.can>div { position: relative; padding: 24px 12% 0 0 }
+.can>div:not(:last-child)::after { content: ""; position: absolute; inset: 0 0 auto 0; border-top: 1px dashed #925536 }
+.can>div::before { content: ""; position: absolute; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--course); z-index: 1 }
+.can>div:last-child::before { background: #101113; box-shadow: inset 0 0 0 2px var(--course) }
+.can h3+p { margin-top: 6px }
 @media (max-width: 1000px) {
   .stage { grid-template-columns: minmax(0,1fr) }
   .log { border-left: 0; border-top: 1px solid var(--hair); min-height: 330px }
@@ -54,6 +47,10 @@
 }
 @media (max-width: 740px) {
   .can { grid-template-columns: minmax(0,1fr) }
+  .can>div { padding: 0 0 24px 28px }
+  .can>div:last-child { padding-bottom: 0 }
+  .can>div::before { top: 10px; left: 0 }
+  .can>div:not(:last-child)::after { inset: 10px auto -10px 6px; border: 0; border-left: 1px dashed #925536 }
   .log { padding: 18px 16px }
   .run { grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 12px 10px }
   .track { grid-row: 2; grid-column: 1/-1 }

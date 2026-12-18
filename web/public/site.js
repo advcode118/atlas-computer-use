@@ -127,19 +127,3 @@ const stars = new IntersectionObserver(async (es) => {
   } catch {}
 });
 stars.observe($('#end'));
-
-/* each benchmark bar grows at a speed that matches its number, once, when the card comes into view */
-const race = new IntersectionObserver(
-  (entries) => {
-    for (const entry of entries)
-      if (entry.isIntersecting) {
-        race.unobserve(entry.target);
-        entry.target.classList.replace('wait', 'go');
-      }
-  },
-  { threshold: 0.35 },
-);
-for (const card of $$('.bench')) {
-  card.classList.add('wait');
-  race.observe(card);
-}

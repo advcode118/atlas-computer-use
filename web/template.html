@@ -53,9 +53,9 @@
       <svg aria-hidden="true"><use href="#play"/></svg>
     </button>
     <div class="pitch">
-      <a class="release" href="{{REPO}}/releases/tag/{{REF}}"><span></span>Compass {{REF}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg></a>
-      <h1>Browser tasks,<br>worked out once<span>.</span></h1>
-      <p>Compass lets your AI agent click, type and look things up on websites. It saves the steps that worked, so next time it can repeat them without stopping to think.</p>
+      <a class="release" href="{{REPO}}/releases/tag/{{REF}}">Compass {{REF}}<svg aria-hidden="true"><use href="#external"/></svg></a>
+      <h1>Browser tasks,<br>worked out once.</h1>
+      <p>Compass saves the steps your AI agent takes on a website. Next time, it can replay them for a different product, search or form.</p>
       <div class="actions">
         <a class="button primary" href="#install"><svg aria-hidden="true"><use href="#download"/></svg>Install Compass</a>
         <a class="button watch" href="#film"><svg aria-hidden="true"><use href="#play"/></svg>Watch demo</a>
@@ -76,11 +76,14 @@
 </div>
 
 <section id="results"><div class="in">
-<h2>Faster and cheaper from the second time on</h2>
-<p class="lede">Compass against Browser Use on the same jobs, with the same AI model. The second time is the same job again, or a similar one for a different item.</p>
+<div class="bench-head">
+  <h2>Benchmarks</h2>
+  <div class="legend"><span>Compass</span><span>Browser Use</span></div>
+</div>
+<p class="lede">Same jobs, same model. Compass cost more on the first run, but repeats were faster and cheaper.</p>
 <div class="boards">{{BOARDS}}</div>
-<p class="cap">When the saved steps did a whole task alone ({{N_TASK_SAVED}} of {{N_TASK_AGAIN}} repeats), it took {{TASK_SAVED}}s against {{TASK_SAVED_BU}}s and cost nothing.</p>
-<details class="more"><summary>Every number, how we tested, and what went wrong</summary><div>
+<details class="more"><summary>Full results, method and failures</summary><div>
+<p class="cap">Repeats include similar jobs with a different item. Saved steps alone handled {{N_TASK_SAVED}} of {{N_TASK_AGAIN}} repeat tasks, averaging {{TASK_SAVED}}s against {{TASK_SAVED_BU}}s with no model cost.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Every number"><table class="score"><caption class="sr">Compass and Browser Use (BU) compared</caption>
 <thead><tr><td rowspan="2"></td><th scope="col" rowspan="2">Runs</th><th scope="colgroup" colspan="2">Average time</th><th scope="colgroup" colspan="2">9 in 10 took under</th><th scope="colgroup" colspan="2">Cost of 100</th><th scope="colgroup" colspan="2">Right answers</th></tr>
 <tr><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th></tr></thead>
@@ -94,8 +97,8 @@
 </div></section>
 
 <section id="demo"><div class="in">
-  <h2>Most of the wait is the AI thinking.</h2>
-  <p class="lede">The second time, Compass can skip it. The task: pick a brand, add a phone to the bag and read the subtotal.</p>
+  <h2>Same steps, different phone.</h2>
+  <p class="lede">Watch Compass replay a shopping task, then compare it with the first run and Browser Use.</p>
   <div class="stage" id="film">
     <div class="screen">
       <video muted playsinline preload="none" poster="/again.jpg" width="1440" height="900" aria-label="Recording of the browser during the run"></video>
@@ -116,12 +119,9 @@
 <section id="how"><div class="in">
   <h2>How it works</h2>
   <div class="can">
-    <div><div class="mini" aria-hidden="true"><p>Tick <mark>brand</mark></p><p>Click Add to cart by <mark>phone</mark></p><p>Read the subtotal</p><small>Steps saved, with gaps</small></div>
-      <h3>Work it out once</h3><p>A model clicks, types, uploads a file or finds a fact on the page. Compass saves the steps that worked and leaves gaps for what changes.</p></div>
-    <div><div class="mini ok" aria-hidden="true"><p>Tick <mark>Google</mark></p><p>Click Add to cart by <mark>Pixel 4</mark></p><p>Read the subtotal</p><small>Every check passed, no model needed</small></div>
-      <h3>Repeat and check</h3><p>Next time it repeats those steps on the live page and checks each one. If one doesn't fit, the model takes over from there.</p></div>
-    <div><div class="mini ask-first" aria-hidden="true"><p>Fill in the contact form</p><p>Send it <mark>Waiting for you</mark></p><small>Nothing sent yet</small></div>
-      <h3>Ask before sending</h3><p>It stops before it sends a form, an order or a booking, and only carries on if you approve. It never saves passwords.</p></div>
+    <div><h3>Save the steps</h3><p>Your agent finds a phone and adds it to the cart. Compass saves the clicks, leaving the brand and model open.</p></div>
+    <div><h3>Replay and check</h3><p>Ask for a different phone and Compass checks each step on the live page. If something changes, your agent takes over.</p></div>
+    <div><h3>Ask before sending</h3><p>Compass waits for your approval before submitting a form, order or booking. It never saves passwords.</p></div>
   </div>
 </div></section>
 
