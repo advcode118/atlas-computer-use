@@ -1,0 +1,281 @@
+"""Actions with no API key: an MCP client's own model drives, Compass records, checks and saves the route.
+
+The client calls ``start`` (a saved route replays at once, with no model anywhere), then ``step`` with element
+numbers from the page it was shown, then ``done`` with the line that proves the result. The steps are recorded and
+saved exactly as when Compass's own model drives (``act_runner.ActionRunner``), so the next run is a replay.
+"""
+from __future__ import annotations
+
+import secrets
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from atlas.compass.pageweb import Web, squash
+from compass.act_runner import ActionRunner, _describe
+from compass.actions import (
+    Tab,
+    Trace,
+    acting_params,
+    challenge_on,
+    is_external,
+    render_observation,
+    site_of,
+    spans_for,
+)
+from compass.store import goal_key
+from compass.verify import PageEvidence, check_safe_request
+
+if TYPE_CHECKING:
+    from compass.engine import Compass
+
+SESSION_S = 1800.0  # how long one session may take in all
+IDLE_S = 600.0  # a session nobody touched for this long is closed
+
+
+@dataclass
+class _Session:
+    sid: str
+    task: str
+    url: str
+    site: str
+    key: str
+    commit_approved: bool
+    web: Web
+    tab: Tab
+    trace: Trace
+    obs: dict = field(default_factory=dict)
+    recorded: list[dict] = field(default_factory=list)
+    history: list[str] = field(default_factory=list)
+    prefix: list[dict] = field(default_factory=list)
+    values: dict = field(default_factory=dict)
+    repairs: str = ""  # skill_id of the saved route this session carries on from
+    why: str = ""  # why that route's check failed
+    touched: float = field(default_factory=time.monotonic)
+    started: float = field(default_factory=time.monotonic)
+
+
+class AgentActions:
+    def __init__(self, engine: "Compass", *, trace_dir: str | None = None):
+        self.eng = engine
+        self.runner = ActionRunner(engine, trace_dir=trace_dir)
+        self._sessions: dict[str, _Session] = {}
+        self._lock = threading.Lock()
+
+    # ---- the tools ------------------------------------------------------------------------------------------------------
+
+    def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
+              values: dict[str, str] | None = None) -> dict[str, Any]:
+        """Replay a saved route, or open the page for the client to drive."""
+        self._sweep()
+        task = squash(task)
+        url = (start_url or "").strip()
+        if not url:
+            import re
+
+            found = re.findall(r"https?://[^\s\"'<>`]+", task)
+            url = found[0].rstrip(".,)") if found else ""
+        if not url:
+            return {"ok": False, "status": "error", "error": "an action task needs a start address"}
+        blocked = check_safe_request(task, url, commit_approved=allow_sends)
+        if blocked:
+            return {"ok": False, "status": "approval_required", "error": blocked}
+        site, key = site_of(url), goal_key(task, url, allow_sends)
+        web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True)
+        try:
+            skill, vals, how = self._route(task, url, site, key, skill_id, values or {})
+            if skill_id and skill is None:
+                web.close()
+                return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
+                        "params needs a value copied word for word from the task, and the start address must match"}
+            if skill is not None:
+                return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
+            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
+            tab = Tab(web, url)
+        except Exception as exc:  # noqa: BLE001
+            web.close()
+            return {"ok": False, "status": "external" if is_external(exc) else "error", "error": str(exc)[:300]}
+        s = self._open(task, url, site, key, allow_sends, web, tab, trace)
+        out = self._page(s, status="driving")
+        routes = [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [],
+                   "steps": [_describe(x) for x in r["steps"]][:14]}
+                  for r in self.eng.store.action_skills_for_site(site)
+                  if r.get("steps") and set(r.get("params") or []) <= acting_params(r)][:8]
+        if routes:
+            out["saved_routes"] = routes
+            out["hint"] = ("If one saved route does exactly this task with other values, call act_start again with its "
+                           "skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.")
+        return out
+
+    def step(self, session_id: str, steps: list[dict[str, Any]]) -> dict[str, Any]:
+        s = self._get(session_id)
+        if s is None:
+            return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
+        self.runner._task = s.task
+        done_before = len(s.history)
+        try:
+            batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "status": "error", "session_id": session_id, "error": str(exc)[:300]}
+        if stop:
+            self._end(s, "approval_required")
+            return {"ok": False, "status": "approval_required", "error": stop.get("why"),
+                    "note": "the step would send data; ask the user, then start again with allow_sends=true"}
+        out = self._page(s, status="driving", ok=batch_ok)
+        out["did"] = s.history[done_before:]
+        if challenge_on(s.obs.get("text") or "") and len(s.obs.get("els") or []) < 25:
+            out["note"] = "the site shows a human check; Compass does not get past those"
+        return out
+
+    def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None) -> dict[str, Any]:
+        s = self._get(session_id)
+        if s is None:
+            return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
+        data = {"answer": answer, "evidence": evidence, "params": params or []}
+        ok, why = self.runner._proven(s.tab, data)
+        if not ok:
+            out = self._page(s, status="driving", ok=False)
+            out["error"] = f"not proven: {why}"
+            return out
+        out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
+        branch = s.why in ("no_change", "answer_missing")
+        learned = self.runner._learn(s.task, s.url, s.site, s.key, out, base_values=s.values,
+                                     replaces="" if (branch or not s.repairs) else s.repairs)
+        s.trace.outcome = "done"
+        res = self._result(s, "verified", "action_agent_repair" if s.repairs else "action_agent", answer=out["answer"],
+                           evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs))
+        self._end(s, None)
+        if not learned:
+            res["note"] = ("the route was not saved: a step could not be pinned to one element, or a password was not "
+                           "in the task (passwords are never stored)")
+        return res
+
+    def close(self, session_id: str) -> dict[str, Any]:
+        s = self._get(session_id)
+        if s is None:
+            return {"ok": True, "closed": False}
+        s.trace.outcome = s.trace.outcome or "abandoned"
+        s.trace.failure = s.trace.failure or "gave_up"
+        self._end(s, "abandoned")
+        return {"ok": True, "closed": True}
+
+    # ---- inside -----------------------------------------------------------------------------------------------------------
+
+    def _route(self, task: str, url: str, site: str, key: str, skill_id: str, values: dict[str, str]):
+        if not skill_id:
+            return self.runner._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
+        skill = self.eng.store.load_action_skill(skill_id)
+        if not skill or skill.get("site") != site or not set(skill.get("params") or []) <= acting_params(skill):
+            return None, {}, ""
+        vals = {n: str(v) for n, v in values.items() if n in (skill.get("params") or []) and str(v) and str(v) in task}
+        if set(vals) != set(skill.get("params") or []) or not self.runner._start_ok(skill, url, vals):
+            return None, {}, ""
+        return skill, vals, "routed"
+
+    def _replay(self, task, url, site, key, allow_sends, web, skill, values, how) -> dict[str, Any]:
+        store = self.eng.store
+        trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+        alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
+                and x["summary"] == skill["summary"]]
+        tab, ok, why, answer, line, skill = self.runner._replay(web, skill, values, trace, alts,
+                                                                by_position=how in ("exact", "template"))
+        if ok:
+            store.mark_action_skill(skill["skill_id"], True)
+            if how != "exact":
+                spans = spans_for(task, values)
+                if spans is not None:
+                    store.save_action_pointer(key, skill["skill_id"], spans)
+            trace.outcome = "done"
+            s = _Session("", task, url, site, key, allow_sends, web, tab, trace)
+            ev = [PageEvidence(url=self.runner._url(tab), title="", status=200, opened_with="replay", snippet=line[:240],
+                               captured_at=time.time())]
+            res = self._result(s, "verified", f"action_{how}_replay", answer=answer, evidence=ev, reused=True,
+                               skill_id=skill["skill_id"])
+            self._shut(tab, web)
+            return res
+        store.mark_action_skill(skill["skill_id"], False)
+        if why == "approval" or tab is None:
+            self._shut(tab, web)
+            return {"ok": False, "status": "approval_required" if why == "approval" else "error",
+                    "error": "a saved step sends data; ask the user, then start again with allow_sends=true"
+                    if why == "approval" else f"the saved route failed: {why}"}
+        # carry on from where the route stopped, as a repair
+        prefix = [dict(skill["steps"][i]) for i in range(trace.failed_at or 0)]
+        if why == "no_change" and trace.failed_at is not None:
+            acted = dict(skill["steps"][trace.failed_at])
+            acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
+            prefix.append(acted)
+        trace.mode = "repair"
+        s = self._open(task, url, site, key, allow_sends, web, tab, trace)
+        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), skill["skill_id"], why
+        out = self._page(s, status="driving")
+        out["hint"] = self.runner._repair_hint(skill, trace, why)
+        return out
+
+    def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:
+        s = _Session(secrets.token_hex(8), task, url, site, key, allow_sends, web, tab, trace)
+        with self._lock:
+            self._sessions[s.sid] = s
+        return s
+
+    def _page(self, s: _Session, *, status: str, ok: bool = True) -> dict[str, Any]:
+        s.obs = s.tab.observe()
+        s.touched = time.monotonic()
+        return {"ok": ok, "status": status, "session_id": s.sid, "page": render_observation(s.obs),
+                "next": "act_step with element numbers from `page`, or act_done with the answer and the whole line of "
+                        "page text that proves it"}
+
+    def _get(self, sid: str) -> _Session | None:
+        self._sweep()
+        with self._lock:
+            s = self._sessions.get(sid)
+        if s is not None:
+            s.touched = time.monotonic()
+        return s
+
+    def _end(self, s: _Session, failure: str | None) -> None:
+        with self._lock:
+            self._sessions.pop(s.sid, None)
+        if failure:
+            s.trace.failure = s.trace.failure or failure
+            s.trace.outcome = s.trace.outcome or "failed"
+            s.trace.sent = list(s.tab.sent)
+            self.runner._save_trace(s.trace.to_dict())
+        self._shut(s.tab, s.web)
+
+    def _sweep(self) -> None:
+        now = time.monotonic()
+        with self._lock:
+            stale = [s for s in self._sessions.values() if now - s.touched > IDLE_S]
+        for s in stale:
+            s.trace.failure = s.trace.failure or "timeout"
+            self._end(s, "timeout")
+
+    @staticmethod
+    def _shut(tab: Tab | None, web: Web) -> None:
+        if tab is not None:
+            try:
+                tab.close()
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            web.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _result(self, s: _Session, status: str, source: str, *, answer: Any, evidence: list, reused: bool = False,
+                learned: bool = False, skill_id: str | None = None) -> dict[str, Any]:
+        from compass.engine import CompassResult
+
+        s.trace.sent = list(s.tab.sent) if s.tab is not None else []
+        trace = s.trace.to_dict()
+        self.runner._save_trace(trace)
+        res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,
+                            skill_id=skill_id, reason=None, evidence=evidence, elapsed_s=time.monotonic() - s.started, model_calls=0, usd=0.0,
+                            metadata={"kind": "action", "trace": trace})
+        self.eng._record(s.site, res)
+        out = res.to_dict()
+        out["steps"] = [{k: x.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (x.get("target") or {}).get("name")}
+                        for x in trace.get("steps") or []]
+        return out
