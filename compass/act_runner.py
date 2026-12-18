@@ -413,7 +413,8 @@ class ActionRunner:
                 trace.planned_steps = len(skill["steps"])
             i += 1
         reacted = True
-        if not (skill.get("answer") or {}).get("fresh") and any(s["verb"] in ("fill", "choose") for s in skill["steps"]):
+        if not (skill.get("answer") or {}).get("fresh") and _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(
+                s["verb"] in ("fill", "choose") for s in skill["steps"]):
             # The answer may already have stood on the start page (a list that gets filtered, perhaps a moment after the
             # typing): it counts only once the page has answered what was typed, and has come to rest.
             reacted = tab.wait_until(lambda _u, t: t != tab.start_text, 3.0)
