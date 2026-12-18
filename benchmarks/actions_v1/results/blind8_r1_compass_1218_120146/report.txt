@@ -1,0 +1,11 @@
+all          n= 19 right= 15 wrong= 0 unsure= 4 mean= 18.46s med=  6.31s p90= 49.42s $0.1702 calls=42
+first visit  n=  5 right=  4 wrong= 0 unsure= 1 mean= 32.21s med= 14.41s p90= 14.79s $0.0921 calls=21
+repeats      n= 14 right= 11 wrong= 0 unsure= 3 mean= 13.54s med=  4.46s p90= 15.54s $0.0781 calls=21
+exact        n=  5 right=  4 wrong= 0 unsure= 1 mean=  6.66s med=  3.82s p90= 10.48s $0.0063 calls=3
+same shape   n=  9 right=  7 wrong= 0 unsure= 2 mean= 17.37s med=  4.98s p90= 49.42s $0.0718 calls=18
+reworded     n=0
+failure classes: first_step=4
+  y1_coffee_cart_01 unsure unsure class=first_step failure=gave_up at=None None | want $19.00 | stopped after sending data: impossible: The page exposes no clickable or keyboard-accessib
+  y1_coffee_cart_02 unsure unsure class=first_step failure=gave_up at=None None | want $19.00 | stopped after sending data: impossible: Cappuccino has no exposed clickable element in the
+  y1_coffee_cart_03 unsure unsure class=first_step failure=gave_up at=None None | want $18.00 | stopped after sending data: impossible: The browser controls expose no clickable element f
+  y1_coffee_cart_04 unsure unsure class=first_step failure=gave_up at=None None | want $8.00 | stopped after sending data: impossible: Mocha has no accessible clickable element in the p

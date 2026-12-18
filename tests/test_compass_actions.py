@@ -26,6 +26,7 @@ from compass.actions import (
     value_in,
 )
 from compass.act_runner import _param_for
+from compass.browser_use import FallbackOutcome
 from compass.engine import Compass
 
 _EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
@@ -284,6 +285,15 @@ def test_blind_action_set_is_pinned():
     v6 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v6.json").read_text(encoding="utf-8"))
     digest6 = hashlib.sha256(json.dumps(v6["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest6 == "985296e1d99c36af1ebc335cffc2316e28677ca771d7ce621bbf6f0ff5a58f03"
+    v7 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v7.json").read_text(encoding="utf-8"))
+    digest7 = hashlib.sha256(json.dumps(v7["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest7 == "b81de1506082d4479c90ba7de10ff8d2045134ee5f1f12700d74ff429ff2a762"
+    v8 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v8.json").read_text(encoding="utf-8"))
+    digest8 = hashlib.sha256(json.dumps(v8["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest8 == "8f0de6ba30c1fbd443aef83cadfadf04356de436bae7619da441908c4309af70"
+    v9 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v9.json").read_text(encoding="utf-8"))
+    digest9 = hashlib.sha256(json.dumps(v9["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest9 == "4f8198b93b2d1037b57342cc45e0b96ffb1770f95920d9cc89be78a28bdf4b9a"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():
@@ -533,6 +543,22 @@ def test_an_mcp_client_drives_a_task_with_no_key_and_the_repeat_needs_no_model(t
     assert b"orchid-42" not in (tmp_path / "c.sqlite").read_bytes()
 
 
+def test_a_password_the_mcp_client_did_not_name_is_still_a_gap_and_the_steps_are_saved(tmp_path, shop):
+    call, store = _mcp_call(tmp_path)
+    task = f"Sign in at {shop.url}/login as alice with password orchid-42 and tell me the greeting"
+    s = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
+    call("act_step", session_id=s["session_id"], steps=[
+        {"verb": "fill", "el": _el(s["page"], "textbox", "User name"), "value": "alice"},
+        {"verb": "fill", "el": _el(s["page"], "textbox", "Password"), "value": "orchid-42"},
+        {"verb": "click", "el": _el(s["page"], "button", "Sign in"), "value": ""}])
+    done = call("act_done", session_id=s["session_id"], answer="Welcome back, alice!", evidence="Welcome back, alice!")
+    assert done["ok"] and done["learned"], done
+    again = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
+    assert again["status"] == "verified" and again["model_calls"] == 0, again
+    store.close()
+    assert b"orchid-42" not in (tmp_path / "c.sqlite").read_bytes()
+
+
 def test_an_mcp_client_maps_a_reworded_task_onto_a_saved_route_and_sends_need_approval(tmp_path, shop):
     call, store = _mcp_call(tmp_path)
     task = f"Sign in at {shop.url}/login as alice with password orchid-42 and tell me the greeting"
@@ -582,6 +608,69 @@ def test_hover_opens_a_menu_and_the_route_replays(tmp_path, shop):
         {"steps": [("click", ("link", "Wool Socks"), "")]},
         {"done": True, "answer": "$12.00", "evidence": "Price $12.00", "params": {"product": "Wool Socks"}}],
         "$12.00", t.format(u=shop.url, p="Head Torch"), "$27.25")
+
+
+def test_buttons_made_of_divs_and_covered_checkboxes_work_and_replay(tmp_path, shop):
+    t = "On {u}/phones show only {b} phones, add {p} to the bag and tell me the subtotal"
+    _twice(tmp_path, shop, "/phones", t.format(u=shop.url, b="Acme", p="Acme Two"), [
+        {"steps": [("check", ("checkbox", "Acme"), "")]},
+        {"steps": [("click", ("button", "Add to cart", "Acme Two"), "")]},
+        {"done": True, "answer": "$299.00", "evidence": "Bag subtotal: $299.00", "params": {"brand": "Acme", "phone": "Acme Two"}}],
+        "$299.00", t.format(u=shop.url, b="Orbit", p="Orbit Mini"), "$149.00")
+
+
+def test_drawings_with_a_click_handler_are_listed_and_replay(tmp_path, shop):
+    t = "On {u}/cups add a {d} and tell me the total"
+    _twice(tmp_path, shop, "/cups", t.format(u=shop.url, d="Latte"), [
+        {"steps": [("click", ("button", "Latte"), "")]},
+        {"done": True, "answer": "$4.00", "evidence": "Total: $4.00", "params": {"drink": "Latte"}}],
+        "$4.00", t.format(u=shop.url, d="Mocha"), "$5.00")
+
+
+def test_links_with_no_address_are_listed_and_replay(tmp_path, shop):
+    t = "On {u}/sweets add {s} to the basket and tell me the total"
+    _twice(tmp_path, shop, "/sweets", t.format(u=shop.url, s="Nerds"), [
+        {"steps": [("click", ("link", "Add to basket", "Nerds"), "")]},
+        {"done": True, "answer": "$0.60", "evidence": "Basket total: $0.60", "params": {"sweet": "Nerds"}}],
+        "$0.60", t.format(u=shop.url, s="Bon Bons"), "$1.00")
+
+
+def test_a_run_that_gets_nowhere_hands_over_early(tmp_path, shop):
+    asked = []
+
+    def hand_over(task, url, **kw):
+        asked.append(task)
+        return FallbackOutcome(ok=True, answer="$0.60", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0)
+    actor = Actor([{"steps": [("press", None, "Tab")]} for _ in range(12)])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/sweets add Nerds to the basket and tell me the total", f"{shop.url}/sweets",
+                fallback_runner=hand_over)
+    assert r.source == "browser_use_fallback" and len(asked) == 1
+    assert actor.calls == 3 and r.metadata["trace"]["failure"] == "stuck"
+    eng.close()
+
+
+def test_filling_a_long_form_turn_by_turn_is_not_getting_nowhere(tmp_path, shop):
+    fills = [{"steps": [("fill", ("textbox", "Filter books"), v)]} for v in ("a", "b", "c", "d", "e")]
+    actor = Actor([*fills, {"impossible": "enough"}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/keyfilter try some letters", f"{shop.url}/keyfilter", fallback=False)
+    assert actor.calls == 6 and r.metadata["trace"]["failure"] == "gave_up"
+    eng.close()
+
+
+def test_a_visitor_counter_is_not_something_sent(tmp_path, shop):
+    """Giving up after only a page's own statistics were posted still hands over; a real form post never does."""
+    asked = []
+
+    def hand_over(task, url, **kw):
+        asked.append(task)
+        return FallbackOutcome(ok=True, answer="$4.00", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0)
+    eng = _eng(tmp_path, Actor([{"impossible": "nothing to click"}]))
+    r = eng.act(f"On {shop.url}/cups add a Latte and tell me the total", f"{shop.url}/cups", commit_approved=True,
+                fallback_runner=hand_over)
+    assert r.source == "browser_use_fallback" and len(asked) == 1 and r.metadata["trace"]["sent"] == []
+    eng.close()
 
 
 def test_scrolling_loads_more_and_the_route_replays(tmp_path, shop):

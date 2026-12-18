@@ -1,0 +1,165 @@
+{
+ "version": "actions_v9 (18 December 2026)",
+ "blind": [
+  {
+   "id": "z1_askomdch_cart_01",
+   "family": "z1_askomdch_cart",
+   "start_url": "https://askomdch.com/store/",
+   "task": "On https://askomdch.com/store/ add the Anchor Bracelet to the cart, open the cart and tell me the cart subtotal",
+   "expected": "$10.00",
+   "role": "learn"
+  },
+  {
+   "id": "z1_askomdch_cart_02",
+   "family": "z1_askomdch_cart",
+   "start_url": "https://askomdch.com/store/",
+   "task": "On https://askomdch.com/store/ add the Anchor Bracelet to the cart, open the cart and tell me the cart subtotal",
+   "expected": "$10.00",
+   "role": "exact"
+  },
+  {
+   "id": "z1_askomdch_cart_03",
+   "family": "z1_askomdch_cart",
+   "start_url": "https://askomdch.com/store/",
+   "task": "On https://askomdch.com/store/ add the Blue Shoes to the cart, open the cart and tell me the cart subtotal",
+   "expected": "$45.00",
+   "role": "sibling"
+  },
+  {
+   "id": "z1_askomdch_cart_04",
+   "family": "z1_askomdch_cart",
+   "start_url": "https://askomdch.com/store/",
+   "task": "On https://askomdch.com/store/ add the Basic Blue Jeans to the cart, open the cart and tell me the cart subtotal",
+   "expected": "$30.00",
+   "role": "sibling"
+  },
+  {
+   "id": "z2_sweetshop_basket_01",
+   "family": "z2_sweetshop_basket",
+   "start_url": "https://sweetshop.netlify.app/sweets",
+   "task": "On https://sweetshop.netlify.app/sweets add Sherbert Discs to the basket, open the basket and tell me the total",
+   "expected": "£0.95",
+   "role": "learn"
+  },
+  {
+   "id": "z2_sweetshop_basket_02",
+   "family": "z2_sweetshop_basket",
+   "start_url": "https://sweetshop.netlify.app/sweets",
+   "task": "On https://sweetshop.netlify.app/sweets add Sherbert Discs to the basket, open the basket and tell me the total",
+   "expected": "£0.95",
+   "role": "exact"
+  },
+  {
+   "id": "z2_sweetshop_basket_03",
+   "family": "z2_sweetshop_basket",
+   "start_url": "https://sweetshop.netlify.app/sweets",
+   "task": "On https://sweetshop.netlify.app/sweets add Swansea Mixture to the basket, open the basket and tell me the total",
+   "expected": "£1.50",
+   "role": "sibling"
+  },
+  {
+   "id": "z2_sweetshop_basket_04",
+   "family": "z2_sweetshop_basket",
+   "start_url": "https://sweetshop.netlify.app/sweets",
+   "task": "On https://sweetshop.netlify.app/sweets add Nerds to the basket, open the basket and tell me the total",
+   "expected": "£0.60",
+   "role": "sibling"
+  },
+  {
+   "id": "z3_magento_sku_01",
+   "family": "z3_magento_sku",
+   "start_url": "https://magento2-demo.magebit.com/",
+   "task": "On https://magento2-demo.magebit.com/ search for Radiant Tee, open the Radiant Tee product page and tell me its SKU",
+   "expected": "WS12",
+   "role": "learn"
+  },
+  {
+   "id": "z3_magento_sku_02",
+   "family": "z3_magento_sku",
+   "start_url": "https://magento2-demo.magebit.com/",
+   "task": "On https://magento2-demo.magebit.com/ search for Radiant Tee, open the Radiant Tee product page and tell me its SKU",
+   "expected": "WS12",
+   "role": "exact"
+  },
+  {
+   "id": "z3_magento_sku_03",
+   "family": "z3_magento_sku",
+   "start_url": "https://magento2-demo.magebit.com/",
+   "task": "On https://magento2-demo.magebit.com/ search for Breathe-Easy Tank, open the Breathe-Easy Tank product page and tell me its SKU",
+   "expected": "WT09",
+   "role": "sibling"
+  },
+  {
+   "id": "z3_magento_sku_04",
+   "family": "z3_magento_sku",
+   "start_url": "https://magento2-demo.magebit.com/",
+   "task": "On https://magento2-demo.magebit.com/ search for Argus All-Weather Tank, open the Argus All-Weather Tank product page and tell me its SKU",
+   "expected": "MT07",
+   "role": "sibling"
+  },
+  {
+   "id": "z4_oneshore_price_01",
+   "family": "z4_oneshore_price",
+   "start_url": "https://shop.one-shore.com/",
+   "task": "On https://shop.one-shore.com/ search for Mountain Fox Cushion, open its product page and tell me its price",
+   "expected": "$18.90",
+   "role": "learn"
+  },
+  {
+   "id": "z4_oneshore_price_02",
+   "family": "z4_oneshore_price",
+   "start_url": "https://shop.one-shore.com/",
+   "task": "On https://shop.one-shore.com/ search for Mountain Fox Cushion, open its product page and tell me its price",
+   "expected": "$18.90",
+   "role": "exact"
+  },
+  {
+   "id": "z4_oneshore_price_03",
+   "family": "z4_oneshore_price",
+   "start_url": "https://shop.one-shore.com/",
+   "task": "On https://shop.one-shore.com/ search for Mug The Best Is Yet To Come, open its product page and tell me its price",
+   "expected": "$11.90",
+   "role": "sibling"
+  },
+  {
+   "id": "z4_oneshore_price_04",
+   "family": "z4_oneshore_price",
+   "start_url": "https://shop.one-shore.com/",
+   "task": "On https://shop.one-shore.com/ search for Hummingbird Printed T-Shirt, open its product page and tell me its price",
+   "expected": "$19.12",
+   "role": "sibling"
+  },
+  {
+   "id": "z5_advantage_category_01",
+   "family": "z5_advantage_category",
+   "start_url": "https://www.advantageonlineshopping.com/",
+   "task": "On https://www.advantageonlineshopping.com/ open the Speakers category and tell me the price of the HP Roar Mini Wireless Speaker",
+   "expected": "$44.99",
+   "role": "learn"
+  },
+  {
+   "id": "z5_advantage_category_02",
+   "family": "z5_advantage_category",
+   "start_url": "https://www.advantageonlineshopping.com/",
+   "task": "On https://www.advantageonlineshopping.com/ open the Speakers category and tell me the price of the HP Roar Mini Wireless Speaker",
+   "expected": "$44.99",
+   "role": "exact"
+  },
+  {
+   "id": "z5_advantage_category_03",
+   "family": "z5_advantage_category",
+   "start_url": "https://www.advantageonlineshopping.com/",
+   "task": "On https://www.advantageonlineshopping.com/ open the Mice category and tell me the price of the HP Z8000 Bluetooth Mouse",
+   "expected": "$50.99",
+   "role": "sibling"
+  },
+  {
+   "id": "z5_advantage_category_04",
+   "family": "z5_advantage_category",
+   "start_url": "https://www.advantageonlineshopping.com/",
+   "task": "On https://www.advantageonlineshopping.com/ open the Headphones category and tell me the price of the Logitech USB Headset H390",
+   "expected": "$39.99",
+   "role": "sibling"
+  }
+ ]
+}

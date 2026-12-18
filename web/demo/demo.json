@@ -1,0 +1,170 @@
+{
+ "recorded": "2026-12-18",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "runs": [
+  {
+   "name": "first",
+   "s": 11.667,
+   "who": "Compass",
+   "task": "On https://bstackdemo.com/ show only Samsung phones, add the Galaxy S20+ to the bag and tell me the bag's subtotal",
+   "answer": "$ 1199.00",
+   "source": "action_cold",
+   "calls": 2,
+   "usd": 0.0018827,
+   "model": [
+    [
+     2.014,
+     6.386
+    ],
+    [
+     6.804,
+     11.272
+    ]
+   ],
+   "steps": [
+    [
+     6.412,
+     6.791,
+     "check",
+     "Samsung",
+     ""
+    ],
+    [
+     11.288,
+     11.649,
+     "click",
+     "Add to cart",
+     ""
+    ]
+   ],
+   "checks": [
+    [
+     "check",
+     "recorded"
+    ],
+    [
+     "click",
+     "recorded"
+    ]
+   ]
+  },
+  {
+   "name": "again",
+   "s": 1.769,
+   "who": "Compass",
+   "task": "On https://bstackdemo.com/ show only Google phones, add the Pixel 4 to the bag and tell me the bag's subtotal",
+   "answer": "$ 899.00",
+   "source": "action_template_replay",
+   "calls": 0,
+   "usd": 0.0,
+   "model": [],
+   "steps": [
+    [
+     1.012,
+     1.393,
+     "check",
+     "Google",
+     ""
+    ],
+    [
+     1.398,
+     1.761,
+     "click",
+     "Add to cart",
+     ""
+    ]
+   ],
+   "checks": [
+    [
+     "check",
+     "passed"
+    ],
+    [
+     "click",
+     "passed"
+    ],
+    [
+     "read",
+     "passed"
+    ]
+   ]
+  },
+  {
+   "name": "browser_use",
+   "s": 18.164,
+   "who": "Browser Use",
+   "task": "On https://bstackdemo.com/ show only Google phones, add the Pixel 4 to the bag and tell me the bag's subtotal",
+   "answer": "Filtered to Google phones and added one Pixel 4 to the bag. The bag\u2019s subtotal is **$899.00**.",
+   "source": "browser_use",
+   "calls": 6,
+   "usd": 0.029113,
+   "model": [
+    [
+     2.005,
+     4.726
+    ],
+    [
+     5.356,
+     8.01
+    ],
+    [
+     8.138,
+     11.666
+    ],
+    [
+     11.767,
+     14.496
+    ],
+    [
+     14.558,
+     16.206
+    ],
+    [
+     16.273,
+     18.134
+    ]
+   ],
+   "steps": [
+    [
+     5.348,
+     5.348,
+     "goto_url",
+     "('https://bstackdemo.com/')",
+     ""
+    ],
+    [
+     8.133,
+     8.133,
+     "wait_for_load",
+     "()",
+     ""
+    ],
+    [
+     11.761,
+     11.761,
+     "def",
+     " click_node(n):",
+     ""
+    ],
+    [
+     14.553,
+     14.553,
+     "print",
+     "(js(\"[...document.querySelectorAll('.shelf-item__title')].map(e=>e.innerText)\"))",
+     ""
+    ],
+    [
+     16.266,
+     16.266,
+     "click_node",
+     "(910)",
+     ""
+    ]
+   ],
+   "checks": []
+  }
+ ]
+}

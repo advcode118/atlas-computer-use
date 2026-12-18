@@ -28,3 +28,4 @@
 | 2026-12-17 | `dev_v4` practice runs (v1.0.1, Browser Use, two smoke checks, v1.1.0) | `gpt-6.1-sol` | — | $3.313992 | $17.142691 | 150/150 right in each full run; practice only, not a claim |
 | 2026-12-17 | `blind_v4` full paired benchmark (20 sites × 10 tasks × 2 reps = 800 rows) | `gpt-6.1-sol` | 1,912 | $6.472479 | $23.615170 | Compass `$2.35` (incl. `$1.01` background learning) vs BU `$4.13`; all 6 bars passed |
 | 2026-12-17 | v1.1.0 install check: every Python example from the site, run from a clean install | `gpt-6.1-sol` | — | $0.046295 | $23.661465 | |
+| 2026-12-18 | Browser tasks for v1.1.1: nine `actions_v1` blind sets (189 pairs), practice runs, diagnosis runs and the website's demo recordings | `gpt-6.1-sol` | — | $5.492718 | $29.154183 | Blind sets: Compass `$1.74` vs BU `$2.57`; the rest is practice and recording |

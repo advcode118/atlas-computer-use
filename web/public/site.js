@@ -1,4 +1,4 @@
-import { setupReplay } from './replay.js';
+import { setupDemo } from './demo.js';
 
 const DATA = JSON.parse(document.querySelector('#data').textContent);
 const $ = (s) => document.querySelector(s),
@@ -24,7 +24,7 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-setupReplay(DATA.replays, reducedMotion);
+setupDemo(DATA.demo, reducedMotion);
 
 const hero = $('.hero');
 const planet = $('.planet');

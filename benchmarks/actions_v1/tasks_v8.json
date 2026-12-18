@@ -1,0 +1,157 @@
+{
+ "version": "actions_v8 (18 December 2026)",
+ "blind": [
+  {
+   "id": "y1_coffee_cart_01",
+   "family": "y1_coffee_cart",
+   "start_url": "https://coffee-cart.app/",
+   "task": "On https://coffee-cart.app/ add a Cappuccino to the cart, open the cart and tell me the total",
+   "expected": "$19.00",
+   "role": "learn"
+  },
+  {
+   "id": "y1_coffee_cart_02",
+   "family": "y1_coffee_cart",
+   "start_url": "https://coffee-cart.app/",
+   "task": "On https://coffee-cart.app/ add a Cappuccino to the cart, open the cart and tell me the total",
+   "expected": "$19.00",
+   "role": "exact"
+  },
+  {
+   "id": "y1_coffee_cart_03",
+   "family": "y1_coffee_cart",
+   "start_url": "https://coffee-cart.app/",
+   "task": "On https://coffee-cart.app/ add a Flat White to the cart, open the cart and tell me the total",
+   "expected": "$18.00",
+   "role": "sibling"
+  },
+  {
+   "id": "y1_coffee_cart_04",
+   "family": "y1_coffee_cart",
+   "start_url": "https://coffee-cart.app/",
+   "task": "On https://coffee-cart.app/ add a Mocha to the cart, open the cart and tell me the total",
+   "expected": "$8.00",
+   "role": "sibling"
+  },
+  {
+   "id": "y2_edgewords_cart_01",
+   "family": "y2_edgewords_cart",
+   "start_url": "https://www.edgewordstraining.co.uk/demo-site/shop/",
+   "task": "On https://www.edgewordstraining.co.uk/demo-site/shop/ add the Polo to the cart, open the cart and tell me the cart subtotal",
+   "expected": "£20.00",
+   "role": "learn"
+  },
+  {
+   "id": "y2_edgewords_cart_02",
+   "family": "y2_edgewords_cart",
+   "start_url": "https://www.edgewordstraining.co.uk/demo-site/shop/",
+   "task": "On https://www.edgewordstraining.co.uk/demo-site/shop/ add the Polo to the cart, open the cart and tell me the cart subtotal",
+   "expected": "£20.00",
+   "role": "exact"
+  },
+  {
+   "id": "y2_edgewords_cart_03",
+   "family": "y2_edgewords_cart",
+   "start_url": "https://www.edgewordstraining.co.uk/demo-site/shop/",
+   "task": "On https://www.edgewordstraining.co.uk/demo-site/shop/ add the Sunglasses to the cart, open the cart and tell me the cart subtotal",
+   "expected": "£90.00",
+   "role": "sibling"
+  },
+  {
+   "id": "y2_edgewords_cart_04",
+   "family": "y2_edgewords_cart",
+   "start_url": "https://www.edgewordstraining.co.uk/demo-site/shop/",
+   "task": "On https://www.edgewordstraining.co.uk/demo-site/shop/ add the Belt to the cart, open the cart and tell me the cart subtotal",
+   "expected": "£55.00",
+   "role": "sibling"
+  },
+  {
+   "id": "y3_tricentis_price_01",
+   "family": "y3_tricentis_price",
+   "start_url": "https://demowebshop.tricentis.com/",
+   "task": "On https://demowebshop.tricentis.com/ search for Computing and Internet, open the Computing and Internet product page and tell me its price",
+   "expected": "10.00",
+   "role": "learn"
+  },
+  {
+   "id": "y3_tricentis_price_02",
+   "family": "y3_tricentis_price",
+   "start_url": "https://demowebshop.tricentis.com/",
+   "task": "On https://demowebshop.tricentis.com/ search for Computing and Internet, open the Computing and Internet product page and tell me its price",
+   "expected": "10.00",
+   "role": "exact"
+  },
+  {
+   "id": "y3_tricentis_price_03",
+   "family": "y3_tricentis_price",
+   "start_url": "https://demowebshop.tricentis.com/",
+   "task": "On https://demowebshop.tricentis.com/ search for Smartphone, open the Smartphone product page and tell me its price",
+   "expected": "100.00",
+   "role": "sibling"
+  },
+  {
+   "id": "y3_tricentis_price_04",
+   "family": "y3_tricentis_price",
+   "start_url": "https://demowebshop.tricentis.com/",
+   "task": "On https://demowebshop.tricentis.com/ search for Blue Jeans, open the Blue Jeans product page and tell me its price",
+   "expected": "1.00",
+   "role": "sibling"
+  },
+  {
+   "id": "y4_movie_cart_01",
+   "family": "y4_movie_cart",
+   "start_url": "https://vue-shopping-cart.netlify.app/",
+   "task": "On https://vue-shopping-cart.netlify.app/ add the movie Arrival to the cart, open the cart and tell me the total",
+   "expected": "$16.99",
+   "role": "learn"
+  },
+  {
+   "id": "y4_movie_cart_02",
+   "family": "y4_movie_cart",
+   "start_url": "https://vue-shopping-cart.netlify.app/",
+   "task": "On https://vue-shopping-cart.netlify.app/ add the movie Arrival to the cart, open the cart and tell me the total",
+   "expected": "$16.99",
+   "role": "exact"
+  },
+  {
+   "id": "y4_movie_cart_03",
+   "family": "y4_movie_cart",
+   "start_url": "https://vue-shopping-cart.netlify.app/",
+   "task": "On https://vue-shopping-cart.netlify.app/ add the movie Shawshank Redemption to the cart, open the cart and tell me the total",
+   "expected": "$18.99",
+   "role": "sibling"
+  },
+  {
+   "id": "y4_movie_cart_04",
+   "family": "y4_movie_cart",
+   "start_url": "https://vue-shopping-cart.netlify.app/",
+   "task": "On https://vue-shopping-cart.netlify.app/ add the movie Venom to the cart, open the cart and tell me the total",
+   "expected": "$3.99",
+   "role": "sibling"
+  },
+  {
+   "id": "y5_commitquality_filter_01",
+   "family": "y5_commitquality_filter",
+   "start_url": "https://commitquality.com/",
+   "task": "On https://commitquality.com/ filter the products by the name Product 1 and tell me the date stocked of the first one listed",
+   "expected": "2021-01-01",
+   "role": "learn"
+  },
+  {
+   "id": "y5_commitquality_filter_02",
+   "family": "y5_commitquality_filter",
+   "start_url": "https://commitquality.com/",
+   "task": "On https://commitquality.com/ filter the products by the name Product 1 and tell me the date stocked of the first one listed",
+   "expected": "2021-01-01",
+   "role": "exact"
+  },
+  {
+   "id": "y5_commitquality_filter_03",
+   "family": "y5_commitquality_filter",
+   "start_url": "https://commitquality.com/",
+   "task": "On https://commitquality.com/ filter the products by the name Product 2 and tell me the date stocked of the first one listed",
+   "expected": "2021-02-01",
+   "role": "sibling"
+  }
+ ]
+}

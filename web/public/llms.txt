@@ -1,6 +1,6 @@
 # Compass
 
-> Compass remembers how an AI agent found something on a website, then follows the same route next time and reads the answer fresh from the live page. It is a free, open-source MCP server that runs on the user's own computer, with no account or API key.
+> Compass lets an AI agent do tasks in a browser and look things up on websites. It saves the steps that worked, then repeats and checks them next time, so little or no model time is needed. It is a free, open-source MCP server that runs on the user's own computer, with no account or API key.
 
 ## Installing it
 
@@ -15,8 +15,8 @@ curl -fsSL https://compass-browser.vercel.app/install.md
 The short version, for Claude Code:
 
 1. Make sure `uvx` exists. If not, install uv from https://docs.astral.sh/uv/getting-started/installation/
-2. Download Compass: `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser --help`
-3. Add it: `claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser`
+2. Download Compass: `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser --help`
+3. Add it: `claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser`
 4. Check it, including a real page: `uv run https://compass-browser.vercel.app/check.py`
 5. Tell the user to restart the agent and try "Use Compass to find the latest version of the serde crate on lib.rs"
 
@@ -29,6 +29,8 @@ The short version, for Claude Code:
 
 ## Good to know
 
-- It only looks things up on public pages. It is built to refuse checkouts, payments and bookings, and it won't type passwords.
-- It saves routes, never answers, in the `.compass` folder in the user's home folder.
-- The first question on a site is no faster. It helps when the user comes back with similar questions.
+- For tasks, call `act_start`, then `act_step` and `act_done`. For lookups, call `find_skill` first.
+- It stops before sending anything (a form, a login, an order, a booking) unless the user approved it. Only set `allow_sends` when they did.
+- It opens a clean browser with none of the user's logins. It can type a password the user put in the task, and never saves it.
+- Saved steps are in the `.compass` folder in the user's home folder. Lookup answers are never saved; a task's last result can be.
+- The first time on a site is no faster. It helps when the user comes back with similar tasks or questions.

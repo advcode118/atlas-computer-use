@@ -17,6 +17,29 @@ PRODUCTS = [
     ("p4", "Head Torch", 27.25), ("p5", "Rain Jacket", 89.90), ("p6", "Camp Mug", 9.75),
 ]
 EXTRA_PAGES = {
+    # links with no address, made into buttons by a script (jQuery shops)
+    "/sweets": ("Sweets", "<style>a.add{cursor:pointer}</style><div><h4>Nerds</h4><a class=add data-p=0.60>Add to basket</a></div>"
+                          "<div><h4>Bon Bons</h4><a class=add data-p=1.00>Add to basket</a></div><p id=t>Basket is empty</p><script>"
+                          "document.querySelectorAll('a.add').forEach(function(a){a.addEventListener('click',function(){document."
+                          "getElementById('t').textContent='Basket total: $'+a.dataset.p})})</script>"),
+    # drawings with a click handler and no hand cursor, as in a Vue shop, on a page that reports to a visitor counter
+    "/cups": ("Cups", "<ul id=m></ul><p id=t>Total: $0.00</p><script>[['Latte','$4.00'],['Mocha','$5.00']].forEach(function(c){"
+                      "var li=document.createElement('li');li.innerHTML='<h4>'+c[0]+' '+c[1]+'</h4><div class=w><div aria-label='+c[0]+"
+                      "'><div>steamed milk</div></div></div>';li.querySelector('.w').onclick=function(){document.getElementById('t')"
+                      ".textContent='Total: '+c[1]};document.getElementById('m').appendChild(li)});"
+                      "fetch('http://localhost:'+location.port+'/g/collect',{method:'POST',mode:'no-cors',body:'x'})</script>"),
+    # buttons made of plain <div>s, and checkboxes hidden under a styled label, as React shops often build them
+    "/phones": ("Phones", "<style>.buy{cursor:pointer;background:#222;color:#fff;width:120px}label{position:relative;display:inline-block;"
+                          "width:90px;height:30px}label input{position:absolute;opacity:0;left:10px;top:8px}label span{position:absolute;"
+                          "inset:0;background:#eee;cursor:pointer}</style><label><input type=checkbox value=Acme><span>Acme</span></label>"
+                          "<label><input type=checkbox value=Orbit><span>Orbit</span></label><div id=list></div><p id=bag>Bag is empty</p>"
+                          "<script>var P=[['Acme','Acme One','$199.00'],['Acme','Acme Two','$299.00'],['Orbit','Orbit Mini','$149.00']];"
+                          "function draw(){var on=[].slice.call(document.querySelectorAll('input:checked')).map(function(b){return b.value});"
+                          "var l=document.getElementById('list');l.innerHTML='';P.forEach(function(p){if(on.length&&on.indexOf(p[0])<0)return;"
+                          "var d=document.createElement('div');d.innerHTML='<p>'+p[1]+'</p><div class=buy>Add to cart</div>';"
+                          "d.querySelector('.buy').addEventListener('click',function(){document.getElementById('bag').textContent="
+                          "'Bag subtotal: '+p[2]});l.appendChild(d)})}document.querySelectorAll('input').forEach(function(b){"
+                          "b.addEventListener('change',draw)});draw()</script>"),
     # a menu that only shows on hover
     "/menu": ("Menu", '<style>.sub{display:none}.menu:hover .sub{display:block}</style><div class="menu">'
                       '<button>Products</button><div class="sub"><a href="/item?id=p3">Wool Socks</a> '
