@@ -46,6 +46,7 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
   - Repeats: `13.1s` vs `18.3s` mean (**1.40x**; the target was 3x). The 60 that needed no model call: `4.0s` vs `17.4s`. First visits: `19.1s` vs `19.0s`.
   - Set 8 failed the release rule (4 unsure on one shop); set 9, run after the fixes, passed it. The fixes made after set 9 are covered by offline tests and the practice set only.
   - Known limit: where only the price sits next to each "Add to cart", steps saved for one product are not reused for another, so the model is needed again.
+- [ ] **M11: Fewer stalls and model calls on tasks (after v1.1.1, not released)** — buttons found by the product in their card, answers read beside what the task names, waits without the model, text that takes clicks, dead ends remembered. Pre-registered set 10 (28 pairs, 7 new sites): **28/28** vs Browser Use 27/28 (its miss was a site error), mean `6.8s` vs `19.2s`, repeats `5.4s` vs `18.9s` (3.5x), nothing got stuck. One of six bars failed: repeats 2.7x cheaper, not 3x. See `benchmarks/actions_v1/RESULTS.md`.
 
 ## Log
 

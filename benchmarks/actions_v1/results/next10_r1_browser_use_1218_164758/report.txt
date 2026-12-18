@@ -1,0 +1,7 @@
+all          n= 28 right= 27 wrong= 0 unsure= 1 mean= 19.18s med= 17.93s p90= 23.05s $0.3690 calls=151
+first visit  n=  7 right=  7 wrong= 0 unsure= 0 mean= 20.13s med= 19.09s p90= 19.85s $0.0930 calls=38
+repeats      n= 21 right= 20 wrong= 0 unsure= 1 mean= 18.86s med= 17.14s p90= 23.05s $0.2759 calls=113
+exact        n=  7 right=  7 wrong= 0 unsure= 0 mean= 17.82s med= 19.52s p90= 20.51s $0.0960 calls=39
+same shape   n= 13 right= 12 wrong= 0 unsure= 1 mean= 19.68s med= 17.07s p90= 23.05s $0.1642 calls=69
+reworded     n=  1 right=  1 wrong= 0 unsure= 0 mean= 15.53s med= 15.53s p90= 15.53s $0.0157 calls=5
+  t5_juice_details_04 unsure browser_use class=- failure=- at=None 'I couldn’t open the product details because the website is displaying | want As the old German saying goes | 

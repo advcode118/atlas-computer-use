@@ -1,0 +1,229 @@
+{
+ "version": 10,
+ "blind": [
+  {
+   "id": "t1_blazedemo_fare_01",
+   "family": "t1_blazedemo_fare",
+   "start_url": "https://blazedemo.com/",
+   "task": "On https://blazedemo.com/ choose Boston as the departure city and London as the destination, find flights and tell me the price of the Aer Lingus flight",
+   "expected": "$200.98",
+   "role": "learn"
+  },
+  {
+   "id": "t1_blazedemo_fare_02",
+   "family": "t1_blazedemo_fare",
+   "start_url": "https://blazedemo.com/",
+   "task": "On https://blazedemo.com/ choose Boston as the departure city and London as the destination, find flights and tell me the price of the Aer Lingus flight",
+   "expected": "$200.98",
+   "role": "exact"
+  },
+  {
+   "id": "t1_blazedemo_fare_03",
+   "family": "t1_blazedemo_fare",
+   "start_url": "https://blazedemo.com/",
+   "task": "On https://blazedemo.com/ choose Portland as the departure city and Rome as the destination, find flights and tell me the price of the Lufthansa flight",
+   "expected": "$233.98",
+   "role": "sibling"
+  },
+  {
+   "id": "t1_blazedemo_fare_04",
+   "family": "t1_blazedemo_fare",
+   "start_url": "https://blazedemo.com/",
+   "task": "On https://blazedemo.com/ choose San Diego as the departure city and Cairo as the destination, find flights and tell me the price of the United Airlines flight",
+   "expected": "$432.98",
+   "role": "sibling"
+  },
+  {
+   "id": "t2_teststore_price_01",
+   "family": "t2_teststore_price",
+   "start_url": "https://automationteststore.com/",
+   "task": "On https://automationteststore.com/ search for Skinsheen Bronzer Stick, open its product page and tell me its price",
+   "expected": "$29.50",
+   "role": "learn"
+  },
+  {
+   "id": "t2_teststore_price_02",
+   "family": "t2_teststore_price",
+   "start_url": "https://automationteststore.com/",
+   "task": "On https://automationteststore.com/ search for Skinsheen Bronzer Stick, open its product page and tell me its price",
+   "expected": "$29.50",
+   "role": "exact"
+  },
+  {
+   "id": "t2_teststore_price_03",
+   "family": "t2_teststore_price",
+   "start_url": "https://automationteststore.com/",
+   "task": "On https://automationteststore.com/ search for Benefit Bella Bamba, open its product page and tell me its price",
+   "expected": "$28.00",
+   "role": "sibling"
+  },
+  {
+   "id": "t2_teststore_price_04",
+   "family": "t2_teststore_price",
+   "start_url": "https://automationteststore.com/",
+   "task": "On https://automationteststore.com/ search for Tropiques Minerale Loose Bronzer, open its product page and tell me its price",
+   "expected": "$38.50",
+   "role": "sibling"
+  },
+  {
+   "id": "t3_tealium_price_01",
+   "family": "t3_tealium_price",
+   "start_url": "https://ecommerce.tealiumdemo.com/",
+   "task": "On https://ecommerce.tealiumdemo.com/ search for Chelsea Tee, open the Chelsea Tee product page and tell me its price",
+   "expected": "$75.00",
+   "role": "learn"
+  },
+  {
+   "id": "t3_tealium_price_02",
+   "family": "t3_tealium_price",
+   "start_url": "https://ecommerce.tealiumdemo.com/",
+   "task": "On https://ecommerce.tealiumdemo.com/ search for Chelsea Tee, open the Chelsea Tee product page and tell me its price",
+   "expected": "$75.00",
+   "role": "exact"
+  },
+  {
+   "id": "t3_tealium_price_03",
+   "family": "t3_tealium_price",
+   "start_url": "https://ecommerce.tealiumdemo.com/",
+   "task": "On https://ecommerce.tealiumdemo.com/ search for Elizabeth Knit Top, open the Elizabeth Knit Top product page and tell me its price",
+   "expected": "$210.00",
+   "role": "sibling"
+  },
+  {
+   "id": "t3_tealium_price_04",
+   "family": "t3_tealium_price",
+   "start_url": "https://ecommerce.tealiumdemo.com/",
+   "task": "On https://ecommerce.tealiumdemo.com/ search for Lexington Cardigan Sweater, open the Lexington Cardigan Sweater product page and tell me its price",
+   "expected": "$240.00",
+   "role": "sibling"
+  },
+  {
+   "id": "t4_paged_table_01",
+   "family": "t4_paged_table",
+   "start_url": "https://testautomationpractice.blogspot.com/",
+   "task": "On https://testautomationpractice.blogspot.com/ go to page 3 of the paginated product table and tell me the price of the Router",
+   "expected": "$24.99",
+   "role": "learn"
+  },
+  {
+   "id": "t4_paged_table_02",
+   "family": "t4_paged_table",
+   "start_url": "https://testautomationpractice.blogspot.com/",
+   "task": "On https://testautomationpractice.blogspot.com/ go to page 3 of the paginated product table and tell me the price of the Router",
+   "expected": "$24.99",
+   "role": "exact"
+  },
+  {
+   "id": "t4_paged_table_03",
+   "family": "t4_paged_table",
+   "start_url": "https://testautomationpractice.blogspot.com/",
+   "task": "On https://testautomationpractice.blogspot.com/ go to page 2 of the paginated product table and tell me the price of the Television",
+   "expected": "$20.99",
+   "role": "sibling"
+  },
+  {
+   "id": "t4_paged_table_04",
+   "family": "t4_paged_table",
+   "start_url": "https://testautomationpractice.blogspot.com/",
+   "task": "On https://testautomationpractice.blogspot.com/ go to page 4 of the paginated product table and tell me the price of the Soundbar",
+   "expected": "$16.99",
+   "role": "sibling"
+  },
+  {
+   "id": "t5_juice_details_01",
+   "family": "t5_juice_details",
+   "start_url": "https://juice-shop.herokuapp.com/",
+   "task": "On https://juice-shop.herokuapp.com/ open the details of the product Apple Pomace and tell me its description",
+   "expected": "Finest pressings of apples",
+   "role": "learn"
+  },
+  {
+   "id": "t5_juice_details_02",
+   "family": "t5_juice_details",
+   "start_url": "https://juice-shop.herokuapp.com/",
+   "task": "On https://juice-shop.herokuapp.com/ open the details of the product Apple Pomace and tell me its description",
+   "expected": "Finest pressings of apples",
+   "role": "exact"
+  },
+  {
+   "id": "t5_juice_details_03",
+   "family": "t5_juice_details",
+   "start_url": "https://juice-shop.herokuapp.com/",
+   "task": "On https://juice-shop.herokuapp.com/ open the details of the product Basil Smoothie and tell me its description",
+   "expected": "A unique blend of fresh basil and ginger",
+   "role": "sibling"
+  },
+  {
+   "id": "t5_juice_details_04",
+   "family": "t5_juice_details",
+   "start_url": "https://juice-shop.herokuapp.com/",
+   "task": "On https://juice-shop.herokuapp.com/ open the details of the product Carrot Juice (1000ml) and tell me its description",
+   "expected": "As the old German saying goes",
+   "role": "sibling"
+  },
+  {
+   "id": "t6_wikipedia_elevation_01",
+   "family": "t6_wikipedia_elevation",
+   "start_url": "https://en.wikipedia.org/wiki/Main_Page",
+   "task": "On https://en.wikipedia.org/wiki/Main_Page search for Mount Kenya, open its article and tell me its elevation in metres",
+   "expected": "5,199",
+   "role": "learn"
+  },
+  {
+   "id": "t6_wikipedia_elevation_02",
+   "family": "t6_wikipedia_elevation",
+   "start_url": "https://en.wikipedia.org/wiki/Main_Page",
+   "task": "On https://en.wikipedia.org/wiki/Main_Page search for Mount Kenya, open its article and tell me its elevation in metres",
+   "expected": "5,199",
+   "role": "exact"
+  },
+  {
+   "id": "t6_wikipedia_elevation_03",
+   "family": "t6_wikipedia_elevation",
+   "start_url": "https://en.wikipedia.org/wiki/Main_Page",
+   "task": "On https://en.wikipedia.org/wiki/Main_Page search for Ben Nevis, open its article and tell me its elevation in metres",
+   "expected": "1,345",
+   "role": "sibling"
+  },
+  {
+   "id": "t6_wikipedia_elevation_04",
+   "family": "t6_wikipedia_elevation",
+   "start_url": "https://en.wikipedia.org/wiki/Main_Page",
+   "task": "On https://en.wikipedia.org/wiki/Main_Page search for Mount Elbrus, open its article and tell me its elevation in metres",
+   "expected": "5,642",
+   "role": "sibling"
+  },
+  {
+   "id": "t7_todo_left_01",
+   "family": "t7_todo_left",
+   "start_url": "https://todomvc.com/examples/react/dist/",
+   "task": "On https://todomvc.com/examples/react/dist/ add the to-dos Buy milk, Call Sam and Pay rent, tick Buy milk as done and tell me how many items are left",
+   "expected": "2",
+   "role": "learn"
+  },
+  {
+   "id": "t7_todo_left_02",
+   "family": "t7_todo_left",
+   "start_url": "https://todomvc.com/examples/react/dist/",
+   "task": "On https://todomvc.com/examples/react/dist/ add the to-dos Buy milk, Call Sam and Pay rent, tick Buy milk as done and tell me how many items are left",
+   "expected": "2",
+   "role": "exact"
+  },
+  {
+   "id": "t7_todo_left_03",
+   "family": "t7_todo_left",
+   "start_url": "https://todomvc.com/examples/react/dist/",
+   "task": "On https://todomvc.com/examples/react/dist/ add the to-dos Water plants, Book dentist and Wash car, tick Water plants as done and tell me how many items are left",
+   "expected": "2",
+   "role": "sibling"
+  },
+  {
+   "id": "t7_todo_left_04",
+   "family": "t7_todo_left",
+   "start_url": "https://todomvc.com/examples/react/dist/",
+   "task": "Go to https://todomvc.com/examples/react/dist/, create the to-dos Read book and Fix bike, mark Fix bike as completed and report the number of items left",
+   "expected": "1",
+   "role": "reworded"
+  }
+ ]
+}
