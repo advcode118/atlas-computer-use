@@ -20,6 +20,8 @@ TOOLS = [  # opaque ids, as some shops use
     ("01HQ7A9ZK2", "Claw Hammer with Grip", 14.10, False), ("01HQ7B3MX8", "Claw Hammer", 11.48, False),
     ("01HQ7C5RT4", "Slip Joint Pliers", 9.17, False), ("01HQ7D8WY1", "Long Nose Pliers", 14.24, True),
 ]
+BOOKS = [("Field Notes on Testing", "Ada Lane"), ("Java Testing Basics", "Ravi Mehta"), ("Agile Teams", "Mia Holt"),
+         ("Cucumber Recipes", "Tom Reyes")]
 USERS = {"alice": "orchid-42", "bob": "maple-17"}
 
 _STYLE = "<style>body{font-family:sans-serif;max-width:760px;margin:20px auto}.card{border:1px solid #ccc;padding:8px;margin:6px 0}</style>"
@@ -164,6 +166,16 @@ class ShopFixture:
                 if u.path == "/catalogue":
                     links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
                     return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path == "/sounds":  # each button writes its own message into one place
+                    btns = "".join(f'<button onclick="document.getElementById(\'demo\').textContent=\'{m}\'">{a}</button>'
+                                   for a, m in (("Cat", "Meow!"), ("Dog", "Woof!"), ("Cow", "Moo!")))
+                    return self._send(_page("Sounds", f'{btns}<p id="demo"></p>', user), sid)
+                if u.path == "/keyfilter":  # filters on keyup only, as some jQuery pages do
+                    lis = "".join(f'<li><div>{html.escape(t)}</div><div class="author">{html.escape(a)}</div></li>' for t, a in BOOKS)
+                    js = ("<script>document.getElementById('f').addEventListener('keyup',function(){var q=this.value.toLowerCase();"
+                          "document.querySelectorAll('#books li').forEach(function(li){li.style.display="
+                          "li.textContent.toLowerCase().indexOf(q)>=0?'':'none';});});</script>")
+                    return self._send(_page("Books", f'<input id="f" aria-label="Filter books"><ul id="books">{lis}</ul>{js}', user), sid)
                 if u.path == "/tools":  # whole cards as links; one card says "Out of stock"; one name starts another
                     qv = (q.get("q") or [""])[0].lower()
                     cards = "".join(

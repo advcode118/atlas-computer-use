@@ -200,6 +200,7 @@ ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
 
 READ_EL_JS = r"""([sel, attr]) => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; }
   if (f.length !== 1) return null;
+  if (attr !== 'value' && !f[0].getClientRects().length) return null;  // a hidden element still has innerText: never read it
   const v = attr === 'title' ? f[0].getAttribute('title') : attr === 'value' ? f[0].value : f[0].innerText;
   return (v || '').replace(/\s+/g, ' ').trim() || null; }"""
 
@@ -541,6 +542,10 @@ class Tab:
                 loc.click(timeout=6000)
             elif verb == "fill":
                 loc.fill(str(value), timeout=6000)
+                try:  # fill types no keys: pages that filter on keyup would not notice
+                    loc.dispatch_event("keyup", timeout=1000)
+                except Exception:  # noqa: BLE001
+                    pass
             elif verb == "choose":
                 try:
                     loc.select_option(label=str(value), timeout=3000)
@@ -706,6 +711,11 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     appear = [fill_in(x, values) for x in after.get("appear") or []]
     gone = [fill_in(x, values) for x in after.get("gone") or []]
     old = {_low(x) for x in _lines(before_text)} if before_text is not None else set()
+    if appear and before_text is not None and "{" in str((step.get("target") or {}).get("name") or "") and not any(
+            "{" in x for x in after.get("appear") or []):
+        # the task chose the element (the "Dog" button, learned on "Cat"): what it shows may differ, but it must show
+        # something new (the answer is then read where the learned one was)
+        return any(_low(line) not in old for line in _lines(text))
     if appear:
         return any(_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
     if gone:

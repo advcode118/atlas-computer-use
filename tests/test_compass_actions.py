@@ -447,3 +447,29 @@ def test_a_card_named_by_the_task_value_is_found_when_its_text_grows_and_never_b
     r = eng.act(task.format(u=shop.url, s="hammer", n="Claw Hammer"), f"{shop.url}/tools", fallback=False)
     assert r.ok and r.model_calls == 0 and r.answer == "$11.48"  # not "Claw Hammer with Grip", listed first
     eng.close()
+
+
+def test_a_button_chosen_by_the_task_may_show_its_own_message(tmp_path, shop):
+    task = "On {u}/sounds click the {a} button and tell me the message it shows"
+    actor = Actor([{"steps": [("click", ("button", "Cat"), "")], "expect": "Meow!", "answer": "Meow!", "params": {"animal": "Cat"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(task.format(u=shop.url, a="Cat"), f"{shop.url}/sounds", fallback=False).learned
+    r = eng.act(task.format(u=shop.url, a="Dog"), f"{shop.url}/sounds", fallback=False)
+    assert r.ok and r.model_calls == 0 and r.answer == "Woof!"
+    eng.close()
+
+
+def test_a_filter_that_listens_for_keys_sees_a_filled_value(tmp_path, shop):
+    task = "On {u}/keyfilter type {q} into the book filter and tell me the author of the first book still shown"
+    actor = Actor([{"steps": [("fill", ("textbox", "Filter books"), "java")], "done": False},
+                   {"done": True, "answer": "Ravi Mehta", "evidence": "Ravi Mehta", "params": {"q": "java"}},
+                   {"done": True, "answer": "Mia Holt", "evidence": "Mia Holt"}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, q="java"), f"{shop.url}/keyfilter", fallback=False)
+    assert r1.ok and r1.answer == "Ravi Mehta" and r1.learned
+    r2 = eng.act(task.format(u=shop.url, q="agile"), f"{shop.url}/keyfilter", fallback=False)
+    steps = r2.metadata["trace"]["steps"]
+    assert steps[0]["verb"] == "fill" and steps[0]["check"] == "passed"  # the filled value filtered the list
+    # the learned answer sat in the 2nd book, now hidden: its text is never read; the first book still shown is
+    assert r2.ok and r2.answer == "Mia Holt"
+    eng.close()
