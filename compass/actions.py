@@ -317,6 +317,15 @@ def _decoded(part: str) -> str:
     return _low(unquote(path)) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
 
 
+# a query value that is a session id or a cache buster (``_sid=a6bae056f``): it is new on every visit
+_TOKEN = re.compile(r"[0-9a-f]{8,}|(?=[a-z0-9_-]*\d)(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{16,}", re.I)
+
+
+def _ids(s: str) -> str:
+    """Numbers and opaque ids (``/product/01ma376dd82h7rjxe9``) masked: what a link chosen by a task value may change."""
+    return re.sub(r"[a-z0-9]*\d[a-z0-9]*", "#", s)
+
+
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
     """``ids_follow``: the step's target was chosen by a task value (a product link), so numbers in the address it
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
@@ -324,7 +333,7 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
     have = _decoded(_path_key(current_url))
     if want == have:
         return True
-    if ids_follow and re.sub(r"\d+", "#", want) == re.sub(r"\d+", "#", have):
+    if ids_follow and _ids(want) == _ids(have):
         return True
     # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
     wp, _, wq = want.partition("?")
@@ -333,8 +342,10 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
         return False
     if _low(wp) != _low(hp) and _mask(wp) == _mask(hp) and "{" not in recorded:
         return False  # /item/4 vs /item/5 with no parameter behind it is a different page
-    want_q = {_low(kv) for kv in wq.split("&") if kv}
+    want_q = {_low(kv) for kv in wq.split("&") if kv and not _TOKEN.fullmatch(kv.partition("=")[2])}
     have_q = {_low(kv) for kv in hq.split("&") if kv}
+    if ids_follow:
+        want_q, have_q = {_ids(x) for x in want_q}, {_ids(x) for x in have_q}
     return want_q <= have_q
 
 

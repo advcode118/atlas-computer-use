@@ -416,3 +416,14 @@ def test_a_password_in_an_address_never_reaches_a_trace():
     t.turns.append({"seen": "http://x/ok.html?password=s3cr%20et"})
     d = json.dumps(t.to_dict())
     assert "s3cr" not in d and "username=bob" in d
+
+
+def test_session_ids_in_the_query_and_opaque_ids_in_the_path():
+    # a session id differs on every visit; the recorded page is the same
+    rec = "/products/{q:slug}?_pos=1&_sid=a6bae056f&_ss=r"
+    assert _path_matches(rec, "http://x/products/noir-jacket?_pos=1&_sid=b1469e1ed&_ss=r", {"q": "Noir jacket"})
+    assert not _path_matches(rec, "http://x/products/noir-jacket?_pos=2&_sid=b1469e1ed&_ss=r", {"q": "Noir jacket"})
+    # a product a task value picked may have an opaque id; nothing else about the address may change
+    assert _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/product/01MA376DD4J1QMEYV0ND5WZ8S9", {}, ids_follow=True)
+    assert not _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/product/01MA376DD4J1QMEYV0ND5WZ8S9", {})
+    assert not _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/category/01MA376DD4J1QMEYV0ND5WZ8S9", {}, ids_follow=True)
