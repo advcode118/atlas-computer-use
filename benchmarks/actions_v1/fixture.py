@@ -142,6 +142,24 @@ class ShopFixture:
                     return self._send(_page("Settings", body, user), sid)
                 if u.path == "/todo":
                     return self._send(_page("Todos", TODO_JS, user), sid)
+                if u.path == "/catalogue":
+                    links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
+                    return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path == "/item":
+                    pid = (q.get("id") or [""])[0]
+                    found = next((p for p in PRODUCTS if p[0] == pid), None)
+                    if not found:
+                        return self._send(_page("Not found", "<p>No such item.</p>"), sid, 404)
+                    form = (f'<p>Price ${found[2]:.2f}</p><form method="post" action="/cart/add"><input type="hidden" name="id" value="{pid}">'
+                            '<button type="submit">Add to cart</button></form>')
+                    return self._send(_page(found[1], form, user), sid)
+                if u.path == "/demo-login":
+                    msg = ('<p class="ok">Demo sign-in worked.</p>' if q.get("ok") else
+                           '<p class="err">Wrong demo password.</p>' if q.get("bad") else "")
+                    form = (f'{msg}<div class="demo"><p>Demo user: guest</p><p>Demo password: tulip-88</p></div>'
+                            '<form method="post" action="/demo-login"><label>User <input name="username"></label>'
+                            '<label>Password <input type="password" name="password"></label><button type="submit">Enter</button></form>')
+                    return self._send(_page("Demo sign-in", form, user), sid)
                 if u.path == "/samples":
                     return self._send(_page("Samples", BASKET_JS, user), sid)
                 if u.path == "/lists" or u.path.startswith("/lists/"):
@@ -163,6 +181,9 @@ class ShopFixture:
                         s["user"] = form["username"]
                         return self._send(b"", sid, 303, "/account")
                     return self._send(b"", sid, 303, "/login?bad=1")
+                if path == "/demo-login":
+                    ok = form.get("username") == "guest" and form.get("password") == "tulip-88"
+                    return self._send(b"", sid, 303, "/demo-login?ok=1" if ok else "/demo-login?bad=1")
                 if path == "/cart/add":
                     s["cart"][form["id"]] = s["cart"].get(form["id"], 0) + 1
                     return self._send(b"", sid, 303, "/cart")

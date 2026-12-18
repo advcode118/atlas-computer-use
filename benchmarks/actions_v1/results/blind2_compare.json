@@ -1,0 +1,124 @@
+{
+ "pairs": 20,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 20,
+   "right": 20,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.32,
+   "median_s": 5.77,
+   "p90_s": 36.14,
+   "usd": 0.1547
+  },
+  "browser_use": {
+   "n": 20,
+   "right": 18,
+   "wrong": 0,
+   "unsure": 2,
+   "mean_s": 26.79,
+   "median_s": 25.2,
+   "p90_s": 35.17,
+   "usd": 0.3627
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 16.31,
+   "median_s": 14.68,
+   "p90_s": 19.22,
+   "usd": 0.0588
+  },
+  "browser_use": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 27.83,
+   "median_s": 25.27,
+   "p90_s": 32.06,
+   "usd": 0.0931
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 15,
+   "right": 15,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 10.98,
+   "median_s": 3.82,
+   "p90_s": 25.54,
+   "usd": 0.096
+  },
+  "browser_use": {
+   "n": 15,
+   "right": 13,
+   "wrong": 0,
+   "unsure": 2,
+   "mean_s": 26.44,
+   "median_s": 23.68,
+   "p90_s": 35.17,
+   "usd": 0.2696
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": true,
+  "1_strictly_more_accurate": true,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_speed": 1.71,
+  "repeat_speed": 2.41,
+  "repeat_cost": 2.81,
+  "total_cost": 2.34
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:v1_sampleapp_login_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v4_demoblaze_cart_03",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v4_demoblaze_cart_04",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [],
+ "browser_use_not_right": [
+  {
+   "row": "r0:v1_sampleapp_login_03",
+   "grade": "unsure",
+   "answer": "I couldn’t retrieve the status message: the HTTP page failed to load, and HTTPS showed a privacy/certificate error. I di",
+   "want": "Welcome, Grace!",
+   "reason": ""
+  },
+  {
+   "row": "r0:v2_textinput_button_02",
+   "grade": "unsure",
+   "answer": "I couldn’t access the page: the browser encountered a privacy/certificate error. I couldn’t change or verify the button’",
+   "want": "Go now",
+   "reason": ""
+  }
+ ]
+}

@@ -154,7 +154,8 @@ ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
   for (const e of document.body.querySelectorAll('*')) {
     if (!vis(e) || e.children.length > 3) continue;
     const t = low(e.innerText), ti = low(e.getAttribute('title'));
-    if (t === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']); }
+    if (t === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']);
+    else if (['INPUT', 'TEXTAREA'].includes(e.tagName) && e.type !== 'password' && low(e.value) === want) cands.push([e, 'value']); }
   if (!cands.length) return null;
   const [el, attr] = cands.reduce((a, b) => (a[0].contains(b[0]) ? b : a));
   const stable = c => c && !/\d{3,}|[0-9a-f]{6,}|^(active|selected|hover|focus|open|show)$/i.test(c);
@@ -174,7 +175,8 @@ ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
 }"""
 
 READ_EL_JS = r"""([sel, attr]) => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; }
-  if (f.length !== 1) return null; const v = attr === 'title' ? f[0].getAttribute('title') : f[0].innerText;
+  if (f.length !== 1) return null;
+  const v = attr === 'title' ? f[0].getAttribute('title') : attr === 'value' ? f[0].value : f[0].innerText;
   return (v || '').replace(/\s+/g, ' ').trim() || null; }"""
 
 VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
@@ -259,10 +261,14 @@ def _decoded(part: str) -> str:
     return _low(unquote(path)) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
 
 
-def _path_matches(recorded: str, current_url: str, values: dict[str, str]) -> bool:
+def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
+    """``ids_follow``: the step's target was chosen by a task value (a product link), so numbers in the address it
+    opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
     want = _decoded(fill_in(recorded, values))
     have = _decoded(_path_key(current_url))
     if want == have:
+        return True
+    if ids_follow and re.sub(r"\d+", "#", want) == re.sub(r"\d+", "#", have):
         return True
     # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
     wp, _, wq = want.partition("?")
@@ -484,6 +490,27 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    def value_source(self, value: str) -> dict | None:
+        """Where the page shows ``value`` (a demo password printed next to the form), as a way to read it again.
+
+        The result names the place, never the value: a pattern around it in its line, or the element holding it.
+        """
+        if not value:
+            return None
+        _, text = self.state()
+        spec = _answer_spec(value, value, text, {})
+        if spec.get("kind") == "pattern" and _low(value) not in (_low(spec["pre"]) + _low(spec["post"])):
+            return {"kind": "pattern", "pre": spec["pre"], "post": spec["post"]}
+        el = self.answer_el(value)
+        return {"el": el} if el else None
+
+    def read_source(self, src: dict) -> str | None:
+        if src.get("el"):
+            return self.read_el(src["el"])
+        _, text = self.state()
+        got, _ = read_answer({"kind": "pattern", "pre": src.get("pre", ""), "post": src.get("post", "")}, text, {})
+        return got
+
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: tab.evaluate(VALUE_JS, sel))
 
@@ -573,10 +600,11 @@ def observed_change(before_url: str, before_text: str, after_url: str, after_tex
     return {"gone": gone} if gone else {}
 
 
-def check_after(step: dict, url: str, text: str, values: dict[str, str]) -> bool:
+def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_follow: bool = False) -> bool:
     after = step.get("after") or {}
     if after.get("url"):
-        return _path_matches(after["url"], url, values)
+        named_by_task = "{" in str((step.get("target") or {}).get("name") or "")
+        return _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task)
     appear = [fill_in(x, values) for x in after.get("appear") or []]
     gone = [fill_in(x, values) for x in after.get("gone") or []]
     if appear:
@@ -595,7 +623,7 @@ def same_step(a: dict, b: dict) -> bool:
 
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
-             branches: list[dict] | None = None) -> tuple[bool, str, dict]:
+             branches: list[dict] | None = None, ids_follow: bool = False) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
@@ -604,7 +632,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     verb = step["verb"]
     info: dict[str, Any] = {}
     if check and step.get("before"):
-        ok = tab.wait_until(lambda u, _t: _path_matches(step["before"], u, values), STEP_PRE_WAIT_S)
+        ok = tab.wait_until(lambda u, _t: _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
         if not ok:
             return False, "off_route", info
     sel = ""
@@ -622,6 +650,10 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             return False, ("target_ambiguous" if got.get("n", 0) > 1 else "target_missing"), info
         sel = got["sel"]
     value = fill_in(step.get("value") or "", values)
+    if step.get("value_from_page"):
+        value = tab.read_source(step["value_from_page"]) or ""
+        if not value:
+            return False, "value_missing", info
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
     tab.act(verb, sel, value)
     if not check:
@@ -639,7 +671,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
             return False, "value_mismatch", info
         if got_v is None and step.get("after"):  # redrawn: the recorded change must show instead
-            if not tab.wait_until(lambda u, t: check_after(step, u, t, values), STEP_POST_WAIT_S, quiet_s=2.0):
+            if not tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S, quiet_s=2.0):
                 info["observed_after"] = observed_change(before_url, before_text, *tab.state())
                 return False, "no_change", info
     elif step.get("after"):
@@ -647,11 +679,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         hit: list[int] = []
 
         def landed(u: str, t: str) -> bool:
-            if check_after(step, u, t, values):
+            if check_after(step, u, t, values, ids_follow):
                 hit.append(-1)
                 return True
             for j, b in enumerate(alts):
-                if check_after(b, u, t, values):
+                if check_after(b, u, t, values, ids_follow):
                     hit.append(j)
                     return True
             return False

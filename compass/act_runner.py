@@ -132,6 +132,7 @@ def _describe(step: dict) -> str:
 class ActionRunner:
     def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12, trace_dir: str | os.PathLike | None = None):
         self.eng = engine
+        self._task = ""
         self.effort = effort
         self.max_turns = max_turns
         env_dir = os.environ.get("COMPASS_TRACE_DIR", "")
@@ -321,13 +322,15 @@ class ActionRunner:
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
         i = 0
+        follow = False  # once a link chosen by a task value was followed, ids in addresses follow that value
         while i < len(skill["steps"]):
             step = skill["steps"][i]
             # other saved routes that did exactly this so far and this step too, but saw something else come of it
             twins = [a for a in alts if len(a["steps"]) > i and all(same_step(x, y) for x, y in zip(a["steps"][: i + 1], skill["steps"][: i + 1]))]
             t0 = time.monotonic()
             try:
-                ok, why, info = run_step(tab, step, values, check=True, branches=[a["steps"][i] for a in twins])
+                ok, why, info = run_step(tab, step, values, check=True, branches=[a["steps"][i] for a in twins],
+                                         ids_follow=follow)
             except NeedsApproval as exc:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
             except Exception as exc:  # noqa: BLE001
@@ -339,6 +342,7 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, why
                 trace.sent = list(tab.sent)
                 return tab, False, why, None, "", skill
+            follow = follow or "{" in str((step.get("target") or {}).get("name") or "")
             if info.get("branch") is not None:
                 skill = twins[info["branch"]]  # carry on along the branch the page took
                 trace.steps[-1]["branch"] = skill["skill_id"]
@@ -379,6 +383,7 @@ class ActionRunner:
 
     def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
               values: dict | None = None, hint: str = "") -> dict[str, Any]:
+        self._task = task
         recorded: list[dict] = []
         history: list[str] = []
         feedback = ""
@@ -497,6 +502,8 @@ class ActionRunner:
                     if not got.get("ok"):
                         raise PageError("the element is gone from the page")
                     sel = got["sel"]
+            if verb == "fill" and spec and spec.get("type") == "password" and value and value not in self._task:
+                row["value_from_page"] = tab.value_source(value)  # where the page shows it, if it does
             sent_before = len(tab.sent)
             tab.act(verb, sel, value)
             after_url, after_text = tab.state()
@@ -560,11 +567,16 @@ class ActionRunner:
             target = dict(row.get("target") or {}) or None
             value = row.get("value") or ""
             is_secret = bool(target and target.get("type") == "password")
+            from_page = None
             if is_secret and value:
                 name = next((n for n, v in params.items() if v == value), None)
                 if name is None:
-                    return False  # a password that is not in the task is never stored
-                secret.add(name)
+                    # a password that is not in the task is never stored; one the page itself shows is read there again
+                    from_page = row.get("value_from_page")
+                    if not from_page:
+                        return False
+                else:
+                    secret.add(name)
             if target:
                 if target.get("weak"):
                     return False  # a step we could not pin to one element would replay unreliably
@@ -580,6 +592,8 @@ class ActionRunner:
                 "after": {k: (templatize(v, params, url=True) if k == "url" else [templatize(x, params) for x in v])
                           for k, v in (row.get("after") or {}).items()},
             }
+            if from_page:
+                step["value"], step["value_from_page"] = "", from_page
             if row.get("sends"):
                 step["sends"] = True
             steps.append(step)

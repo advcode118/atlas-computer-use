@@ -1,0 +1,8 @@
+all          n= 20 right= 18 wrong= 0 unsure= 2 mean= 26.79s med= 25.20s p90= 35.17s $0.3627 calls=177
+first visit  n=  5 right=  5 wrong= 0 unsure= 0 mean= 27.83s med= 25.27s p90= 32.06s $0.0931 calls=43
+repeats      n= 15 right= 13 wrong= 0 unsure= 2 mean= 26.44s med= 23.68s p90= 35.17s $0.2696 calls=134
+exact        n=  5 right=  4 wrong= 0 unsure= 1 mean= 25.89s med= 25.89s p90= 31.84s $0.0898 calls=43
+same shape   n=  9 right=  8 wrong= 0 unsure= 1 mean= 27.05s med= 21.36s p90= 37.79s $0.1647 calls=84
+reworded     n=  1 right=  1 wrong= 0 unsure= 0 mean= 23.68s med= 23.68s p90= 23.68s $0.0150 calls=7
+  v1_sampleapp_login_03 unsure browser_use class=- failure=- at=None 'I couldn’t retrieve the status message: the HTTP page failed to load, | want Welcome, Grace! | 
+  v2_textinput_button_02 unsure browser_use class=- failure=- at=None 'I couldn’t access the page: the browser encountered a privacy/certifi | want Go now | 

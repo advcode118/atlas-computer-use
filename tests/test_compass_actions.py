@@ -266,6 +266,9 @@ def test_blind_action_set_is_pinned():
     v2 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v2.json").read_text(encoding="utf-8"))
     digest2 = hashlib.sha256(json.dumps(v2["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest2 == "19f76f675b74acef6fd9c7bdab3ec4c3548ac192697d1fdfa386a5ed5fd870ab"
+    v3 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v3.json").read_text(encoding="utf-8"))
+    digest3 = hashlib.sha256(json.dumps(v3["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest3 == "679c210c48b0bc7cc14e8e053015d9e216b825b372750fc7f105bd6d0d62199e"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():
@@ -308,3 +311,33 @@ def test_an_answer_read_by_position_follows_the_same_shaped_task(tmp_path, shop)
     assert r2.ok and r2.answer == "Chisel" and r2.model_calls == 0
     assert r2.metadata["trace"]["steps"][-1]["how"] == "position"
     eng.close()
+
+
+def test_a_link_chosen_by_a_task_value_may_open_an_address_with_another_id(tmp_path, shop):
+    task = "On {u}/catalogue open the {p}, add it to the cart and tell me the cart total"
+    actor = Actor([{"steps": [("click", ("link", "Steel Bottle"), "")]},
+                   {"steps": [("click", ("button", "Add to cart"), "")], "expect": "Cart total: $18.50", "answer": "$18.50",
+                    "params": {"product": "Steel Bottle"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(task.format(u=shop.url, p="Steel Bottle"), f"{shop.url}/catalogue", commit_approved=True, fallback=False).ok
+    r = eng.act(task.format(u=shop.url, p="Camp Mug"), f"{shop.url}/catalogue", commit_approved=True, fallback=False)
+    assert r.ok and r.answer == "$9.75" and r.model_calls == 0  # /item?id=p2 was recorded; /item?id=p6 is right here
+    assert _path_matches("/item?id=p2", "http://x/item?id=p6", {}, ids_follow=True)
+    assert not _path_matches("/item?id=p2", "http://x/item?id=p6", {})
+    assert not _path_matches("/item?id=p2", "http://x/cart?id=p6", {}, ids_follow=True)
+    eng.close()
+
+
+def test_a_password_the_page_shows_is_read_there_on_replay_and_never_stored(tmp_path, shop):
+    task = f"Sign in at {shop.url}/demo-login with the demo account shown on the page and tell me the message"
+    actor = Actor([{"steps": [("fill", ("textbox", "User"), "guest"), ("fill", ("textbox", "Password"), "tulip-88"),
+                              ("click", ("button", "Enter"), "")],
+                    "expect": "Demo sign-in worked.", "answer": "Demo sign-in worked."}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/demo-login", commit_approved=True, fallback=False)
+    assert r1.ok and r1.learned
+    r2 = eng.act(task, f"{shop.url}/demo-login", commit_approved=True, fallback=False)
+    assert r2.ok and r2.model_calls == 0 and r2.answer == "Demo sign-in worked."
+    eng.close()
+    assert b"tulip-88" not in (tmp_path / "c.sqlite").read_bytes()
+    assert "tulip-88" not in json.dumps(r1.metadata["trace"]) + json.dumps(r2.metadata["trace"])
