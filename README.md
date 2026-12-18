@@ -2,9 +2,14 @@
 
 <!-- mcp-name: io.github.advcode118/compass-browser -->
 
-**Compass remembers the way around websites, so your AI agent doesn't have to find it again.**
+**Compass lets your AI agent do tasks and look things up on websites, and only has to work them out once.**
 
-The first time an agent looks something up on a site, Compass saves the route: which page to open and where the answer sits on it. Next time, even for a different item, it follows that route and reads the answer fresh from the live page. It never saves the answer itself.
+The first time, a model works out each step: what to click, what to type, where the answer is. Compass saves the steps that worked. Next time, even for a different item, it repeats them in a real browser and checks each one, with no model if they still fit. If something has changed, the model takes over from that point.
+
+- **Do things:** click, type, choose from lists, tick boxes, hover, scroll, drag and drop, upload a file, switch tabs, answer pop-ups and work inside frames. It stops before sending anything unless you approve.
+- **Look things up:** find a short fact on a public page, read fresh from the live page every time.
+
+[See real recordings of it working](https://compass-browser.vercel.app/#demo).
 
 There are two ways to use it:
 
@@ -14,6 +19,25 @@ There are two ways to use it:
 | **Python package** | An OpenAI key | Your own scripts, the command line, or as a replacement for Browser Use's `Agent` |
 
 ## Results
+
+### Tasks
+
+189 paired browser tasks (logins, carts, filters, searches, forms) in nine pre-registered sets on websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. This adds up all nine sets, the bad ones included.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right answers | 183 of 189 | 187 of 189 |
+| Wrong answers | 2 | 0 |
+| Average time, repeats on saved steps alone (60) | 4.0s | 17.4s |
+| Average time, all repeats (141) | 13.1s | 18.3s |
+| Average time, first task of its kind (48) | 19.1s | 19.0s |
+| Average time, everything | 14.6s | 18.5s |
+| 90th percentile time, everything | 24.8s | 25.9s |
+| Cost, everything | $1.74 | $2.57 |
+
+We aimed for repeats at least 3 times faster; overall they were 1.4 times faster. Both wrong answers were in the third set, from reusing steps for the wrong product, and the six later sets had none. Set 8 failed our release rule: on one shop Compass couldn't see the buttons and gave up on 4 tasks. Set 9 passed. When Compass got stuck (14 tasks) it averaged 77s against 17s. We have since fixed the causes, but those last fixes are only covered by our own tests, not a new blind set. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
+
+### Lookups
 
 400 paired lookups on 20 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. The questions, marking and targets were fixed before the first run.
 
@@ -26,7 +50,7 @@ There are two ways to use it:
 | Average time, first question on a site (40) | 8.8s | 8.2s |
 | Cost, everything | $2.35 | $4.13 |
 
-It pays off when you come back to a site with similar questions; the first one is no faster and costs more. Compass saves the route after it has answered, typically in another 7 seconds. The test waited for that before the next question and counted its cost. These numbers are for the Python version.
+It pays off when you come back to a site with similar questions; the first one is no faster and costs more. Compass saves the route after it has answered, typically in another 7 seconds. The test waited for that before the next question and counted its cost. All these numbers are for the Python version.
 
 This was the fourth test of this kind. The first was stopped early when it went badly, the second passed on easier questions, and the third missed our speed target (1.4 times faster after the first question, against a target of 3). This one reached 3.2. [Tasks, rules and every result](benchmarks/blind_v4).
 
@@ -38,7 +62,7 @@ This was the fourth test of this kind. The first was stopped early when it went 
 Install Compass for me by following https://compass-browser.vercel.app/install.md
 ```
 
-**One click**, once you've done steps 1 and 2 below: [add to Cursor](https://cursor.com/install-mcp?name=compass&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJodHRwczovL2dpdGh1Yi5jb20vYWR2Y29kZTExOC9hdGxhcy1jb21wdXRlci11c2UvcmVsZWFzZXMvZG93bmxvYWQvdjEuMS4wL2NvbXBhc3NfYnJvd3Nlci0xLjEuMC1weTMtbm9uZS1hbnkud2hsIiwiY29tcGFzcy1icm93c2VyIl19) or [add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522compass%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522https%253A%252F%252Fgithub.com%252Fadvcode118%252Fatlas-computer-use%252Freleases%252Fdownload%252Fv1.1.0%252Fcompass_browser-1.1.0-py3-none-any.whl%2522%252C%2522compass-browser%2522%255D%257D).
+**One click**, once you've done steps 1 and 2 below: [add to Cursor](https://cursor.com/install-mcp?name=compass&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJodHRwczovL2dpdGh1Yi5jb20vYWR2Y29kZTExOC9hdGxhcy1jb21wdXRlci11c2UvcmVsZWFzZXMvZG93bmxvYWQvdjEuMS4xL2NvbXBhc3NfYnJvd3Nlci0xLjEuMS1weTMtbm9uZS1hbnkud2hsIiwiY29tcGFzcy1icm93c2VyIl19) or [add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522compass%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522https%253A%252F%252Fgithub.com%252Fadvcode118%252Fatlas-computer-use%252Freleases%252Fdownload%252Fv1.1.1%252Fcompass_browser-1.1.1-py3-none-any.whl%2522%252C%2522compass-browser%2522%255D%257D).
 
 **By hand:**
 
@@ -47,7 +71,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
 2. Download Compass once. A slow first download can make an agent give up waiting.
 
    ```bash
-   uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser --help
+   uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser --help
    ```
 
 3. Add it to your agent.
@@ -55,7 +79,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
    **Claude Code**
 
    ```bash
-   claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser
+   claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser
    ```
 
    **Cursor** (`~/.cursor/mcp.json`), **Claude Desktop** and most other clients. VS Code uses `"servers"` instead of `"mcpServers"`.
@@ -67,7 +91,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
          "command": "uvx",
          "args": [
            "--from",
-           "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl",
+           "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl",
            "compass-browser"
          ]
        }
@@ -80,13 +104,13 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
    ```toml
    [mcp_servers.compass]
    command = "uvx"
-   args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl", "compass-browser"]
+   args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl", "compass-browser"]
    startup_timeout_sec = 60
    ```
 
 4. Check it: `uv run https://compass-browser.vercel.app/check.py` finds a browser (downloading Chromium if you have none), starts Compass and reads one page.
 
-5. Restart your agent and ask: *Use Compass to find the latest version of the serde crate on lib.rs.* Then ask about `tokio`, and it follows the saved route.
+5. Restart your agent and ask: *Use Compass to find the latest version of the serde crate on lib.rs.* Then ask about `tokio`, and it follows the saved route. Or give it a task: *Use Compass to log in to saucedemo.com as standard_user with password secret_sauce, add the backpack to the cart and tell me its price. You can submit the login and add to the cart.*
 
 Compass uses its own Chromium, or Chrome or Edge if you have them. If you have none of these, run `uvx playwright install chromium`.
 
@@ -97,7 +121,7 @@ Compass uses its own Chromium, or Chrome or Edge if you have them. If you have n
 You need Python 3.11 or newer.
 
 ```bash
-pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl"
+pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl"
 playwright install chromium
 export OPENAI_API_KEY="your-key"   # PowerShell: $env:OPENAI_API_KEY="your-key"
 ```
@@ -146,7 +170,7 @@ compass stats
 compass skills
 ```
 
-## Do things on a site (`compass.act`, new; ships in 1.1.1)
+## Do things on a site (`compass.act`)
 
 `act` carries out a task in the browser, then tells you what the page shows at the end. It can click, type, pick from lists, tick boxes, press keys, hover to open menus, scroll (including pages that load more as you scroll), go back, follow links that open a new tab and switch or close tabs, accept alerts and confirms (and read what they say), work inside frames, upload a file named in the task, and drag and drop. It saves the steps it took, with a check for each one: the page must be where the step was recorded, the target must be exactly one element, and the step must visibly change the page as it did before. On a repeat it follows the steps with no model calls. If a check fails, the model carries on from that page and Compass saves the new way (or, when the same steps lead somewhere else, as with a wrong password, saves both and tells them apart by what the page shows).
 
@@ -165,26 +189,16 @@ print(r.metadata["trace"])  # every step: what it targeted, what the check saw, 
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
 - **From an MCP client, with no API key:** your agent drives with `act_start`, `act_step` and `act_done`. Compass records and checks every step, and the next such task replays from `act_start` with no model at all. With `--enable-llm` there is also `compass_act`, where Compass's own model drives (it needs an OpenAI key).
 
-**Results.** Six pre-registered blind sets of action tasks on 20 sites neither arm had seen (logins with right and wrong passwords, carts, filters, searches, forms, a calculator), 128 paired runs against Browser Use 1.0.12 with the same model:
-
-| | Compass | Browser Use |
-|---|---:|---:|
-| Right answers | 126 of 128 | 126 of 128 |
-| Wrong answers | 2 (third set, since fixed) | 0 (2 unsure: its browser could not open the site) |
-| Average time, first task on a site (32) | 12.7s | 18.9s |
-| Average time, repeats (96) | 8.8s | 18.7s |
-| Cost, everything | $0.77 | $1.72 |
-
-Our target was repeats at least 3 times faster. Only the third set reached it (4.4x); across all six, repeats were 2.1 times faster and 2.9 times cheaper. Exactly repeated tasks run on the saved steps in 2 to 10 seconds. A task of the same shape with other values (another product, another user) on a site seen once often meets something the saved steps did not cover, such as a product named in its address or a filter that listens for key presses. It then falls back to the model from that step. Each set found new cases of this kind; we fixed them and tested the fixes on the next set, never by rerunning one. The third set's two wrong answers came from a route replayed for another product although the product name steered none of its steps. A route now replays for other values only if every value steers a step, and the next three sets gave no wrong answers. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
+Repeating a task with other values doesn't always skip the model. If a saved step doesn't fit the new values, such as a page where only the price sits next to each "Add to cart" button, the model takes over from that step. Saved steps replay for other values only if every value steers a step.
 
 ## When to leave it off
 
-- **You'll only ask once.** The first question on a site is no faster, and costs more.
+- **You'll only do it once.** The first time on a site is no faster, and can cost more.
 - **The site needs your own login.** Compass opens a clean browser with none of your accounts. `act` can sign in with a user name and password given in the task.
 - **You want a purchase, payment or booking.** `run` refuses them; `act` stops before sending anything unless you pass `commit_approved=True`.
 - **The site blocks bots.** Compass doesn't try to get past "verify you're human" pages.
 
-## How it works
+## How lookups work
 
 1. **Purchases, payments and bookings are refused** before any page opens (`approval_required`).
 2. **Exact repeat:** the saved route runs live in a separate process and the answer is checked against the page. No model calls.
@@ -196,7 +210,12 @@ With the MCP server, your agent does steps 3 and 4 itself using the `find_skill`
 
 ## What it stores
 
-Routes, page addresses, page titles, and the names of links and headings, in `~/.compass/`. Delete that folder to forget everything, or set `COMPASS_DB` to keep it elsewhere. Compass has no server and sends nothing to us. The Browser Use fallback sends anonymous usage data to Browser Use unless you set `ANONYMIZED_TELEMETRY=false`.
+In `~/.compass/`:
+
+- **Lookups:** routes, page addresses, page titles, and the names of links and headings. Never the answer.
+- **Tasks:** the steps, and short pieces of page text used to check them, which can include the last result. Never passwords.
+
+Delete that folder to forget everything, or set `COMPASS_DB` to keep it elsewhere. Compass has no server and sends nothing to us. The Browser Use fallback sends anonymous usage data to Browser Use unless you set `ANONYMIZED_TELEMETRY=false`.
 
 ## Work on Compass
 

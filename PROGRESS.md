@@ -41,6 +41,12 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
   - Background learning: 100 times, mean `9.0s`, median `6.9s`, max `39s`, `$1.01` (inside Compass's `$2.35`). Someone who asks again within those seconds gets no reuse.
   - Slow rows, all **ours** and all right: 9 fallbacks to Browser Use (17 to 34 s) on `juliahub` (4), `elpa` (2), `bioconductor` (2) and `genenames` (1). The quick step ran out of turns or could not find the page.
 
+- [x] **M10: Browser tasks (v1.1.1)** — `compass.act` and the key-free MCP tools `act_start`, `act_step`, `act_done`: saved steps with a check on each, a stop before anything is sent, and a trace of every run. Nine pre-registered blind sets in `benchmarks/actions_v1` (189 pairs, all counted):
+  - Right: **183/189** (2 wrong, 4 unsure) vs Browser Use **187/189** (2 unsure). Mean `14.6s` vs `18.5s`, p90 `24.8s` vs `25.9s`, `$1.74` vs `$2.57`.
+  - Repeats: `13.1s` vs `18.3s` mean (**1.40x**; the target was 3x). The 60 that needed no model call: `4.0s` vs `17.4s`. First visits: `19.1s` vs `19.0s`.
+  - Set 8 failed the release rule (4 unsure on one shop); set 9, run after the fixes, passed it. The fixes made after set 9 are covered by offline tests and the practice set only.
+  - Known limit: where only the price sits next to each "Add to cart", steps saved for one product are not reused for another, so the model is needed again.
+
 ## Log
 
 ### 2026-12-16 — `blind_v2` complete + Opus 5.5 adversarial hardening complete

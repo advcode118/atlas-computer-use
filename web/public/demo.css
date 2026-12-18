@@ -1,0 +1,52 @@
+/* The recorded demo: a film, what was done in it, and the three runs on one time scale. */
+.stage { display: grid; grid-template-columns: minmax(0,1fr) 320px; margin-top: 44px; scroll-margin-top: 24px; border: 1px solid #303030; border-radius: 17px; overflow: hidden; background: var(--panel) }
+.screen { position: relative; aspect-ratio: 1440/900; background: #1a1a1a }
+.screen video { display: block; width: 100%; height: 100%; object-fit: contain }
+#toggle { position: absolute; inset: 0; display: grid; place-items: center }
+#toggle:focus-visible { outline-offset: -4px }
+#toggle svg { box-sizing: content-box; width: 26px; height: 26px; padding: 22px; border-radius: 50%; background: var(--course); color: #140b05; box-shadow: 0 6px 30px #0008 }
+.playing #toggle svg { opacity: 0 }
+.log { display: flex; flex-direction: column; padding: 22px 24px; border-left: 1px solid var(--hair) }
+.log h3 { font-size: 19px }
+.log #run-task { margin-top: 8px; font-size: 14px; line-height: 1.5 }
+.log ol { list-style: none; padding: 0; margin-top: 20px; font-size: 15px; line-height: 1.35 }
+.log li { display: flex; gap: 10px; padding-block: 3px; color: #6d6d73 }
+.log li::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #3a3a3e }
+.log li span { margin-left: auto; font-variant-numeric: tabular-nums }
+.log li.now,.log li.done { color: var(--ink) }
+.log li.now::before,.log li.done::before { background: var(--course) }
+.log li.think.now,.log li.think.done { color: var(--first) }
+.log li.think.now::before,.log li.think.done::before { background: var(--first) }
+.clock { display: flex; align-items: baseline; gap: 12px; margin-top: auto; padding-top: 20px; font-size: 14px }
+.clock b { font-size: 38px; line-height: 1; font-weight: 520; letter-spacing: -.05em; color: var(--ink); font-variant-numeric: tabular-nums }
+.runs { margin-top: 18px }
+.run { display: grid; grid-template-columns: 250px minmax(0,1fr) 64px; gap: 18px; align-items: center; width: 100%; padding: 9px 14px; border: 1px solid transparent; border-radius: 12px; text-align: left }
+.run:hover { background: #141414 }
+.run[aria-pressed=true] { background: #161616; border-color: #3a3a3a }
+.who b { display: block; font-weight: 540; line-height: 1.35 }
+.who small { font-size: 13px; color: #96969c }
+.track { display: block }
+.track .bar { position: relative; display: block; height: 26px; border-radius: 5px; overflow: hidden; background: var(--course) }
+.track i { position: absolute; inset-block: 0; background: #6d78b8 }
+.track em { position: absolute; inset-block: 0; left: 0; width: 3px; background: white; opacity: 0 }
+.run[aria-pressed=true] em { opacity: 1 }
+.took { text-align: right; font-size: 19px; font-weight: 540; font-variant-numeric: tabular-nums; letter-spacing: -.03em }
+.key { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 12px; padding-left: 14px; font-size: 14px }
+.key i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; background: var(--course) }
+.key i.think { background: #6d78b8 }
+.can { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 38px 5%; margin-top: 22px }
+.can .try { color: #e6e6e6; border-left: 2px solid var(--course); padding-left: 14px; font-size: 15px }
+@media (max-width: 1000px) {
+  .stage { grid-template-columns: minmax(0,1fr) }
+  .log { border-left: 0; border-top: 1px solid var(--hair); min-height: 330px }
+  .run { grid-template-columns: 200px minmax(0,1fr) 56px }
+}
+@media (max-width: 740px) {
+  .can { grid-template-columns: minmax(0,1fr) }
+  .log { padding: 18px 16px }
+  .run { grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 12px 10px }
+  .track { grid-row: 2; grid-column: 1/-1 }
+  .track .bar { height: 18px }
+  .key { padding-left: 10px }
+  #toggle svg { width: 20px; height: 20px; padding: 17px }
+}

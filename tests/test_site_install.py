@@ -57,13 +57,13 @@ def test_built_site_has_working_install_targets_and_local_assets(tmp_path):
     for asset in re.findall(r'(?:src|href)="/([^"]+)"', page):
         assert (tmp_path / urlsplit(asset).path).is_file(), asset
     data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', page, re.S).group(1))
-    pairs = {task["oracle"]["key"]: (compass, browser) for task, compass, browser in build.load(source)
-             if task["site_host"] == "snapcraft.io" and compass["replicate"] == 1 and compass["reused"]}
-    assert {run["name"] for run in data["replays"]} == {"gimp", "firefox", "thunderbird"}
-    for run in data["replays"]:
-        compass, browser = pairs[run["name"]]
-        assert run["answer"] == compass["answer"] == browser["answer"]
-        assert run["times"] == [round(1000 * row["elapsed_s"]) for row in (compass, browser)]
+    film = {run["name"]: run for run in json.loads((build.WEB / "demo" / "demo.json").read_text(encoding="utf-8"))["runs"]}
+    assert [run["id"] for run in data["demo"]] == ["first", "again", "browser_use"]
+    for run in data["demo"]:  # the page tells what was recorded, and the recording is there
+        assert (run["s"], run["calls"], run["think"]) == tuple(film[run["id"]][k] for k in ("s", "calls", "model"))
+        assert all(0 <= a < b <= run["s"] for a, b in run["think"]) and run["answer"] in film[run["id"]]["answer"]
+        assert (tmp_path / f"{run['id']}.mp4").is_file() and (tmp_path / f"{run['id']}.jpg").is_file()
+        assert f'data-run="{run["id"]}"' in page
     anchors = re.findall(r'\bid="([^"]+)"', page)
     assert len(anchors) == len(set(anchors))
     for target in re.findall(r'href="#([^"]+)"', page):
@@ -81,3 +81,13 @@ def test_registry_entry_matches_the_package():
     assert package["identifier"] == project["name"] and project["name"] in project["scripts"]
     assert f"mcp-name: {server['name']} " in (ROOT / "README.md").read_text(encoding="utf-8")
     assert len(server["description"]) <= 100
+
+
+def test_readme_gives_the_task_results_of_every_blind_set():
+    t = build.task_results()
+    table = (ROOT / "README.md").read_text(encoding="utf-8").split("### Tasks", 1)[1].split("### Lookups", 1)[0]
+    assert t["sets"] == 9 and f"{t['n']} paired browser tasks" in table
+    for c, b in ([f"{x} of {t['n']}" for x in t["right"]], map(str, t["wrong"]), *(
+            [f"{x:.1f}s" for x in t[k]] for k in ("saved_mean", "again_mean", "first_mean", "all_mean", "p90")),
+            [f"${x * t['n'] / 100:.2f}" for x in t["usd"]]):
+        assert f"| {c} | {b} |" in table

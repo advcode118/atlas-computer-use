@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.advcode118/compass-browser",
   "title": "Compass",
-  "description": "Remembers the way around websites, so your agent answers repeat lookups without browsing again.",
+  "description": "Browser tasks and lookups for your agent. Saves the steps that worked, so repeats are quick.",
   "websiteUrl": "https://compass-browser.vercel.app",
   "repository": {
     "url": "https://github.com/advcode118/atlas-computer-use",
     "source": "github"
   },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "compass-browser",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

@@ -31,7 +31,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .in { width: min(85%, 1240px); margin-inline: auto }
 .top,.compat,main>section { border-bottom: 1px solid var(--hair) }
 .top { position: relative; z-index: 2 }
-.top .in,.mark,nav,.button,.actions,.compat .in,.compat a,.text,.bar,.examples,.controls,.legal {
+.top .in,.mark,nav,.button,.actions,.compat .in,.compat a,.text,.route .bar,.examples,.legal {
   display: flex;
   align-items: center;
 }
@@ -70,7 +70,7 @@ nav a:hover,.compat a:hover,footer a:hover { color: white }
   .mark:hover img,.mark:focus-visible img { transform: rotate(24deg) scale(1.08) }
   .planet { transition: translate .5s ease-out }
   .traffic use { animation: travel 8s linear infinite }
-  .paused .traffic use,body:has(dialog[open]) .traffic use { animation-play-state: paused }
+  .paused .traffic use { animation-play-state: paused }
   @keyframes travel {
     0% { stroke-dashoffset: 9 }
     28%,100% { stroke-dashoffset: -101 }
@@ -116,7 +116,7 @@ p { color: var(--soft); letter-spacing: -.012em }
 .compat a:hover img { opacity: 1 }
 .compat a[href="#cursor"] { text-transform: uppercase; letter-spacing: .02em; font-size: clamp(14px,1.27vw,19px); font-weight: 630 }
 
-/* Examples and session replay */
+/* Examples */
 main>section:not(.hero),footer { padding-block: var(--gap) }
 h2 { font-size: clamp(38px,3.85vw,57px); line-height: 1.1; letter-spacing: -.042em; margin-bottom: 24px }
 h3 { font-weight: 555; letter-spacing: -.03em; font-size: 21px }
@@ -126,24 +126,19 @@ p a,.panels a { color: #ff9967; text-decoration: underline; text-underline-offse
 .explain>div,.panels,.panel li>div,.ask>div { min-width: 0 }
 .text { gap: 8px; font-weight: 500 }
 .explain .text { margin-top: 24px }
-.route,dialog,.board { border: 1px solid #303030; border-radius: 17px; background: var(--panel); overflow: hidden }
-.bar,.examples,.controls { gap: 10px; padding: 18px 24px; font-size: 15px }
-.bar { border-bottom: 1px solid var(--hair); font-weight: 530 }
-.bar span,#close { margin-left: auto; color: var(--soft) }
+.route,.board { border: 1px solid #303030; border-radius: 17px; background: var(--panel); overflow: hidden }
+.route .bar,.examples { gap: 10px; padding: 18px 24px; font-size: 15px }
+.route .bar { border-bottom: 1px solid var(--hair); font-weight: 530 }
+.route .bar span { margin-left: auto; color: var(--soft) }
 pre,code { font: 14px/1.7 Consolas,"Liberation Mono",monospace }
 pre { overflow: auto; color: #e6e6e6; scrollbar-width: thin }
 .route pre { padding: 40px 24px }
 mark,.examples b { color: var(--course); background: none }
 .examples { justify-content: space-between; border-top: 1px solid var(--hair) }
 .examples b { margin-left: 6px; font-weight: 500 }
-dialog { color: inherit; padding: 0; width: min(95%,980px); max-width: none; max-height: 94dvh }
-dialog[open] { display: flex; flex-direction: column }
-body:has(dialog[open]) { overflow: hidden }
-dialog::backdrop { background: #000c; backdrop-filter: blur(8px) }
-#close { padding: 4px; display: flex }
 
 /* Paired benchmark data */
-#results,#limits { background: #0e0e0e }
+#does,#results,#limits { background: #0e0e0e }
 .say { max-width: 825px }
 .lede,.explain p { font-size: 18px }
 .ridges { position: relative; margin: 48px 0 14px }
@@ -158,6 +153,7 @@ dialog::backdrop { background: #000c; backdrop-filter: blur(8px) }
 .score { border-collapse: collapse; width: 100%; margin: 44px 0 60px; font-variant-numeric: tabular-nums }
 .score :is(td,th) { text-align: right; border-bottom: 1px solid var(--hair); padding: 14px 0 14px 8px }
 .score tbody th { text-align: left; font-weight: 430; padding-left: 0; color: var(--soft) }
+.lookups { margin-top: var(--gap) }
 .facts,.stop { display: grid; grid-template-columns: 1fr 1fr; gap: 38px 8% }
 .stop { margin-top: 48px }
 
@@ -233,7 +229,7 @@ footer li { margin-top: 10px }
 }
 @media (max-width: 740px) {
   .menu { display: flex; padding: 8px; margin: 0 -8px 0 10px }
-  .controls button,#close,.copy { min-height: 40px; padding-inline: 10px; align-items: center }
+  .copy { min-height: 40px; padding-inline: 10px; align-items: center }
   .menu svg { width: 23px; height: 23px }
   nav { display: none; position: absolute; inset: 100% 0 auto; padding: 12px 5.5% 20px; background: #101010; box-shadow: 0 15px 24px #0007 }
   .top:has(.menu[aria-expanded=true]) nav { display: grid; gap: 0 }
@@ -266,7 +262,7 @@ footer li { margin-top: 10px }
   footer ul,footer h3,.legal { font-size: 13px }
   .legal { gap: 10px }
   .legal .mark { font-size: 17px }
-  .controls,.bar { padding: 14px }
+  .route .bar { padding: 14px }
   #end .actions { flex-direction: column; gap: 20px }
 }
 @media (max-width: 380px) {

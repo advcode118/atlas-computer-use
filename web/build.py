@@ -1,6 +1,7 @@
-"""Build web/dist from template.html, the blind_v4 results and the files in web/public.
+"""Build web/dist from template.html, the benchmark results, the demo recording and the files in web/public.
 
-Every benchmark number on the page is computed here from the raw rows, so nothing is typed by hand.
+Every benchmark number on the page is computed here from the raw rows, so nothing is typed by hand: lookups from
+benchmarks/blind_v4, tasks from all the blind sets in benchmarks/actions_v1. The demo in web/demo is made by record_demo.py.
 web/public holds what AI agents read (install.md, llms.txt, check.py), the link preview image and the hosting rules.
 Run: python web/build.py [path/to/paired_*.jsonl]
 To try a build at another address, set COMPASS_SITE=https://that-address so the instructions point at it.
@@ -15,12 +16,14 @@ import re
 import shutil
 import statistics as st
 import sys
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent
 BENCH = ROOT / "benchmarks" / "blind_v4"
+TASKS = ROOT / "benchmarks" / "actions_v1" / "results"
 REPO = "https://github.com/advcode118/atlas-computer-use"
 LIVE = "https://compass-browser.vercel.app"
 SITE = os.environ.get("COMPASS_SITE", LIVE).rstrip("/")
@@ -56,8 +59,10 @@ UV = step(
 )
 WARM = step("Open a new terminal and download Compass. This takes about a minute, once.", cmd(f"{RUN} --help"))
 ASK = step(
-    "Restart your agent and ask something about a website. Ask again about a different item and it'll use the saved route.",
-    cmd("Use Compass to find the latest version of the serde crate on lib.rs", "Example question"),
+    "Restart your agent and give it a lookup or a task. Then ask for a similar one, and it'll use the saved steps.",
+    cmd("Use Compass to find the latest version of the serde crate on lib.rs", "Example lookup"),
+    cmd("Use Compass to log in to saucedemo.com as standard_user with password secret_sauce, add the backpack to the cart "
+        "and tell me its price. You can submit the login and add to the cart.", "Example task"),
 )
 BROWSER = ('<p class="note">Compass uses its own Chromium, or Chrome or Edge if you have them. '
            "If you have none of these, run <code>uvx playwright install chromium</code>.</p>")
@@ -78,7 +83,7 @@ startup_timeout_sec = 60"""
 
 PIP = f'pip install "compass-browser[all] @ {WHEEL}"\nplaywright install chromium'
 KEY = step(
-    "Set your OpenAI key. A new kind of question cost about {{LEARN_USD}} in our test. Following a saved route costs almost nothing.", OS,
+    "Set your OpenAI key. In our tests a new lookup cost about {{LEARN_USD}} and a new task about {{TASK_FIRST_USD}}. Repeating saved steps needs no model.", OS,
     f'<div class="unix">{cmd("export OPENAI_API_KEY=your-key")}</div>',
     f'<div class="win">{cmd(chr(36) + "env:OPENAI_API_KEY = " + chr(34) + "your-key" + chr(34))}</div>',
 )
@@ -93,6 +98,18 @@ compass.wait_learning()  # you have the answer; this lets it finish saving the r
 # Same kind of question, so this follows the saved route
 second = compass.run("What is the latest version of httpx?", "https://pypi.org/")
 print(second.answer, second.source, second.elapsed_s)'''
+ACT = '''from compass import Compass
+
+compass = Compass()
+shop = "https://bstackdemo.com/"
+task = "Show only {} phones, add the {} to the bag and tell me the bag's subtotal"
+
+first = compass.act(task.format("Samsung", "Galaxy S20+"), shop)
+print(first.answer, first.elapsed_s)
+
+# Same task, another phone, so this repeats the saved steps
+again = compass.act(task.format("Google", "Pixel 4"), shop)
+print(again.answer, again.model_calls, again.elapsed_s)'''
 BU = '''import asyncio
 from browser_use import ChatOpenAI
 from compass import CompassAgent as Agent  # was: from browser_use import Agent
@@ -116,8 +133,9 @@ CLIENTS = [
     ("antigravity", "Antigravity", mcp(step("Add it from your terminal.", cmd(f"agy mcp add compass -- {RUN}")))),
     ("devin", "Devin", mcp(step("Add it from your terminal.", cmd(f"devin mcp add -s user compass -- {RUN}")))),
     ("python", "Python", "<ol>" + step("Install Compass with Python 3.11 or newer.", cmd(PIP)) + KEY
-     + step("Ask two similar questions.", cmd(PY, "Python example")) + "</ol>"
-     '<p class="note">If Compass isn\'t sure, it hands the question to Browser Use and learns from that run.</p>'),
+     + step("Do a task, then do it again for something else.", cmd(ACT, "Python task example"))
+     + step("Or look something up.", cmd(PY, "Python lookup example")) + "</ol>"
+     '<p class="note">If Compass gets stuck, it hands over to Browser Use, unless it has already sent something.</p>'),
     ("browser-use", "Browser Use", "<ol>" + step("Install both together.", cmd(PIP)) + KEY
      + step("Change one import in your script. Everything else stays the same.", cmd(BU, "Browser Use example")) + "</ol>"),
     ("terminal", "Terminal", "<ol>" + step("Install Compass with Python 3.11 or newer.", cmd(PIP)) + KEY
@@ -129,12 +147,19 @@ CLIENTS = [
 ]
 
 FAQ = [
+    ("Can it buy something or send a form by mistake?",
+     "It stops before any step that sends something, such as a form, an order or a booking, and asks. It only carries on if you approve, "
+     "and once something has been sent it never starts the task again, so nothing is sent twice. Give approval for the task you mean, not in general."),
+    ("What happens when the website changes?",
+     "Compass checks every step: it must be on the same page, find exactly one match, and see the page change the way it did before. "
+     "If a check fails, the model takes over from that point and Compass saves the new way."),
     ("Can it give me an out-of-date answer?",
      "It opens the live page every time and only returns text that's on that page now. It can still read the wrong thing on the right page, "
      "which is how the wrong answers in our earlier tests happened, so check the link it gives you when the answer matters."),
     ("What does it store, and where?",
-     "Routes, page addresses, page titles, and the names of links and headings, in a folder called <code>.compass</code> in your home folder. "
-     "Delete that folder to forget everything."),
+     "For lookups: routes, page addresses, page titles, and the names of links and headings, never the answer. For tasks: the steps, and short pieces "
+     "of page text it uses to check them, which can include the last result. It doesn't save passwords. Everything is in a folder called "
+     "<code>.compass</code> in your home folder. Delete that folder to forget it all."),
     ("Does anything leave my computer?",
      "Compass has no server and sends us nothing. Your agent's model sees the pages it reads, as with any browsing tool. "
      "The Python version sends page content to OpenAI, and its Browser Use fallback sends anonymous usage data to Browser Use unless you set "
@@ -142,11 +167,11 @@ FAQ = [
     ("What does it cost?",
      "Compass itself is free. In a chat agent it uses your existing plan. In Python you pay OpenAI for the model calls."),
     ("My agent isn't using it. What do I do?",
-     "Say \"use Compass\" in your question. If your agent can't see it, run the download step again in a terminal, since a slow first download can make the agent give up waiting."),
+     "Say \"use Compass\" in your message. If your agent can't see it, run the download step again in a terminal, since a slow first download can make the agent give up waiting."),
     ("How do I remove it?",
      "In Claude Code, run <code>claude mcp remove compass -s user</code>. In other agents, delete the Compass entry you added. Then delete the <code>.compass</code> folder."),
     ("Which setups have you tried?",
-     "We ran full sessions in Claude Code on Windows, and the Python version on Windows. We tested that the Compass server starts and answers on its own. "
+     "We ran full lookup sessions in Claude Code on Windows, and lookups and tasks with the Python version on Windows. We tested that the Compass server starts and answers on its own. "
      "The steps for other agents follow their own documentation, so <a href=\"{{REPO}}/issues\">tell us</a> if one doesn't work."),
 ]
 
@@ -161,21 +186,90 @@ def load(path: Path) -> list[tuple[dict, dict, dict]]:
     return [(tasks[k[1]], p["compass"], p["browser_use"]) for k, p in sorted(pairs.items()) if len(p) == 2]
 
 
-def replay_data(rows) -> list[dict]:
-    """Use the first replicate for each store version task, not the fastest run."""
-    runs = {}
-    for task, compass, browser in rows:
-        if compass["replicate"] != 1 or not compass["reused"] or task["site_host"] != "snapcraft.io":
-            continue
-        if compass["grade"] != "correct" or browser["grade"] != "correct":
-            continue
-        runs[task["id"]] = {
-            "name": task["oracle"]["key"],
-            "answer": compass["answer"],
-            "times": [round(row["elapsed_s"] * 1000) for row in (compass, browser)],
-        }
-    tasks = ("v4_07_snapcraft_sib_2", "v4_07_snapcraft_sib_1", "v4_07_snapcraft_sib_5")
-    return [runs[key] for key in tasks if key in runs]
+def task_results() -> dict:
+    """Every blind set of browser tasks together, the ones that went badly included."""
+    runs: dict[tuple, dict] = {}
+    for d in sorted(TASKS.glob("blind*/")):
+        name, rep, arm = re.match(r"(blind\d*)_(r\d+)_(compass|browser_use)_", d.name).groups()
+        for text in (d / "rows.jsonl").read_text(encoding="utf-8").splitlines():
+            r = json.loads(text)
+            runs.setdefault((name, rep, r["id"]), {})[arm] = r
+    pairs = [(p["compass"], p["browser_use"]) for p in runs.values() if len(p) == 2]
+    first = [p for p in pairs if p[0]["role"] == "learn"]
+    again = [p for p in pairs if p[0]["role"] != "learn"]
+    saved = [p for p in again if not p[0]["calls"]]
+    stuck = [p for p in pairs if not p[0]["source"].startswith("action_")]
+    secs = lambda xs, arm: [p[arm]["s"] for p in xs]  # noqa: E731
+    usd = lambda xs, arm: 100 * st.mean(p[arm]["usd"] for p in xs)  # noqa: E731
+    count = lambda arm, grade: sum(p[arm]["grade"] == grade for p in pairs)  # noqa: E731
+    n = len(pairs)
+    return {
+        "n": n, "sets": len({k[0] for k in runs}), "first": len(first), "again": len(again), "saved": len(saved),
+        "stuck": len(stuck), "right": [count(0, "correct"), count(1, "correct")], "wrong": [count(0, "wrong"), count(1, "wrong")],
+        "saved_mean": [st.mean(secs(saved, a)) for a in (0, 1)], "again_mean": [st.mean(secs(again, a)) for a in (0, 1)],
+        "first_mean": [st.mean(secs(first, a)) for a in (0, 1)], "all_mean": [st.mean(secs(pairs, a)) for a in (0, 1)],
+        "p90": [p90(secs(pairs, a)) for a in (0, 1)], "stuck_mean": [st.mean(secs(stuck, a)) for a in (0, 1)],
+        "usd": [usd(pairs, a) for a in (0, 1)], "first_usd": usd(first, 0) / 100,
+    }
+
+
+def p90(times: list[float]) -> float:
+    return sorted(times)[(9 * len(times) - 1) // 10]  # nearest rank
+
+
+def line(name: str, c: float, b: float, show, low: bool = True) -> str:
+    """One table row, with the better number marked unless both read the same."""
+    a, z = show(c), show(b)
+    cell = lambda v, best: f'<td class="best">{v}</td>' if best else f"<td>{v}</td>"  # noqa: E731
+    return f'<tr><th scope="row">{name}</th>{cell(a, a != z and (c < b) == low)}{cell(z, a != z and (b < c) == low)}</tr>'
+
+
+def task_score(t: dict) -> str:
+    sec, usd = (lambda v: f"{v:.1f}s"), (lambda v: f"${v:.2f}")
+    return (line("Right answers", *t["right"], lambda v: f"{v} of {t['n']}", low=False)
+            + line("Wrong answers", *t["wrong"], str)
+            + line(f"Average time, repeats on saved steps alone ({t['saved']})", *t["saved_mean"], sec)
+            + line(f"Average time, all repeats ({t['again']})", *t["again_mean"], sec)
+            + line(f"Average time, first task of its kind ({t['first']})", *t["first_mean"], sec)
+            + line("Average time, everything", *t["all_mean"], sec)
+            + line("90th percentile time, everything", *t["p90"], sec)
+            + line("Cost of 100 tasks", *t["usd"], usd))
+
+
+# What each recorded step did, in words. Browser Use writes code, so its steps are described by what the film shows.
+SAID = {"check": "Tick {}", "click": "Click {}"}
+BU_STEPS = {"goto_url": "Open the shop", "wait_for_load": "Wait for the page", "def": "Tick Google",
+            "print": "List the phones on the page", "click_node": "Click Add to cart"}
+TITLES = {"first": ("Compass, first time", "Samsung Galaxy S20+"), "again": ("Compass, again", "Google Pixel 4"),
+          "browser_use": ("Browser Use", "Google Pixel 4")}
+
+
+def demo() -> dict:
+    """The recorded runs as the page shows them: when the model was thinking, and what was done when."""
+    film = json.loads((WEB / "demo" / "demo.json").read_text(encoding="utf-8"))
+    runs = []
+    for r in film["runs"]:
+        acts = [[a, SAID[verb].format(name) if r["who"] == "Compass" else BU_STEPS[verb]] for a, _, verb, name, _ in r["steps"]]
+        if r["who"] == "Compass":
+            acts.insert(0, [0, "Open the shop"])
+            acts.append([r["s"], "Read the subtotal"])
+        name, phone = TITLES[r["name"]]
+        runs.append({"id": r["name"], "name": name, "phone": phone, "s": r["s"], "calls": r["calls"], "think": r["model"], "task": r["task"],
+                     "acts": acts, "answer": re.search(r"\$ ?([\d,.]+\d)", r["answer"]).group(1)})
+    return {"recorded": film["recorded"], "runs": runs}
+
+
+def timelines(runs: list[dict]) -> str:
+    """One button per run; its bar shows, on a shared scale, when the model was thinking and when the browser was working."""
+    longest = max(r["s"] for r in runs)
+    out = []
+    for r in runs:
+        calls = f"{r['calls']} model calls" if r["calls"] else "no model calls"
+        think = "".join(f'<i style="left:{100 * a / r["s"]:.2f}%;width:{100 * (b - a) / r["s"]:.2f}%"></i>' for a, b in r["think"])
+        out.append(f'<button type="button" class="run" data-run="{r["id"]}" aria-pressed="false"><span class="who"><b>{r["name"]}</b>'
+                   f'<small>{r["phone"]}, {calls}</small></span><span class="track"><span class="bar" style="width:{100 * r["s"] / longest:.2f}%">'
+                   f'{think}<em></em></span></span><span class="took">{r["s"]:.1f}s</span></button>')
+    return "".join(out)
 
 
 def build(path: Path) -> dict:
@@ -219,19 +313,8 @@ def build(path: Path) -> dict:
         "learn_usd": mean([x[1]["usd"] for x in learned]), "reuse_usd": mean([x[1]["usd"] for x in reused]),
         "wrong": [(n, t["id"], r["answer"], r["expected"]) for n, t, r in wrong],
     }
-    def cell(v, best):
-        return f'<td class="best">{v}</td>' if best else f"<td>{v}</td>"
-
-    def line(name, c, b, show, low=True):
-        a, z = show(c), show(b)
-        return f'<tr><th scope="row">{name}</th>{cell(a, a != z and (c < b) == low)}{cell(z, a != z and (b < c) == low)}</tr>'
-
     def per100(xs, arm):
         return 100 * mean([x[arm]["usd"] for x in xs])
-
-    def p90(xs, arm):
-        times = sorted(secs(xs, arm))
-        return times[(9 * len(times) - 1) // 10]  # nearest rank
 
     time, money = (lambda v: f"{v:.1f}s"), (lambda v: f"${v:.2f}")
     facts["score"] = (
@@ -239,7 +322,7 @@ def build(path: Path) -> dict:
         + line("Average time on a saved route", mean(secs(reused, 1)), mean(secs(reused, 2)), time)
         + line("Average time with no route yet", mean(secs(learned, 1)), mean(secs(learned, 2)), time)
         + line("Average time, everything", mean(secs(rows, 1)), mean(secs(rows, 2)), time)
-        + line("90th percentile time, everything", p90(rows, 1), p90(rows, 2), time)
+        + line("90th percentile time, everything", p90(secs(rows, 1)), p90(secs(rows, 2)), time)
         + line("Cost of 100 lookups on saved routes", per100(reused, 1), per100(reused, 2), money)
         + line("Cost of 100 lookups, everything", per100(rows, 1), per100(rows, 2), money))
     facts["reuse_mean"] = [mean(secs(reused, 1)), mean(secs(reused, 2))]
@@ -248,7 +331,7 @@ def build(path: Path) -> dict:
     facts["usd"] = [sum(x[a]["usd"] for x in rows) for a in (1, 2)]
     facts["fallbacks"] = [len(helped), min(helped, default=0), max(helped, default=0)]
     facts["counts"] = [len(reused), len(rows), len(learned)]
-    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10), "replays": replay_data(rows)}
+    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10)}
 
 
 def curly(page: str) -> str:
@@ -271,7 +354,9 @@ def render(src: Path, destination: Path) -> None:
     plain = lambda s: re.sub(r"<[^>]+>", "", s)  # noqa: E731
     ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in FAQ]}
-    med = f["med"]
+    med, tasks, film = f["med"], task_results(), demo()
+    shot = {r["id"]: r for r in film["runs"]}
+    day = date.fromisoformat(film["recorded"])
     fill = {
         "TABS": "".join(tabs), "PANELS": "".join(panels), "PROMPT_CMD": cmd(PROMPT, "Message for your agent"), "SITE": SITE,
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
@@ -284,9 +369,15 @@ def render(src: Path, destination: Path) -> None:
         "LATER_X": f"{f['later_mean'][1] / f['later_mean'][0]:.1f}",
         "SAVING": str(round(100 * (1 - f["usd"][0] / f["usd"][1]))), "FIRST_MEAN": f"{f['first_mean'][0]:.1f}", "FIRST_BU_MEAN": f"{f['first_mean'][1]:.1f}",
         "N_BU_HELP": str(f["fallbacks"][0]), "BU_HELP_MIN": f"{f['fallbacks'][1]:.0f}", "BU_HELP_MAX": f"{f['fallbacks'][2]:.0f}",
-        "LEARN_USD": f"${f['learn_usd']:.2f}",
+        "LEARN_USD": f"${f['learn_usd']:.2f}", "TASK_FIRST_USD": f"${tasks['first_usd']:.2f}",
+        "TASK_SCORE": task_score(tasks), "TASK_SAVED": f"{tasks['saved_mean'][0]:.1f}", "TASK_SAVED_BU": f"{tasks['saved_mean'][1]:.1f}",
+        "TASK_AGAIN": f"{tasks['again_mean'][0]:.1f}", "TASK_AGAIN_BU": f"{tasks['again_mean'][1]:.1f}",
+        "TASK_STUCK": f"{tasks['stuck_mean'][0]:.0f}", "TASK_STUCK_BU": f"{tasks['stuck_mean'][1]:.0f}",
+        **{f"N_TASK_{k.upper()}": str(tasks[k]) for k in ("n", "saved", "again", "stuck")},
+        "TIMELINES": timelines(film["runs"]), "DEMO_DAY": f"{day.day} {day:%B %Y}",
+        "DEMO_FIRST": f"{shot['first']['s']:.1f}", "DEMO_AGAIN": f"{shot['again']['s']:.1f}", "DEMO_BU": f"{shot['browser_use']['s']:.1f}",
         "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. No route yet: {med['learn']:.1f}.",
-        "DATA": json.dumps({k: b[k] for k in ("groups", "max", "replays")}, separators=(",", ":")).replace("</", "<\\/"),
+        "DATA": json.dumps({**{k: b[k] for k in ("groups", "max")}, "demo": film["runs"]}, separators=(",", ":")).replace("</", "<\\/"),
         "ROUTES": (WEB / "public" / "routes.svg").read_text(encoding="utf-8"),
         **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
@@ -299,13 +390,13 @@ def render(src: Path, destination: Path) -> None:
     if left:
         raise SystemExit(f"unfilled placeholders: {left}")
     (destination / "index.html").write_text(curly(out), encoding="utf-8", newline="\n")
-    for src_file in (WEB / "public").iterdir():
+    for src_file in [*(WEB / "public").iterdir(), *(x for x in (WEB / "demo").iterdir() if x.suffix != ".json")]:
         dst = destination / src_file.name
         if src_file.suffix in (".md", ".txt", ".py"):
             dst.write_text(src_file.read_text(encoding="utf-8").replace(LIVE, SITE), encoding="utf-8", newline="\n")
         else:
             shutil.copyfile(src_file, dst)
-    print(json.dumps(f, indent=1, ensure_ascii=False))
+    print(json.dumps({"lookups": f, "tasks": tasks}, indent=1, ensure_ascii=False))
     print(f"built {destination} from {src.name}")
 
 
