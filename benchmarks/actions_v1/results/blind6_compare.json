@@ -1,0 +1,116 @@
+{
+ "pairs": 12,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 12,
+   "right": 12,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 9.81,
+   "median_s": 6.12,
+   "p90_s": 15.71,
+   "usd": 0.0643
+  },
+  "browser_use": {
+   "n": 12,
+   "right": 12,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 14.87,
+   "median_s": 13.82,
+   "p90_s": 18.81,
+   "usd": 0.1234
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 3,
+   "right": 3,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.61,
+   "median_s": 14.78,
+   "p90_s": 14.78,
+   "usd": 0.0322
+  },
+  "browser_use": {
+   "n": 3,
+   "right": 3,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.47,
+   "median_s": 14.57,
+   "p90_s": 14.57,
+   "usd": 0.0315
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 9,
+   "right": 9,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 8.88,
+   "median_s": 4.83,
+   "p90_s": 24.83,
+   "usd": 0.0321
+  },
+  "browser_use": {
+   "n": 9,
+   "right": 9,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 14.67,
+   "median_s": 13.77,
+   "p90_s": 18.81,
+   "usd": 0.0919
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": true,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_speed": 1.23,
+  "repeat_speed": 1.65,
+  "repeat_cost": 2.86,
+  "total_cost": 1.92
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:w2_bookstore_author_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "browser_use_fallback",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w2_bookstore_author_04",
+   "at": 1,
+   "why": "no_change",
+   "then": "browser_use_fallback",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w3_click_events_03",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w3_click_events_04",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [],
+ "browser_use_not_right": []
+}
