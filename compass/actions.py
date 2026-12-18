@@ -55,8 +55,11 @@ const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.hei
   return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
 // Everything a person could act on, in page order. Many shops build buttons from plain <div>s with a script behind them.
 // Such an element counts when it holds no control of its own and either is the outermost one to show the hand cursor, or
-// carries its own click handler (React sets onclick, Vue keeps it in _vei).
-const handled = e => !!(e.onclick || (e._vei && e._vei.onClick)) && (e.innerText || '').length <= 300;
+// carries its own click handler (Vue keeps it in _vei, React in its props, jQuery in its data).
+const reactClick = e => { for (const k of Object.keys(e)) if (k.startsWith('__reactProps$')) return !!(e[k] && e[k].onClick); return false; };
+const jqClick = e => { try { const q = window.jQuery; const v = q && q._data && q._data(e, 'events'); return !!(v && v.click && v.click.some(h => !h.selector)); }
+  catch (err) { return false; } };
+const handled = e => !!(e.onclick || (e._vei && e._vei.onClick) || reactClick(e) || jqClick(e)) && (e.innerText || '').length <= 300;
 const listed = () => { const found = new Set(document.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
   const plain = document.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
   if (plain.length > 6000) return [...found];
@@ -95,6 +98,10 @@ const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
   if (!norm(s) && t === 'img') s = e.alt || '';
   if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
   return norm(s).slice(0, 80); };
+// Text cut short with dots: the whole of it from a tooltip, else nothing (half a title is a wrong answer).
+const whole = (v, e) => { const cut = v.match(/^(.+?)\s*(?:\.{3}|\u2026)$/); if (!cut) return v || null;
+  const tip = e.closest('[title]') || e.querySelector('[title]'); const full = norm(tip && tip.getAttribute('title'));
+  return low(full).startsWith(low(cut[1])) ? full : null; };
 let LINE_COUNT = null;  // how often each line occurs on the page: a badge on every card ("Free shipping") names nothing
 const lineCount = () => { if (!LINE_COUNT) { LINE_COUNT = new Map();
   for (const l of (document.body ? document.body.innerText : '').split('\n')) { const k = low(l); if (k) LINE_COUNT.set(k, (LINE_COUNT.get(k) || 0) + 1); } }
@@ -113,17 +120,39 @@ const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
 const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
   type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
 const maskd = s => low(s).replace(/\d+/g, '#');
+const holds = (t, v) => { const a = low(t), b = low(v); for (let i = a.indexOf(b); i >= 0; i = a.indexOf(b, i + 1))
+    if (!/[a-z0-9]/.test((a[i - 1] || '') + (a[i + b.length] || ''))) return true; return false; };
+// `firm`: the values from the task in the name and the nearby text. Other numbers may differ (a price), these never do.
+const firm = (spec, k, t) => ((spec.firm || {})[k] || []).every(v => holds(t, v));
 const same = (spec, e, loose) => { if (roleOf(e) !== spec.role) return false; const n = nameOf(e);
+  if (loose && !firm(spec, 'name', n)) return false;
   if (spec.name && (loose ? maskd(n) !== maskd(spec.name) : low(n) !== low(spec.name))) return false;
-  if (spec.near) { const nr = nearOf(e, n); if (loose ? maskd(nr) !== maskd(spec.near) : low(nr) !== low(spec.near)) return false; }
+  if (spec.near) { const nr = nearOf(e, n); if (loose ? maskd(nr) !== maskd(spec.near) : low(nr) !== low(spec.near)) return false;
+    if (loose && !firm(spec, 'near', nr)) return false; }
   return true; };
+// Elements whose whole visible text is `name`, innermost only: for a control that looks like plain text.
+const plainAll = name => { const n = low(name); const hit = [...document.querySelectorAll('body *')].filter(e => vis(e) &&
+    !['SCRIPT', 'STYLE'].includes(e.tagName) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n);
+  return hit.filter(e => !hit.some(x => x !== e && e.contains(x))); };
+const says = (e, v) => (e.innerText || '').split('\n').some(l => low(l) === v);
+// Of the elements `kin`, those in the smallest block that has a line saying `value`: the button in the card of the
+// product the task names. Two separate blocks that say it: nothing, since either could be meant.
+const inBlock = (kin, value) => { const v = low(value); const home = new Map();
+  for (const e of kin) { let p = e.parentElement; while (p && p !== document.documentElement && !says(p, v)) p = p.parentElement;
+    if (p && p !== document.documentElement) home.set(e, p); }
+  const blocks = [...new Set(home.values())]; const least = blocks.filter(b => !blocks.some(x => x !== b && b.contains(x)));
+  return least.length === 1 ? kin.filter(e => home.get(e) === least[0]) : []; };
 const findAll = (spec) => {
+  if (spec.within) { const bare = Object.assign({}, spec, {near: ''}); const pool = spec.plain ? plainAll(spec.name) : listed().filter(vis);
+    for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
+    return [[], 'none']; }  // never a button of another card
+  if (spec.plain) { const all = plainAll(spec.name); const hit = all.filter(e => same(spec, e, false)); return [hit.length ? hit : all, 'text']; }
   for (const c of spec.cands || []) { let els = []; try { els = [...document.querySelectorAll(c)].filter(vis); } catch (err) { continue; }
     const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
   const all = listed().filter(vis);
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
   hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
-  if (spec.near) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
+  if (spec.near && !((spec.firm || {}).near || []).length) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
   if (spec.lead) {  // a card named by the task value, then text that may grow ("Out of stock"): the value leads, the next
     // word agrees and the learned rest follows in order
     const L = low(spec.lead), toks = s => maskd(s).split(' ').filter(Boolean);
@@ -153,6 +182,25 @@ OBSERVE_JS = "(start) => {" + _PRELUDE + r"""
   const text = document.body ? document.body.innerText : '';
   return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length };
 }""" % (MAX_ELEMENTS, TEXT_CHARS * 2)
+
+# The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
+# of its name needs no card to be found, so for it only a small block counts (a card that happens to be alone).
+BLOCK_JS = "(i) => {" + _PRELUDE + r"""
+  const e = document.querySelector('[data-compass-i="' + i + '"]'); if (!e) return [];
+  const bare = Object.assign(specOf(e), {near: ''}); const alone = listed().filter(vis).filter(x => same(bare, x, false)).length < 2;
+  const out = new Set(); let p = e.parentElement;
+  for (let k = 0; p && p !== document.body && k < 8; k++, p = p.parentElement) { const t = p.innerText || ''; if (t.length > 1500 || (alone && t.split('\n').filter(norm).length > 12)) break;
+    for (const l of t.split('\n')) { const x = norm(l); if (x.length > 2 && x.length <= 80) out.add(x); } }
+  return [...out].slice(0, 40);
+}"""
+
+# Number the one element whose whole text is ``text`` (in the block that says ``near``), so it can be clicked.
+TEXT_EL_JS = "([text, near, i]) => {" + _PRELUDE + r"""
+  let hit = plainAll(text); if (near) hit = inBlock(hit, near);
+  if (hit.length !== 1) return { n: hit.length };
+  hit[0].setAttribute('data-compass-i', String(i));
+  return { n: 1, el: Object.assign({ i, plain: true }, specOf(hit[0])) };
+}"""
 
 # Which observed elements (by data-compass-i) a spec resolves to, in document order.
 PROBE_JS = "(spec) => {" + _PRELUDE + r"""
@@ -198,33 +246,73 @@ ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
     else if (['INPUT', 'TEXTAREA'].includes(e.tagName) && e.type !== 'password' && low(e.value) === want) cands.push([e, 'value']); }
   if (!cands.length) return null;
   const [el, attr] = cands.reduce((a, b) => (a[0].contains(b[0]) ? b : a));
-  const stable = c => c && !/\d{3,}|[0-9a-f]{6,}|^(active|selected|hover|focus|open|show)$/i.test(c);
-  const parts = []; let e = el;
-  while (e && e !== document.body && parts.length < 12) {
-    let part = e.tagName.toLowerCase();
-    if (e.id && stable(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break; }
-    const cls = [...e.classList].filter(stable).slice(0, 2); if (cls.length) part += '.' + cls.map(c => CSS.escape(c)).join('.');
+  const stable = c => c && !/\d|^(active|selected|hover|focus|open|show)$/i.test(c);  // a number in it is often an id
+  const part = (e, nth) => { let x = e.tagName.toLowerCase();
+    const cls = [...e.classList].filter(stable).slice(0, 2); if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
     const p = e.parentElement;
-    if (p) { const same = [...p.children].filter(x => x.tagName === e.tagName);
-      if (same.length > 1) part += ':nth-child(' + ([...p.children].indexOf(e) + 1) + ')'; }
-    parts.unshift(part); e = p; }
-  const sel = parts.join(' > ');
-  let found = []; try { found = [...document.querySelectorAll(sel)]; } catch (err) { return null; }
-  if (found.length !== 1 || found[0] !== el) return null;
-  return { sel, attr };
+    if (nth && p && [...p.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...p.children].indexOf(e) + 1) + ')';
+    return x; };
+  const one = sel => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (err) { return false; } return f.length === 1 && f[0] === el; };
+  const parts = [], seen = []; let e = el, root = '';
+  while (e && e !== document.body && parts.length < 14) {
+    if (e.id && stable(e.id)) { root = '#' + CSS.escape(e.id); break; }
+    parts.unshift(part(e, true));
+    const kin = [...e.parentElement.children].filter(x => x.tagName === e.tagName && x.getClientRects().length);
+    seen.unshift([e.tagName.toLowerCase(), kin.indexOf(e)]); e = e.parentElement; }
+  const sel = (root ? [root] : []).concat(parts).join(' > ');
+  if (!one(sel)) return null;
+  const out = { sel, attr };
+  if (seen.length && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
+  const prop = el.getAttribute('itemprop'); const bare = part(el, false);
+  out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
+  return out;
 }"""
 
-READ_EL_JS = r"""([sel, attr]) => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; }
-  if (f.length !== 1) return null;
-  if (attr !== 'value' && !f[0].getClientRects().length) return null;  // a hidden element still has innerText: never read it
-  const v = attr === 'title' ? f[0].getAttribute('title') : attr === 'value' ? f[0].value : f[0].innerText;
-  return (v || '').replace(/\s+/g, ' ').trim() || null; }"""
+READ_EL_JS = "(spec) => {" + _PRELUDE + r""" const attr = spec.attr || 'text';
+  const shown = e => !!e.getClientRects().length;
+  const get = sel => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
+  // a hidden element still has innerText: never read it
+  const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
+    const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
+    return attr === 'text' ? whole(v, e) : v || null; };
+  let a = text(get(spec.sel)), b = null;
+  if (spec.seen) { let e = get(spec.seen[0]);
+    for (const [tag, k] of spec.seen[1]) { if (!e) break; e = [...e.children].filter(x => x.tagName.toLowerCase() === tag && shown(x))[k] || null; }
+    b = text(e); }
+  if (a && b && a !== b) return null;  // "the first one shown" is not where it was: do not guess
+  return a || b || (spec.short ? text(get(spec.short)) : null); }"""
+
+# An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
+# that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
+_BESIDE = r"""
+  const labels = v => plainAll(v); const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
+  const read = (v, b) => { const got = new Set(); for (const l of labels(v)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
+      let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
+      if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
+    return got.size === 1 ? [...got][0] : null; };
+"""
+BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
+  const ans = plainAll(answer);
+  for (const l of labels(value)) { let A = l, k = 0;
+    while (A && A !== document.body && k < 8) { A = A.parentElement; k++; if (!A || (A.innerText || '').length > 1500) break;
+      const here = ans.filter(x => A.contains(x)); if (!here.length) continue; if (here.length > 1) break;
+      const parts = []; for (let e = here[0]; e !== A; e = e.parentElement) { let x = e.tagName.toLowerCase();
+        const cls = [...e.classList].filter(c => !/\d|^(active|selected|hover|focus|open|show)$/i.test(c)).slice(0, 2);
+        if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
+        if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
+        parts.unshift(x); }
+      const b = { up: k, rel: parts.join(' > ') }; if (low(read(value, b)) === low(answer)) return b; break; } }
+  return null;
+}"""
+READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
 # A checkbox or radio that cannot take a click itself because its own label draws something over it.
 COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].includes(e.type) || !e.closest('label')) return false;
   e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect();
   const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return !!top && top !== e && e.closest('label').contains(top); }"""
+
+NEW_TAB_JS = "(e) => { const a = e.closest('a[target]'); return !!a && !!a.href && !['', '_self', '_top', '_parent'].includes(a.target); }"
 
 VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
   if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
@@ -365,7 +453,9 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
     have = _decoded(_path_key(current_url))
     if want == have:
         return True
-    if ids_follow and _ids(want) == _ids(have):
+    dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
+    want, have = dashed(want), dashed(have)
+    if want == have or (ids_follow and _ids(want) == _ids(have)):
         return True
     # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
     wp, _, wq = want.partition("?")
@@ -376,9 +466,22 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
         return False  # /item/4 vs /item/5 with no parameter behind it is a different page
     want_q = {_low(kv) for kv in wq.split("&") if kv and not _TOKEN.fullmatch(kv.partition("=")[2])}
     have_q = {_low(kv) for kv in hq.split("&") if kv}
+    keys = {x.partition("=")[0] for x in have_q}
+    want_q = {x for x in want_q if not (x.endswith("={*}") and x[:-4] in keys)}  # a field the task fills in: any value
     if ids_follow:
+        # one product has a variant id in its address, another has none
+        want_q = {x for x in want_q if x.partition("=")[0] in keys or _ids(x.partition("=")[2]) != "#"}
         want_q, have_q = {_ids(x) for x in want_q}, {_ids(x) for x in have_q}
     return want_q <= have_q
+
+
+def open_fields(url: str, fields: set[str]) -> str:
+    """Let the query keys in ``fields`` hold any value: a form sends its own code for a choice (``size=2`` for "Two")."""
+    head, sep, query = url.partition("?")
+    if not (sep and fields):
+        return url
+    return head + "?" + "&".join(k + "={*}" if eq and "{" not in v and unquote_plus(k) in fields else k + eq + v
+                                 for k, eq, v in (kv.partition("=") for kv in query.split("&")))
 
 
 def _shown(needle: str, text: str, *, loose: bool = True) -> bool:
@@ -498,6 +601,7 @@ class Tab:
 
     def __init__(self, web: Web, url: str):
         self.web = web
+        self.start_url = url
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
         self.dialogs: list[str] = []
@@ -692,10 +796,13 @@ class Tab:
         s = self.session
         s._web._acted = True
         s._touched = True
+        opens: list[bool] = []
 
         def work(tab):
             loc = self._in(tab, sel).locator(sel).first if sel else None
             if verb == "click":
+                if loc.evaluate(NEW_TAB_JS):
+                    opens.append(True)
                 (loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc).click(timeout=6000)
             elif verb == "fill":
                 loc.fill(str(value), timeout=6000)
@@ -765,6 +872,9 @@ class Tab:
                 raise PageError(f"unknown step {verb!r}")
         self.on(work)
         self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+        end = time.monotonic() + 3.0
+        while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
+            self.on(lambda tab: tab.wait_for_timeout(100))
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
         s._refused()  # raises NeedsApproval when the step tried to send something unapproved
@@ -786,9 +896,29 @@ class Tab:
 
     def read_el(self, el: dict) -> str | None:
         try:
-            return self.on(lambda tab: tab.evaluate(READ_EL_JS, [el["sel"], el.get("attr") or "text"]))
+            return self.on(lambda tab: tab.evaluate(READ_EL_JS, el))
         except Exception:  # noqa: BLE001
             return None
+
+    def beside(self, answer: str, value: str) -> dict | None:
+        """The way from a name the task gives to the answer in its card or row, if there is one."""
+        try:
+            return self.on(lambda tab: tab.evaluate(BESIDE_JS, [answer, value]))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def read_beside(self, value: str, way: dict) -> str | None:
+        try:
+            return self.on(lambda tab: tab.evaluate(READ_BESIDE_JS, [value, way]))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def block_lines(self, idx: Any) -> list[str]:
+        return self.on(lambda tab: self._in(tab, self._at(idx)).evaluate(BLOCK_JS, str(idx)))
+
+    def text_el(self, text: str, near: str, idx: int) -> dict:
+        """Number the one element that says exactly ``text`` (in the block that says ``near``)."""
+        return self.on(lambda tab: tab.evaluate(TEXT_EL_JS, [text, near, idx]))
 
     def value_source(self, value: str) -> dict | None:
         """Where the page shows ``value`` (a demo password printed next to the form), as a way to read it again.
@@ -820,6 +950,9 @@ class Tab:
         last, since = None, time.monotonic()
         busy = getattr(self.session, "_busy", None)
         while True:
+            if self._pending and self._adopt():  # a tab that opened a little late
+                self.settle()
+                busy = getattr(self.session, "_busy", None)
             try:
                 url, text = self.state()
             except Exception:  # noqa: BLE001 - mid-navigation
@@ -906,13 +1039,19 @@ def observed_change(before_url: str, before_text: str, after_url: str, after_tex
     return {"gone": gone} if gone else {}
 
 
+def chosen_by_task(step: dict) -> bool:
+    """Did a value from the task pick the element: by its name, or by the card it stands in?"""
+    t = step.get("target") or {}
+    return any("{" in str(t.get(k) or "") for k in ("name", "near", "within"))
+
+
 def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_follow: bool = False,
                 before_text: str | None = None) -> bool:
     """Did the step do what it did when recorded? With ``before_text``, a line only counts as having appeared if the
     page did not already show it before the step (a product name in the listing proves nothing about the cart)."""
     after = step.get("after") or {}
     if after.get("url"):
-        named_by_task = "{" in str((step.get("target") or {}).get("name") or "")
+        named_by_task = chosen_by_task(step)
         return _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task)
     appear = [fill_in(x, values) for x in after.get("appear") or []]
     gone = [fill_in(x, values) for x in after.get("gone") or []]
@@ -924,10 +1063,19 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
         return any(_low(line) not in old for line in _lines(text))
     if appear:
         return any(_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
+    if after.get("any") and before_text is not None:  # what goes depends on the value typed before: something must change
+        return {_low(x) for x in _lines(text)} != old
     if gone:
         lines = {_low(x) for x in _lines(text)}
         return any(_low(x) not in lines and (before_text is None or _low(x) in old) for x in gone)
     return True
+
+
+def _one_thing(address: str, values: list[str]) -> bool:
+    """Does a fixed address look like the page of one particular thing (``/product/5``, ``/tops/mens-slim-tee``)?"""
+    path = _low(unquote(_path_key(address)))
+    words = {w for v in values for w in re.findall(r"[a-z]{4,}", _low(v))}
+    return bool(re.search(r"\d", path)) or any(w in path for w in words)
 
 
 def acting_params(skill: dict) -> set[str]:
@@ -939,11 +1087,22 @@ def acting_params(skill: dict) -> set[str]:
     used: set[str] = set()
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::slug)?\}")
     for st in skill.get("steps") or []:
+        if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):
+            used.clear()  # whatever the values chose so far, this goes to the same one thing every time
         t, t2 = st.get("target") or {}, st.get("target2") or {}
-        for field_ in (st.get("value"), t.get("name"), t.get("near"), *(t.get("cands") or []), st.get("before"),
+        for field_ in (st.get("value"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []), st.get("before"),
                        (st.get("after") or {}).get("url"), t2.get("name"), t2.get("near")):
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
+    # A value can also pick the line or the card the answer is read from. That is enough only when nothing was clicked
+    # without a value behind it: an unmarked "Add to cart" may have been about this very value.
+    ans = skill.get("answer") or {}
+    if all(st.get("verb") in ("scroll", "wait", "hover", "back") or chosen_by_task(st) or rx.search(str(st.get("value") or ""))
+           or st.get("verb") == "goto" for st in skill.get("steps") or []):
+        if ans.get("beside"):
+            used.add(ans["beside"]["param"])
+        if ans.get("kind") == "pattern":
+            used.update(rx.findall(ans.get("pre") or "") + rx.findall(ans.get("post") or ""))
     return used
 
 
@@ -951,7 +1110,7 @@ def same_step(a: dict, b: dict) -> bool:
     """The same action on the same element from the same page (what came of it may differ)."""
     ta, tb = a.get("target") or {}, b.get("target") or {}
     return (a.get("verb") == b.get("verb") and a.get("value") == b.get("value") and a.get("before") == b.get("before")
-            and ta.get("role") == tb.get("role") and ta.get("name") == tb.get("name") and ta.get("near") == tb.get("near"))
+            and all(ta.get(k) == tb.get(k) for k in ("role", "name", "near", "within")))
 
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
@@ -970,6 +1129,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     sel = ""
     if step.get("target"):
         spec = fill_in(step["target"], values)
+        spec["firm"] = {k: [str(values[n]) for n, _ in _PLACE.findall(str(step["target"].get(k) or "")) if n in values]
+                        for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
         got: dict = {}
         end = time.monotonic() + 4.0
         while True:
@@ -992,6 +1153,13 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if not got2.get("ok"):
             return False, ("target_ambiguous" if got2.get("n", 0) > 1 else "target_missing"), info
         sel2 = got2["sel"]
+    if check and verb == "wait" and step.get("after"):
+        # Wait for what the wait was for. If that shows already it says nothing about what is still loading: take the time.
+        if check_after(step, *tab.state(), values, ids_follow):
+            tab.act(verb, "", step.get("value") or "")
+            return True, "", info
+        ok = tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S)
+        return ok, "" if ok else "no_change", info
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
     tab.act(verb, sel, value, sel2)
     if not check:
@@ -1048,7 +1216,7 @@ def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[s
                      start_text: str = "", el: dict | None = None) -> dict[str, Any]:
     spec = _answer_spec(answer, evidence, final_text, params, start_text)
     if el and el.get("sel"):
-        spec["el"] = {"sel": el["sel"], "attr": el.get("attr") or "text"}
+        spec["el"] = {"attr": "text", **el}
     return spec
 
 
@@ -1093,9 +1261,41 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
     return None, ""
 
 
+def expected_line(expect: str, example: str, before: str, after: str) -> tuple[str, str] | None:
+    """Read the answer where the model said it would appear: "Cart total: {answer}" -> (answer, the line).
+
+    The model wrote this before seeing the page, so it counts only when it is beyond doubt: some words beside the gap, a
+    whole line (or the label on one line and the value on the next), not on the page before the steps, one reading only,
+    and a number where the example has a number.
+    """
+    pre, gap, post = squash(expect).partition("{answer}")
+    if not gap or "{answer}" in post or len(re.findall(r"[^\W\d_]", pre + post)) < 3:
+        return None
+    old_lines, lines = _lines(before), _lines(after)
+    old, has_digit = {_low(x) for x in old_lines}, bool(re.search(r"\d", example))
+
+    def fits(v: str) -> bool:
+        return bool(re.search(r"\w", v)) and len(v) <= 120 and (not has_digit or bool(re.search(r"\d", v)))
+    ctx = lambda t: r"\s*".join(re.escape(w) for w in t.split())  # noqa: E731
+    rx = re.compile("^" + ctx(pre) + r"\s*(.+?)\s*" + ctx(post) + "$", re.I)
+    found = {}
+    for x in lines:
+        m = rx.match(x)
+        if m and _low(x) not in old and fits(m.group(1)):
+            found[_low(m.group(1))] = (m.group(1), x)
+    if not found and not post.strip() and has_digit:
+        label = _low(pre).rstrip(": ")
+        pairs = lambda xs: [(_low(a).rstrip(": "), b) for a, b in zip(xs, xs[1:])]  # noqa: E731
+        seen = {(a, _low(b)) for a, b in pairs(old_lines)}
+        for a, b in pairs(lines):
+            if a == label and (a, _low(b)) not in seen and re.fullmatch(r"[^\w\s]{0,2}\s?\d[\d.,]*\s?[^\w\s]?", b):
+                found[_low(b)] = (b, b)
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
 def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str], steps: list[dict],
                 answer_spec: dict[str, Any], secret_params: set[str]) -> dict[str, Any]:
-    summary = templatize(squash(task), params)
+    summary = _short_gaps(templatize(squash(task), params), params)
     body = json.dumps([site, summary, steps], sort_keys=True)
     return {
         "skill_id": "act_" + hashlib.sha256(body.encode()).hexdigest()[:16],
@@ -1107,6 +1307,18 @@ def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str],
         "steps": steps,
         "answer": answer_spec,
     }
+
+
+def _short_gaps(summary: str, params: dict[str, str]) -> str:
+    """A value of one or two characters ("page 3") becomes a gap where the task has it exactly once, outside addresses."""
+    for name, value in params.items():
+        v = str(value)
+        if not 0 < len(v) < 3 or "{" + name + "}" in summary:
+            continue
+        rx = re.compile(r"(\{[^{}]*\}|" + _URL_IN_TEXT.pattern + r")|" + r"(?<![\w.,$£€-])" + re.escape(v) + r"(?![\w%]|[.,]\d)")
+        if sum(1 for m in rx.finditer(summary) if not m.group(1)) == 1:
+            summary = rx.sub(lambda m: m.group(1) or "{" + name + "}", summary)
+    return summary
 
 
 def template_regex(summary: str) -> re.Pattern | None:
@@ -1159,6 +1371,7 @@ def is_external(exc: BaseException) -> bool:
 
 
 __all__ = [
-    "ACT_VERBS", "NeedsApproval", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "fill_in", "make_answer_spec",
+    "ACT_VERBS", "NeedsApproval", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
+    "make_answer_spec", "open_fields",
     "read_answer", "render_observation", "route_skill", "run_step", "site_of", "spans_for", "template_regex", "templatize",
 ]

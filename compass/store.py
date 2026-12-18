@@ -169,6 +169,14 @@ class CompassStore:
                     saved_at REAL NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS action_stuck (
+                    site TEXT NOT NULL,
+                    shape TEXT NOT NULL,
+                    times INTEGER NOT NULL DEFAULT 1,
+                    saved_at REAL NOT NULL,
+                    PRIMARY KEY (site, shape)
+                );
+
                 CREATE TABLE IF NOT EXISTS runs (
                     run_id TEXT PRIMARY KEY,
                     site TEXT NOT NULL,
@@ -532,6 +540,34 @@ class CompassStore:
                 (key, skill_id, json.dumps(spans), time.time()),
             )
             self._conn.commit()
+
+    @staticmethod
+    def _stuck_shape(task: str, start_url: str) -> list[str]:
+        """The task's words as short hashes (its text is never stored), with the start path first."""
+        words = sorted(set(re.findall(r"[^\W\d_]{2,}", re.sub(r"https?://\S+", " ", task).casefold())))
+        path = urlsplit(start_url).path.rstrip("/")
+        return [hashlib.sha256(x.encode()).hexdigest()[:10] for x in (path, *words)]
+
+    def save_stuck(self, site: str, task: str, start_url: str) -> None:
+        """Compass could not finish this kind of task here and Browser Use could."""
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO action_stuck (site, shape, times, saved_at) VALUES (?, ?, 1, ?) "
+                "ON CONFLICT(site, shape) DO UPDATE SET times = times + 1, saved_at = excluded.saved_at",
+                (site, json.dumps(self._stuck_shape(task, start_url)), time.time()))
+            self._conn.commit()
+
+    def stuck_before(self, site: str, task: str, start_url: str) -> bool:
+        """Was it a task like this one (same start, most words shared)? Forgotten after a day, or a week if it recurred."""
+        path, *words = self._stuck_shape(task, start_url)
+        with self._lock:
+            rows = self._conn.execute("SELECT shape, times, saved_at FROM action_stuck WHERE site = ?", (site,)).fetchall()
+        for r in rows:
+            p, *had = json.loads(r["shape"])
+            alike = len(set(words) & set(had)) / max(1, len(set(words) | set(had)))
+            if p == path and alike >= 0.7 and time.time() - r["saved_at"] < 86400 * (7 if r["times"] > 1 else 1):
+                return True
+        return False
 
     def load_action_pointer(self, key: str) -> dict[str, Any] | None:
         with self._lock:

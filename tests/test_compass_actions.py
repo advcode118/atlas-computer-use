@@ -17,6 +17,7 @@ from compass.actions import (
     acting_params,
     check_after,
     classify_failure,
+    expected_line,
     make_answer_spec,
     read_answer,
     route_skill,
@@ -334,7 +335,7 @@ def test_an_answer_read_by_position_follows_the_same_shaped_task(tmp_path, shop)
     assert r1.ok and r1.answer == "Quince"
     r2 = eng.act(task.format(u=shop.url, c="Tools"), f"{shop.url}/lists", fallback=False)
     assert r2.ok and r2.answer == "Chisel" and r2.model_calls == 0
-    assert r2.metadata["trace"]["steps"][-1]["how"] == "position"
+    assert r2.metadata["trace"]["steps"][-1]["how"] in ("position", "beside")
     eng.close()
 
 
@@ -753,3 +754,203 @@ def test_back_returns_to_the_last_page(tmp_path, shop):
         {"steps": [("back", None, "")]},
         {"steps": [("click", ("link", "Camp Mug"), "")]},
         {"done": True, "answer": "$9.75", "evidence": "Price $9.75"}], "$9.75")
+
+
+# ---- fewer model calls, and no wrong answer for it ----------------------------------------------------------------------
+
+
+def _each(eng, actor, shop, path: str, task: str, *runs: dict, **kw):
+    """Run the same-shaped task once per dict of values; (result, model calls) for each."""
+    out = []
+    for vals in runs:
+        before = actor.calls
+        out.append((eng.act(task.format(u=shop.url, **vals), f"{shop.url}{path}", fallback=False, **kw), actor.calls - before))
+    return out
+
+
+def test_a_button_is_found_by_the_product_in_its_card_not_by_the_price_next_to_it(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Add to cart", "$13.25"), "")], "expect": "Bag subtotal: {answer}", "answer": "$0.00",
+                    "params": {"product": "Cactus Tee"}}, {"impossible": "there is no Green Tee"}])
+    eng = _eng(tmp_path, actor)
+    first, blue, green = _each(eng, actor, shop, "/priced", "On {u}/priced add the {p} to the cart and tell me the subtotal",
+                                {"p": "Cactus Tee"}, {"p": "Blue Tee"}, {"p": "Green Tee"})
+    assert first[0].answer == "$13.25" and first[1] == 1  # read where the model said it would be, not the made-up "$0.00"
+    assert blue[0].ok and blue[0].answer == "$9.00" and blue[1] == 0
+    steps = green[0].metadata["trace"]["steps"]
+    assert not green[0].ok and steps[0]["check"] == "target_missing"  # no other card's button is pressed
+    eng.close()
+
+
+def test_the_line_the_model_expects_is_read_only_when_beyond_doubt():
+    old = "Cart\nTotal: $0.00\nSort by price: low to high"
+    assert expected_line("Total: {answer}", "$1.00", old, "Cart\nTotal: $18.50") == ("$18.50", "Total: $18.50")
+    assert expected_line("Subtotal {answer}", "$1.00", old, "Cart\nSubtotal:\n$18.50\nCheckout") == ("$18.50", "$18.50")
+    assert expected_line("Total: {answer}", "$1.00", old, old) is None  # it was there before the steps
+    assert expected_line("Total: {answer}", "$1.00", old, "Total: $18.50\nTotal: $20.00") is None  # two readings
+    assert expected_line("Total: {answer}", "$1.00", old, "Total: unknown") is None  # no number
+    assert expected_line("{answer}", "$1.00", old, "$18.50") is None and expected_line("$ {answer}", "1", old, "$ 18.50") is None
+    assert expected_line("Subtotal {answer}", "$1.00", old, "Subtotal\n2 x Polo") is None  # a heading over something else
+    assert expected_line("Total: $18.50", "$18.50", old, "Total: $18.50") is None  # no gap: the exact-line check does it
+
+
+def test_a_choice_sent_as_a_code_in_the_address_replays_for_another_choice(tmp_path, shop):
+    actor = Actor([{"steps": [("fill", ("textbox", "Name"), "Ada"), ("choose", ("combobox", "Size"), "Small"),
+                              ("click", ("button", "Order"), "")], "expect": "Order received", "answer": "Order received",
+                    "params": {"name": "Ada", "size": "Small"}}])
+    eng = _eng(tmp_path, actor)
+    _, again = _each(eng, actor, shop, "/sizes", "On {u}/sizes enter the name {n}, choose {s}, press the button and tell me what it says",
+                      {"n": "Ada", "s": "Small"}, {"n": "Grace", "s": "Large"}, commit_approved=True)
+    assert again[0].ok and again[0].answer == "Order received" and again[1] == 0  # size=2, learned with size=1
+    assert _path_matches("/sent?who={n}&size={*}", "http://x/sent?who=Grace&size=2", {"n": "Grace"})
+    assert not _path_matches("/sent?who={n}&size={*}", "http://x/sent?who=Ada&size=2", {"n": "Grace"})
+    assert not _path_matches("/sent?who={n}&size={*}", "http://x/sent?who=Grace", {"n": "Grace"})
+    eng.close()
+
+
+def test_a_title_cut_short_is_read_in_full(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Poetry"), "")], "expect": "Short Poems", "answer": "Short Poems",
+                    "params": {"shelf": "Poetry"}}])
+    eng = _eng(tmp_path, actor)
+    _, again = _each(eng, actor, shop, "/shelves", "On {u}/shelves open the {c} shelf and tell me the first title",
+                      {"c": "Poetry"}, {"c": "Humor"})
+    assert again[0].answer == "Old School (Diary of a Kid)" and again[1] == 0
+    eng.close()
+
+
+def test_the_first_one_still_shown_is_counted_among_those_shown(tmp_path, shop):
+    task = "On {u}/keyfilter type {q} into the book filter and tell me the author of the first book still shown"
+    fill = lambda v, who: [{"steps": [("fill", ("textbox", "Filter books"), v)]},  # noqa: E731
+                           {"done": True, "answer": who, "evidence": who, "params": {"q": v}}]
+    actor = Actor(fill("cucumber", "Tom Reyes"))
+    eng = _eng(tmp_path, actor)
+    _, agile = _each(eng, actor, shop, "/keyfilter", task, {"q": "cucumber"}, {"q": "agile"})
+    assert agile[0].answer == "Mia Holt" and agile[1] == 0  # another row, the first one shown
+    eng.close()
+    # learned on the second row; now the first and second both show: the second author is on the page and is wrong
+    (tmp_path / "b").mkdir()
+    actor = Actor([*fill("java", "Ravi Mehta"), {"done": True, "answer": "Ada Lane", "evidence": "Ada Lane"}])
+    eng = _eng(tmp_path / "b", actor)
+    _, testing = _each(eng, actor, shop, "/keyfilter", task, {"q": "java"}, {"q": "testing"})
+    assert testing[0].answer == "Ada Lane" and testing[1] == 1  # in doubt, so the model looked
+    eng.close()
+
+
+def test_an_answer_in_the_row_of_what_the_task_names_follows_the_name(tmp_path, shop):
+    actor = Actor([{"steps": [("scroll", None, "down")]},
+                   {"done": True, "answer": "$18.50", "evidence": "$18.50", "params": {"item": "Steel Bottle"}},
+                   {"impossible": "no Tent"}])
+    eng = _eng(tmp_path, actor)
+    first, mug, tent = _each(eng, actor, shop, "/prices", "On {u}/prices scroll down until the {p} shows and tell me its price",
+                              {"p": "Steel Bottle"}, {"p": "Camp Mug"}, {"p": "Tent"})
+    assert first[0].learned and mug[0].answer == "$9.75" and mug[1] == 0
+    assert not tent[0].ok and tent[1] == 1  # "$18.50" is on the page and is not the price of a tent
+    eng.close()
+    unmarked = {"steps": [{"verb": "click", "target": {"role": "button", "name": "Add to cart", "near": "$18.50"}, "value": ""}],
+                "answer": {"beside": {"param": "item", "up": 1, "rel": "i"}}}
+    assert acting_params(unmarked) == set()  # that click may have been about the item: never for another one
+
+
+def test_something_that_only_looks_like_text_can_be_clicked_and_replays(tmp_path, shop):
+    actor = Actor([{"steps": [("click", None, "Grab it")]}, {"steps": [("click", None, "Grab it @ Nerds")],
+                                                          "expect": "Basket total: {answer}", "answer": "$1.23", "params": {"sweet": "Nerds"}}])
+    eng = _eng(tmp_path, actor)
+    first, again = _each(eng, actor, shop, "/quiet", "On {u}/quiet put the {p} in the basket and tell me the total",
+                          {"p": "Nerds"}, {"p": "Bon Bons"})
+    assert first[0].answer == "$0.60" and "2 places say that" in actor.seen[1]
+    assert again[0].answer == "$1.00" and again[1] == 0
+    eng.close()
+
+
+def test_a_page_that_wakes_up_slowly_is_waited_for_without_the_model(tmp_path, shop):
+    nap = {"steps": [("wait", None, "0.2")]}
+    actor = Actor([nap, nap, {"done": True, "answer": "sunny", "evidence": "Today: sunny"}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/asleep tell me the weather", f"{shop.url}/asleep", fallback=False)
+    assert r.answer == "sunny" and actor.calls == 3
+    eng.close()
+
+
+def test_a_tab_that_opens_late_is_still_followed_on_a_replay(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Open"), ""), ("wait", None, "1.5")]},
+                   {"done": True, "answer": "$27.25", "evidence": "Price $27.25"}])
+    eng = _eng(tmp_path, actor)
+    _, again = _each(eng, actor, shop, "/late-tab", "On {u}/late-tab open it and tell me the price", {}, {})
+    assert again[0].answer == "$27.25" and again[1] == 0
+    eng.close()
+
+
+def test_a_kind_of_task_compass_got_stuck_on_goes_straight_to_browser_use_next_time(tmp_path, shop):
+    handed = []
+
+    def hand_over(task, url, **kw):
+        handed.append(task)
+        return FallbackOutcome(ok=True, answer="$4.00", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0)
+    actor = Actor([{"impossible": "nothing to click"}, {"impossible": "other task"}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda t: eng.act(t, f"{shop.url}/cups", fallback_runner=hand_over)  # noqa: E731
+    task = "On {u}/cups add a {c} to the order and tell me the new total it shows"
+    ask(task.format(u=shop.url, c="Latte"))
+    r = ask(task.format(u=shop.url, c="Mocha"))
+    assert actor.calls == 1 and len(handed) == 2 and r.metadata["trace"]["failure"] == "known_stuck"
+    ask(f"On {shop.url}/cups read the page heading")  # another kind of task there is tried as usual
+    assert actor.calls == 2
+    db = (tmp_path / "c.sqlite").read_bytes()
+    assert b"Latte" not in db and b"Mocha" not in db  # only hashes of its words are kept
+    eng.close()
+
+
+def test_short_values_slugs_and_variant_ids():
+    skill = route_skill(site="x", start_url="http://x/l3", task="On http://x/l3 go to page 3 of the laptops", params={"page": "3"},
+                        steps=[{"verb": "click", "target": {"name": "{page}"}}], answer_spec={}, secret_params=set())
+    assert skill["summary"] == "On http://x/l3 go to page {page} of the laptops"
+    twice = route_skill(site="x", start_url="http://x/", task="open page 3 and tell me line 3", params={"page": "3"}, steps=[],
+                        answer_spec={}, secret_params=set())
+    assert "{page}" not in twice["summary"]  # which 3 is meant is not known
+    assert _path_matches("/{p}?search={p}", "http://x/ipod-nano?search=iPod+Nano", {"p": "iPod Nano"})
+    rec = "/i?id=9&variant=22&rewrite={p:slug}"
+    assert _path_matches(rec, "http://x/i?id=6&rewrite=red-mug", {"p": "Red Mug"}, ids_follow=True)
+    assert not _path_matches(rec, "http://x/i?id=6&rewrite=red-cup", {"p": "Red Mug"}, ids_follow=True)
+    assert not _path_matches(rec, "http://x/i?id=9&rewrite=red-mug", {"p": "Red Mug"})
+
+
+def test_a_filter_that_answers_late_is_waited_for_and_an_old_line_proves_nothing(tmp_path, shop):
+    task = "On {u}/keyfilter?slow=1 type {q} into the book filter and tell me the author of the first book still shown"
+    actor = Actor([{"steps": [("fill", ("textbox", "Filter books"), "field")], "expect": "Ada Lane", "answer": "Ada Lane"},
+                   {"done": True, "answer": "Ada Lane", "evidence": "Ada Lane", "params": {"q": "field"}}])
+    eng = _eng(tmp_path, actor)
+    first, agile = _each(eng, actor, shop, "/keyfilter?slow=1", task, {"q": "field"}, {"q": "agile"})
+    assert first[1] == 2  # "Ada Lane" stood there before anything was typed: the model looked again
+    assert agile[0].answer == "Mia Holt" and agile[1] == 0
+    eng.close()
+
+
+def test_a_cut_title_in_the_row_of_the_named_thing_is_read_in_full(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Show one"), "")]},
+                   {"done": True, "answer": "Short Poems", "evidence": "Short Poems", "params": {"shelf": "One"}}])
+    eng = _eng(tmp_path, actor)
+    _, two = _each(eng, actor, shop, "/rows", "On {u}/rows show shelf {c} and tell me its title", {"c": "One"}, {"c": "Two"})
+    assert two[0].answer == "Old School (Diary of a Kid)" and two[1] == 0
+    eng.close()
+
+
+def test_a_route_that_jumps_to_one_products_address_is_never_used_for_another_product(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Steel Bottle"), "")]}, {"steps": [("goto", None, f"{shop.url}/item?id=p2")]},
+                   {"done": True, "answer": "$18.50", "evidence": "Price $18.50", "params": {"product": "Steel Bottle"}},
+                   {"steps": [("click", ("link", "Camp Mug"), "")], "expect": "Price {answer}", "answer": "$1.00"}])
+    eng = _eng(tmp_path, actor)
+    first, same, mug = _each(eng, actor, shop, "/catalogue", "On {u}/catalogue open the {p} and tell me its price",
+                             {"p": "Steel Bottle"}, {"p": "Steel Bottle"}, {"p": "Camp Mug"})
+    assert first[0].learned and same[0].answer == "$18.50" and same[1] == 0
+    assert mug[0].answer == "$9.75" and mug[1] >= 1
+    eng.close()
+    cart = {"steps": [{"verb": "click", "target": {"name": "Add {p}"}}, {"verb": "goto", "value": "http://x/cart"}]}
+    assert acting_params(cart) == {"p"}  # a fixed page about no one thing is fine
+
+
+def test_a_control_next_to_the_named_thing_is_never_swapped_for_the_only_other_one(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Open", "Shelf 1"), "")], "expect": "Opened shelf 1", "answer": "Opened shelf 1",
+                    "params": {"shelf": "Shelf 1"}}, {"impossible": "there is no such shelf"}])
+    eng = _eng(tmp_path, actor)
+    _, other = _each(eng, actor, shop, "/one-shelf", "On {u}/one-shelf open {s} and tell me what it says", {"s": "Shelf 1"}, {"s": "Shelf 2"})
+    assert not other[0].ok and other[0].metadata["trace"]["steps"][0]["check"] == "target_missing"
+    eng.close()

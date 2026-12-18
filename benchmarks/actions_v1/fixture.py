@@ -40,6 +40,37 @@ EXTRA_PAGES = {
                           "d.querySelector('.buy').addEventListener('click',function(){document.getElementById('bag').textContent="
                           "'Bag subtotal: '+p[2]});l.appendChild(d)})}document.querySelectorAll('input').forEach(function(b){"
                           "b.addEventListener('change',draw)});draw()</script>"),
+    # cards that say the price before the name, so the line nearest the button is not the product
+    "/priced": ("Priced", "<div id=c></div><p id=t>Bag is empty</p><script>[['Cactus Tee','$13.25'],['Skater Hoodie','$25.90'],"
+                          "['Blue Tee','$9.00']].forEach(function(x){var d=document.createElement('div');d.className='card';d.innerHTML="
+                          "'<p>'+x[1]+'</p><p>'+x[0]+'</p><button>Add to cart</button>';d.querySelector('button').onclick=function(){"
+                          "document.getElementById('t').textContent='Bag subtotal: '+x[1]};document.getElementById('c').append(d)})</script>"),
+    # a form that sends its own code for a choice, in the address
+    "/sizes": ("Sizes", "<form action=/sizes-sent><input name=who aria-label=Name><select name=size aria-label=Size><option value=1>Small"
+                        "<option value=2>Large</select><button>Order</button></form>"),
+    "/sizes-sent": ("Order", "<p>Order received</p>"),
+    # long titles cut short, with the whole one in the tooltip
+    "/shelves": ("Shelves", "<button onclick=\"show('Short Poems')\">Poetry</button><button onclick=\"show('Old School (Diary of a Kid)')\">"
+                            "Humor</button><ol id=o></ol><script>function show(t){var c=t.length>16?t.slice(0,14)+' ...':t;document."
+                            "getElementById('o').innerHTML='<li><h3><a href=# title=\"'+t+'\">'+c+'</a></h3></li>'}</script>"),
+    "/rows": ("Rows", "<button onclick=\"show('One','Short Poems')\">Show one</button><button onclick=\"show('Two','Old School (Diary "
+                      "of a Kid)')\">Show two</button><div id=o></div><script>function show(n,t){var c=t.length>16?t.slice(0,14)+' ...':t;"
+                      "document.getElementById('o').innerHTML='<div><p>'+n+'</p><h3 title=\"'+t+'\">'+c+'</h3></div>'}</script>"),
+    "/one-shelf": ("Shelf", "<div><p>Shelf 1</p><button onclick=\"document.getElementById('o').textContent='Opened shelf 1'\">Open"
+                            "</button></div><p id=o></p>"),
+    # text that takes clicks though nothing about it says so
+    "/quiet": ("Quiet", "<div class=card><h4>Nerds</h4><span data-p=0.60>Grab it</span></div><div class=card><h4>Bon Bons</h4>"
+                        "<span data-p=1.00>Grab it</span></div><p id=t>Nothing yet</p><script>document.querySelectorAll('span')."
+                        "forEach(function(a){a.addEventListener('click',function(){document.getElementById('t').textContent="
+                        "'Basket total: $'+a.dataset.p})})</script>"),
+    # a site that wakes up slowly, counting the seconds
+    "/asleep": ("Asleep", "<p id=z>Waking up, 0 s</p><script>var n=0,k=setInterval(function(){n++;document.getElementById('z').textContent="
+                          "n<6?'Waking up, '+n+' s':'Today: sunny';if(n>5)clearInterval(k)},700)</script>"),
+    # a tab that opens a moment after the click
+    "/late-tab": ("Late tab", "<button onclick=\"setTimeout(function(){window.open('/item?id=p4')},900)\">Open</button>"),
+    # a list of things with their prices: the task names one
+    "/prices": ("Prices", "<ul>" + "".join(f"<li><b>{n}</b><div><i>${p:.2f}</i></div></li>" for _, n, p in PRODUCTS) + "</ul>"
+                          "<div style='height:2000px'></div><p>The end</p>"),
     # a menu that only shows on hover
     "/menu": ("Menu", '<style>.sub{display:none}.menu:hover .sub{display:block}</style><div class="menu">'
                       '<button>Products</button><div class="sub"><a href="/item?id=p3">Wool Socks</a> '
@@ -238,8 +269,8 @@ class ShopFixture:
                 if u.path == "/keyfilter":  # filters on keyup only, as some jQuery pages do
                     lis = "".join(f'<li><div>{html.escape(t)}</div><div class="author">{html.escape(a)}</div></li>' for t, a in BOOKS)
                     js = ("<script>document.getElementById('f').addEventListener('keyup',function(){var q=this.value.toLowerCase();"
-                          "document.querySelectorAll('#books li').forEach(function(li){li.style.display="
-                          "li.textContent.toLowerCase().indexOf(q)>=0?'':'none';});});</script>")
+                          "setTimeout(function(){document.querySelectorAll('#books li').forEach(function(li){li.style.display="
+                          "li.textContent.toLowerCase().indexOf(q)>=0?'':'none';})}," + ("700" if "slow" in q else "0") + ");});</script>")
                     return self._send(_page("Books", f'<input id="f" aria-label="Filter books"><ul id="books">{lis}</ul>{js}', user), sid)
                 if u.path == "/tools":  # whole cards as links; one card says "Out of stock"; one name starts another
                     qv = (q.get("q") or [""])[0].lower()
