@@ -148,7 +148,7 @@ compass skills
 
 ## Do things on a site (`compass.act`, new; ships in 1.1.1)
 
-`act` clicks, types, picks from lists and presses keys to carry out a task, then tells you what the page shows at the end. It saves the steps it took, with a check for each one: the page must be where the step was recorded, the target must be exactly one element, and the step must visibly change the page as it did before. On a repeat it follows the steps with no model calls. If a check fails, the model carries on from that page and Compass saves the new way (or, when the same steps lead somewhere else, as with a wrong password, saves both and tells them apart by what the page shows).
+`act` carries out a task in the browser, then tells you what the page shows at the end. It can click, type, pick from lists, tick boxes, press keys, hover to open menus, scroll (including pages that load more as you scroll), go back, follow links that open a new tab and switch or close tabs, accept alerts and confirms (and read what they say), work inside frames, upload a file named in the task, and drag and drop. It saves the steps it took, with a check for each one: the page must be where the step was recorded, the target must be exactly one element, and the step must visibly change the page as it did before. On a repeat it follows the steps with no model calls. If a check fails, the model carries on from that page and Compass saves the new way (or, when the same steps lead somewhere else, as with a wrong password, saves both and tells them apart by what the page shows).
 
 ```python
 from compass import Compass

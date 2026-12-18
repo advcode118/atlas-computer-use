@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
-from atlas.compass.pageweb import BrowserSession, NeedsApproval, PageError, Web, registrable, squash
+from atlas.compass.pageweb import BrowserSession, NeedsApproval, PageError, Web, _loading, registrable, squash
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
 MAX_ELEMENTS = 160
@@ -44,7 +44,8 @@ _CHALLENGE = re.compile(r"verify you are human|are you a robot|captcha|checking 
 _PRELUDE = r"""
 const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],' +
   '[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],' +
-  '[role=textbox],[role=searchbox],[contenteditable=""],[contenteditable=true],[onclick]';
+  '[role=textbox],[role=searchbox],[contenteditable=""],[contenteditable=true],[onclick],[draggable=true],' +
+  'img[alt]:not(a *):not(button *)';  // pictures that are not links: a menu or a caption may show on hover
 const norm = s => (s || '').replace(/\s+/g, ' ').trim();
 const low = s => norm(s).toLowerCase();
 const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
@@ -57,7 +58,7 @@ const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerC
   if (t === 'input') { const ty = (e.getAttribute('type') || 'text').toLowerCase();
     if (['button', 'submit', 'reset', 'image'].includes(ty)) return 'button'; if (ty === 'checkbox') return 'checkbox';
     if (ty === 'radio') return 'radio'; if (ty === 'range') return 'slider'; return 'textbox'; }
-  if (e.isContentEditable) return 'textbox'; return 'button'; };
+  if (e.isContentEditable) return 'textbox'; if (t === 'img') return 'img'; return 'button'; };
 const labelOf = e => { let s = e.getAttribute('aria-label'); if (norm(s)) return s;
   const lb = e.getAttribute('aria-labelledby');
   if (lb) { s = lb.split(/\s+/).map(id => { const x = document.getElementById(id); return x ? x.innerText : ''; }).join(' ');
@@ -76,6 +77,7 @@ const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
     if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
     else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
   if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
+  if (!norm(s) && t === 'img') s = e.alt || '';
   if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
   return norm(s).slice(0, 80); };
 let LINE_COUNT = null;  // how often each line occurs on the page: a badge on every card ("Free shipping") names nothing
@@ -119,11 +121,11 @@ const findAll = (spec) => {
   return [[], 'none']; };
 """
 
-OBSERVE_JS = "() => {" + _PRELUDE + r"""
+OBSERVE_JS = "(start) => {" + _PRELUDE + r"""
   document.querySelectorAll('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
-  const els = []; let i = 0;
+  const els = []; const first = start || 0; let i = first;
   for (const e of document.querySelectorAll(INTERACTIVE)) {
-    if (i >= %d) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
+    if (i - first >= %d) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
     if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
     e.setAttribute('data-compass-i', String(i));
     const o = Object.assign({ i }, sp);
@@ -144,7 +146,6 @@ PROBE_JS = "(spec) => {" + _PRELUDE + r"""
 
 # Mark the element a spec resolves to so Playwright can act on it with real events.
 RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
-  document.querySelectorAll('[data-compass-t]').forEach(e => e.removeAttribute('data-compass-t'));
   const [hit, how] = findAll(spec);
   let pick = null;
   if (hit.length === 1) pick = hit[0];
@@ -453,22 +454,40 @@ def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
 
 # ---- the browser side ------------------------------------------------------------------------------------------------
 
+MAX_FRAMES = 4  # child frames looked into (visible ones, at least 60x40)
+NO_TARGET = ("goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait")  # verbs that may have no element
+
+
+def drop_text(text: str) -> str:
+    """A Playwright selector for the element whose whole visible text is ``text``."""
+    return "text=" + json.dumps(squash(text))
+
+
+def _frame_key(frame: Any) -> str:
+    return frame.name or _path_key(frame.url)
+
+
 class Tab:
-    """One action tab. Every call runs on the browser's own thread."""
+    """One action tab (and the tabs it opens). Every call runs on the browser's own thread.
+
+    A click that opens a new tab or popup moves to it, as a person would; ``switch_tab`` and ``close_tab`` move back.
+    Alerts, confirms and prompts are accepted and what they said is added to the page text (``Dialog: ...``).
+    Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
+    """
 
     def __init__(self, web: Web, url: str):
         self.web = web
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.dialogs: list[str] = []
+        self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
+        self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
+        self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
 
         def listen(_b):
-            def finished(request):
-                try:
-                    if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch"):
-                        self.sent.append(f"{request.method} {request.url[:200]}")
-                except Exception:  # noqa: BLE001
-                    pass
-            self.session._tab.on("requestfinished", finished)
+            self._watch(self.session._tab)
+            ctx = self.session._own_context or self.session._tab.context
+            ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
         self.settle(most_s=6.0, quiet_ms=300)
         try:
@@ -489,19 +508,133 @@ class Tab:
                 thread._current_tab = prev
         return s._run(work)
 
+    def _watch(self, page: Any) -> None:
+        def finished(request):
+            try:
+                if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch"):
+                    self.sent.append(f"{request.method} {request.url[:200]}")
+            except Exception:  # noqa: BLE001
+                pass
+
+        def dialog(d):
+            try:
+                self.dialogs.append(squash(d.message)[:300])
+                d.accept()
+            except Exception:  # noqa: BLE001
+                pass
+        page.on("requestfinished", finished)
+        page.on("dialog", dialog)
+
+    def _adopt(self) -> bool:
+        """Move to the newest tab the page opened, if any."""
+        def work(_b):
+            new = [p for p in self._pending if not p.is_closed()]
+            self._pending.clear()
+            if not new:
+                return False
+            page = new[-1]
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=15000)
+            except Exception:  # noqa: BLE001
+                pass
+            self._watch(page)
+            self.session._tab, self.session._busy = page, _loading(page)
+            self.session._touched = False  # a new page: nothing on it has been clicked yet
+            return True
+        return bool(self.session._run(work))
+
+    def _pages(self, tab: Any) -> list:
+        return [p for p in tab.context.pages if not p.is_closed()]
+
+    def _frames(self, tab: Any) -> list:
+        out = []
+        for f in tab.frames[1:]:
+            if len(out) >= MAX_FRAMES:
+                break
+            try:
+                # about:blank and about:srcdoc frames are often written by script (a rich text editor)
+                if f.is_detached() or not f.url or f.url.startswith(("data:", "javascript:")):
+                    continue
+                box = f.frame_element().bounding_box()
+                if not box or box["width"] < 60 or box["height"] < 40:
+                    continue
+            except Exception:  # noqa: BLE001
+                continue
+            out.append(f)
+        return out
+
+    def _in(self, tab: Any, sel: str = "", frame: str = "") -> Any:
+        """The frame an element lives in: from its spec, its number in the last look, or the mark resolve gave it."""
+        if frame:
+            return next((f for f in self._frames(tab) if _frame_key(f) == frame), None)
+        m = re.search(r'data-compass-i="(\d+)"', sel or "")
+        if m:
+            return self._idx_frame.get(int(m.group(1))) or tab.main_frame
+        m = re.search(r'data-compass-t="(\w+)"', sel or "")
+        if m:
+            return self._marks.get(m.group(1)) or tab.main_frame
+        return tab.main_frame
+
     def observe(self) -> dict[str, Any]:
-        return self.on(lambda tab: tab.evaluate(OBSERVE_JS))
+        self._adopt()
+
+        def work(tab):
+            obs = tab.evaluate(OBSERVE_JS, 0)
+            self._idx_frame = {}
+            nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
+            for f in self._frames(tab):
+                try:
+                    sub = f.evaluate(OBSERVE_JS, nxt)
+                except Exception:  # noqa: BLE001
+                    continue
+                for e in sub.get("els") or []:
+                    e["frame"] = _frame_key(f)
+                    self._idx_frame[e["i"]] = f
+                obs["els"] += sub.get("els") or []
+                if sub.get("els"):
+                    nxt = sub["els"][-1]["i"] + 1
+                if (sub.get("text") or "").strip():
+                    obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
+            if self.dialogs:
+                obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
+            pages = self._pages(tab)
+            if len(pages) > 1:
+                obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
+            return obs
+        return self.on(work)
 
     def state(self) -> tuple[str, str]:
-        url, text = self.on(lambda tab: tab.evaluate(STATE_JS))
-        return url, text
+        def work(tab):
+            url, text = tab.evaluate(STATE_JS)
+            parts = [text]
+            for f in self._frames(tab):
+                try:
+                    parts.append(f.evaluate("() => document.body ? document.body.innerText : ''"))
+                except Exception:  # noqa: BLE001
+                    pass
+            parts += [f"Dialog: {m}" for m in self.dialogs]
+            return url, "\n".join(x for x in parts if x)
+        return self.on(work)
 
     def probe(self, spec: dict) -> dict:
-        return self.on(lambda tab: tab.evaluate(PROBE_JS, spec))
+        def work(tab):
+            fr = self._in(tab, frame=spec.get("frame") or "")
+            return fr.evaluate(PROBE_JS, spec) if fr is not None else {"idx": [], "how": "no-frame"}
+        return self.on(work)
+
+    def count(self, sel: str) -> int:
+        return self.on(lambda tab: self._in(tab, sel).locator(sel).count())
 
     def resolve(self, spec: dict) -> dict:
         mark = secrets.token_hex(4)
-        got = self.on(lambda tab: tab.evaluate(RESOLVE_JS, [spec, mark]))
+
+        def work(tab):
+            fr = self._in(tab, frame=spec.get("frame") or "")
+            if fr is None:
+                return {"n": 0, "how": "no-frame", "ok": False}
+            self._marks[mark] = fr
+            return fr.evaluate(RESOLVE_JS, [spec, mark])
+        got = self.on(work)
         got["sel"] = f'[data-compass-t="{mark}"]'
         return got
 
@@ -531,13 +664,14 @@ class Tab:
                 tab.wait_for_timeout(50)
         self.on(work)
 
-    def act(self, verb: str, sel: str, value: str = "") -> None:
+    def act(self, verb: str, sel: str, value: str = "", sel2: str = "") -> None:
+        """Do one step. ``sel2``: where a drag drops."""
         s = self.session
         s._web._acted = True
         s._touched = True
 
         def work(tab):
-            loc = tab.locator(sel).first if sel else None
+            loc = self._in(tab, sel).locator(sel).first if sel else None
             if verb == "click":
                 loc.click(timeout=6000)
             elif verb == "fill":
@@ -566,17 +700,56 @@ class Tab:
             elif verb == "goto":
                 s._web._allowed(str(value))
                 tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
+            elif verb == "hover":
+                loc.hover(timeout=6000)
+            elif verb == "scroll":
+                if loc is not None:
+                    loc.scroll_into_view_if_needed(timeout=4000)
+                elif _low(value) in ("", "down", "up"):
+                    h = (tab.viewport_size or {}).get("height") or 900
+                    tab.mouse.move(640, min(400, h // 2))
+                    tab.mouse.wheel(0, -0.8 * h if _low(value) == "up" else 0.8 * h)
+                else:  # scroll to the text
+                    tab.get_by_text(str(value)).first.scroll_into_view_if_needed(timeout=4000)
+            elif verb == "back":
+                tab.go_back(wait_until="domcontentloaded", timeout=15000)
+            elif verb in ("switch_tab", "close_tab"):
+                pages = self._pages(tab)
+                if verb == "close_tab":
+                    if len(pages) < 2:
+                        raise PageError("this is the only tab")
+                    tab.close()
+                    pages = self._pages(tab)
+                    page = pages[-1]
+                else:
+                    n = int(str(value).strip() or -1)
+                    if not 0 <= n < len(pages):
+                        raise PageError(f"no tab {value!r}; there are {len(pages)}")
+                    page = pages[n]
+                page.bring_to_front()
+                s._tab, s._busy = page, _loading(page)
+            elif verb == "upload":
+                loc.set_input_files(str(value), timeout=6000)
+            elif verb == "drag":
+                loc.drag_to(self._in(tab, sel2).locator(sel2).first, timeout=6000)
+            elif verb == "wait":
+                tab.wait_for_timeout(min(5.0, max(0.2, float(value or 1))) * 1000)
             else:
                 raise PageError(f"unknown step {verb!r}")
         self.on(work)
         self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+        if self._adopt():  # the step opened a tab: carry on there
+            self.settle()
         s._refused()  # raises NeedsApproval when the step tried to send something unapproved
 
+    def _at(self, idx: Any) -> str:
+        return f'[data-compass-i="{idx}"]'
+
     def first_named(self, spec: dict, idx: Any) -> bool:
-        return bool(self.on(lambda tab: tab.evaluate(FIRST_NAMED_JS, [spec, str(idx)])))
+        return bool(self.on(lambda tab: self._in(tab, self._at(idx)).evaluate(FIRST_NAMED_JS, [spec, str(idx)])))
 
     def live_spec(self, idx: Any) -> dict | None:
-        return self.on(lambda tab: tab.evaluate(SPEC_JS, str(idx)))
+        return self.on(lambda tab: self._in(tab, self._at(idx)).evaluate(SPEC_JS, str(idx)))
 
     def answer_el(self, answer: str) -> dict | None:
         try:
@@ -612,7 +785,7 @@ class Tab:
         return got
 
     def value_of(self, sel: str) -> list[str] | None:
-        return self.on(lambda tab: tab.evaluate(VALUE_JS, sel))
+        return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
 
     def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0) -> bool:
         """Poll until ``pred`` holds. With ``quiet_s``, give up early once the page has not changed for that long."""
@@ -643,7 +816,11 @@ class Tab:
 
 
 def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> str:
-    out = [f"URL: {obs.get('url', '')}", f"TITLE: {obs.get('title', '')}", "ELEMENTS (use the number in `el`):"]
+    out = [f"URL: {obs.get('url', '')}", f"TITLE: {obs.get('title', '')}"]
+    if obs.get("tabs"):
+        out.append("TABS (switch_tab value = number): " + "; ".join(
+            f"[{t['i']}]{' (current)' if t['current'] else ''} {t['url']}" for t in obs["tabs"]))
+    out.append("ELEMENTS (use the number in `el`):")
     for e in obs.get("els") or []:
         bits = [f"[{e['i']}] {e['role']}", json.dumps(e.get("name") or "")]
         if e.get("type") and e["type"] not in ("text", "submit", "button"):
@@ -660,6 +837,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> st
             bits.append(f"href={e['href']}")
         if e.get("disabled"):
             bits.append("disabled")
+        if e.get("frame"):
+            bits.append(f"in frame {json.dumps(e['frame'])}")
         out.append(" ".join(bits))
     text = obs.get("text") or ""
     out.append("PAGE TEXT:")
@@ -733,9 +912,9 @@ def acting_params(skill: dict) -> set[str]:
     used: set[str] = set()
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::slug)?\}")
     for st in skill.get("steps") or []:
-        t = st.get("target") or {}
+        t, t2 = st.get("target") or {}, st.get("target2") or {}
         for field_ in (st.get("value"), t.get("name"), t.get("near"), *(t.get("cands") or []), st.get("before"),
-                       (st.get("after") or {}).get("url")):
+                       (st.get("after") or {}).get("url"), t2.get("name"), t2.get("near")):
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
     return used
@@ -780,8 +959,14 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         value = tab.read_source(step["value_from_page"]) or ""
         if not value:
             return False, "value_missing", info
+    sel2 = drop_text(value) if verb == "drag" and not step.get("target2") else ""
+    if step.get("target2"):
+        got2 = tab.resolve(fill_in(step["target2"], values))
+        if not got2.get("ok"):
+            return False, ("target_ambiguous" if got2.get("n", 0) > 1 else "target_missing"), info
+        sel2 = got2["sel"]
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
-    tab.act(verb, sel, value)
+    tab.act(verb, sel, value, sel2)
     if not check:
         return True, "", info
     if verb == "fill":

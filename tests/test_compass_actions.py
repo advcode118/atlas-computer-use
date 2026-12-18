@@ -67,6 +67,8 @@ class Actor:
                         and (not near or e["near"].lower() == near[0].lower())]
                 assert hits, f"no {who} in:\n{msg}"
                 idx = hits[0]["i"]
+            if isinstance(value, tuple):  # an element named like `who`: its number (a drag's drop target)
+                value = str(next(e["i"] for e in els if e["role"] == value[0] and e["name"].lower() == value[1].lower()))
             steps.append({"verb": verb, "el": idx, "value": value})
         data = {"note": "", "steps": steps, "done": bool(turn.get("done")), "answer": turn.get("answer", ""),
                 "evidence": turn.get("evidence", ""), "expect": turn.get("expect", ""), "impossible": turn.get("impossible", ""),
@@ -558,3 +560,107 @@ def test_an_mcp_client_maps_a_reworded_task_onto_a_saved_route_and_sends_need_ap
                  skill_id=done.get("skill_id") or s2["saved_routes"][0]["skill_id"], values={"username": "carol", "password": "x"})
     assert wrong["status"] == "error"  # values must be copied from the task
     store.close()
+
+
+def _twice(tmp_path, shop, path: str, task: str, turns: list[dict], first: str, task2: str = "", second: str = ""):
+    """Learn on the first task, then repeat it (and a same-shaped one) with no model."""
+    eng = _eng(tmp_path, Actor(turns))
+    r1 = eng.act(task, f"{shop.url}{path}", fallback=False)
+    assert r1.ok and r1.answer == first and r1.learned, (r1.reason, r1.metadata.get("trace"))
+    r2 = eng.act(task, f"{shop.url}{path}", fallback=False)
+    assert r2.ok and r2.model_calls == 0 and r2.answer == first, (r2.reason, r2.metadata.get("trace"))
+    if task2:
+        r3 = eng.act(task2, f"{shop.url}{path}", fallback=False)
+        assert r3.ok and r3.model_calls == 0 and r3.answer == second, (r3.reason, r3.metadata.get("trace"))
+    eng.close()
+
+
+def test_hover_opens_a_menu_and_the_route_replays(tmp_path, shop):
+    t = "On {u}/menu open {p} from the Products menu and tell me its price"
+    _twice(tmp_path, shop, "/menu", t.format(u=shop.url, p="Wool Socks"), [
+        {"steps": [("hover", ("button", "Products"), "")]},
+        {"steps": [("click", ("link", "Wool Socks"), "")]},
+        {"done": True, "answer": "$12.00", "evidence": "Price $12.00", "params": {"product": "Wool Socks"}}],
+        "$12.00", t.format(u=shop.url, p="Head Torch"), "$27.25")
+
+
+def test_scrolling_loads_more_and_the_route_replays(tmp_path, shop):
+    task = f"On {shop.url}/feed scroll until story 12 shows and tell me its title"
+    _twice(tmp_path, shop, "/feed", task, [
+        {"steps": [("scroll", None, "down"), ("scroll", None, "down"), ("scroll", None, "down")]},
+        {"done": True, "answer": "Story 12: Rivers of the north", "evidence": "Story 12: Rivers of the north"}],
+        "Story 12: Rivers of the north")
+
+
+def test_a_link_that_opens_a_new_tab_is_followed(tmp_path, shop):
+    task = f"On {shop.url}/popup open the torch in a new tab and tell me its price"
+    _twice(tmp_path, shop, "/popup", task, [
+        {"steps": [("click", ("link", "Open the torch in a new tab"), "")]},
+        {"done": True, "answer": "$27.25", "evidence": "Price $27.25"}], "$27.25")
+
+
+def test_tabs_can_be_switched_and_closed(tmp_path, shop):
+    task = f"On {shop.url}/popup open the jacket, go back to the first tab, open the torch and tell me its price"
+    _twice(tmp_path, shop, "/popup", task, [
+        {"steps": [("click", ("button", "Open the jacket"), "")]},
+        {"steps": [("close_tab", None, "")]},
+        {"steps": [("click", ("link", "Open the torch in a new tab"), "")]},
+        {"done": True, "answer": "$27.25", "evidence": "Price $27.25"}], "$27.25")
+
+
+def test_alerts_and_confirms_are_accepted_and_read(tmp_path, shop):
+    task = f"On {shop.url}/alerts show my code and tell me what it is"
+    _twice(tmp_path, shop, "/alerts", task, [
+        {"steps": [("click", ("button", "Show my code"), "")]},
+        {"done": True, "answer": "4417", "evidence": "Dialog: Your code is 4417"}], "4417")
+    task = f"On {shop.url}/alerts delete the draft and tell me the result"
+    _twice(tmp_path / "b", shop, "/alerts", task, [
+        {"steps": [("click", ("button", "Delete draft"), "")]},
+        {"done": True, "answer": "Draft deleted", "evidence": "Draft deleted"}], "Draft deleted")
+
+
+def test_a_form_inside_a_frame_is_filled_and_replays_for_another_value(tmp_path, shop):
+    t = "On {u}/framed apply the coupon {c} and tell me the result"
+    _twice(tmp_path, shop, "/framed", t.format(u=shop.url, c="SAVE10"), [
+        {"steps": [("fill", ("textbox", "Coupon code"), "SAVE10"), ("click", ("button", "Apply"), "")]},
+        {"done": True, "answer": "Coupon SAVE10 applied", "evidence": "Coupon SAVE10 applied", "params": {"coupon": "SAVE10"}}],
+        "Coupon SAVE10 applied", t.format(u=shop.url, c="WINTER5"), "Coupon WINTER5 applied")
+
+
+def test_a_file_named_in_the_task_is_uploaded_and_no_other(tmp_path, shop):
+    (tmp_path / "notes.txt").write_text("hello", encoding="utf-8")
+    (tmp_path / "plan.txt").write_text("hello world", encoding="utf-8")
+    t = "On {u}/upload choose the file {f} and tell me what the page says"
+    f1, f2 = str(tmp_path / "notes.txt"), str(tmp_path / "plan.txt")
+    _twice(tmp_path, shop, "/upload", t.format(u=shop.url, f=f1), [
+        {"steps": [("upload", ("textbox", "Choose a file"), f1)]},
+        {"done": True, "answer": "Selected: notes.txt (5 bytes)", "evidence": "Selected: notes.txt (5 bytes)",
+         "params": {"file": f1}}], "Selected: notes.txt (5 bytes)")
+    eng = _eng(tmp_path / "x", Actor([{"steps": [("upload", ("textbox", "Choose a file"), f2)]},
+                                      {"impossible": "stop"}]))
+    r = eng.act(t.format(u=shop.url, f=f1), f"{shop.url}/upload", fallback=False)
+    assert not r.ok and "named in the task" in json.dumps(r.metadata["trace"])  # a file the task did not name: refused
+    eng.close()
+
+
+def test_drag_and_drop_onto_a_control_or_a_place_named_by_text(tmp_path, shop):
+    t = "On {u}/board move {c} to Done and tell me what the board says"
+    _twice(tmp_path, shop, "/board", t.format(u=shop.url, c="Fix login bug"), [
+        {"steps": [("drag", ("button", "Fix login bug"), "Done")]},
+        {"done": True, "answer": "Fix login bug moved to Done", "evidence": "Fix login bug moved to Done",
+         "params": {"card": "Fix login bug"}}],
+        "Fix login bug moved to Done", t.format(u=shop.url, c="Write release notes"), "Write release notes moved to Done")
+    t = "On {u}/board drag Fix login bug onto Write release notes and tell me what the board says"
+    _twice(tmp_path / "b", shop, "/board", t.format(u=shop.url), [
+        {"steps": [("drag", ("button", "Fix login bug"), ("button", "Write release notes"))]},
+        {"done": True, "answer": "Fix login bug moved to To do", "evidence": "Fix login bug moved to To do"}],
+        "Fix login bug moved to To do")
+
+
+def test_back_returns_to_the_last_page(tmp_path, shop):
+    task = f"On {shop.url}/catalogue open the Steel Bottle, go back, open the Camp Mug and tell me its price"
+    _twice(tmp_path, shop, "/catalogue", task, [
+        {"steps": [("click", ("link", "Steel Bottle"), "")]},
+        {"steps": [("back", None, "")]},
+        {"steps": [("click", ("link", "Camp Mug"), "")]},
+        {"done": True, "answer": "$9.75", "evidence": "Price $9.75"}], "$9.75")
