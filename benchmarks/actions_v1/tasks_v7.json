@@ -1,0 +1,181 @@
+{
+ "version": 7,
+ "blind": [
+  {
+   "id": "x1_bstack_bag_01",
+   "family": "x1_bstack_bag",
+   "start_url": "https://bstackdemo.com/",
+   "task": "On https://bstackdemo.com/ show only Samsung phones, add the Galaxy S20+ to the bag and tell me the bag's subtotal",
+   "expected": "$1199.00",
+   "role": "learn"
+  },
+  {
+   "id": "x1_bstack_bag_02",
+   "family": "x1_bstack_bag",
+   "start_url": "https://bstackdemo.com/",
+   "task": "On https://bstackdemo.com/ show only Samsung phones, add the Galaxy S20+ to the bag and tell me the bag's subtotal",
+   "expected": "$1199.00",
+   "role": "exact"
+  },
+  {
+   "id": "x1_bstack_bag_03",
+   "family": "x1_bstack_bag",
+   "start_url": "https://bstackdemo.com/",
+   "task": "On https://bstackdemo.com/ show only Google phones, add the Pixel 4 to the bag and tell me the bag's subtotal",
+   "expected": "$899.00",
+   "role": "sibling"
+  },
+  {
+   "id": "x1_bstack_bag_04",
+   "family": "x1_bstack_bag",
+   "start_url": "https://bstackdemo.com/",
+   "task": "On https://bstackdemo.com/ show only OnePlus phones, add the One Plus 8 to the bag and tell me the bag's subtotal",
+   "expected": "$799.00",
+   "role": "sibling"
+  },
+  {
+   "id": "x2_autoex_brand_01",
+   "family": "x2_autoex_brand",
+   "start_url": "https://automationexercise.com/products",
+   "task": "On https://automationexercise.com/products search for Winter Top, open the product page of Winter Top and tell me its brand",
+   "expected": "Mast & Harbour",
+   "role": "learn"
+  },
+  {
+   "id": "x2_autoex_brand_02",
+   "family": "x2_autoex_brand",
+   "start_url": "https://automationexercise.com/products",
+   "task": "On https://automationexercise.com/products search for Winter Top, open the product page of Winter Top and tell me its brand",
+   "expected": "Mast & Harbour",
+   "role": "exact"
+  },
+  {
+   "id": "x2_autoex_brand_03",
+   "family": "x2_autoex_brand",
+   "start_url": "https://automationexercise.com/products",
+   "task": "On https://automationexercise.com/products search for Blue Top, open the product page of Blue Top and tell me its brand",
+   "expected": "Polo",
+   "role": "sibling"
+  },
+  {
+   "id": "x2_autoex_brand_04",
+   "family": "x2_autoex_brand",
+   "start_url": "https://automationexercise.com/products",
+   "task": "On https://automationexercise.com/products search for Men Tshirt, open the product page of Men Tshirt and tell me its brand",
+   "expected": "H&M",
+   "role": "sibling"
+  },
+  {
+   "id": "x3_jqueryui_frame_01",
+   "family": "x3_jqueryui_frame",
+   "start_url": "https://jqueryui.com/tabs/",
+   "task": "On https://jqueryui.com/tabs/ open the Proin dolor tab in the demo and tell me the first sentence of its text",
+   "expected": "Morbi tincidunt, dui sit amet facilisis feugiat, odio metus gravida ante, ut pharetra massa metus id nunc",
+   "role": "learn"
+  },
+  {
+   "id": "x3_jqueryui_frame_02",
+   "family": "x3_jqueryui_frame",
+   "start_url": "https://jqueryui.com/tabs/",
+   "task": "On https://jqueryui.com/tabs/ open the Proin dolor tab in the demo and tell me the first sentence of its text",
+   "expected": "Morbi tincidunt, dui sit amet facilisis feugiat, odio metus gravida ante, ut pharetra massa metus id nunc",
+   "role": "exact"
+  },
+  {
+   "id": "x3_jqueryui_frame_03",
+   "family": "x3_jqueryui_frame",
+   "start_url": "https://jqueryui.com/tabs/",
+   "task": "On https://jqueryui.com/tabs/ open the Aenean lacinia tab in the demo and tell me the first sentence of its text",
+   "expected": "Mauris eleifend est et turpis",
+   "role": "sibling"
+  },
+  {
+   "id": "x4_scroll_price_01",
+   "family": "x4_scroll_price",
+   "start_url": "https://www.scrapingcourse.com/infinite-scrolling",
+   "task": "On https://www.scrapingcourse.com/infinite-scrolling keep scrolling until the Kratos Gym Pant is loaded and tell me its price",
+   "expected": "$57",
+   "role": "learn"
+  },
+  {
+   "id": "x4_scroll_price_02",
+   "family": "x4_scroll_price",
+   "start_url": "https://www.scrapingcourse.com/infinite-scrolling",
+   "task": "On https://www.scrapingcourse.com/infinite-scrolling keep scrolling until the Kratos Gym Pant is loaded and tell me its price",
+   "expected": "$57",
+   "role": "exact"
+  },
+  {
+   "id": "x4_scroll_price_03",
+   "family": "x4_scroll_price",
+   "start_url": "https://www.scrapingcourse.com/infinite-scrolling",
+   "task": "On https://www.scrapingcourse.com/infinite-scrolling keep scrolling until the Hyperion Elements Jacket is loaded and tell me its price",
+   "expected": "$51",
+   "role": "sibling"
+  },
+  {
+   "id": "x4_scroll_price_04",
+   "family": "x4_scroll_price",
+   "start_url": "https://www.scrapingcourse.com/infinite-scrolling",
+   "task": "On https://www.scrapingcourse.com/infinite-scrolling keep scrolling until the Zeppelin Yoga Pant is loaded and tell me its price",
+   "expected": "$82",
+   "role": "sibling"
+  },
+  {
+   "id": "x5_new_tab_01",
+   "family": "x5_new_tab",
+   "start_url": "https://qaplayground.dev/apps/new-tab/",
+   "task": "On https://qaplayground.dev/apps/new-tab/ click Open New Tab and tell me the heading of the page that opens",
+   "expected": "Welcome to the new page!",
+   "role": "learn"
+  },
+  {
+   "id": "x5_new_tab_02",
+   "family": "x5_new_tab",
+   "start_url": "https://qaplayground.dev/apps/new-tab/",
+   "task": "On https://qaplayground.dev/apps/new-tab/ click Open New Tab and tell me the heading of the page that opens",
+   "expected": "Welcome to the new page!",
+   "role": "exact"
+  },
+  {
+   "id": "x5_new_tab_03",
+   "family": "x5_new_tab",
+   "start_url": "https://qaplayground.dev/apps/new-tab/",
+   "task": "Go to https://qaplayground.dev/apps/new-tab/, follow the Open New Tab link, and say what the heading on the new tab is",
+   "expected": "Welcome to the new page!",
+   "role": "reworded"
+  },
+  {
+   "id": "x6_alerts_01",
+   "family": "x6_alerts",
+   "start_url": "https://letcode.in/alert",
+   "task": "On https://letcode.in/alert press the Simple Alert button and tell me what the message that pops up says",
+   "expected": "Hey! Welcome to LetCode",
+   "role": "learn"
+  },
+  {
+   "id": "x6_alerts_02",
+   "family": "x6_alerts",
+   "start_url": "https://letcode.in/alert",
+   "task": "On https://letcode.in/alert press the Simple Alert button and tell me what the message that pops up says",
+   "expected": "Hey! Welcome to LetCode",
+   "role": "exact"
+  },
+  {
+   "id": "x6_alerts_03",
+   "family": "x6_alerts",
+   "start_url": "https://letcode.in/alert",
+   "task": "On https://letcode.in/alert press the Confirm Alert button and tell me what the message that pops up says",
+   "expected": "Are you happy with LetCode?",
+   "role": "sibling"
+  },
+  {
+   "id": "x6_alerts_04",
+   "family": "x6_alerts",
+   "start_url": "https://letcode.in/alert",
+   "task": "On https://letcode.in/alert press the Prompt Alert button and tell me what the message that pops up says",
+   "expected": "Enter your name",
+   "role": "sibling"
+  }
+ ]
+}
