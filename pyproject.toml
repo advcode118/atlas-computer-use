@@ -1,6 +1,6 @@
 [project]
 name = "compass-browser"
-version = "1.1.0"
+version = "1.1.1"
 description = "Remembers the way around websites so browser agents and AI assistants don't have to find it again. MCP server and Python package."
 readme = "README.md"
 requires-python = ">=3.11"

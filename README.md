@@ -97,7 +97,7 @@ Compass uses its own Chromium, or Chrome or Edge if you have them. If you have n
 You need Python 3.11 or newer.
 
 ```bash
-pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl"
+pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl"
 playwright install chromium
 export OPENAI_API_KEY="your-key"   # PowerShell: $env:OPENAI_API_KEY="your-key"
 ```
@@ -146,11 +146,42 @@ compass stats
 compass skills
 ```
 
+## Do things on a site (`compass.act`, new in 1.1.1)
+
+`act` clicks, types, picks from lists and presses keys to carry out a task, then tells you what the page shows at the end. It saves the steps it took, with a check for each one: the page must be where the step was recorded, the target must be exactly one element, and the step must visibly change the page as it did before. On a repeat it follows the steps with no model calls. If a check fails, the model carries on from that page and Compass saves the new way (or, when the same steps lead somewhere else, as with a wrong password, saves both and tells them apart by what the page shows).
+
+```python
+from compass import Compass
+
+compass = Compass()
+r = compass.act("On https://www.saucedemo.com/ log in as standard_user with password secret_sauce "
+                "and tell me the name of the first product", "https://www.saucedemo.com/")
+print(r.answer, r.source, r.model_calls)
+print(r.metadata["trace"])  # every step: what it targeted, what the check saw, how long it took
+```
+
+- **Nothing is sent without your say-so.** A step that would send a form (a POST, a checkout, a booking) stops with `approval_required` unless you pass `commit_approved=True`. Once something has been sent, Compass never starts again elsewhere, so nothing is sent twice.
+- **Passwords are never stored.** A saved route keeps where a password goes, not the password: it must come from the task each time, or be read again from the page when the page itself shows it (demo accounts). Traces show `(secret)`, also where a site puts the password in an address.
+- **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
+- **From an MCP client** the tool is `compass_act`, available when the server runs with `--enable-llm` (it needs an OpenAI key).
+
+**Results.** Six pre-registered blind sets of action tasks on 20 sites neither arm had seen (logins with right and wrong passwords, carts, filters, searches, forms, a calculator), 128 paired runs against Browser Use 1.0.12 with the same model:
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right answers | 126 of 128 | 126 of 128 |
+| Wrong answers | 2 (third set, since fixed) | 0 (2 unsure: its browser could not open the site) |
+| Average time, first task on a site (32) | 12.7s | 18.9s |
+| Average time, repeats (96) | 8.8s | 18.7s |
+| Cost, everything | $0.77 | $1.72 |
+
+Our target was repeats at least 3 times faster. Only the third set reached it (4.4x); across all six, repeats were 2.1 times faster and 2.9 times cheaper. Exactly repeated tasks run on the saved steps in 2 to 10 seconds. A task of the same shape with other values (another product, another user) on a site seen once often meets something the saved steps did not cover, such as a product named in its address or a filter that listens for key presses. It then falls back to the model from that step. Each set found new cases of this kind; we fixed them and tested the fixes on the next set, never by rerunning one. The third set's two wrong answers came from a route replayed for another product although the product name steered none of its steps. A route now replays for other values only if every value steers a step, and the next three sets gave no wrong answers. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
+
 ## When to leave it off
 
 - **You'll only ask once.** The first question on a site is no faster, and costs more.
-- **The site needs a login.** Compass opens a clean browser with none of your accounts.
-- **You want something done, not found.** It only looks things up, and it's built to refuse checkouts, payments and bookings.
+- **The site needs your own login.** Compass opens a clean browser with none of your accounts. `act` can sign in with a user name and password given in the task.
+- **You want a purchase, payment or booking.** `run` refuses them; `act` stops before sending anything unless you pass `commit_approved=True`.
 - **The site blocks bots.** Compass doesn't try to get past "verify you're human" pages.
 
 ## How it works
