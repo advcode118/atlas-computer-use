@@ -16,6 +16,45 @@ PRODUCTS = [
     ("p1", "Trail Backpack", 49.00), ("p2", "Steel Bottle", 18.50), ("p3", "Wool Socks", 12.00),
     ("p4", "Head Torch", 27.25), ("p5", "Rain Jacket", 89.90), ("p6", "Camp Mug", 9.75),
 ]
+EXTRA_PAGES = {
+    # a menu that only shows on hover
+    "/menu": ("Menu", '<style>.sub{display:none}.menu:hover .sub{display:block}</style><div class="menu">'
+                      '<button>Products</button><div class="sub"><a href="/item?id=p3">Wool Socks</a> '
+                      '<a href="/item?id=p4">Head Torch</a></div></div><p>Hover the menu to see products.</p>'),
+    # stories load as you scroll
+    "/feed": ("Feed", '<div id="feed"></div><script>var n=0;function more(){for(var k=0;k<8;k++){n++;var p=document.'
+                      'createElement("p");p.style.height="300px";p.textContent="Story "+n+": "+["Rivers","Hills","Lakes",'
+                      '"Woods"][n%4]+" of the north";document.getElementById("feed").appendChild(p);}}more();'
+                      'window.addEventListener("scroll",function(){if(innerHeight+scrollY>=document.body.scrollHeight-200'
+                      '&&n<40)more();});</script>'),
+    # a link and a button that open new tabs
+    "/popup": ("Popup", '<a href="/item?id=p4" target="_blank">Open the torch in a new tab</a> '
+                        '<button onclick="window.open(\'/item?id=p5\')">Open the jacket</button>'),
+    # an alert and a confirm
+    "/alerts": ("Alerts", '<button onclick="alert(\'Your code is 4417\')">Show my code</button> '
+                          '<button onclick="if(confirm(\'Delete the draft?\'))document.getElementById(\'r\').textContent='
+                          '\'Draft deleted\'">Delete draft</button><p id="r"></p>'),
+    # a form inside a frame
+    "/framed": ("Framed", '<p>Coupons are applied in the box below.</p><iframe src="/frame-form" width="500" height="160">'
+                          '</iframe>'),
+    "/frame-form": ("Coupon", '<input id="c" aria-label="Coupon code"><button onclick="document.getElementById(\'o\').'
+                              'textContent=\'Coupon \'+document.getElementById(\'c\').value+\' applied\'">Apply</button>'
+                              '<p id="o"></p>'),
+    # a file picker that shows the chosen file
+    "/upload": ("Upload", '<input type="file" aria-label="Choose a file" onchange="document.getElementById(\'f\').'
+                          'textContent=\'Selected: \'+this.files[0].name+\' (\'+this.files[0].size+\' bytes)\'">'
+                          '<p id="f"></p>'),
+    # drag a card onto a column
+    "/board": ("Board", '<style>.col{display:inline-block;width:200px;height:120px;border:1px solid #999;margin:8px;'
+                        'vertical-align:top}</style><div class="col" role="region" aria-label="To do" ondragover="event.'
+                        'preventDefault()" ondrop="moved(this)"><div draggable="true" role="button" aria-label="Fix login bug"'
+                        ' ondragstart="window.dragging=this.getAttribute(\'aria-label\')">Fix login bug</div>'
+                        '<div draggable="true" role="button" aria-label="Write release notes" ondragstart="window.dragging='
+                        'this.getAttribute(\'aria-label\')">Write release notes</div></div><div class="col" role="region"'
+                        ' aria-label="Done" ondragover="event.preventDefault()" ondrop="moved(this)">Done</div><p id="m"></p>'
+                        '<script>function moved(c){document.getElementById("m").textContent=window.dragging+" moved to "+'
+                        'c.getAttribute("aria-label");}</script>'),
+}
 TOOLS = [  # opaque ids, as some shops use
     ("01HQ7A9ZK2", "Claw Hammer with Grip", 14.10, False), ("01HQ7B3MX8", "Claw Hammer", 11.48, False),
     ("01HQ7C5RT4", "Slip Joint Pliers", 9.17, False), ("01HQ7D8WY1", "Long Nose Pliers", 14.24, True),
@@ -166,6 +205,9 @@ class ShopFixture:
                 if u.path == "/catalogue":
                     links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
                     return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
+                    title, body = EXTRA_PAGES[u.path]
+                    return self._send(_page(title, body, user), sid)
                 if u.path == "/sounds":  # each button writes its own message into one place
                     btns = "".join(f'<button onclick="document.getElementById(\'demo\').textContent=\'{m}\'">{a}</button>'
                                    for a, m in (("Cat", "Meow!"), ("Dog", "Woof!"), ("Cow", "Moo!")))

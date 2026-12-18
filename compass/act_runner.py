@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import NeedsApproval, PageError, Web, squash
 from compass.actions import (
+    NO_TARGET,
+    drop_text,
     Tab,
     acting_params,
     value_in,
@@ -45,7 +47,7 @@ if TYPE_CHECKING:
 
 ACT_SYSTEM = """You operate a web browser to complete the user's task on a live site. Each turn you see the page as it is now: numbered elements and the visible text. Reply with JSON only.
 
-- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1).
+- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
 - `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing.
 - `expect`: when your steps will finish the task, the exact line the page will then show that proves it, containing `answer` (fill `answer` too). It is checked against the real page and saves a turn. "" when unsure.
@@ -66,7 +68,9 @@ ACT_SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
                 "required": ["verb", "el", "value"],
                 "properties": {
-                    "verb": {"type": "string", "enum": ["click", "fill", "choose", "check", "uncheck", "press", "goto"]},
+                    "verb": {"type": "string", "enum": ["click", "fill", "choose", "check", "uncheck", "press", "goto", "hover",
+                                                         "scroll", "back", "switch_tab", "close_tab", "upload", "drag",
+                                                         "wait"]},
                     "el": {"type": "integer"},
                     "value": {"type": "string"},
                 },
@@ -110,8 +114,6 @@ ROUTE_SCHEMA: dict[str, Any] = {
     },
 }
 
-NO_TARGET = ("goto", "press")  # verbs that may run with no element (el = -1)
-
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
@@ -122,6 +124,19 @@ def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
         if _PARAM_NAME.match(name) and value and value in task and name not in out:
             out[name] = value
     return out
+
+
+def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str]) -> list[str]:
+    """Lines a step made appear (or go), as the check will look for them: with the task's values as gaps (the
+    results for another search), and also as they were seen, since a step may show the values whatever the task
+    (a menu that lists every product). Either counts on a replay. A line holding a password is kept only with gaps."""
+    out: list[str] = []
+    for x in lines:
+        t = templatize(x, params)
+        out.append(t)
+        if t != x and not any(v and v in x for v in secrets_):
+            out.append(x)
+    return list(dict.fromkeys(out))
 
 
 def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[str]) -> str | None:
@@ -139,6 +154,9 @@ def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[
 def _describe(step: dict) -> str:
     t = step.get("target") or {}
     what = f'{t.get("role", "")} "{t.get("name", "")}"' if t else ""
+    t2 = step.get("target2") or {}
+    if t2:
+        what += f' onto {t2.get("role", "")} "{t2.get("name", "")}"'
     v = step.get("value")
     if (t.get("type") == "password") and v:
         v = "(secret)"
@@ -488,7 +506,13 @@ class ActionRunner:
             if verb == "goto" and not value:
                 batch_ok = False
                 break
-            row = self._do(tab, verb, el, idx, value, trace)
+            el2 = els.get(int(value)) if verb == "drag" and value.strip().isdigit() else None
+            if verb == "drag" and el2 is None and (not value.strip() or value.strip().isdigit()):
+                history.append(f"- drag [{idx}]: value must be the number of the element to drop it on, or its exact "
+                               "visible text; nothing done")
+                batch_ok = False
+                break
+            row = self._do(tab, verb, el, idx, value, trace, el2=el2)
             history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                            + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
             if row.get("approval"):
@@ -503,37 +527,51 @@ class ActionRunner:
                 break
         return batch_ok, None
 
-    def _do(self, tab: Tab, verb: str, el: dict | None, idx: Any, value: str, trace: Trace) -> dict[str, Any]:
-        spec = None
-        if el is not None:
-            spec = {k: el.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
-            try:
-                live = tab.live_spec(idx)  # an earlier step in this batch may have changed it
-                if live:
-                    spec = {k: live.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
-            except Exception:  # noqa: BLE001
-                pass
-            try:
-                probe = tab.probe(spec)
-                hits = [int(x) for x in probe.get("idx") or [] if str(x).isdigit()]
-                if hits != [idx]:
-                    if idx in hits:
-                        spec["nth"], spec["count"] = hits.index(idx), len(hits)
-                    else:
-                        spec["weak"] = True
-                if spec.get("name") and tab.first_named(spec, idx):
-                    spec["first_named"] = True  # kept only if the task names it (see _learn)
-            except Exception:  # noqa: BLE001
-                spec["weak"] = True
+    def _spec(self, tab: Tab, el: dict, idx: Any) -> dict:
+        spec = {k: el.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
+        try:
+            live = tab.live_spec(idx)  # an earlier step in this batch may have changed it
+            if live:
+                spec = {k: live.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
+        except Exception:  # noqa: BLE001
+            pass
+        if el.get("frame"):
+            spec["frame"] = el["frame"]
+        try:
+            probe = tab.probe(spec)
+            hits = [int(x) for x in probe.get("idx") or [] if str(x).isdigit()]
+            if hits != [idx]:
+                if idx in hits:
+                    spec["nth"], spec["count"] = hits.index(idx), len(hits)
+                else:
+                    spec["weak"] = True
+            if spec.get("name") and tab.first_named(spec, idx):
+                spec["first_named"] = True  # kept only if the task names it (see _learn)
+        except Exception:  # noqa: BLE001
+            spec["weak"] = True
+        return spec
+
+    def _do(self, tab: Tab, verb: str, el: dict | None, idx: Any, value: str, trace: Trace, *,
+            el2: dict | None = None) -> dict[str, Any]:
+        spec = self._spec(tab, el, idx) if el is not None else None
         if verb == "fill" and spec and spec.get("type") == "password" and value:
             trace.hide.append(value)
         t0 = time.monotonic()
         row: dict[str, Any] = {"verb": verb, "target": spec, "value": value}
+        sel2 = ""
+        if el2 is not None:
+            row["target2"] = self._spec(tab, el2, el2["i"])
+            row["value"] = value = ""
+            sel2 = f'[data-compass-i="{el2["i"]}"]'
+        elif verb == "drag":
+            sel2 = drop_text(value)  # a place named by its text (a board column is rarely a control)
         try:
+            if verb == "upload" and (not value or value not in self._task):
+                raise PageError("a file to upload must be named in the task, word for word")
             before_url, before_text = tab.state()
             sel = f'[data-compass-i="{idx}"]' if el is not None else ""
             if el is not None:
-                still = tab.on(lambda t: t.locator(sel).count())
+                still = tab.count(sel)
                 if not still:
                     got = tab.resolve(spec)
                     if not got.get("ok"):
@@ -542,7 +580,7 @@ class ActionRunner:
             if verb == "fill" and spec and spec.get("type") == "password" and value and value not in self._task:
                 row["value_from_page"] = tab.value_source(value)  # where the page shows it, if it does
             sent_before = len(tab.sent)
-            tab.act(verb, sel, value)
+            tab.act(verb, sel, value, sel2)
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
@@ -594,6 +632,8 @@ class ActionRunner:
         secret: set[str] = set()
         used: set[str] = set()
         steps: list[dict] = []
+        typed_secrets = {str(r.get("value") or "") for r in out.get("recorded") or []
+                         if (r.get("target") or {}).get("type") == "password"} - {""}
         for s in out.get("prefix") or []:
             s = dict(s)
             if "_after_raw" in s:
@@ -606,6 +646,13 @@ class ActionRunner:
             value = row.get("value") or ""
             is_secret = bool(target and target.get("type") == "password")
             from_page = None
+            target2 = dict(row.get("target2") or {}) or None
+            if target2:
+                if target2.get("weak"):
+                    return False
+                target2["name"] = templatize(target2.get("name") or "", params)
+                target2["near"] = templatize(target2.get("near") or "", params)
+                target2["cands"] = [c for c in target2.get("cands") or [] if not value_in(c, params)]
             v_name = _param_for(value, params, password=is_secret, used=used) if value else None
             if v_name:
                 used.add(v_name)
@@ -635,9 +682,11 @@ class ActionRunner:
                 "target": target,
                 "value": ("{" + v_name + "}") if v_name else templatize(value, params, url=row["verb"] == "goto"),
                 "before": templatize(row.get("before") or "", params, url=True),
-                "after": {k: (templatize(v, params, url=True) if k == "url" else [templatize(x, params) for x in v])
+                "after": {k: (templatize(v, params, url=True) if k == "url" else _marks_for(v, params, typed_secrets))
                           for k, v in (row.get("after") or {}).items()},
             }
+            if target2:
+                step["target2"] = target2
             if from_page:
                 step["value"], step["value_from_page"] = "", from_page
             if row.get("sends"):

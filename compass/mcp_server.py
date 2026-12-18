@@ -47,7 +47,11 @@ To DO something on a site (log in, search, filter, fill a form, add to a cart) u
 ACT_STEPS_HELP = (
     "Up to 6 steps: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
     "Verbs: click, fill (value replaces the text), choose (value = option label), check, uncheck, "
-    "press (value = key, e.g. Enter), goto (value = full address on this site, el -1). "
+    "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
+    "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
+    "switch_tab (value = tab number, el -1), close_tab (el -1), upload (value = a file path named in the task), "
+    "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5). "
+    "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
     "A step that opens another page must be the last one."
 )
 
