@@ -1626,6 +1626,63 @@ def test_a_link_that_names_the_thing_and_then_something_of_its_own_is_followed_f
     eng.close()
 
 
+def _asks(tmp_path, shop, turns, path, say, rows):
+    """Each row of values, its answer (None: none may be given) and the model calls it may take."""
+    actor = Actor(turns)
+    eng = _eng(tmp_path, actor)
+    for values, want, calls in rows:
+        r = eng.act(f"On {shop.url}{path} " + say.format(*values), f"{shop.url}{path}", commit_approved=True, fallback=False)
+        assert (r.answer == want and r.model_calls == calls) if want else not r.ok, (values, r.answer, r.metadata)
+    eng.close()
+
+
+def test_a_link_in_the_closed_part_of_a_menu_is_opened_by_its_address(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Clubs N-Z"), "")]},
+                           {"steps": [("click", ("link", "Rhyl"), "")], "last": True, "params": {"club": "Rhyl"}},
+                           {"read": {"answer": "3000", "evidence": "Capacity: 3000"}}, {"impossible": "which Derby?"}],
+          "/grounds", "open the ground of {0} and tell me its capacity",
+          [(["Rhyl"], "3000", 3), (["Skien"], "13500", 0), (["Molde"], "11249", 0), (["Derby"], None, 1)])
+
+
+def test_a_card_whose_words_run_on_is_found_by_its_address(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Betta splendensFighting Fish Regan"), "")], "last": True, "params": {"fish": "Betta splendens"}},
+                           {"read": {"answer": "70mm", "evidence": "Max size: 70mm"}}, {"impossible": "not listed"}],
+          "/aquarium", "open {0} and tell me its maximum size",
+          [(["Betta splendens"], "70mm", 2), (["Danio rerio"], "50mm", 0), (["Danio albolineatus"], "65mm", 0), (["Danio kyathit"], None, 1)])
+
+
+def test_a_suggestion_that_starts_with_the_code_is_taken_for_another_code(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Code"), "59718")]}, {"steps": [("click", ("option", "59718 Bozeman, MT"), "")]},
+                           {"steps": [("click", ("button", "Look up"), "")], "last": True, "params": {"code": "59718"}},
+                           {"read": {"answer": "Gallatin", "evidence": "County: Gallatin"}}, {"impossible": "two towns"}],
+          "/areas", "look up the code {0} and tell me its county",
+          [(["59718"], "Gallatin", 4), (["04609"], "Hancock", 0), (["10001"], None, 1)])
+
+
+def test_a_letter_in_a_longer_name_that_the_task_says_is_a_value(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "M Index"), "")]},
+                           {"steps": [("click", ("link", "Malachite"), "")], "last": True, "params": {"letter": "M", "mineral": "Malachite"}},
+                           {"read": {"answer": "3.8", "evidence": "Average density: 3.8"}}],
+          "/minerals", "open the {0} index, then the page of {1}, and tell me its average density",
+          [(["M", "Malachite"], "3.8", 3), (["T", "Talc"], "2.75", 0), (["G", "Galena"], "7.4", 0)])
+
+
+def test_a_result_box_without_a_name_is_called_by_the_words_beside_it(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "", "Rise"), "8"), ("fill", ("textbox", "", "Run"), "4"), ("click", ("button", "Work out"), "")],
+                            "expect": 'Box "Slope": 2', "answer": "2", "params": {"rise": "8", "run": "4"}}],
+          "/slope", "work out the slope for a rise of {0} and a run of {1}",
+          [(["8", "4"], "2", 1), (["15", "5"], "3", 0), (["30", "6"], "5", 0)])
+
+
+def test_a_short_value_only_counts_in_a_name_the_task_says():
+    from compass.actions import short_in_name
+    assert short_in_name("M Index", {"x": "M"}, "open the M index") == "{x} Index"
+    assert short_in_name("Page 2", {"n": "2"}, "go to page 2 of the list") == "Page {n}"
+    for name, params, task in (("M Index", {"x": "M"}, "open the list under M"), ("Vitamin A Index", {"x": "a"}, "open the vitamin a index"),
+                               ("2 of 2", {"n": "2"}, "open 2 of 2"), ("Index", {"x": "M"}, "open the M index")):
+        assert short_in_name(name, params, task) == name, name
+
+
 def test_one_proper_name_beside_a_number_may_change_and_no_more():
     spec = {"kind": "pattern", "pre": "", "post": " - Japanese country code must be dialed next", "answer": "81"}
     page = "00 - Germany exit code to dial first\n354 - Icelandic country code must be dialed next"

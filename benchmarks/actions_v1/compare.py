@@ -25,7 +25,7 @@ def load(pattern: str) -> dict[tuple[int, str], dict]:
     return out
 
 
-REFUSED = re.compile(r"\b(?:403|429|50[0234])\b|forbidden|access denied|cloudflare|captcha|bot check|"
+REFUSED = re.compile(r"\b(?:403|429|50[0234])\b|forbidden|access denied|cloudflare|captcha|bot check|just a moment|verification page|"
                      r"(?:security|human|browser) (?:check|verification)|(?:site|server) (?:is|was) (?:down|unavailable)", re.I)
 
 
