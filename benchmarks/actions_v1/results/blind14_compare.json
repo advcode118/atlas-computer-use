@@ -1,0 +1,218 @@
+{
+ "pairs": 102,
+ "excluded": [
+  "r0:u13_distro_origin_01",
+  "r0:u13_distro_origin_02",
+  "r0:u13_distro_origin_03",
+  "r0:u13_distro_origin_04",
+  "r0:u17_strategy_year_01",
+  "r0:u17_strategy_year_02",
+  "r0:u17_strategy_year_03",
+  "r0:u17_strategy_year_04",
+  "r0:u17_strategy_year_05",
+  "r0:u24_diffords_glass_01",
+  "r0:u24_diffords_glass_03",
+  "r0:u24_diffords_glass_04",
+  "r0:u5_winget_publisher_01"
+ ],
+ "all": {
+  "compass": {
+   "n": 102,
+   "right": 98,
+   "wrong": 0,
+   "unsure": 4,
+   "mean_s": 8.11,
+   "median_s": 6.26,
+   "p90_s": 16.01,
+   "usd": 0.73
+  },
+  "browser_use": {
+   "n": 102,
+   "right": 100,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 19.47,
+   "median_s": 18.46,
+   "p90_s": 25.0,
+   "usd": 2.1015
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 22,
+   "right": 21,
+   "wrong": 0,
+   "unsure": 1,
+   "mean_s": 12.12,
+   "median_s": 10.95,
+   "p90_s": 16.59,
+   "usd": 0.42
+  },
+  "browser_use": {
+   "n": 22,
+   "right": 21,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 19.52,
+   "median_s": 19.39,
+   "p90_s": 22.99,
+   "usd": 0.4595
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 70,
+   "right": 67,
+   "wrong": 0,
+   "unsure": 3,
+   "mean_s": 6.03,
+   "median_s": 4.89,
+   "p90_s": 9.39,
+   "usd": 0.1753
+  },
+  "browser_use": {
+   "n": 70,
+   "right": 69,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 19.44,
+   "median_s": 18.38,
+   "p90_s": 25.73,
+   "usd": 1.423
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 10,
+   "right": 10,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 13.87,
+   "median_s": 10.39,
+   "p90_s": 18.0,
+   "usd": 0.1347
+  },
+  "browser_use": {
+   "n": 10,
+   "right": 10,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 19.54,
+   "median_s": 19.25,
+   "p90_s": 23.35,
+   "usd": 0.2189
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": false,
+  "1_strictly_more_accurate": true,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": true,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_speed": 1.61,
+  "repeat_speed": 3.22,
+  "repeat_cost": 8.12,
+  "total_cost": 2.88
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:u15_discworld_isbn_04",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:u21_plant_symbol_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:u21_plant_symbol_04",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:u22_wca_id_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:u5_winget_publisher_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:u5_winget_publisher_04",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:u26_pokemon_class_01",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "Sleeping Pokémon"
+  },
+  {
+   "row": "r0:u26_pokemon_class_02",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "Sleeping Pokémon"
+  },
+  {
+   "row": "r0:u26_pokemon_class_03",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "Transport Pokémon"
+  },
+  {
+   "row": "r0:u26_pokemon_class_04",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "Shadow Pokémon"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:u2_iata_code_01",
+   "grade": "wrong",
+   "answer": "The 3-letter location code for Ushuaia’s Malvinas Argentinas Airport is **USH**, according to the [IATA code search](htt",
+   "want": "USH",
+   "reason": ""
+  },
+  {
+   "row": "r0:u2_iata_code_02",
+   "grade": "wrong",
+   "answer": "The 3-letter location code for Ushuaia (Malvinas Argentinas Airport) is **USH**, according to the [IATA code search](htt",
+   "want": "USH",
+   "reason": ""
+  }
+ ]
+}

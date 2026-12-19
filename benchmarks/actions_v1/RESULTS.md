@@ -24,6 +24,36 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 14: nothing wrong and over 3x on repeats, but four tasks without an answer
+
+[Preregistered](PREREGISTRATION_v14.md), 115 pairs on 26 new sites. Run once per arm at commit `450de59b` (`results/blind14_r1_*`, bars in `results/blind14_compare.json`). 13 pairs are excluded under the preregistered rule (a site was down or refused one of the tools): 12 where DistroWatch, StrategyWiki or Difford's Guide refused Browser Use, and 1 where winget.run answered Compass with an error. That leaves 102: 22 first visits, 70 repeats and 10 related tasks.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 98 / 0 / 4 | 100 / 2 / 0 |
+| First visit (22), mean / p90 | 12.1 s / 16.6 s, $1.91 per 100 | 19.5 s / 23.0 s, $2.09 per 100 |
+| Repeats (70), mean / p90 | 6.0 s / 9.4 s, $0.25 per 100 | 19.4 s / 25.7 s, $2.03 per 100 |
+| Related tasks (10), mean / p90 | 13.9 s / 18.0 s, $1.35 per 100 | 19.5 s / 23.4 s, $2.19 per 100 |
+| All, mean / p90 | 8.1 s / 16.0 s, $0.73 in total | 19.5 s / 25.0 s, $2.10 in total |
+
+| Bar | Result |
+|---|---|
+| At least as many right, no more wrong | **failed:** 98 right against 100 |
+| First visits within 1.25x of its time | passed: 0.62x |
+| Repeats at least 3x faster | passed: 3.22x |
+| Cheaper in total, repeats at least 3x cheaper | passed: 2.9x and 8.1x |
+
+**Read by hand, Browser Use has 102 of 102 right.** Its two "wrong" answers give the right code, USH. The frozen grader looks at the first place the letters stand, which is inside "Ushuaia".
+
+**Without the exclusions every bar would have passed** (110 right and 0 wrong against 101 and 2), only because three sites refused Browser Use. That is not a pass. `compare.py` did not see those refusals by itself; it now looks for them in the answer of a run that ended unsure. Applied to set 13, the same rule leaves 109 pairs: its accuracy bar still fails, and its repeats are 3.15x faster instead of 2.99x.
+
+All four tasks Compass could not answer are on Serebii, for two reasons of the same kind:
+
+- The model was shown the first 160 controls of a page. The lists to choose from come after 400 menu links, and scrolling did not change what was shown.
+- It was shown the first 5,000 characters of text. The answer stands 29,000 characters down.
+
+The fixes, each with a test that fails without it: on a page with too many controls, inputs and lists come first, then what the task names, then what is on the screen; from a long page the lines that speak of the task are shown too, and what a scroll brought up. The fixes are measured on the next set, not here.
+
 ## Set 13: three wrong answers, and repeats just under 3x
 
 [Preregistered](PREREGISTRATION_v13.md), 121 pairs on 28 new sites: 28 first visits, 84 repeats and 9 related tasks. Run once per arm at commit `b5d14c21` (`results/blind13_r1_*`, bars in `results/blind13_compare.json`).
