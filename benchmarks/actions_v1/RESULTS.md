@@ -24,6 +24,35 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 13: three wrong answers, and repeats just under 3x
+
+[Preregistered](PREREGISTRATION_v13.md), 121 pairs on 28 new sites: 28 first visits, 84 repeats and 9 related tasks. Run once per arm at commit `b5d14c21` (`results/blind13_r1_*`, bars in `results/blind13_compare.json`).
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure | 118 / 3 / 0 | 108 / 0 / 13 |
+| First visit (28), mean / p90 | 11.5 s / 18.6 s, $1.43 per 100 | 17.0 s / 20.3 s, $1.56 per 100 |
+| Repeats (84), mean / p90 | 5.3 s / 10.8 s, $0.15 per 100 | 15.7 s / 20.8 s, $1.49 per 100 |
+| Related tasks (9), mean / p90 | 8.3 s / 9.9 s, $0.67 per 100 | 16.4 s / 18.8 s, $1.75 per 100 |
+| All, mean / p90 | 6.9 s / 15.7 s, $0.59 in total | 16.1 s / 20.8 s, $1.85 in total |
+
+| Bar | Result |
+|---|---|
+| At least as many right, no more wrong | **failed:** more right, but 3 wrong against 0 |
+| First visits within 1.25x of its time | passed: 0.68x |
+| Repeats at least 3x faster | **failed:** 2.99x |
+| Cheaper in total, repeats at least 3x cheaper | passed: 3.1x and 9.9x |
+
+**The count of right answers flatters Compass.** All 13 unsure answers of Browser Use are from three sites that refused it (the Team Fortress wiki, the key code page, CountryReports). On the other 25 sites Browser Use has 108 of 108 right and Compass 105 of 108. Leaving those sites out also takes out some of Browser Use's quickest runs (a refusal is fast): repeats there are 3.2x faster.
+
+All three wrong answers were given on repeats, from saved steps, without the model:
+
+- **JPetStore:** the price was read from the place it had stood in, the first row, though the task named a thing in the second.
+- **RSC periodic table:** the saved address `/element/76/osmium` was used as `/element/76/Tungsten`. The site goes by the number, so it showed osmium.
+- **httpstatuses.io:** "409 Conflict" was saved as "a number, then the answer", which also fits the line "4×× Client Error".
+
+The fixes, each with a test that fails without it: a place in a table is never read when only the row's name tells one answer from another; an address with a number next to the task's word is kept for that one thing; a page that does not name what was asked is not read; the task's own values must stand in the line as they are; facts are found by their label ("Rarity") wherever they stand. The fixes are measured on the next set, not here.
+
 ## Set 12: fast and cheap enough, but two wrong answers
 
 [Preregistered](PREREGISTRATION_v12.md), 130 pairs on 30 new sites: 30 first visits, 90 repeats and 10 related tasks (a different question on a site seen earlier in the run). Run once per arm at commit `5e12dc87` (`results/blind12_r1_*`, bars in `results/blind12_compare.json`).

@@ -106,6 +106,37 @@ EXTRA_PAGES = {
                         "['James','Courtney']]}[document.querySelector('select').value];document.getElementById('o').innerHTML='<table><tr>"
                         "<th>Rank<th>Boys<th>Girls'+r.map(function(x,i){return '<tr><td>'+(i+1)+'<td>'+x[0]+'<td>'+x[1]}).join('')+'</table>'"
                         "\">Go</button><div id=o></div>"),
+    # links named by a number and words that differ, to pages with another line that starts with a number
+    "/codes": ("Codes", "<a href='/code/409'>409 Conflict</a><br><a href='/code/425'>425 Too Early</a><br><a href='/code/42'>42 Answer</a>"),
+    "/code/409": ("409", "<h2>4\u00d7\u00d7 Client Error</h2><h1>409 Conflict</h1>"),
+    "/code/425": ("425", "<h2>4\u00d7\u00d7 Client Error</h2><h1>425 Too Early</h1>"),
+    # a page known by its number: the word after it is for people, any word shows the same page
+    "/elements": ("Elements", "<p>Pick one</p>"),
+    "/element/76/osmium": ("Element", "<h1>Osmium</h1><p>Found in 1803</p>"),
+    "/element/76/tungsten": ("Element", "<h1>Osmium</h1><p>Found in 1803</p>"),
+    "/element/74/tungsten": ("Element", "<h1>Tungsten</h1><p>Found in 1783</p>"),
+    # facts by name; the second thing has one more before it, the third has another one in its place
+    "/things": ("Things", "".join(f"<a href='/thing/{x}'>{x.title()}</a><br>" for x in ("ore", "orb", "coin", "cup"))),
+    "/thing/ore": ("Ore", "<h1>Ore</h1><dl><dt>Kind</dt><dd>Metal</dd><dt>Rarity</dt><dd><b>Basic</b></dd></dl>"),
+    "/thing/orb": ("Orb", "<h1>Orb</h1><dl><dt>Kind</dt><dd>Glass</dd><dt>Origin</dt><dd><b>Moon</b></dd><dt>Rarity:</dt><dd><b>Exotic</b></dd></dl>"),
+    "/thing/coin": ("Coin", "<h1>Coin</h1><dl><dt>Kind</dt><dd>Money</dd><dt>Origin</dt><dd><b>Mint</b></dd></dl><p>It is Rare.</p>"),
+    # a number under its label, with the same number again in an address beside it
+    "/taxa": ("Taxa", "<a href='/taxon/orca'>Orca</a> <a href='/taxon/whale'>Whale</a>"),
+    "/taxon/orca": ("Orca", "<h1>Orca</h1><div>TaxonID</div><div>137102 (urn:x:137102)</div><div>Rank</div><div>Species</div>"),
+    "/taxon/whale": ("Whale", "<h1>Whale</h1><div>Seen</div><div>1902 (Oslo)</div><div>TaxonID</div><div>88 (urn:x:88)</div>"),
+    # a counter that says 0 at first, and counts a moment after the typing; its other number is quicker
+    "/counter": ("Counter", "<textarea aria-label=Text></textarea><table><tr><td>Words<td id=w>0<tr><td>Characters<td id=c>0</table><script>"
+                            "document.querySelector('textarea').addEventListener('input',function(){var v=this.value;document.getElementById('w')"
+                            ".textContent=v.split(' ').length;setTimeout(function(){document.getElementById('c').textContent=v.length},900)})"
+                            "</script>"),
+    # the price stands in the row of a name the task gives; in another list that name is in another row
+    "/pets": ("Pets", "<a href='/pets/fish'>Fish</a> <a href='/pets/cats'>Cats</a>"),
+    "/pets/fish": ("Fish", "<h1>Fish</h1><table><tr><th>Id<th>What<th>Price<th><tr><td>F-4<td>Spotted Koi (young)<td>$18.50<td>Buy</table>"),
+    "/pets/cats": ("Cats", "<h1>Cats</h1><table><tr><th>Id<th>What<th>Price<th><tr><td>C-8<td>Calico Manx (old)<td>$65.00<td>Buy"
+                           "<tr><td>C-9<td>Tailless Manx (old)<td>$58.50<td>Buy</table>"),
+    # a link under a bar that never goes, and one only there for screen readers
+    "/under": ("Under", "<a href='#x' style='position:absolute;width:1px;height:1px;overflow:hidden'>Skip to search</a><div style='position:relative;"
+                        "height:40px'><a href='/slow-page'>Open the report</a><div style='position:absolute;inset:0;background:#fff'>bar</div></div>"),
     # adverts that never come to rest, and an answer that does
     "/restless": ("Restless", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
                               "<div id=a></div><script>setInterval(function(){document.getElementById('a').appendChild(document."

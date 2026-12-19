@@ -16,10 +16,13 @@ from benchmarks.actions_v1.fixture import ShopFixture
 from compass.actions import (
     _path_matches,
     acting_params,
+    asked_for,
     check_after,
     classify_failure,
     expected_line,
+    line_below,
     make_answer_spec,
+    pinned,
     read_answer,
     route_skill,
     says_fixed,
@@ -27,6 +30,7 @@ from compass.actions import (
     Trace,
     templatize,
     value_in,
+    whole_at,
 )
 from compass.act_runner import _param_for
 from compass.browser_use import FallbackOutcome
@@ -290,6 +294,129 @@ def test_a_table_row_known_only_by_other_data_is_not_taken_for_the_answer(tmp_pa
     eng.close()
 
 
+def test_a_number_the_task_gives_is_not_any_number_and_its_link_is_found_by_address(tmp_path, shop):
+    """Set 13 read "4xx Client Error" on an exact repeat, because the learned "409 " fitted any number."""
+    actor = Actor([{"steps": [("click", ("link", "409 Conflict"), "")], "last": True, "params": {"code": "409"}},
+                   {"read": {"answer": "Conflict", "evidence": "409 Conflict"}}])
+    eng = _eng(tmp_path, actor)
+    first, again, other = _each(eng, actor, shop, "/codes", "On {u}/codes open the code {c} and tell me its name",
+                                {"c": "409"}, {"c": "409"}, {"c": "425"})
+    assert first[0].answer == again[0].answer == "Conflict" and again[0].model_calls == 0
+    assert other[0].answer == "Too Early" and other[0].model_calls == 0, other[0].metadata
+    assert other[0].metadata["trace"]["steps"][0]["how"] == "address"
+    eng.close()
+
+
+def test_an_address_with_a_number_is_not_used_for_another_word(tmp_path, shop):
+    actor = Actor([{"steps": [("goto", None, f"{shop.url}/element/76/osmium")], "last": True, "params": {"element": "osmium"}},
+                   {"read": {"answer": "1803", "evidence": "Found in 1803"}},
+                   {"steps": [("goto", None, f"{shop.url}/element/74/tungsten")], "last": True, "params": {"element": "tungsten"}},
+                   {"read": {"answer": "1783", "evidence": "Found in 1783"}}])
+    eng = _eng(tmp_path, actor)
+    first, again, other = _each(eng, actor, shop, "/elements", "On {u}/elements open {e} and tell me the year it was found",
+                                {"e": "osmium"}, {"e": "osmium"}, {"e": "tungsten"})
+    assert first[0].answer == again[0].answer == "1803" and again[0].model_calls == 0
+    assert other[0].answer == "1783", other[0].metadata
+    eng.close()
+    assert pinned("https://x.org/element/76/{e}", "https://x.org/") and pinned("https://x.org/p/{e}-76.html", "https://x.org/")
+    assert not pinned("https://x.org/3.12/library/{m}.html", "https://x.org/") and not pinned("https://x.org/s?q={e}&page=1", "https://x.org/")
+    assert not pinned("https://x.org/list/5/{e}", "https://x.org/list/5/")
+
+
+def test_a_page_that_does_not_name_what_was_asked_is_not_read():
+    from compass.act_runner import ActionRunner
+
+    class Page:
+        start_text, start_url = "", "http://x/"
+        state = staticmethod(lambda: ("http://x/76", "Osmium\nFound in 1803"))
+    skill = {"answer": {"kind": "pattern", "pre": "Found in ", "post": "", "named": ["e"]}, "steps": []}
+    read = lambda e, exact: ActionRunner._read(Page, skill, Page.state()[1], {"e": e}, True, exact)[0]  # noqa: E731
+    assert read("osmium", False) == "1803" and read("tungsten", False) is None and read("tungsten", True) == "1803"
+
+
+def test_a_fact_is_found_by_its_label_and_never_by_place_alone(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Ore"), "")], "last": True, "params": {"thing": "Ore"}},
+                   {"read": {"answer": "Basic", "evidence": "Basic"}}, {"read": {"answer": "Rare", "evidence": "It is Rare."}}])
+    eng = _eng(tmp_path, actor)
+    first, orb, coin = _each(eng, actor, shop, "/things", "On {u}/things open the {t} and tell me its rarity",
+                             {"t": "Ore"}, {"t": "Orb"}, {"t": "Coin"})
+    assert first[0].answer == "Basic"
+    assert orb[0].answer == "Exotic" and orb[0].model_calls == 0, orb[0].metadata  # its second fact is "Moon"
+    assert coin[0].answer == "Rare" and coin[0].model_calls >= 1, coin[0].metadata  # its second fact is "Mint"
+    eng.close()
+
+
+def test_a_value_under_its_label_is_read_again(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Orca"), "")], "last": True, "params": {"taxon": "Orca"}},
+                   {"read": {"answer": "137102", "evidence": "TaxonID 137102"}}])
+    eng = _eng(tmp_path, actor)
+    first, again, other = _each(eng, actor, shop, "/taxa", "On {u}/taxa open {t} and tell me its TaxonID",
+                                {"t": "Orca"}, {"t": "Orca"}, {"t": "Whale"})
+    assert first[0].answer == again[0].answer == "137102" and again[0].model_calls == 0, again[0].metadata
+    assert other[0].answer == "88" and other[0].model_calls == 0, other[0].metadata
+    eng.close()
+    assert line_below("Linda", "James Linda", "1\nJames\nLinda") == ("James", "Linda") and not asked_for(
+        "James", "tell me the most popular name", {})  # data, not a label: never used
+
+
+def test_a_counter_is_read_after_it_has_counted(shop):
+    """The label was right, but the number was still the 0 from before the typing (a word counter answered 0)."""
+    from compass.act_runner import ActionRunner
+
+    def work(tab):
+        spec = {"kind": "pattern", "pre": "Characters: ", "post": " in all", "fresh": True,
+                "el": {"attr": "text", "sel": "#c", "label": "characters", "asked": True}}
+        skill, read = {"answer": spec, "steps": []}, []
+        stood = ActionRunner._stood(tab, skill, {})
+        for text in ("", "north by west"):
+            if text:
+                box = next(e["i"] for e in tab.observe()["els"] if e["name"] == "Text")
+                tab.act("fill", f'[data-compass-i="{box}"]', text)
+                tab.wait_until(lambda _u, t: "Characters 13" in t or "Characters\t13" in t, 5.0)
+            read.append(ActionRunner._read(tab, skill, tab.state()[1], {}, True, True, stood)[0])
+        return stood, read
+    stood, read = _on(shop, "/counter", work)
+    assert set(stood) == {"0"} and read == [None, "13"]
+
+
+def test_a_row_known_by_a_name_is_not_read_by_its_place(tmp_path, shop):
+    """Set 13 gave the first row's price for a thing that stood in the second."""
+    actor = Actor([{"steps": [("click", ("link", "Fish"), "")], "last": True, "params": {"group": "Fish", "item": "Spotted Koi"}},
+                   {"read": {"answer": "$18.50", "evidence": "F-4 Spotted Koi (young) $18.50 Buy"}},
+                   {"read": {"answer": "$58.50", "evidence": "C-9 Tailless Manx (old) $58.50 Buy"}}])
+    eng = _eng(tmp_path, actor)
+    first, again, other = _each(eng, actor, shop, "/pets", "On {u}/pets open {g} and tell me the price of the {i}",
+                                {"g": "Fish", "i": "Spotted Koi"}, {"g": "Fish", "i": "Spotted Koi"}, {"g": "Cats", "i": "Tailless Manx"})
+    assert first[0].answer == again[0].answer == "$18.50" and again[0].model_calls == 0
+    assert other[0].answer == "$58.50", other[0].metadata
+    eng.close()
+
+
+def test_part_of_a_number_is_no_proof(tmp_path, shop):
+    """A quote that ended in "1" was found in the page's "Ammo loaded: 16"."""
+    assert whole_at("1", "Ammo loaded: 16") == -1 and whole_at("849 m", "8,849 m") == -1 and whole_at("8", "8,849 m") == -1
+    assert whole_at("1", "16 of 1") == 6 and whole_at("98.6", "= 98.6°F") == 2 and whole_at("20", "10, 20, 30") == 4
+    assert whole_at("1803", "Found in 1803") == 9 and whole_at("25", "$25.00") == 1
+    actor = Actor([{"steps": [("goto", None, f"{shop.url}/element/76/osmium")], "last": True, "params": {"name": "osmium"}},
+                   {"read": {"answer": "180", "evidence": "Found in 180"}},
+                   {"done": True, "answer": "180", "evidence": "Found in 180"},
+                   {"done": True, "answer": "1803", "evidence": "Found in 1803"}])
+    eng = _eng(tmp_path, actor)
+    got = _each(eng, actor, shop, "/elements", "On {u}/elements open {n} and tell me the year it was found", {"n": "osmium"})
+    assert got[0][0].answer == "1803", got[0][0].metadata
+    eng.close()
+
+
+def test_a_link_out_of_reach_is_opened_by_its_address_and_hidden_ones_are_not_listed(shop):
+    def work(tab):
+        els = {e["name"]: f'[data-compass-i="{e["i"]}"]' for e in tab.observe()["els"]}
+        t = time.monotonic()
+        tab.act("click", els["Open the report"])
+        return "Skip to search" in els, tab.state()[1], time.monotonic() - t
+    listed, text, took = _on(shop, "/under", work)
+    assert not listed and "Total: 77" in text and took < 8
+
+
 def _on(shop, path, work):
     from atlas.compass import pageweb
     from compass.actions import Tab
@@ -364,6 +491,9 @@ def test_blind_action_set_is_pinned():
     v12 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v12.json").read_text(encoding="utf-8"))
     digest12 = hashlib.sha256(json.dumps(v12["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest12 == "62c745fde7a5a7b70b4ecf7fff1acbc587318a2d8d0d485ee4c085f47bcf2ba5"
+    v13 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v13.json").read_text(encoding="utf-8"))
+    digest13 = hashlib.sha256(json.dumps(v13["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest13 == "8d4562f4f59855872b9b13eadf62f5e6418f1483d8b5cc6a07cf3a261d8a424a"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():

@@ -1,0 +1,973 @@
+{
+ "version": 13,
+ "blind": [
+  {
+   "id": "t1_scoop_licence_01",
+   "family": "t1_scoop_licence",
+   "role": "learn",
+   "start_url": "https://scoop.sh/",
+   "task": "On https://scoop.sh/ search for ripgrep and tell me the licence listed for the app called exactly ripgrep",
+   "expected": "MIT"
+  },
+  {
+   "id": "t1_scoop_licence_02",
+   "family": "t1_scoop_licence",
+   "role": "exact",
+   "start_url": "https://scoop.sh/",
+   "task": "On https://scoop.sh/ search for ripgrep and tell me the licence listed for the app called exactly ripgrep",
+   "expected": "MIT"
+  },
+  {
+   "id": "t1_scoop_licence_03",
+   "family": "t1_scoop_licence",
+   "role": "sibling",
+   "start_url": "https://scoop.sh/",
+   "task": "On https://scoop.sh/ search for gimp and tell me the licence listed for the app called exactly gimp",
+   "expected": "GPL-3.0-only"
+  },
+  {
+   "id": "t1_scoop_licence_04",
+   "family": "t1_scoop_licence",
+   "role": "sibling",
+   "start_url": "https://scoop.sh/",
+   "task": "On https://scoop.sh/ search for vlc and tell me the licence listed for the app called exactly vlc",
+   "expected": "GPL-2.0-only"
+  },
+  {
+   "id": "t2_void_version_01",
+   "family": "t2_void_version",
+   "role": "learn",
+   "start_url": "https://voidlinux.org/packages/",
+   "task": "On https://voidlinux.org/packages/ search for figlet and tell me the version of the package called exactly figlet",
+   "expected": "2.2.5"
+  },
+  {
+   "id": "t2_void_version_02",
+   "family": "t2_void_version",
+   "role": "exact",
+   "start_url": "https://voidlinux.org/packages/",
+   "task": "On https://voidlinux.org/packages/ search for figlet and tell me the version of the package called exactly figlet",
+   "expected": "2.2.5"
+  },
+  {
+   "id": "t2_void_version_03",
+   "family": "t2_void_version",
+   "role": "sibling",
+   "start_url": "https://voidlinux.org/packages/",
+   "task": "On https://voidlinux.org/packages/ search for cowsay and tell me the version of the package called exactly cowsay",
+   "expected": "3.8.4"
+  },
+  {
+   "id": "t2_void_version_04",
+   "family": "t2_void_version",
+   "role": "reworded",
+   "start_url": "https://voidlinux.org/packages/",
+   "task": "Go to https://voidlinux.org/packages/, find the package named exactly ripgrep with the search and report its version",
+   "expected": "16.0.0"
+  },
+  {
+   "id": "t3_surname_rank_01",
+   "family": "t3_surname_rank",
+   "role": "learn",
+   "start_url": "https://www.surnamedb.com/",
+   "task": "On https://www.surnamedb.com/ search for the surname Bakewell and tell me the popularity ranking its page gives",
+   "expected": "11761"
+  },
+  {
+   "id": "t3_surname_rank_02",
+   "family": "t3_surname_rank",
+   "role": "exact",
+   "start_url": "https://www.surnamedb.com/",
+   "task": "On https://www.surnamedb.com/ search for the surname Bakewell and tell me the popularity ranking its page gives",
+   "expected": "11761"
+  },
+  {
+   "id": "t3_surname_rank_03",
+   "family": "t3_surname_rank",
+   "role": "sibling",
+   "start_url": "https://www.surnamedb.com/",
+   "task": "On https://www.surnamedb.com/ search for the surname Thatcher and tell me the popularity ranking its page gives",
+   "expected": "2596"
+  },
+  {
+   "id": "t3_surname_rank_04",
+   "family": "t3_surname_rank",
+   "role": "sibling",
+   "start_url": "https://www.surnamedb.com/",
+   "task": "On https://www.surnamedb.com/ search for the surname Fletcher and tell me the popularity ranking its page gives",
+   "expected": "501"
+  },
+  {
+   "id": "t4_mineral_system_01",
+   "family": "t4_mineral_system",
+   "role": "learn",
+   "start_url": "https://www.minerals.net/",
+   "task": "On https://www.minerals.net/ search for Malachite, open its mineral page and tell me its crystal system",
+   "expected": "Monoclinic"
+  },
+  {
+   "id": "t4_mineral_system_02",
+   "family": "t4_mineral_system",
+   "role": "exact",
+   "start_url": "https://www.minerals.net/",
+   "task": "On https://www.minerals.net/ search for Malachite, open its mineral page and tell me its crystal system",
+   "expected": "Monoclinic"
+  },
+  {
+   "id": "t4_mineral_system_03",
+   "family": "t4_mineral_system",
+   "role": "sibling",
+   "start_url": "https://www.minerals.net/",
+   "task": "On https://www.minerals.net/ search for Galena, open its mineral page and tell me its crystal system",
+   "expected": "Isometric"
+  },
+  {
+   "id": "t4_mineral_system_04",
+   "family": "t4_mineral_system",
+   "role": "reworded",
+   "start_url": "https://www.minerals.net/",
+   "task": "Go to https://www.minerals.net/, look up the mineral Quartz and report which crystal system its page gives",
+   "expected": "Hexagonal"
+  },
+  {
+   "id": "t4_mineral_system_05",
+   "family": "t4_mineral_system",
+   "role": "related",
+   "start_url": "https://www.minerals.net/",
+   "task": "On https://www.minerals.net/ search for Azurite, open its mineral page and tell me the colour of its streak",
+   "expected": "Light blue"
+  },
+  {
+   "id": "t5_julia_author_01",
+   "family": "t5_julia_author",
+   "role": "learn",
+   "start_url": "https://juliapackages.com/",
+   "task": "On https://juliapackages.com/ search for JuMP, open the package called exactly JuMP and tell me its author as the page gives it",
+   "expected": "jump-dev"
+  },
+  {
+   "id": "t5_julia_author_02",
+   "family": "t5_julia_author",
+   "role": "exact",
+   "start_url": "https://juliapackages.com/",
+   "task": "On https://juliapackages.com/ search for JuMP, open the package called exactly JuMP and tell me its author as the page gives it",
+   "expected": "jump-dev"
+  },
+  {
+   "id": "t5_julia_author_03",
+   "family": "t5_julia_author",
+   "role": "sibling",
+   "start_url": "https://juliapackages.com/",
+   "task": "On https://juliapackages.com/ search for Flux, open the package called exactly Flux and tell me its author as the page gives it",
+   "expected": "FluxML"
+  },
+  {
+   "id": "t5_julia_author_04",
+   "family": "t5_julia_author",
+   "role": "sibling",
+   "start_url": "https://juliapackages.com/",
+   "task": "On https://juliapackages.com/ search for Plots, open the package called exactly Plots and tell me its author as the page gives it",
+   "expected": "JuliaPlots"
+  },
+  {
+   "id": "t6_http_name_01",
+   "family": "t6_http_name",
+   "role": "learn",
+   "start_url": "https://httpstatuses.io/",
+   "task": "On https://httpstatuses.io/ open the page for the status code 409 and tell me the name of that status",
+   "expected": "Conflict"
+  },
+  {
+   "id": "t6_http_name_02",
+   "family": "t6_http_name",
+   "role": "exact",
+   "start_url": "https://httpstatuses.io/",
+   "task": "On https://httpstatuses.io/ open the page for the status code 409 and tell me the name of that status",
+   "expected": "Conflict"
+  },
+  {
+   "id": "t6_http_name_03",
+   "family": "t6_http_name",
+   "role": "sibling",
+   "start_url": "https://httpstatuses.io/",
+   "task": "On https://httpstatuses.io/ open the page for the status code 425 and tell me the name of that status",
+   "expected": "Too Early"
+  },
+  {
+   "id": "t6_http_name_04",
+   "family": "t6_http_name",
+   "role": "sibling",
+   "start_url": "https://httpstatuses.io/",
+   "task": "On https://httpstatuses.io/ open the page for the status code 451 and tell me the name of that status",
+   "expected": "Unavailable For Legal Reasons"
+  },
+  {
+   "id": "t7_imsdb_writer_01",
+   "family": "t7_imsdb_writer",
+   "role": "learn",
+   "start_url": "https://imsdb.com/",
+   "task": "On https://imsdb.com/ search for the script of Taxi Driver, open the page of the film called exactly Taxi Driver and tell me the writer listed there",
+   "expected": "Paul Schrader"
+  },
+  {
+   "id": "t7_imsdb_writer_02",
+   "family": "t7_imsdb_writer",
+   "role": "exact",
+   "start_url": "https://imsdb.com/",
+   "task": "On https://imsdb.com/ search for the script of Taxi Driver, open the page of the film called exactly Taxi Driver and tell me the writer listed there",
+   "expected": "Paul Schrader"
+  },
+  {
+   "id": "t7_imsdb_writer_03",
+   "family": "t7_imsdb_writer",
+   "role": "sibling",
+   "start_url": "https://imsdb.com/",
+   "task": "On https://imsdb.com/ search for the script of Chinatown, open the page of the film called exactly Chinatown and tell me the writer listed there",
+   "expected": "Robert Towne"
+  },
+  {
+   "id": "t7_imsdb_writer_04",
+   "family": "t7_imsdb_writer",
+   "role": "reworded",
+   "start_url": "https://imsdb.com/",
+   "task": "Go to https://imsdb.com/, look up the film script of American Beauty and report who its page lists as the writer",
+   "expected": "Alan Ball"
+  },
+  {
+   "id": "t7_imsdb_writer_05",
+   "family": "t7_imsdb_writer",
+   "role": "related",
+   "start_url": "https://imsdb.com/",
+   "task": "On https://imsdb.com/ search for the script of American Beauty, open the page of the film called exactly American Beauty and tell me the genre listed there",
+   "expected": "Drama"
+  },
+  {
+   "id": "t8_vndb_developer_01",
+   "family": "t8_vndb_developer",
+   "role": "learn",
+   "start_url": "https://vndb.org/",
+   "task": "On https://vndb.org/ search for Katawa Shoujo, open the visual novel called exactly Katawa Shoujo and tell me its developer",
+   "expected": "Four Leaf Studios"
+  },
+  {
+   "id": "t8_vndb_developer_02",
+   "family": "t8_vndb_developer",
+   "role": "exact",
+   "start_url": "https://vndb.org/",
+   "task": "On https://vndb.org/ search for Katawa Shoujo, open the visual novel called exactly Katawa Shoujo and tell me its developer",
+   "expected": "Four Leaf Studios"
+  },
+  {
+   "id": "t8_vndb_developer_03",
+   "family": "t8_vndb_developer",
+   "role": "sibling",
+   "start_url": "https://vndb.org/",
+   "task": "On https://vndb.org/ search for Umineko no Naku Koro ni, open the visual novel called exactly Umineko no Naku Koro ni and tell me its developer",
+   "expected": "07th Expansion"
+  },
+  {
+   "id": "t8_vndb_developer_04",
+   "family": "t8_vndb_developer",
+   "role": "sibling",
+   "start_url": "https://vndb.org/",
+   "task": "On https://vndb.org/ search for Clannad, open the visual novel called exactly Clannad and tell me its developer",
+   "expected": "Key"
+  },
+  {
+   "id": "t9_tf2_ammo_01",
+   "family": "t9_tf2_ammo",
+   "role": "learn",
+   "start_url": "https://wiki.teamfortress.com/wiki/Main_Page",
+   "task": "On https://wiki.teamfortress.com/wiki/Main_Page search for the weapon Scattergun, open its page and tell me the number its page gives for ammo loaded",
+   "expected": "6"
+  },
+  {
+   "id": "t9_tf2_ammo_02",
+   "family": "t9_tf2_ammo",
+   "role": "exact",
+   "start_url": "https://wiki.teamfortress.com/wiki/Main_Page",
+   "task": "On https://wiki.teamfortress.com/wiki/Main_Page search for the weapon Scattergun, open its page and tell me the number its page gives for ammo loaded",
+   "expected": "6"
+  },
+  {
+   "id": "t9_tf2_ammo_03",
+   "family": "t9_tf2_ammo",
+   "role": "sibling",
+   "start_url": "https://wiki.teamfortress.com/wiki/Main_Page",
+   "task": "On https://wiki.teamfortress.com/wiki/Main_Page search for the weapon Minigun, open its page and tell me the number its page gives for ammo loaded",
+   "expected": "200"
+  },
+  {
+   "id": "t9_tf2_ammo_04",
+   "family": "t9_tf2_ammo",
+   "role": "sibling",
+   "start_url": "https://wiki.teamfortress.com/wiki/Main_Page",
+   "task": "On https://wiki.teamfortress.com/wiki/Main_Page search for the weapon Flare Gun, open its page and tell me the number its page gives for ammo loaded",
+   "expected": "16"
+  },
+  {
+   "id": "t9_tf2_ammo_05",
+   "family": "t9_tf2_ammo",
+   "role": "related",
+   "start_url": "https://wiki.teamfortress.com/wiki/Main_Page",
+   "task": "On https://wiki.teamfortress.com/wiki/Main_Page search for the weapon Flare Gun, open its page and tell me which slot it uses",
+   "expected": "Secondary"
+  },
+  {
+   "id": "t10_gw2_rarity_01",
+   "family": "t10_gw2_rarity",
+   "role": "learn",
+   "start_url": "https://wiki.guildwars2.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars2.com/wiki/Main_Page search for Copper Ore, open its page and tell me its rarity",
+   "expected": "Basic"
+  },
+  {
+   "id": "t10_gw2_rarity_02",
+   "family": "t10_gw2_rarity",
+   "role": "exact",
+   "start_url": "https://wiki.guildwars2.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars2.com/wiki/Main_Page search for Copper Ore, open its page and tell me its rarity",
+   "expected": "Basic"
+  },
+  {
+   "id": "t10_gw2_rarity_03",
+   "family": "t10_gw2_rarity",
+   "role": "sibling",
+   "start_url": "https://wiki.guildwars2.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars2.com/wiki/Main_Page search for Glob of Ectoplasm, open its page and tell me its rarity",
+   "expected": "Exotic"
+  },
+  {
+   "id": "t10_gw2_rarity_04",
+   "family": "t10_gw2_rarity",
+   "role": "reworded",
+   "start_url": "https://wiki.guildwars2.com/wiki/Main_Page",
+   "task": "Go to https://wiki.guildwars2.com/wiki/Main_Page, look up the item Mystic Coin and report the rarity on its page",
+   "expected": "Rare"
+  },
+  {
+   "id": "t10_gw2_rarity_05",
+   "family": "t10_gw2_rarity",
+   "role": "related",
+   "start_url": "https://wiki.guildwars2.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars2.com/wiki/Main_Page search for Mystic Coin, open its page and tell me its item type",
+   "expected": "Trophy"
+  },
+  {
+   "id": "t11_abante_model_01",
+   "family": "t11_abante_model",
+   "role": "learn",
+   "start_url": "https://demo.abantecart.com/",
+   "task": "On https://demo.abantecart.com/ search for Benefit Bella Bamba, open its product page and tell me its model number",
+   "expected": "523755"
+  },
+  {
+   "id": "t11_abante_model_02",
+   "family": "t11_abante_model",
+   "role": "exact",
+   "start_url": "https://demo.abantecart.com/",
+   "task": "On https://demo.abantecart.com/ search for Benefit Bella Bamba, open its product page and tell me its model number",
+   "expected": "523755"
+  },
+  {
+   "id": "t11_abante_model_03",
+   "family": "t11_abante_model",
+   "role": "sibling",
+   "start_url": "https://demo.abantecart.com/",
+   "task": "On https://demo.abantecart.com/ search for Absolue Eye Precious Cells, open its product page and tell me its model number",
+   "expected": "427847"
+  },
+  {
+   "id": "t11_abante_model_04",
+   "family": "t11_abante_model",
+   "role": "sibling",
+   "start_url": "https://demo.abantecart.com/",
+   "task": "On https://demo.abantecart.com/ search for Skinsheen Bronzer Stick, open its product page and tell me its model number",
+   "expected": "558003"
+  },
+  {
+   "id": "t11_abante_model_05",
+   "family": "t11_abante_model",
+   "role": "related",
+   "start_url": "https://demo.abantecart.com/",
+   "task": "On https://demo.abantecart.com/ search for Absolue Eye Precious Cells, open its product page and tell me its price",
+   "expected": "$105.00"
+  },
+  {
+   "id": "t12_jpet_price_01",
+   "family": "t12_jpet_price",
+   "role": "learn",
+   "start_url": "https://jpetstore.aspectran.com/",
+   "task": "On https://jpetstore.aspectran.com/ open the category Fish, then the product Koi, and tell me the list price of the item Spotted Koi",
+   "expected": "$18.50"
+  },
+  {
+   "id": "t12_jpet_price_02",
+   "family": "t12_jpet_price",
+   "role": "exact",
+   "start_url": "https://jpetstore.aspectran.com/",
+   "task": "On https://jpetstore.aspectran.com/ open the category Fish, then the product Koi, and tell me the list price of the item Spotted Koi",
+   "expected": "$18.50"
+  },
+  {
+   "id": "t12_jpet_price_03",
+   "family": "t12_jpet_price",
+   "role": "sibling",
+   "start_url": "https://jpetstore.aspectran.com/",
+   "task": "On https://jpetstore.aspectran.com/ open the category Dogs, then the product Bulldog, and tell me the list price of the item French Bulldog Puppy",
+   "expected": "$180.00"
+  },
+  {
+   "id": "t12_jpet_price_04",
+   "family": "t12_jpet_price",
+   "role": "sibling",
+   "start_url": "https://jpetstore.aspectran.com/",
+   "task": "On https://jpetstore.aspectran.com/ open the category Cats, then the product Manx, and tell me the list price of the item Tailless Manx",
+   "expected": "$58.50"
+  },
+  {
+   "id": "t13_rot13_01",
+   "family": "t13_rot13",
+   "role": "learn",
+   "start_url": "https://rot13.com/",
+   "task": "On https://rot13.com/ encode the text Hello compass with ROT13 and tell me the result",
+   "expected": "Uryyb pbzcnff"
+  },
+  {
+   "id": "t13_rot13_02",
+   "family": "t13_rot13",
+   "role": "exact",
+   "start_url": "https://rot13.com/",
+   "task": "On https://rot13.com/ encode the text Hello compass with ROT13 and tell me the result",
+   "expected": "Uryyb pbzcnff"
+  },
+  {
+   "id": "t13_rot13_03",
+   "family": "t13_rot13",
+   "role": "sibling",
+   "start_url": "https://rot13.com/",
+   "task": "On https://rot13.com/ encode the text Silver lantern with ROT13 and tell me the result",
+   "expected": "Fvyire ynagrea"
+  },
+  {
+   "id": "t13_rot13_04",
+   "family": "t13_rot13",
+   "role": "reworded",
+   "start_url": "https://rot13.com/",
+   "task": "Go to https://rot13.com/, turn Quiet harbour into ROT13 and report what comes out",
+   "expected": "Dhvrg uneobhe"
+  },
+  {
+   "id": "t14_mac_vendor_01",
+   "family": "t14_mac_vendor",
+   "role": "learn",
+   "start_url": "https://www.macvendorlookup.com/",
+   "task": "On https://www.macvendorlookup.com/ look up the MAC address 00:1A:11:00:00:00 and tell me the company it belongs to",
+   "expected": "Google"
+  },
+  {
+   "id": "t14_mac_vendor_02",
+   "family": "t14_mac_vendor",
+   "role": "exact",
+   "start_url": "https://www.macvendorlookup.com/",
+   "task": "On https://www.macvendorlookup.com/ look up the MAC address 00:1A:11:00:00:00 and tell me the company it belongs to",
+   "expected": "Google"
+  },
+  {
+   "id": "t14_mac_vendor_03",
+   "family": "t14_mac_vendor",
+   "role": "sibling",
+   "start_url": "https://www.macvendorlookup.com/",
+   "task": "On https://www.macvendorlookup.com/ look up the MAC address 00:00:0C:00:00:00 and tell me the company it belongs to",
+   "expected": "Cisco Systems"
+  },
+  {
+   "id": "t14_mac_vendor_04",
+   "family": "t14_mac_vendor",
+   "role": "sibling",
+   "start_url": "https://www.macvendorlookup.com/",
+   "task": "On https://www.macvendorlookup.com/ look up the MAC address 00:1B:63:00:00:00 and tell me the company it belongs to",
+   "expected": "Apple"
+  },
+  {
+   "id": "t15_rspb_status_01",
+   "family": "t15_rspb_status",
+   "role": "learn",
+   "start_url": "https://www.rspb.org.uk/birds-and-wildlife/a-z",
+   "task": "On https://www.rspb.org.uk/birds-and-wildlife/a-z find the bird Robin, open its page and tell me its UK conservation status",
+   "expected": "Green"
+  },
+  {
+   "id": "t15_rspb_status_02",
+   "family": "t15_rspb_status",
+   "role": "exact",
+   "start_url": "https://www.rspb.org.uk/birds-and-wildlife/a-z",
+   "task": "On https://www.rspb.org.uk/birds-and-wildlife/a-z find the bird Robin, open its page and tell me its UK conservation status",
+   "expected": "Green"
+  },
+  {
+   "id": "t15_rspb_status_03",
+   "family": "t15_rspb_status",
+   "role": "sibling",
+   "start_url": "https://www.rspb.org.uk/birds-and-wildlife/a-z",
+   "task": "On https://www.rspb.org.uk/birds-and-wildlife/a-z find the bird Puffin, open its page and tell me its UK conservation status",
+   "expected": "Red"
+  },
+  {
+   "id": "t15_rspb_status_04",
+   "family": "t15_rspb_status",
+   "role": "reworded",
+   "start_url": "https://www.rspb.org.uk/birds-and-wildlife/a-z",
+   "task": "Go to https://www.rspb.org.uk/birds-and-wildlife/a-z, look up the Avocet and report the conservation status colour on its page",
+   "expected": "Amber"
+  },
+  {
+   "id": "t16_percent_of_01",
+   "family": "t16_percent_of",
+   "role": "learn",
+   "start_url": "https://www.omnicalculator.com/math/percentage",
+   "task": "On https://www.omnicalculator.com/math/percentage work out 15% of 80 with the calculator and tell me the result",
+   "expected": "12"
+  },
+  {
+   "id": "t16_percent_of_02",
+   "family": "t16_percent_of",
+   "role": "exact",
+   "start_url": "https://www.omnicalculator.com/math/percentage",
+   "task": "On https://www.omnicalculator.com/math/percentage work out 15% of 80 with the calculator and tell me the result",
+   "expected": "12"
+  },
+  {
+   "id": "t16_percent_of_03",
+   "family": "t16_percent_of",
+   "role": "sibling",
+   "start_url": "https://www.omnicalculator.com/math/percentage",
+   "task": "On https://www.omnicalculator.com/math/percentage work out 35% of 260 with the calculator and tell me the result",
+   "expected": "91"
+  },
+  {
+   "id": "t16_percent_of_04",
+   "family": "t16_percent_of",
+   "role": "sibling",
+   "start_url": "https://www.omnicalculator.com/math/percentage",
+   "task": "On https://www.omnicalculator.com/math/percentage work out 8% of 450 with the calculator and tell me the result",
+   "expected": "36"
+  },
+  {
+   "id": "t17_rsc_discovery_01",
+   "family": "t17_rsc_discovery",
+   "role": "learn",
+   "start_url": "https://periodic-table.rsc.org/",
+   "task": "On https://periodic-table.rsc.org/ open the element Gallium and tell me its discovery date",
+   "expected": "1875"
+  },
+  {
+   "id": "t17_rsc_discovery_02",
+   "family": "t17_rsc_discovery",
+   "role": "exact",
+   "start_url": "https://periodic-table.rsc.org/",
+   "task": "On https://periodic-table.rsc.org/ open the element Gallium and tell me its discovery date",
+   "expected": "1875"
+  },
+  {
+   "id": "t17_rsc_discovery_03",
+   "family": "t17_rsc_discovery",
+   "role": "sibling",
+   "start_url": "https://periodic-table.rsc.org/",
+   "task": "On https://periodic-table.rsc.org/ open the element Osmium and tell me its discovery date",
+   "expected": "1803"
+  },
+  {
+   "id": "t17_rsc_discovery_04",
+   "family": "t17_rsc_discovery",
+   "role": "sibling",
+   "start_url": "https://periodic-table.rsc.org/",
+   "task": "On https://periodic-table.rsc.org/ open the element Tungsten and tell me its discovery date",
+   "expected": "1783"
+  },
+  {
+   "id": "t17_rsc_discovery_05",
+   "family": "t17_rsc_discovery",
+   "role": "related",
+   "start_url": "https://periodic-table.rsc.org/",
+   "task": "On https://periodic-table.rsc.org/ open the element Osmium and tell me who discovered it",
+   "expected": "Smithson Tennant"
+  },
+  {
+   "id": "t18_sublime_author_01",
+   "family": "t18_sublime_author",
+   "role": "learn",
+   "start_url": "https://packagecontrol.io/",
+   "task": "On https://packagecontrol.io/ search for GitGutter and tell me the author of the package called exactly GitGutter",
+   "expected": "jisaacks"
+  },
+  {
+   "id": "t18_sublime_author_02",
+   "family": "t18_sublime_author",
+   "role": "exact",
+   "start_url": "https://packagecontrol.io/",
+   "task": "On https://packagecontrol.io/ search for GitGutter and tell me the author of the package called exactly GitGutter",
+   "expected": "jisaacks"
+  },
+  {
+   "id": "t18_sublime_author_03",
+   "family": "t18_sublime_author",
+   "role": "sibling",
+   "start_url": "https://packagecontrol.io/",
+   "task": "On https://packagecontrol.io/ search for Emmet and tell me the author of the package called exactly Emmet",
+   "expected": "emmetio"
+  },
+  {
+   "id": "t18_sublime_author_04",
+   "family": "t18_sublime_author",
+   "role": "reworded",
+   "start_url": "https://packagecontrol.io/",
+   "task": "Go to https://packagecontrol.io/, find the package named exactly SideBarEnhancements and report who it is by",
+   "expected": "titoBouzout"
+  },
+  {
+   "id": "t19_dec_binary_01",
+   "family": "t19_dec_binary",
+   "role": "learn",
+   "start_url": "https://www.binaryhexconverter.com/decimal-to-binary-converter",
+   "task": "On https://www.binaryhexconverter.com/decimal-to-binary-converter convert the decimal number 77 to binary and tell me the result",
+   "expected": "01001101"
+  },
+  {
+   "id": "t19_dec_binary_02",
+   "family": "t19_dec_binary",
+   "role": "exact",
+   "start_url": "https://www.binaryhexconverter.com/decimal-to-binary-converter",
+   "task": "On https://www.binaryhexconverter.com/decimal-to-binary-converter convert the decimal number 77 to binary and tell me the result",
+   "expected": "01001101"
+  },
+  {
+   "id": "t19_dec_binary_03",
+   "family": "t19_dec_binary",
+   "role": "sibling",
+   "start_url": "https://www.binaryhexconverter.com/decimal-to-binary-converter",
+   "task": "On https://www.binaryhexconverter.com/decimal-to-binary-converter convert the decimal number 308 to binary and tell me the result",
+   "expected": "000100110100"
+  },
+  {
+   "id": "t19_dec_binary_04",
+   "family": "t19_dec_binary",
+   "role": "sibling",
+   "start_url": "https://www.binaryhexconverter.com/decimal-to-binary-converter",
+   "task": "On https://www.binaryhexconverter.com/decimal-to-binary-converter convert the decimal number 1025 to binary and tell me the result",
+   "expected": "010000000001"
+  },
+  {
+   "id": "t20_feet_meters_01",
+   "family": "t20_feet_meters",
+   "role": "learn",
+   "start_url": "https://www.asknumbers.com/feet-to-meters.aspx",
+   "task": "On https://www.asknumbers.com/feet-to-meters.aspx convert 12 feet to meters and tell me the result",
+   "expected": "3.6576"
+  },
+  {
+   "id": "t20_feet_meters_02",
+   "family": "t20_feet_meters",
+   "role": "exact",
+   "start_url": "https://www.asknumbers.com/feet-to-meters.aspx",
+   "task": "On https://www.asknumbers.com/feet-to-meters.aspx convert 12 feet to meters and tell me the result",
+   "expected": "3.6576"
+  },
+  {
+   "id": "t20_feet_meters_03",
+   "family": "t20_feet_meters",
+   "role": "sibling",
+   "start_url": "https://www.asknumbers.com/feet-to-meters.aspx",
+   "task": "On https://www.asknumbers.com/feet-to-meters.aspx convert 250 feet to meters and tell me the result",
+   "expected": "76.2"
+  },
+  {
+   "id": "t20_feet_meters_04",
+   "family": "t20_feet_meters",
+   "role": "reworded",
+   "start_url": "https://www.asknumbers.com/feet-to-meters.aspx",
+   "task": "Go to https://www.asknumbers.com/feet-to-meters.aspx, use the converter to find how many meters 85 feet are and report the number",
+   "expected": "25.908"
+  },
+  {
+   "id": "t21_key_code_01",
+   "family": "t21_key_code",
+   "role": "learn",
+   "start_url": "https://www.toptal.com/developers/keycode",
+   "task": "On https://www.toptal.com/developers/keycode press the Enter key and tell me the key code the page shows",
+   "expected": "13"
+  },
+  {
+   "id": "t21_key_code_02",
+   "family": "t21_key_code",
+   "role": "exact",
+   "start_url": "https://www.toptal.com/developers/keycode",
+   "task": "On https://www.toptal.com/developers/keycode press the Enter key and tell me the key code the page shows",
+   "expected": "13"
+  },
+  {
+   "id": "t21_key_code_03",
+   "family": "t21_key_code",
+   "role": "sibling",
+   "start_url": "https://www.toptal.com/developers/keycode",
+   "task": "On https://www.toptal.com/developers/keycode press the Escape key and tell me the key code the page shows",
+   "expected": "27"
+  },
+  {
+   "id": "t21_key_code_04",
+   "family": "t21_key_code",
+   "role": "sibling",
+   "start_url": "https://www.toptal.com/developers/keycode",
+   "task": "On https://www.toptal.com/developers/keycode press the F2 key and tell me the key code the page shows",
+   "expected": "113"
+  },
+  {
+   "id": "t22_shopist_price_01",
+   "family": "t22_shopist_price",
+   "role": "learn",
+   "start_url": "https://www.shopist.io/",
+   "task": "On https://www.shopist.io/ open the department Chairs and tell me the price of the Black Shell Chair",
+   "expected": "$320.00"
+  },
+  {
+   "id": "t22_shopist_price_02",
+   "family": "t22_shopist_price",
+   "role": "exact",
+   "start_url": "https://www.shopist.io/",
+   "task": "On https://www.shopist.io/ open the department Chairs and tell me the price of the Black Shell Chair",
+   "expected": "$320.00"
+  },
+  {
+   "id": "t22_shopist_price_03",
+   "family": "t22_shopist_price",
+   "role": "sibling",
+   "start_url": "https://www.shopist.io/",
+   "task": "On https://www.shopist.io/ open the department Lighting and tell me the price of the Edison Hanging Bulbs",
+   "expected": "$250.00"
+  },
+  {
+   "id": "t22_shopist_price_04",
+   "family": "t22_shopist_price",
+   "role": "sibling",
+   "start_url": "https://www.shopist.io/",
+   "task": "On https://www.shopist.io/ open the department Sofas and tell me the price of the Brown Leather Couch",
+   "expected": "$1200.00"
+  },
+  {
+   "id": "t23_addon_author_01",
+   "family": "t23_addon_author",
+   "role": "learn",
+   "start_url": "https://addons.mozilla.org/en-GB/firefox/",
+   "task": "On https://addons.mozilla.org/en-GB/firefox/ search for the extension Dark Reader, open its page and tell me who it is by",
+   "expected": "Dark Reader Ltd"
+  },
+  {
+   "id": "t23_addon_author_02",
+   "family": "t23_addon_author",
+   "role": "exact",
+   "start_url": "https://addons.mozilla.org/en-GB/firefox/",
+   "task": "On https://addons.mozilla.org/en-GB/firefox/ search for the extension Dark Reader, open its page and tell me who it is by",
+   "expected": "Dark Reader Ltd"
+  },
+  {
+   "id": "t23_addon_author_03",
+   "family": "t23_addon_author",
+   "role": "sibling",
+   "start_url": "https://addons.mozilla.org/en-GB/firefox/",
+   "task": "On https://addons.mozilla.org/en-GB/firefox/ search for the extension uBlock Origin, open its page and tell me who it is by",
+   "expected": "Raymond Hill"
+  },
+  {
+   "id": "t23_addon_author_04",
+   "family": "t23_addon_author",
+   "role": "sibling",
+   "start_url": "https://addons.mozilla.org/en-GB/firefox/",
+   "task": "On https://addons.mozilla.org/en-GB/firefox/ search for the extension Privacy Badger, open its page and tell me who it is by",
+   "expected": "EFF Technologists"
+  },
+  {
+   "id": "t23_addon_author_05",
+   "family": "t23_addon_author",
+   "role": "related",
+   "start_url": "https://addons.mozilla.org/en-GB/firefox/",
+   "task": "On https://addons.mozilla.org/en-GB/firefox/ search for the extension Dark Reader, open its page and tell me its licence",
+   "expected": "MIT"
+  },
+  {
+   "id": "t24_country_capital_01",
+   "family": "t24_country_capital",
+   "role": "learn",
+   "start_url": "https://www.countryreports.org/",
+   "task": "On https://www.countryreports.org/ open the country Iceland and tell me its capital as the page gives it",
+   "expected": "Reykjavik"
+  },
+  {
+   "id": "t24_country_capital_02",
+   "family": "t24_country_capital",
+   "role": "exact",
+   "start_url": "https://www.countryreports.org/",
+   "task": "On https://www.countryreports.org/ open the country Iceland and tell me its capital as the page gives it",
+   "expected": "Reykjavik"
+  },
+  {
+   "id": "t24_country_capital_03",
+   "family": "t24_country_capital",
+   "role": "sibling",
+   "start_url": "https://www.countryreports.org/",
+   "task": "On https://www.countryreports.org/ open the country Bhutan and tell me its capital as the page gives it",
+   "expected": "Thimphu"
+  },
+  {
+   "id": "t24_country_capital_04",
+   "family": "t24_country_capital",
+   "role": "reworded",
+   "start_url": "https://www.countryreports.org/",
+   "task": "Go to https://www.countryreports.org/, find the page for Uruguay and report the capital it gives",
+   "expected": "Montevideo"
+  },
+  {
+   "id": "t25_learnx_file_01",
+   "family": "t25_learnx_file",
+   "role": "learn",
+   "start_url": "https://learnxinyminutes.com/",
+   "task": "On https://learnxinyminutes.com/ open the page for the language Lua and tell me the file name given after \"Get the code\"",
+   "expected": "learnlua.lua"
+  },
+  {
+   "id": "t25_learnx_file_02",
+   "family": "t25_learnx_file",
+   "role": "exact",
+   "start_url": "https://learnxinyminutes.com/",
+   "task": "On https://learnxinyminutes.com/ open the page for the language Lua and tell me the file name given after \"Get the code\"",
+   "expected": "learnlua.lua"
+  },
+  {
+   "id": "t25_learnx_file_03",
+   "family": "t25_learnx_file",
+   "role": "sibling",
+   "start_url": "https://learnxinyminutes.com/",
+   "task": "On https://learnxinyminutes.com/ open the page for the language Rust and tell me the file name given after \"Get the code\"",
+   "expected": "learnrust.rs"
+  },
+  {
+   "id": "t25_learnx_file_04",
+   "family": "t25_learnx_file",
+   "role": "sibling",
+   "start_url": "https://learnxinyminutes.com/",
+   "task": "On https://learnxinyminutes.com/ open the page for the language Elixir and tell me the file name given after \"Get the code\"",
+   "expected": "learnelixir.ex"
+  },
+  {
+   "id": "t26_hoogle_module_01",
+   "family": "t26_hoogle_module",
+   "role": "learn",
+   "start_url": "https://hoogle.haskell.org/",
+   "task": "On https://hoogle.haskell.org/ search for mapMaybe and tell me the first module listed under the first result",
+   "expected": "Data.Maybe"
+  },
+  {
+   "id": "t26_hoogle_module_02",
+   "family": "t26_hoogle_module",
+   "role": "exact",
+   "start_url": "https://hoogle.haskell.org/",
+   "task": "On https://hoogle.haskell.org/ search for mapMaybe and tell me the first module listed under the first result",
+   "expected": "Data.Maybe"
+  },
+  {
+   "id": "t26_hoogle_module_03",
+   "family": "t26_hoogle_module",
+   "role": "sibling",
+   "start_url": "https://hoogle.haskell.org/",
+   "task": "On https://hoogle.haskell.org/ search for sortOn and tell me the first module listed under the first result",
+   "expected": "Data.List"
+  },
+  {
+   "id": "t26_hoogle_module_04",
+   "family": "t26_hoogle_module",
+   "role": "sibling",
+   "start_url": "https://hoogle.haskell.org/",
+   "task": "On https://hoogle.haskell.org/ search for toUpper and tell me the first module listed under the first result",
+   "expected": "Data.Char"
+  },
+  {
+   "id": "t26_hoogle_module_05",
+   "family": "t26_hoogle_module",
+   "role": "related",
+   "start_url": "https://hoogle.haskell.org/",
+   "task": "On https://hoogle.haskell.org/ search for mapMaybe and tell me the package listed under the first result",
+   "expected": "base"
+  },
+  {
+   "id": "t27_pursuit_package_01",
+   "family": "t27_pursuit_package",
+   "role": "learn",
+   "start_url": "https://pursuit.purescript.org/",
+   "task": "On https://pursuit.purescript.org/ search for mapMaybe and tell me the package of the first result",
+   "expected": "purescript-arrays"
+  },
+  {
+   "id": "t27_pursuit_package_02",
+   "family": "t27_pursuit_package",
+   "role": "exact",
+   "start_url": "https://pursuit.purescript.org/",
+   "task": "On https://pursuit.purescript.org/ search for mapMaybe and tell me the package of the first result",
+   "expected": "purescript-arrays"
+  },
+  {
+   "id": "t27_pursuit_package_03",
+   "family": "t27_pursuit_package",
+   "role": "sibling",
+   "start_url": "https://pursuit.purescript.org/",
+   "task": "On https://pursuit.purescript.org/ search for traverse_ and tell me the package of the first result",
+   "expected": "purescript-foldable-traversable"
+  },
+  {
+   "id": "t27_pursuit_package_04",
+   "family": "t27_pursuit_package",
+   "role": "sibling",
+   "start_url": "https://pursuit.purescript.org/",
+   "task": "On https://pursuit.purescript.org/ search for toUpper and tell me the package of the first result",
+   "expected": "purescript-strings"
+  },
+  {
+   "id": "t27_pursuit_package_05",
+   "family": "t27_pursuit_package",
+   "role": "related",
+   "start_url": "https://pursuit.purescript.org/",
+   "task": "On https://pursuit.purescript.org/ search for mapMaybe and tell me the module of the first result",
+   "expected": "Data.Array"
+  },
+  {
+   "id": "t28_spell_school_01",
+   "family": "t28_spell_school",
+   "role": "learn",
+   "start_url": "https://open5e.com/spells",
+   "task": "On https://open5e.com/spells search the spells for Bless and tell me its school of magic",
+   "expected": "Enchantment"
+  },
+  {
+   "id": "t28_spell_school_02",
+   "family": "t28_spell_school",
+   "role": "exact",
+   "start_url": "https://open5e.com/spells",
+   "task": "On https://open5e.com/spells search the spells for Bless and tell me its school of magic",
+   "expected": "Enchantment"
+  },
+  {
+   "id": "t28_spell_school_03",
+   "family": "t28_spell_school",
+   "role": "sibling",
+   "start_url": "https://open5e.com/spells",
+   "task": "On https://open5e.com/spells search the spells for Fireball and tell me its school of magic",
+   "expected": "Evocation"
+  },
+  {
+   "id": "t28_spell_school_04",
+   "family": "t28_spell_school",
+   "role": "reworded",
+   "start_url": "https://open5e.com/spells",
+   "task": "Go to https://open5e.com/spells, look up the spell Counterspell and report its school of magic",
+   "expected": "Abjuration"
+  }
+ ]
+}

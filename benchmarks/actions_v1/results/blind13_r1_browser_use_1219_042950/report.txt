@@ -1,0 +1,20 @@
+all          n=121 right=108 wrong= 0 unsure=13 mean= 16.06s med= 15.32s p90= 20.81s $1.8451 calls=613
+first visit  n= 28 right= 25 wrong= 0 unsure= 3 mean= 17.01s med= 15.66s p90= 20.29s $0.4368 calls=147
+repeats      n= 84 right= 75 wrong= 0 unsure= 9 mean= 15.71s med= 14.80s p90= 20.82s $1.2511 calls=416
+exact        n= 28 right= 25 wrong= 0 unsure= 3 mean= 15.69s med= 14.36s p90= 19.73s $0.4169 calls=138
+same shape   n= 46 right= 41 wrong= 0 unsure= 5 mean= 15.63s med= 15.23s p90= 20.81s $0.6606 calls=225
+reworded     n= 10 right=  9 wrong= 0 unsure= 1 mean= 16.12s med= 15.64s p90= 20.82s $0.1736 calls=53
+related      n=  9 right=  8 wrong= 0 unsure= 1 mean= 16.41s med= 15.87s p90= 18.81s $0.1572 calls=50
+  t9_tf2_ammo_01 unsure browser_use class=- failure=- at=None 'I couldn’t check the Scattergun page because the Team Fortress Wiki b | want 6 | 
+  t9_tf2_ammo_02 unsure browser_use class=- failure=- at=None 'I couldn’t verify the Scattergun’s ammo-loaded number because the Tea | want 6 | 
+  t9_tf2_ammo_03 unsure browser_use class=- failure=- at=None 'I couldn’t verify the ammo-loaded number because the Team Fortress Wi | want 200 | 
+  t9_tf2_ammo_04 unsure browser_use class=- failure=- at=None 'I couldn’t verify the number because the Team Fortress Wiki blocked a | want 16 | 
+  t9_tf2_ammo_05 unsure browser_use class=- failure=- at=None 'I couldn’t verify the Flare Gun’s slot because the Team Fortress Wiki | want Secondary | 
+  t21_key_code_01 unsure browser_use class=- failure=- at=None 'The site displayed a Cloudflare access block, so I couldn’t verify th | want 13 | 
+  t21_key_code_02 unsure browser_use class=- failure=- at=None 'The site blocked access with a Cloudflare security page, so I couldn’ | want 13 | 
+  t21_key_code_03 unsure browser_use class=- failure=- at=None 'The site displayed a Cloudflare block page. I pressed Escape, but no  | want 27 | 
+  t21_key_code_04 unsure browser_use class=- failure=- at=None 'The site blocked access with a Cloudflare security page, so I couldn’ | want 113 | 
+  t24_country_capital_01 unsure browser_use class=- failure=- at=None 'I couldn’t verify the capital as CountryReports gives it because both | want Reykjavik | 
+  t24_country_capital_02 unsure browser_use class=- failure=- at=None 'I couldn’t verify the capital as CountryReports gives it because both | want Reykjavik | 
+  t24_country_capital_03 unsure browser_use class=- failure=- at=None 'CountryReports returned a 403 “Request blocked” error, so I couldn’t  | want Thimphu | 
+  t24_country_capital_04 unsure browser_use class=- failure=- at=None 'I couldn’t verify the capital given by CountryReports because the sit | want Montevideo | 
