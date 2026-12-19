@@ -1,0 +1,925 @@
+{
+ "version": 14,
+ "blind": [
+  {
+   "id": "u1_warframe_magazine_01",
+   "family": "u1_warframe_magazine",
+   "role": "learn",
+   "start_url": "https://wiki.warframe.com/",
+   "task": "On https://wiki.warframe.com/ search for the weapon Boltor, open its page and tell me its magazine size",
+   "expected": "60"
+  },
+  {
+   "id": "u1_warframe_magazine_02",
+   "family": "u1_warframe_magazine",
+   "role": "exact",
+   "start_url": "https://wiki.warframe.com/",
+   "task": "On https://wiki.warframe.com/ search for the weapon Boltor, open its page and tell me its magazine size",
+   "expected": "60"
+  },
+  {
+   "id": "u1_warframe_magazine_03",
+   "family": "u1_warframe_magazine",
+   "role": "sibling",
+   "start_url": "https://wiki.warframe.com/",
+   "task": "On https://wiki.warframe.com/ search for the weapon Braton, open its page and tell me its magazine size",
+   "expected": "45"
+  },
+  {
+   "id": "u1_warframe_magazine_04",
+   "family": "u1_warframe_magazine",
+   "role": "sibling",
+   "start_url": "https://wiki.warframe.com/",
+   "task": "On https://wiki.warframe.com/ search for the weapon Lex, open its page and tell me its magazine size",
+   "expected": "6"
+  },
+  {
+   "id": "u1_warframe_magazine_05",
+   "family": "u1_warframe_magazine",
+   "role": "related",
+   "start_url": "https://wiki.warframe.com/",
+   "task": "On https://wiki.warframe.com/ search for the weapon Lex, open its page and tell me its trigger type",
+   "expected": "Semi-Auto"
+  },
+  {
+   "id": "u2_iata_code_01",
+   "family": "u2_iata_code",
+   "role": "learn",
+   "start_url": "https://www.iata.org/en/publications/directories/code-search/",
+   "task": "On https://www.iata.org/en/publications/directories/code-search/ search the airport codes for the city Ushuaia and tell me the 3-letter location code",
+   "expected": "USH"
+  },
+  {
+   "id": "u2_iata_code_02",
+   "family": "u2_iata_code",
+   "role": "exact",
+   "start_url": "https://www.iata.org/en/publications/directories/code-search/",
+   "task": "On https://www.iata.org/en/publications/directories/code-search/ search the airport codes for the city Ushuaia and tell me the 3-letter location code",
+   "expected": "USH"
+  },
+  {
+   "id": "u2_iata_code_03",
+   "family": "u2_iata_code",
+   "role": "sibling",
+   "start_url": "https://www.iata.org/en/publications/directories/code-search/",
+   "task": "On https://www.iata.org/en/publications/directories/code-search/ search the airport codes for the city Kirkwall and tell me the 3-letter location code",
+   "expected": "KOI"
+  },
+  {
+   "id": "u2_iata_code_04",
+   "family": "u2_iata_code",
+   "role": "reworded",
+   "start_url": "https://www.iata.org/en/publications/directories/code-search/",
+   "task": "Go to https://www.iata.org/en/publications/directories/code-search/, find the airport in Akureyri with the code search and report its 3-letter code",
+   "expected": "AEY"
+  },
+  {
+   "id": "u3_splatoon_special_01",
+   "family": "u3_splatoon_special",
+   "role": "learn",
+   "start_url": "https://splatoonwiki.org/wiki/Main_Page",
+   "task": "On https://splatoonwiki.org/wiki/Main_Page search for the weapon Splattershot Jr., open its page and tell me its special weapon",
+   "expected": "Big Bubbler"
+  },
+  {
+   "id": "u3_splatoon_special_02",
+   "family": "u3_splatoon_special",
+   "role": "exact",
+   "start_url": "https://splatoonwiki.org/wiki/Main_Page",
+   "task": "On https://splatoonwiki.org/wiki/Main_Page search for the weapon Splattershot Jr., open its page and tell me its special weapon",
+   "expected": "Big Bubbler"
+  },
+  {
+   "id": "u3_splatoon_special_03",
+   "family": "u3_splatoon_special",
+   "role": "sibling",
+   "start_url": "https://splatoonwiki.org/wiki/Main_Page",
+   "task": "On https://splatoonwiki.org/wiki/Main_Page search for the weapon Aerospray MG, open its page and tell me its special weapon",
+   "expected": "Reefslider"
+  },
+  {
+   "id": "u3_splatoon_special_04",
+   "family": "u3_splatoon_special",
+   "role": "sibling",
+   "start_url": "https://splatoonwiki.org/wiki/Main_Page",
+   "task": "On https://splatoonwiki.org/wiki/Main_Page search for the weapon Slosher, open its page and tell me its special weapon",
+   "expected": "Triple Inkstrike"
+  },
+  {
+   "id": "u3_splatoon_special_05",
+   "family": "u3_splatoon_special",
+   "role": "related",
+   "start_url": "https://splatoonwiki.org/wiki/Main_Page",
+   "task": "On https://splatoonwiki.org/wiki/Main_Page search for the weapon Slosher, open its page and tell me its sub weapon",
+   "expected": "Splat Bomb"
+  },
+  {
+   "id": "u4_pig_latin_01",
+   "family": "u4_pig_latin",
+   "role": "learn",
+   "start_url": "https://lingojam.com/PigLatinTranslator",
+   "task": "On https://lingojam.com/PigLatinTranslator translate the text compass into Pig Latin and tell me the result",
+   "expected": "ompasscay"
+  },
+  {
+   "id": "u4_pig_latin_02",
+   "family": "u4_pig_latin",
+   "role": "exact",
+   "start_url": "https://lingojam.com/PigLatinTranslator",
+   "task": "On https://lingojam.com/PigLatinTranslator translate the text compass into Pig Latin and tell me the result",
+   "expected": "ompasscay"
+  },
+  {
+   "id": "u4_pig_latin_03",
+   "family": "u4_pig_latin",
+   "role": "sibling",
+   "start_url": "https://lingojam.com/PigLatinTranslator",
+   "task": "On https://lingojam.com/PigLatinTranslator translate the text silver lantern into Pig Latin and tell me the result",
+   "expected": "ilversay anternlay"
+  },
+  {
+   "id": "u4_pig_latin_04",
+   "family": "u4_pig_latin",
+   "role": "reworded",
+   "start_url": "https://lingojam.com/PigLatinTranslator",
+   "task": "Go to https://lingojam.com/PigLatinTranslator, put north by west into Pig Latin and report what comes out",
+   "expected": "orthnay ybay estway"
+  },
+  {
+   "id": "u5_winget_publisher_01",
+   "family": "u5_winget_publisher",
+   "role": "learn",
+   "start_url": "https://winget.run/",
+   "task": "On https://winget.run/ search for Audacity and tell me the publisher of the package called exactly Audacity",
+   "expected": "Audacity Team"
+  },
+  {
+   "id": "u5_winget_publisher_02",
+   "family": "u5_winget_publisher",
+   "role": "exact",
+   "start_url": "https://winget.run/",
+   "task": "On https://winget.run/ search for Audacity and tell me the publisher of the package called exactly Audacity",
+   "expected": "Audacity Team"
+  },
+  {
+   "id": "u5_winget_publisher_03",
+   "family": "u5_winget_publisher",
+   "role": "sibling",
+   "start_url": "https://winget.run/",
+   "task": "On https://winget.run/ search for VLC media player and tell me the publisher of the package called exactly VLC media player",
+   "expected": "VideoLAN"
+  },
+  {
+   "id": "u5_winget_publisher_04",
+   "family": "u5_winget_publisher",
+   "role": "sibling",
+   "start_url": "https://winget.run/",
+   "task": "On https://winget.run/ search for GIMP and tell me the publisher of the package called exactly GIMP",
+   "expected": "The GIMP Team"
+  },
+  {
+   "id": "u6_smash_universe_01",
+   "family": "u6_smash_universe",
+   "role": "learn",
+   "start_url": "https://www.ssbwiki.com/",
+   "task": "On https://www.ssbwiki.com/ search for the item Maxim Tomato, open its page and tell me which universe it is from",
+   "expected": "Kirby"
+  },
+  {
+   "id": "u6_smash_universe_02",
+   "family": "u6_smash_universe",
+   "role": "exact",
+   "start_url": "https://www.ssbwiki.com/",
+   "task": "On https://www.ssbwiki.com/ search for the item Maxim Tomato, open its page and tell me which universe it is from",
+   "expected": "Kirby"
+  },
+  {
+   "id": "u6_smash_universe_03",
+   "family": "u6_smash_universe",
+   "role": "sibling",
+   "start_url": "https://www.ssbwiki.com/",
+   "task": "On https://www.ssbwiki.com/ search for the item Franklin Badge, open its page and tell me which universe it is from",
+   "expected": "EarthBound"
+  },
+  {
+   "id": "u6_smash_universe_04",
+   "family": "u6_smash_universe",
+   "role": "reworded",
+   "start_url": "https://www.ssbwiki.com/",
+   "task": "Go to https://www.ssbwiki.com/, look up the item Smart Bomb and report the universe its page gives",
+   "expected": "Star Fox"
+  },
+  {
+   "id": "u7_atbash_01",
+   "family": "u7_atbash",
+   "role": "learn",
+   "start_url": "https://www.dcode.fr/atbash-cipher",
+   "task": "On https://www.dcode.fr/atbash-cipher encrypt the word COMPASS with the Atbash cipher and tell me the result",
+   "expected": "XLNKZHH"
+  },
+  {
+   "id": "u7_atbash_02",
+   "family": "u7_atbash",
+   "role": "exact",
+   "start_url": "https://www.dcode.fr/atbash-cipher",
+   "task": "On https://www.dcode.fr/atbash-cipher encrypt the word COMPASS with the Atbash cipher and tell me the result",
+   "expected": "XLNKZHH"
+  },
+  {
+   "id": "u7_atbash_03",
+   "family": "u7_atbash",
+   "role": "sibling",
+   "start_url": "https://www.dcode.fr/atbash-cipher",
+   "task": "On https://www.dcode.fr/atbash-cipher encrypt the word LANTERN with the Atbash cipher and tell me the result",
+   "expected": "OZMGVIM"
+  },
+  {
+   "id": "u7_atbash_04",
+   "family": "u7_atbash",
+   "role": "sibling",
+   "start_url": "https://www.dcode.fr/atbash-cipher",
+   "task": "On https://www.dcode.fr/atbash-cipher encrypt the word SILVER with the Atbash cipher and tell me the result",
+   "expected": "HROEVI"
+  },
+  {
+   "id": "u8_academy_model_01",
+   "family": "u8_academy_model",
+   "role": "learn",
+   "start_url": "https://academybugs.com/find-bugs/",
+   "task": "On https://academybugs.com/find-bugs/ open the product DNK Yellow Shoes and tell me its model number",
+   "expected": "4481370"
+  },
+  {
+   "id": "u8_academy_model_02",
+   "family": "u8_academy_model",
+   "role": "exact",
+   "start_url": "https://academybugs.com/find-bugs/",
+   "task": "On https://academybugs.com/find-bugs/ open the product DNK Yellow Shoes and tell me its model number",
+   "expected": "4481370"
+  },
+  {
+   "id": "u8_academy_model_03",
+   "family": "u8_academy_model",
+   "role": "sibling",
+   "start_url": "https://academybugs.com/find-bugs/",
+   "task": "On https://academybugs.com/find-bugs/ open the product Dark Grey Jeans and tell me its model number",
+   "expected": "4281370"
+  },
+  {
+   "id": "u8_academy_model_04",
+   "family": "u8_academy_model",
+   "role": "sibling",
+   "start_url": "https://academybugs.com/find-bugs/",
+   "task": "On https://academybugs.com/find-bugs/ open the product Flamingo Tshirt and tell me its model number",
+   "expected": "4881370"
+  },
+  {
+   "id": "u8_academy_model_05",
+   "family": "u8_academy_model",
+   "role": "related",
+   "start_url": "https://academybugs.com/find-bugs/",
+   "task": "On https://academybugs.com/find-bugs/ open the product Flamingo Tshirt and tell me its price",
+   "expected": "$15.14"
+  },
+  {
+   "id": "u9_text_hex_01",
+   "family": "u9_text_hex",
+   "role": "learn",
+   "start_url": "https://codebeautify.org/string-hex-converter",
+   "task": "On https://codebeautify.org/string-hex-converter convert the text Compass to hex and tell me the result",
+   "expected": "436f6d70617373"
+  },
+  {
+   "id": "u9_text_hex_02",
+   "family": "u9_text_hex",
+   "role": "exact",
+   "start_url": "https://codebeautify.org/string-hex-converter",
+   "task": "On https://codebeautify.org/string-hex-converter convert the text Compass to hex and tell me the result",
+   "expected": "436f6d70617373"
+  },
+  {
+   "id": "u9_text_hex_03",
+   "family": "u9_text_hex",
+   "role": "sibling",
+   "start_url": "https://codebeautify.org/string-hex-converter",
+   "task": "On https://codebeautify.org/string-hex-converter convert the text North 7 to hex and tell me the result",
+   "expected": "4e6f7274682037"
+  },
+  {
+   "id": "u9_text_hex_04",
+   "family": "u9_text_hex",
+   "role": "reworded",
+   "start_url": "https://codebeautify.org/string-hex-converter",
+   "task": "Go to https://codebeautify.org/string-hex-converter, turn Teapot into hex and report the output",
+   "expected": "546561706f74"
+  },
+  {
+   "id": "u10_anime_episodes_01",
+   "family": "u10_anime_episodes",
+   "role": "learn",
+   "start_url": "https://myanimelist.net/",
+   "task": "On https://myanimelist.net/ search for the anime Cowboy Bebop, open the page of the series called exactly Cowboy Bebop and tell me how many episodes it has",
+   "expected": "26"
+  },
+  {
+   "id": "u10_anime_episodes_02",
+   "family": "u10_anime_episodes",
+   "role": "exact",
+   "start_url": "https://myanimelist.net/",
+   "task": "On https://myanimelist.net/ search for the anime Cowboy Bebop, open the page of the series called exactly Cowboy Bebop and tell me how many episodes it has",
+   "expected": "26"
+  },
+  {
+   "id": "u10_anime_episodes_03",
+   "family": "u10_anime_episodes",
+   "role": "sibling",
+   "start_url": "https://myanimelist.net/",
+   "task": "On https://myanimelist.net/ search for the anime Steins;Gate, open the page of the series called exactly Steins;Gate and tell me how many episodes it has",
+   "expected": "24"
+  },
+  {
+   "id": "u10_anime_episodes_04",
+   "family": "u10_anime_episodes",
+   "role": "sibling",
+   "start_url": "https://myanimelist.net/",
+   "task": "On https://myanimelist.net/ search for the anime Monster, open the page of the series called exactly Monster and tell me how many episodes it has",
+   "expected": "74"
+  },
+  {
+   "id": "u10_anime_episodes_05",
+   "family": "u10_anime_episodes",
+   "role": "related",
+   "start_url": "https://myanimelist.net/",
+   "task": "On https://myanimelist.net/ search for the anime Monster, open the page of the series called exactly Monster and tell me the studio",
+   "expected": "Madhouse"
+  },
+  {
+   "id": "u11_itis_tsn_01",
+   "family": "u11_itis_tsn",
+   "role": "learn",
+   "start_url": "https://itis.gov/",
+   "task": "On https://itis.gov/ search for Orcinus orca, open its report and tell me its Taxonomic Serial Number",
+   "expected": "180469"
+  },
+  {
+   "id": "u11_itis_tsn_02",
+   "family": "u11_itis_tsn",
+   "role": "exact",
+   "start_url": "https://itis.gov/",
+   "task": "On https://itis.gov/ search for Orcinus orca, open its report and tell me its Taxonomic Serial Number",
+   "expected": "180469"
+  },
+  {
+   "id": "u11_itis_tsn_03",
+   "family": "u11_itis_tsn",
+   "role": "sibling",
+   "start_url": "https://itis.gov/",
+   "task": "On https://itis.gov/ search for Carcharodon carcharias, open its report and tell me its Taxonomic Serial Number",
+   "expected": "159903"
+  },
+  {
+   "id": "u11_itis_tsn_04",
+   "family": "u11_itis_tsn",
+   "role": "sibling",
+   "start_url": "https://itis.gov/",
+   "task": "On https://itis.gov/ search for Ursus maritimus, open its report and tell me its Taxonomic Serial Number",
+   "expected": "180542"
+  },
+  {
+   "id": "u11_itis_tsn_05",
+   "family": "u11_itis_tsn",
+   "role": "related",
+   "start_url": "https://itis.gov/",
+   "task": "On https://itis.gov/ search for Ursus maritimus, open its report and tell me the family it belongs to",
+   "expected": "Ursidae"
+  },
+  {
+   "id": "u12_dwarf_melting_01",
+   "family": "u12_dwarf_melting",
+   "role": "learn",
+   "start_url": "https://dwarffortresswiki.org/index.php/Main_Page",
+   "task": "On https://dwarffortresswiki.org/index.php/Main_Page search for Microcline, open its page and tell me its melting point in °U",
+   "expected": "11500"
+  },
+  {
+   "id": "u12_dwarf_melting_02",
+   "family": "u12_dwarf_melting",
+   "role": "exact",
+   "start_url": "https://dwarffortresswiki.org/index.php/Main_Page",
+   "task": "On https://dwarffortresswiki.org/index.php/Main_Page search for Microcline, open its page and tell me its melting point in °U",
+   "expected": "11500"
+  },
+  {
+   "id": "u12_dwarf_melting_03",
+   "family": "u12_dwarf_melting",
+   "role": "sibling",
+   "start_url": "https://dwarffortresswiki.org/index.php/Main_Page",
+   "task": "On https://dwarffortresswiki.org/index.php/Main_Page search for Cinnabar, open its page and tell me its melting point in °U",
+   "expected": "11044"
+  },
+  {
+   "id": "u12_dwarf_melting_04",
+   "family": "u12_dwarf_melting",
+   "role": "reworded",
+   "start_url": "https://dwarffortresswiki.org/index.php/Main_Page",
+   "task": "Go to https://dwarffortresswiki.org/index.php/Main_Page, look up Galena and report the melting point in °U on its page",
+   "expected": "12005"
+  },
+  {
+   "id": "u12_dwarf_melting_05",
+   "family": "u12_dwarf_melting",
+   "role": "related",
+   "start_url": "https://dwarffortresswiki.org/index.php/Main_Page",
+   "task": "On https://dwarffortresswiki.org/index.php/Main_Page search for Galena, open its page and tell me its color",
+   "expected": "silver"
+  },
+  {
+   "id": "u13_distro_origin_01",
+   "family": "u13_distro_origin",
+   "role": "learn",
+   "start_url": "https://distrowatch.com/",
+   "task": "On https://distrowatch.com/ open the page of the distribution Slackware and tell me its origin",
+   "expected": "USA"
+  },
+  {
+   "id": "u13_distro_origin_02",
+   "family": "u13_distro_origin",
+   "role": "exact",
+   "start_url": "https://distrowatch.com/",
+   "task": "On https://distrowatch.com/ open the page of the distribution Slackware and tell me its origin",
+   "expected": "USA"
+  },
+  {
+   "id": "u13_distro_origin_03",
+   "family": "u13_distro_origin",
+   "role": "sibling",
+   "start_url": "https://distrowatch.com/",
+   "task": "On https://distrowatch.com/ open the page of the distribution Alpine and tell me its origin",
+   "expected": "Norway"
+  },
+  {
+   "id": "u13_distro_origin_04",
+   "family": "u13_distro_origin",
+   "role": "sibling",
+   "start_url": "https://distrowatch.com/",
+   "task": "On https://distrowatch.com/ open the page of the distribution Void and tell me its origin",
+   "expected": "Spain"
+  },
+  {
+   "id": "u14_percent_of_01",
+   "family": "u14_percent_of",
+   "role": "learn",
+   "start_url": "https://percentage-calculator.net/",
+   "task": "On https://percentage-calculator.net/ work out what 15 percent of 240 is and tell me the result",
+   "expected": "36"
+  },
+  {
+   "id": "u14_percent_of_02",
+   "family": "u14_percent_of",
+   "role": "exact",
+   "start_url": "https://percentage-calculator.net/",
+   "task": "On https://percentage-calculator.net/ work out what 15 percent of 240 is and tell me the result",
+   "expected": "36"
+  },
+  {
+   "id": "u14_percent_of_03",
+   "family": "u14_percent_of",
+   "role": "sibling",
+   "start_url": "https://percentage-calculator.net/",
+   "task": "On https://percentage-calculator.net/ work out what 35 percent of 80 is and tell me the result",
+   "expected": "28"
+  },
+  {
+   "id": "u14_percent_of_04",
+   "family": "u14_percent_of",
+   "role": "sibling",
+   "start_url": "https://percentage-calculator.net/",
+   "task": "On https://percentage-calculator.net/ work out what 12 percent of 950 is and tell me the result",
+   "expected": "114"
+  },
+  {
+   "id": "u15_discworld_isbn_01",
+   "family": "u15_discworld_isbn",
+   "role": "learn",
+   "start_url": "https://wiki.lspace.org/Main_Page",
+   "task": "On https://wiki.lspace.org/Main_Page search for the book Mort, open the page of the book and tell me its ISBN",
+   "expected": "9780575041714"
+  },
+  {
+   "id": "u15_discworld_isbn_02",
+   "family": "u15_discworld_isbn",
+   "role": "exact",
+   "start_url": "https://wiki.lspace.org/Main_Page",
+   "task": "On https://wiki.lspace.org/Main_Page search for the book Mort, open the page of the book and tell me its ISBN",
+   "expected": "9780575041714"
+  },
+  {
+   "id": "u15_discworld_isbn_03",
+   "family": "u15_discworld_isbn",
+   "role": "sibling",
+   "start_url": "https://wiki.lspace.org/Main_Page",
+   "task": "On https://wiki.lspace.org/Main_Page search for the book Small Gods, open the page of the book and tell me its ISBN",
+   "expected": "0575052228"
+  },
+  {
+   "id": "u15_discworld_isbn_04",
+   "family": "u15_discworld_isbn",
+   "role": "sibling",
+   "start_url": "https://wiki.lspace.org/Main_Page",
+   "task": "On https://wiki.lspace.org/Main_Page search for the book Pyramids, open the page of the book and tell me its ISBN",
+   "expected": "0575044632"
+  },
+  {
+   "id": "u15_discworld_isbn_05",
+   "family": "u15_discworld_isbn",
+   "role": "related",
+   "start_url": "https://wiki.lspace.org/Main_Page",
+   "task": "On https://wiki.lspace.org/Main_Page search for the book Pyramids, open the page of the book and tell me its number of pages",
+   "expected": "288"
+  },
+  {
+   "id": "u16_pikmin_name_01",
+   "family": "u16_pikmin_name",
+   "role": "learn",
+   "start_url": "https://www.pikminwiki.com/",
+   "task": "On https://www.pikminwiki.com/ search for Fiery Blowhog, open its page and tell me its scientific name",
+   "expected": "Sus draconus"
+  },
+  {
+   "id": "u16_pikmin_name_02",
+   "family": "u16_pikmin_name",
+   "role": "exact",
+   "start_url": "https://www.pikminwiki.com/",
+   "task": "On https://www.pikminwiki.com/ search for Fiery Blowhog, open its page and tell me its scientific name",
+   "expected": "Sus draconus"
+  },
+  {
+   "id": "u16_pikmin_name_03",
+   "family": "u16_pikmin_name",
+   "role": "sibling",
+   "start_url": "https://www.pikminwiki.com/",
+   "task": "On https://www.pikminwiki.com/ search for Burrowing Snagret, open its page and tell me its scientific name",
+   "expected": "Shiropedes anacondii"
+  },
+  {
+   "id": "u16_pikmin_name_04",
+   "family": "u16_pikmin_name",
+   "role": "sibling",
+   "start_url": "https://www.pikminwiki.com/",
+   "task": "On https://www.pikminwiki.com/ search for Puffy Blowhog, open its page and tell me its scientific name",
+   "expected": "Sus inflata"
+  },
+  {
+   "id": "u16_pikmin_name_05",
+   "family": "u16_pikmin_name",
+   "role": "related",
+   "start_url": "https://www.pikminwiki.com/",
+   "task": "On https://www.pikminwiki.com/ search for Puffy Blowhog, open its page and tell me its family",
+   "expected": "Blowhog"
+  },
+  {
+   "id": "u17_strategy_year_01",
+   "family": "u17_strategy_year",
+   "role": "learn",
+   "start_url": "https://strategywiki.org/wiki/Main_Page",
+   "task": "On https://strategywiki.org/wiki/Main_Page search for the game Chrono Trigger, open its page and tell me the year it was released",
+   "expected": "1995"
+  },
+  {
+   "id": "u17_strategy_year_02",
+   "family": "u17_strategy_year",
+   "role": "exact",
+   "start_url": "https://strategywiki.org/wiki/Main_Page",
+   "task": "On https://strategywiki.org/wiki/Main_Page search for the game Chrono Trigger, open its page and tell me the year it was released",
+   "expected": "1995"
+  },
+  {
+   "id": "u17_strategy_year_03",
+   "family": "u17_strategy_year",
+   "role": "sibling",
+   "start_url": "https://strategywiki.org/wiki/Main_Page",
+   "task": "On https://strategywiki.org/wiki/Main_Page search for the game Super Metroid, open its page and tell me the year it was released",
+   "expected": "1994"
+  },
+  {
+   "id": "u17_strategy_year_04",
+   "family": "u17_strategy_year",
+   "role": "sibling",
+   "start_url": "https://strategywiki.org/wiki/Main_Page",
+   "task": "On https://strategywiki.org/wiki/Main_Page search for the game Illusion of Gaia, open its page and tell me the year it was released",
+   "expected": "1993"
+  },
+  {
+   "id": "u17_strategy_year_05",
+   "family": "u17_strategy_year",
+   "role": "related",
+   "start_url": "https://strategywiki.org/wiki/Main_Page",
+   "task": "On https://strategywiki.org/wiki/Main_Page search for the game Illusion of Gaia, open its page and tell me its developer",
+   "expected": "Quintet"
+  },
+  {
+   "id": "u18_celsius_fahrenheit_01",
+   "family": "u18_celsius_fahrenheit",
+   "role": "learn",
+   "start_url": "https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm",
+   "task": "On https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm convert 85 degrees Celsius to Fahrenheit and tell me the result",
+   "expected": "185"
+  },
+  {
+   "id": "u18_celsius_fahrenheit_02",
+   "family": "u18_celsius_fahrenheit",
+   "role": "exact",
+   "start_url": "https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm",
+   "task": "On https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm convert 85 degrees Celsius to Fahrenheit and tell me the result",
+   "expected": "185"
+  },
+  {
+   "id": "u18_celsius_fahrenheit_03",
+   "family": "u18_celsius_fahrenheit",
+   "role": "sibling",
+   "start_url": "https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm",
+   "task": "On https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm convert 37 degrees Celsius to Fahrenheit and tell me the result",
+   "expected": "98.6"
+  },
+  {
+   "id": "u18_celsius_fahrenheit_04",
+   "family": "u18_celsius_fahrenheit",
+   "role": "reworded",
+   "start_url": "https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm",
+   "task": "Go to https://www.metric-conversions.org/temperature/celsius-to-fahrenheit.htm, use the converter to find what 41 degrees Celsius is in Fahrenheit and report the number",
+   "expected": "105.8"
+  },
+  {
+   "id": "u19_mario_first_01",
+   "family": "u19_mario_first",
+   "role": "learn",
+   "start_url": "https://www.mariowiki.com/",
+   "task": "On https://www.mariowiki.com/ search for Lakitu, open its page and tell me the year of its first appearance",
+   "expected": "1985"
+  },
+  {
+   "id": "u19_mario_first_02",
+   "family": "u19_mario_first",
+   "role": "exact",
+   "start_url": "https://www.mariowiki.com/",
+   "task": "On https://www.mariowiki.com/ search for Lakitu, open its page and tell me the year of its first appearance",
+   "expected": "1985"
+  },
+  {
+   "id": "u19_mario_first_03",
+   "family": "u19_mario_first",
+   "role": "sibling",
+   "start_url": "https://www.mariowiki.com/",
+   "task": "On https://www.mariowiki.com/ search for Chain Chomp, open its page and tell me the year of its first appearance",
+   "expected": "1988"
+  },
+  {
+   "id": "u19_mario_first_04",
+   "family": "u19_mario_first",
+   "role": "sibling",
+   "start_url": "https://www.mariowiki.com/",
+   "task": "On https://www.mariowiki.com/ search for Wiggler, open its page and tell me the year of its first appearance",
+   "expected": "1990"
+  },
+  {
+   "id": "u20_gw1_attribute_01",
+   "family": "u20_gw1_attribute",
+   "role": "learn",
+   "start_url": "https://wiki.guildwars.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars.com/wiki/Main_Page search for the skill Healing Breeze, open its page and tell me its attribute",
+   "expected": "Healing Prayers"
+  },
+  {
+   "id": "u20_gw1_attribute_02",
+   "family": "u20_gw1_attribute",
+   "role": "exact",
+   "start_url": "https://wiki.guildwars.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars.com/wiki/Main_Page search for the skill Healing Breeze, open its page and tell me its attribute",
+   "expected": "Healing Prayers"
+  },
+  {
+   "id": "u20_gw1_attribute_03",
+   "family": "u20_gw1_attribute",
+   "role": "sibling",
+   "start_url": "https://wiki.guildwars.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars.com/wiki/Main_Page search for the skill Flare, open its page and tell me its attribute",
+   "expected": "Fire Magic"
+  },
+  {
+   "id": "u20_gw1_attribute_04",
+   "family": "u20_gw1_attribute",
+   "role": "reworded",
+   "start_url": "https://wiki.guildwars.com/wiki/Main_Page",
+   "task": "Go to https://wiki.guildwars.com/wiki/Main_Page, look up the skill Backbreaker and report the attribute on its page",
+   "expected": "Hammer Mastery"
+  },
+  {
+   "id": "u20_gw1_attribute_05",
+   "family": "u20_gw1_attribute",
+   "role": "related",
+   "start_url": "https://wiki.guildwars.com/wiki/Main_Page",
+   "task": "On https://wiki.guildwars.com/wiki/Main_Page search for the skill Backbreaker, open its page and tell me its campaign",
+   "expected": "Prophecies"
+  },
+  {
+   "id": "u21_plant_symbol_01",
+   "family": "u21_plant_symbol",
+   "role": "learn",
+   "start_url": "https://www.wildflower.org/plants/",
+   "task": "On https://www.wildflower.org/plants/ search for the plant Asclepias tuberosa, open its page and tell me its USDA symbol",
+   "expected": "ASTU"
+  },
+  {
+   "id": "u21_plant_symbol_02",
+   "family": "u21_plant_symbol",
+   "role": "exact",
+   "start_url": "https://www.wildflower.org/plants/",
+   "task": "On https://www.wildflower.org/plants/ search for the plant Asclepias tuberosa, open its page and tell me its USDA symbol",
+   "expected": "ASTU"
+  },
+  {
+   "id": "u21_plant_symbol_03",
+   "family": "u21_plant_symbol",
+   "role": "sibling",
+   "start_url": "https://www.wildflower.org/plants/",
+   "task": "On https://www.wildflower.org/plants/ search for the plant Echinacea purpurea, open its page and tell me its USDA symbol",
+   "expected": "ECPU"
+  },
+  {
+   "id": "u21_plant_symbol_04",
+   "family": "u21_plant_symbol",
+   "role": "sibling",
+   "start_url": "https://www.wildflower.org/plants/",
+   "task": "On https://www.wildflower.org/plants/ search for the plant Lupinus texensis, open its page and tell me its USDA symbol",
+   "expected": "LUTE"
+  },
+  {
+   "id": "u21_plant_symbol_05",
+   "family": "u21_plant_symbol",
+   "role": "related",
+   "start_url": "https://www.wildflower.org/plants/",
+   "task": "On https://www.wildflower.org/plants/ search for the plant Lupinus texensis, open its page and tell me its duration",
+   "expected": "Annual"
+  },
+  {
+   "id": "u22_wca_id_01",
+   "family": "u22_wca_id",
+   "role": "learn",
+   "start_url": "https://www.worldcubeassociation.org/persons",
+   "task": "On https://www.worldcubeassociation.org/persons search for Feliks Zemdegs and tell me the WCA ID of the person",
+   "expected": "2009ZEMD01"
+  },
+  {
+   "id": "u22_wca_id_02",
+   "family": "u22_wca_id",
+   "role": "exact",
+   "start_url": "https://www.worldcubeassociation.org/persons",
+   "task": "On https://www.worldcubeassociation.org/persons search for Feliks Zemdegs and tell me the WCA ID of the person",
+   "expected": "2009ZEMD01"
+  },
+  {
+   "id": "u22_wca_id_03",
+   "family": "u22_wca_id",
+   "role": "sibling",
+   "start_url": "https://www.worldcubeassociation.org/persons",
+   "task": "On https://www.worldcubeassociation.org/persons search for Max Park and tell me the WCA ID of the person",
+   "expected": "2012PARK03"
+  },
+  {
+   "id": "u22_wca_id_04",
+   "family": "u22_wca_id",
+   "role": "reworded",
+   "start_url": "https://www.worldcubeassociation.org/persons",
+   "task": "Go to https://www.worldcubeassociation.org/persons, find the competitor Yusheng Du and report their WCA ID",
+   "expected": "2015DUYU01"
+  },
+  {
+   "id": "u23_punch_garnish_01",
+   "family": "u23_punch_garnish",
+   "role": "learn",
+   "start_url": "https://punchdrink.com/recipes/",
+   "task": "On https://punchdrink.com/recipes/ search the recipes for Jungle Bird, open the recipe called exactly Jungle Bird and tell me its garnish",
+   "expected": "pineapple wedge"
+  },
+  {
+   "id": "u23_punch_garnish_02",
+   "family": "u23_punch_garnish",
+   "role": "exact",
+   "start_url": "https://punchdrink.com/recipes/",
+   "task": "On https://punchdrink.com/recipes/ search the recipes for Jungle Bird, open the recipe called exactly Jungle Bird and tell me its garnish",
+   "expected": "pineapple wedge"
+  },
+  {
+   "id": "u23_punch_garnish_03",
+   "family": "u23_punch_garnish",
+   "role": "sibling",
+   "start_url": "https://punchdrink.com/recipes/",
+   "task": "On https://punchdrink.com/recipes/ search the recipes for Hemingway Daiquiri, open the recipe called exactly Hemingway Daiquiri and tell me its garnish",
+   "expected": "lime wheel"
+  },
+  {
+   "id": "u23_punch_garnish_04",
+   "family": "u23_punch_garnish",
+   "role": "sibling",
+   "start_url": "https://punchdrink.com/recipes/",
+   "task": "On https://punchdrink.com/recipes/ search the recipes for Last Word, open the recipe called exactly Last Word and tell me its garnish",
+   "expected": "brandied cherry"
+  },
+  {
+   "id": "u24_diffords_glass_01",
+   "family": "u24_diffords_glass",
+   "role": "learn",
+   "start_url": "https://www.diffordsguide.com/cocktails/search",
+   "task": "On https://www.diffordsguide.com/cocktails/search search the cocktails for Sidecar, open the recipe called exactly Sidecar and tell me which glass it is served in",
+   "expected": "Coupe"
+  },
+  {
+   "id": "u24_diffords_glass_02",
+   "family": "u24_diffords_glass",
+   "role": "exact",
+   "start_url": "https://www.diffordsguide.com/cocktails/search",
+   "task": "On https://www.diffordsguide.com/cocktails/search search the cocktails for Sidecar, open the recipe called exactly Sidecar and tell me which glass it is served in",
+   "expected": "Coupe"
+  },
+  {
+   "id": "u24_diffords_glass_03",
+   "family": "u24_diffords_glass",
+   "role": "sibling",
+   "start_url": "https://www.diffordsguide.com/cocktails/search",
+   "task": "On https://www.diffordsguide.com/cocktails/search search the cocktails for French 75, open the recipe called exactly French 75 and tell me which glass it is served in",
+   "expected": "Flute"
+  },
+  {
+   "id": "u24_diffords_glass_04",
+   "family": "u24_diffords_glass",
+   "role": "sibling",
+   "start_url": "https://www.diffordsguide.com/cocktails/search",
+   "task": "On https://www.diffordsguide.com/cocktails/search search the cocktails for Mojito, open the recipe called exactly Mojito and tell me which glass it is served in",
+   "expected": "Collins"
+  },
+  {
+   "id": "u25_tree_name_01",
+   "family": "u25_tree_name",
+   "role": "learn",
+   "start_url": "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/",
+   "task": "On https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/ open the tree Rowan and tell me its scientific name",
+   "expected": "Sorbus aucuparia"
+  },
+  {
+   "id": "u25_tree_name_02",
+   "family": "u25_tree_name",
+   "role": "exact",
+   "start_url": "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/",
+   "task": "On https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/ open the tree Rowan and tell me its scientific name",
+   "expected": "Sorbus aucuparia"
+  },
+  {
+   "id": "u25_tree_name_03",
+   "family": "u25_tree_name",
+   "role": "sibling",
+   "start_url": "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/",
+   "task": "On https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/ open the tree Alder and tell me its scientific name",
+   "expected": "Alnus glutinosa"
+  },
+  {
+   "id": "u25_tree_name_04",
+   "family": "u25_tree_name",
+   "role": "reworded",
+   "start_url": "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/",
+   "task": "Go to https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/, find the Hornbeam in the list and report the scientific name on its page",
+   "expected": "Carpinus betulus"
+  },
+  {
+   "id": "u26_pokemon_class_01",
+   "family": "u26_pokemon_class",
+   "role": "learn",
+   "start_url": "https://www.serebii.net/pokemon/",
+   "task": "On https://www.serebii.net/pokemon/ choose Snorlax from the lists of Pokémon and tell me its classification",
+   "expected": "Sleeping Pokémon"
+  },
+  {
+   "id": "u26_pokemon_class_02",
+   "family": "u26_pokemon_class",
+   "role": "exact",
+   "start_url": "https://www.serebii.net/pokemon/",
+   "task": "On https://www.serebii.net/pokemon/ choose Snorlax from the lists of Pokémon and tell me its classification",
+   "expected": "Sleeping Pokémon"
+  },
+  {
+   "id": "u26_pokemon_class_03",
+   "family": "u26_pokemon_class",
+   "role": "sibling",
+   "start_url": "https://www.serebii.net/pokemon/",
+   "task": "On https://www.serebii.net/pokemon/ choose Lapras from the lists of Pokémon and tell me its classification",
+   "expected": "Transport Pokémon"
+  },
+  {
+   "id": "u26_pokemon_class_04",
+   "family": "u26_pokemon_class",
+   "role": "reworded",
+   "start_url": "https://www.serebii.net/pokemon/",
+   "task": "Go to https://www.serebii.net/pokemon/, open the page of Gengar from the lists and report its classification",
+   "expected": "Shadow Pokémon"
+  }
+ ]
+}
