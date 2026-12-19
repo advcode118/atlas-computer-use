@@ -80,7 +80,7 @@
   <h2>Benchmarks</h2>
   <div class="legend"><span>Compass</span><span>Browser Use</span></div>
 </div>
-<p class="lede">Same jobs, same model. Repeats were faster and cheaper with Compass, but it left {{LEFT}} of {{N_TASK_ALL}} tasks unanswered.</p>
+<p class="lede">Same jobs, same model. Repeats were {{FASTER}} times faster with Compass and much cheaper, but it got {{WRONG}} of {{N_TASK_ALL}} tasks wrong.</p>
 <div class="boards">{{BOARDS}}</div>
 <details class="more"><summary>Full results, method and failures</summary><div>
 <p class="cap">Repeats include similar jobs with a different item. Saved steps alone finished {{N_TASK_SAVED}} of {{N_TASK_AGAIN}} repeat tasks, averaging {{TASK_SAVED}}s against {{TASK_SAVED_BU}}s with no model cost.</p>
@@ -89,8 +89,8 @@
 <tr><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th></tr></thead>
 <tbody>{{FULL_TABLE}}</tbody></table></div>
 <div class="facts">
-<div><h3>How we tested</h3><p>We fixed the jobs, answers and marking before the run, on websites we hadn't tuned Compass for, and ran each tool once. Tasks are our newest set: {{KINDS}} kinds of job on {{KINDS}} websites. The {{OLD_SETS}} earlier sets ({{N_OLD_ALL}} tasks) are in the table too, the bad ones included. Lookups are our fourth test, on {{SITES}} websites; the first was stopped early, the second passed and the third missed its speed target. Costs for lookups and earlier tasks miss a charge OpenAI adds for saving prompts, so both tools really cost a bit more.</p></div>
-<div><h3>What went wrong</h3><p>Compass gave no wrong answers but left {{LEFT}} of {{N_TASK_ALL}} tasks unanswered. On a Base64 site (4) it did the work but couldn't confirm a result shown inside a text box. On Brickset (1) a click hung until time ran out. We also wanted repeats to be 3 times faster, and they were {{FASTER}} times faster. Browser Use's one miss was our strict marking: it wrote "2 tablespoons" where we expected "2 tbsp".</p></div>
+<div><h3>How we tested</h3><p>We fixed the jobs, answers and marking before the run, on websites we hadn't tuned Compass for, and ran each tool once. Tasks are our newest set: {{KINDS}} kinds of job on {{KINDS}} websites. The {{OLD_SETS}} earlier sets ({{N_OLD_ALL}} tasks) are in the table too, the bad ones included. Lookups are our fourth test, on {{SITES}} websites; the first was stopped early, the second passed and the third missed its speed target. Costs for lookups and our first ten task sets miss a charge OpenAI adds for saving prompts, so both tools really cost a bit more.</p></div>
+<div><h3>What went wrong</h3><p>Compass gave {{WRONG}} wrong answers, both on repeats on one site, and didn't notice. It had saved where a state's bird stood in a list, and for two other states that place held something else. {{REF}} checks the label beside a saved place and asks the model if it has moved. We made that fix after this test, so it isn't measured here. The run met our targets, but we had relaxed the one for accuracy to "within 5% of Browser Use" before writing it, and the seven sets before it each missed at least one.</p></div>
 </div>
 <p class="cap">These numbers are for the Python version. In Claude Code, Cursor or Codex, speed and cost depend on your agent's own model. See every job and result for <a href="{{REPO}}/blob/{{REF}}/benchmarks/actions_v1/RESULTS.md">tasks</a> and <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">lookups</a>.</p>
 </div></details>

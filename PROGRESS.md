@@ -50,6 +50,9 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
   - Main 1.1.2 test, pre-registered set 11 (120 pairs, 30 new kinds of task on 30 new sites): right **115/120** (0 wrong, 5 unsure) vs Browser Use **119/120** (1 wrong, by the marking only). Mean `11.8s` vs `16.4s`, p90 `23.4s` vs `22.4s`, `$0.73` vs `$2.07`.
   - First visits `17.5s` vs `16.0s`; repeats `9.9s` vs `16.5s` (1.7x, target 3x) and 5.5x cheaper; 53 of 90 repeats needed no model: `4.4s` vs `16.6s`.
   - **Missed:** accuracy (4 fewer right) and repeat speed. Next: accept a result shown in a text box, put a time limit on a single click, and loosen replay checks that fail with `no_change` (11 of 90 repeats).
+- [x] **M12: Signed-in sessions, approvals, reusable pieces, much faster repeats (v1.2.0)** — `compass login` sessions, a question before anything final, new tasks that start from pieces of saved routes, shorter prompts, results read from text boxes. Sets 12 to 18 each missed at least one bar (`benchmarks/actions_v1/RESULTS.md`).
+  - Main 1.2.0 test, pre-registered set 19 (90 pairs, 21 new kinds of task on 21 new sites): right **88/90** (2 wrong) vs Browser Use **90/90**. Mean `6.1s` vs `16.9s`, p90 `12.3s` vs `22.2s`, `$0.45` vs `$1.58`. First visits `10.1s` vs `17.0s`; repeats `4.4s` vs `16.8s` (**3.8x**) and 9.9x cheaper. All bars passed, with the accuracy and cost bars relaxed before set 18.
+  - Both wrong answers: a place in a list read for another state although the label under it had changed. Fixed after the run, tested offline and with free scripted checks, not measured on a blind set.
 
 ## Log
 

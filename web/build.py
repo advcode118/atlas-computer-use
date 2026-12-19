@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent
 BENCH = ROOT / "benchmarks" / "blind_v4"
 TASKS = ROOT / "benchmarks" / "actions_v1" / "results"
-MAIN = "blind11"  # the task set the page leads with; the older ones are in the full table
+MAIN = "blind19"  # the task set the page leads with; the older ones are in the full table
 REPO = "https://github.com/advcode118/atlas-computer-use"
 LIVE = "https://compass-browser.vercel.app"
 SITE = os.environ.get("COMPASS_SITE", LIVE).rstrip("/")
@@ -348,15 +348,15 @@ def render(src: Path, destination: Path) -> None:
         "TABS": "".join(tabs), "PANELS": "".join(panels), "PROMPT_CMD": cmd(PROMPT, "Message for your agent"), "SITE": SITE,
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
-        "BOARDS": board("Browser tasks", "Sign in, fill a cart, convert a number or look up a page.", r["task_first"], r["task_again"],
+        "BOARDS": board("Browser tasks", "Use a calculator, search a site or find a fact on one of its pages.", r["task_first"], r["task_again"],
                         f"Right out of {r['task_all']['n']}: <br>Compass {r['task_all']['right'][0]}, Browser Use {r['task_all']['right'][1]}.", top)
         + board("Lookups", "Find a package's version or licence.", r["look_first"], r["look_again"],
                 f"Both got all {r['look_all']['n']} right.", top),
         "FULL_TABLE": full_table(r), "LEARN_USD": f"${r['look_first']['usd'][0] / 100:.2f}", "TASK_FIRST_USD": f"${r['task_first']['usd'][0] / 100:.2f}",
         **{f"{k.upper()}{arm}": f"{r[k]['s'][i]:.{d}f}" for k, d in (("task_saved", 1),) for i, arm in enumerate(("", "_BU"))},
         **{f"N_{k.upper()}": str(r[k]["n"]) for k in ("task_all", "task_again", "task_saved", "look_all", "old_all")},
-        "SITES": str(r["sites"]), "OLD_SETS": {10: "ten"}[r["old_sets"]], "KINDS": str(r["kinds"]),
-        "LEFT": str(r["task_all"]["n"] - sum(r["task_all"][k][0] for k in ("right", "wrong"))), "FASTER": f"{r['task_again']['s'][1] / r['task_again']['s'][0]:.1f}",
+        "SITES": str(r["sites"]), "OLD_SETS": str(r["old_sets"]), "KINDS": str(r["kinds"]),
+        "WRONG": str(r["task_all"]["wrong"][0]), "FASTER": f"{r['task_again']['s'][1] / r['task_again']['s'][0]:.1f}",
         "TIMELINES": timelines(film["runs"]), "DEMO_DAY": f"{day.day} {day:%B %Y}",
         "DATA": json.dumps({"demo": film["runs"]}, separators=(",", ":")).replace("</", "<\\/"),
         "ROUTES": (WEB / "public" / "routes.svg").read_text(encoding="utf-8"),
