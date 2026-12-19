@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from atlas.compass.pageweb import Web, squash
+from compass import sessions
 from compass.act_runner import ActionRunner, _describe
 from compass.actions import (
     Tab,
@@ -82,7 +83,7 @@ class AgentActions:
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
-              values: dict[str, str] | None = None) -> dict[str, Any]:
+              values: dict[str, str] | None = None, session: str = "") -> dict[str, Any]:
         """Replay a saved route, or open the page for the client to drive."""
         self._sweep()
         task = squash(task)
@@ -97,8 +98,17 @@ class AgentActions:
         blocked = check_safe_request(task, url, commit_approved=allow_sends)
         if blocked:
             return {"ok": False, "status": "approval_required", "error": blocked}
-        site, key = site_of(url), goal_key(task, url, allow_sends)
-        web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True)
+        site, key = site_of(url), goal_key(f"{task} #{session}" if session else task, url, allow_sends)
+        login = None
+        if session:
+            try:
+                login = sessions.load(site, session)
+            except sessions.SessionError as exc:
+                return {"ok": False, "status": "error", "error": str(exc)}
+            site = login.key
+        web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
+                  state=login.state if login else None)
+        web.login = login
         try:
             skill, vals, how = self._route(task, url, site, key, skill_id, values or {})
             if skill_id and skill is None:
@@ -109,6 +119,8 @@ class AgentActions:
                 return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
             trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
             tab = Tab(web, url)
+            if gone := self._signed_out(tab, web, url):
+                return gone
         except Exception as exc:  # noqa: BLE001
             web.close()
             return {"ok": False, "status": "external" if is_external(exc) else "error", "error": str(exc)[:300]}
@@ -213,6 +225,8 @@ class AgentActions:
             self._shut(tab, web)
             return res
         store.mark_action_skill(skill["skill_id"], False)
+        if gone := self._signed_out(tab, web, url):
+            return gone
         if why == "approval" or tab is None:
             self._shut(tab, web)
             return {"ok": False, "status": "approval_required" if why == "approval" else "error",
@@ -230,6 +244,15 @@ class AgentActions:
         out = self._page(s, status="driving")
         out["hint"] = self.runner._repair_hint(skill, trace, why)
         return out
+
+    def _signed_out(self, tab: Tab | None, web: Web, url: str) -> dict[str, Any] | None:
+        login = getattr(web, "login", None)
+        why = sessions.signed_out(tab, url) if login is not None and tab is not None else ""
+        if not why:
+            return None
+        web.login = None  # nothing of this is kept
+        self._shut(tab, web)
+        return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:
         s = _Session(secrets.token_hex(8), task, url, site, key, allow_sends, web, tab, trace)
@@ -273,6 +296,8 @@ class AgentActions:
     @staticmethod
     def _shut(tab: Tab | None, web: Web) -> None:
         if tab is not None:
+            if getattr(web, "login", None) is not None:
+                sessions.refresh(web.login, tab)
             try:
                 tab.close()
             except Exception:  # noqa: BLE001

@@ -930,6 +930,8 @@ class Tab:
                     tab.keyboard.press(str(value or "Enter"))
             elif verb == "goto":
                 s._web._allowed(str(value))
+                if getattr(s._web, "_state", None) and site_of(str(value)) != site_of(self.start_url):
+                    raise PageError("signed in, only addresses on this site can be opened")  # an address can carry data out
                 tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
             elif verb == "hover":
                 loc.hover(timeout=6000)

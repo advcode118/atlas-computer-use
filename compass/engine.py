@@ -199,7 +199,7 @@ getattr(threading, "_register_atexit", atexit.register)(_join_learners)
 
 @dataclass
 class CompassResult:
-    status: str  # "verified" | "fallback" | "unsure" | "approval_required" | "error"
+    status: str  # "verified" | "fallback" | "unsure" | "approval_required" | "signed_out" | "error"
     answer: Any
     source: str  # "exact_replay" | "reworded_replay" | "sibling_replay" | "cold_skill" | "browser_use_fallback" | "unsure" | "approval_required"
     reused: bool = False
@@ -1244,18 +1244,22 @@ class Compass:
         fallback_runner: Callable[..., FallbackOutcome] | None = None,
         effort: str = "low",
         trace_dir: str | os.PathLike | None = None,
+        session: str = "",
     ) -> CompassResult:
         """Do something on a site (click, type, choose), check every step, and remember the route.
 
         A repeat runs the saved steps with no model call; each step checks it is on the recorded page, that its
         target is the one recorded, and that the page changed as recorded. Anything a step would send (a form
         submission, a write) is refused unless ``commit_approved``. See ``compass.actions``.
+
+        ``session``: the name of a saved sign-in for this site (``compass login``). The run starts signed in, its routes
+        are kept apart from everyone else's, and it never falls back to Browser Use.
         """
         from compass.act_runner import ActionRunner
 
         return ActionRunner(self, effort=effort, trace_dir=trace_dir).run(
             task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-            fallback_runner=fallback_runner,
+            fallback_runner=fallback_runner, session=session,
         )
 
     def _quick_answer(
