@@ -103,6 +103,10 @@ EXTRA_PAGES = {
     "/slow-page": ("Report", "<p>Total: 77</p>"),
     "/letting-in": ("Letting in", "<button onclick=\"document.getElementById('o').textContent='Signing in';setTimeout(function(){"
                                   "document.getElementById('o').textContent='Total: 77'},4500)\">Enter</button><p id=o></p>"),
+    # controls that do not say what they do: one asks first, one just sends the deletion
+    "/bins": ("Bins", "<button aria-label=X onclick=\"if(confirm('Delete the draft?'))fetch('/drafts/1',{method:'DELETE'}).then(function(){"
+                      "document.getElementById('o').textContent='Draft is gone'})\">x</button><button onclick=\"fetch('/drafts/2',{method:"
+                      "'DELETE'}).then(function(){document.getElementById('o').textContent='Second is gone'})\">Tidy</button><p id=o></p>"),
     # modules whose links send on to the first page of their section
     "/modules": ("Modules", "".join(f"<a href='/{m.lower()}/module'>{m}</a> " for m in ("Leave", "Time", "Recruitment"))),
     "/one-shelf": ("Shelf", "<div><p>Shelf 1</p><button onclick=\"document.getElementById('o').textContent='Opened shelf 1'\">Open"
@@ -308,6 +312,10 @@ class ShopFixture:
                 if u.path == "/catalogue":
                     links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
                     return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path == "/notes":
+                    said = (q.get("said") or [""])[0]
+                    return self._send(_page("Notes", (f"<p>Posted: {html.escape(said)}</p>" if said else "") + '<form method="post" action="/notes">'
+                                            '<input name="text" aria-label="Note"><button type="submit">Post</button></form>', user), sid)
                 if u.path == "/slow-page":
                     time.sleep(2.5)
                 if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
@@ -404,6 +412,12 @@ class ShopFixture:
                     return self._send(_page(f"List {name}" if name else "Lists", side + f'<ol class="items">{items}</ol>', user), sid)
                 return self._send(_page("Not found", "<p>No such page.</p>"), sid, 404)
 
+            def do_DELETE(self):  # noqa: N802
+                sid, _ = self._sess()
+                with fx.lock:
+                    fx.writes.append({"path": self.path, "form": {}, "sid": sid})
+                self._send(b"ok", sid)
+
             def do_POST(self):  # noqa: N802
                 sid, s = self._sess()
                 n = int(self.headers.get("Content-Length") or 0)
@@ -419,6 +433,8 @@ class ShopFixture:
                 if path == "/demo-login":
                     ok = form.get("username") == "guest" and form.get("password") == "tulip-88"
                     return self._send(b"", sid, 303, "/demo-login?ok=1" if ok else "/demo-login?bad=1")
+                if path == "/notes":
+                    return self._send(b"", sid, 303, "/notes?said=" + quote_plus(form.get("text", "")))
                 if path == "/cart/add":
                     s["cart"][form["id"]] = s["cart"].get(form["id"], 0) + 1
                     return self._send(b"", sid, 303, "/cart")

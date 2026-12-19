@@ -1245,6 +1245,7 @@ class Compass:
         effort: str = "low",
         trace_dir: str | os.PathLike | None = None,
         session: str = "",
+        confirm: Callable[[dict[str, Any]], bool] | None = None,
     ) -> CompassResult:
         """Do something on a site (click, type, choose), check every step, and remember the route.
 
@@ -1254,12 +1255,16 @@ class Compass:
 
         ``session``: the name of a saved sign-in for this site (``compass login``). The run starts signed in, its routes
         are kept apart from everyone else's, and it never falls back to Browser Use.
+
+        ``confirm``: called before each step that commits to something (buy, pay, post, send, delete, book) with what it
+        is; only ``True`` lets it go ahead. Ordinary sends (signing in, adding to a cart) then need no approval. A saved
+        route is asked about once, before it starts. ``commit_approved=True`` without ``confirm`` approves everything.
         """
         from compass.act_runner import ActionRunner
 
         return ActionRunner(self, effort=effort, trace_dir=trace_dir).run(
             task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-            fallback_runner=fallback_runner, session=session,
+            fallback_runner=fallback_runner, session=session, confirm=confirm,
         )
 
     def _quick_answer(

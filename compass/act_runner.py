@@ -209,10 +209,19 @@ def _describe(step: dict) -> str:
     return " ".join(x for x in (step.get("verb", ""), what, f"= {json.dumps(v)}" if v else "") if x)
 
 
+def commit_steps(skill: dict, values: dict, url: str) -> dict[str, Any] | None:
+    """What a saved route commits to, in words, to be asked about before it starts."""
+    steps = [_describe({**s, "target": fill_in(s.get("target"), values), "value": fill_in(s.get("value"), values)})
+             for s in skill["steps"] if s.get("commits")]
+    return {"action": "follow a saved route", "why": ", ".join(dict.fromkeys(s["commits"] for s in skill["steps"] if s.get("commits"))),
+            "control": "", "page": url, "dialog": "", "steps": steps, "task": fill_in(skill.get("summary") or "", values)} if steps else None
+
+
 class ActionRunner:
     def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12, trace_dir: str | os.PathLike | None = None):
         self.eng = engine
         self._task = ""
+        self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
         self.effort = effort
         self.max_turns = max_turns
         env_dir = os.environ.get("COMPASS_TRACE_DIR", "")
@@ -221,7 +230,8 @@ class ActionRunner:
     # ---- entry ------------------------------------------------------------------------------------------------------
 
     def run(self, task: str, start_url: str, *, commit_approved: bool, fallback: bool, learn: bool, max_time_s: float,
-            fallback_runner: Callable[..., FallbackOutcome] | None, session: str = "") -> "CompassResult":
+            fallback_runner: Callable[..., FallbackOutcome] | None, session: str = "",
+            confirm: Callable[[dict], bool] | None = None) -> "CompassResult":
         from compass.engine import CompassResult, _ensure_warmed, _Meter
 
         _ensure_warmed()
@@ -249,6 +259,7 @@ class ActionRunner:
 
         if not url:
             return result("error", "unsure", reason="an action task needs a start address")
+        commit_approved = commit_approved or confirm is not None  # ordinary sends go; what commits is asked about
         blocked = check_safe_request(task, url, commit_approved=commit_approved)
         if blocked:
             return result("approval_required", "approval_required", reason=blocked)
@@ -260,8 +271,10 @@ class ActionRunner:
             except sessions.SessionError as exc:
                 return result("error", "unsure", reason=str(exc))
             site, notes["session"] = login.key, session
-            if fallback:  # Browser Use would not be signed in, and nothing there stops it from sending
-                fallback, notes["no_fallback"] = False, "signed-in runs stay in Compass"
+        if fallback and (login is not None or not commit_approved or confirm is not None):
+            # Browser Use would not be signed in, and nothing there stops it from sending or asks first
+            fallback, notes["no_fallback"] = False, ("signed-in runs stay in Compass" if login is not None else
+                                                     "Browser Use cannot be kept from sending, so it only runs when all sends are approved")
 
         def ended():
             """The result to give if the session has run out, else None."""
@@ -274,6 +287,19 @@ class ActionRunner:
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
                   state=login.state if login else None)
+        self._waited = 0.0
+        ask = None
+        if confirm is not None:
+            def ask(about: dict) -> bool:
+                """The caller's yes or no. The time they take is not the run's."""
+                t0 = time.monotonic()
+                try:
+                    return confirm(about) is True
+                finally:
+                    took = time.monotonic() - t0
+                    self._waited += took
+                    web._deadline += took
+            web.confirm = ask
         tab: Tab | None = None
         try:
             # 1. a saved route: exact repeat, same-shaped task, or the router's pick
@@ -281,6 +307,12 @@ class ActionRunner:
             if skill is not None:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
                 notes["route"] = how
+                if ask is not None and (about := commit_steps(skill, values, url)):  # asked before anything is opened
+                    if not ask(about):
+                        notes["confirm"] = about
+                        return result("approval_required", "approval_required", trace=trace,
+                                      reason="APPROVAL_REQUIRED: the saved route commits to something: " + "; ".join(about["steps"]))
+                    deadline += self._take_waited()
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
                         and s["summary"] == skill["summary"]]
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
@@ -299,9 +331,11 @@ class ActionRunner:
                                   skill_id=skill["skill_id"])
                 self.eng.store.mark_action_skill(skill["skill_id"], False)
                 notes["replay_failed"] = {"at": trace.failed_at, "why": why}
+                deadline += self._take_waited()
                 if why == "approval":
-                    return result("approval_required", "approval_required", reason="APPROVAL_REQUIRED: a saved step sends data",
-                                  trace=trace)
+                    notes.update({"confirm": trace.confirm} if trace.confirm else {})
+                    return result("approval_required", "approval_required", trace=trace, reason="APPROVAL_REQUIRED: "
+                                  + (trace.steps[-1].get("error") or "a saved step sends data"))
                 if why == "frozen":
                     return self._after_failure({"why": "the page stopped reacting"}, trace, tab, task, url, fallback,
                                                fallback_runner, meter, deadline, notes, result, learn)
@@ -367,6 +401,10 @@ class ActionRunner:
                 web.close()
             except Exception:  # noqa: BLE001
                 pass
+
+    def _take_waited(self) -> float:
+        waited, self._waited = self._waited, 0.0
+        return waited
 
     # ---- finding and replaying a saved route --------------------------------------------------------------------------
 
@@ -460,10 +498,12 @@ class ActionRunner:
                     ok, why, info = True, "", {"how": "no need to wait"}
                 else:
                     ok, why, info = run_step(tab, step, values, check=True, branches=[a["steps"][i] for a in twins],
-                                             ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None)
+                                             ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
+                                             cleared=bool(step.get("commits")))  # yes was said to these before the start
                 landed = info.pop("landed", None) or landed
             except NeedsApproval as exc:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
+                trace.confirm = getattr(exc, "about", None)
             except BrowserStuck as exc:
                 ok, why, info = False, "frozen", {"error": str(exc)[:200]}
             except Exception as exc:  # noqa: BLE001
@@ -607,6 +647,7 @@ class ActionRunner:
         before = 0  # steps recorded before the last turn
         face = ""
         for turn in range(self.max_turns):
+            deadline += self._take_waited()
             if deadline - time.monotonic() < 8:
                 trace.failure = "timeout"
                 break
@@ -780,7 +821,8 @@ class ActionRunner:
             if row.get("approval"):
                 trace.failure, trace.outcome = "approval", "approval_required"
                 trace.sent = list(tab.sent)
-                return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True}
+                trace.confirm = row.get("confirm")
+                return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True, "confirm": row.get("confirm")}
             if row.get("frozen"):
                 trace.failure = "frozen"
                 return False, {"ok": False, "why": row["error"]}
@@ -870,9 +912,9 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       sends=tab.sent[sent_before:])
+                       sends=tab.sent[sent_before:], commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
         except NeedsApproval as exc:
-            row.update(ok=False, approval=True, error=str(exc)[:200])
+            row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
             row.update(ok=False, frozen=True, error=str(exc)[:200])
         except Exception as exc:  # noqa: BLE001
@@ -1024,6 +1066,8 @@ class ActionRunner:
                 step["value"], step["value_from_page"] = "", from_page
             if row.get("sends"):
                 step["sends"] = True
+            if row.get("commits"):
+                step["commits"] = row["commits"]
             steps.append(step)
         if not steps and (base_values or out.get("prefix")):
             return False
@@ -1053,6 +1097,7 @@ class ActionRunner:
 
     def _after_failure(self, out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes, result, learn):
         if out.get("approval"):
+            notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
         if trace.sent or (tab is not None and tab.sent):

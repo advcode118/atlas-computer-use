@@ -36,6 +36,16 @@ def _sessions(args: argparse.Namespace) -> None:
     print(f"Kept as {args.name!r} for {site_of(url)} in {path}. Anyone who can read that file can use the account.")
 
 
+def _ask(about: dict) -> bool:
+    """Ask in the terminal. With nobody there to answer, the answer is no."""
+    what = "\n".join(f"  {s}" for s in about.get("steps") or []) or f"  {about['action']} {about['control'] or about['dialog']}"
+    print(f"\nThis would {about['why']} on {about['page']}:\n{what}", file=sys.stderr)
+    if not sys.stdin.isatty():
+        print("Not done: nobody is here to ask. Run it in a terminal, or add --yes.", file=sys.stderr)
+        return False
+    return input("Go ahead? [y/N] ").strip().lower() in ("y", "yes")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="compass", description="Compass v1 — fast, verified web skill reuse.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -61,7 +71,9 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("task", help="What to do, with every value it needs")
     p_act.add_argument("--url", "-u", default="", help="Starting URL")
     p_act.add_argument("--session", default="", metavar="NAME", help="Start signed in with a session saved by `compass login`")
-    p_act.add_argument("--allow-sends", action="store_true", help="Let steps send data (submit a form, add to a cart)")
+    p_act.add_argument("--allow-sends", action="store_true", help="Let steps send data (sign in, submit a form, add to a cart). "
+                       "You are asked before each step that buys, pays, posts, sends, deletes or books")
+    p_act.add_argument("--yes", action="store_true", help="With --allow-sends: approve those too, without being asked")
     p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
     p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
@@ -85,7 +97,8 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     if args.cmd in ("run", "act"):
-        more = {"commit_approved": args.allow_sends, "session": args.session} if args.cmd == "act" else {}
+        more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,
+                "session": args.session} if args.cmd == "act" else {}
         res = getattr(compass, args.cmd)(
             args.task,
             args.url,

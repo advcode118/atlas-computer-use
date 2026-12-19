@@ -42,6 +42,8 @@ To DO something on a site (log in, search, filter, fill a form, add to a cart) u
 3. act_done(session_id, answer, evidence, params): evidence is one whole line of page text that proves the
    result; params are the values from the task that a similar task would change. Compass saves the route,
    so the next such task replays with no model. Steps that send data stop unless allow_sends=true.
+Even then, a step that commits to something (buy, pay, post, send, delete, book) stops with approval_required and
+`confirm`. Show the user what it is, ask, and only after their yes repeat the call with confirmed=true.
 To work in the user's own account, pass session="<name>" to act_start (only when the user asked for that). The user makes
 one with `compass login <address>` in their own terminal; never ask them for a password to do it for them.
 """
@@ -196,19 +198,24 @@ def build_mcp(
         values: Annotated[dict[str, str], Field(description="With skill_id: a value for each of its params, copied from the task")] = {},  # noqa: B006
         session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
                                                   "login`. Use it only when the user asked to act from their account")] = "",
+        confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
+                                                     "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
     ) -> dict[str, Any]:
         """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
         if session and not allow_sessions:
             return dict(NO_SESSIONS)
-        return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session)
+        return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
+                     confirmed=confirmed)
 
     @mcp.tool(structured_output=True)
     def act_step(
         session_id: Annotated[str, Field(description="session_id from act_start")],
         steps: Annotated[list[dict[str, Any]], Field(description=ACT_STEPS_HELP)],
+        confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
+                                                     "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
     ) -> dict[str, Any]:
         """Do steps on the open page; Compass records and checks each one and returns the page as it is now."""
-        return _safe(_acts().step, session_id, steps)
+        return _safe(_acts().step, session_id, steps, confirmed)
 
     @mcp.tool(structured_output=True)
     def act_done(
@@ -253,6 +260,8 @@ def build_mcp(
                                                            "and ask.")] = False,
             session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
                                                       "login`. Use it only when the user asked to act from their account")] = "",
+            confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
+                                                         "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
         ) -> dict[str, Any]:
             """Do a browser task and remember the route; a repeat replays the saved steps with a check at every step."""
             from compass.engine import Compass
@@ -260,7 +269,8 @@ def build_mcp(
             if session and not allow_sessions:
                 return dict(NO_SESSIONS)
             eng = Compass(store=store, model=model)
-            res = eng.act(task, start_url, commit_approved=allow_sends, session=session)
+            res = eng.act(task, start_url, commit_approved=allow_sends and confirmed, session=session,
+                          confirm=(lambda about: False) if allow_sends and not confirmed else None)
             out = res.to_dict()
             trace = (res.metadata or {}).get("trace") or {}
             out["steps"] = [{k: s.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (s.get("target") or {}).get("name")}

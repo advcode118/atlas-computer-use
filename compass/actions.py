@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
+from compass.guards import STAKES_JS, commits, commits_request, grave_question
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
@@ -551,6 +552,7 @@ class Trace:
     sent: list[str] = field(default_factory=list)
     outcome: str = ""
     hide: list[str] = field(default_factory=list)  # passwords typed in this run: scrubbed from everything saved
+    confirm: dict | None = None  # what the run stopped at because nobody had said yes to it
     began: float = field(default_factory=time.monotonic)
     open_s: float | None = None  # how long the start page took
 
@@ -635,6 +637,15 @@ def _frame_key(frame: Any) -> str:
     return frame.name or _path_key(frame.url)
 
 
+class NeedsConfirm(NeedsApproval):
+    """The step would commit to something, and nobody has said yes to that. ``about`` says what it is."""
+
+    def __init__(self, about: dict[str, Any]):
+        self.about = about
+        what = f"{about['action']} {about['control']!r}" if about.get("control") else about["action"]
+        super().__init__(f"this step commits to something ({about['why']}) and needs its own yes: {what} on {about['page']}")
+
+
 class Tab:
     """One action tab (and the tabs it opens). Every call runs on the browser's own thread.
 
@@ -648,6 +659,12 @@ class Tab:
         self.start_url = url
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
+        self.cleared = False  # the step being done may commit: someone said yes to it
+        self.committed = ""  # what the last step committed to, as its control says
+        self._unasked: list[str] = []  # browser dialogs refused because nobody had said yes
+        if self.confirm is not None:
+            web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
@@ -691,7 +708,11 @@ class Tab:
         def dialog(d):
             try:
                 self.dialogs.append(squash(d.message)[:300])
-                d.accept()
+                if self.confirm is not None and not self.cleared and d.type == "confirm" and grave_question(d.message):
+                    self._unasked.append(squash(d.message)[:200])
+                    d.dismiss()
+                else:
+                    d.accept()
             except Exception:  # noqa: BLE001
                 pass
         page.on("requestfinished", finished)
@@ -885,9 +906,31 @@ class Tab:
                 tab.wait_for_timeout(50)
         self.on(work)
 
-    def act(self, verb: str, sel: str, value: str = "", sel2: str = "") -> None:
-        """Do one step. ``sel2``: where a drag drops."""
+    def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
+        """Note what a step commits to, and get a yes for it when someone wants to be asked."""
+        self.cleared, self.committed = cleared, ""
+        self._unasked.clear()
+        if verb not in ("click", "press"):
+            return
+        if sel:
+            about = self.on(lambda tab: self._in(tab, sel).locator(sel).first.evaluate(STAKES_JS))
+        else:
+            about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
+        self.committed = commits(verb, value, about)
+        if self.committed and self.confirm is not None and not cleared:
+            self._confirmed({"action": verb, "why": self.committed,
+                             "control": squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80],
+                             "page": self.on(lambda tab: tab.url), "dialog": squash(str(about.get("box") or ""))[:300]})
+
+    def _confirmed(self, about: dict[str, Any]) -> None:
+        if not self.confirm(about):
+            raise NeedsConfirm(about)
+        self.cleared = True
+
+    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False) -> None:
+        """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
+        self._ask(verb, sel, value, cleared)
         if verb == "fill":
             self._entered.add(_low(value))
         s._web._acted = True
@@ -976,7 +1019,18 @@ class Tab:
             self.on(lambda tab: tab.wait_for_timeout(100))
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
-        s._refused()  # raises NeedsApproval when the step tried to send something unapproved
+        why, what = "", ""
+        try:
+            s._refused()  # raises NeedsApproval when the step tried to send something unapproved
+        except NeedsApproval as exc:
+            if self.confirm is None:
+                raise
+            why, what = "the request looks like a purchase, payment or deletion", str(exc).rpartition(": ")[2][:200]
+        if self._unasked:
+            why, what = "the page asks first", self._unasked[-1]
+        if why:  # it was held back, so nothing has happened yet: with a yes the step is done again
+            self._confirmed({"action": verb, "why": why, "control": "", "page": self.on(lambda tab: tab.url), "dialog": what})
+            self.act(verb, sel, value, sel2, cleared=True)
 
     @staticmethod
     def _click(loc: Any) -> None:
@@ -1305,7 +1359,7 @@ def same_target(a: dict, b: dict) -> bool:
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None) -> tuple[bool, str, dict]:
+             prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
@@ -1358,7 +1412,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         ok = tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S)
         return ok, "" if ok else "no_change", info
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
-    tab.act(verb, sel, value, sel2)
+    tab.act(verb, sel, value, sel2, cleared=cleared)
     if not check:
         return True, "", info
     if verb == "fill":
@@ -1575,7 +1629,7 @@ def is_external(exc: BaseException) -> bool:
 
 
 __all__ = [
-    "ACT_VERBS", "NeedsApproval", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
+    "ACT_VERBS", "NeedsApproval", "NeedsConfirm", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
     "make_answer_spec", "open_fields",
     "read_answer", "render_observation", "route_skill", "run_step", "site_of", "spans_for", "template_regex", "templatize",
 ]
