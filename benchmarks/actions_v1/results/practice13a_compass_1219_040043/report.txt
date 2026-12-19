@@ -1,0 +1,13 @@
+all          n=130 right=125 wrong= 4 unsure= 1 mean=  9.43s med=  6.27s p90= 19.32s $0.7878 calls=161
+first visit  n= 30 right= 28 wrong= 1 unsure= 1 mean= 14.80s med= 10.60s p90= 20.15s $0.4128 calls=71
+repeats      n= 90 right= 87 wrong= 3 unsure= 0 mean=  7.45s med=  4.37s p90= 14.86s $0.2753 calls=64
+exact        n= 30 right= 29 wrong= 1 unsure= 0 mean=  5.32s med=  3.38s p90=  7.69s $0.0185 calls=7
+same shape   n= 50 right= 49 wrong= 1 unsure= 0 mean=  8.52s med=  5.03s p90= 16.96s $0.1956 calls=41
+reworded     n= 10 right=  9 wrong= 1 unsure= 0 mean=  8.49s med=  6.40s p90= 12.38s $0.0613 calls=16
+related      n= 10 right= 10 wrong= 0 unsure= 0 mean= 11.20s med=  8.21s p90= 19.10s $0.0997 calls=26
+failure classes: first_step=1, misunderstanding=4
+  s14_nook_birthday_01 wrong action_cold class=misunderstanding failure= at=None 'October 1st' | want October 1 | 
+  s14_nook_birthday_02 wrong action_exact_replay class=misunderstanding failure= at=None 'October 1st' | want October 1 | 
+  s14_nook_birthday_03 wrong action_repair class=misunderstanding failure=answer_missing at=2 'September 29th' | want September 29 | 
+  s14_nook_birthday_04 wrong action_repair class=misunderstanding failure=answer_missing at=2 'February 10th' | want February 10 | 
+  s19_nvd_cna_01 unsure unsure class=first_step failure=gave_up at=None None | want Apache Software Foundation | stopped after sending data: impossible: The NVD site returned a blank page after repeated 
