@@ -1221,6 +1221,8 @@ class ActionRunner:
         if (label := (answer_spec.get("el") or {}).get("label")) is not None:
             answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and asked_for(label, task, params)
             answer_spec["el"]["label"] = templatize(label, params)
+        if lead := (answer_spec.get("el") or {}).get("lead"):
+            answer_spec["el"]["lead"] = templatize(lead, params)
         near_name = min(((n, way) for n, way in (out.get("beside") or {}).items() if n in params),
                         key=lambda x: x[1]["up"], default=None)  # the closest card
         if near_name:

@@ -116,6 +116,15 @@ EXTRA_PAGES = {
                                     "".join(f"<option value='{v}'>{n}" for n, v in xs) + "</select>" for xs in (
                                         (("001 Snorlax", "by number"), ("002 Lapras", "by number")), (("Gengar", "Shadow"), ("Golem", "Rock")),
                                         (("Lapras", "Transport"), ("Magnemite", "Magnet")), (("Snorlax", "Sleeping"),))) + "<p id=o></p>"),
+    # a line of facts in which the first page links one and the next page two; songs by one and by two
+    "/mushrooms": ("Mushrooms", "".join(f"<a href='/mushroom/{n.lower()}'>{n}</a><br>" for n in ("Amanita", "Boletus", "Cantharellus"))),
+    **{f"/mushroom/{n.lower()}": (n, f"<h1>{n}</h1><p>Phylum:&nbsp;Basidiomycota - Order:&nbsp;{o} - Family:&nbsp;<a href='/f'>{f}</a></p>"
+                                    f"<p>Recorded in {town}, sung by {by}</p>")
+       for n, o, f, town, by in (("Amanita", "Agaricales", "Amanitaceae", "Leeds", "<a href='/s'>Ann Lee</a>"),
+                           ("Boletus", "<a href='/o'>Boletales</a>", "Boletaceae", "York", "<a href='/s'>Bo Ray</a> and <a href='/s'>Cy Fox</a>"),
+                           ("Cantharellus", "Cantharellales", "Cantharellaceae", "Bath", "<a href='/s'>Di May</a>"))},
+    # an advert whose frame has the whole advert as its name
+    "/ad-frame": ("Ad frame", f'<p>Total: 12</p><iframe name="1-0-40;{"x" * 20000}" src="/frame-form" width="500" height="160"></iframe>'),
     # links that say the name in one element and another name after it
     "/moths": ("Moths", "".join(f"<a href='/moth/{b.split()[0].lower()}'><strong>{a}</strong> <em>{b}</em></a><br>" for a, b in (
         ("Garden Tiger", "Arctia caja"), ("Brimstone Moth", "Opisthograptis luteolata"), ("Emperor Moth Trap", "Robinson kind")))),

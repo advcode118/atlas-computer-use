@@ -1536,6 +1536,38 @@ def test_an_answer_that_is_also_a_tag_is_read_under_the_name_the_task_asks_for(t
     eng.close()
 
 
+def test_an_answer_in_a_line_of_facts_is_read_after_its_name_and_not_by_its_place(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Amanita"), "")], "last": True, "params": {"mushroom": "Amanita"}},
+                   {"read": {"answer": "Amanitaceae", "evidence": "Amanitaceae"}}])
+    eng = _eng(tmp_path, actor)
+    for n, family, calls in (("Amanita", "Amanitaceae", 2), ("Boletus", "Boletaceae", 0), ("Cantharellus", "Cantharellaceae", 0)):
+        r = eng.act(f"On {shop.url}/mushrooms open {n} and tell me its family", f"{shop.url}/mushrooms", commit_approved=True, fallback=False)
+        assert r.answer == family and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_the_only_one_in_a_line_is_not_read_by_its_place_where_there_are_two(tmp_path, shop):
+    both = "Bo Ray and Cy Fox"
+    actor = Actor([{"steps": [("click", ("link", "Amanita"), "")], "last": True, "params": {"mushroom": "Amanita"}},
+                   {"read": {"answer": "Ann Lee", "evidence": "Ann Lee"}}, {"read": {"answer": both, "evidence": f"Recorded in York, sung by {both}"}}])
+    eng = _eng(tmp_path, actor)
+    for n, who, calls in (("Amanita", "Ann Lee", 2), ("Cantharellus", "Di May", 0), ("Boletus", both, 1)):
+        r = eng.act(f"On {shop.url}/mushrooms open {n} and tell me who made the song", f"{shop.url}/mushrooms", commit_approved=True, fallback=False)
+        assert r.answer == who and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_a_frame_with_a_whole_advert_for_a_name_does_not_fill_the_prompt(shop):
+    from compass.actions import render_observation
+
+    def work(tab):
+        obs = tab.observe()
+        assert len(render_observation(obs)) < 3000
+        el = next(e for e in obs["els"] if e["name"] == "Coupon code")
+        return tab.resolve({**tab.live_spec(el["i"]), "frame": el["frame"]})  # still found by the short name
+    assert _on(shop, "/ad-frame", work)["sel"]
+
+
 def test_an_answer_that_stands_in_several_places_is_not_read_by_its_place_for_another_value(tmp_path, shop):
     actor = Actor([{"steps": [("click", ("link", "Ahri"), "")], "last": True, "params": {"champion": "Ahri"}},
                    {"read": {"answer": "Burst", "evidence": "Burst"}}, {"read": {"answer": "Juggernaut", "evidence": "Juggernaut"}}])
