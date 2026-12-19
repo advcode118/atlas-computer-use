@@ -30,6 +30,7 @@ from compass.actions import (
     Trace,
     templatize,
     value_in,
+    whole_at,
 )
 from compass.act_runner import _param_for
 from compass.browser_use import FallbackOutcome
@@ -388,6 +389,21 @@ def test_a_row_known_by_a_name_is_not_read_by_its_place(tmp_path, shop):
                                 {"g": "Fish", "i": "Spotted Koi"}, {"g": "Fish", "i": "Spotted Koi"}, {"g": "Cats", "i": "Tailless Manx"})
     assert first[0].answer == again[0].answer == "$18.50" and again[0].model_calls == 0
     assert other[0].answer == "$58.50", other[0].metadata
+    eng.close()
+
+
+def test_part_of_a_number_is_no_proof(tmp_path, shop):
+    """A quote that ended in "1" was found in the page's "Ammo loaded: 16"."""
+    assert whole_at("1", "Ammo loaded: 16") == -1 and whole_at("849 m", "8,849 m") == -1 and whole_at("8", "8,849 m") == -1
+    assert whole_at("1", "16 of 1") == 6 and whole_at("98.6", "= 98.6°F") == 2 and whole_at("20", "10, 20, 30") == 4
+    assert whole_at("1803", "Found in 1803") == 9 and whole_at("25", "$25.00") == 1
+    actor = Actor([{"steps": [("goto", None, f"{shop.url}/element/76/osmium")], "last": True, "params": {"name": "osmium"}},
+                   {"read": {"answer": "180", "evidence": "Found in 180"}},
+                   {"done": True, "answer": "180", "evidence": "Found in 180"},
+                   {"done": True, "answer": "1803", "evidence": "Found in 1803"}])
+    eng = _eng(tmp_path, actor)
+    got = _each(eng, actor, shop, "/elements", "On {u}/elements open {n} and tell me the year it was found", {"n": "osmium"})
+    assert got[0][0].answer == "1803", got[0][0].metadata
     eng.close()
 
 

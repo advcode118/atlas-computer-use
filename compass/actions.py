@@ -1564,6 +1564,20 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
 _PINNED = re.compile(r"/\d+/[^/?]*\{\w+(?::slug)?\}[^/?]*/?(?:[?#]|$)|/\d+[-_.]\{\w+(?::slug)?\}|\{\w+(?::slug)?\}[-_.](?:\w-?)?\d+(?:[/?.]|$)")
 
 
+def whole_at(part: str, line: str) -> int:
+    """Where ``part`` stands in ``line`` without cutting a number short ("1" is not in "Ammo: 16"), or -1."""
+    part, line = _low(part), _low(line)
+    group = bool(re.match(r"\d{3}(?!\d)", part))  # "849" in "8,849"
+    at = line.find(part) if part else -1
+    while at >= 0:
+        before, after = line[:at], line[at + len(part):]
+        if not (part[0].isdigit() and re.search(r"\d,?$" if group else r"\d$", before)) and \
+                not (part[-1].isdigit() and re.match(r"\d|,\d{3}(?!\d)", after)):
+            return at
+        at = line.find(part, at + 1)
+    return -1
+
+
 def pinned(address: str, start_url: str) -> bool:
     """Does a number beside the task's word decide which page this is (``/element/76/{name}``)? Such a site shows number 76
     whatever the word says, so the address is good for this one thing only."""
@@ -1592,7 +1606,7 @@ def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, 
         next((x for x in _lines(final_text) if _low(evidence) and _low(evidence) in _low(x)), evidence)
     fresh = _low(line) not in {_low(x) for x in _lines(start_text)}
     if answer and _low(answer) in _low(line) and _low(answer) != _low(line):
-        i = _low(line).index(_low(answer))
+        i = max(whole_at(answer, line), 0) or _low(line).index(_low(answer))
         pre, post = line[:i], line[i + len(answer):]
         if len(squash(pre)) + len(squash(post)) >= 3:
             spec = {"kind": "pattern", "pre": templatize(pre, params), "post": templatize(post, params),

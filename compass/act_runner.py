@@ -48,6 +48,7 @@ from compass.actions import (
     spans_for,
     template_regex,
     templatize,
+    whole_at,
 )
 from compass.browser_use import FallbackOutcome, run_browser_use_sync
 from compass.pieces import join, list_pieces, pieces_for
@@ -1028,6 +1029,10 @@ class ActionRunner:
                                "was done (instructions or examples prove nothing); quote the whole line that shows the result")
         if answer and not (_low(answer) in _low(evidence) or len(answer.split()) > 6):
             return False, "the answer is not in the evidence line"
+        holding = [x for x in lines if _low(evidence) in _low(x)]
+        if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
+                (answer and _low(answer) in _low(evidence) and whole_at(answer, evidence) < 0):
+            return False, "that is only part of a number on the page; give the whole number"
         return True, ""
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
