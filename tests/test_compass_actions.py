@@ -1514,6 +1514,16 @@ def test_two_turns_that_waited_do_not_wait_again_for_a_page_that_has_changed(tmp
     eng.close()
 
 
+def test_a_page_that_never_finishes_loading_is_opened_once_more(tmp_path, shop):
+    nap = {"steps": [("wait", None, "0.2")]}
+    actor = Actor([{"steps": [("click", ("link", "Open the results"), "")]}, nap, nap, {"done": True, "answer": "88", "evidence": "Total: 88"}])
+    eng = _eng(tmp_path, actor)
+    t0 = time.monotonic()
+    r = eng.act(f"On {shop.url}/stall open the results and tell me the total", f"{shop.url}/stall", fallback=False)
+    assert r.ok and r.answer == "88" and time.monotonic() - t0 < 25, r.metadata
+    eng.close()
+
+
 def test_a_button_drawn_again_before_the_click_is_found_again_at_once(shop):
     from compass.actions import Gone, run_step
     redraw = "() => { const b = document.querySelector('button'); b.replaceWith(Object.assign(b.cloneNode(true), {onclick: b.onclick})); " \

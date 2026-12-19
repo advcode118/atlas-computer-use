@@ -4,6 +4,7 @@ See ``compass.actions`` for what a step is and how it is checked.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -181,6 +182,7 @@ _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
+RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
 
 def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
@@ -762,6 +764,7 @@ class ActionRunner:
         named: dict[str, Any] = {}  # the task's values, as the model named them so far
         before = 0  # steps recorded before the last turn
         face = ""
+        again = False  # a page that never finished loading was opened once more
         for turn in range(self.max_turns):
             deadline += self._take_waited()
             if deadline - time.monotonic() < 8:
@@ -778,8 +781,15 @@ class ActionRunner:
                 return {"ok": False, "why": "the site shows a human check"}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # two turns that only waited: wait for the page here, not with more model calls
-                tab.wait_until(lambda u, t: _mask(t) != face,  # noqa: B023 - the page as the last turn was shown it
-                               min(WAKE_S, max(0.0, deadline - time.monotonic() - 30)))
+                def moved(most_s: float) -> bool:
+                    return tab.wait_until(lambda u, t: _mask(t) != face,  # noqa: B023 - the page as the last turn was shown it
+                                          min(most_s, max(0.0, deadline - time.monotonic() - 30)))
+                if not moved(RELOAD_S):
+                    if not again and self._can_reopen(tab, [*(prefix or []), *recorded]):
+                        again = True
+                        with contextlib.suppress(PageError):
+                            tab.act("goto", "", tab.state()[0])
+                    moved(WAKE_S - RELOAD_S)
                 obs = tab.observe()
             face = _mask(tab.state()[1])
             look = hash((obs.get("url"), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
@@ -862,6 +872,14 @@ class ActionRunner:
         trace.failure = trace.failure or "gave_up"
         trace.sent = list(tab.sent)
         return {"ok": False, "why": trace.failure}
+
+    @staticmethod
+    def _can_reopen(tab: Tab, steps: list[dict]) -> bool:
+        """Does the page stand at an address the last step led to, so that opening it again loses nothing? Never after
+        a step that committed to something."""
+        last = next((s for s in reversed(steps) if s.get("verb") != "wait"), {})
+        return bool((last.get("_after_raw") or last.get("after") or {}).get("url")) and "#" not in tab.state()[0] and not (
+            tab.committed or any(s.get("commits") for s in steps))
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, str] | None:
         """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""

@@ -240,6 +240,7 @@ EXTRA_PAGES = {
                           "<script>document.getElementById('q').addEventListener('input',function(){var b=document.getElementById('b');"
                           "b.className='off';setTimeout(function(){b.className=''},450)})</script>"),
     # a link to a page that takes a while to come, and a sign-in that takes a while to let you in
+    "/stall": ("Stall", "<a href='/stalled'>Open the results</a>"),  # they only come when the page is opened a second time
     "/slow-link": ("Slow link", "<a href='/slow-page'>Open the report</a>"),
     "/slow-page": ("Report", "<p>Total: 77</p>"),
     "/letting-in": ("Letting in", "<button onclick=\"document.getElementById('o').textContent='Signing in';setTimeout(function(){"
@@ -457,6 +458,9 @@ class ShopFixture:
                     said = (q.get("said") or [""])[0]
                     return self._send(_page("Notes", (f"<p>Posted: {html.escape(said)}</p>" if said else "") + '<form method="post" action="/notes">'
                                             '<input name="text" aria-label="Note"><button type="submit">Post</button></form>', user), sid)
+                if u.path == "/stalled":
+                    s["stalled"] = s.get("stalled", 0) + 1
+                    return self._send(_page("Results", "<p>Total: 88</p>" if s["stalled"] > 1 else "<p>Loading the results</p>", user), sid)
                 if u.path == "/slow-page":
                     time.sleep(2.5)
                 if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
