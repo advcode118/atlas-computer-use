@@ -170,6 +170,7 @@ asyncio.run(main())
 
 ```bash
 compass run "What is the latest version of requests?" --url https://pypi.org/
+compass act "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/
 compass stats
 compass skills
 ```
@@ -193,12 +194,35 @@ print(r.metadata["trace"])  # every step: what it targeted, what the check saw, 
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
 - **From an MCP client, with no API key:** your agent drives with `act_start`, `act_step` and `act_done`. Compass records and checks every step, and the next such task replays from `act_start` with no model at all. With `--enable-llm` there is also `compass_act`, where Compass's own model drives (it needs an OpenAI key).
 
+### Use your own account
+
+Sign in once, yourself, in a real browser window:
+
+```bash
+compass login https://example.com/login --as work
+```
+
+Then name that session in `act`, and the run starts signed in:
+
+```python
+compass.act("Tell me the number of my latest invoice", "https://example.com/invoices", session="work")
+```
+
+From an MCP client, pass `session` to `act_start`. `compass sessions` lists what is saved and `compass logout <address> --as work` deletes it.
+
+- **Compass never sees your password.** It keeps the site's cookies and storage in `~/.compass/sessions` on your machine, and nothing from other sites you signed in through. Anyone who can read that file can use the account, so treat it like a password.
+- **The model reads the pages it works on.** On a first visit the text of your signed-in page goes to the model you use, as with any page.
+- **Signed-in runs stay in Compass.** They never fall back to Browser Use, and steps can't open an address on another site. Sending still needs your approval.
+- **Routes are kept per session**, apart from those learned signed out.
+- When the site signs you out, the run stops with `signed_out` and you sign in again. This is noticed when the site redirects to a sign-in page. Sites that keep the sign-in only in `sessionStorage`, or tie it to one browser, can't be reused this way, and some sign-in pages refuse automated browsers.
+- A server started with `--http` ignores saved sessions unless you add `--allow-sessions`.
+
 Repeating a task with other values doesn't always skip the model. If a saved step doesn't fit the new values, such as a page where only the price sits next to each "Add to cart" button, the model takes over from that step. Saved steps replay for other values only if every value steers a step.
 
 ## When to leave it off
 
 - **You'll only do it once.** The first time on a site is no faster, and can cost more.
-- **The site needs your own login.** Compass opens a clean browser with none of your accounts. `act` can sign in with a user name and password given in the task.
+- **A question that needs your own login.** `run` opens a clean browser with none of your accounts. Use `act` with a [saved session](#use-your-own-account), or give it a user name and password in the task.
 - **You want a purchase, payment or booking.** `run` refuses them; `act` stops before sending anything unless you pass `commit_approved=True`.
 - **The site blocks bots.** Compass doesn't try to get past "verify you're human" pages.
 
@@ -218,6 +242,7 @@ In `~/.compass/`:
 
 - **Lookups:** routes, page addresses, page titles, and the names of links and headings. Never the answer.
 - **Tasks:** the steps, and short pieces of page text used to check them, which can include the last result. Never passwords.
+- **Saved sign-ins**, only if you make one with `compass login`: that site's cookies and storage, in `~/.compass/sessions`.
 
 Delete that folder to forget everything, or set `COMPASS_DB` to keep it elsewhere. Compass has no server and sends nothing to us. The Browser Use fallback sends anonymous usage data to Browser Use unless you set `ANONYMIZED_TELEMETRY=false`.
 

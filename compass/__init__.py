@@ -85,14 +85,17 @@ def act(
     max_time_s: float = 180.0,
     api_key: str | None = None,
     headless: bool = True,
+    session: str = "",
 ) -> CompassResult:
     """Do a task on a site: click, type, choose. Repeats replay the saved steps with no model call.
 
     Anything that sends data (submitting a form, adding to a server-side cart) needs ``commit_approved=True``.
+    ``session`` names a sign-in saved with ``compass login``: the run starts signed in to the site.
     """
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
     try:
-        return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s)
+        return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
+                       session=session)
     finally:
         eng.close()
 

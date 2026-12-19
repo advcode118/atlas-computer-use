@@ -1,12 +1,39 @@
-"""Compass v1 command-line interface (`compass run`, `compass stats`, `compass skills`)."""
+"""Compass v1 command-line interface (`compass run`, `act`, `login`, `logout`, `sessions`, `stats`, `skills`)."""
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import time
 
 import compass
 from compass.store import CompassStore
+
+
+def _sessions(args: argparse.Namespace) -> None:
+    from compass import sessions
+    from compass.actions import site_of
+
+    if args.cmd == "sessions":
+        rows = sessions.saved()
+        for row in rows:
+            print(f"{row['site']}  {row['name']}  {(time.time() - row['saved_at']) / 86400:.1f} days old")
+        if not rows:
+            print(f"No saved sessions in {sessions.folder()}")
+        return
+    url = args.url if "://" in args.url else "https://" + args.url
+    try:
+        if args.cmd == "logout":
+            gone = sessions.forget(site_of(url), args.name)
+            print("Deleted. The site itself may still count you as signed in elsewhere." if gone else "There is no such session.")
+            return
+        if not sys.stdin.isatty():
+            raise sessions.SessionError("run `compass login` yourself in a terminal: it waits for you to sign in")
+        path = sessions.sign_in(url, args.name, wait=lambda: input("Sign in in the window that opens, then press Enter here... "))
+    except sessions.SessionError as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
+    print(f"Kept as {args.name!r} for {site_of(url)} in {path}. Anyone who can read that file can use the account.")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -30,16 +57,43 @@ def main(argv: list[str] | None = None) -> None:
     p_skills = sub.add_parser("skills", help="List learned parameterised site skills in local SQLite")
     p_skills.add_argument("--db", default=None, help="Path to local SQLite DB")
 
+    p_act = sub.add_parser("act", help="Do a task on a site: click, type, choose. Repeats replay the saved steps")
+    p_act.add_argument("task", help="What to do, with every value it needs")
+    p_act.add_argument("--url", "-u", default="", help="Starting URL")
+    p_act.add_argument("--session", default="", metavar="NAME", help="Start signed in with a session saved by `compass login`")
+    p_act.add_argument("--allow-sends", action="store_true", help="Let steps send data (submit a form, add to a cart)")
+    p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
+    p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
+    p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
+    p_act.add_argument("--no-learn", action="store_true", help="Do not save the route")
+    p_act.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
+
+    p_login = sub.add_parser("login", help="Sign in to a site yourself in a browser window, and keep the session for later runs")
+    p_login.add_argument("url", help="Address to sign in at")
+    p_login.add_argument("--as", default="default", dest="name", help="Name for the session (default: default)")
+
+    p_logout = sub.add_parser("logout", help="Delete a saved session from this machine")
+    p_logout.add_argument("url", help="Address of the site")
+    p_logout.add_argument("--as", default="default", dest="name", help="Name of the session (default: default)")
+
+    sub.add_parser("sessions", help="List saved sessions (site, name, age)")
+
     args = parser.parse_args(argv)
 
-    if args.cmd == "run":
-        res = compass.run(
+    if args.cmd in ("login", "logout", "sessions"):
+        _sessions(args)
+        return
+
+    if args.cmd in ("run", "act"):
+        more = {"commit_approved": args.allow_sends, "session": args.session} if args.cmd == "act" else {}
+        res = getattr(compass, args.cmd)(
             args.task,
             args.url,
             db_path=args.db,
             model=args.model,
             fallback=not args.no_fallback,
             learn=not args.no_learn,
+            **more,
         )
         if args.as_json:
             print(json.dumps(res.to_dict(), indent=2, ensure_ascii=False))

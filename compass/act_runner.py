@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
+from compass import sessions
 from compass.actions import (
     NO_TARGET,
     drop_text,
@@ -220,7 +221,7 @@ class ActionRunner:
     # ---- entry ------------------------------------------------------------------------------------------------------
 
     def run(self, task: str, start_url: str, *, commit_approved: bool, fallback: bool, learn: bool, max_time_s: float,
-            fallback_runner: Callable[..., FallbackOutcome] | None) -> "CompassResult":
+            fallback_runner: Callable[..., FallbackOutcome] | None, session: str = "") -> "CompassResult":
         from compass.engine import CompassResult, _ensure_warmed, _Meter
 
         _ensure_warmed()
@@ -252,8 +253,27 @@ class ActionRunner:
         if blocked:
             return result("approval_required", "approval_required", reason=blocked)
 
-        key = goal_key(task, url, commit_approved)
-        web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True)
+        login = None
+        if session:
+            try:
+                login = sessions.load(site, session)
+            except sessions.SessionError as exc:
+                return result("error", "unsure", reason=str(exc))
+            site, notes["session"] = login.key, session
+            if fallback:  # Browser Use would not be signed in, and nothing there stops it from sending
+                fallback, notes["no_fallback"] = False, "signed-in runs stay in Compass"
+
+        def ended():
+            """The result to give if the session has run out, else None."""
+            why = sessions.signed_out(tab, url) if login is not None and tab is not None else ""
+            if not why:
+                return None
+            notes["signed_out"] = True
+            return result("signed_out", "unsure", reason=sessions.ended(login, why), trace=trace)
+
+        key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
+        web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
+                  state=login.state if login else None)
         tab: Tab | None = None
         try:
             # 1. a saved route: exact repeat, same-shaped task, or the router's pick
@@ -285,6 +305,8 @@ class ActionRunner:
                 if why == "frozen":
                     return self._after_failure({"why": "the page stopped reacting"}, trace, tab, task, url, fallback,
                                                fallback_runner, meter, deadline, notes, result, learn)
+                if gone := ended():
+                    return gone
                 # 2a. repair: the model carries on from the page as it is now
                 if tab is not None:
                     prefix = [dict(skill["steps"][i]) for i in range(trace.failed_at or 0)]
@@ -324,6 +346,8 @@ class ActionRunner:
                 trace.turn(turn=-1, error=str(exc)[:200])
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason=f"could not open the start page: {str(exc)[:200]}")
+            if gone := ended():
+                return gone
             out = self._cold(tab, task, url, trace, meter, deadline)
             if out["ok"]:
                 learned = learn and self._learn(task, url, site, key, out)
@@ -336,6 +360,8 @@ class ActionRunner:
             return result("error", "unsure", reason=f"budget: {exc}")
         finally:
             if tab is not None:
+                if login is not None and not notes.get("signed_out"):
+                    sessions.refresh(login, tab)
                 tab.close()
             try:
                 web.close()

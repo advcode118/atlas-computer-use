@@ -42,6 +42,8 @@ To DO something on a site (log in, search, filter, fill a form, add to a cart) u
 3. act_done(session_id, answer, evidence, params): evidence is one whole line of page text that proves the
    result; params are the values from the task that a similar task would change. Compass saves the route,
    so the next such task replays with no model. Steps that send data stop unless allow_sends=true.
+To work in the user's own account, pass session="<name>" to act_start (only when the user asked for that). The user makes
+one with `compass login <address>` in their own terminal; never ask them for a password to do it for them.
 """
 
 ACT_STEPS_HELP = (
@@ -67,6 +69,10 @@ STEPS_HELP = (
 )
 
 
+NO_SESSIONS = {"ok": False, "status": "error", "error": "this server is shared over HTTP and was not started with "
+               "--allow-sessions, so it does not use anyone's saved sign-in"}
+
+
 def _default_mcp_memory_path(db_path: Path) -> Path:
     return db_path.with_name(f"{db_path.stem}-mcp.sqlite")
 
@@ -77,6 +83,7 @@ def build_mcp(
     *,
     enable_llm: bool = False,
     model: str = "gpt-6.1-sol",
+    allow_sessions: bool = True,
 ):
     """Build the FastMCP/MCPServer exposing Compass v1 tools."""
     try:
@@ -187,9 +194,13 @@ def build_mcp(
                                                        "form, logging in, adding to a cart)")] = False,
         skill_id: Annotated[str, Field(description="Optional: a saved route from saved_routes that does exactly this task")] = "",
         values: Annotated[dict[str, str], Field(description="With skill_id: a value for each of its params, copied from the task")] = {},  # noqa: B006
+        session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
+                                                  "login`. Use it only when the user asked to act from their account")] = "",
     ) -> dict[str, Any]:
         """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
-        return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values)
+        if session and not allow_sessions:
+            return dict(NO_SESSIONS)
+        return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session)
 
     @mcp.tool(structured_output=True)
     def act_step(
@@ -240,12 +251,16 @@ def build_mcp(
             allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (submitting a "
                                                            "form, logging in, adding to a cart). Otherwise such steps stop "
                                                            "and ask.")] = False,
+            session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
+                                                      "login`. Use it only when the user asked to act from their account")] = "",
         ) -> dict[str, Any]:
             """Do a browser task and remember the route; a repeat replays the saved steps with a check at every step."""
             from compass.engine import Compass
 
+            if session and not allow_sessions:
+                return dict(NO_SESSIONS)
             eng = Compass(store=store, model=model)
-            res = eng.act(task, start_url, commit_approved=allow_sends)
+            res = eng.act(task, start_url, commit_approved=allow_sends, session=session)
             out = res.to_dict()
             trace = (res.metadata or {}).get("trace") or {}
             out["steps"] = [{k: s.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (s.get("target") or {}).get("name")}
@@ -263,6 +278,7 @@ def build_http_app(
     per_minute: int = 60,
     enable_llm: bool = False,
     model: str = "gpt-6.1-sol",
+    allow_sessions: bool = False,
 ):
     """Build Starlette streamable-HTTP app with bearer auth & rate limiting (PR #205)."""
     from contextlib import asynccontextmanager
@@ -273,7 +289,7 @@ def build_http_app(
 
     if not token:
         raise ValueError("COMPASS_MCP_TOKEN (or --token) is required for HTTP mode")
-    mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model)
+    mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model, allow_sessions=allow_sessions)
     mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True)
     guarded = BearerGate(mcp_app, token, RateLimiter(per_minute))
 
@@ -302,6 +318,8 @@ def main(argv: list[str] | None = None) -> None:
         default=os.environ.get("COMPASS_MCP_ENABLE_LLM", "").lower() in ("1", "true", "yes"),
         help="Also expose compass_run and compass_act (uses OPENAI_API_KEY). Default is 100%% model-free.",
     )
+    parser.add_argument("--allow-sessions", action="store_true",
+                        help="With --http: let whoever holds the token use the sign-ins saved on this machine (stdio always can)")
     parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.1-sol"))
     args = parser.parse_args(argv)
 
@@ -322,6 +340,7 @@ def main(argv: list[str] | None = None) -> None:
                 per_minute=args.rate_limit,
                 enable_llm=args.enable_llm,
                 model=args.model,
+                allow_sessions=args.allow_sessions,
             )
             uvicorn.run(app, host=args.host, port=args.port)
         else:
