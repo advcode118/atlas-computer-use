@@ -24,6 +24,34 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 18: every bar but one, repeats 2.6x faster
+
+[Preregistered](PREREGISTRATION_v18.md), 94 pairs on 22 new sites, run once per arm at commit `5f354326` (`results/blind18_r1_*`, bars in `results/blind18_compare.json`). Nothing is excluded: 22 first visits, 66 repeats and 6 related tasks. **The bars were relaxed before this set was built:** accuracy within 5% instead of "at least as many right and no more wrong", and a limit on first-visit cost instead of "cheaper in total".
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 90 / 0 / 4 | 91 / 3 / 0 |
+| First visit (22), mean / p90 | 12.9 s / 18.1 s, $0.397 | 19.0 s / 23.5 s, $0.398 |
+| Repeats (66), mean / p90 | 6.5 s / 11.3 s, $0.237 | 16.9 s / 22.4 s, $1.153 |
+| Related tasks (6), mean / p90 | 9.1 s / 10.5 s | 21.6 s / 25.1 s |
+| All, mean / p90 | 8.2 s / 15.7 s, $0.68 in total | 17.7 s / 23.4 s, $1.67 in total |
+
+| Bar | Result |
+|---|---|
+| At least 95% as many right | passed: 90 against 91 |
+| First visits within 1.25x of its time | passed: 0.68x |
+| First visits within 1.2x of its cost | passed: 1.00x |
+| Repeats at least 3x faster | **failed:** 2.58x |
+| Repeats at least 3x cheaper | passed: 4.87x |
+
+Under the earlier accuracy bar this set would have failed too (one fewer right).
+
+**Read by hand, one of Browser Use's three wrong answers was right.** It gave the triangle's area, 60, in 215 characters, and the frozen grader takes a number only from an answer of up to 200. The other two are wrong: an orbit of 305 years where the page says 309.88, and an edit distance of 6 where the tool says 5. By hand it is 90 right against 92, which passes the accuracy bar too.
+
+- **The four without an answer** are all Paper Sizes. Compass opened the right page and tried to finish with an answer, but its own check refused it three times, about 30 s a task.
+- **Why repeats missed 3x.** 47 of the 66 needed no model call: 4.3 s against 17.6 s, 4.1x faster. The other 19 took 12.1 s against 15.1 s. Paper Sizes alone accounts for the miss: the other 63 repeats are 3.15x faster. That figure is an explanation, not a result.
+- **Other repeats that called the model:** the answer's place was not found again for another planet or country (Space Facts, Country Facts), the Bestiary writes names another way round ("LION, NEMEAN"), and two tables read on the first page without a step (Constellation Guide, 365Chess) are read by the model each time.
+
 ## Set 17: no wrong answers and cheaper, but repeats only 2.4x faster
 
 [Preregistered](PREREGISTRATION_v17.md), 94 pairs on 22 new sites, at commit `4759129f` (`results/blind17_r1_*`, bars in `results/blind17_compare.json`). 5 pairs are excluded as `compare.py` applies the preregistered rule: All Acronyms (3) refused Browser Use; Rosetta Code (1) and Metal Archives (1) refused Compass. That leaves 89: 21 first visits, 63 repeats and 5 related tasks.

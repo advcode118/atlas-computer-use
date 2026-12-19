@@ -1,0 +1,12 @@
+all          n= 94 right= 90 wrong= 0 unsure= 4 mean=  8.20s med=  6.62s p90= 15.66s $0.6763 calls=105
+first visit  n= 22 right= 21 wrong= 0 unsure= 1 mean= 12.93s med= 12.72s p90= 18.06s $0.3971 calls=55
+repeats      n= 66 right= 63 wrong= 0 unsure= 3 mean=  6.53s med=  4.78s p90= 11.25s $0.2370 calls=37
+exact        n= 22 right= 21 wrong= 0 unsure= 1 mean=  5.69s med=  2.98s p90=  7.79s $0.0339 calls=5
+same shape   n= 37 right= 35 wrong= 0 unsure= 2 mean=  6.64s med=  4.64s p90= 11.12s $0.1808 calls=23
+reworded     n=  7 right=  7 wrong= 0 unsure= 0 mean=  8.63s med=  8.48s p90= 10.66s $0.0223 calls=9
+related      n=  6 right=  6 wrong= 0 unsure= 0 mean=  9.14s med=  9.31s p90= 10.48s $0.0421 calls=13
+failure classes: first_step=4
+  y20_paper_width_01 unsure unsure class=first_step failure=stuck at=None None | want 297 | stopped after sending data: stuck
+  y20_paper_width_02 unsure unsure class=first_step failure=stuck at=None None | want 297 | stopped after sending data: stuck
+  y20_paper_width_03 unsure unsure class=first_step failure=stuck at=None None | want 229 | stopped after sending data: stuck
+  y20_paper_width_04 unsure unsure class=first_step failure=stuck at=None None | want 148 | stopped after sending data: stuck

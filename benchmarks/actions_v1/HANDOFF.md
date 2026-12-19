@@ -1,6 +1,6 @@
 # Handoff, 19 December 2026
 
-Work is paused here. Nothing is running. Continue on branch `compass/leaner-pages`.
+**Update, evening of 19 December:** work is back on the first PC. Steps 1 to 8 below are done. PR #315 is merged, and blind set 18 was run once: 90 right, 0 wrong and 4 unsure against 91, 3 and 0, first visits at 1.00x the cost, repeats 4.87x cheaper but only 2.58x faster. It misses the repeat-speed bar, so there is no release (`RESULTS.md`, "Set 18"). Spent: $72.499148 of $100. Next: fix what set 18 showed, then a new set on new sites, with the owner's go for its cost. The rest of this file is as written at the handoff.
 
 ## Goal
 Ship the next Compass release (after 1.1.2) once one fresh, preregistered blind set passes every bar. PRs #304 to #314 are merged: the interaction layer, signed-in sessions with approval guards, composable route pieces, and the fixes found by sets 12 to 17.
