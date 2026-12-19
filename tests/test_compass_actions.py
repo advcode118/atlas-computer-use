@@ -31,6 +31,7 @@ from compass.actions import (
     templatize,
     value_in,
     whole_at,
+    without_unit,
     MAX_ELEMENTS,
     render_observation,
     task_words,
@@ -1455,6 +1456,39 @@ def test_a_cookie_notice_over_a_button_is_closed_without_the_model(tmp_path, sho
         done = [(s["target"] or {}).get("name") for s in r.metadata["trace"]["steps"] if s["check"] != "error"]
         assert done == [button, "Work it out"], r.metadata
     eng.close()
+
+
+def test_a_cookie_notice_that_was_not_there_before_is_closed_on_a_replay(tmp_path, shop, monkeypatch):
+    from benchmarks.actions_v1.fixture import EXTRA_PAGES
+
+    title, body = EXTRA_PAGES["/notice"]
+    monkeypatch.setitem(EXTRA_PAGES, "/notice", (title, body.partition("<div id=w>")[0]))
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Work it out"), "")], "expect": "Ready: {answer}", "answer": "1"}]))
+    task = f"On {shop.url}/notice work it out and tell me the number"
+    assert eng.act(task, f"{shop.url}/notice", fallback=False).learned
+    monkeypatch.setitem(EXTRA_PAGES, "/notice", (title, body))
+    r = eng.act(task, f"{shop.url}/notice", fallback=False)
+    assert r.ok and r.answer == "42" and r.model_calls == 0, r.metadata
+    assert r.metadata["trace"]["steps"][0]["closed"] == "Reject all", r.metadata
+    eng.close()
+
+
+def test_a_number_given_with_the_unit_that_stands_further_on_is_proven(tmp_path, shop):
+    eng = _eng(tmp_path, Actor([{"done": True, "answer": "297 mm", "evidence": "A3 297 x 420 mm"}]))
+    r = eng.act(f"On {shop.url}/paper tell me the width of A3 paper in mm", f"{shop.url}/paper", fallback=False)
+    assert r.ok and r.answer == "297" and r.model_calls == 1, r.metadata
+    eng.close()
+    for answer, line, want in (("29 mm", "A3 297 x 420 mm", "29 mm"), ("297 cm", "A3 297 x 420 mm", "297 cm"), ("5 km", "Distance 5 km", "5 km"),
+                               ("420 mm", "A3 297 x 420 mm", "420 mm"), ("2019", "May 2019", "2019"), ("297 m", "A3 297 x 420 mm", "297 m")):
+        assert without_unit(answer, line) == want, answer
+
+
+def test_a_number_with_examples_in_brackets_is_read_for_another_value(tmp_path, shop):
+    t = "On {u}/moons open {p} and tell me how many moons it has"
+    _twice(tmp_path, shop, "/moons", t.format(u=shop.url, p="Saturn"), [
+        {"steps": [("click", ("link", "Saturn"), "")]},
+        {"done": True, "answer": "274", "evidence": "Moons: 274 (Titan, Rhea)", "params": {"planet": "Saturn"}}],
+        "274", t.format(u=shop.url, p="Neptune"), "14")
 
 
 def test_a_button_that_fades_in_is_saved_and_used_again(tmp_path, shop):

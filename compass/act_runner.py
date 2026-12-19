@@ -58,6 +58,7 @@ from compass.actions import (
     short_in_name,
     templatize,
     whole_at,
+    without_unit,
 )
 from compass.browser_use import FallbackOutcome, run_browser_use_sync
 from compass.pieces import join, list_pieces, pieces_for
@@ -825,6 +826,7 @@ class ActionRunner:
                 if p.get("value") not in named.values():
                     named.setdefault(str(p.get("name") or ""), p.get("value"))
             data["params"] = [{"name": k, "value": v} for k, v in named.items()]  # what an earlier turn named still holds
+            data["answer"] = without_unit(str(data.get("answer") or ""), str(data.get("expect") or data.get("evidence") or ""))
             trace.turn(turn=turn, s=round(time.monotonic() - t0, 2), note=str(data.get("note", ""))[:120],
                        steps=len(data.get("steps") or []), done=bool(data.get("done")),
                        impossible=str(data.get("impossible") or "")[:160])
@@ -907,6 +909,7 @@ class ActionRunner:
             trace.turn(read=True, error=str(exc)[:200])
             return None
         data = reply.get("json") or {}
+        data["answer"] = without_unit(str(data.get("answer") or ""), str(data.get("evidence") or ""))
         why = "" if data.get("done") else "not sure"
         if re.search(r"(?:\.{3}|\u2026)\s*$", str(data.get("answer") or "")):
             why = "the answer is cut short on the page"  # the whole of it may be in a tooltip, which this call cannot see
@@ -1262,6 +1265,9 @@ class ActionRunner:
                 answer_spec.update(kind="pattern", pre="", post="")
             answer_spec["above"] = templatize(under[0], params)
             answer_spec.pop("row", None)
+        if answer_spec["kind"] == "pattern" and not answer_spec.get("row") and re.fullmatch(r"\d[\d.,]*", answer_spec["answer"]) and \
+                re.fullmatch(r"\s*\([^(){}]*\)", answer_spec["post"]) and asked_for(answer_spec["pre"], task, params):
+            answer_spec["note"] = True  # what stands in the brackets is about this one answer
         title = "" if fixed or under else title_beside(answer_spec, task, params)
         if title and "title" not in params:
             return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},
