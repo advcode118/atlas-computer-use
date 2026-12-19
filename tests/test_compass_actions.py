@@ -275,6 +275,55 @@ def test_a_message_quoted_in_the_page_instructions_is_not_an_answer():
     assert read_answer(price, "Note: Cart total: $30.50 is shown below", {})[0] is None
 
 
+def test_a_table_row_known_only_by_other_data_is_not_taken_for_the_answer(tmp_path, shop):
+    """"1 James Linda" was learned; another year has "3 James Melissa" (set 12 answered that, and it was wrong)."""
+    actor = Actor([{"steps": [("choose", ("combobox", "Year"), "1950"), ("click", ("button", "Go"), "")], "last": True,
+                    "params": {"year": "1950"}},
+                   {"read": {"answer": "Linda", "evidence": "1 James Linda"}},
+                   {"read": {"answer": "Jennifer", "evidence": "1 Michael Jennifer"}},
+                   {"read": {"answer": "Jessica", "evidence": "1 Michael Jessica"}}])
+    eng = _eng(tmp_path, actor)
+    task = "On {u}/ranks show the year {y} and tell me the most popular girls' name"
+    first, again, other, third = _each(eng, actor, shop, "/ranks", task, {"y": "1950"}, {"y": "1950"}, {"y": "1975"}, {"y": "1995"})
+    assert first[0].answer == again[0].answer == "Linda" and again[0].model_calls == 0, first[0].metadata
+    assert other[0].answer == "Jennifer" and third[0].answer == "Jessica", (other[0].metadata, third[0].metadata)
+    eng.close()
+
+
+def _on(shop, path, work):
+    from atlas.compass import pageweb
+    from compass.actions import Tab
+    web = pageweb.Web(shop.url, commit_approved=True, deadline=time.monotonic() + 30, fresh=True)
+    tab = Tab(web, f"{shop.url}{path}")
+    try:
+        return work(tab)
+    finally:
+        tab.close()
+        web.close()
+
+
+def test_a_wall_in_a_shadow_root_can_be_seen_and_answered(shop):
+    def work(tab):
+        els = {e["name"]: f'[data-compass-i="{e["i"]}"]' for e in tab.observe()["els"]}
+        with pytest.raises(Exception, match="covered by 'We value your privacy"):
+            tab.act("click", els["Work it out"])
+        tab.act("click", tab.resolve({"role": "button", "name": "Accept all", "near": "", "cands": []})["sel"])
+        tab.act("click", els["Work it out"])
+        return tab.state()[1]
+    assert "Ready: 42" in _on(shop, "/shadow-wall", work)
+
+
+def test_an_open_dialog_is_listed_first_on_a_crowded_page(shop):
+    def work(tab):
+        tab.act("click", tab.resolve({"role": "button", "name": "Open search", "near": "", "cands": []})["sel"])
+        return [e["name"] for e in tab.observe()["els"]]
+    assert _on(shop, "/crowded", work)[0] == "Search the shop"
+
+
+def test_a_page_with_its_own_thing_called_map_can_be_read(shop):
+    assert _on(shop, "/map", lambda tab: "Total: 12" in tab.state()[1] and "Total: 12" in tab.observe()["text"])
+
+
 def test_blind_action_set_is_pinned():
     import hashlib
 

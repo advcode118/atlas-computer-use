@@ -651,7 +651,10 @@ class ActionRunner:
         fresh = lambda v: v if v and _low(v) not in old else None  # noqa: E731
         answer, line = read_answer(spec, text, values, start_text=tab.start_text)
         if spec.get("kind") == "pattern" and answer is not None:
-            return answer, line, "line"
+            if exact or not spec.get("row"):
+                return answer, line, "line"
+            # a table row known only by the data in it: the answer must also stand where it stood
+            return (answer, line, "line") if spec.get("el") and _low(tab.read_el(spec["el"])) == _low(answer) else (None, "", "")
         way = spec.get("beside")
         if way:  # in the card or row of what the task names
             value = fresh(tab.read_beside(str(values.get(way["param"]) or ""), way))

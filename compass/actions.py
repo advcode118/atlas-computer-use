@@ -64,7 +64,11 @@ const reactClick = e => { for (const k of Object.keys(e)) if (k.startsWith('__re
 const jqClick = e => { try { const q = window.jQuery; const v = q && q._data && q._data(e, 'events'); return !!(v && v.click && v.click.some(h => !h.selector)); }
   catch (err) { return false; } };
 const handled = e => !!(e.onclick || (e._vei && e._vei.onClick) || reactClick(e) || jqClick(e)) && (e.innerText || '').length <= 300;
-const listed = () => { const found = new Set(document.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
+// A consent wall often stands in a shadow root, where a plain search of the page does not look. Only what is on top counts.
+const walls = () => { const out = new Set(); for (const y of [innerHeight / 2, innerHeight - 40]) {
+    const t = document.elementFromPoint(innerWidth / 2, y); if (t && t.shadowRoot) out.add(t.shadowRoot); } return [...out]; };
+const listed = () => [...walls().flatMap(w => [...w.querySelectorAll(INTERACTIVE)]), ...listedHere()];
+const listedHere = () => { const found = new Set(document.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
   const plain = document.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
@@ -182,9 +186,12 @@ const findAll = (spec) => {
 """
 
 OBSERVE_JS = "(start) => {" + _PRELUDE + r"""
-  document.querySelectorAll('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
-  const els = []; const first = start || 0; let i = first;
-  for (const e of listed()) {
+  for (const root of [document, ...walls()]) root.querySelectorAll('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
+  const els = []; const first = start || 0; let i = first; let pool = listed();
+  if (pool.length > %d) {  // not all will be listed: what stands in an open dialog comes first (it is often last on the page)
+    const box = e => e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]');
+    const top = pool.filter(box); if (top.length) pool = top.concat(pool.filter(e => !box(e))); }
+  for (const e of pool) {
     if (i - first >= %d) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
     if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
     e.setAttribute('data-compass-i', String(i));
@@ -197,7 +204,7 @@ OBSERVE_JS = "(start) => {" + _PRELUDE + r"""
     els.push(o); i++; }
   const text = document.body ? document.body.innerText : '';
   return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes() };
-}""" % (MAX_ELEMENTS, TEXT_CHARS * 2)
+}""" % (MAX_ELEMENTS, MAX_ELEMENTS, TEXT_CHARS * 2)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
 # of its name needs no card to be found, so for it only a small block counts (a card that happens to be alone).
@@ -248,6 +255,13 @@ FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
 FOCUSED_JS = """(value) => { const e = document.activeElement, low = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
   return !!e && ['INPUT', 'TEXTAREA'].includes(e.tagName) && low(e.value) === low(value); }"""
 
+# Some pages name a thing of their own "Map" (a map widget); the browser driver can then hand no list or object back.
+MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototype.toString.call(window[k] || Object)); let mended = false;
+  const f = document.createElement('iframe'); f.style.display = 'none';
+  for (const k of ['Map', 'Set', 'WeakMap', 'Array', 'Object']) if (!own(k)) {
+    if (!f.isConnected) document.documentElement.appendChild(f);
+    window[k] = f.contentWindow[k]; mended = true; }
+  f.remove(); return mended; }"""
 STATE_JS = "() => {" + _PRELUDE + " return [location.href, document.body ? document.body.innerText : '', boxes()]; }"
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
@@ -335,9 +349,9 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
 OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!t || e.contains(t) || t.contains(e)) return '';
-  while (t && t !== document.body && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
+  while (t && t !== document.body && !t.shadowRoot && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
   if (!t || t === document.body) return '';
-  return (t.innerText || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
+  return (t.innerText || (t.shadowRoot ? [...t.shadowRoot.children].map(x => x.innerText || '').join(' ').trim() : '') || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
 
 NEW_TAB_JS = "(e) => { const a = e.closest('a[target]'); return !!a && !!a.href && !['', '_self', '_top', '_parent'].includes(a.target); }"
 
@@ -811,6 +825,10 @@ class Tab:
         """Read the page; if it is replaced in the middle of that, read the new one."""
         def careful(tab):
             try:
+                return work(tab)
+            except (TypeError, AttributeError):  # nothing came back: see MEND_JS
+                if not tab.evaluate(MEND_JS):
+                    raise
                 return work(tab)
             except Exception as exc:  # noqa: BLE001
                 if "context was destroyed" not in str(exc):
@@ -1491,8 +1509,14 @@ def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, 
         i = _low(line).index(_low(answer))
         pre, post = line[:i], line[i + len(answer):]
         if len(squash(pre)) + len(squash(post)) >= 3:
-            return {"kind": "pattern", "pre": templatize(pre, params), "post": templatize(post, params),
+            spec = {"kind": "pattern", "pre": templatize(pre, params), "post": templatize(post, params),
                     "answer": templatize(answer, params), "fresh": fresh}
+            # "1 James Linda": what stands beside the answer is not its name but more data, which another page has in
+            # another row. A row of three cells or more, or a line that starts with its rank, is no proof by itself.
+            cells = next((x.count("\t") + 1 for x in str(final_text or "").split("\n") if _low(x) == _low(line)), 1)
+            if (cells > 2 or re.match(r"\W{0,2}\d+[.):]?\s", pre)) and "{" not in spec["pre"] + spec["post"]:
+                spec["row"] = True
+            return spec
     return {"kind": "literal", "line": templatize(line, params), "answer": templatize(answer or line, params), "fresh": fresh}
 
 
