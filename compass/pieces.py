@@ -41,14 +41,14 @@ def pieces_of(route: dict[str, Any]) -> list[dict[str, Any]]:
     out, steps = [], []
     for i, step in enumerate(route.get("steps") or []):
         steps.append(step)
-        if (step.get("after") or {}).get("url") or step.get("sends") or i == len(route["steps"]) - 1:
+        if "url" in (step.get("after") or {}) or step.get("sends") or i == len(route["steps"]) - 1:
             inputs = [n for n in _gaps(steps) if n in (route.get("params") or [])]
             last = steps[-1]
             same = {n: f"v{k}" for k, n in enumerate(inputs)}  # the same steps in two routes are one piece, whatever the names
             out.append({
                 "piece_id": "p_" + hashlib.sha256(json.dumps(_renamed(steps, same), sort_keys=True).encode()).hexdigest()[:10],
                 "inputs": inputs, "steps": steps, "starts": steps[0].get("before") or "",
-                "ends": (last.get("after") or {}).get("url") or last.get("before") or "",
+                "ends": (last.get("after") or {}).get("url", last.get("before") or ""),  # "" is the front page
                 "sends": any(s.get("sends") for s in steps), "commits": any(s.get("commits") for s in steps)})
             steps = []
     return out
@@ -59,7 +59,7 @@ def pieces_for(routes: list[dict[str, Any]], start_url: str, *, may_send: bool) 
     every: dict[str, dict] = {}
     for route in routes:
         for p in pieces_of(route):
-            if not p["commits"] and (may_send or not p["sends"]) and p["starts"]:
+            if not p["commits"] and (may_send or not p["sends"]):
                 every.setdefault(p["piece_id"], p)
     out: list[dict] = []
     here = [_path_key(start_url)]

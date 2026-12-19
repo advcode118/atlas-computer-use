@@ -84,6 +84,16 @@ def test_pieces_of_two_routes_join_and_one_name_for_two_things_is_kept_apart(tmp
     assert len(part["pieces"]) == 1 and not part["all"]
 
 
+def test_pieces_that_start_or_end_on_the_front_page():
+    def click(name, before, to):
+        return {"verb": "click", "target": {"role": "link", "name": name}, "value": "", "before": before, "after": {"url": to}}
+    route = {"params": [], "steps": [click("Shop", "", "/shop"), click("Home", "/shop", ""), click("Map", "", "/map")]}
+    for url in ("https://x.example/", "https://x.example"):
+        got = pieces_for([route], url, may_send=False)
+        assert sorted((p["starts"], p["ends"]) for p in got) == [("", "/map"), ("", "/shop"), ("/shop", "")]
+        assert join(got, [_pick(_piece(got, w)) for w in ("Shop", "Home", "Map")], "x", url)["all"]
+
+
 def test_pieces_that_commit_are_never_offered_and_sending_ones_only_when_allowed():
     def route(**kw):
         return {"params": [], "steps": [{"verb": "click", "target": {"role": "button", "name": "Go"}, "value": "", "before": "/a", "after": {}, **kw}]}
