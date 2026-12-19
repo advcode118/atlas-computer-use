@@ -1,0 +1,251 @@
+{
+ "pairs": 94,
+ "excluded": [
+  "r0:v1_scummvm_year_01",
+  "r0:v3_formula_01",
+  "r0:v3_formula_02",
+  "r0:v3_formula_03",
+  "r0:v3_formula_04",
+  "r0:v5_first_use_02",
+  "r0:v5_first_use_03",
+  "r0:v5_first_use_04"
+ ],
+ "all": {
+  "compass": {
+   "n": 94,
+   "right": 92,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 8.8,
+   "median_s": 5.67,
+   "p90_s": 14.02,
+   "usd": 0.5559
+  },
+  "browser_use": {
+   "n": 94,
+   "right": 91,
+   "wrong": 3,
+   "unsure": 0,
+   "mean_s": 20.2,
+   "median_s": 17.89,
+   "p90_s": 25.97,
+   "usd": 1.7121
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 22,
+   "right": 22,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.14,
+   "median_s": 10.5,
+   "p90_s": 17.01,
+   "usd": 0.321
+  },
+  "browser_use": {
+   "n": 22,
+   "right": 21,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 19.31,
+   "median_s": 19.59,
+   "p90_s": 25.48,
+   "usd": 0.4071
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 66,
+   "right": 64,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 7.73,
+   "median_s": 3.58,
+   "p90_s": 12.26,
+   "usd": 0.1872
+  },
+  "browser_use": {
+   "n": 66,
+   "right": 64,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 19.11,
+   "median_s": 17.49,
+   "p90_s": 24.96,
+   "usd": 1.1799
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 6,
+   "right": 6,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 8.28,
+   "median_s": 7.72,
+   "p90_s": 10.44,
+   "usd": 0.0477
+  },
+  "browser_use": {
+   "n": 6,
+   "right": 6,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 35.42,
+   "median_s": 21.81,
+   "p90_s": 34.83,
+   "usd": 0.1251
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": true,
+  "1_strictly_more_accurate": true,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_speed": 1.59,
+  "repeat_speed": 2.47,
+  "repeat_cost": 6.3,
+  "total_cost": 3.08
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:v11_moth_name_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v12_reptile_family_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v12_reptile_family_04",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v14_crc32_03",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v1_scummvm_year_02",
+   "at": 1,
+   "why": "frozen",
+   "then": "browser_use_fallback",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v23_game_developer_04",
+   "at": 5,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v2_mime_type_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v2_mime_type_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v7_palette_author_02",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v7_palette_author_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v7_palette_author_04",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v9_calling_code_03",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:v9_calling_code_04",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:v21_champion_class_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Sustained Damage",
+   "want": "Juggernaut"
+  },
+  {
+   "row": "r0:v21_champion_class_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Ally Protection",
+   "want": "Catcher"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:v5_first_use_01",
+   "grade": "wrong",
+   "answer": "I couldn’t verify the year because Merriam-Webster’s security check blocked access to the entry.",
+   "want": "1754",
+   "reason": ""
+  },
+  {
+   "row": "r0:v9_calling_code_02",
+   "grade": "wrong",
+   "answer": "Japan’s country code is **81**. When calling from France, dial **00 + 81 + the local number**.\n\n[Source: Country Calling",
+   "want": "81",
+   "reason": ""
+  },
+  {
+   "row": "r0:v9_calling_code_03",
+   "grade": "wrong",
+   "answer": "Iceland’s country code is **354**. From Germany, dial **00 354**, followed by the local number.\n\n[Source: CountryCalling",
+   "want": "354",
+   "reason": ""
+  }
+ ]
+}

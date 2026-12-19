@@ -1,0 +1,18 @@
+all          n=102 right= 91 wrong= 3 unsure= 8 mean= 20.37s med= 18.07s p90= 26.50s $1.8486 calls=572
+first visit  n= 24 right= 21 wrong= 1 unsure= 2 mean= 19.26s med= 19.59s p90= 25.48s $0.4334 calls=130
+repeats      n= 72 right= 64 wrong= 2 unsure= 6 mean= 19.49s med= 17.70s p90= 26.50s $1.2901 calls=401
+exact        n= 24 right= 21 wrong= 1 unsure= 2 mean= 19.82s med= 18.80s p90= 25.95s $0.4345 calls=141
+same shape   n= 40 right= 36 wrong= 1 unsure= 3 mean= 20.47s med= 18.07s p90= 26.53s $0.7504 calls=230
+reworded     n=  8 right=  7 wrong= 0 unsure= 1 mean= 13.58s med= 11.21s p90= 17.79s $0.1052 calls=30
+related      n=  6 right=  6 wrong= 0 unsure= 0 mean= 35.42s med= 21.81s p90= 34.83s $0.1251 calls=41
+  v1_scummvm_year_01 unsure browser_use class=- failure=- at=None 'I couldn’t verify the year on the ScummVM wiki because the site retur | want 1990 | 
+  v3_formula_01 unsure browser_use class=- failure=- at=None 'Caffeine’s molecular formula is **C₈H₁₀N₄O₂**.\n\nChemSpider blocked  | want C8H10N4O2 | 
+  v3_formula_02 unsure browser_use class=- failure=- at=None 'I couldn’t verify caffeine’s molecular formula on ChemSpider because  | want C8H10N4O2 | 
+  v3_formula_03 unsure browser_use class=- failure=- at=None 'Aspirin’s molecular formula is **C₉H₈O₄**.\n\nChemSpider blocked acce | want C9H8O4 | 
+  v3_formula_04 unsure browser_use class=- failure=- at=None 'ChemSpider returned a “403 ERROR — Request blocked” for both its home | want C8H8O3 | 
+  v5_first_use_01 wrong browser_use class=- failure=- at=None 'I couldn’t verify the year because Merriam-Webster’s security check b | want 1754 | 
+  v5_first_use_02 unsure browser_use class=- failure=- at=None 'The year is **1754**. I couldn’t verify Merriam-Webster’s entry direc | want 1754 | 
+  v5_first_use_03 unsure browser_use class=- failure=- at=None 'I couldn’t verify the year because Merriam-Webster’s [quixotic entry] | want 1718 | 
+  v5_first_use_04 unsure browser_use class=- failure=- at=None 'I couldn’t verify the year because Merriam-Webster’s [penguin entry]( | want 1577 | 
+  v9_calling_code_02 wrong browser_use class=- failure=- at=None 'Japan’s country code is **81**. When calling from France, dial **00 + | want 81 | 
+  v9_calling_code_03 wrong browser_use class=- failure=- at=None 'Iceland’s country code is **354**. From Germany, dial **00 354**, fol | want 354 | 

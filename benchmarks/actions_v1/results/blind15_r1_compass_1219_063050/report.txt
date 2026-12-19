@@ -1,0 +1,10 @@
+all          n=102 right=100 wrong= 2 unsure= 0 mean=  8.60s med=  5.41s p90= 13.46s $0.5835 calls=109
+first visit  n= 24 right= 24 wrong= 0 unsure= 0 mean= 12.20s med= 11.11s p90= 17.01s $0.3471 calls=53
+repeats      n= 72 right= 70 wrong= 2 unsure= 0 mean=  7.43s med=  3.70s p90= 12.15s $0.1887 calls=42
+exact        n= 24 right= 24 wrong= 0 unsure= 0 mean=  9.74s med=  3.53s p90=  8.41s $0.0434 calls=7
+same shape   n= 40 right= 38 wrong= 2 unsure= 0 mean=  5.61s med=  3.58s p90= 11.90s $0.0964 calls=20
+reworded     n=  8 right=  8 wrong= 0 unsure= 0 mean=  9.58s med=  8.07s p90= 12.15s $0.0489 calls=15
+related      n=  6 right=  6 wrong= 0 unsure= 0 mean=  8.28s med=  7.72s p90= 10.44s $0.0477 calls=14
+failure classes: misunderstanding=2
+  v21_champion_class_03 wrong action_template_replay class=misunderstanding failure= at=None 'Sustained Damage' | want Juggernaut | 
+  v21_champion_class_04 wrong action_template_replay class=misunderstanding failure= at=None 'Ally Protection' | want Catcher | 
