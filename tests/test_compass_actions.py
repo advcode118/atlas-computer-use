@@ -1427,12 +1427,12 @@ def test_a_reworded_task_reads_the_same_place_only_when_it_asks_for_the_same_one
 def test_a_click_under_a_cookie_wall_says_so_at_once_and_adverts_do_not_hold_up_the_rest(tmp_path, shop):
     work = ("click", ("button", "Work it out"), "")
     done = {"expect": "Ready: {answer}", "answer": "42"}
-    actor = Actor([{"steps": [work]}, {"steps": [("click", ("button", "Accept all"), ""), work], **done}])
+    actor = Actor([{"steps": [work]}, {"steps": [("click", ("button", "Close"), ""), work], **done}])
     eng = _eng(tmp_path, actor)
     t0 = time.monotonic()
-    r = eng.act(f"On {shop.url}/walled work it out and tell me the number", f"{shop.url}/walled", fallback=False)
+    r = eng.act(f"On {shop.url}/grown-up work it out and tell me the number", f"{shop.url}/grown-up", fallback=False)
     assert r.ok and r.answer == "42" and time.monotonic() - t0 < 7, r.metadata
-    assert "We value your privacy" in actor.seen[1] and "covered by" in actor.seen[1]
+    assert "Are you over 18?" in actor.seen[1] and "covered by" in actor.seen[1]  # not a cookie notice: for the model to answer
     eng.close()
     (tmp_path / "b").mkdir()
     eng = _eng(tmp_path / "b", Actor([{"steps": [work], **done}]))
@@ -1440,6 +1440,17 @@ def test_a_click_under_a_cookie_wall_says_so_at_once_and_adverts_do_not_hold_up_
     assert eng.act(task, f"{shop.url}/restless", fallback=False).learned
     again = eng.act(task, f"{shop.url}/restless", fallback=False)
     assert again.ok and again.model_calls == 0 and again.metadata["trace"]["elapsed_s"] < 4, again.metadata
+    eng.close()
+
+
+@pytest.mark.parametrize("page,button", [("walled", "Accept all"), ("shadow-wall", "Accept all"), ("notice", "Reject all")])
+def test_a_cookie_notice_over_a_button_is_closed_without_the_model(tmp_path, shop, page, button):
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Work it out"), "")], "expect": "Ready: {answer}", "answer": "1"}]))
+    for calls in (1, 0):
+        r = eng.act(f"On {shop.url}/{page} work it out and tell me the number", f"{shop.url}/{page}", fallback=False)
+        assert r.ok and r.answer == "42" and r.model_calls == calls, r.metadata
+        done = [(s["target"] or {}).get("name") for s in r.metadata["trace"]["steps"] if s["check"] != "error"]
+        assert done == [button, "Work it out"], r.metadata
     eng.close()
 
 
@@ -1671,7 +1682,13 @@ def test_a_result_box_without_a_name_is_called_by_the_words_beside_it(tmp_path, 
     _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "", "Rise"), "8"), ("fill", ("textbox", "", "Run"), "4"), ("click", ("button", "Work out"), "")],
                             "expect": 'Box "Slope": 2', "answer": "2", "params": {"rise": "8", "run": "4"}}],
           "/slope", "work out the slope for a rise of {0} and a run of {1}",
-          [(["8", "4"], "2", 1), (["15", "5"], "3", 0), (["30", "6"], "5", 0)])
+          [(["8", "4"], "2", 1), (["15", "5"], "3", 0), (["30", "6"], "5", 0), (["4", "2"], "2", 0)])
+
+
+def test_a_result_that_is_also_a_number_typed_is_still_a_result(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "", "Rise"), "4"), ("fill", ("textbox", "", "Run"), "2"), ("click", ("button", "Work out"), "")],
+                            "expect": 'Box "Slope": 2', "answer": "2", "params": {"rise": "4", "run": "2"}}],
+          "/slope", "work out the slope for a rise of {0} and a run of {1}", [(["4", "2"], "2", 1), (["15", "5"], "3", 0)])
 
 
 def test_a_short_value_only_counts_in_a_name_the_task_says():

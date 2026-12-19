@@ -932,6 +932,19 @@ class ActionRunner:
                 batch_ok = False
                 break
             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
+            if verb == "click" and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
+                # a cookie notice: close it here, not with one more look by the model
+                shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
+                if shut:
+                    els[shut["i"]] = shut
+                    way = self._do(tab, "click", shut, shut["i"], "", trace)
+                    history.append(f"- {_describe(way)} -> " + ("ok (it lay over the page)" if way.get("ok") else f"FAILED: {way.get('error', '')}"))
+                    if way.get("ok"):
+                        recorded.append(way)
+                        if way.get("url_after") != start_url:
+                            batch_ok = False
+                            break
+                        row = self._do(tab, verb, el, idx, value, trace, el2=el2)
             history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                            + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
             if row.get("approval"):

@@ -131,7 +131,7 @@ const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
 // What text boxes hold: the result of a converter or an encoder is often put into one, and no page text shows it.
 const boxes = () => [...document.querySelectorAll('textarea,input')].filter(e => norm(e.value) && e.getClientRects().length &&
   (e.tagName === 'TEXTAREA' || ['text', 'search', 'number', 'tel', 'email', 'url', ''].includes((e.getAttribute('type') || '').toLowerCase())))
-  .slice(0, 40).map(e => [nameOf(e) || nearOf(e, '') || e.id || '', norm(e.value).slice(0, 2000)]);
+  .slice(0, 40).map(e => [nameOf(e) || nearOf(e, '') || e.id || '', norm(e.value).slice(0, 2000), e.readOnly || e.disabled]);
 const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
   type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
 const maskd = s => low(s).replace(/\d+(?:[.,]\d+)*/g, '#');  // "$1,025" and "$885.95" are both a price
@@ -451,6 +451,27 @@ OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elem
   while (t && t !== document.body && !t.shadowRoot && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
   if (!t || t === document.body) return '';
   return (t.innerText || (t.shadowRoot ? [...t.shadowRoot.children].map(x => x.innerText || '').join(' ').trim() : '') || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
+
+# The button that closes the cookie notice (or the call to subscribe) lying over an element, numbered so it can be clicked:
+# first one that refuses, then one that only closes, then one that accepts. Any other box over the page is not touched.
+WAY_OUT_JS = "(e, i) => {" + _PRELUDE + r"""
+  const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  if (!t || e.contains(t) || t.contains(e)) return null;
+  while (t && t !== document.body && !t.shadowRoot && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
+  if (!t || t === document.body) return null;
+  // the words may stand in a box of their own beside the grey layer that covers the page
+  const own = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(x => vis(x) && !x.contains(e));
+  const no = /^(?:(?:reject|decline|deny|refuse)(?: (?:all|optional|non-essential|additional|cookies|and close|all cookies|optional cookies))*|disagree|do not consent|(?:accept |allow |use )?(?:only )?(?:strictly )?(?:necessary|essential)(?: cookies)?(?: only)?)$/;
+  const shut = /^(?:(?:close|dismiss)(?: (?:this|the|dialog|form|popup|pop-up|banner|notice|message|window|modal))*|no,? thanks|not now|[\u00d7\u2715\u2716x])$/;
+  const yes = /^(?:(?:i )?(?:accept|allow|agree|consent)(?: (?:all|cookies|all cookies|and close|& close|and continue|& continue))*|got it!?|ok(?:ay)?|i understand|continue with recommended cookies)$/;
+  for (const b of [t, ...own]) {
+    const inside = b.shadowRoot || b; const say = low(b.shadowRoot ? [...inside.children].map(x => x.innerText || '').join(' ') : b.innerText);
+    const ways = /\b(?:cookies?|gdpr|your privacy|personal data|consent)\b/.test(say) ? [no, shut, yes] : /\b(?:newsletter|mailing list)\b/.test(say) ? [shut] : [];
+    const can = ways.length ? [...inside.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')].filter(x => vis(x) && !x.disabled &&
+      !(x.tagName === 'A' && /^https?:/.test(x.href) && x.href.split('#')[0] !== location.href.split('#')[0])) : [];
+    for (const way of ways) { const x = can.find(x => way.test(low(nameOf(x)))); if (!x) continue;
+      x.setAttribute('data-compass-i', String(i)); return Object.assign({ i }, specOf(x)); } }
+  return null; }"""
 
 # A real button that lies under something else of the page, which is not a window asking for an answer first.
 KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && ['submit', 'button'].includes(e.type)) || e.disabled) return false;
@@ -966,9 +987,10 @@ class Tab:
         return self._reading(work)
 
     def _box_lines(self, held: list) -> list[str]:
-        """What the text boxes hold, as lines of the page: ``Box "Result": SGk=``. Not what this run typed itself."""
-        return [f"Box {json.dumps(squash(name), ensure_ascii=False)}: {squash(value)}" for name, value in held
-                if _low(value) not in self._entered]
+        """What the text boxes hold, as lines of the page: ``Box "Result": SGk=``. Not what this run typed itself, which a
+        box nobody can type in never is: a slope of 2 is a result although 2 was also one of the numbers typed."""
+        return [f"Box {json.dumps(squash(name), ensure_ascii=False)}: {squash(value)}" for name, value, fixed in held
+                if fixed or _low(value) not in self._entered]
 
     def _reading(self, work: Callable[[Any], Any]) -> Any:
         """Read the page; if it is replaced in the middle of that, read the new one."""
@@ -1310,6 +1332,13 @@ class Tab:
     def text_el(self, text: str, near: str, idx: int) -> dict:
         """Number the one element that says exactly ``text`` (in the block that says ``near``)."""
         return self.on(lambda tab: tab.evaluate(TEXT_EL_JS, [text, near, idx]))
+
+    def way_out(self, sel: str, idx: int) -> dict | None:
+        """The button that closes the cookie notice lying over the element at ``sel``, if that is what lies there."""
+        try:
+            return self.on(lambda tab: tab.locator(sel).first.evaluate(WAY_OUT_JS, idx, timeout=1000))
+        except Exception:  # noqa: BLE001 - it is gone, or in a frame: the model looks at it
+            return None
 
     def value_source(self, value: str) -> dict | None:
         """Where the page shows ``value`` (a demo password printed next to the form), as a way to read it again.

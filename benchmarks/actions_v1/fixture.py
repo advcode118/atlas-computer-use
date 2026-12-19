@@ -89,6 +89,14 @@ EXTRA_PAGES = {
     "/walled": ("Walled", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
                           "<div id=w style='position:fixed;inset:0;background:#fff8'><p>We value your privacy</p><button onclick=\"document."
                           "getElementById('w').remove()\">Accept all</button></div>"),
+    # a cookie notice in a box of its own beside the grey layer, with a way to refuse; and a window that asks something else
+    "/notice": ("Notice", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p><div id=w>"
+                          "<div style='position:fixed;inset:0;background:#fff8'></div><div role=dialog style='position:fixed;bottom:0'>We use cookies. "
+                          "<a href='/policy'>Accept all</a> <button onclick=\"document.title='took all';w.remove()\">Accept all</button>"
+                          "<button onclick=\"document.title='refused';w.remove()\">Reject all</button></div></div>"),
+    "/grown-up": ("Grown up", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
+                              "<div id=w style='position:fixed;inset:0;background:#fff8'><p>Are you over 18?</p><button onclick=\"w.remove()\">Close"
+                              "</button></div>"),
     # the same wall inside a shadow root, as consent tools build it
     "/shadow-wall": ("Shadow wall", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
                                     "<div id=w></div><script>var r=document.getElementById('w').attachShadow({mode:'open'});r.innerHTML="
