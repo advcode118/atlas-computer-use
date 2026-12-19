@@ -1580,3 +1580,14 @@ def test_values_the_model_did_not_name_and_addresses_in_capitals():
     for kept in ([{**typed[0], "value": "{q}"}, go], [*typed, {"verb": "click", "value": "", "target": {"name": "Add to cart"}}, go],
                  [{**typed[1], "sends": True}, go], [*typed, {**go, "value": "https://other.org/{p}"}]):
         assert straight_there(kept, "https://x.org/list") == kept
+
+
+def test_of_lists_with_one_name_the_one_that_offers_the_value_is_used(tmp_path, shop):
+    from compass.actions import run_step
+    step = {"verb": "choose", "value": "{p}", "target": {"role": "combobox", "name": "go", "near": "", "tag": "select",
+                                                         "cands": ["select[name=\"go\"]"], "nth": 3, "count": 4}}
+    for value, want in (("Snorlax", "Sleeping"), ("Lapras", "Transport"), ("Gengar", "Shadow")):
+        def work(tab, value=value, want=want):
+            ok, why, _ = run_step(tab, step, {"p": value}, check=True)
+            assert ok and f"Kind: {want}" in tab.state()[1], (value, why)
+        _on(shop, "/letters", work)

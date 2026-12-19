@@ -267,6 +267,9 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
   let pick = null;
   if (hit.length === 1) pick = hit[0];
   else if (hit.length > 1 && Number.isInteger(spec.nth) && spec.nth < hit.length && spec.count === hit.length) pick = hit[spec.nth];
+  if (spec.option && hit.length > 1) {  // lists that share a name, one for each letter: the only one that offers the value
+    const offers = e => !!e.options && [...e.options].some(o => low(o.text) === low(spec.option)); const fit = hit.filter(offers);
+    if (fit.length === 1 && !(pick && offers(pick))) pick = fit[0]; }
   if (!pick && spec.first_named) {  // the task names it and the route took the first one so named (a search's top result)
     const nn = how === 'lead' ? hit : listed().filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
     if (nn.length) pick = nn[0]; }
@@ -1580,6 +1583,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         goes = (step.get("after") or {}).get("url") or ""
         if verb == "click" and spec.get("role") == "link" and chosen_by_task(step) and _PLACE.search(goes) and not spec.get("within"):
             spec["goes"] = fill_in(goes, values)
+        if verb == "choose" and "{" in str(step.get("value") or ""):
+            spec["option"] = fill_in(step["value"], values)
         start = changed = time.monotonic()
         seen = None
         while True:

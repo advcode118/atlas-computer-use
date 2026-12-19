@@ -111,6 +111,11 @@ EXTRA_PAGES = {
                              "<div><div>Legacy</div><div>Tank</div></div></section>")
        for n, tags, kind in (("Ahri", ("Mobile", "Burst"), "Burst"), ("Garen", ("Simple", "Sustained"), "Juggernaut"),
                              ("Thresh", ("Hook", "Ally Protection"), "Catcher"))},
+    # lists that share a name, each with other things in it
+    "/letters": ("Letters", "".join("<select name=go onchange=\"document.getElementById('o').textContent='Kind: '+this.value\"><option>-" +
+                                    "".join(f"<option value='{v}'>{n}" for n, v in xs) + "</select>" for xs in (
+                                        (("001 Snorlax", "by number"), ("002 Lapras", "by number")), (("Gengar", "Shadow"), ("Golem", "Rock")),
+                                        (("Lapras", "Transport"), ("Magnemite", "Magnet")), (("Snorlax", "Sleeping"),))) + "<p id=o></p>"),
     # links that say the name in one element and another name after it
     "/moths": ("Moths", "".join(f"<a href='/moth/{b.split()[0].lower()}'><strong>{a}</strong> <em>{b}</em></a><br>" for a, b in (
         ("Garden Tiger", "Arctia caja"), ("Brimstone Moth", "Opisthograptis luteolata"), ("Emperor Moth Trap", "Robinson kind")))),
