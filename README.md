@@ -194,6 +194,15 @@ print(r.metadata["trace"])  # every step: what it targeted, what the check saw, 
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
 - **From an MCP client, with no API key:** your agent drives with `act_start`, `act_step` and `act_done`. Compass records and checks every step, and the next such task replays from `act_start` with no model at all. With `--enable-llm` there is also `compass_act`, where Compass's own model drives (it needs an OpenAI key).
 
+### New tasks start from steps it already knows
+
+Compass takes its saved routes apart where the page changes: signing in, searching, opening an item. When a new task on the same site begins with steps like those, Compass runs them with the usual check on each one, and the model does only what is left. The whole task is then saved as a route of its own. For example, after "sign in and tell me the welcome message", the task "sign in, add a bottle and tell me the total" begins already signed in.
+
+- One small model call picks the pieces. Compass checks that each one starts on the page the last one ended on, and that every value is in the task word for word.
+- If a piece no longer fits the page, the model carries on from there.
+- Pieces that buy, post, send or delete are never reused this way.
+- From an MCP client, `act_start` lists `saved_pieces`. Your agent picks them, with no model in Compass.
+
 ### Be asked before anything final
 
 Pass `confirm` to let ordinary sends through (signing in, adding to a cart) and be asked before each step that commits to something: buying, paying, posting, sending a message, deleting, booking, subscribing.
