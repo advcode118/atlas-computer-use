@@ -139,6 +139,19 @@ EXTRA_PAGES = {
     "/minerals": ("Minerals", "<a href='/minerals/M'>M Index</a> <a href='/minerals/T'>T Index</a> <a href='/minerals/G'>G Index</a>"),
     **{f"/minerals/{n[0]}": (f"{n[0]} Index", f"<a href='/mineral/{n.lower()}'>{n}</a>") for n in ("Malachite", "Talc", "Galena")},
     **{f"/mineral/{n.lower()}": (n, f"<h1>{n}</h1><p>Average density: {d}</p>") for n, d in (("Malachite", "3.8"), ("Talc", "2.75"), ("Galena", "7.4"))},
+    # tables of one kind by country; in the first one the number asked for stands twice in its row
+    "/stands": ("Stands", "".join(f"<a href='/stands/{n.lower()}'>{n}</a><br>" for n in ("Malta", "Wales", "Norway", "Scotland"))),
+    **{f"/stands/{n.lower()}": (n, f"<h1>{n}</h1><table><tr><th>City<th>Club<th>Stadium<th>Cap.<th>Record</tr>" + "".join(
+        "<tr><td>" + "<td>".join(r) + "</tr>" for r in rows) + "</table>") for n, rows in (
+            ("Malta", (("Attard", "Hibs", "Ta Qali", "16,997", "16,997"), ("Paola", "Spartans", "Corradino", "2,000", "1,900"))),
+            ("Wales", (("Cardiff", "City", "Leckwith", "33,280", "33,150"), ("Swansea", "Swans", "Liberty", "20,520", "20,972"))),
+            ("Norway", (("Bergen", "Brann", "Stadion", "17,967", "24,800"), ("Molde", "MFK", "Aker", "11,249", "13,308"))),
+            ("Scotland", (("Aberdeen", "Dons", "Pittodrie", "21,412", "45,061"), ("Dundee", "Arabs", "Tannadice", "14,223", "28,000"))))},
+    # a button that the page's own layout lies over, and one under a window that wants an answer first
+    "/beneath": ("Beneath", "<form action='/ground/rhyl' style='position:relative'><button>Seek</button>"
+                        "<div style='position:absolute;inset:0'></div></form>"),
+    "/window": ("Window", "<form action='/ground/rhyl' style='position:relative'><button>Seek</button>"
+                          "<div role=dialog style='position:absolute;inset:0'>Are you over 18?</div></form>"),
     # boxes without a name, in which the result is put too
     "/slope": ("Slope", "".join(f"<div><label>{t}</label><span><input id={k}q></span></div>" for t, k in (("Rise", "a"), ("Run", "b"))) +
                "<button onclick=\"cq.value=aq.value/bq.value\">Work out</button><div><label>Slope</label><span><input id=cq readonly></span></div>"),

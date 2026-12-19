@@ -24,6 +24,7 @@ from compass.actions import (
     acting_params,
     asked_for,
     line_below,
+    lone_letter,
     pinned,
     value_in,
     Trace,
@@ -236,7 +237,9 @@ def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[
 
 def _describe(step: dict) -> str:
     t = step.get("target") or {}
-    what = f'{t.get("role", "")} "{t.get("name", "")}"' if t else ""
+    # what follows the code in a suggestion ("59718 Bozeman, MT") belongs to that one code
+    name = f'{t["lead"]} ...' if t.get("lead") and t.get("role") == "option" else t.get("name", "")
+    what = f'{t.get("role", "")} "{name}"' if t else ""
     t2 = step.get("target2") or {}
     if t2:
         what += f' onto {t2.get("role", "")} "{t2.get("name", "")}"'
@@ -1071,7 +1074,7 @@ class ActionRunner:
         url, text = tab.state()
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
-        beside = {n: way for n, v in params.items() if answer and len(answer) <= 200 and _low(v) not in _low(answer)
+        beside = {n: way for n, v in {**(values or {}), **params}.items() if answer and len(answer) <= 200 and _low(v) not in _low(answer)
                   for way in [tab.beside(answer, v)] if way}
         return {"ok": True, "beside": beside, "answer": answer or squash(str(data.get("evidence"))),
                 "answer_el": tab.answer_el(answer, re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(
@@ -1158,6 +1161,10 @@ class ActionRunner:
                 target["near"] = templatize(target.get("near") or "", words)
                 if not box:
                     target["name"] = short_in_name(target["name"], words, task)
+                    letter = lone_letter(target["name"], task) if row["verb"] == "click" and not fixed and "letter" not in params else ""
+                    if letter:
+                        return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "letter": letter}},
+                                           base_values=base_values, replaces=replaces)
                 before_it = steps[-1] if steps else {}
                 if row["verb"] == "click" and target.get("role") == "link" and _GAP.fullmatch(target["name"]) and "within" not in target and \
                         before_it.get("verb") in ("click", "hover") and not (before_it.get("after") or {}).get("url") and not DISMISS.search(
@@ -1237,10 +1244,11 @@ class ActionRunner:
         if lead := (answer_spec.get("el") or {}).get("lead"):
             answer_spec["el"]["lead"] = templatize(lead, params)
         near_name = min(((n, way) for n, way in (out.get("beside") or {}).items() if n in params),
-                        key=lambda x: x[1]["up"], default=None)  # the closest card
+                        # the closest: its own row, not the heading from which the answer is so many rows down
+                        key=lambda x: x[1]["up"] + x[1]["rel"].count(" > "), default=None)
         if near_name:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
-            if (answer_spec.get("el") or {}).get("label"):
+            if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)

@@ -27,6 +27,7 @@ import json
 import re
 import secrets
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
@@ -451,6 +452,11 @@ OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elem
   if (!t || t === document.body) return '';
   return (t.innerText || (t.shadowRoot ? [...t.shadowRoot.children].map(x => x.innerText || '').join(' ').trim() : '') || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
 
+# A real button that lies under something else of the page, which is not a window asking for an answer first.
+KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && ['submit', 'button'].includes(e.type)) || e.disabled) return false;
+  const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return !document.querySelector('dialog[open],[aria-modal=true]') && !(t && t.closest('[role=dialog],[role=alertdialog],[role=listbox]')); }"""
+
 NEW_TAB_JS = "(e) => { const a = e.closest('a[target]'); return !!a && !!a.href && !['', '_self', '_top', '_parent'].includes(a.target); }"
 
 VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
@@ -603,6 +609,15 @@ def short_in_name(name: str, params: dict[str, str], task: str) -> str:
         if 0 < len(v) < 3 and v.isalnum() and _low(name) != _low(v) and len(re.findall(_bounded(v), name)) == 1:
             return re.sub(_bounded(v), "{" + n + "}", name)
     return name
+
+
+def lone_letter(name: str, task: str) -> str:
+    """The letter in a two-word link the task names whole ("M Index" for "open the M index"), if it stands there once: the
+    model often names only what comes after it, and the next task has another letter."""
+    if "{" in name or len(name.split()) != 2 or not re.search(_bounded(name), task, re.I):
+        return ""
+    got = [w for w in name.split() if re.fullmatch(r"[A-Z]", w)]
+    return got[0] if len(got) == 1 and len(re.findall(_bounded(got[0]), task, re.I)) == 1 else ""
 
 
 def _decoded(part: str) -> str:
@@ -1243,6 +1258,9 @@ class Tab:
             if go and to.startswith("http"):
                 go(to)  # out of reach (a closed menu, a bar over it), but it says where it leads
                 return
+            if "intercepts pointer events" in msg and loc.evaluate(KEYED_JS):
+                loc.press("Enter", timeout=1500)  # the page's own layout lies over its button: the keyboard still reaches it
+                return
             loc.click(timeout=4500)
 
     def _at(self, idx: Any) -> str:
@@ -1399,36 +1417,54 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     return "\n".join(out)
 
 
+def _plain(s: Any) -> str:
+    return re.sub(r"[\W_]+", "", unquote(str(s or ""))).casefold()
+
+
 def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> str:
+    """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
+    neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again."""
+    says = lambda x: json.dumps(x, ensure_ascii=False)  # noqa: E731
+    els, words = obs.get("els") or [], [w for w in obs.get("words") or [] if len(w) > 2]
+    alike = Counter((e["role"], _low(e.get("name"))) for e in els)
+    here = re.match(r"https?://[^/?#]+", str(obs.get("url", "")))
     out = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
     if obs.get("tabs"):
         out.append("TABS (switch_tab value = number): " + "; ".join(
             f"[{t['i']}]{' (current)' if t['current'] else ''} {t['url']}" for t in obs["tabs"]))
     out.append("ELEMENTS (use the number in `el`):")
-    for e in obs.get("els") or []:
-        bits = [f"[{e['i']}] {e['role']}", json.dumps(e.get("name") or "")]
+    for e in els:
+        name, near, href = e.get("name") or "", e.get("near") or "", e.get("href") or ""
+        if here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", href):
+            href = href[here.end():]
+        if e["role"] == "link" and len(re.findall(r"[^\W\d_]", name)) > 2 and alike[(e["role"], _low(name))] == 1:
+            if not any(w in _low(near) for w in words):
+                near = ""
+            if _plain(name) == _plain(href.rstrip("/").rpartition("/")[2]):
+                href = ""
+        bits = [f"[{e['i']}] {e['role']}", says(name)]
         if e.get("type") and e["type"] not in ("text", "submit", "button"):
             bits.append(f"type={e['type']}")
-        if e.get("near") and _low(e["near"]) != _low(e.get("name")):
-            bits.append(f"near {json.dumps(e['near'])}")
+        if near and _low(near) != _low(name):
+            bits.append(f"near {says(near)}")
         if "value" in e and e["value"] != "":
-            bits.append(f"value={json.dumps(e['value'])}")
+            bits.append(f"value={says(e['value'])}")
         if "checked" in e:
             bits.append("checked" if e["checked"] else "unchecked")
         if e.get("options"):
-            bits.append("options=" + json.dumps(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > 12 else ""))
-        if e.get("href"):
-            bits.append(f"href={e['href']}")
+            bits.append("options=" + says(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > 12 else ""))
+        if href:
+            bits.append(f"href={href}")
         if e.get("disabled"):
             bits.append("disabled")
         if e.get("frame"):
-            bits.append(f"in frame {json.dumps(e['frame'])}")
+            bits.append(f"in frame {says(e['frame'])}")
         out.append(" ".join(bits)[:2000])
     text = obs.get("text") or ""
     out.append("PAGE TEXT:")
     out.append(excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) +
                ("\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else ""))
-    return "\n".join(out)
+    return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
 
 
 # ---- recording and checking one step ---------------------------------------------------------------------------------
