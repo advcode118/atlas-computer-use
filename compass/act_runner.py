@@ -14,9 +14,13 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import sessions
 from compass.actions import (
+    DISMISS,
     NO_TARGET,
+    Gone,
     drop_text,
     Tab,
+    title_beside,
+    typed_gaps,
     acting_params,
     asked_for,
     line_below,
@@ -174,8 +178,6 @@ _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
 STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
-_DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
-                      r"\b(?:cookies?|all)\b|^close ad\b", re.I)
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
 
 
@@ -204,6 +206,19 @@ def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], ans
         if hit and "{*}" not in t and (_GAP.search(pre + post) or len(re.findall(r"[^\W\d_]", pre + post)) > 2):
             out.append(pre + "{*}" + post)
     return list(dict.fromkeys(out))
+
+
+def straight_there(steps: list[dict], start_url: str) -> list[dict]:
+    """Leave out a search that came to nothing: when the model then went to an address made of the same values, that
+    address is all the route needs. Only typing, waiting and closing banners before it may go, and nothing that sent."""
+    at = next((i for i, s in reversed(list(enumerate(steps))) if s["verb"] == "goto" and "{" in str(s.get("value") or "")), 0)
+    before, gaps = steps[:at], lambda x: set(re.findall(r"\{(\w+)", json.dumps(x)))  # noqa: E731
+    if not at or site_of(str(steps[at]["value"])) != site_of(start_url) or any(
+            s.get("sends") or s.get("commits") or (s.get("target") or {}).get("type") == "password" or not (
+                s["verb"] in ("fill", "press", "wait", "scroll", "hover") or DISMISS.search(str((s.get("target") or {}).get("name") or "")))
+            for s in before) or not gaps([s.get("value") for s in before]) <= gaps(steps[at]["value"]):
+        return steps
+    return [{**steps[at], "before": ""}, *steps[at + 1:]]
 
 
 def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[str]) -> str | None:
@@ -642,8 +657,8 @@ class ActionRunner:
         """A failed step that the route can do without: closing a banner that is not there, or a step that went straight
         to the address the next one (closing an advert) was recorded to reach."""
         if why == "target_missing":
-            return bool(_DISMISS.search((steps[i].get("target") or {}).get("name") or "")) and i + 1 < len(steps)
-        if why != "no_change" or i + 1 >= len(steps) or not _DISMISS.search((steps[i + 1].get("target") or {}).get("name") or ""):
+            return bool(DISMISS.search((steps[i].get("target") or {}).get("name") or "")) and i + 1 < len(steps)
+        if why != "no_change" or i + 1 >= len(steps) or not DISMISS.search((steps[i + 1].get("target") or {}).get("name") or ""):
             return False
         goal = (steps[i + 1].get("after") or {}).get("url")
         return bool(goal) and _path_matches(goal, tab.state()[0], values, ids_follow=follow)
@@ -655,7 +670,7 @@ class ActionRunner:
         if not spec.get("fresh") or not spec.get("el"):
             return []
         el = fill_in(spec["el"], values)
-        return [v for v in (tab.read_el(el), tab.read_label(el["label"]) if el.get("label") else None) if v]
+        return [v for v in (tab.read_el(el), tab.read_label(el["label"], bool(el.get("block"))) if el.get("label") else None) if v]
 
     @staticmethod
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
@@ -666,7 +681,8 @@ class ActionRunner:
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         fresh = lambda v: v if v and _low(v) not in old else None  # noqa: E731
-        if not exact and any(_low(values.get(n)) not in _low(text) for n in spec.get("named") or []):
+        if not exact and any(
+                _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) for n in spec.get("named") or []):
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         answer, line = read_answer(spec, text, values, start_text=tab.start_text)
         el = fill_in(spec.get("el") or {}, values)
@@ -681,7 +697,7 @@ class ActionRunner:
         rows = set() if exact else gaps(spec.get("pre"), spec.get("post"), spec.get("line")) - acting - gaps(
             (spec.get("el") or {}).get("label"))
         if el.get("asked"):  # the fact the task asks for, by what the page calls it, wherever it stands now
-            value = fresh(tab.read_label(el["label"]))
+            value = fresh(tab.read_label(el["label"], bool(el.get("block"))))
             if value:
                 return value, value, "label"
             if not exact:
@@ -695,7 +711,8 @@ class ActionRunner:
                 return None, "", ""  # only that card tells one value's answer from another's
         # The same element, read again (the second book of another category). Only when the task was matched word
         # for word, so the position it asks for is the one saved; never after a model mapped a reworded task.
-        by_position = by_position and not rows
+        # Not if the learned answer stood in several places alike ("Burst", a tag and the class): which one was meant?
+        by_position = by_position and not rows and (exact or not el.get("many"))
         value = fresh(tab.read_el(el)) if el else None
         if answer is None:
             return (value, value, "position") if value and by_position else (None, "", "")
@@ -998,7 +1015,13 @@ class ActionRunner:
             if verb == "fill" and spec and spec.get("type") == "password" and value and value not in self._task:
                 row["value_from_page"] = tab.value_source(value)  # where the page shows it, if it does
             sent_before = len(tab.sent)
-            tab.act(verb, sel, value, sel2)
+            try:
+                tab.act(verb, sel, value, sel2)
+            except Gone:  # drawn again a moment ago: nothing was done yet
+                got = tab.resolve(spec) if spec else {}
+                if not got.get("ok"):
+                    raise
+                tab.act(verb, got["sel"], value, sel2)
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
@@ -1045,7 +1068,8 @@ class ActionRunner:
         beside = {n: way for n, v in params.items() if answer and len(answer) <= 200 and _low(v) not in _low(answer)
                   for way in [tab.beside(answer, v)] if way}
         return {"ok": True, "beside": beside, "answer": answer or squash(str(data.get("evidence"))),
-                "answer_el": tab.answer_el(answer) if answer and len(answer) <= 200 else None,
+                "answer_el": tab.answer_el(answer, re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(
+                    r"https?://\S+", " ", task), params)))) if answer and len(answer) <= 200 else None,
                 "evidence": squash(str(data.get("evidence") or "")), "params": params,
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent)}
@@ -1139,7 +1163,7 @@ class ActionRunner:
                 "verb": row["verb"],
                 "target": target,
                 "before": address(row.get("before") or ""),
-                "value": ("{" + v_name + "}") if v_name else address(value, True) if row["verb"] == "goto" else templatize(value, params),
+                "value": ("{" + v_name + "}") if v_name else address(value, True) if row["verb"] == "goto" else typed_gaps(value, params),
                 "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, out["answer"]))
                           for k, v in (row.get("after") or {}).items()},
             }
@@ -1176,6 +1200,7 @@ class ActionRunner:
             steps.append(step)
         if not steps and (base_values or out.get("prefix")):
             return False
+        steps = straight_there(steps, url)
         under = line_below(out["answer"], out["evidence"], out.get("final_text") or "")
         if under and not asked_for(under[0], task, params):
             under = None
@@ -1186,9 +1211,13 @@ class ActionRunner:
                 answer_spec.update(kind="pattern", pre="", post="")
             answer_spec["above"] = templatize(under[0], params)
             answer_spec.pop("row", None)
+        title = "" if fixed or under else title_beside(answer_spec, task, params)
+        if title and "title" not in params:
+            return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},
+                               base_values=base_values, replaces=replaces)
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
-                                      and _low(v) in _low(out.get("final_text")) and (moved or _low(v) not in _low(out.get("start_text"))))
+                                      and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or _low(v) not in _low(out.get("start_text"))))
         if (label := (answer_spec.get("el") or {}).get("label")) is not None:
             answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and asked_for(label, task, params)
             answer_spec["el"]["label"] = templatize(label, params)

@@ -530,6 +530,9 @@ def test_blind_action_set_is_pinned():
     v14 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v14.json").read_text(encoding="utf-8"))
     digest14 = hashlib.sha256(json.dumps(v14["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest14 == "58aba97bc07e8f39be3d0025e523a302365aa9ac04bb223f0d30aba80da2adbb"
+    v15 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v15.json").read_text(encoding="utf-8"))
+    digest15 = hashlib.sha256(json.dumps(v15["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest15 == "2f8c7e680e37f468817134af6ef6855d48ae0835118ff65060d2a564449b6929"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():
@@ -1490,3 +1493,101 @@ def test_two_turns_that_waited_do_not_wait_again_for_a_page_that_has_changed(tmp
     r = eng.act(f"On {shop.url}/letting-in press Enter and tell me the total", f"{shop.url}/letting-in", fallback=False)
     assert r.ok and r.answer == "77" and time.monotonic() - t0 < 20, r.metadata
     eng.close()
+
+
+def test_a_button_drawn_again_before_the_click_is_found_again_at_once(shop):
+    from compass.actions import Gone, run_step
+    redraw = "() => { const b = document.querySelector('button'); b.replaceWith(Object.assign(b.cloneNode(true), {onclick: b.onclick})); " \
+             "document.querySelectorAll('[data-compass-t]').forEach(e => e.removeAttribute('data-compass-t')); }"
+
+    def work(tab):
+        spec = {"role": "button", "name": "Accept all"}
+        got = tab.resolve(spec)
+        tab.on(lambda t: t.evaluate(redraw))
+        t0 = time.monotonic()
+        with pytest.raises(Gone):
+            tab.act("click", got["sel"])
+        find, again = tab.resolve, []
+
+        def once(s):  # the page draws it again right after it was found
+            out = find(s)
+            if not again:
+                again.append(1)
+                tab.on(lambda t: t.evaluate(redraw))
+            return out
+        tab.resolve = once
+        ok, why, _ = run_step(tab, {"verb": "click", "target": spec, "after": {}}, {}, check=True)
+        assert ok and "We value your privacy" not in tab.state()[1], why
+        assert time.monotonic() - t0 < 8  # it used to wait 30 s for a button that was no more
+    _on(shop, "/walled", work)
+
+
+def test_an_answer_that_is_also_a_tag_is_read_under_the_name_the_task_asks_for(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Ahri"), "")], "last": True, "params": {"champion": "Ahri"}},
+                   {"read": {"answer": "Burst", "evidence": "Burst"}}])
+    eng = _eng(tmp_path, actor)
+    for n, kind, calls in (("Ahri", "Burst", 2), ("Garen", "Juggernaut", 0), ("Thresh", "Catcher", 0)):
+        r = eng.act(f"On {shop.url}/champions open {n} and tell me its class", f"{shop.url}/champions", commit_approved=True, fallback=False)
+        assert r.answer == kind and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_an_answer_that_stands_in_several_places_is_not_read_by_its_place_for_another_value(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Ahri"), "")], "last": True, "params": {"champion": "Ahri"}},
+                   {"read": {"answer": "Burst", "evidence": "Burst"}}, {"read": {"answer": "Juggernaut", "evidence": "Juggernaut"}}])
+    eng = _eng(tmp_path, actor)
+    for n, kind, calls in (("Ahri", "Burst", 2), ("Ahri", "Burst", 0), ("Garen", "Juggernaut", 1)):  # "kind" names nothing on the page
+        r = eng.act(f"On {shop.url}/champions open {n} and tell me what kind it is", f"{shop.url}/champions", commit_approved=True, fallback=False)
+        assert r.answer == kind and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_a_link_that_names_the_thing_and_then_something_of_its_own_is_followed_for_another_one(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Garden Tiger Arctia caja"), "")], "last": True, "params": {"moth": "Garden Tiger"}},
+                   {"read": {"answer": "Erebidae", "evidence": "Family: Erebidae"}}, {"impossible": "not listed"}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda n: eng.act(f"On {shop.url}/moths open {n} and tell me its family", f"{shop.url}/moths", commit_approved=True, fallback=False)  # noqa: E731
+    assert ask("Garden Tiger").answer == "Erebidae"
+    r = ask("Brimstone Moth")
+    assert r.answer == "Geometridae" and r.model_calls == 0, r.metadata
+    assert not ask("Emperor Moth").ok  # "Emperor Moth Trap" is another thing
+    eng.close()
+
+
+def test_one_proper_name_beside_a_number_may_change_and_no_more():
+    spec = {"kind": "pattern", "pre": "", "post": " - Japanese country code must be dialed next", "answer": "81"}
+    page = "00 - Germany exit code to dial first\n354 - Icelandic country code must be dialed next"
+    assert read_answer(spec, page, {})[0] == "354"
+    assert read_answer(spec, page + "\n47 - Norwegian country code must be dialed next", {})[0] is None  # which one?
+    assert read_answer(spec, "354 - Icelandic area code must be dialed next", {})[0] is None
+    assert read_answer({**spec, "post": " - Japanese country code"}, "354 - Icelandic country code", {})[0] is None  # too short to know
+
+
+def test_values_the_model_did_not_name_and_addresses_in_capitals():
+    from compass.act_runner import straight_there
+    from compass.actions import title_beside, typed_gaps
+    assert typed_gaps("84, 126", {"a": "84", "b": "126"}) == "{a}, {b}"
+    assert typed_gaps("4, 4", {"a": "4"}) == "4, 4" and typed_gaps("184", {"a": "84"}) == "184"
+    assert templatize("/file-extension/EPUB", {"x": "epub"}, url=True) == "/file-extension/{x}"
+    spec = {"kind": "pattern", "pre": "The Murder on the Links (", "post": ")"}
+    task = "On https://x.org/ search for the series Hercule Poirot and tell me the year of the book The Murder on the Links"
+    assert title_beside(spec, task, {"series": "Hercule Poirot"}) == "The Murder on the Links"
+    assert title_beside(spec, task, {"book": "The Murder on the Links"}) == ""
+    assert title_beside({**spec, "pre": "Number of pages "}, "tell me the number of pages", {}) == ""
+    go = {"verb": "goto", "value": "https://x.org/list/{p:slug}", "before": "/list"}
+    typed = [{"verb": "fill", "value": "{p}", "target": {}}, {"verb": "press", "value": "Enter", "target": {}}]
+    assert straight_there([*typed, go], "https://x.org/list") == [{**go, "before": ""}]
+    for kept in ([{**typed[0], "value": "{q}"}, go], [*typed, {"verb": "click", "value": "", "target": {"name": "Add to cart"}}, go],
+                 [{**typed[1], "sends": True}, go], [*typed, {**go, "value": "https://other.org/{p}"}]):
+        assert straight_there(kept, "https://x.org/list") == kept
+
+
+def test_of_lists_with_one_name_the_one_that_offers_the_value_is_used(tmp_path, shop):
+    from compass.actions import run_step
+    step = {"verb": "choose", "value": "{p}", "target": {"role": "combobox", "name": "go", "near": "", "tag": "select",
+                                                         "cands": ["select[name=\"go\"]"], "nth": 3, "count": 4}}
+    for value, want in (("Snorlax", "Sleeping"), ("Lapras", "Transport"), ("Gengar", "Shadow")):
+        def work(tab, value=value, want=want):
+            ok, why, _ = run_step(tab, step, {"p": value}, check=True)
+            assert ok and f"Kind: {want}" in tab.state()[1], (value, why)
+        _on(shop, "/letters", work)

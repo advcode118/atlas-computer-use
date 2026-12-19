@@ -24,6 +24,32 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 15: most right, but two wrong answers and repeats under 3x
+
+[Preregistered](PREREGISTRATION_v15.md), 102 pairs on 24 new sites. Run once per arm at commit `d426eea4` (`results/blind15_r1_*`, bars in `results/blind15_compare.json`). 8 pairs are excluded under the preregistered rule: ScummVM's wiki (1), ChemSpider (4) and Merriam-Webster (3) refused Browser Use. That leaves 94: 22 first visits, 66 repeats and 6 related tasks.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 92 / 2 / 0 | 91 / 3 / 0 |
+| First visit (22), mean / p90 | 12.1 s / 17.0 s | 19.3 s / 25.5 s |
+| Repeats (66), mean / p90 | 7.7 s / 12.3 s | 19.1 s / 25.0 s |
+| Related tasks (6), mean / p90 | 8.3 s / 10.4 s | 35.4 s / 34.8 s |
+| All, mean / p90 | 8.8 s / 14.0 s, $0.56 in total | 20.2 s / 26.0 s, $1.71 in total |
+
+| Bar | Result |
+|---|---|
+| At least as many right, no more wrong | passed as graded: 92 and 2 against 91 and 3 |
+| First visits within 1.25x of its time | passed: 0.63x |
+| Repeats at least 3x faster | **failed:** 2.47x |
+| Cheaper in total, repeats at least 3x cheaper | passed: 3.1x and 6.3x |
+
+**Read by hand, Browser Use gave no wrong answer.** Two of its three are the right calling code in a reply a few characters over the grader's limit of 200. The third says that Merriam-Webster's check blocked it, which the rule leaves in only because that run did not end as unsure. Compass's two wrong answers are really wrong, so the accuracy bar was passed by the letter only.
+
+- **The two wrong answers** are on the League of Legends wiki. "Burst" is Ahri's class and also one of her tags. Compass remembered the place of the tag and read the tag there for the next two champions.
+- **Repeats:** one took 133 s. A page drew its Search button again just after Compass had found it, and the browser driver waited 30 s for the old one before Browser Use took over. Without that task repeats would have been about 3.3x faster. Twelve others needed the model again: addresses in capitals, links that go on with another name, values the model had not marked as such.
+
+All of this is fixed after the run (tests in `tests/test_compass_actions.py`), and measured on the next set only.
+
 ## Set 14: nothing wrong and over 3x on repeats, but four tasks without an answer
 
 [Preregistered](PREREGISTRATION_v14.md), 115 pairs on 26 new sites. Run once per arm at commit `450de59b` (`results/blind14_r1_*`, bars in `results/blind14_compare.json`). 13 pairs are excluded under the preregistered rule (a site was down or refused one of the tools): 12 where DistroWatch, StrategyWiki or Difford's Guide refused Browser Use, and 1 where winget.run answered Compass with an error. That leaves 102: 22 first visits, 70 repeats and 10 related tasks.

@@ -104,6 +104,24 @@ EXTRA_PAGES = {
                                 "".join(f"<option value='/things/{x}'>{k:03d} {x}" for k, x in enumerate(xs, 1)) + "</select>"
                                 for n, xs in (("First", [f"one{i}" for i in range(30)] + ["Snorlax"]), ("Second", ["Lapras", "Gengar"]))) +
                         "".join(f"<a href='/item?id={i}'>More {i}</a><br>" for i in range(300, 500)) + "<a href='/things/rare'>Zubrowka details</a>"),
+    # the class of a champion, which is also one of the tags above it, in blocks that are no table
+    "/champions": ("Champions", "".join(f"<a href='/champion/{n}'>{n}</a><br>" for n in ("Ahri", "Garen", "Thresh"))),
+    **{f"/champion/{n}": (n, f"<h1>{n}</h1><div><p>Tags</p><div>{''.join(f'<span>{t}</span> ' for t in tags)}</div></div>"
+                             f"<section><div><div>Class</div><div><span><i></i><a href='/c'>{kind}</a></span></div></div>"
+                             "<div><div>Legacy</div><div>Tank</div></div></section>")
+       for n, tags, kind in (("Ahri", ("Mobile", "Burst"), "Burst"), ("Garen", ("Simple", "Sustained"), "Juggernaut"),
+                             ("Thresh", ("Hook", "Ally Protection"), "Catcher"))},
+    # lists that share a name, each with other things in it
+    "/letters": ("Letters", "".join("<select name=go onchange=\"document.getElementById('o').textContent='Kind: '+this.value\"><option>-" +
+                                    "".join(f"<option value='{v}'>{n}" for n, v in xs) + "</select>" for xs in (
+                                        (("001 Snorlax", "by number"), ("002 Lapras", "by number")), (("Gengar", "Shadow"), ("Golem", "Rock")),
+                                        (("Lapras", "Transport"), ("Magnemite", "Magnet")), (("Snorlax", "Sleeping"),))) + "<p id=o></p>"),
+    # links that say the name in one element and another name after it
+    "/moths": ("Moths", "".join(f"<a href='/moth/{b.split()[0].lower()}'><strong>{a}</strong> <em>{b}</em></a><br>" for a, b in (
+        ("Garden Tiger", "Arctia caja"), ("Brimstone Moth", "Opisthograptis luteolata"), ("Emperor Moth Trap", "Robinson kind")))),
+    "/moth/arctia": ("Moth", "<h1>Garden Tiger</h1><p>Family: Erebidae</p>"),
+    "/moth/opisthograptis": ("Moth", "<h1>Brimstone Moth</h1><p>Family: Geometridae</p>"),
+    "/moth/robinson": ("Moth", "<h1>Emperor Moth Trap</h1><p>Family: none</p>"),
     # the answer stands under thousands of characters of menu
     "/deep": ("Deep", "".join(f"<a href='/item?id={i}'>Menu thing number {i}</a><br>" for i in range(700)) +
                       "<table><tr><td>Classification<td>Height<tr><td>Sleeping kind<td>2.1m</table>" +
