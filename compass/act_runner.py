@@ -122,6 +122,7 @@ READ_SCHEMA: dict[str, Any] = {
     "required": ["done", "answer", "evidence"],
     "properties": {"done": {"type": "boolean"}, "answer": {"type": "string"}, "evidence": {"type": "string"}},
 }
+TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 READ_CHARS = 8000  # of the page's text
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
@@ -382,7 +383,7 @@ class ActionRunner:
                     "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills[:8]]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
-                                       deadline=deadline, json_schema=ROUTE_SCHEMA, schema_name="route",
+                                       deadline=deadline, most_s=TURN_S, json_schema=ROUTE_SCHEMA, schema_name="route",
                                        messages=[{"role": "user", "content": json.dumps({"new_task": task, "start_url": url,
                                                                                           "routes": listing})}])
         except (TimeoutError, BudgetExceeded):
@@ -616,7 +617,7 @@ class ActionRunner:
             t0 = time.monotonic()
             try:
                 reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": "\n\n".join(msg)}],
-                                           max_out=2500, effort=self.effort, tag="act", deadline=deadline,
+                                           max_out=2500, effort=self.effort, tag="act", deadline=deadline, most_s=TURN_S,
                                            json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
             except BudgetExceeded:
                 raise
@@ -694,7 +695,7 @@ class ActionRunner:
         t0 = time.monotonic()
         try:
             reply = self.eng._call_llm(meter, system=READ_SYSTEM, max_out=1200, effort=self.effort, tag="act_read",
-                                       deadline=deadline, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
+                                       deadline=deadline, most_s=TURN_S, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
                                        messages=[{"role": "user", "content": f"TASK: {task}\n\n{done}\n\nURL: {url}\nPAGE TEXT:\n"
                                                                              f"{text[:READ_CHARS]}{cut}"}])
         except BudgetExceeded:
@@ -778,11 +779,12 @@ class ActionRunner:
         if el.get("plain"):
             spec["plain"] = True
         try:
-            for _ in range(2):
+            for _ in range(5):
                 hits = [int(x) for x in tab.probe(spec).get("idx") or [] if str(x).isdigit()]
                 if idx in hits or el.get("plain"):
                     break
-                now = tab.live_spec(idx)  # renamed in the moment between the two looks
+                tab.on(lambda t: t.wait_for_timeout(120))  # still fading in, or just renamed
+                now = tab.live_spec(idx)
                 if not now:
                     break
                 spec.update({k: now.get(k) for k in ("role", "name", "near", "tag", "type", "cands")})

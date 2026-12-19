@@ -243,10 +243,8 @@ FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
 }"""
 
 # The box the cursor is in, if it still holds what was just typed: some boxes are drawn again, under another name.
-FOCUSED_JS = "([value, mark]) => {" + _PRELUDE + r"""
-  const e = document.activeElement; if (!e || !['INPUT', 'TEXTAREA'].includes(e.tagName) || low(e.value) !== low(value)) return false;
-  e.setAttribute('data-compass-t', mark); return true;
-}"""
+FOCUSED_JS = """(value) => { const e = document.activeElement, low = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  return !!e && ['INPUT', 'TEXTAREA'].includes(e.tagName) && low(e.value) === low(value); }"""
 
 STATE_JS = "() => {" + _PRELUDE + " return [location.href, document.body ? document.body.innerText : '', boxes()]; }"
 
@@ -331,6 +329,13 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
   e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect();
   const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return !!top && top !== e && e.closest('label').contains(top); }"""
+
+# What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
+OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  if (!t || e.contains(t) || t.contains(e)) return '';
+  while (t && t !== document.body && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
+  if (!t || t === document.body) return '';
+  return (t.innerText || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
 
 NEW_TAB_JS = "(e) => { const a = e.closest('a[target]'); return !!a && !!a.href && !['', '_self', '_top', '_parent'].includes(a.target); }"
 
@@ -833,14 +838,9 @@ class Tab:
         got["sel"] = f'[data-compass-t="{mark}"]'
         return got
 
-    def focused(self, value: str) -> str:
-        """A selector for the box the cursor is in, if it holds ``value``; else nothing."""
-        mark = secrets.token_hex(4)
-
-        def work(tab):
-            self._marks[mark] = tab.main_frame
-            return tab.evaluate(FOCUSED_JS, [value, mark])
-        return f'[data-compass-t="{mark}"]' if value and self.on(work) else ""
+    def focused(self, value: str) -> bool:
+        """Is the cursor in a box that holds ``value``?"""
+        return bool(value) and bool(self.on(lambda tab: tab.evaluate(FOCUSED_JS, value)))
 
     def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
         busy = getattr(self.session, "_busy", None)
@@ -851,7 +851,8 @@ class Tab:
             except Exception:  # noqa: BLE001
                 pass
             end = time.monotonic() + most_s
-            last, since = None, time.monotonic()
+            last, since, text_since = None, time.monotonic(), time.monotonic()
+            site = registrable(urlsplit(tab.url).hostname or "")
             while time.monotonic() < end:
                 try:
                     now_sig = tab.evaluate("() => [location.href, document.body ? document.body.innerText.length : 0, "
@@ -859,11 +860,14 @@ class Tab:
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
+                if now_sig is None or last is None or now_sig[:2] != last[:2]:
+                    text_since = t
                 if now_sig != last:
                     last, since = now_sig, t
-                elif busy and busy.loading() and t - since < 2.5:
+                still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
+                if busy and still < 2.5 and busy.loading("" if still < 1.5 else site):
                     pass
-                elif (t - since) * 1000 >= quiet_ms:
+                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(700, quiet_ms):
                     return
                 tab.wait_for_timeout(50)
         self.on(work)
@@ -882,7 +886,7 @@ class Tab:
             if verb == "click":
                 if loc.evaluate(NEW_TAB_JS):
                     opens.append(True)
-                (loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc).click(timeout=6000)
+                self._click(loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc)
             elif verb == "fill":
                 loc.fill(str(value), timeout=6000)
                 try:  # fill types no keys: pages that filter on keyup would not notice
@@ -958,6 +962,21 @@ class Tab:
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
         s._refused()  # raises NeedsApproval when the step tried to send something unapproved
+
+    @staticmethod
+    def _click(loc: Any) -> None:
+        """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
+        try:
+            loc.click(timeout=1500)
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc)
+            if "performing click" in msg or "click action done" in msg:
+                raise  # it was clicked: never twice
+            if "intercepts pointer events" in msg:
+                over = loc.evaluate(OVER_JS)
+                if over:
+                    raise PageError(f"covered by {over!r}: close that first") from None
+            loc.click(timeout=4500)
 
     def _at(self, idx: Any) -> str:
         return f'[data-compass-i="{idx}"]'
@@ -1168,15 +1187,20 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     return True
 
 
-def went_to(link: str, recorded: str, before_url: str, url: str) -> bool:
+def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[str, str] | None = None) -> bool:
     """Did a click on ``link``, the one the task names, open the page it points to? Then the page is right whatever words
-    its address is made of ("/mens-tee" for "Men's Tee"). It must be the same kind of address as the recorded one."""
+    its address is made of ("/mens-tee" for "Men's Tee"). It must be the same kind of address as the recorded one.
+    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section."""
     if not link.startswith("http") or _path_key(url) == _path_key(before_url):
         return False
     to, now = urlsplit(link), urlsplit(url)
     parts = lambda path: len([x for x in path.split("/") if x])  # noqa: E731
-    return (to.hostname == now.hostname and _decoded(to.path.rstrip("/")) == _decoded(now.path.rstrip("/"))
-            and parts(now.path) == parts(recorded.partition("?")[0]) and set(to.query.split("&")) - {""} <= set(now.query.split("&")))
+    if to.hostname != now.hostname or parts(now.path) != parts(recorded.partition("?")[0]):
+        return False
+    a, b = _decoded(to.path.rstrip("/")).split("/"), _decoded(now.path.rstrip("/")).split("/")
+    if a != b and a[:-1] == b[:-1] and {_slug(v) for v in (values or {}).values()} & set(b[1:-1]):
+        return True
+    return (a == b and set(to.query.split("&")) - {""} <= set(now.query.split("&")))
 
 
 def _same_page(recorded: str, landed: tuple[str, str] | None, url: str) -> bool:
@@ -1251,6 +1275,13 @@ def same_step(a: dict, b: dict) -> bool:
             and all(ta.get(k) == tb.get(k) for k in ("role", "name", "near", "within")))
 
 
+def same_target(a: dict, b: dict) -> bool:
+    """Are both steps about the same box? One may have been recorded after the page renamed it."""
+    ta, tb = a.get("target") or {}, b.get("target") or {}
+    return ta.get("frame") == tb.get("frame") and not ta.get("frame") and (
+        ta.get("name") == tb.get("name") or bool(set(ta.get("cands") or []) & set(tb.get("cands") or [])))
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None) -> tuple[bool, str, dict]:
@@ -1275,14 +1306,13 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
         end = time.monotonic() + 4.0
         while True:
+            if verb == "press" and prev and prev["verb"] == "fill" and same_target(prev, step) and tab.focused(
+                    str(fill_in(prev.get("value") or "", values))):
+                got = {"ok": True, "sel": "", "how": "focused"}  # Enter, in the box just typed in, however it is drawn now
+                break
             got = tab.resolve(spec)
             if got.get("ok") or time.monotonic() > end:
                 break
-            if verb == "press" and prev and prev["verb"] == "fill" and not spec.get("frame"):
-                held = tab.focused(str(fill_in(prev.get("value") or "", values)))  # Enter, in the box just typed in
-                if held:
-                    got = {"ok": True, "sel": held, "how": "focused"}
-                    break
             tab.on(lambda t: t.wait_for_timeout(150))
         info["how"] = got.get("how")
         if not got.get("ok"):
@@ -1336,7 +1366,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             if check_after(step, u, t, values, ids_follow, before_text):
                 hit.append(-1)
                 return True
-            if link and went_to(link, step["after"]["url"], before_url, u) and tab.status() < 400:
+            if link and went_to(link, step["after"]["url"], before_url, u, values) and tab.status() < 400:
                 info["landed"] = (step["after"]["url"], u)
                 return True
             for j, b in enumerate(alts):

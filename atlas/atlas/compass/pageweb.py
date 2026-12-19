@@ -35,6 +35,12 @@ _STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?
                          r"(?:[/.]|$)|/cdn-cgi/", re.I)
 
 
+# Hosts that only serve adverts. Nothing a task asks for comes from them, and pages with them never come to rest.
+_ADVERTS = re.compile(r"(?:^|\.)(?:doubleclick\.net|googlesyndication\.com|adnxs\.com|amazon-adsystem\.com|criteo\.(?:com|net)"
+                      r"|rubiconproject\.com|pubmatic\.com|openx\.net|casalemedia\.com|adsrvr\.org|3lift\.com|bidswitch\.net"
+                      r"|smartadserver\.com|taboola\.com|outbrain\.com|sharethrough\.com|indexww\.com)$", re.I)
+
+
 def public_addresses(host: str, port: int = 443, private_ok: bool = False) -> list[str]:
     """IPv4 addresses of ``host``, all public unless ``private_ok``; anything else is refused."""
     try:
@@ -523,6 +529,8 @@ def _guard_for(web: Web, refused: list | None = None):
         request = route.request
         if request.resource_type in ("image", "media", "font", "ping", "beacon"):
             return route.abort()
+        if _ADVERTS.search(urlsplit(request.url).hostname or "") and _other_site(request):
+            return route.abort()
         if request.url.startswith(("http:", "https:")):
             try:
                 web._allowed(request.url, waiting=lambda: _yield_to_page(request),
@@ -622,9 +630,11 @@ class _Busy(set):
         super().discard(request)
         self.begun.pop(request, None)
 
-    def loading(self) -> bool:
+    def loading(self, site: str = "") -> bool:
+        """Is anything still loading, or anything from ``site``?"""
         now = time.monotonic()
-        return any(now - t < self.POLL_S for t in list(self.begun.values()))
+        return any(now - t < self.POLL_S and (not site or registrable(urlsplit(r.url).hostname or "") == site)
+                   for r, t in list(self.begun.items()))
 
 
 def _loading(tab) -> _Busy:

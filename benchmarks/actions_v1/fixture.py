@@ -84,6 +84,21 @@ EXTRA_PAGES = {
                           "<script>setTimeout(function(){fetch('http://ads.slow.example/x').catch(function(){})},400)</script>"),
     # a page that freezes for a few seconds when its button is clicked
     "/freeze": ("Freeze", "<button onclick=\"setTimeout(function(){var e=Date.now()+5000;while(Date.now()<e);},30)\">Work</button><p>Idle</p>"),
+    # a cookie wall over the whole page, which goes when it is answered
+    "/walled": ("Walled", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
+                          "<div id=w style='position:fixed;inset:0;background:#fff8'><p>We value your privacy</p><button onclick=\"document."
+                          "getElementById('w').remove()\">Accept all</button></div>"),
+    # adverts that never come to rest, and an answer that does
+    "/restless": ("Restless", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
+                              "<div id=a></div><script>setInterval(function(){document.getElementById('a').appendChild(document."
+                              "createElement('i'))},60)</script>"),
+    # a search button that goes and fades in again as something is typed
+    "/fading": ("Fading", "<style>#b.off{opacity:0}</style><input id=q aria-label=Word><button id=b onclick=\"document."
+                          "getElementById('o').textContent='Found '+document.getElementById('q').value\">Search</button><p id=o></p>"
+                          "<script>document.getElementById('q').addEventListener('input',function(){var b=document.getElementById('b');"
+                          "b.className='off';setTimeout(function(){b.className=''},450)})</script>"),
+    # modules whose links send on to the first page of their section
+    "/modules": ("Modules", "".join(f"<a href='/{m.lower()}/module'>{m}</a> " for m in ("Leave", "Time", "Recruitment"))),
     "/one-shelf": ("Shelf", "<div><p>Shelf 1</p><button onclick=\"document.getElementById('o').textContent='Opened shelf 1'\">Open"
                             "</button></div><p id=o></p>"),
     # text that takes clicks though nothing about it says so
@@ -290,6 +305,12 @@ class ShopFixture:
                 if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
                     title, body = EXTRA_PAGES[u.path]
                     return self._send(_page(title, body, user), sid)
+                section, _, page = u.path.strip("/").partition("/")
+                first = {"leave": "list", "time": "sheet", "recruitment": "people"}.get(section)
+                if first and page == "module":
+                    return self._send(b"", sid, 302, f"/{section}/{first}")
+                if first and page == first:
+                    return self._send(_page(first.title(), f"<p>{len(section) * 3} records found</p>", user), sid)
                 if u.path == "/sounds":  # each button writes its own message into one place
                     btns = "".join(f'<button onclick="document.getElementById(\'demo\').textContent=\'{m}\'">{a}</button>'
                                    for a, m in (("Cat", "Meow!"), ("Dog", "Woof!"), ("Cow", "Moo!")))

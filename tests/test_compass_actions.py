@@ -1193,3 +1193,62 @@ def test_a_reworded_task_reads_the_same_place_only_when_it_asks_for_the_same_one
     assert not went_to(a, "/x/{p:slug}/more", b, a) and not went_to(b, "/list", b, b)
     assert not went_to(a + "?id=2", "/x/{p:slug}", b, a + "?id=3") and not went_to(a, "/x/{p:slug}", b, "https://t.test/x/mens-tee")
     assert same_option("Yard", "Yards") and same_option("Extra Large", "extra large") and not same_option("Large", "Extra Large")
+
+
+def test_a_click_under_a_cookie_wall_says_so_at_once_and_adverts_do_not_hold_up_the_rest(tmp_path, shop):
+    work = ("click", ("button", "Work it out"), "")
+    done = {"expect": "Ready: {answer}", "answer": "42"}
+    actor = Actor([{"steps": [work]}, {"steps": [("click", ("button", "Accept all"), ""), work], **done}])
+    eng = _eng(tmp_path, actor)
+    t0 = time.monotonic()
+    r = eng.act(f"On {shop.url}/walled work it out and tell me the number", f"{shop.url}/walled", fallback=False)
+    assert r.ok and r.answer == "42" and time.monotonic() - t0 < 7, r.metadata
+    assert "We value your privacy" in actor.seen[1] and "covered by" in actor.seen[1]
+    eng.close()
+    (tmp_path / "b").mkdir()
+    eng = _eng(tmp_path / "b", Actor([{"steps": [work], **done}]))
+    task = f"On {shop.url}/restless work it out and tell me the number"
+    assert eng.act(task, f"{shop.url}/restless", fallback=False).learned
+    again = eng.act(task, f"{shop.url}/restless", fallback=False)
+    assert again.ok and again.model_calls == 0 and again.metadata["trace"]["elapsed_s"] < 4, again.metadata
+    eng.close()
+
+
+def test_a_button_that_fades_in_is_saved_and_used_again(tmp_path, shop):
+    t = "On {u}/fading search for {w} and tell me what is found"
+    _twice(tmp_path, shop, "/fading", t.format(u=shop.url, w="Nerds"), [
+        {"steps": [("fill", ("textbox", "Word"), "Nerds"), ("click", ("button", "Search"), "")], "expect": "Found {answer}", "answer": "x", "params": {"word": "Nerds"}}],
+        "Nerds", t.format(u=shop.url, w="Bon Bons"), "Bon Bons")
+
+
+def test_a_link_that_sends_on_to_another_page_of_its_section(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Recruitment"), "")], "expect": "{answer} records found", "answer": "1",
+                    "params": {"module": "Recruitment"}}])
+    eng = _eng(tmp_path, actor)
+    first, leave = _each(eng, actor, shop, "/modules", "On {u}/modules open {p} and tell me how many records there are",
+                         {"p": "Recruitment"}, {"p": "Leave"})
+    assert first[0].learned and leave[0].ok and leave[0].answer == "15" and leave[0].model_calls == 0, leave[0].metadata
+    eng.close()
+
+
+def test_a_model_call_given_up_on_is_counted_at_its_worst_case(tmp_path, monkeypatch):
+    import httpx
+
+    from compass import spend
+
+    class Slow:
+        n = 0
+
+        def post(self, *a, **k):
+            self.n += 1
+            if self.n == 1:
+                raise httpx.ReadTimeout("read timed out")
+            return httpx.Response(200, json={"output_text": "ok", "usage": {"input_tokens": 10, "output_tokens": 5}})
+    slow = Slow()
+    monkeypatch.setattr(spend, "_http_client", lambda: slow)
+    monkeypatch.setattr(spend.time, "sleep", lambda s: None)
+    ledger = spend.SpendLedger(tmp_path / "l.json", cap_usd=1.0)
+    r = spend.responses_call(model="gpt-6.1-sol", system="s", messages=[{"role": "user", "content": "hi"}], max_out=100,
+                          api_key="k", ledger=ledger)
+    data = json.loads((tmp_path / "l.json").read_text())
+    assert slow.n == 2 and not data["reservations"] and data["spent_usd"] == pytest.approx(r["usd"], abs=1e-6) and r["usd"] > 0.05
