@@ -189,10 +189,27 @@ print(r.answer, r.source, r.model_calls)
 print(r.metadata["trace"])  # every step: what it targeted, what the check saw, how long it took
 ```
 
-- **Nothing is sent without your say-so.** A step that would send a form (a POST, a checkout, a booking) stops with `approval_required` unless you pass `commit_approved=True`. Once something has been sent, Compass never starts again elsewhere, so nothing is sent twice.
+- **Nothing is sent without your say-so.** A step that would send a form (a POST, a checkout, a booking) stops with `approval_required` unless you pass `commit_approved=True` or a `confirm` function (below). Browser Use can't be held to that, so `act` only falls back to it when you approve everything. Once something has been sent, Compass never starts again elsewhere, so nothing is sent twice.
 - **Passwords are never stored.** A saved route keeps where a password goes, not the password: it must come from the task each time, or be read again from the page when the page itself shows it (demo accounts). Traces show `(secret)`, also where a site puts the password in an address.
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
 - **From an MCP client, with no API key:** your agent drives with `act_start`, `act_step` and `act_done`. Compass records and checks every step, and the next such task replays from `act_start` with no model at all. With `--enable-llm` there is also `compass_act`, where Compass's own model drives (it needs an OpenAI key).
+
+### Be asked before anything final
+
+Pass `confirm` to let ordinary sends through (signing in, adding to a cart) and be asked before each step that commits to something: buying, paying, posting, sending a message, deleting, booking, subscribing.
+
+```python
+def confirm(step):
+    print(step["action"], step["control"], "on", step["page"], "-", step["why"])
+    return input("Go ahead? [y/N] ") == "y"
+
+compass.act("Post the note 'Back at 3' and tell me what it says was posted", "https://example.com/notes", confirm=confirm)
+```
+
+- Only `True` lets the step happen. A saved route that commits to something is asked about once, before the browser opens.
+- An MCP client gets `approval_required` with `confirm`, and repeats the call with `confirmed=true` once you say yes, even if it has `allow_sends=true`.
+- `compass act ... --allow-sends` asks in the terminal. `--yes` approves those steps too.
+- Compass tells these steps apart by the button's name, the dialog or form around it, and the request it sends. It reads English. A button that says nothing about what it does, and sends a request that says nothing either, counts as an ordinary send. Leave sends unapproved where a mistake would be costly.
 
 ### Use your own account
 
@@ -223,7 +240,7 @@ Repeating a task with other values doesn't always skip the model. If a saved ste
 
 - **You'll only do it once.** The first time on a site is no faster, and can cost more.
 - **A question that needs your own login.** `run` opens a clean browser with none of your accounts. Use `act` with a [saved session](#use-your-own-account), or give it a user name and password in the task.
-- **You want a purchase, payment or booking.** `run` refuses them; `act` stops before sending anything unless you pass `commit_approved=True`.
+- **You want a purchase, payment or booking.** `run` refuses them; `act` stops before sending anything unless you approve it.
 - **The site blocks bots.** Compass doesn't try to get past "verify you're human" pages.
 
 ## How lookups work

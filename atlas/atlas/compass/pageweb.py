@@ -292,6 +292,7 @@ class Web:
                  cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=(), read_only: bool = False,
                  fresh: bool = False, state: dict | None = None):
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
+        self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
         self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
         self._goal, self._approved = goal, bool(commit_approved)
@@ -538,6 +539,11 @@ def _guard_for(web: Web, refused: list | None = None):
                              most_s=25.0 if request.is_navigation_request() else 4.0)
             except PageError:
                 return route.abort()
+        if web._approved and web._stops is not None and web._acted and not _other_site(request) and web._stops(
+                request.method, request.url, request.is_navigation_request()):
+            if refused is not None:
+                refused.append(f"{request.method} {request.url[:300]}")
+            return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.

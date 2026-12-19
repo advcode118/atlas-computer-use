@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions
-from compass.act_runner import ActionRunner, _describe
+from compass.act_runner import ActionRunner, _describe, commit_steps
 from compass.actions import (
     Tab,
     Trace,
@@ -83,7 +83,7 @@ class AgentActions:
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
-              values: dict[str, str] | None = None, session: str = "") -> dict[str, Any]:
+              values: dict[str, str] | None = None, session: str = "", confirmed: bool = False) -> dict[str, Any]:
         """Replay a saved route, or open the page for the client to drive."""
         self._sweep()
         task = squash(task)
@@ -109,6 +109,9 @@ class AgentActions:
         web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
                   state=login.state if login else None)
         web.login = login
+        web.said_yes = confirmed
+        if allow_sends:
+            web.confirm = lambda about: web.said_yes  # ordinary sends go; what commits needs its own yes from the user
         try:
             skill, vals, how = self._route(task, url, site, key, skill_id, values or {})
             if skill_id and skill is None:
@@ -116,6 +119,12 @@ class AgentActions:
                 return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
                         "params needs a value copied word for word from the task, and the start address must match"}
             if skill is not None:
+                about = commit_steps(skill, vals, url) if allow_sends and not confirmed else None
+                if about:
+                    web.close()
+                    return {"ok": False, "status": "approval_required", "confirm": about, "error": "the saved route for this task "
+                            "commits to something", "note": "nothing was opened. Show the user `confirm` and ask; only if they say "
+                            "yes, call act_start again with the same arguments and confirmed=true"}
                 return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
             trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
             tab = Tab(web, url)
@@ -136,16 +145,23 @@ class AgentActions:
                            "skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.")
         return out
 
-    def step(self, session_id: str, steps: list[dict[str, Any]]) -> dict[str, Any]:
+    def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False) -> dict[str, Any]:
         s = self._get(session_id)
         if s is None:
             return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
         self.runner._task = s.task
         done_before = len(s.history)
+        s.web.said_yes = confirmed  # for these steps only
         try:
             batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": "error", "session_id": session_id, "error": str(exc)[:300]}
+        if stop and stop.get("confirm"):
+            s.trace.failure = s.trace.outcome = ""
+            out = self._page(s, status="approval_required", ok=False)
+            out.update(confirm=stop["confirm"], did=s.history[done_before:], note="that step was not done. Show the user `confirm` "
+                       "and ask; only if they say yes, send that one step again with confirmed=true")
+            return out
         if stop:
             self._end(s, "approval_required")
             return {"ok": False, "status": "approval_required", "error": stop.get("why"),
@@ -227,7 +243,7 @@ class AgentActions:
         store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone
-        if why == "approval" or tab is None:
+        if (why == "approval" and not trace.confirm) or tab is None:
             self._shut(tab, web)
             return {"ok": False, "status": "approval_required" if why == "approval" else "error",
                     "error": "a saved step sends data; ask the user, then start again with allow_sends=true"
@@ -243,6 +259,11 @@ class AgentActions:
         s.prefix, s.values, s.repairs, s.why = prefix, dict(values), skill["skill_id"], why
         out = self._page(s, status="driving")
         out["hint"] = self.runner._repair_hint(skill, trace, why)
+        if trace.confirm:
+            out.update(ok=False, status="approval_required", confirm=trace.confirm, hint="The saved route was followed up to a step that "
+                       "commits to something, which was not done. Show the user `confirm` and ask; only if they say yes, do it with "
+                       "act_step and confirmed=true.")
+            trace.confirm, trace.failure = None, ""
         return out
 
     def _signed_out(self, tab: Tab | None, web: Web, url: str) -> dict[str, Any] | None:

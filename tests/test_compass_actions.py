@@ -662,7 +662,7 @@ def test_a_run_that_gets_nowhere_hands_over_early(tmp_path, shop):
     actor = Actor([{"steps": [("press", None, "Tab")]} for _ in range(12)])
     eng = _eng(tmp_path, actor)
     r = eng.act(f"On {shop.url}/sweets add Nerds to the basket and tell me the total", f"{shop.url}/sweets",
-                fallback_runner=hand_over)
+                fallback_runner=hand_over, commit_approved=True)
     assert r.source == "browser_use_fallback" and len(asked) == 1
     assert actor.calls == 3 and r.metadata["trace"]["failure"] == "stuck"
     eng.close()
@@ -904,7 +904,7 @@ def test_a_kind_of_task_compass_got_stuck_on_goes_straight_to_browser_use_next_t
         return FallbackOutcome(ok=True, answer="$4.00", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0)
     actor = Actor([{"impossible": "nothing to click"}, {"impossible": "other task"}])
     eng = _eng(tmp_path, actor)
-    ask = lambda t: eng.act(t, f"{shop.url}/cups", fallback_runner=hand_over)  # noqa: E731
+    ask = lambda t: eng.act(t, f"{shop.url}/cups", fallback_runner=hand_over, commit_approved=True)  # noqa: E731
     task = "On {u}/cups add a {c} to the order and tell me the new total it shows"
     ask(task.format(u=shop.url, c="Latte"))
     r = ask(task.format(u=shop.url, c="Mocha"))

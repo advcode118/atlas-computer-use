@@ -13,7 +13,7 @@ Drop-in Browser Use wrapper:
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, Callable
 
 from compass.browser_use import Agent, CompassAgent, CompassHistory
 from compass.engine import Compass, CompassResult, start
@@ -86,16 +86,18 @@ def act(
     api_key: str | None = None,
     headless: bool = True,
     session: str = "",
+    confirm: Callable[[dict[str, Any]], bool] | None = None,
 ) -> CompassResult:
     """Do a task on a site: click, type, choose. Repeats replay the saved steps with no model call.
 
     Anything that sends data (submitting a form, adding to a server-side cart) needs ``commit_approved=True``.
     ``session`` names a sign-in saved with ``compass login``: the run starts signed in to the site.
+    ``confirm`` is called before each step that buys, pays, posts, sends, deletes or books; only ``True`` lets it go on.
     """
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-                       session=session)
+                       session=session, confirm=confirm)
     finally:
         eng.close()
 
