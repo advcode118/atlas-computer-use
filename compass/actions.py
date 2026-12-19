@@ -53,7 +53,7 @@ const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,sum
   'img[alt]:not(a *):not(button *)';  // pictures that are not links: a menu or a caption may show on hover
 const norm = s => (s || '').replace(/\s+/g, ' ').trim();
 const low = s => norm(s).toLowerCase();
-const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1)) return false;  // 1x1: a hidden "skip to" link
   const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
   // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
   return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
@@ -182,6 +182,11 @@ const findAll = (spec) => {
       if (hit.length) return [hit, 'lead']; }
     // a suggestion: the name on a line of its own, then a description that is different for each thing
     hit = all.filter(e => roleOf(e) === spec.role && says(e, L)); if (hit.length === 1) return [hit, 'line']; }
+  if (spec.goes) {  // other words around the value ("409 Conflict", "425 Too Early"), but the link leads where the route goes
+    const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
+        decodeURIComponent(x.pathname + x.search).toLowerCase().replace(/[\s_+-]+/g, '-').replace(/\/$/, ''); } catch (err) { return ''; } };
+    const to = key(spec.goes); hit = all.filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to);
+    if (hit.length) return [hit.slice(0, 1), 'address']; }
   return [[], 'none']; };
 """
 
@@ -269,8 +274,17 @@ SPEC_JS = "(i) => {" + _PRELUDE + r"""
   const e = document.querySelector('[data-compass-i="' + i + '"]'); return e ? specOf(e) : null;
 }"""
 
+# What a table or a list of facts calls a value: "Rarity" in <dt>Rarity</dt><dd>Exotic</dd>, or in a row of two cells.
+_LABEL = r"""
+  const word = t => low(t).replace(/\s*:$/, '');
+  const pairOf = e => { for (let k = 0; e && e !== document.body && k < 5; k++, e = e.parentElement) {
+      if (e.tagName === 'DD') { const d = e.previousElementSibling; return d && d.tagName === 'DT' ? [d, e] : null; }
+      if (e.tagName === 'TD') { const c = [...e.parentElement.children]; return c.length === 2 && c[1] === e ? [c[0], e] : null; } }
+    return null; };
+"""
+
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
-ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
+ANSWER_EL_JS = "(answer) => {" + _PRELUDE + _LABEL + r"""
   const want = low(answer); if (!want) return null;
   const cands = [];
   for (const e of document.body.querySelectorAll('*')) {
@@ -295,18 +309,20 @@ ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
     seen.unshift([e.tagName.toLowerCase(), kin.indexOf(e)]); e = e.parentElement; }
   const sel = (root ? [root] : []).concat(parts).join(' > ');
   if (!one(sel)) return null;
-  const out = { sel, attr };
+  const out = { sel, attr }; const pair = attr === 'text' ? pairOf(el) : null; const says_ = pair ? word(pair[0].innerText) : '';
+  if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === want; }
   if (seen.length && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
   return out;
 }"""
 
-READ_EL_JS = "(spec) => {" + _PRELUDE + r""" const attr = spec.attr || 'text';
+READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
   // a hidden element still has innerText: never read it
   const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
+    if (spec.label) { const pair = pairOf(e); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
     const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
     return attr === 'text' ? whole(v, e) : v || null; };
   let a = text(get(spec.sel)), b = null;
@@ -316,12 +332,21 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + r""" const attr = spec.attr || 'text';
   if (a && b && a !== b) return null;  // "the first one shown" is not where it was: do not guess
   return a || b || (spec.short ? text(get(spec.short)) : null); }"""
 
+READ_LABEL_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
+  for (const e of document.querySelectorAll('dt,th,td')) { if (!vis(e) || word(e.innerText) !== low(label)) continue;
+    const v = e.nextElementSibling; if (!v || !vis(v)) continue; const pair = pairOf(v); if (!pair || pair[0] !== e) continue;
+    if (v.tagName === 'DD' && v.nextElementSibling && v.nextElementSibling.tagName === 'DD') return null;  // more than one value
+    got.add(whole(norm(v.innerText), v)); }
+  return got.size === 1 ? [...got][0] : null; }"""
+
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
-_BESIDE = r"""
+_BESIDE = _LABEL + r"""
   const labels = v => plainAll(v); const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
+      const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
+      if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
     return got.size === 1 ? [...got][0] : null; };
 """
@@ -955,12 +980,18 @@ class Tab:
         s._touched = True
         opens: list[bool] = []
 
+        def open_link(to: str) -> None:  # the address behind a link that cannot be reached, under the same rules as any other
+            s._web._allowed(to)
+            if getattr(s._web, "_state", None) and site_of(to) != site_of(self.start_url):
+                raise PageError("signed in, only addresses on this site can be opened")
+            s._tab.goto(to, wait_until="domcontentloaded", timeout=25000)
+
         def work(tab):
             loc = self._in(tab, sel).locator(sel).first if sel else None
             if verb == "click":
                 if loc.evaluate(NEW_TAB_JS):
                     opens.append(True)
-                self._click(loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc)
+                self._click(loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc, open_link)
             elif verb == "fill":
                 loc.fill(str(value), timeout=6000)
                 try:  # fill types no keys: pages that filter on keyup would not notice
@@ -1051,7 +1082,7 @@ class Tab:
             self.act(verb, sel, value, sel2, cleared=True)
 
     @staticmethod
-    def _click(loc: Any) -> None:
+    def _click(loc: Any, go: Callable[[str], None] | None = None) -> None:
         """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
         page = loc.page
         before = page.url
@@ -1069,6 +1100,12 @@ class Tab:
                 over = loc.evaluate(OVER_JS)
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
+            to = loc.evaluate("e => { const a = e.closest('a[href]'); return a && !['', '_self'].includes(a.target) ? '' : a ? a.href : ''; }")
+            if to.partition("#")[0] == before.partition("#")[0] and "#" in to:
+                raise PageError("this link is hidden and only jumps within the page") from None
+            if go and to.startswith("http"):
+                go(to)  # out of reach (a closed menu, a bar over it), but it says where it leads
+                return
             loc.click(timeout=4500)
 
     def _at(self, idx: Any) -> str:
@@ -1089,6 +1126,12 @@ class Tab:
     def read_el(self, el: dict) -> str | None:
         try:
             return self.on(lambda tab: tab.evaluate(READ_EL_JS, el))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def read_label(self, label: str) -> str | None:
+        try:
+            return self.on(lambda tab: tab.evaluate(READ_LABEL_JS, label))
         except Exception:  # noqa: BLE001
             return None
 
@@ -1397,6 +1440,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [str(values[n]) for n, _ in _PLACE.findall(str(step["target"].get(k) or "")) if n in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
+        goes = (step.get("after") or {}).get("url") or ""
+        if verb == "click" and spec.get("role") == "link" and chosen_by_task(step) and _PLACE.search(goes) and not spec.get("within"):
+            spec["goes"] = fill_in(goes, values)
         end = time.monotonic() + 4.0
         while True:
             if verb == "press" and prev and prev["verb"] == "fill" and same_target(prev, step) and tab.focused(
@@ -1485,6 +1531,35 @@ def _ctx_rx(text: str) -> str:
     return "".join(out)
 
 
+def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str) -> str:
+    """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
+    number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
+    out = []
+    for i, piece in enumerate(re.split(r"(\{\w+(?::slug)?\})", template)):
+        if i % 2 and fill_in(piece, values) != piece:
+            out.append(r"\s*".join(re.escape(w) for w in fill_in(piece, values).split()))
+        elif vary:
+            out.append((r"\s*" if piece[:1].isspace() else "") + _ctx_rx(piece) + (r"\s*" if piece[-1:].isspace() else ""))
+        else:
+            out.append(r"\s*".join(re.escape(w) for w in re.split(r"\s+", piece)))
+    edge = squash(fill_in(template, values))
+    if side == "pre" and template[-1:].isspace() and edge[-1:].isalnum():
+        out.append(r"(?<=\s)")
+    if side == "post" and template[:1].isspace() and edge[:1].isalnum():
+        out.insert(0, r"(?=\s)")
+    return "".join(out)
+
+
+_PINNED = re.compile(r"/\d+/[^/?]*\{\w+(?::slug)?\}[^/?]*/?(?:[?#]|$)|/\d+[-_.]\{\w+(?::slug)?\}|\{\w+(?::slug)?\}[-_.](?:\w-?)?\d+(?:[/?.]|$)")
+
+
+def pinned(address: str, start_url: str) -> bool:
+    """Does a number beside the task's word decide which page this is (``/element/76/{name}``)? Such a site shows number 76
+    whatever the word says, so the address is good for this one thing only."""
+    m = _PINNED.search(_path_key(address))
+    return bool(m) and not any(n in re.findall(r"\d+", start_url) for n in re.findall(r"\d+", _PLACE.sub("", m.group(0))))
+
+
 def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
                      start_text: str = "", el: dict | None = None) -> dict[str, Any]:
     spec = _answer_spec(answer, evidence, final_text, params, start_text)
@@ -1529,12 +1604,13 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
     old = {_low(x) for x in _lines(start_text)} if spec.get("fresh") else set()
     lines = [x for x in _lines(text) if _low(x) not in old]
     if spec.get("kind") == "pattern":
-        pre, post = fill_in(spec["pre"], values), fill_in(spec["post"], values)
-        rx = re.compile("^" + _ctx_rx(pre) + r"\s*(.+?)\s*" + _ctx_rx(_NOTES.sub("", post)) + r"(?:\[\d+\])*$", re.I)
-        for line in lines:
-            m = rx.match(line)
-            if m and m.group(1).strip():
-                return m.group(1).strip(), line
+        for vary in (False, True):  # the same numbers around it first; then they may differ (a count, a date)
+            rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +
+                            _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post") + r"(?:\[\d+\])*$", re.I)
+            for line in lines:
+                m = rx.match(line)
+                if m and m.group(1).strip():
+                    return m.group(1).strip(), line
         return None, ""
     want = _low(fill_in(spec.get("line") or "", values))
     for line in lines:

@@ -18,6 +18,7 @@ from compass.actions import (
     drop_text,
     Tab,
     acting_params,
+    pinned,
     value_in,
     Trace,
     _low,
@@ -649,29 +650,44 @@ class ActionRunner:
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         fresh = lambda v: v if v and _low(v) not in old else None  # noqa: E731
+        if not exact and any(_low(values.get(n)) not in _low(text) for n in spec.get("named") or []):
+            return None, "", ""  # the page named what was asked for when this was learned; this one does not
         answer, line = read_answer(spec, text, values, start_text=tab.start_text)
+        el = fill_in(spec.get("el") or {}, values)
         if spec.get("kind") == "pattern" and answer is not None:
             if exact or not spec.get("row"):
                 return answer, line, "line"
             # a table row known only by the data in it: the answer must also stand where it stood
-            return (answer, line, "line") if spec.get("el") and _low(tab.read_el(spec["el"])) == _low(answer) else (None, "", "")
-        way = spec.get("beside")
-        if way:  # in the card or row of what the task names
+            return (answer, line, "line") if el and _low(tab.read_el(el)) == _low(answer) else (None, "", "")
+        gaps = lambda *xs: set(re.findall(r"\{(\w+)\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
+        acting = acting_params({**skill, "answer": {}})
+        # values that only name the answer's row: what stands in its place on another page may belong to another name
+        rows = set() if exact else gaps(spec.get("pre"), spec.get("post"), spec.get("line")) - acting - gaps(
+            (spec.get("el") or {}).get("label"))
+        if el.get("asked"):  # the fact the task asks for, by what the page calls it, wherever it stands now
+            value = fresh(tab.read_label(el["label"]))
+            if value:
+                return value, value, "label"
+            if not exact:
+                return None, "", ""
+        way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
+        if way and not rows - {way["param"]}:  # in the card or row of what the task names
             value = fresh(tab.read_beside(str(values.get(way["param"]) or ""), way))
             if value:
                 return value, value, "beside"
-            if way["param"] not in acting_params({**skill, "answer": {}}):
+            if way["param"] not in acting:
                 return None, "", ""  # only that card tells one value's answer from another's
         # The same element, read again (the second book of another category). Only when the task was matched word
         # for word, so the position it asks for is the one saved; never after a model mapped a reworded task.
-        value = fresh(tab.read_el(spec["el"])) if spec.get("el") else None
+        by_position = by_position and not rows
+        value = fresh(tab.read_el(el)) if el else None
         if answer is None:
             return (value, value, "position") if value and by_position else (None, "", "")
         # The learned words are on the page. For another value they prove nothing by themselves: the author of the last
         # book may also be listed here. They must stand where the answer stood, or be a message without numbers.
         if exact or "{" in str(spec.get("line") or ""):
             return answer, line, "line"
-        if spec.get("el"):
+        if el:
             return (answer, line, "line") if value and _low(value) == _low(line) else (None, "", "")
         return (None, "", "") if re.search(r"\d", answer) else (answer, line, "line")
 
@@ -1030,6 +1046,13 @@ class ActionRunner:
         entered: list[str] = []  # the values typed on the page the route is on now
         typed_secrets = {str(r.get("value") or "") for r in out.get("recorded") or []
                          if (r.get("target") or {}).get("type") == "password"} - {""}
+        fixed_pages: set[str] = set()  # addresses that a number in them ties to one thing
+
+        def address(u: str, own: bool = False) -> str:
+            t = templatize(u, params, url=True)
+            if own and pinned(t, url) and not any(x in u for x in typed_secrets):
+                fixed_pages.add(_path_key(u))
+            return u if _path_key(u) in fixed_pages else t
         for s in out.get("prefix") or []:
             s = dict(s)
             if "_after_raw" in s:
@@ -1090,12 +1113,14 @@ class ActionRunner:
                 lead = re.match(r"\{\w+\}(?=\s+\S)", target["name"])
                 if lead:
                     target["lead"] = lead.group(0)  # the task value starts a longer name (a whole product card)
+            # an address the model wrote, or one behind a link that the task's words did not choose
+            own = row["verb"] == "goto" or row["verb"] == "click" and not typed and not chosen_by_task({"target": target})
             step = {
                 "verb": row["verb"],
                 "target": target,
-                "value": ("{" + v_name + "}") if v_name else templatize(value, params, url=row["verb"] == "goto"),
-                "before": templatize(row.get("before") or "", params, url=True),
-                "after": {k: (templatize(v, params, url=True) if k == "url" else _marks_for(v, params, typed_secrets, out["answer"]))
+                "before": address(row.get("before") or ""),
+                "value": ("{" + v_name + "}") if v_name else address(value, True) if row["verb"] == "goto" else templatize(value, params),
+                "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, out["answer"]))
                           for k, v in (row.get("after") or {}).items()},
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
@@ -1133,10 +1158,20 @@ class ActionRunner:
             return False
         answer_spec = make_answer_spec(out["answer"], out["evidence"], out.get("final_text") or "", params,
                                        start_text=out.get("start_text") or "", el=out.get("answer_el"))
+        moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
+        answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
+                                      and _low(v) in _low(out.get("final_text")) and (moved or _low(v) not in _low(out.get("start_text"))))
+        if (label := (answer_spec.get("el") or {}).get("label")) is not None:
+            words = re.findall(r"[^\W\d_]{3,}", _low(re.sub(r"\{[^{}]*\}", " ", templatize(task, params))))
+            answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and any(
+                w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", label) for x in words)
+            answer_spec["el"]["label"] = templatize(label, params)
         near_name = min(((n, way) for n, way in (out.get("beside") or {}).items() if n in params),
                         key=lambda x: x[1]["up"], default=None)  # the closest card
         if near_name:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
+            if (answer_spec.get("el") or {}).get("label"):
+                answer_spec["beside"]["label"] = answer_spec["el"]["label"]
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
