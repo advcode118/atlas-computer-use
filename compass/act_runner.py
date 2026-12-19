@@ -38,6 +38,7 @@ from compass.actions import (
     route_skill,
     run_step,
     same_step,
+    same_place_asked,
     says_fixed,
     site_of,
     spans_for,
@@ -262,7 +263,8 @@ class ActionRunner:
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
                         and s["summary"] == skill["summary"]]
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
-                                                                 by_position=how in ("exact", "template"), exact=how == "exact")
+                                                                 by_position=how != "routed" or same_place_asked(skill, task, values),
+                                                                 exact=how == "exact")
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
                     if how != "exact" and learn:
@@ -418,6 +420,7 @@ class ActionRunner:
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
         i = 0
+        landed: tuple[str, str] | None = None  # the page a link was followed to: as recorded, as it is
         follow = False  # once a link chosen by a task value was followed, ids in addresses follow that value
         while i < len(skill["steps"]):
             step = skill["steps"][i]
@@ -425,8 +428,12 @@ class ActionRunner:
             twins = [a for a in alts if len(a["steps"]) > i and all(same_step(x, y) for x, y in zip(a["steps"][: i + 1], skill["steps"][: i + 1]))]
             t0 = time.monotonic()
             try:
-                ok, why, info = run_step(tab, step, values, check=True, branches=[a["steps"][i] for a in twins],
-                                         ids_follow=follow)
+                if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
+                    ok, why, info = True, "", {"how": "no need to wait"}
+                else:
+                    ok, why, info = run_step(tab, step, values, check=True, branches=[a["steps"][i] for a in twins],
+                                             ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None)
+                landed = info.pop("landed", None) or landed
             except NeedsApproval as exc:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
             except BrowserStuck as exc:
@@ -482,6 +489,23 @@ class ActionRunner:
                 break
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
+
+    @staticmethod
+    def _ready(tab: Tab, steps: list[dict], i: int, values: dict) -> bool:
+        """A pause the model took before opening what the task names: over as soon as that is there."""
+        after = steps[i + 1] if i + 1 < len(steps) else {}
+        name = str((after.get("target") or {}).get("name") or "")
+        if after.get("verb") != "click" or "{" not in name:
+            return False
+        spec = fill_in(after["target"], values)
+        spec["firm"] = {"name": [str(v) for n, v in values.items() if "{" + n + "}" in name]}
+        most = re.sub(r"[^\d.]", "", str(steps[i].get("value") or "")) or "1"
+        end = time.monotonic() + min(5.0, float(most))
+        while time.monotonic() < end:
+            if tab.resolve(spec).get("ok"):
+                return True
+            tab.on(lambda t: t.wait_for_timeout(100))
+        return False
 
     @staticmethod
     def _not_needed(tab: Tab, steps: list[dict], i: int, why: str, values: dict, follow: bool) -> bool:
@@ -754,8 +778,14 @@ class ActionRunner:
         if el.get("plain"):
             spec["plain"] = True
         try:
-            probe = tab.probe(spec)
-            hits = [int(x) for x in probe.get("idx") or [] if str(x).isdigit()]
+            for _ in range(2):
+                hits = [int(x) for x in tab.probe(spec).get("idx") or [] if str(x).isdigit()]
+                if idx in hits or el.get("plain"):
+                    break
+                now = tab.live_spec(idx)  # renamed in the moment between the two looks
+                if not now:
+                    break
+                spec.update({k: now.get(k) for k in ("role", "name", "near", "tag", "type", "cands")})
             if hits != [idx]:
                 if idx in hits:
                     spec["nth"], spec["count"] = hits.index(idx), len(hits)
@@ -866,6 +896,7 @@ class ActionRunner:
         fields: set[str] = set()  # form fields the task's values went into
         placed: set[str] = set()  # values that were typed, chosen or clicked by name so far
         typed = False  # has a value from the task been typed yet
+        typed_in: dict[str, str] = {}  # box name -> the value that went into it
         entered: list[str] = []  # the values typed on the page the route is on now
         typed_secrets = {str(r.get("value") or "") for r in out.get("recorded") or []
                          if (r.get("target") or {}).get("type") == "password"} - {""}
@@ -888,9 +919,14 @@ class ActionRunner:
                 target2["name"] = templatize(target2.get("name") or "", params)
                 target2["near"] = templatize(target2.get("near") or "", params)
                 target2["cands"] = [c for c in target2.get("cands") or [] if not value_in(c, params)]
+            box = (target or {}).get("tag") in ("input", "textarea", "select") and (target or {}).get("role") != "button"
             v_name = _param_for(value, params, password=is_secret, used=used) if value else None
             if v_name:
                 used.add(v_name)
+                if box and row["verb"] in ("fill", "choose"):
+                    typed_in[target.get("name") or ""] = v_name
+            # A box is not called after what is typed in it: "Search (e.g. psd, docx)" only gives examples.
+            words = {n: v for n, v in params.items() if not (box and typed_in.get(target.get("name") or "") == n)}
             if is_secret and value:
                 name = v_name
                 if name is None:
@@ -913,8 +949,8 @@ class ActionRunner:
                         target["nth"], target["count"] = spot
                 if target.get("weak"):
                     return False  # a step we could not pin to one element would replay unreliably
-                target["name"] = templatize(target.get("name") or "", params)
-                target["near"] = templatize(target.get("near") or "", params)
+                target["name"] = templatize(target.get("name") or "", words)
+                target["near"] = templatize(target.get("near") or "", words)
                 # a selector that holds a task value (an address with the product in it) fits only that value
                 target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
                 if "{" not in target["name"]:
@@ -959,7 +995,7 @@ class ActionRunner:
             if row.get("sends"):
                 step["sends"] = True
             steps.append(step)
-        if not steps:
+        if not steps and (base_values or out.get("prefix")):
             return False
         answer_spec = make_answer_spec(out["answer"], out["evidence"], out.get("final_text") or "", params,
                                        start_text=out.get("start_text") or "", el=out.get("answer_el"))

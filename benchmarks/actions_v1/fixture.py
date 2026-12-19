@@ -63,6 +63,22 @@ EXTRA_PAGES = {
     # a converter that puts its result into a text box: no text on the page ever shows it
     "/encode": ("Encode", "<label>Text<textarea id=i></textarea></label><button onclick=\"document.getElementById('r').value="
                           "btoa(document.getElementById('i').value)\">Encode</button><label>Result<textarea id=r readonly></textarea></label>"),
+    # links whose address is not made of their words, prices with and without a thousands mark, and a fault behind one
+    "/lodges": ("Lodges", "<ul><li><a href=/lodge/pine-01-a>Men's Pine Lodge</a></li><li><a href=/lodge/seaside>The Sea Hut</a></li>"
+                          "<li><a href=/lodge/gone>Old Barn</a></li><li><a href=/login>Members' Den</a></li></ul>"),
+    # the sign before the name changes with the choice
+    "/money": ("Money", "<button>&pound; Pound Sterling</button><button>&euro; Euro</button><button>$ US Dollar</button><p id=t>$10.00</p><script>"
+                        "document.querySelectorAll('button').forEach(function(b,i){b.onclick=function(){document.getElementById('t')."
+                        "textContent='Price now '+['\u00a38.00','\u20ac9.00','$10.00'][i]}})</script>"),
+    # two lists that offer the same units
+    "/units": ("Units", "<div><p>From</p><select name=from><option>Metre<option>Yard<option>Mile</select></div><div><p>To</p><select name=to>"
+                        "<option>Metre<option>Yard<option>Mile</select></div><input aria-label=Amount><button onclick=\"var s=document."
+                        "querySelectorAll('select'),v={Metre:1,Yard:0.9144,Mile:1609.344};document.getElementById('o').textContent='That is '+"
+                        "(document.querySelector('input').value*v[s[0].value]/v[s[1].value]).toFixed(2)\">Convert</button><p id=o></p>"),
+    # a search box that is drawn again under another name once something is typed in it
+    "/shy": ("Shy", "<input id=q placeholder='Search (e.g. psd, docx)'><script>var q=document.getElementById('q');q.addEventListener('input',"
+                    "function(){if(q.placeholder)setTimeout(function(){q.placeholder='';q.setAttribute('aria-label','Results as you type')},"
+                    "150)});q.addEventListener('keydown',function(e){if(e.key=='Enter')location='/search?q='+encodeURIComponent(q.value)})</script>"),
     # an advert from a host whose name takes seconds to look up
     "/advert": ("Advert", "<button onclick=\"document.getElementById('o').textContent='Done now'\">Go</button><p id=o></p><img id=a>"
                           "<script>setTimeout(function(){fetch('http://ads.slow.example/x').catch(function(){})},400)</script>"),
@@ -335,6 +351,12 @@ class ShopFixture:
                     form = (f'<p>Price ${found[2]:.2f}</p><form method="post" action="/cart/add"><input type="hidden" name="id" value="{pid}">'
                             '<button type="submit">Add to cart</button></form>')
                     return self._send(_page(found[1], form, user), sid)
+                if u.path.startswith("/lodge/"):
+                    lodge = {"pine-01-a": ("Men's Pine Lodge", "$1,120.00"), "seaside": ("The Sea Hut", "$95.50")}.get(u.path[7:])
+                    if not lodge:
+                        return self._send(_page("Fault", "<p>Price $0.00</p>", user), sid, 500)
+                    return self._send(_page(lodge[0], f"<p>From</p><h3 id=price>{lodge[1]}</h3><button onclick=\"document.getElementById("
+                                            f"'o').textContent='Held at {lodge[1]}'\">Hold for {lodge[1]}</button><p id=o></p>", user), sid)
                 if u.path == "/demo-login":
                     msg = ('<p class="ok">Demo sign-in worked.</p>' if q.get("ok") else
                            '<p class="err">Wrong demo password.</p>' if q.get("bad") else "")

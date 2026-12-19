@@ -1125,3 +1125,71 @@ def test_a_host_that_is_slow_to_look_up_does_not_hold_up_the_page(monkeypatch):
         web.close()
     finally:
         shop.close()
+
+
+def test_the_page_a_named_link_points_to_is_the_right_one_whatever_its_address(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Men's Pine Lodge"), "")]},
+                   {"steps": [("click", ("button", "Hold for $1,120.00"), "")], "expect": "Held at {answer}", "answer": "$0.00",
+                    "params": {"lodge": "Men's Pine Lodge"}}, {"impossible": "fault"}, {"impossible": "asks to sign in"}])
+    eng = _eng(tmp_path, actor)
+    first, hut, barn, den = _each(eng, actor, shop, "/lodges", "On {u}/lodges open {p}, hold it and tell me the price it is held at",
+                                  {"p": "Men's Pine Lodge"}, {"p": "The Sea Hut"}, {"p": "Old Barn"}, {"p": "Members' Den"})
+    assert first[0].learned and hut[0].answer == "$95.50" and hut[0].model_calls == 0, hut[0].metadata
+    assert not barn[0].ok and barn[0].metadata["replay_failed"]["why"] == "no_change"  # the link leads to a fault
+    assert not den[0].ok and den[0].metadata["replay_failed"]["why"] == "no_change"  # another kind of page
+    eng.close()
+
+
+def test_a_choice_whose_sign_changes_and_a_line_that_holds_the_answer(tmp_path, shop):
+    t = "On {u}/money show the price in {c} and tell me the price"
+    _twice(tmp_path, shop, "/money", t.format(u=shop.url, c="Euro"), [
+        {"steps": [("click", ("button", "\u20ac Euro"), "")], "expect": "Price now {answer}", "answer": "$0.00",
+         "params": {"currency": "Euro"}}], "\u20ac9.00", t.format(u=shop.url, c="Pound Sterling"), "\u00a38.00")
+
+
+def test_lists_that_offer_the_same_units_and_a_unit_in_the_plural(tmp_path, shop):
+    t = "On {u}/units convert {n} {a} to {b} and tell me the result"
+    _twice(tmp_path, shop, "/units", t.format(u=shop.url, n=125, a="Mile", b="Metre"), [
+        {"steps": [("choose", ("combobox", "from"), "Mile"), ("choose", ("combobox", "to"), "Metre"),
+                   ("fill", ("textbox", "Amount"), "125"), ("click", ("button", "Convert"), "")], "expect": "That is {answer}",
+         "answer": "1.0", "params": {"amount": "125", "from_unit": "Mile", "to_unit": "Metre"}}],
+        "201168.00", t.format(u=shop.url, n=700, a="Yards", b="Metre"), "640.08")
+
+
+def test_enter_goes_to_the_box_just_typed_in_though_it_is_named_anew_and_examples_are_no_values(tmp_path, shop):
+    t = "On {u}/shy search for {p}, open it and tell me its price"
+    for k, word in enumerate(("Wool Socks", "psd")):
+        (tmp_path / str(k)).mkdir()
+        eng = _eng(tmp_path / str(k), Actor([
+            {"steps": [("fill", ("textbox", "Search (e.g. psd, docx)"), word), ("press", ("textbox", "Search (e.g. psd, docx)"), "Enter")],
+             "expect": "{answer} results for " + word, "answer": "1", "params": {"q": word}}]))
+        r = eng.act(t.format(u=shop.url, p=word), f"{shop.url}/shy", fallback=False)
+        step = eng.store.action_skills_for_site(r.metadata["trace"]["site"])[0]["steps"][0]
+        assert r.learned and step["target"]["name"] == "Search (e.g. psd, docx)" and step["value"] == "{q}"
+        again = eng.act(t.format(u=shop.url, p="Steel Bottle"), f"{shop.url}/shy", fallback=False)
+        assert again.model_calls == 0 and again.ok, again.metadata
+        eng.close()
+
+
+def test_a_result_already_on_the_page_is_read_again_without_the_model_but_only_for_the_same_task(tmp_path, shop):
+    actor = Actor([{"done": True, "answer": "Bag is empty", "evidence": "Bag is empty"}, {"impossible": "another task"}])
+    eng = _eng(tmp_path, actor)
+    first, same, other = _each(eng, actor, shop, "/priced", "On {u}/priced tell me what the {w} says", {"w": "bag"}, {"w": "bag"}, {"w": "till"})
+    assert first[0].ok and same[0].ok and same[0].model_calls == 0 and not other[0].ok
+    eng.close()
+
+
+def test_a_reworded_task_reads_the_same_place_only_when_it_asks_for_the_same_one():
+    from compass.actions import same_option, same_place_asked, went_to
+    link = {"verb": "click", "target": {"name": "{p}"}, "after": {"url": "/x/{p:slug}"}}
+    skill = {"summary": "On https://s.test/2 open {p} and tell me its price", "steps": [link]}
+    assert same_place_asked(skill, "Find Blue Tee 2 at https://s.test/2, what does it cost?", {"p": "Blue Tee 2"})
+    assert not same_place_asked(skill, "Find Blue Tee, what does the second size cost?", {"p": "Blue Tee"})
+    assert not same_place_asked(skill, "Find Blue Tee, what does it cost without tax?", {"p": "Blue Tee"})
+    assert not same_place_asked({**skill, "steps": [link, {"verb": "click", "target": {"name": "More"}, "after": {"url": "/y"}}]},
+                                "what does Blue Tee cost?", {"p": "Blue Tee"})
+    a, b = "https://s.test/x/mens-tee", "https://s.test/list"
+    assert went_to(a, "/x/{p:slug}", b, a + "?size=1") and not went_to(a, "/x/{p:slug}", b, "https://s.test/login")
+    assert not went_to(a, "/x/{p:slug}/more", b, a) and not went_to(b, "/list", b, b)
+    assert not went_to(a + "?id=2", "/x/{p:slug}", b, a + "?id=3") and not went_to(a, "/x/{p:slug}", b, "https://t.test/x/mens-tee")
+    assert same_option("Yard", "Yards") and same_option("Extra Large", "extra large") and not same_option("Large", "Extra Large")
