@@ -53,6 +53,7 @@ from compass.actions import (
     spans_for,
     task_words,
     template_regex,
+    short_in_name,
     templatize,
     whole_at,
 )
@@ -1155,6 +1156,13 @@ class ActionRunner:
                     return False  # a step we could not pin to one element would replay unreliably
                 target["name"] = templatize(target.get("name") or "", words)
                 target["near"] = templatize(target.get("near") or "", words)
+                if not box:
+                    target["name"] = short_in_name(target["name"], words, task)
+                before_it = steps[-1] if steps else {}
+                if row["verb"] == "click" and target.get("role") == "link" and _GAP.fullmatch(target["name"]) and "within" not in target and \
+                        before_it.get("verb") in ("click", "hover") and not (before_it.get("after") or {}).get("url") and not DISMISS.search(
+                        str((before_it.get("target") or {}).get("name") or "")) and all(s["verb"] in ("click", "hover") for s in steps):
+                    target["menu"] = True  # the step before opened a menu: another value may stand in a part that stays closed
                 # a selector that holds a task value (an address with the product in it) fits only that value
                 target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
                 if "{" not in target["name"]:

@@ -1,0 +1,17 @@
+# actions_v17 preregistration (19 December 2026)
+
+The main task measurement for the next Compass release: 22 new kinds of task, 94 tasks for each tool. Set 16 was meant to be that measurement. It passed the speed bars and missed accuracy (88 right and 1 wrong against 89 and 0) and cost (one advert frame's name made a prompt of 338,908 tokens; `RESULTS.md`), so the release is measured again after the fixes, on new sites.
+
+- **What changed since set 16:** PR #313. An answer in running text is tied to the name right before it ("Order: X - Family: Y"); the names of frames and the lines of the page shown to the model are capped in length; a table row may be reused for another name after a plain link; a banner counts as closed once its button is gone.
+- **Tuning:** sets 13 to 16, all retired, were run again with Compass after the fixes. Those numbers are not a result.
+- **Code under test:** the `compass/` and `atlas/` trees at the commit that adds this file.
+- **Blind set (`tasks_v17.json`, 94 tasks, 22 families):** tools (percentages, slope of a line, hexadecimal, distance between cities) and look-ups (ThePlanets, Godchecker, Poets.org, The Numbers, N2YO, Rosetta Code, World Statesmen, Seriously Fish, All Acronyms, Webmineral, Omniglot, epguides, Dog Breeds List, The Stadium Guide, Metal Archives, Zip-Codes.com, Eurovisionworld, NationalAnthems.info). No earlier set, test or result in this repository uses these sites. Pinned by SHA-256 in `tests/test_compass_actions.py`.
+- **Task shape:** as in set 16: per family 1 first visit, its exact repeat, then 2 tasks of the same shape with other values. In 7 families the last one is also reworded. 6 families end with a **related** task, a different question on the same site, reported on its own line.
+- **Expected answers:** read with a scripted browser at freeze time; the percentages, slopes and hexadecimal numbers were also worked out. Neither tool was run on these pages.
+- **Sites left out while choosing, and why:** sites that refused the scripted browser, limited it or showed a human check on the way (among them Doom Wiki, Numista, Peakbagger, AllMusic, IBDB, the Skyscraper Center, IMSLP's and The Gymnosperm Database's searches, The Free Dictionary's acronyms); sites where the scripted browser did not reach one clear answer (among them Encycolorpedia, Gemdat, WikiArt, Mythopedia, FishBase); a cylinder-volume page whose button was covered.
+- **Wording:** answers that can be written in more than one way (dates such as "17 Jun") were avoided, because the frozen grader compares words.
+- **Known oddities:** two of the three type-checking answers are the same word; the episode counts and contest entries are as printed on the pages that day.
+- **Arms, grader, exclusions, failure analysis:** as in `PREREGISTRATION.md`, one replicate per arm (Compass first, then Browser Use, nothing else running). 3 families at a time in each arm. No answer counts as not right. The grader and runner are unchanged.
+- **Bars:** at least as many right as Browser Use and no more wrong; first visits at most 1.25x its mean time; repeats at least 3x faster on mean time; cheaper in total and at least 3x cheaper on repeats. All after the preregistered exclusions, as `compare.py` applies them.
+- **Reported:** mean and p90 time, first visits, repeats and related tasks apart, cost per 100 tasks, stuck or handed-over runs, repeats that called the model.
+- **Commitment:** one run, published whichever way it goes. The set is then retired.

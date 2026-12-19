@@ -1,0 +1,757 @@
+{
+ "version": 17,
+ "blind": [
+  {
+   "id": "x1_percent_of_01",
+   "family": "x1_percent_of",
+   "role": "learn",
+   "start_url": "https://percentagecalculator.net/",
+   "task": "On https://percentagecalculator.net/ work out what 15% of 240 is and tell me the result",
+   "expected": "36"
+  },
+  {
+   "id": "x1_percent_of_02",
+   "family": "x1_percent_of",
+   "role": "exact",
+   "start_url": "https://percentagecalculator.net/",
+   "task": "On https://percentagecalculator.net/ work out what 15% of 240 is and tell me the result",
+   "expected": "36"
+  },
+  {
+   "id": "x1_percent_of_03",
+   "family": "x1_percent_of",
+   "role": "sibling",
+   "start_url": "https://percentagecalculator.net/",
+   "task": "On https://percentagecalculator.net/ work out what 35% of 80 is and tell me the result",
+   "expected": "28"
+  },
+  {
+   "id": "x1_percent_of_04",
+   "family": "x1_percent_of",
+   "role": "reworded",
+   "start_url": "https://percentagecalculator.net/",
+   "task": "Go to https://percentagecalculator.net/, use the calculator to find 45 percent of 60 and report the result",
+   "expected": "27"
+  },
+  {
+   "id": "x2_slope_01",
+   "family": "x2_slope",
+   "role": "learn",
+   "start_url": "https://www.easycalculation.com/analytical/slope-calculator.php",
+   "task": "On https://www.easycalculation.com/analytical/slope-calculator.php work out the slope of the line through X1 = 2, Y1 = 3 and X2 = 6, Y2 = 11 and tell me the slope",
+   "expected": "2"
+  },
+  {
+   "id": "x2_slope_02",
+   "family": "x2_slope",
+   "role": "exact",
+   "start_url": "https://www.easycalculation.com/analytical/slope-calculator.php",
+   "task": "On https://www.easycalculation.com/analytical/slope-calculator.php work out the slope of the line through X1 = 2, Y1 = 3 and X2 = 6, Y2 = 11 and tell me the slope",
+   "expected": "2"
+  },
+  {
+   "id": "x2_slope_03",
+   "family": "x2_slope",
+   "role": "sibling",
+   "start_url": "https://www.easycalculation.com/analytical/slope-calculator.php",
+   "task": "On https://www.easycalculation.com/analytical/slope-calculator.php work out the slope of the line through X1 = 1, Y1 = 2 and X2 = 5, Y2 = 14 and tell me the slope",
+   "expected": "3"
+  },
+  {
+   "id": "x2_slope_04",
+   "family": "x2_slope",
+   "role": "sibling",
+   "start_url": "https://www.easycalculation.com/analytical/slope-calculator.php",
+   "task": "On https://www.easycalculation.com/analytical/slope-calculator.php work out the slope of the line through X1 = 3, Y1 = 4 and X2 = 7, Y2 = 24 and tell me the slope",
+   "expected": "5"
+  },
+  {
+   "id": "x3_hexadecimal_01",
+   "family": "x3_hexadecimal",
+   "role": "learn",
+   "start_url": "https://baseconvert.com/",
+   "task": "On https://baseconvert.com/ convert the decimal number 2748 and tell me its hexadecimal form",
+   "expected": "ABC"
+  },
+  {
+   "id": "x3_hexadecimal_02",
+   "family": "x3_hexadecimal",
+   "role": "exact",
+   "start_url": "https://baseconvert.com/",
+   "task": "On https://baseconvert.com/ convert the decimal number 2748 and tell me its hexadecimal form",
+   "expected": "ABC"
+  },
+  {
+   "id": "x3_hexadecimal_03",
+   "family": "x3_hexadecimal",
+   "role": "sibling",
+   "start_url": "https://baseconvert.com/",
+   "task": "On https://baseconvert.com/ convert the decimal number 1999 and tell me its hexadecimal form",
+   "expected": "7CF"
+  },
+  {
+   "id": "x3_hexadecimal_04",
+   "family": "x3_hexadecimal",
+   "role": "sibling",
+   "start_url": "https://baseconvert.com/",
+   "task": "On https://baseconvert.com/ convert the decimal number 3054 and tell me its hexadecimal form",
+   "expected": "BEE"
+  },
+  {
+   "id": "x3_hexadecimal_05",
+   "family": "x3_hexadecimal",
+   "role": "related",
+   "start_url": "https://baseconvert.com/",
+   "task": "On https://baseconvert.com/ convert the decimal number 3054 and tell me its Roman numeral",
+   "expected": "MMMLIV"
+  },
+  {
+   "id": "x4_city_distance_01",
+   "family": "x4_city_distance",
+   "role": "learn",
+   "start_url": "https://www.distancecalculator.net/",
+   "task": "On https://www.distancecalculator.net/ find the distance from Oslo to Lisbon and tell me the kilometres",
+   "expected": "2739.29"
+  },
+  {
+   "id": "x4_city_distance_02",
+   "family": "x4_city_distance",
+   "role": "exact",
+   "start_url": "https://www.distancecalculator.net/",
+   "task": "On https://www.distancecalculator.net/ find the distance from Oslo to Lisbon and tell me the kilometres",
+   "expected": "2739.29"
+  },
+  {
+   "id": "x4_city_distance_03",
+   "family": "x4_city_distance",
+   "role": "sibling",
+   "start_url": "https://www.distancecalculator.net/",
+   "task": "On https://www.distancecalculator.net/ find the distance from Madrid to Athens and tell me the kilometres",
+   "expected": "2370.26"
+  },
+  {
+   "id": "x4_city_distance_04",
+   "family": "x4_city_distance",
+   "role": "sibling",
+   "start_url": "https://www.distancecalculator.net/",
+   "task": "On https://www.distancecalculator.net/ find the distance from Dublin to Warsaw and tell me the kilometres",
+   "expected": "1827.09"
+  },
+  {
+   "id": "x5_planet_diameter_01",
+   "family": "x5_planet_diameter",
+   "role": "learn",
+   "start_url": "https://theplanets.org/",
+   "task": "On https://theplanets.org/ open the page of the planet Mars and tell me its equatorial diameter in km",
+   "expected": "6805"
+  },
+  {
+   "id": "x5_planet_diameter_02",
+   "family": "x5_planet_diameter",
+   "role": "exact",
+   "start_url": "https://theplanets.org/",
+   "task": "On https://theplanets.org/ open the page of the planet Mars and tell me its equatorial diameter in km",
+   "expected": "6805"
+  },
+  {
+   "id": "x5_planet_diameter_03",
+   "family": "x5_planet_diameter",
+   "role": "sibling",
+   "start_url": "https://theplanets.org/",
+   "task": "On https://theplanets.org/ open the page of the planet Saturn and tell me its equatorial diameter in km",
+   "expected": "120536"
+  },
+  {
+   "id": "x5_planet_diameter_04",
+   "family": "x5_planet_diameter",
+   "role": "reworded",
+   "start_url": "https://theplanets.org/",
+   "task": "Go to https://theplanets.org/, find the page about Neptune and report the equatorial diameter it gives in km",
+   "expected": "49528"
+  },
+  {
+   "id": "x5_planet_diameter_05",
+   "family": "x5_planet_diameter",
+   "role": "related",
+   "start_url": "https://theplanets.org/",
+   "task": "On https://theplanets.org/ open the page of the planet Neptune and tell me the year in its First Record",
+   "expected": "1846"
+  },
+  {
+   "id": "x6_god_expertise_01",
+   "family": "x6_god_expertise",
+   "role": "learn",
+   "start_url": "https://www.godchecker.com/",
+   "task": "On https://www.godchecker.com/ search for the god Thoth, open its page and tell me the area of expertise",
+   "expected": "Wisdom"
+  },
+  {
+   "id": "x6_god_expertise_02",
+   "family": "x6_god_expertise",
+   "role": "exact",
+   "start_url": "https://www.godchecker.com/",
+   "task": "On https://www.godchecker.com/ search for the god Thoth, open its page and tell me the area of expertise",
+   "expected": "Wisdom"
+  },
+  {
+   "id": "x6_god_expertise_03",
+   "family": "x6_god_expertise",
+   "role": "sibling",
+   "start_url": "https://www.godchecker.com/",
+   "task": "On https://www.godchecker.com/ search for the god Vulcan, open its page and tell me the area of expertise",
+   "expected": "Fire"
+  },
+  {
+   "id": "x6_god_expertise_04",
+   "family": "x6_god_expertise",
+   "role": "sibling",
+   "start_url": "https://www.godchecker.com/",
+   "task": "On https://www.godchecker.com/ search for the god Hathor, open its page and tell me the area of expertise",
+   "expected": "Love"
+  },
+  {
+   "id": "x7_poet_born_01",
+   "family": "x7_poet_born",
+   "role": "learn",
+   "start_url": "https://poets.org/",
+   "task": "On https://poets.org/ search for the poet Emily Dickinson, open the page and tell me the year of birth",
+   "expected": "1830"
+  },
+  {
+   "id": "x7_poet_born_02",
+   "family": "x7_poet_born",
+   "role": "exact",
+   "start_url": "https://poets.org/",
+   "task": "On https://poets.org/ search for the poet Emily Dickinson, open the page and tell me the year of birth",
+   "expected": "1830"
+  },
+  {
+   "id": "x7_poet_born_03",
+   "family": "x7_poet_born",
+   "role": "sibling",
+   "start_url": "https://poets.org/",
+   "task": "On https://poets.org/ search for the poet Langston Hughes, open the page and tell me the year of birth",
+   "expected": "1901"
+  },
+  {
+   "id": "x7_poet_born_04",
+   "family": "x7_poet_born",
+   "role": "reworded",
+   "start_url": "https://poets.org/",
+   "task": "Go to https://poets.org/, look up the poet Elizabeth Bishop and report the year the poet was born",
+   "expected": "1911"
+  },
+  {
+   "id": "x8_film_minutes_01",
+   "family": "x8_film_minutes",
+   "role": "learn",
+   "start_url": "https://www.the-numbers.com/",
+   "task": "On https://www.the-numbers.com/ search for the film Whiplash, open its page and tell me its running time in minutes",
+   "expected": "106"
+  },
+  {
+   "id": "x8_film_minutes_02",
+   "family": "x8_film_minutes",
+   "role": "exact",
+   "start_url": "https://www.the-numbers.com/",
+   "task": "On https://www.the-numbers.com/ search for the film Whiplash, open its page and tell me its running time in minutes",
+   "expected": "106"
+  },
+  {
+   "id": "x8_film_minutes_03",
+   "family": "x8_film_minutes",
+   "role": "sibling",
+   "start_url": "https://www.the-numbers.com/",
+   "task": "On https://www.the-numbers.com/ search for the film Arrival, open its page and tell me its running time in minutes",
+   "expected": "116"
+  },
+  {
+   "id": "x8_film_minutes_04",
+   "family": "x8_film_minutes",
+   "role": "sibling",
+   "start_url": "https://www.the-numbers.com/",
+   "task": "On https://www.the-numbers.com/ search for the film Gravity, open its page and tell me its running time in minutes",
+   "expected": "91"
+  },
+  {
+   "id": "x9_satellite_code_01",
+   "family": "x9_satellite_code",
+   "role": "learn",
+   "start_url": "https://www.n2yo.com/",
+   "task": "On https://www.n2yo.com/ search for the satellite with NORAD ID 25544 and tell me its Int'l Code",
+   "expected": "1998-067A"
+  },
+  {
+   "id": "x9_satellite_code_02",
+   "family": "x9_satellite_code",
+   "role": "exact",
+   "start_url": "https://www.n2yo.com/",
+   "task": "On https://www.n2yo.com/ search for the satellite with NORAD ID 25544 and tell me its Int'l Code",
+   "expected": "1998-067A"
+  },
+  {
+   "id": "x9_satellite_code_03",
+   "family": "x9_satellite_code",
+   "role": "sibling",
+   "start_url": "https://www.n2yo.com/",
+   "task": "On https://www.n2yo.com/ search for the satellite with NORAD ID 20580 and tell me its Int'l Code",
+   "expected": "1990-037B"
+  },
+  {
+   "id": "x9_satellite_code_04",
+   "family": "x9_satellite_code",
+   "role": "sibling",
+   "start_url": "https://www.n2yo.com/",
+   "task": "On https://www.n2yo.com/ search for the satellite with NORAD ID 39084 and tell me its Int'l Code",
+   "expected": "2013-008A"
+  },
+  {
+   "id": "x10_type_checking_01",
+   "family": "x10_type_checking",
+   "role": "learn",
+   "start_url": "https://rosettacode.org/wiki/Rosetta_Code",
+   "task": "On https://rosettacode.org/wiki/Rosetta_Code search for the programming language Erlang, open its page and tell me its type checking",
+   "expected": "Dynamic"
+  },
+  {
+   "id": "x10_type_checking_02",
+   "family": "x10_type_checking",
+   "role": "exact",
+   "start_url": "https://rosettacode.org/wiki/Rosetta_Code",
+   "task": "On https://rosettacode.org/wiki/Rosetta_Code search for the programming language Erlang, open its page and tell me its type checking",
+   "expected": "Dynamic"
+  },
+  {
+   "id": "x10_type_checking_03",
+   "family": "x10_type_checking",
+   "role": "sibling",
+   "start_url": "https://rosettacode.org/wiki/Rosetta_Code",
+   "task": "On https://rosettacode.org/wiki/Rosetta_Code search for the programming language Haskell, open its page and tell me its type checking",
+   "expected": "Static"
+  },
+  {
+   "id": "x10_type_checking_04",
+   "family": "x10_type_checking",
+   "role": "sibling",
+   "start_url": "https://rosettacode.org/wiki/Rosetta_Code",
+   "task": "On https://rosettacode.org/wiki/Rosetta_Code search for the programming language Ruby, open its page and tell me its type checking",
+   "expected": "Dynamic"
+  },
+  {
+   "id": "x11_currency_code_01",
+   "family": "x11_currency_code",
+   "role": "learn",
+   "start_url": "https://www.worldstatesmen.org/",
+   "task": "On https://www.worldstatesmen.org/ open the page of Iceland and tell me the three-letter code of its present currency",
+   "expected": "ISK"
+  },
+  {
+   "id": "x11_currency_code_02",
+   "family": "x11_currency_code",
+   "role": "exact",
+   "start_url": "https://www.worldstatesmen.org/",
+   "task": "On https://www.worldstatesmen.org/ open the page of Iceland and tell me the three-letter code of its present currency",
+   "expected": "ISK"
+  },
+  {
+   "id": "x11_currency_code_03",
+   "family": "x11_currency_code",
+   "role": "sibling",
+   "start_url": "https://www.worldstatesmen.org/",
+   "task": "On https://www.worldstatesmen.org/ open the page of Norway and tell me the three-letter code of its present currency",
+   "expected": "NOK"
+  },
+  {
+   "id": "x11_currency_code_04",
+   "family": "x11_currency_code",
+   "role": "sibling",
+   "start_url": "https://www.worldstatesmen.org/",
+   "task": "On https://www.worldstatesmen.org/ open the page of Japan and tell me the three-letter code of its present currency",
+   "expected": "JPY"
+  },
+  {
+   "id": "x12_fish_length_01",
+   "family": "x12_fish_length",
+   "role": "learn",
+   "start_url": "https://www.seriouslyfish.com/",
+   "task": "On https://www.seriouslyfish.com/ search for Betta splendens, open its page and tell me its maximum size in mm",
+   "expected": "70"
+  },
+  {
+   "id": "x12_fish_length_02",
+   "family": "x12_fish_length",
+   "role": "exact",
+   "start_url": "https://www.seriouslyfish.com/",
+   "task": "On https://www.seriouslyfish.com/ search for Betta splendens, open its page and tell me its maximum size in mm",
+   "expected": "70"
+  },
+  {
+   "id": "x12_fish_length_03",
+   "family": "x12_fish_length",
+   "role": "sibling",
+   "start_url": "https://www.seriouslyfish.com/",
+   "task": "On https://www.seriouslyfish.com/ search for Danio rerio, open its page and tell me its maximum size in mm",
+   "expected": "50"
+  },
+  {
+   "id": "x12_fish_length_04",
+   "family": "x12_fish_length",
+   "role": "reworded",
+   "start_url": "https://www.seriouslyfish.com/",
+   "task": "Go to https://www.seriouslyfish.com/, look up the fish Pterophyllum scalare and report the maximum size on its page in mm",
+   "expected": "150"
+  },
+  {
+   "id": "x13_acronym_01",
+   "family": "x13_acronym",
+   "role": "learn",
+   "start_url": "https://www.allacronyms.com/",
+   "task": "On https://www.allacronyms.com/ look up GCHQ and tell me what it stands for",
+   "expected": "Government Communications Headquarters"
+  },
+  {
+   "id": "x13_acronym_02",
+   "family": "x13_acronym",
+   "role": "exact",
+   "start_url": "https://www.allacronyms.com/",
+   "task": "On https://www.allacronyms.com/ look up GCHQ and tell me what it stands for",
+   "expected": "Government Communications Headquarters"
+  },
+  {
+   "id": "x13_acronym_03",
+   "family": "x13_acronym",
+   "role": "sibling",
+   "start_url": "https://www.allacronyms.com/",
+   "task": "On https://www.allacronyms.com/ look up NASA and tell me what it stands for",
+   "expected": "National Aeronautics and Space Administration"
+  },
+  {
+   "id": "x13_acronym_04",
+   "family": "x13_acronym",
+   "role": "reworded",
+   "start_url": "https://www.allacronyms.com/",
+   "task": "Go to https://www.allacronyms.com/, find the meaning of the abbreviation LASER and report it in full",
+   "expected": "Light Amplification by Stimulated Emission of Radiation"
+  },
+  {
+   "id": "x14_mineral_density_01",
+   "family": "x14_mineral_density",
+   "role": "learn",
+   "start_url": "https://webmineral.com/Alphabetical_Listing.shtml",
+   "task": "On https://webmineral.com/Alphabetical_Listing.shtml open the M index, then the page of the mineral Malachite, and tell me its average density",
+   "expected": "3.8"
+  },
+  {
+   "id": "x14_mineral_density_02",
+   "family": "x14_mineral_density",
+   "role": "exact",
+   "start_url": "https://webmineral.com/Alphabetical_Listing.shtml",
+   "task": "On https://webmineral.com/Alphabetical_Listing.shtml open the M index, then the page of the mineral Malachite, and tell me its average density",
+   "expected": "3.8"
+  },
+  {
+   "id": "x14_mineral_density_03",
+   "family": "x14_mineral_density",
+   "role": "sibling",
+   "start_url": "https://webmineral.com/Alphabetical_Listing.shtml",
+   "task": "On https://webmineral.com/Alphabetical_Listing.shtml open the T index, then the page of the mineral Talc, and tell me its average density",
+   "expected": "2.75"
+  },
+  {
+   "id": "x14_mineral_density_04",
+   "family": "x14_mineral_density",
+   "role": "sibling",
+   "start_url": "https://webmineral.com/Alphabetical_Listing.shtml",
+   "task": "On https://webmineral.com/Alphabetical_Listing.shtml open the G index, then the page of the mineral Galena, and tell me its average density",
+   "expected": "7.4"
+  },
+  {
+   "id": "x15_first_written_01",
+   "family": "x15_first_written",
+   "role": "learn",
+   "start_url": "https://www.omniglot.com/writing/languages.htm",
+   "task": "On https://www.omniglot.com/writing/languages.htm open the page of the language Faroese and tell me the century in which it was first written",
+   "expected": "14th century"
+  },
+  {
+   "id": "x15_first_written_02",
+   "family": "x15_first_written",
+   "role": "exact",
+   "start_url": "https://www.omniglot.com/writing/languages.htm",
+   "task": "On https://www.omniglot.com/writing/languages.htm open the page of the language Faroese and tell me the century in which it was first written",
+   "expected": "14th century"
+  },
+  {
+   "id": "x15_first_written_03",
+   "family": "x15_first_written",
+   "role": "sibling",
+   "start_url": "https://www.omniglot.com/writing/languages.htm",
+   "task": "On https://www.omniglot.com/writing/languages.htm open the page of the language Maltese and tell me the century in which it was first written",
+   "expected": "15th century"
+  },
+  {
+   "id": "x15_first_written_04",
+   "family": "x15_first_written",
+   "role": "sibling",
+   "start_url": "https://www.omniglot.com/writing/languages.htm",
+   "task": "On https://www.omniglot.com/writing/languages.htm open the page of the language Welsh and tell me the century in which it was first written",
+   "expected": "8th century"
+  },
+  {
+   "id": "x15_first_written_05",
+   "family": "x15_first_written",
+   "role": "related",
+   "start_url": "https://www.omniglot.com/writing/languages.htm",
+   "task": "On https://www.omniglot.com/writing/languages.htm open the page of the language Welsh and tell me the number of speakers",
+   "expected": "720000"
+  },
+  {
+   "id": "x16_show_episodes_01",
+   "family": "x16_show_episodes",
+   "role": "learn",
+   "start_url": "https://www.epguides.com/menu/",
+   "task": "On https://www.epguides.com/menu/ open the letter F, then the page of the show Firefly, and tell me the number of episodes",
+   "expected": "15"
+  },
+  {
+   "id": "x16_show_episodes_02",
+   "family": "x16_show_episodes",
+   "role": "exact",
+   "start_url": "https://www.epguides.com/menu/",
+   "task": "On https://www.epguides.com/menu/ open the letter F, then the page of the show Firefly, and tell me the number of episodes",
+   "expected": "15"
+  },
+  {
+   "id": "x16_show_episodes_03",
+   "family": "x16_show_episodes",
+   "role": "sibling",
+   "start_url": "https://www.epguides.com/menu/",
+   "task": "On https://www.epguides.com/menu/ open the letter C, then the page of the show Castle, and tell me the number of episodes",
+   "expected": "173"
+  },
+  {
+   "id": "x16_show_episodes_04",
+   "family": "x16_show_episodes",
+   "role": "sibling",
+   "start_url": "https://www.epguides.com/menu/",
+   "task": "On https://www.epguides.com/menu/ open the letter M, then the page of the show Monk, and tell me the number of episodes",
+   "expected": "125"
+  },
+  {
+   "id": "x16_show_episodes_05",
+   "family": "x16_show_episodes",
+   "role": "related",
+   "start_url": "https://www.epguides.com/menu/",
+   "task": "On https://www.epguides.com/menu/ open the letter M, then the page of the show Monk, and tell me the network",
+   "expected": "USA"
+  },
+  {
+   "id": "x17_dog_origin_01",
+   "family": "x17_dog_origin",
+   "role": "learn",
+   "start_url": "https://www.dogbreedslist.info/all-dog-breeds/",
+   "task": "On https://www.dogbreedslist.info/all-dog-breeds/ open the page of the breed Afghan Hound and tell me its country of origin",
+   "expected": "Afghanistan"
+  },
+  {
+   "id": "x17_dog_origin_02",
+   "family": "x17_dog_origin",
+   "role": "exact",
+   "start_url": "https://www.dogbreedslist.info/all-dog-breeds/",
+   "task": "On https://www.dogbreedslist.info/all-dog-breeds/ open the page of the breed Afghan Hound and tell me its country of origin",
+   "expected": "Afghanistan"
+  },
+  {
+   "id": "x17_dog_origin_03",
+   "family": "x17_dog_origin",
+   "role": "sibling",
+   "start_url": "https://www.dogbreedslist.info/all-dog-breeds/",
+   "task": "On https://www.dogbreedslist.info/all-dog-breeds/ open the page of the breed Affenpinscher and tell me its country of origin",
+   "expected": "Germany"
+  },
+  {
+   "id": "x17_dog_origin_04",
+   "family": "x17_dog_origin",
+   "role": "sibling",
+   "start_url": "https://www.dogbreedslist.info/all-dog-breeds/",
+   "task": "On https://www.dogbreedslist.info/all-dog-breeds/ open the page of the breed Beagle and tell me its country of origin",
+   "expected": "United Kingdom"
+  },
+  {
+   "id": "x17_dog_origin_05",
+   "family": "x17_dog_origin",
+   "role": "related",
+   "start_url": "https://www.dogbreedslist.info/all-dog-breeds/",
+   "task": "On https://www.dogbreedslist.info/all-dog-breeds/ open the page of the breed Beagle and tell me its life span in years",
+   "expected": "12-15"
+  },
+  {
+   "id": "x18_stadium_capacity_01",
+   "family": "x18_stadium_capacity",
+   "role": "learn",
+   "start_url": "https://www.stadiumguide.com/",
+   "task": "On https://www.stadiumguide.com/ open the stadiums of Wales and tell me the capacity of Liberty Stadium",
+   "expected": "20520"
+  },
+  {
+   "id": "x18_stadium_capacity_02",
+   "family": "x18_stadium_capacity",
+   "role": "exact",
+   "start_url": "https://www.stadiumguide.com/",
+   "task": "On https://www.stadiumguide.com/ open the stadiums of Wales and tell me the capacity of Liberty Stadium",
+   "expected": "20520"
+  },
+  {
+   "id": "x18_stadium_capacity_03",
+   "family": "x18_stadium_capacity",
+   "role": "sibling",
+   "start_url": "https://www.stadiumguide.com/",
+   "task": "On https://www.stadiumguide.com/ open the stadiums of Norway and tell me the capacity of Brann Stadion",
+   "expected": "17967"
+  },
+  {
+   "id": "x18_stadium_capacity_04",
+   "family": "x18_stadium_capacity",
+   "role": "reworded",
+   "start_url": "https://www.stadiumguide.com/",
+   "task": "Go to https://www.stadiumguide.com/, go to the list of stadiums in Scotland and report how many people Pittodrie Stadium holds",
+   "expected": "21412"
+  },
+  {
+   "id": "x19_band_formed_01",
+   "family": "x19_band_formed",
+   "role": "learn",
+   "start_url": "https://www.metal-archives.com/",
+   "task": "On https://www.metal-archives.com/ search for the band Moonspell, open its page and tell me the year it was formed",
+   "expected": "1992"
+  },
+  {
+   "id": "x19_band_formed_02",
+   "family": "x19_band_formed",
+   "role": "exact",
+   "start_url": "https://www.metal-archives.com/",
+   "task": "On https://www.metal-archives.com/ search for the band Moonspell, open its page and tell me the year it was formed",
+   "expected": "1992"
+  },
+  {
+   "id": "x19_band_formed_03",
+   "family": "x19_band_formed",
+   "role": "sibling",
+   "start_url": "https://www.metal-archives.com/",
+   "task": "On https://www.metal-archives.com/ search for the band Amorphis, open its page and tell me the year it was formed",
+   "expected": "1990"
+  },
+  {
+   "id": "x19_band_formed_04",
+   "family": "x19_band_formed",
+   "role": "sibling",
+   "start_url": "https://www.metal-archives.com/",
+   "task": "On https://www.metal-archives.com/ search for the band Voivod, open its page and tell me the year it was formed",
+   "expected": "1981"
+  },
+  {
+   "id": "x19_band_formed_05",
+   "family": "x19_band_formed",
+   "role": "related",
+   "start_url": "https://www.metal-archives.com/",
+   "task": "On https://www.metal-archives.com/ search for the band Voivod, open its page and tell me its country of origin",
+   "expected": "Canada"
+  },
+  {
+   "id": "x20_zip_county_01",
+   "family": "x20_zip_county",
+   "role": "learn",
+   "start_url": "https://www.zip-codes.com/",
+   "task": "On https://www.zip-codes.com/ look up the ZIP code 59718 and tell me its county",
+   "expected": "Gallatin"
+  },
+  {
+   "id": "x20_zip_county_02",
+   "family": "x20_zip_county",
+   "role": "exact",
+   "start_url": "https://www.zip-codes.com/",
+   "task": "On https://www.zip-codes.com/ look up the ZIP code 59718 and tell me its county",
+   "expected": "Gallatin"
+  },
+  {
+   "id": "x20_zip_county_03",
+   "family": "x20_zip_county",
+   "role": "sibling",
+   "start_url": "https://www.zip-codes.com/",
+   "task": "On https://www.zip-codes.com/ look up the ZIP code 04609 and tell me its county",
+   "expected": "Hancock"
+  },
+  {
+   "id": "x20_zip_county_04",
+   "family": "x20_zip_county",
+   "role": "reworded",
+   "start_url": "https://www.zip-codes.com/",
+   "task": "Go to https://www.zip-codes.com/, find the ZIP code 82001 and report the county it is in",
+   "expected": "Laramie"
+  },
+  {
+   "id": "x21_contest_entries_01",
+   "family": "x21_contest_entries",
+   "role": "learn",
+   "start_url": "https://eurovisionworld.com/",
+   "task": "On https://eurovisionworld.com/ select the country Iceland in the year/country list and tell me its number of participations",
+   "expected": "37"
+  },
+  {
+   "id": "x21_contest_entries_02",
+   "family": "x21_contest_entries",
+   "role": "exact",
+   "start_url": "https://eurovisionworld.com/",
+   "task": "On https://eurovisionworld.com/ select the country Iceland in the year/country list and tell me its number of participations",
+   "expected": "37"
+  },
+  {
+   "id": "x21_contest_entries_03",
+   "family": "x21_contest_entries",
+   "role": "sibling",
+   "start_url": "https://eurovisionworld.com/",
+   "task": "On https://eurovisionworld.com/ select the country Malta in the year/country list and tell me its number of participations",
+   "expected": "38"
+  },
+  {
+   "id": "x21_contest_entries_04",
+   "family": "x21_contest_entries",
+   "role": "sibling",
+   "start_url": "https://eurovisionworld.com/",
+   "task": "On https://eurovisionworld.com/ select the country Estonia in the year/country list and tell me its number of participations",
+   "expected": "31"
+  },
+  {
+   "id": "x22_anthem_composer_01",
+   "family": "x22_anthem_composer",
+   "role": "learn",
+   "start_url": "https://nationalanthems.info/",
+   "task": "On https://nationalanthems.info/ open the page of Finland and tell me the composer of its anthem",
+   "expected": "Fredrik Pacius"
+  },
+  {
+   "id": "x22_anthem_composer_02",
+   "family": "x22_anthem_composer",
+   "role": "exact",
+   "start_url": "https://nationalanthems.info/",
+   "task": "On https://nationalanthems.info/ open the page of Finland and tell me the composer of its anthem",
+   "expected": "Fredrik Pacius"
+  },
+  {
+   "id": "x22_anthem_composer_03",
+   "family": "x22_anthem_composer",
+   "role": "sibling",
+   "start_url": "https://nationalanthems.info/",
+   "task": "On https://nationalanthems.info/ open the page of Malta and tell me the composer of its anthem",
+   "expected": "Robert Sammut"
+  },
+  {
+   "id": "x22_anthem_composer_04",
+   "family": "x22_anthem_composer",
+   "role": "sibling",
+   "start_url": "https://nationalanthems.info/",
+   "task": "On https://nationalanthems.info/ open the page of Bhutan and tell me the composer of its anthem",
+   "expected": "Aku Tongmi"
+  }
+ ]
+}

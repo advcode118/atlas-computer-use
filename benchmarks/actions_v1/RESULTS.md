@@ -24,6 +24,35 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 17: no wrong answers and cheaper, but repeats only 2.4x faster
+
+[Preregistered](PREREGISTRATION_v17.md), 94 pairs on 22 new sites, at commit `4759129f` (`results/blind17_r1_*`, bars in `results/blind17_compare.json`). 5 pairs are excluded as `compare.py` applies the preregistered rule: All Acronyms (3) refused Browser Use; Rosetta Code (1) and Metal Archives (1) refused Compass. That leaves 89: 21 first visits, 63 repeats and 5 related tasks.
+
+**The run was interrupted.** Compass finished all its tasks at 12:23. The PC then crashed (a Windows bugcheck, 0x133) while Browser Use had recorded 9. Those 9 rows are kept in `results/blind17_r1_browser_use_1219_122305` and not used: its browser was already timing out. Browser Use was run again in full from the same commit at 13:30. Compass was not run again. The two arms are therefore over an hour apart, not minutes as in other sets.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 86 / 0 / 3 | 87 / 1 / 1 |
+| First visit (21), mean / p90 | 14.7 s / 23.2 s | 16.1 s / 21.2 s |
+| Repeats (63), mean / p90 | 6.8 s / 15.4 s | 16.6 s / 24.5 s |
+| Related tasks (5), mean / p90 | 6.8 s / 7.5 s | 15.1 s / 15.1 s |
+| All, mean / p90 | 8.7 s / 18.2 s, $0.88 in total | 16.4 s / 24.8 s, $1.68 in total |
+
+| Bar | Result |
+|---|---|
+| At least as many right, no more wrong | **failed:** 86 and 0 against 87 and 1 |
+| First visits within 1.25x of its time | passed: 0.92x |
+| Repeats at least 3x faster | **failed:** 2.44x |
+| Cheaper in total, repeats at least 3x cheaper | passed: 1.9x and 3.47x |
+
+**Read by hand, Browser Use gave no wrong answer.** Its one "wrong" is the right life span written with a long dash, which the frozen grader does not take for a hyphen.
+
+- **The three without an answer** are all Rosetta Code, which showed Compass "Just a moment..." on all 4 tasks. `compare.py` knew that as a human check on only one of the four. With all four excluded, as the rule means, it is 86 right and 0 wrong against 84 right, 1 wrong and 1 unsure, and repeats are 2.55x faster: the speed bar fails either way. Browser Use got through on Rosetta Code, so that exclusion favours Compass. With nothing excluded both have 89 of 94 right.
+- **The slow repeats.** 41 of the 63 needed no model call. 7 of the 22 kinds of task needed the model again for other values: a link in a closed part of a menu (Stadium Guide, NationalAnthems.info), a card whose words run on ("Betta splendensSiamese Fighting Fish"), a suggestion that says the town after the code (Zip-Codes.com), a letter in a longer name ("M Index", Webmineral), and a currency code in the middle of a line (World Statesmen).
+- **The slope calculator** was handed over to Browser Use on all 4 tasks. Compass read the right result, but its proof named the box by the words beside it, and the page text named it by an internal id.
+
+All but the currency code are fixed after the run (tests in `tests/test_compass_actions.py`), and measured on the next set only. `compare.py` now also knows "Just a moment" and "verification page" as a human check, for both arms; the numbers above were made before that.
+
 ## Set 16: repeats over 3x, but one wrong answer and one prompt that cost $1.36
 
 [Preregistered](PREREGISTRATION_v16.md), 94 pairs on 22 new sites. Run once per arm at commit `32298a3c` (`results/blind16_r1_*`, bars in `results/blind16_compare.json`). The 5 pairs on UESP, the Elder Scrolls wiki, are excluded under the preregistered rule, because its search showed Compass a human check. That leaves 89: 21 first visits, 63 repeats and 5 related tasks.

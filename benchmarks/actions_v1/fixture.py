@@ -116,6 +116,32 @@ EXTRA_PAGES = {
                                     "".join(f"<option value='{v}'>{n}" for n, v in xs) + "</select>" for xs in (
                                         (("001 Snorlax", "by number"), ("002 Lapras", "by number")), (("Gengar", "Shadow"), ("Golem", "Rock")),
                                         (("Lapras", "Transport"), ("Magnemite", "Magnet")), (("Snorlax", "Sleeping"),))) + "<p id=o></p>"),
+    # a menu in two parts: a link stands in the part that is open, or in the closed one; one name leads to two places
+    "/grounds": ("Grounds", "".join(f"<a href='#' onclick=\"document.getElementById('{k}').style.display='block';return false\">{t}</a>"
+                                    f"<div id={k} style='display:none'>" + "".join(f"<a href='/ground/{u}'>{n}</a><br>" for n, u in xs) + "</div>"
+                                    for k, t, xs in (("a", "Clubs A-M", (("Molde", "molde"), ("Derby", "derby"), ("Derby", "derby-ladies"))),
+                                                     ("n", "Clubs N-Z", (("Rhyl", "rhyl"), ("Skien", "skien")))))),
+    **{f"/ground/{n.lower()}": (n, f"<h1>{n}</h1><p>Capacity: {c}</p>") for n, c in (("Molde", 11249), ("Rhyl", 3000), ("Skien", 13500), ("Derby", 33597))},
+    # result cards whose text runs on without a space, named by their address
+    "/aquarium": ("Aquarium", "".join(f"<a href='/fish/{n.lower().replace(' ', '-')}'><b><span>{n}</span><span>{c}</span></b><p>{d}</p></a>"
+                                      for n, c, d in (("Betta splendens", "Fighting Fish", "Regan"), ("Danio rerio", "Zebra Danio", "Hamilton"),
+                                                      ("Danio albolineatus", "Pearl Danio", "Blyth")))),
+    **{f"/fish/{n.lower().replace(' ', '-')}": (n, f"<h1>{n}</h1><p>Max size: {s}mm</p>")
+       for n, s in (("Betta splendens", 70), ("Danio rerio", 50), ("Danio albolineatus", 65))},
+    # a code with suggestions that say the town too; the button works once one is taken
+    "/areas": ("Areas", "<label for=z>Code</label><input id=z autocomplete=off><ul id=l role=listbox></ul><button id=go>Look up</button><script>"
+                        "var T={'59718':['Bozeman, MT'],'04609':['Bar Harbor, ME'],'10001':['New York, NY','Penn Station, NY']},z=document.getElementById('z'),"
+                        "l=document.getElementById('l'),c='';z.oninput=function(){c='';l.innerHTML=(T[z.value]||[]).map(function(t){return '<li role=option>'"
+                        "+'<b>'+z.value+'</b> '+t+'</li>'}).join('');[].forEach.call(l.children,function(x){x.onclick=function(){c=z.value;l.innerHTML=''}})};"
+                        "document.getElementById('go').onclick=function(){if(c)location.href='/area/'+c}</script>"),
+    **{f"/area/{z}": ("Area", f"<h1>{z}</h1><p>County: {c}</p>") for z, c in (("59718", "Gallatin"), ("04609", "Hancock"), ("10001", "Manhattan"))},
+    # an index by letter whose links say more than the letter
+    "/minerals": ("Minerals", "<a href='/minerals/M'>M Index</a> <a href='/minerals/T'>T Index</a> <a href='/minerals/G'>G Index</a>"),
+    **{f"/minerals/{n[0]}": (f"{n[0]} Index", f"<a href='/mineral/{n.lower()}'>{n}</a>") for n in ("Malachite", "Talc", "Galena")},
+    **{f"/mineral/{n.lower()}": (n, f"<h1>{n}</h1><p>Average density: {d}</p>") for n, d in (("Malachite", "3.8"), ("Talc", "2.75"), ("Galena", "7.4"))},
+    # boxes without a name, in which the result is put too
+    "/slope": ("Slope", "".join(f"<div><label>{t}</label><span><input id={k}q></span></div>" for t, k in (("Rise", "a"), ("Run", "b"))) +
+               "<button onclick=\"cq.value=aq.value/bq.value\">Work out</button><div><label>Slope</label><span><input id=cq readonly></span></div>"),
     # a line of facts in which the first page links one and the next page two; songs by one and by two
     "/mushrooms": ("Mushrooms", "".join(f"<a href='/mushroom/{n.lower()}'>{n}</a><br>" for n in ("Amanita", "Boletus", "Cantharellus"))),
     **{f"/mushroom/{n.lower()}": (n, f"<h1>{n}</h1><p>Phylum:&nbsp;Basidiomycota - Order:&nbsp;{o} - Family:&nbsp;<a href='/f'>{f}</a></p>"

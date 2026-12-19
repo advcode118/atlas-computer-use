@@ -1,0 +1,1 @@
+{"run_id": "d07c1e27f87b", "mode": "cold+fallback", "task_hash": "461738f8131f", "site": "easycalculation.com", "start_url": "https://www.easycalculation.com/analytical/slope-calculator.php", "steps": [], "turns": [], "planned_steps": 0, "steps_ok": 0, "failed_at": null, "failure": "known_stuck", "sent": [], "outcome": "skipped", "open_s": null, "elapsed_s": 18.21}

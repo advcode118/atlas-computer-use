@@ -130,7 +130,7 @@ const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
 // What text boxes hold: the result of a converter or an encoder is often put into one, and no page text shows it.
 const boxes = () => [...document.querySelectorAll('textarea,input')].filter(e => norm(e.value) && e.getClientRects().length &&
   (e.tagName === 'TEXTAREA' || ['text', 'search', 'number', 'tel', 'email', 'url', ''].includes((e.getAttribute('type') || '').toLowerCase())))
-  .slice(0, 40).map(e => [nameOf(e) || e.id || '', norm(e.value).slice(0, 2000)]);
+  .slice(0, 40).map(e => [nameOf(e) || nearOf(e, '') || e.id || '', norm(e.value).slice(0, 2000)]);
 const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
   type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
 const maskd = s => low(s).replace(/\d+(?:[.,]\d+)*/g, '#');  // "$1,025" and "$885.95" are both a price
@@ -158,7 +158,12 @@ const inBlock = (kin, value) => { const v = low(value); const home = new Map();
     if (p && p !== document.documentElement) home.set(e, p); }
   const blocks = [...new Set(home.values())]; const least = blocks.filter(b => !blocks.some(x => x !== b && b.contains(x)));
   return least.length === 1 ? kin.filter(e => home.get(e) === least[0]) : []; };
+// The links that lead where the route goes.
+const byAddress = spec => { const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
+    decodeURIComponent(x.pathname + x.search).toLowerCase().replace(/[\s_+-]+/g, '-').replace(/\/$/, ''); } catch (err) { return ''; } };
+  const to = key(spec.goes); return listed().filter(vis).filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to); };
 const findAll = (spec) => {
+  if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address']; }
   if (spec.within) { const bare = Object.assign({}, spec, {near: ''}); const pool = spec.plain ? plainAll(spec.name) : listed().filter(vis);
     for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
     return [[], 'none']; }  // never a button of another card
@@ -184,15 +189,19 @@ const findAll = (spec) => {
       if (hit.length) return [hit, 'lead']; }
     // a suggestion: the name on a line of its own, then a description that is different for each thing
     hit = all.filter(e => roleOf(e) === spec.role && says(e, L)); if (hit.length === 1) return [hit, 'line'];
+    if (spec.role === 'option' && /^\S*\d\S*$/.test(L)) {  // a suggestion for a code, then what it stands for ("04609 Bar Harbor, ME")
+      hit = all.filter(e => roleOf(e) === 'option' && low(nameOf(e)).startsWith(L) && !/[a-z0-9]/.test(low(nameOf(e)).charAt(L.length)));
+      if (hit.length === 1) return [hit, 'lead']; }
     // the name in an element of its own, then words that belong to it ("<b>Garden Tiger</b> <i>Arctia caja</i>")
     hit = all.filter(e => e.tagName === 'A' && roleOf(e) === spec.role && low(nameOf(e)).startsWith(L) &&
       [...e.querySelectorAll('*')].some(x => low(x.innerText) === L));
     if (hit.length && (spec.first_named || new Set(hit.map(e => e.href)).size === 1)) return [hit.slice(0, 1), 'lead']; }
   if (spec.goes) {  // other words around the value ("409 Conflict", "425 Too Early"), but the link leads where the route goes
-    const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
-        decodeURIComponent(x.pathname + x.search).toLowerCase().replace(/[\s_+-]+/g, '-').replace(/\/$/, ''); } catch (err) { return ''; } };
-    const to = key(spec.goes); hit = all.filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to);
-    if (hit.length) return [hit.slice(0, 1), 'address']; }
+    hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address']; }
+  if (spec.menu) {  // in a part of the menu that this route does not open: the link says where it leads, if there is one such place
+    const here = location.href.split('#')[0]; hit = [...document.querySelectorAll('a[href]')].filter(e => !vis(e) && low(nameOf(e)) === low(spec.name) &&
+      /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
+    if (hit.length && new Set(hit.map(e => e.href)).size === 1) return [hit.slice(0, 1), 'menu']; }
   return [[], 'none']; };
 """
 
@@ -582,6 +591,18 @@ def _templatize_plain(out: str, params: dict[str, str]) -> str:
             continue
         out = _outside_gaps(out, lambda x, v=v, name=name: re.sub(_bounded(v), "{" + name + "}", x, flags=re.I))
     return out
+
+
+def short_in_name(name: str, params: dict[str, str], task: str) -> str:
+    """A value of one or two signs in a longer name ("M Index" for "open the M index"): only when the task says the whole
+    name, since a lone letter or digit may stand anywhere."""
+    if "{" in name or not re.search(_bounded(name), task, re.I):
+        return name
+    for n, v in params.items():
+        v = str(v)
+        if 0 < len(v) < 3 and v.isalnum() and _low(name) != _low(v) and len(re.findall(_bounded(v), name)) == 1:
+            return re.sub(_bounded(v), "{" + n + "}", name)
+    return name
 
 
 def _decoded(part: str) -> str:
@@ -1191,6 +1212,17 @@ class Tab:
         """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
         page = loc.page
         before = page.url
+        behind = "e => { const a = e.closest('a[href]'); return a && !['', '_self'].includes(a.target) ? '' : a ? a.href : ''; }"
+        if go:
+            try:
+                loc.wait_for(state="visible", timeout=300)
+            except Exception:  # noqa: BLE001 - in a closed menu
+                to = ""
+                with contextlib.suppress(Exception):
+                    to = loc.evaluate(behind, timeout=500)
+                if to.startswith("http") and to.partition("#")[0] != before.partition("#")[0]:
+                    go(to)
+                    return
         try:
             loc.click(timeout=1500)
         except Exception as exc:  # noqa: BLE001
@@ -1205,7 +1237,7 @@ class Tab:
                 over = loc.evaluate(OVER_JS)
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
-            to = loc.evaluate("e => { const a = e.closest('a[href]'); return a && !['', '_self'].includes(a.target) ? '' : a ? a.href : ''; }")
+            to = loc.evaluate(behind)
             if to.partition("#")[0] == before.partition("#")[0] and "#" in to:
                 raise PageError("this link is hidden and only jumps within the page") from None
             if go and to.startswith("http"):
@@ -1468,6 +1500,8 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
         # the task chose the element (the "Dog" button, learned on "Cat"): what it shows may differ, but it must show
         # something new (the answer is then read where the learned one was)
         return any(_low(line) not in old for line in _lines(text))
+    if (step.get("target") or {}).get("role") == "option" and chosen_by_task(step) and before_text is not None:
+        return {_low(x) for x in _lines(text)} != old  # taking a suggestion closes the list, whatever it said
     if appear:
         return any(_mark_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
     if after.get("any") and before_text is not None:  # what goes depends on the value typed before: something must change
@@ -1599,9 +1633,10 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [str(values[n]) for n, _ in _PLACE.findall(str(step["target"].get(k) or "")) if n in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        goes = (step.get("after") or {}).get("url") or ""
-        if verb == "click" and spec.get("role") == "link" and chosen_by_task(step) and _PLACE.search(goes) and not spec.get("within"):
-            spec["goes"] = fill_in(goes, values)
+        goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
+        if verb == "click" and spec.get("role") == "link" and not spec.get("within") and _PLACE.search(goes if chosen else goes.partition("?")[0]):
+            # a card whose words run on ("Betta splendensSiamese Fighting Fish"): only its address names the thing
+            spec["goes"], spec["goes_first"] = fill_in(goes, values), not chosen
         if verb == "choose" and "{" in str(step.get("value") or ""):
             spec["option"] = fill_in(step["value"], values)
         start = changed = time.monotonic()

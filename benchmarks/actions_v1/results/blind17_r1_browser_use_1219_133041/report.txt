@@ -1,0 +1,12 @@
+all          n= 94 right= 89 wrong= 1 unsure= 4 mean= 16.21s med= 14.98s p90= 24.54s $1.7458 calls=487
+first visit  n= 22 right= 20 wrong= 0 unsure= 2 mean= 16.03s med= 15.46s p90= 20.66s $0.3965 calls=112
+repeats      n= 66 right= 64 wrong= 0 unsure= 2 mean= 16.41s med= 14.80s p90= 24.54s $1.2711 calls=350
+exact        n= 22 right= 21 wrong= 0 unsure= 1 mean= 16.25s med= 14.96s p90= 20.98s $0.4338 calls=117
+same shape   n= 37 right= 36 wrong= 0 unsure= 1 mean= 17.12s med= 15.54s p90= 25.13s $0.7191 calls=200
+reworded     n=  7 right=  7 wrong= 0 unsure= 0 mean= 13.15s med= 13.17s p90= 15.14s $0.1182 calls=33
+related      n=  6 right=  5 wrong= 1 unsure= 0 mean= 14.73s med= 12.35s p90= 15.05s $0.0782 calls=25
+  x2_slope_01 unsure browser_use class=- failure=- at=None None | want 2 | 
+  x13_acronym_01 unsure browser_use class=- failure=- at=None 'I couldn’t verify GCHQ on All Acronyms because both its entry page an | want Government Communications Headquarters | 
+  x13_acronym_02 unsure browser_use class=- failure=- at=None 'GCHQ stands for **Government Communications Headquarters**.\n\nI coul | want Government Communications Headquarters | 
+  x13_acronym_03 unsure browser_use class=- failure=- at=None 'NASA stands for **National Aeronautics and Space Administration**. I  | want National Aeronautics and Space Administration | 
+  x17_dog_origin_05 wrong browser_use class=- failure=- at=None 'The Beagle’s life span is **12–15 years**, according to its [breed pa | want 12-15 | 
