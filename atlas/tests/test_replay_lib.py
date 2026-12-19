@@ -235,6 +235,11 @@ def test_schema_1_lib_imports_shapes_but_no_exact_tasks(tmp_path, monkeypatch):
     _use_db(monkeypatch, tmp_path / "v1.db")
     assert store.all_indexed() == [] and store.indexed_task(SITE, "title of sharp objects") is None
     assert store.shapes_for(SITE)[0]["shape"] == "title of {title}"
+    # a throwaway library for the nightly sweep may replay them by their key
+    got = replay_lib.import_(old, tmp_path / "sweep.db", atlas=atlas, trust_legacy_tasks=True, legacy_keys=True)
+    assert got["tasks"] == 1 and got["legacy_key_tasks_skipped"] == 0
+    _use_db(monkeypatch, tmp_path / "sweep.db")
+    assert len(store.all_indexed()) == 1
 
 
 def test_export_keeps_shape_but_not_legacy_key_task(tmp_path):

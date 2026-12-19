@@ -47,6 +47,33 @@ def public_addresses(host: str, port: int = 443, private_ok: bool = False) -> li
     return found
 
 
+_LOOKUPS: dict[str, tuple[float, Future]] = {}  # host -> when it was asked, its answer
+_LOOKUP_LOCK = threading.Lock()
+_REFUSED_S = 300.0  # a host that was refused is not asked again for this long
+
+
+def _lookup(host: str) -> Future:
+    """``public_addresses`` on another thread, so a name that takes seconds to resolve holds up nothing else.
+
+    One lookup per host at a time. A refusal is remembered for a while; a good answer is not, since what a name points
+    to can change and must be checked again.
+    """
+    with _LOOKUP_LOCK:
+        asked, future = _LOOKUPS.get(host, (0.0, None))
+        if future is not None and (not future.done() or (future.exception() and time.monotonic() - asked < _REFUSED_S)):
+            return future
+        future = Future()
+        _LOOKUPS[host] = (time.monotonic(), future)
+
+    def ask() -> None:
+        try:
+            future.set_result(public_addresses(host))
+        except BaseException as exc:  # noqa: BLE001 - handed to whoever waits
+            future.set_exception(exc)
+    threading.Thread(target=ask, daemon=True, name="compass-dns").start()  # daemon: a slow name never delays the exit
+    return future
+
+
 class _PublicOnly(httpcore.NetworkBackend):
     """Connects only to the address that was checked, so a name cannot change its meaning in between.
 
@@ -94,6 +121,10 @@ def _http_client() -> httpx.Client:
 _CLIENT: httpx.Client | None = None
 _CLIENT_LOCK = threading.Lock()
 _CACHE_LOCK = threading.Lock()
+
+
+class BrowserStuck(PageError):
+    """A page froze and the browser's thread with it."""
 
 
 class BrowserThread:
@@ -211,8 +242,28 @@ class BrowserThread:
         with self._pool_lock:
             self.load = max(0, self.load - 1)
 
-    def run(self, fn, timeout: float = 60.0):
-        return self.submit(fn).result(timeout=timeout)
+    def run(self, fn, timeout: float = 60.0, limit: float | None = None):
+        """Do ``fn`` on the browser's thread. ``limit``: how long it may take once begun (waiting in line not counted);
+        past that the thread is given up (``BrowserStuck``) and new work gets another browser."""
+        began = threading.Event()
+
+        def job(browser):
+            began.set()
+            return fn(browser)
+        future = self.submit(job)
+        if limit is None:
+            return future.result(timeout=timeout)
+        if not began.wait(timeout):
+            raise TimeoutError("the browser is busy")
+        try:
+            return future.result(timeout=limit)
+        except TimeoutError:
+            if future.done():
+                raise  # the work itself ran out of time
+            with self._pool_lock:
+                if self in self._pool:
+                    self._pool.remove(self)
+            raise BrowserStuck(f"the page did not react for {limit:.0f} s") from None
 
     def submit(self, fn) -> Future:
         future: Future = Future()
@@ -268,7 +319,9 @@ class Web:
             raise TimeoutError("out of time")
         return min(want, left)
 
-    def _allowed(self, url: str) -> None:
+    def _allowed(self, url: str, *, waiting=None, most_s: float = 25.0) -> None:
+        """Raise unless ``url`` may be opened. ``waiting`` is called over and over while its host is looked up (at most
+        ``most_s``), so a request handler can let everything else go on."""
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
         if parts.scheme not in ("http", "https") or not host:
@@ -276,7 +329,16 @@ class Web:
         if parts.username or parts.password:
             raise PageError("addresses with credentials are not opened")
         if host not in self._named and host not in self._public:
-            public_addresses(host)  # never reach into the caller's own network unless the goal names it
+            found = _lookup(host)  # never reach into the caller's own network unless the goal names it
+            end = time.monotonic() + most_s
+            try:
+                found.result(timeout=0.01 if waiting else most_s)
+            except TimeoutError:
+                while not found.done():
+                    if waiting is None or time.monotonic() > end:
+                        raise PageError(f"{host} took too long to resolve") from None
+                    waiting()
+                found.result()
             self._public.add(host)
 
     def _log(self, page: Page) -> Page:
@@ -448,6 +510,14 @@ def _browser_ua(browser) -> str:
             f"Chrome/{browser.version.split('.')[0]}.0.0.0 Safari/537.36")
 
 
+def _yield_to_page(request) -> None:
+    """Let the page and its other requests go on for a moment while this one waits."""
+    try:
+        request.frame.page.wait_for_timeout(20)
+    except Exception:  # noqa: BLE001 - the page is gone, or the request has no page
+        time.sleep(0.02)
+
+
 def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
@@ -455,7 +525,8 @@ def _guard_for(web: Web, refused: list | None = None):
             return route.abort()
         if request.url.startswith(("http:", "https:")):
             try:
-                web._allowed(request.url)
+                web._allowed(request.url, waiting=lambda: _yield_to_page(request),
+                             most_s=25.0 if request.is_navigation_request() else 4.0)
             except PageError:
                 return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
@@ -534,9 +605,31 @@ def _other_site(request) -> bool:
     return bool(page) and registrable(page) != registrable(urlsplit(request.url).hostname or "")
 
 
-def _loading(tab) -> set:
+class _Busy(set):
+    """Requests under way. One that has been open for ``POLL_S`` is the page listening for news, not loading."""
+
+    POLL_S = 3.0
+
+    def __init__(self):
+        super().__init__()
+        self.begun: dict[object, float] = {}
+
+    def add(self, request) -> None:
+        super().add(request)
+        self.begun[request] = time.monotonic()
+
+    def discard(self, request) -> None:
+        super().discard(request)
+        self.begun.pop(request, None)
+
+    def loading(self) -> bool:
+        now = time.monotonic()
+        return any(now - t < self.POLL_S for t in list(self.begun.values()))
+
+
+def _loading(tab) -> _Busy:
     """The data requests a page is still waiting for, kept up to date while it is open."""
-    busy: set = set()
+    busy = _Busy()
 
     def begun(request):
         if request.resource_type in ("xhr", "fetch"):
@@ -617,6 +710,7 @@ class BrowserSession:
         self._thread = web._browser or BrowserThread.shared()
         self._asked = url
         self._closed = False
+        self._stuck = False  # the page froze: nothing more is asked of it
         self._touched = False  # whether the program clicked or typed on the page now open
         self._status = 200
         self._refusals: list[str] = []  # sends refused in this tab and not yet reported
@@ -637,8 +731,14 @@ class BrowserSession:
                 self._thread._current_tab = prev_tab
         web._log(self._run(start))
 
-    def _run(self, fn):
-        return self._thread.run(fn, timeout=self._web._left(60.0))
+    def _run(self, fn, limit: float | None = None):
+        if self._stuck:
+            raise BrowserStuck("the page stopped reacting")
+        try:
+            return self._thread.run(fn, timeout=self._web._left(60.0), limit=limit)
+        except BrowserStuck:
+            self._stuck = True
+            raise
 
     def _arrived(self, response) -> None:
         """Keep the answer the page now open came with, so ``page()`` tells a 404 from a real page."""
@@ -746,7 +846,11 @@ class BrowserSession:
         """Close the tab (keeping the shared warm context alive). Safe to call twice."""
         if not self._closed:
             self._closed = True
+            shut = lambda _b: _close_tab(self._tab, self._own_context, self._thread)  # noqa: E731
             try:
-                self._run(lambda _b: _close_tab(self._tab, self._own_context, self._thread))
+                if self._stuck:
+                    self._thread.submit(shut)  # if it ever wakes up
+                else:
+                    self._run(shut)
             finally:
                 self._thread.done()

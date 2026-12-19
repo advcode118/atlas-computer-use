@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from atlas.compass.pageweb import NeedsApproval, PageError, Web, squash
+from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass.actions import (
     NO_TARGET,
     drop_text,
@@ -56,7 +56,7 @@ ACT_SYSTEM = """You operate a web browser to complete the user's task on a live 
 
 - `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
-- `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing.
+- `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds.
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
 - `last`: true when nothing is left to do after your steps but read the result off the page they lead to (a search that opens the thing itself, a filter, a sum). Someone then reads it without you, so say it whenever it holds. false when you must still choose something on the next page.
 - Something in PAGE TEXT that acts like a button but has no number: click with el = -1 and value = its exact text; when several places say it, add " @ " and a whole line from the same card or row ("Add to bag @ Blue Tee").
@@ -113,7 +113,7 @@ READ_SYSTEM = """You read the result of a browser task whose steps have just bee
 
 - `done`: true only when PAGE TEXT proves that exactly this task is complete: the right page or thing, with every choice the task names. If anything is missing, still loading, or in doubt, false: someone will then look at the page itself.
 - `answer`: only the value the task asks to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own).
-- `evidence`: the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing."""
+- `evidence`: the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. A line like Box "Result": 42 is what a text box on the page holds."""
 
 READ_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -145,6 +145,7 @@ ROUTE_SCHEMA: dict[str, Any] = {
     },
 }
 
+_GAP = re.compile(r"\{\w+\}")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
@@ -163,16 +164,21 @@ def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
     return out
 
 
-def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str]) -> list[str]:
+def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], answer: str = "") -> list[str]:
     """Lines a step made appear (or go), as the check will look for them: with the task's values as gaps (the
     results for another search), and also as they were seen, since a step may show the values whatever the task
-    (a menu that lists every product). Either counts on a replay. A line holding a password is kept only with gaps."""
+    (a menu that lists every product). Either counts on a replay. A line holding a password is kept only with gaps.
+    A line that holds the answer ("2024 = MMXXIV") holds another one next time: ``{*}`` stands for it, if enough of the
+    line is left to know it by."""
     out: list[str] = []
     for x in lines:
         t = templatize(x, params)
         out.append(t)
         if t != x and not any(v and v in x for v in secrets_):
             out.append(x)
+        pre, hit, post = t.partition(answer) if len(answer) > 1 else (t, "", "")
+        if hit and "{*}" not in t and (_GAP.search(pre + post) or len(re.findall(r"[^\W\d_]", pre + post)) > 2):
+            out.append(pre + "{*}" + post)
     return list(dict.fromkeys(out))
 
 
@@ -273,6 +279,9 @@ class ActionRunner:
                 if why == "approval":
                     return result("approval_required", "approval_required", reason="APPROVAL_REQUIRED: a saved step sends data",
                                   trace=trace)
+                if why == "frozen":
+                    return self._after_failure({"why": "the page stopped reacting"}, trace, tab, task, url, fallback,
+                                               fallback_runner, meter, deadline, notes, result, learn)
                 # 2a. repair: the model carries on from the page as it is now
                 if tab is not None:
                     prefix = [dict(skill["steps"][i]) for i in range(trace.failed_at or 0)]
@@ -305,6 +314,7 @@ class ActionRunner:
                                               reason="Compass got stuck on a task like this here")
             try:
                 tab = Tab(web, url)
+                trace.open_s = trace.at()
             except Exception as exc:  # noqa: BLE001
                 trace.failure, trace.outcome = ("external" if is_external(exc) else "open_failed"), "failed"
                 notes["open_error"] = str(exc)[:300]
@@ -401,7 +411,9 @@ class ActionRunner:
                 by_position: bool = False, exact: bool = False):
         alts = list(alts or [])
         try:
+            t0 = time.monotonic()
             tab = Tab(web, fill_in(skill["start_url"], values))
+            trace.open_s = round(time.monotonic() - t0, 2)
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
@@ -417,6 +429,8 @@ class ActionRunner:
                                          ids_follow=follow)
             except NeedsApproval as exc:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
+            except BrowserStuck as exc:
+                ok, why, info = False, "frozen", {"error": str(exc)[:200]}
             except Exception as exc:  # noqa: BLE001
                 ok, why, info = False, "external" if is_external(exc) else "step_error", {"error": str(exc)[:200]}
                 if why == "step_error" and (step.get("after") or {}).get("url") and _path_matches(
@@ -461,7 +475,7 @@ class ActionRunner:
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact)
                 if answer is not None and (reacted or how == "beside"):
                     if how != "line":
-                        trace.steps.append({"i": len(trace.steps), "verb": "read", "check": "passed", "ok": True, "how": how})
+                        trace.add(verb="read", check="passed", ok=True, how=how)
                     return tab, True, "", answer, line, cand
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
@@ -546,7 +560,7 @@ class ActionRunner:
             try:
                 obs = tab.observe()
             except Exception as exc:  # noqa: BLE001
-                trace.failure = "external" if is_external(exc) else "observe_error"
+                trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
                 break
             if challenge_on(obs.get("text") or "") and len(obs.get("els") or []) < 25:
                 trace.failure = "external"
@@ -584,16 +598,16 @@ class ActionRunner:
                 raise
             except Exception as exc:  # noqa: BLE001
                 trace.failure = "timeout" if isinstance(exc, TimeoutError) else "model_error"
-                trace.turns.append({"turn": turn, "error": str(exc)[:200]})
+                trace.turn(turn=turn, error=str(exc)[:200])
                 break
             data = reply.get("json") or {}
             for p in data.get("params") or []:
                 if p.get("value") not in named.values():
                     named.setdefault(str(p.get("name") or ""), p.get("value"))
             data["params"] = [{"name": k, "value": v} for k, v in named.items()]  # what an earlier turn named still holds
-            trace.turns.append({"turn": turn, "s": round(time.monotonic() - t0, 2), "note": str(data.get("note", ""))[:120],
-                                "steps": len(data.get("steps") or []), "done": bool(data.get("done")),
-                                "impossible": str(data.get("impossible") or "")[:160]})
+            trace.turn(turn=turn, s=round(time.monotonic() - t0, 2), note=str(data.get("note", ""))[:120],
+                       steps=len(data.get("steps") or []), done=bool(data.get("done")),
+                       impossible=str(data.get("impossible") or "")[:160])
             if data.get("steps") and all(s.get("verb") == "wait" for s in data["steps"]):
                 trace.turns[-1]["waited"] = True
             if data.get("impossible"):
@@ -662,7 +676,7 @@ class ActionRunner:
         except BudgetExceeded:
             raise
         except Exception as exc:  # noqa: BLE001
-            trace.turns.append({"read": True, "error": str(exc)[:200]})
+            trace.turn(read=True, error=str(exc)[:200])
             return None
         data = reply.get("json") or {}
         why = "" if data.get("done") else "not sure"
@@ -670,7 +684,7 @@ class ActionRunner:
             why = "the answer is cut short on the page"  # the whole of it may be in a tooltip, which this call cannot see
         if not why:
             why = self._proven(tab, data)[1] or ("" if squash(str(data.get("answer") or "")) else "no answer given")
-        trace.turns.append({"read": True, "s": round(time.monotonic() - t0, 2), "done": not why, "why": why[:160]})
+        trace.turn(read=True, s=round(time.monotonic() - t0, 2), done=not why, why=why[:160])
         return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"])}
 
     def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],
@@ -714,6 +728,9 @@ class ActionRunner:
                 trace.failure, trace.outcome = "approval", "approval_required"
                 trace.sent = list(tab.sent)
                 return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True}
+            if row.get("frozen"):
+                trace.failure = "frozen"
+                return False, {"ok": False, "why": row["error"]}
             if not row.get("ok"):
                 batch_ok = False
                 break
@@ -796,6 +813,8 @@ class ActionRunner:
                        sends=tab.sent[sent_before:])
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200])
+        except BrowserStuck as exc:
+            row.update(ok=False, frozen=True, error=str(exc)[:200])
         except Exception as exc:  # noqa: BLE001
             row.update(ok=False, error=str(exc).split("\n")[0][:200])
         row["ms"] = round((time.monotonic() - t0) * 1000)
@@ -908,7 +927,7 @@ class ActionRunner:
                 "target": target,
                 "value": ("{" + v_name + "}") if v_name else templatize(value, params, url=row["verb"] == "goto"),
                 "before": templatize(row.get("before") or "", params, url=True),
-                "after": {k: (templatize(v, params, url=True) if k == "url" else _marks_for(v, params, typed_secrets))
+                "after": {k: (templatize(v, params, url=True) if k == "url" else _marks_for(v, params, typed_secrets, out["answer"]))
                           for k, v in (row.get("after") or {}).items()},
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]

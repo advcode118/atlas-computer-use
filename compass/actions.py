@@ -38,6 +38,8 @@ MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
+CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
+ACT_S = 30.0  # and one click, or one new address
 _CHALLENGE = re.compile(r"verify you are human|are you a robot|captcha|checking your browser|just a moment", re.I)
 
 # ---- page scripts ------------------------------------------------------------------------------------------------
@@ -117,6 +119,10 @@ const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
     out.push(a === 'id' ? '#' + CSS.escape(v) : t + '[' + a + '="' + v.replace(/"/g, '\\"') + '"]'); }
   const href = t === 'a' && e.getAttribute('href'); if (href && href.length < 120 && !href.startsWith('javascript')) out.push('a[href="' + href.replace(/"/g, '\\"') + '"]');
   return out.slice(0, 4); };
+// What text boxes hold: the result of a converter or an encoder is often put into one, and no page text shows it.
+const boxes = () => [...document.querySelectorAll('textarea,input')].filter(e => norm(e.value) && e.getClientRects().length &&
+  (e.tagName === 'TEXTAREA' || ['text', 'search', 'number', 'tel', 'email', 'url', ''].includes((e.getAttribute('type') || '').toLowerCase())))
+  .slice(0, 40).map(e => [nameOf(e) || e.id || '', norm(e.value).slice(0, 2000)]);
 const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
   type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
 const maskd = s => low(s).replace(/\d+/g, '#');
@@ -182,7 +188,7 @@ OBSERVE_JS = "(start) => {" + _PRELUDE + r"""
     if (e.disabled) o.disabled = true;
     els.push(o); i++; }
   const text = document.body ? document.body.innerText : '';
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length };
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes() };
 }""" % (MAX_ELEMENTS, TEXT_CHARS * 2)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
@@ -230,7 +236,7 @@ FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
   return nn[0] === el || (!!to(el) && to(nn[0]) === to(el));
 }"""
 
-STATE_JS = "() => [location.href, document.body ? document.body.innerText : '']"
+STATE_JS = "() => {" + _PRELUDE + " return [location.href, document.body ? document.body.innerText : '', boxes()]; }"
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
 SPEC_JS = "(i) => {" + _PRELUDE + r"""
@@ -517,14 +523,24 @@ class Trace:
     turns: list[dict] = field(default_factory=list)
     planned_steps: int = 0  # how many steps the saved route has (replay), for "how far did it get"
     failed_at: int | None = None
-    failure: str = ""  # target_missing | target_ambiguous | off_route | no_change | value_mismatch | approval | external | timeout | gave_up | model_error | answer_missing
+    failure: str = ""  # target_missing | target_ambiguous | off_route | no_change | value_mismatch | approval | external | frozen | timeout | gave_up | model_error | answer_missing
     sent: list[str] = field(default_factory=list)
     outcome: str = ""
     hide: list[str] = field(default_factory=list)  # passwords typed in this run: scrubbed from everything saved
+    began: float = field(default_factory=time.monotonic)
+    open_s: float | None = None  # how long the start page took
+
+    def at(self) -> float:
+        """Seconds into the run. Every step and turn has the moment it ended, so time spent between them shows."""
+        return round(time.monotonic() - self.began, 2)
+
+    def turn(self, **row: Any) -> None:
+        self.turns.append({**row, "at": self.at()})
 
     def add(self, **row: Any) -> dict:
         row = _blank_secret(row)
         row.setdefault("i", len(self.steps))
+        row.setdefault("at", self.at())
         self.steps.append(row)
         return row
 
@@ -534,7 +550,7 @@ class Trace:
             "run_id": self.run_id, "mode": self.mode, "task_hash": self.task_hash, "site": self.site,
             "start_url": self.start_url, "steps": self.steps, "turns": self.turns, "planned_steps": self.planned_steps,
             "steps_ok": done, "failed_at": self.failed_at, "failure": self.failure, "sent": self.sent[:20],
-            "outcome": self.outcome,
+            "outcome": self.outcome, "open_s": self.open_s, "elapsed_s": self.at(),
         }
         return _scrub(out, self.hide) if self.hide else out
 
@@ -609,6 +625,7 @@ class Tab:
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
         self.dialogs: list[str] = []
+        self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
@@ -624,7 +641,7 @@ class Tab:
         except Exception:  # noqa: BLE001
             self.start_text = ""
 
-    def on(self, fn: Callable[[Any], Any]) -> Any:
+    def on(self, fn: Callable[[Any], Any], limit: float | None = None) -> Any:
         s = self.session
         thread = s._thread
 
@@ -635,7 +652,7 @@ class Tab:
                 return fn(s._tab)
             finally:
                 thread._current_tab = prev
-        return s._run(work)
+        return s._run(work, limit=limit or CALL_S)
 
     def _watch(self, page: Any) -> None:
         def finished(request):
@@ -672,7 +689,7 @@ class Tab:
             self.session._tab, self.session._busy = page, _loading(page)
             self.session._touched = False  # a new page: nothing on it has been clicked yet
             return True
-        return bool(self.session._run(work))
+        return bool(self.session._run(work, limit=ACT_S))
 
     def _pages(self, tab: Any) -> list:
         return [p for p in tab.context.pages if not p.is_closed()]
@@ -711,6 +728,7 @@ class Tab:
 
         def work(tab):
             obs = tab.evaluate(OBSERVE_JS, 0)
+            held = obs.pop("boxes", [])
             self._idx_frame = {}
             nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
             room = FRAME_ELEMENTS
@@ -729,6 +747,8 @@ class Tab:
                     nxt = sub["els"][-1]["i"] + 1
                 if (sub.get("text") or "").strip():
                     obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
+                held += sub.get("boxes") or []
+            obs["text"] = "\n".join([*self._box_lines(held), obs.get("text") or ""])  # first: a long page is cut at the end
             if self.dialogs:
                 obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
             pages = self._pages(tab)
@@ -737,15 +757,23 @@ class Tab:
             return obs
         return self.on(work)
 
+    def _box_lines(self, held: list) -> list[str]:
+        """What the text boxes hold, as lines of the page: ``Box "Result": SGk=``. Not what this run typed itself."""
+        return [f"Box {json.dumps(squash(name), ensure_ascii=False)}: {squash(value)}" for name, value in held
+                if _low(value) not in self._entered]
+
     def state(self) -> tuple[str, str]:
         def work(tab):
-            url, text = tab.evaluate(STATE_JS)
+            url, text, held = tab.evaluate(STATE_JS)
             parts = [text]
             for f in self._frames(tab):
                 try:
-                    parts.append(f.evaluate("() => document.body ? document.body.innerText : ''"))
+                    _, more, sub = f.evaluate(STATE_JS)
                 except Exception:  # noqa: BLE001
-                    pass
+                    continue
+                parts.append(more)
+                held += sub
+            parts = self._box_lines(held) + parts
             parts += [f"Dialog: {m}" for m in self.dialogs]
             return url, "\n".join(x for x in parts if x)
         return self.on(work)
@@ -806,7 +834,7 @@ class Tab:
                 t = time.monotonic()
                 if now_sig != last:
                     last, since = now_sig, t
-                elif busy and t - since < 2.5:
+                elif busy and busy.loading() and t - since < 2.5:
                     pass
                 elif (t - since) * 1000 >= quiet_ms:
                     return
@@ -816,6 +844,8 @@ class Tab:
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "") -> None:
         """Do one step. ``sel2``: where a drag drops."""
         s = self.session
+        if verb == "fill":
+            self._entered.add(_low(value))
         s._web._acted = True
         s._touched = True
         opens: list[bool] = []
@@ -892,7 +922,7 @@ class Tab:
                 tab.wait_for_timeout(min(5.0, max(0.2, float(value or 1))) * 1000)
             else:
                 raise PageError(f"unknown step {verb!r}")
-        self.on(work)
+        self.on(work, ACT_S)
         self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
@@ -984,7 +1014,7 @@ class Tab:
             now = time.monotonic()
             if (url, len(text)) != last:
                 last, since = (url, len(text)), now
-            elif quiet_s and url and not busy and now - since >= quiet_s:
+            elif quiet_s and url and not (busy and busy.loading()) and now - since >= quiet_s:
                 return False
             if now > end:
                 return False
@@ -1067,6 +1097,14 @@ def chosen_by_task(step: dict) -> bool:
     return any("{" in str(t.get(k) or "") for k in ("name", "near", "within"))
 
 
+def _mark_shown(mark: str, line: str) -> bool:
+    """Does ``line`` show a recorded mark? ``{*}`` in it stands for whatever the answer is this time."""
+    pre, gap, post = mark.partition("{*}")
+    if not gap:
+        return _shown(mark, line)
+    return bool(re.match("^" + _ctx_rx(pre) + r"\s*\S.*?\s*" + _ctx_rx(post) + "$", squash(line), re.I))
+
+
 def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_follow: bool = False,
                 before_text: str | None = None) -> bool:
     """Did the step do what it did when recorded? With ``before_text``, a line only counts as having appeared if the
@@ -1090,7 +1128,7 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
         # something new (the answer is then read where the learned one was)
         return any(_low(line) not in old for line in _lines(text))
     if appear:
-        return any(_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
+        return any(_mark_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
     if after.get("any") and before_text is not None:  # what goes depends on the value typed before: something must change
         return {_low(x) for x in _lines(text)} != old
     if gone:
