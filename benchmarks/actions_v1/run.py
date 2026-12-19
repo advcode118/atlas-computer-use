@@ -119,10 +119,11 @@ def _line(name: str, xs: list[dict]) -> str:
 
 def report(rows: list[dict]) -> str:
     out = [_line("all", rows), _line("first visit", [x for x in rows if x["role"] == "learn"]),
-           _line("repeats", [x for x in rows if x["role"] != "learn"]),
+           _line("repeats", [x for x in rows if x["role"] not in ("learn", "related")]),
            _line("exact", [x for x in rows if x["role"] == "exact"]),
            _line("same shape", [x for x in rows if x["role"] == "sibling"]),
-           _line("reworded", [x for x in rows if x["role"] == "reworded"])]
+           _line("reworded", [x for x in rows if x["role"] == "reworded"]),
+           _line("related", [x for x in rows if x["role"] == "related"])]  # a new task on a site seen earlier: not a repeat
     classes: dict[str, int] = {}
     for x in rows:
         if x.get("failure_class"):

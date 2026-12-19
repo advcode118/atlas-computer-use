@@ -1,0 +1,1045 @@
+{
+ "version": 12,
+ "blind": [
+  {
+   "id": "s1_way2_bank_01",
+   "family": "s1_way2_bank",
+   "role": "learn",
+   "start_url": "https://www.way2automation.com/angularjs-protractor/banking/",
+   "task": "On https://www.way2automation.com/angularjs-protractor/banking/ choose Customer Login, log in as Harry Potter and tell me the account number shown",
+   "expected": "1004"
+  },
+  {
+   "id": "s1_way2_bank_02",
+   "family": "s1_way2_bank",
+   "role": "exact",
+   "start_url": "https://www.way2automation.com/angularjs-protractor/banking/",
+   "task": "On https://www.way2automation.com/angularjs-protractor/banking/ choose Customer Login, log in as Harry Potter and tell me the account number shown",
+   "expected": "1004"
+  },
+  {
+   "id": "s1_way2_bank_03",
+   "family": "s1_way2_bank",
+   "role": "sibling",
+   "start_url": "https://www.way2automation.com/angularjs-protractor/banking/",
+   "task": "On https://www.way2automation.com/angularjs-protractor/banking/ choose Customer Login, log in as Hermoine Granger and tell me the account number shown",
+   "expected": "1001"
+  },
+  {
+   "id": "s1_way2_bank_04",
+   "family": "s1_way2_bank",
+   "role": "sibling",
+   "start_url": "https://www.way2automation.com/angularjs-protractor/banking/",
+   "task": "On https://www.way2automation.com/angularjs-protractor/banking/ choose Customer Login, log in as Ron Weasly and tell me the account number shown",
+   "expected": "1007"
+  },
+  {
+   "id": "s1_way2_bank_05",
+   "family": "s1_way2_bank",
+   "role": "related",
+   "start_url": "https://www.way2automation.com/angularjs-protractor/banking/",
+   "task": "On https://www.way2automation.com/angularjs-protractor/banking/ choose Customer Login, log in as Hermoine Granger and tell me the balance shown",
+   "expected": "5096"
+  },
+  {
+   "id": "s2_basic_calc_01",
+   "family": "s2_basic_calc",
+   "role": "learn",
+   "start_url": "https://testsheepnz.github.io/BasicCalculator.html",
+   "task": "On https://testsheepnz.github.io/BasicCalculator.html enter 84 as the first number and 12 as the second, choose the operation Divide, calculate and tell me the answer",
+   "expected": "7"
+  },
+  {
+   "id": "s2_basic_calc_02",
+   "family": "s2_basic_calc",
+   "role": "exact",
+   "start_url": "https://testsheepnz.github.io/BasicCalculator.html",
+   "task": "On https://testsheepnz.github.io/BasicCalculator.html enter 84 as the first number and 12 as the second, choose the operation Divide, calculate and tell me the answer",
+   "expected": "7"
+  },
+  {
+   "id": "s2_basic_calc_03",
+   "family": "s2_basic_calc",
+   "role": "sibling",
+   "start_url": "https://testsheepnz.github.io/BasicCalculator.html",
+   "task": "On https://testsheepnz.github.io/BasicCalculator.html enter 17 as the first number and 23 as the second, choose the operation Multiply, calculate and tell me the answer",
+   "expected": "391"
+  },
+  {
+   "id": "s2_basic_calc_04",
+   "family": "s2_basic_calc",
+   "role": "sibling",
+   "start_url": "https://testsheepnz.github.io/BasicCalculator.html",
+   "task": "On https://testsheepnz.github.io/BasicCalculator.html enter 950 as the first number and 375 as the second, choose the operation Subtract, calculate and tell me the answer",
+   "expected": "575"
+  },
+  {
+   "id": "s3_caesar_01",
+   "family": "s3_caesar",
+   "role": "learn",
+   "start_url": "https://caesarcipher.org/",
+   "task": "On https://caesarcipher.org/ encrypt the text Meet at noon with a shift of 5 and tell me the encrypted text",
+   "expected": "Rjjy fy stts"
+  },
+  {
+   "id": "s3_caesar_02",
+   "family": "s3_caesar",
+   "role": "exact",
+   "start_url": "https://caesarcipher.org/",
+   "task": "On https://caesarcipher.org/ encrypt the text Meet at noon with a shift of 5 and tell me the encrypted text",
+   "expected": "Rjjy fy stts"
+  },
+  {
+   "id": "s3_caesar_03",
+   "family": "s3_caesar",
+   "role": "sibling",
+   "start_url": "https://caesarcipher.org/",
+   "task": "On https://caesarcipher.org/ encrypt the text Blue falcon with a shift of 11 and tell me the encrypted text",
+   "expected": "Mwfp qlwnzy"
+  },
+  {
+   "id": "s3_caesar_04",
+   "family": "s3_caesar",
+   "role": "reworded",
+   "start_url": "https://caesarcipher.org/",
+   "task": "Go to https://caesarcipher.org/, use the Caesar tool with shift 3 to encode Secret garden and report what comes out",
+   "expected": "Vhfuhw jdughq"
+  },
+  {
+   "id": "s4_morse_01",
+   "family": "s4_morse",
+   "role": "learn",
+   "start_url": "https://morsecode.world/international/translator.html",
+   "task": "On https://morsecode.world/international/translator.html translate the text COMPASS to Morse code and tell me the Morse code",
+   "expected": "-.-. --- -- .--. .- ... ..."
+  },
+  {
+   "id": "s4_morse_02",
+   "family": "s4_morse",
+   "role": "exact",
+   "start_url": "https://morsecode.world/international/translator.html",
+   "task": "On https://morsecode.world/international/translator.html translate the text COMPASS to Morse code and tell me the Morse code",
+   "expected": "-.-. --- -- .--. .- ... ..."
+  },
+  {
+   "id": "s4_morse_03",
+   "family": "s4_morse",
+   "role": "sibling",
+   "start_url": "https://morsecode.world/international/translator.html",
+   "task": "On https://morsecode.world/international/translator.html translate the text HELLO to Morse code and tell me the Morse code",
+   "expected": ".... . .-.. .-.. ---"
+  },
+  {
+   "id": "s4_morse_04",
+   "family": "s4_morse",
+   "role": "sibling",
+   "start_url": "https://morsecode.world/international/translator.html",
+   "task": "On https://morsecode.world/international/translator.html translate the text RADIO 7 to Morse code and tell me the Morse code",
+   "expected": ".-. .- -.. .. --- / --..."
+  },
+  {
+   "id": "s5_cron_01",
+   "family": "s5_cron",
+   "role": "learn",
+   "start_url": "https://cronexpressiontogo.com/",
+   "task": "On https://cronexpressiontogo.com/ enter the cron expression 15 14 1 * * and tell me the description the page shows for it",
+   "expected": "At 14:15, on day 1 of the month"
+  },
+  {
+   "id": "s5_cron_02",
+   "family": "s5_cron",
+   "role": "exact",
+   "start_url": "https://cronexpressiontogo.com/",
+   "task": "On https://cronexpressiontogo.com/ enter the cron expression 15 14 1 * * and tell me the description the page shows for it",
+   "expected": "At 14:15, on day 1 of the month"
+  },
+  {
+   "id": "s5_cron_03",
+   "family": "s5_cron",
+   "role": "sibling",
+   "start_url": "https://cronexpressiontogo.com/",
+   "task": "On https://cronexpressiontogo.com/ enter the cron expression 0 22 * * 1-5 and tell me the description the page shows for it",
+   "expected": "At 22:00, Monday through Friday"
+  },
+  {
+   "id": "s5_cron_04",
+   "family": "s5_cron",
+   "role": "sibling",
+   "start_url": "https://cronexpressiontogo.com/",
+   "task": "On https://cronexpressiontogo.com/ enter the cron expression 5 4 * * 0 and tell me the description the page shows for it",
+   "expected": "At 04:05, only on Sunday"
+  },
+  {
+   "id": "s6_ascii_hex_01",
+   "family": "s6_ascii_hex",
+   "role": "learn",
+   "start_url": "https://www.asciitohex.com/",
+   "task": "On https://www.asciitohex.com/ convert the text Compass and tell me its hexadecimal value",
+   "expected": "43 6f 6d 70 61 73 73"
+  },
+  {
+   "id": "s6_ascii_hex_02",
+   "family": "s6_ascii_hex",
+   "role": "exact",
+   "start_url": "https://www.asciitohex.com/",
+   "task": "On https://www.asciitohex.com/ convert the text Compass and tell me its hexadecimal value",
+   "expected": "43 6f 6d 70 61 73 73"
+  },
+  {
+   "id": "s6_ascii_hex_03",
+   "family": "s6_ascii_hex",
+   "role": "sibling",
+   "start_url": "https://www.asciitohex.com/",
+   "task": "On https://www.asciitohex.com/ convert the text Teapot and tell me its hexadecimal value",
+   "expected": "54 65 61 70 6f 74"
+  },
+  {
+   "id": "s6_ascii_hex_04",
+   "family": "s6_ascii_hex",
+   "role": "reworded",
+   "start_url": "https://www.asciitohex.com/",
+   "task": "Go to https://www.asciitohex.com/, find out how North 7 is written in hexadecimal with the converter and report it",
+   "expected": "4e 6f 72 74 68 20 37"
+  },
+  {
+   "id": "s7_awesomeqa_cart_01",
+   "family": "s7_awesomeqa_cart",
+   "role": "learn",
+   "start_url": "https://awesomeqa.com/ui/",
+   "task": "On https://awesomeqa.com/ui/ search for iMac, open its product page, add one to the cart, open the cart and tell me the total",
+   "expected": "$122.00"
+  },
+  {
+   "id": "s7_awesomeqa_cart_02",
+   "family": "s7_awesomeqa_cart",
+   "role": "exact",
+   "start_url": "https://awesomeqa.com/ui/",
+   "task": "On https://awesomeqa.com/ui/ search for iMac, open its product page, add one to the cart, open the cart and tell me the total",
+   "expected": "$122.00"
+  },
+  {
+   "id": "s7_awesomeqa_cart_03",
+   "family": "s7_awesomeqa_cart",
+   "role": "sibling",
+   "start_url": "https://awesomeqa.com/ui/",
+   "task": "On https://awesomeqa.com/ui/ search for MacBook Air, open its product page, add one to the cart, open the cart and tell me the total",
+   "expected": "$1202.00"
+  },
+  {
+   "id": "s7_awesomeqa_cart_04",
+   "family": "s7_awesomeqa_cart",
+   "role": "sibling",
+   "start_url": "https://awesomeqa.com/ui/",
+   "task": "On https://awesomeqa.com/ui/ search for iPhone, open its product page, add one to the cart, open the cart and tell me the total",
+   "expected": "$123.20"
+  },
+  {
+   "id": "s8_cheese_country_01",
+   "family": "s8_cheese_country",
+   "role": "learn",
+   "start_url": "https://www.cheese.com/",
+   "task": "On https://www.cheese.com/ search for Cotija, open its page and tell me its country of origin",
+   "expected": "Mexico"
+  },
+  {
+   "id": "s8_cheese_country_02",
+   "family": "s8_cheese_country",
+   "role": "exact",
+   "start_url": "https://www.cheese.com/",
+   "task": "On https://www.cheese.com/ search for Cotija, open its page and tell me its country of origin",
+   "expected": "Mexico"
+  },
+  {
+   "id": "s8_cheese_country_03",
+   "family": "s8_cheese_country",
+   "role": "sibling",
+   "start_url": "https://www.cheese.com/",
+   "task": "On https://www.cheese.com/ search for Halloumi, open its page and tell me its country of origin",
+   "expected": "Cyprus"
+  },
+  {
+   "id": "s8_cheese_country_04",
+   "family": "s8_cheese_country",
+   "role": "reworded",
+   "start_url": "https://www.cheese.com/",
+   "task": "Go to https://www.cheese.com/, look up the cheese Appenzeller and report which country its page says it comes from",
+   "expected": "Switzerland"
+  },
+  {
+   "id": "s9_airport_icao_01",
+   "family": "s9_airport_icao",
+   "role": "learn",
+   "start_url": "https://www.world-airport-codes.com/",
+   "task": "On https://www.world-airport-codes.com/ search for Keflavik and tell me the ICAO code of the airport it finds",
+   "expected": "BIKF"
+  },
+  {
+   "id": "s9_airport_icao_02",
+   "family": "s9_airport_icao",
+   "role": "exact",
+   "start_url": "https://www.world-airport-codes.com/",
+   "task": "On https://www.world-airport-codes.com/ search for Keflavik and tell me the ICAO code of the airport it finds",
+   "expected": "BIKF"
+  },
+  {
+   "id": "s9_airport_icao_03",
+   "family": "s9_airport_icao",
+   "role": "sibling",
+   "start_url": "https://www.world-airport-codes.com/",
+   "task": "On https://www.world-airport-codes.com/ search for Svalbard and tell me the ICAO code of the airport it finds",
+   "expected": "ENSB"
+  },
+  {
+   "id": "s9_airport_icao_04",
+   "family": "s9_airport_icao",
+   "role": "sibling",
+   "start_url": "https://www.world-airport-codes.com/",
+   "task": "On https://www.world-airport-codes.com/ search for Invercargill and tell me the ICAO code of the airport it finds",
+   "expected": "NZNV"
+  },
+  {
+   "id": "s9_airport_icao_05",
+   "family": "s9_airport_icao",
+   "role": "related",
+   "start_url": "https://www.world-airport-codes.com/",
+   "task": "On https://www.world-airport-codes.com/ search for Invercargill and tell me the IATA code of the airport it finds",
+   "expected": "IVC"
+  },
+  {
+   "id": "s10_name_meaning_01",
+   "family": "s10_name_meaning",
+   "role": "learn",
+   "start_url": "https://www.behindthename.com/",
+   "task": "On https://www.behindthename.com/ search for the name Leonard and tell me what its page says the name means",
+   "expected": "brave lion"
+  },
+  {
+   "id": "s10_name_meaning_02",
+   "family": "s10_name_meaning",
+   "role": "exact",
+   "start_url": "https://www.behindthename.com/",
+   "task": "On https://www.behindthename.com/ search for the name Leonard and tell me what its page says the name means",
+   "expected": "brave lion"
+  },
+  {
+   "id": "s10_name_meaning_03",
+   "family": "s10_name_meaning",
+   "role": "sibling",
+   "start_url": "https://www.behindthename.com/",
+   "task": "On https://www.behindthename.com/ search for the name Ursula and tell me what its page says the name means",
+   "expected": "little bear"
+  },
+  {
+   "id": "s10_name_meaning_04",
+   "family": "s10_name_meaning",
+   "role": "reworded",
+   "start_url": "https://www.behindthename.com/",
+   "task": "Go to https://www.behindthename.com/, look up Philip and report the meaning given for this name",
+   "expected": "friend of horses"
+  },
+  {
+   "id": "s11_compart_name_01",
+   "family": "s11_compart_name",
+   "role": "learn",
+   "start_url": "https://www.compart.com/en/unicode/",
+   "task": "On https://www.compart.com/en/unicode/ search for U+2603 and tell me the name of the character",
+   "expected": "Snowman"
+  },
+  {
+   "id": "s11_compart_name_02",
+   "family": "s11_compart_name",
+   "role": "exact",
+   "start_url": "https://www.compart.com/en/unicode/",
+   "task": "On https://www.compart.com/en/unicode/ search for U+2603 and tell me the name of the character",
+   "expected": "Snowman"
+  },
+  {
+   "id": "s11_compart_name_03",
+   "family": "s11_compart_name",
+   "role": "sibling",
+   "start_url": "https://www.compart.com/en/unicode/",
+   "task": "On https://www.compart.com/en/unicode/ search for U+265E and tell me the name of the character",
+   "expected": "Black Chess Knight"
+  },
+  {
+   "id": "s11_compart_name_04",
+   "family": "s11_compart_name",
+   "role": "sibling",
+   "start_url": "https://www.compart.com/en/unicode/",
+   "task": "On https://www.compart.com/en/unicode/ search for U+2318 and tell me the name of the character",
+   "expected": "Place of Interest Sign"
+  },
+  {
+   "id": "s12_nist_weight_01",
+   "family": "s12_nist_weight",
+   "role": "learn",
+   "start_url": "https://webbook.nist.gov/chemistry/name-ser/",
+   "task": "On https://webbook.nist.gov/chemistry/name-ser/ search for toluene and tell me its molecular weight",
+   "expected": "92.1384"
+  },
+  {
+   "id": "s12_nist_weight_02",
+   "family": "s12_nist_weight",
+   "role": "exact",
+   "start_url": "https://webbook.nist.gov/chemistry/name-ser/",
+   "task": "On https://webbook.nist.gov/chemistry/name-ser/ search for toluene and tell me its molecular weight",
+   "expected": "92.1384"
+  },
+  {
+   "id": "s12_nist_weight_03",
+   "family": "s12_nist_weight",
+   "role": "sibling",
+   "start_url": "https://webbook.nist.gov/chemistry/name-ser/",
+   "task": "On https://webbook.nist.gov/chemistry/name-ser/ search for anthracene and tell me its molecular weight",
+   "expected": "178.2292"
+  },
+  {
+   "id": "s12_nist_weight_04",
+   "family": "s12_nist_weight",
+   "role": "sibling",
+   "start_url": "https://webbook.nist.gov/chemistry/name-ser/",
+   "task": "On https://webbook.nist.gov/chemistry/name-ser/ search for caffeine and tell me its molecular weight",
+   "expected": "194.1906"
+  },
+  {
+   "id": "s12_nist_weight_05",
+   "family": "s12_nist_weight",
+   "role": "related",
+   "start_url": "https://webbook.nist.gov/chemistry/name-ser/",
+   "task": "On https://webbook.nist.gov/chemistry/name-ser/ search for naphthalene and tell me its CAS Registry Number",
+   "expected": "91-20-3"
+  },
+  {
+   "id": "s13_factorio_stack_01",
+   "family": "s13_factorio_stack",
+   "role": "learn",
+   "start_url": "https://wiki.factorio.com/",
+   "task": "On https://wiki.factorio.com/ search for Pipe, open its page and tell me its stack size",
+   "expected": "100"
+  },
+  {
+   "id": "s13_factorio_stack_02",
+   "family": "s13_factorio_stack",
+   "role": "exact",
+   "start_url": "https://wiki.factorio.com/",
+   "task": "On https://wiki.factorio.com/ search for Pipe, open its page and tell me its stack size",
+   "expected": "100"
+  },
+  {
+   "id": "s13_factorio_stack_03",
+   "family": "s13_factorio_stack",
+   "role": "sibling",
+   "start_url": "https://wiki.factorio.com/",
+   "task": "On https://wiki.factorio.com/ search for Coal, open its page and tell me its stack size",
+   "expected": "50"
+  },
+  {
+   "id": "s13_factorio_stack_04",
+   "family": "s13_factorio_stack",
+   "role": "sibling",
+   "start_url": "https://wiki.factorio.com/",
+   "task": "On https://wiki.factorio.com/ search for Lab, open its page and tell me its stack size",
+   "expected": "10"
+  },
+  {
+   "id": "s13_factorio_stack_05",
+   "family": "s13_factorio_stack",
+   "role": "related",
+   "start_url": "https://wiki.factorio.com/",
+   "task": "On https://wiki.factorio.com/ search for Iron plate, open its page and tell me its rocket capacity",
+   "expected": "1000"
+  },
+  {
+   "id": "s14_nook_birthday_01",
+   "family": "s14_nook_birthday",
+   "role": "learn",
+   "start_url": "https://nookipedia.com/",
+   "task": "On https://nookipedia.com/ search for the villager Raymond, open the villager's page and tell me their birthday",
+   "expected": "October 1"
+  },
+  {
+   "id": "s14_nook_birthday_02",
+   "family": "s14_nook_birthday",
+   "role": "exact",
+   "start_url": "https://nookipedia.com/",
+   "task": "On https://nookipedia.com/ search for the villager Raymond, open the villager's page and tell me their birthday",
+   "expected": "October 1"
+  },
+  {
+   "id": "s14_nook_birthday_03",
+   "family": "s14_nook_birthday",
+   "role": "sibling",
+   "start_url": "https://nookipedia.com/",
+   "task": "On https://nookipedia.com/ search for the villager Marshal, open the villager's page and tell me their birthday",
+   "expected": "September 29"
+  },
+  {
+   "id": "s14_nook_birthday_04",
+   "family": "s14_nook_birthday",
+   "role": "reworded",
+   "start_url": "https://nookipedia.com/",
+   "task": "Go to https://nookipedia.com/, look up the villager Stitches and report the birthday on their page",
+   "expected": "February 10"
+  },
+  {
+   "id": "s14_nook_birthday_05",
+   "family": "s14_nook_birthday",
+   "role": "related",
+   "start_url": "https://nookipedia.com/",
+   "task": "On https://nookipedia.com/ search for the villager Ankha, open the villager's page and tell me their personality",
+   "expected": "Snooty"
+  },
+  {
+   "id": "s15_tvmaze_network_01",
+   "family": "s15_tvmaze_network",
+   "role": "learn",
+   "start_url": "https://www.tvmaze.com/",
+   "task": "On https://www.tvmaze.com/ search for the show Firefly, open the show called exactly Firefly and tell me its network",
+   "expected": "FOX"
+  },
+  {
+   "id": "s15_tvmaze_network_02",
+   "family": "s15_tvmaze_network",
+   "role": "exact",
+   "start_url": "https://www.tvmaze.com/",
+   "task": "On https://www.tvmaze.com/ search for the show Firefly, open the show called exactly Firefly and tell me its network",
+   "expected": "FOX"
+  },
+  {
+   "id": "s15_tvmaze_network_03",
+   "family": "s15_tvmaze_network",
+   "role": "sibling",
+   "start_url": "https://www.tvmaze.com/",
+   "task": "On https://www.tvmaze.com/ search for the show Chernobyl, open the show called exactly Chernobyl and tell me its network",
+   "expected": "HBO"
+  },
+  {
+   "id": "s15_tvmaze_network_04",
+   "family": "s15_tvmaze_network",
+   "role": "sibling",
+   "start_url": "https://www.tvmaze.com/",
+   "task": "On https://www.tvmaze.com/ search for the show Fargo, open the show called exactly Fargo and tell me its network",
+   "expected": "FX"
+  },
+  {
+   "id": "s15_tvmaze_network_05",
+   "family": "s15_tvmaze_network",
+   "role": "related",
+   "start_url": "https://www.tvmaze.com/",
+   "task": "On https://www.tvmaze.com/ search for the show Seinfeld, open the show called exactly Seinfeld and tell me the day and time on its schedule line",
+   "expected": "Thursdays at 21:00"
+  },
+  {
+   "id": "s16_macports_version_01",
+   "family": "s16_macports_version",
+   "role": "learn",
+   "start_url": "https://ports.macports.org/",
+   "task": "On https://ports.macports.org/ search for figlet, open the port called exactly figlet and tell me its version",
+   "expected": "2.2.5"
+  },
+  {
+   "id": "s16_macports_version_02",
+   "family": "s16_macports_version",
+   "role": "exact",
+   "start_url": "https://ports.macports.org/",
+   "task": "On https://ports.macports.org/ search for figlet, open the port called exactly figlet and tell me its version",
+   "expected": "2.2.5"
+  },
+  {
+   "id": "s16_macports_version_03",
+   "family": "s16_macports_version",
+   "role": "sibling",
+   "start_url": "https://ports.macports.org/",
+   "task": "On https://ports.macports.org/ search for cowsay, open the port called exactly cowsay and tell me its version",
+   "expected": "3.8.4"
+  },
+  {
+   "id": "s16_macports_version_04",
+   "family": "s16_macports_version",
+   "role": "sibling",
+   "start_url": "https://ports.macports.org/",
+   "task": "On https://ports.macports.org/ search for nethack, open the port called exactly nethack and tell me its version",
+   "expected": "3.6.7"
+  },
+  {
+   "id": "s17_teststore_price_01",
+   "family": "s17_teststore_price",
+   "role": "learn",
+   "start_url": "https://teststore.automationtesting.co.uk/",
+   "task": "On https://teststore.automationtesting.co.uk/ search for Mug Today Is A Good Day, open its product page and tell me its current price",
+   "expected": "$11.90"
+  },
+  {
+   "id": "s17_teststore_price_02",
+   "family": "s17_teststore_price",
+   "role": "exact",
+   "start_url": "https://teststore.automationtesting.co.uk/",
+   "task": "On https://teststore.automationtesting.co.uk/ search for Mug Today Is A Good Day, open its product page and tell me its current price",
+   "expected": "$11.90"
+  },
+  {
+   "id": "s17_teststore_price_03",
+   "family": "s17_teststore_price",
+   "role": "sibling",
+   "start_url": "https://teststore.automationtesting.co.uk/",
+   "task": "On https://teststore.automationtesting.co.uk/ search for Mountain Fox Cushion, open its product page and tell me its current price",
+   "expected": "$18.90"
+  },
+  {
+   "id": "s17_teststore_price_04",
+   "family": "s17_teststore_price",
+   "role": "sibling",
+   "start_url": "https://teststore.automationtesting.co.uk/",
+   "task": "On https://teststore.automationtesting.co.uk/ search for Hummingbird Printed Sweater, open its product page and tell me its current price",
+   "expected": "$28.72"
+  },
+  {
+   "id": "s17_teststore_price_05",
+   "family": "s17_teststore_price",
+   "role": "related",
+   "start_url": "https://teststore.automationtesting.co.uk/",
+   "task": "On https://teststore.automationtesting.co.uk/ search for Brown Bear Notebook, open its product page and tell me how many sheets the notebook has",
+   "expected": "120"
+  },
+  {
+   "id": "s18_ssa_names_01",
+   "family": "s18_ssa_names",
+   "role": "learn",
+   "start_url": "https://www.ssa.gov/oact/babynames/",
+   "task": "On https://www.ssa.gov/oact/babynames/ look up the popular names for the birth year 1950 and tell me the most popular female name",
+   "expected": "Linda"
+  },
+  {
+   "id": "s18_ssa_names_02",
+   "family": "s18_ssa_names",
+   "role": "exact",
+   "start_url": "https://www.ssa.gov/oact/babynames/",
+   "task": "On https://www.ssa.gov/oact/babynames/ look up the popular names for the birth year 1950 and tell me the most popular female name",
+   "expected": "Linda"
+  },
+  {
+   "id": "s18_ssa_names_03",
+   "family": "s18_ssa_names",
+   "role": "sibling",
+   "start_url": "https://www.ssa.gov/oact/babynames/",
+   "task": "On https://www.ssa.gov/oact/babynames/ look up the popular names for the birth year 1975 and tell me the most popular female name",
+   "expected": "Jennifer"
+  },
+  {
+   "id": "s18_ssa_names_04",
+   "family": "s18_ssa_names",
+   "role": "reworded",
+   "start_url": "https://www.ssa.gov/oact/babynames/",
+   "task": "Go to https://www.ssa.gov/oact/babynames/, find the popular names by birth year for 1995 and report which girls' name is ranked first",
+   "expected": "Jessica"
+  },
+  {
+   "id": "s18_ssa_names_05",
+   "family": "s18_ssa_names",
+   "role": "related",
+   "start_url": "https://www.ssa.gov/oact/babynames/",
+   "task": "On https://www.ssa.gov/oact/babynames/ look up the popular names for the birth year 1950 and tell me the second most popular male name",
+   "expected": "Robert"
+  },
+  {
+   "id": "s19_nvd_cna_01",
+   "family": "s19_nvd_cna",
+   "role": "learn",
+   "start_url": "https://nvd.nist.gov/vuln/search",
+   "task": "On https://nvd.nist.gov/vuln/search search for CVE-2021-44228 and tell me the CNA listed for exactly that CVE in the results",
+   "expected": "Apache Software Foundation"
+  },
+  {
+   "id": "s19_nvd_cna_02",
+   "family": "s19_nvd_cna",
+   "role": "exact",
+   "start_url": "https://nvd.nist.gov/vuln/search",
+   "task": "On https://nvd.nist.gov/vuln/search search for CVE-2021-44228 and tell me the CNA listed for exactly that CVE in the results",
+   "expected": "Apache Software Foundation"
+  },
+  {
+   "id": "s19_nvd_cna_03",
+   "family": "s19_nvd_cna",
+   "role": "sibling",
+   "start_url": "https://nvd.nist.gov/vuln/search",
+   "task": "On https://nvd.nist.gov/vuln/search search for CVE-2014-0160 and tell me the CNA listed for exactly that CVE in the results",
+   "expected": "Red Hat"
+  },
+  {
+   "id": "s19_nvd_cna_04",
+   "family": "s19_nvd_cna",
+   "role": "sibling",
+   "start_url": "https://nvd.nist.gov/vuln/search",
+   "task": "On https://nvd.nist.gov/vuln/search search for CVE-2017-0144 and tell me the CNA listed for exactly that CVE in the results",
+   "expected": "Microsoft Corporation"
+  },
+  {
+   "id": "s20_url_encode_01",
+   "family": "s20_url_encode",
+   "role": "learn",
+   "start_url": "https://www.urlencoder.org/",
+   "task": "On https://www.urlencoder.org/ URL-encode the text salt & pepper and tell me the encoded result",
+   "expected": "salt%20%26%20pepper"
+  },
+  {
+   "id": "s20_url_encode_02",
+   "family": "s20_url_encode",
+   "role": "exact",
+   "start_url": "https://www.urlencoder.org/",
+   "task": "On https://www.urlencoder.org/ URL-encode the text salt & pepper and tell me the encoded result",
+   "expected": "salt%20%26%20pepper"
+  },
+  {
+   "id": "s20_url_encode_03",
+   "family": "s20_url_encode",
+   "role": "sibling",
+   "start_url": "https://www.urlencoder.org/",
+   "task": "On https://www.urlencoder.org/ URL-encode the text 50% off? and tell me the encoded result",
+   "expected": "50%25%20off%3F"
+  },
+  {
+   "id": "s20_url_encode_04",
+   "family": "s20_url_encode",
+   "role": "reworded",
+   "start_url": "https://www.urlencoder.org/",
+   "task": "Go to https://www.urlencoder.org/, turn north/south into its URL-encoded form and report the encoded text",
+   "expected": "north%2Fsouth"
+  },
+  {
+   "id": "s21_gridjs_phone_01",
+   "family": "s21_gridjs_phone",
+   "role": "learn",
+   "start_url": "https://gridjs.io/docs/examples/search",
+   "task": "On https://gridjs.io/docs/examples/search type John in the search box of the first example table and tell me the phone number in the row that is left",
+   "expected": "01 222 3333"
+  },
+  {
+   "id": "s21_gridjs_phone_02",
+   "family": "s21_gridjs_phone",
+   "role": "exact",
+   "start_url": "https://gridjs.io/docs/examples/search",
+   "task": "On https://gridjs.io/docs/examples/search type John in the search box of the first example table and tell me the phone number in the row that is left",
+   "expected": "01 222 3333"
+  },
+  {
+   "id": "s21_gridjs_phone_03",
+   "family": "s21_gridjs_phone",
+   "role": "sibling",
+   "start_url": "https://gridjs.io/docs/examples/search",
+   "task": "On https://gridjs.io/docs/examples/search type Mark in the search box of the first example table and tell me the phone number in the row that is left",
+   "expected": "22 888 4444"
+  },
+  {
+   "id": "s21_gridjs_phone_04",
+   "family": "s21_gridjs_phone",
+   "role": "sibling",
+   "start_url": "https://gridjs.io/docs/examples/search",
+   "task": "On https://gridjs.io/docs/examples/search type Eoin in the search box of the first example table and tell me the phone number in the row that is left",
+   "expected": "10 878 5554"
+  },
+  {
+   "id": "s22_ptable_weight_01",
+   "family": "s22_ptable_weight",
+   "role": "learn",
+   "start_url": "https://www.periodictable.one/",
+   "task": "On https://www.periodictable.one/ search for Tungsten, open the element's page and tell me the atomic weight it gives",
+   "expected": "183.841"
+  },
+  {
+   "id": "s22_ptable_weight_02",
+   "family": "s22_ptable_weight",
+   "role": "exact",
+   "start_url": "https://www.periodictable.one/",
+   "task": "On https://www.periodictable.one/ search for Tungsten, open the element's page and tell me the atomic weight it gives",
+   "expected": "183.841"
+  },
+  {
+   "id": "s22_ptable_weight_03",
+   "family": "s22_ptable_weight",
+   "role": "sibling",
+   "start_url": "https://www.periodictable.one/",
+   "task": "On https://www.periodictable.one/ search for Osmium, open the element's page and tell me the atomic weight it gives",
+   "expected": "190.233"
+  },
+  {
+   "id": "s22_ptable_weight_04",
+   "family": "s22_ptable_weight",
+   "role": "sibling",
+   "start_url": "https://www.periodictable.one/",
+   "task": "On https://www.periodictable.one/ search for Gallium, open the element's page and tell me the atomic weight it gives",
+   "expected": "69.7231"
+  },
+  {
+   "id": "s22_ptable_weight_05",
+   "family": "s22_ptable_weight",
+   "role": "related",
+   "start_url": "https://www.periodictable.one/",
+   "task": "On https://www.periodictable.one/ search for Gallium, open the element's page and tell me its group number",
+   "expected": "13"
+  },
+  {
+   "id": "s23_worms_id_01",
+   "family": "s23_worms_id",
+   "role": "learn",
+   "start_url": "https://www.marinespecies.org/aphia.php?p=search",
+   "task": "On https://www.marinespecies.org/aphia.php?p=search search for the taxon Orcinus orca, open the entry for the species itself (not a subspecies) and tell me its AphiaID",
+   "expected": "137102"
+  },
+  {
+   "id": "s23_worms_id_02",
+   "family": "s23_worms_id",
+   "role": "exact",
+   "start_url": "https://www.marinespecies.org/aphia.php?p=search",
+   "task": "On https://www.marinespecies.org/aphia.php?p=search search for the taxon Orcinus orca, open the entry for the species itself (not a subspecies) and tell me its AphiaID",
+   "expected": "137102"
+  },
+  {
+   "id": "s23_worms_id_03",
+   "family": "s23_worms_id",
+   "role": "sibling",
+   "start_url": "https://www.marinespecies.org/aphia.php?p=search",
+   "task": "On https://www.marinespecies.org/aphia.php?p=search search for the taxon Dermochelys coriacea, open the entry for the species itself (not a subspecies) and tell me its AphiaID",
+   "expected": "137209"
+  },
+  {
+   "id": "s23_worms_id_04",
+   "family": "s23_worms_id",
+   "role": "sibling",
+   "start_url": "https://www.marinespecies.org/aphia.php?p=search",
+   "task": "On https://www.marinespecies.org/aphia.php?p=search search for the taxon Balaenoptera musculus, open the entry for the species itself (not a subspecies) and tell me its AphiaID",
+   "expected": "137090"
+  },
+  {
+   "id": "s24_inches_cm_01",
+   "family": "s24_inches_cm",
+   "role": "learn",
+   "start_url": "https://www.checkyourmath.com/convert/length/inches_cm.php",
+   "task": "On https://www.checkyourmath.com/convert/length/inches_cm.php convert 12 inches to centimeters and tell me the result",
+   "expected": "30.48"
+  },
+  {
+   "id": "s24_inches_cm_02",
+   "family": "s24_inches_cm",
+   "role": "exact",
+   "start_url": "https://www.checkyourmath.com/convert/length/inches_cm.php",
+   "task": "On https://www.checkyourmath.com/convert/length/inches_cm.php convert 12 inches to centimeters and tell me the result",
+   "expected": "30.48"
+  },
+  {
+   "id": "s24_inches_cm_03",
+   "family": "s24_inches_cm",
+   "role": "sibling",
+   "start_url": "https://www.checkyourmath.com/convert/length/inches_cm.php",
+   "task": "On https://www.checkyourmath.com/convert/length/inches_cm.php convert 37 inches to centimeters and tell me the result",
+   "expected": "93.98"
+  },
+  {
+   "id": "s24_inches_cm_04",
+   "family": "s24_inches_cm",
+   "role": "reworded",
+   "start_url": "https://www.checkyourmath.com/convert/length/inches_cm.php",
+   "task": "Go to https://www.checkyourmath.com/convert/length/inches_cm.php, work out with the converter how many centimeters 8.5 inches are and report the number",
+   "expected": "21.59"
+  },
+  {
+   "id": "s25_fixed_discount_01",
+   "family": "s25_fixed_discount",
+   "role": "learn",
+   "start_url": "https://www.inchcalculator.com/discount-calculator/",
+   "task": "On https://www.inchcalculator.com/discount-calculator/ use the Fixed Discount calculator with an original price of 80 and a discount of 15 and tell me the final price",
+   "expected": "$65.00"
+  },
+  {
+   "id": "s25_fixed_discount_02",
+   "family": "s25_fixed_discount",
+   "role": "exact",
+   "start_url": "https://www.inchcalculator.com/discount-calculator/",
+   "task": "On https://www.inchcalculator.com/discount-calculator/ use the Fixed Discount calculator with an original price of 80 and a discount of 15 and tell me the final price",
+   "expected": "$65.00"
+  },
+  {
+   "id": "s25_fixed_discount_03",
+   "family": "s25_fixed_discount",
+   "role": "sibling",
+   "start_url": "https://www.inchcalculator.com/discount-calculator/",
+   "task": "On https://www.inchcalculator.com/discount-calculator/ use the Fixed Discount calculator with an original price of 249 and a discount of 30 and tell me the final price",
+   "expected": "$219.00"
+  },
+  {
+   "id": "s25_fixed_discount_04",
+   "family": "s25_fixed_discount",
+   "role": "sibling",
+   "start_url": "https://www.inchcalculator.com/discount-calculator/",
+   "task": "On https://www.inchcalculator.com/discount-calculator/ use the Fixed Discount calculator with an original price of 64 and a discount of 12.5 and tell me the final price",
+   "expected": "$51.50"
+  },
+  {
+   "id": "s26_word_counter_01",
+   "family": "s26_word_counter",
+   "role": "learn",
+   "start_url": "https://wordcounter.net/",
+   "task": "On https://wordcounter.net/ type the text The quick brown fox jumps over the lazy dog in the editor and tell me how many characters the page counts",
+   "expected": "43"
+  },
+  {
+   "id": "s26_word_counter_02",
+   "family": "s26_word_counter",
+   "role": "exact",
+   "start_url": "https://wordcounter.net/",
+   "task": "On https://wordcounter.net/ type the text The quick brown fox jumps over the lazy dog in the editor and tell me how many characters the page counts",
+   "expected": "43"
+  },
+  {
+   "id": "s26_word_counter_03",
+   "family": "s26_word_counter",
+   "role": "sibling",
+   "start_url": "https://wordcounter.net/",
+   "task": "On https://wordcounter.net/ type the text Compass points north in the editor and tell me how many characters the page counts",
+   "expected": "20"
+  },
+  {
+   "id": "s26_word_counter_04",
+   "family": "s26_word_counter",
+   "role": "sibling",
+   "start_url": "https://wordcounter.net/",
+   "task": "On https://wordcounter.net/ type the text Rain falls softly on the old harbour wall in the editor and tell me how many characters the page counts",
+   "expected": "41"
+  },
+  {
+   "id": "s27_ygo_atk_01",
+   "family": "s27_ygo_atk",
+   "role": "learn",
+   "start_url": "https://ygoprodeck.com/card-database/",
+   "task": "On https://ygoprodeck.com/card-database/ search the card database for Blue-Eyes White Dragon, open the card called exactly Blue-Eyes White Dragon and tell me its ATK",
+   "expected": "3000"
+  },
+  {
+   "id": "s27_ygo_atk_02",
+   "family": "s27_ygo_atk",
+   "role": "exact",
+   "start_url": "https://ygoprodeck.com/card-database/",
+   "task": "On https://ygoprodeck.com/card-database/ search the card database for Blue-Eyes White Dragon, open the card called exactly Blue-Eyes White Dragon and tell me its ATK",
+   "expected": "3000"
+  },
+  {
+   "id": "s27_ygo_atk_03",
+   "family": "s27_ygo_atk",
+   "role": "sibling",
+   "start_url": "https://ygoprodeck.com/card-database/",
+   "task": "On https://ygoprodeck.com/card-database/ search the card database for Dark Magician, open the card called exactly Dark Magician and tell me its ATK",
+   "expected": "2500"
+  },
+  {
+   "id": "s27_ygo_atk_04",
+   "family": "s27_ygo_atk",
+   "role": "reworded",
+   "start_url": "https://ygoprodeck.com/card-database/",
+   "task": "Go to https://ygoprodeck.com/card-database/, look up the card named exactly Kuriboh and report the ATK value on its page",
+   "expected": "300"
+  },
+  {
+   "id": "s27_ygo_atk_05",
+   "family": "s27_ygo_atk",
+   "role": "related",
+   "start_url": "https://ygoprodeck.com/card-database/",
+   "task": "On https://ygoprodeck.com/card-database/ search the card database for Summoned Skull, open the card called exactly Summoned Skull and tell me its DEF",
+   "expected": "1200"
+  },
+  {
+   "id": "s28_reverse_text_01",
+   "family": "s28_reverse_text",
+   "role": "learn",
+   "start_url": "https://www.browserling.com/tools/text-reverse",
+   "task": "On https://www.browserling.com/tools/text-reverse reverse the text Compass 42 and tell me the reversed text",
+   "expected": "24 ssapmoC"
+  },
+  {
+   "id": "s28_reverse_text_02",
+   "family": "s28_reverse_text",
+   "role": "exact",
+   "start_url": "https://www.browserling.com/tools/text-reverse",
+   "task": "On https://www.browserling.com/tools/text-reverse reverse the text Compass 42 and tell me the reversed text",
+   "expected": "24 ssapmoC"
+  },
+  {
+   "id": "s28_reverse_text_03",
+   "family": "s28_reverse_text",
+   "role": "sibling",
+   "start_url": "https://www.browserling.com/tools/text-reverse",
+   "task": "On https://www.browserling.com/tools/text-reverse reverse the text north by west and tell me the reversed text",
+   "expected": "tsew yb htron"
+  },
+  {
+   "id": "s28_reverse_text_04",
+   "family": "s28_reverse_text",
+   "role": "sibling",
+   "start_url": "https://www.browserling.com/tools/text-reverse",
+   "task": "On https://www.browserling.com/tools/text-reverse reverse the text silver lantern and tell me the reversed text",
+   "expected": "nretnal revlis"
+  },
+  {
+   "id": "s29_time_add_01",
+   "family": "s29_time_add",
+   "role": "learn",
+   "start_url": "https://www.timecalculator.net/",
+   "task": "On https://www.timecalculator.net/ add 1 hour 30 minutes 45 seconds to the starting time 2 hours 45 minutes 30 seconds and tell me the result as the page shows it",
+   "expected": "4 hours 16 minutes 15 seconds"
+  },
+  {
+   "id": "s29_time_add_02",
+   "family": "s29_time_add",
+   "role": "exact",
+   "start_url": "https://www.timecalculator.net/",
+   "task": "On https://www.timecalculator.net/ add 1 hour 30 minutes 45 seconds to the starting time 2 hours 45 minutes 30 seconds and tell me the result as the page shows it",
+   "expected": "4 hours 16 minutes 15 seconds"
+  },
+  {
+   "id": "s29_time_add_03",
+   "family": "s29_time_add",
+   "role": "sibling",
+   "start_url": "https://www.timecalculator.net/",
+   "task": "On https://www.timecalculator.net/ add 2 hours 25 minutes 55 seconds to the starting time 3 hours 50 minutes 10 seconds and tell me the result as the page shows it",
+   "expected": "6 hours 16 minutes 5 seconds"
+  },
+  {
+   "id": "s29_time_add_04",
+   "family": "s29_time_add",
+   "role": "sibling",
+   "start_url": "https://www.timecalculator.net/",
+   "task": "On https://www.timecalculator.net/ add 3 hours 20 minutes 35 seconds to the starting time 5 hours 12 minutes 40 seconds and tell me the result as the page shows it",
+   "expected": "8 hours 33 minutes 15 seconds"
+  },
+  {
+   "id": "s30_spree_price_01",
+   "family": "s30_spree_price",
+   "role": "learn",
+   "start_url": "https://demo.spreecommerce.org/",
+   "task": "On https://demo.spreecommerce.org/ search for Rotary Shaver 9000, open its product page and tell me its current price",
+   "expected": "£239.99"
+  },
+  {
+   "id": "s30_spree_price_02",
+   "family": "s30_spree_price",
+   "role": "exact",
+   "start_url": "https://demo.spreecommerce.org/",
+   "task": "On https://demo.spreecommerce.org/ search for Rotary Shaver 9000, open its product page and tell me its current price",
+   "expected": "£239.99"
+  },
+  {
+   "id": "s30_spree_price_03",
+   "family": "s30_spree_price",
+   "role": "sibling",
+   "start_url": "https://demo.spreecommerce.org/",
+   "task": "On https://demo.spreecommerce.org/ search for Bagless Upright Vacuum, open its product page and tell me its current price",
+   "expected": "£119.99"
+  },
+  {
+   "id": "s30_spree_price_04",
+   "family": "s30_spree_price",
+   "role": "reworded",
+   "start_url": "https://demo.spreecommerce.org/",
+   "task": "Go to https://demo.spreecommerce.org/, find the product Professional Garment Steamer with the search and report what it costs now",
+   "expected": "£79.99"
+  }
+ ]
+}
