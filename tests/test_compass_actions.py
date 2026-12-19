@@ -530,6 +530,9 @@ def test_blind_action_set_is_pinned():
     v14 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v14.json").read_text(encoding="utf-8"))
     digest14 = hashlib.sha256(json.dumps(v14["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest14 == "58aba97bc07e8f39be3d0025e523a302365aa9ac04bb223f0d30aba80da2adbb"
+    v15 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v15.json").read_text(encoding="utf-8"))
+    digest15 = hashlib.sha256(json.dumps(v15["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest15 == "2f8c7e680e37f468817134af6ef6855d48ae0835118ff65060d2a564449b6929"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():

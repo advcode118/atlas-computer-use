@@ -1,0 +1,821 @@
+{
+ "version": 15,
+ "blind": [
+  {
+   "id": "v1_scummvm_year_01",
+   "family": "v1_scummvm_year",
+   "role": "learn",
+   "start_url": "https://wiki.scummvm.org/",
+   "task": "On https://wiki.scummvm.org/ search for the game Loom, open its page and tell me the year of its first release",
+   "expected": "1990"
+  },
+  {
+   "id": "v1_scummvm_year_02",
+   "family": "v1_scummvm_year",
+   "role": "exact",
+   "start_url": "https://wiki.scummvm.org/",
+   "task": "On https://wiki.scummvm.org/ search for the game Loom, open its page and tell me the year of its first release",
+   "expected": "1990"
+  },
+  {
+   "id": "v1_scummvm_year_03",
+   "family": "v1_scummvm_year",
+   "role": "sibling",
+   "start_url": "https://wiki.scummvm.org/",
+   "task": "On https://wiki.scummvm.org/ search for the game Beneath a Steel Sky, open its page and tell me the year of its first release",
+   "expected": "1994"
+  },
+  {
+   "id": "v1_scummvm_year_04",
+   "family": "v1_scummvm_year",
+   "role": "sibling",
+   "start_url": "https://wiki.scummvm.org/",
+   "task": "On https://wiki.scummvm.org/ search for the game Full Throttle, open its page and tell me the year of its first release",
+   "expected": "1995"
+  },
+  {
+   "id": "v1_scummvm_year_05",
+   "family": "v1_scummvm_year",
+   "role": "related",
+   "start_url": "https://wiki.scummvm.org/",
+   "task": "On https://wiki.scummvm.org/ search for the game Full Throttle, open its page and tell me its developer",
+   "expected": "LucasArts"
+  },
+  {
+   "id": "v2_mime_type_01",
+   "family": "v2_mime_type",
+   "role": "learn",
+   "start_url": "https://filext.com/",
+   "task": "On https://filext.com/ search for the file extension flac and tell me its MIME type",
+   "expected": "audio/flac"
+  },
+  {
+   "id": "v2_mime_type_02",
+   "family": "v2_mime_type",
+   "role": "exact",
+   "start_url": "https://filext.com/",
+   "task": "On https://filext.com/ search for the file extension flac and tell me its MIME type",
+   "expected": "audio/flac"
+  },
+  {
+   "id": "v2_mime_type_03",
+   "family": "v2_mime_type",
+   "role": "sibling",
+   "start_url": "https://filext.com/",
+   "task": "On https://filext.com/ search for the file extension epub and tell me its MIME type",
+   "expected": "application/epub+zip"
+  },
+  {
+   "id": "v2_mime_type_04",
+   "family": "v2_mime_type",
+   "role": "reworded",
+   "start_url": "https://filext.com/",
+   "task": "Go to https://filext.com/, look up the file extension webm and report the MIME type on its page",
+   "expected": "video/webm"
+  },
+  {
+   "id": "v3_formula_01",
+   "family": "v3_formula",
+   "role": "learn",
+   "start_url": "https://www.chemspider.com/",
+   "task": "On https://www.chemspider.com/ search for caffeine and tell me its molecular formula",
+   "expected": "C8H10N4O2"
+  },
+  {
+   "id": "v3_formula_02",
+   "family": "v3_formula",
+   "role": "exact",
+   "start_url": "https://www.chemspider.com/",
+   "task": "On https://www.chemspider.com/ search for caffeine and tell me its molecular formula",
+   "expected": "C8H10N4O2"
+  },
+  {
+   "id": "v3_formula_03",
+   "family": "v3_formula",
+   "role": "sibling",
+   "start_url": "https://www.chemspider.com/",
+   "task": "On https://www.chemspider.com/ search for aspirin and tell me its molecular formula",
+   "expected": "C9H8O4"
+  },
+  {
+   "id": "v3_formula_04",
+   "family": "v3_formula",
+   "role": "reworded",
+   "start_url": "https://www.chemspider.com/",
+   "task": "Go to https://www.chemspider.com/, find vanillin and report the molecular formula on its page",
+   "expected": "C8H8O3"
+  },
+  {
+   "id": "v4_as_owner_01",
+   "family": "v4_as_owner",
+   "role": "learn",
+   "start_url": "https://bgp.he.net/",
+   "task": "On https://bgp.he.net/ search for AS13335 and tell me the name of the network it belongs to",
+   "expected": "Cloudflare"
+  },
+  {
+   "id": "v4_as_owner_02",
+   "family": "v4_as_owner",
+   "role": "exact",
+   "start_url": "https://bgp.he.net/",
+   "task": "On https://bgp.he.net/ search for AS13335 and tell me the name of the network it belongs to",
+   "expected": "Cloudflare"
+  },
+  {
+   "id": "v4_as_owner_03",
+   "family": "v4_as_owner",
+   "role": "sibling",
+   "start_url": "https://bgp.he.net/",
+   "task": "On https://bgp.he.net/ search for AS15169 and tell me the name of the network it belongs to",
+   "expected": "Google"
+  },
+  {
+   "id": "v4_as_owner_04",
+   "family": "v4_as_owner",
+   "role": "sibling",
+   "start_url": "https://bgp.he.net/",
+   "task": "On https://bgp.he.net/ search for AS2906 and tell me the name of the network it belongs to",
+   "expected": "Netflix"
+  },
+  {
+   "id": "v5_first_use_01",
+   "family": "v5_first_use",
+   "role": "learn",
+   "start_url": "https://www.merriam-webster.com/",
+   "task": "On https://www.merriam-webster.com/ look up the word serendipity and tell me the year of its first known use",
+   "expected": "1754"
+  },
+  {
+   "id": "v5_first_use_02",
+   "family": "v5_first_use",
+   "role": "exact",
+   "start_url": "https://www.merriam-webster.com/",
+   "task": "On https://www.merriam-webster.com/ look up the word serendipity and tell me the year of its first known use",
+   "expected": "1754"
+  },
+  {
+   "id": "v5_first_use_03",
+   "family": "v5_first_use",
+   "role": "sibling",
+   "start_url": "https://www.merriam-webster.com/",
+   "task": "On https://www.merriam-webster.com/ look up the word quixotic and tell me the year of its first known use",
+   "expected": "1718"
+  },
+  {
+   "id": "v5_first_use_04",
+   "family": "v5_first_use",
+   "role": "sibling",
+   "start_url": "https://www.merriam-webster.com/",
+   "task": "On https://www.merriam-webster.com/ look up the word penguin and tell me the year of its first known use",
+   "expected": "1577"
+  },
+  {
+   "id": "v6_base_speed_01",
+   "family": "v6_base_speed",
+   "role": "learn",
+   "start_url": "https://www.smogon.com/dex/sv/pokemon/",
+   "task": "On https://www.smogon.com/dex/sv/pokemon/ open the page of Snorlax and tell me its base Speed",
+   "expected": "30"
+  },
+  {
+   "id": "v6_base_speed_02",
+   "family": "v6_base_speed",
+   "role": "exact",
+   "start_url": "https://www.smogon.com/dex/sv/pokemon/",
+   "task": "On https://www.smogon.com/dex/sv/pokemon/ open the page of Snorlax and tell me its base Speed",
+   "expected": "30"
+  },
+  {
+   "id": "v6_base_speed_03",
+   "family": "v6_base_speed",
+   "role": "sibling",
+   "start_url": "https://www.smogon.com/dex/sv/pokemon/",
+   "task": "On https://www.smogon.com/dex/sv/pokemon/ open the page of Garchomp and tell me its base Speed",
+   "expected": "102"
+  },
+  {
+   "id": "v6_base_speed_04",
+   "family": "v6_base_speed",
+   "role": "sibling",
+   "start_url": "https://www.smogon.com/dex/sv/pokemon/",
+   "task": "On https://www.smogon.com/dex/sv/pokemon/ open the page of Dragonite and tell me its base Speed",
+   "expected": "80"
+  },
+  {
+   "id": "v6_base_speed_05",
+   "family": "v6_base_speed",
+   "role": "related",
+   "start_url": "https://www.smogon.com/dex/sv/pokemon/",
+   "task": "On https://www.smogon.com/dex/sv/pokemon/ open the page of Dragonite and tell me its base Attack",
+   "expected": "134"
+  },
+  {
+   "id": "v7_palette_author_01",
+   "family": "v7_palette_author",
+   "role": "learn",
+   "start_url": "https://lospec.com/palette-list",
+   "task": "On https://lospec.com/palette-list search for the palette Resurrect 64, open its page and tell me who created it",
+   "expected": "Kerrie Lake"
+  },
+  {
+   "id": "v7_palette_author_02",
+   "family": "v7_palette_author",
+   "role": "exact",
+   "start_url": "https://lospec.com/palette-list",
+   "task": "On https://lospec.com/palette-list search for the palette Resurrect 64, open its page and tell me who created it",
+   "expected": "Kerrie Lake"
+  },
+  {
+   "id": "v7_palette_author_03",
+   "family": "v7_palette_author",
+   "role": "sibling",
+   "start_url": "https://lospec.com/palette-list",
+   "task": "On https://lospec.com/palette-list search for the palette AAP-64, open its page and tell me who created it",
+   "expected": "Adigun A. Polack"
+  },
+  {
+   "id": "v7_palette_author_04",
+   "family": "v7_palette_author",
+   "role": "sibling",
+   "start_url": "https://lospec.com/palette-list",
+   "task": "On https://lospec.com/palette-list search for the palette Sweetie 16, open its page and tell me who created it",
+   "expected": "GrafxKid"
+  },
+  {
+   "id": "v8_plant_family_01",
+   "family": "v8_plant_family",
+   "role": "learn",
+   "start_url": "https://plants.ces.ncsu.edu/",
+   "task": "On https://plants.ces.ncsu.edu/ search for the plant Ginkgo biloba, open its page and tell me its family",
+   "expected": "Ginkgoaceae"
+  },
+  {
+   "id": "v8_plant_family_02",
+   "family": "v8_plant_family",
+   "role": "exact",
+   "start_url": "https://plants.ces.ncsu.edu/",
+   "task": "On https://plants.ces.ncsu.edu/ search for the plant Ginkgo biloba, open its page and tell me its family",
+   "expected": "Ginkgoaceae"
+  },
+  {
+   "id": "v8_plant_family_03",
+   "family": "v8_plant_family",
+   "role": "sibling",
+   "start_url": "https://plants.ces.ncsu.edu/",
+   "task": "On https://plants.ces.ncsu.edu/ search for the plant Acer palmatum, open its page and tell me its family",
+   "expected": "Sapindaceae"
+  },
+  {
+   "id": "v8_plant_family_04",
+   "family": "v8_plant_family",
+   "role": "reworded",
+   "start_url": "https://plants.ces.ncsu.edu/",
+   "task": "Go to https://plants.ces.ncsu.edu/, look up Cornus florida and report the family on its page",
+   "expected": "Cornaceae"
+  },
+  {
+   "id": "v9_calling_code_01",
+   "family": "v9_calling_code",
+   "role": "learn",
+   "start_url": "https://www.countrycallingcodes.com/",
+   "task": "On https://www.countrycallingcodes.com/ choose to call from France to Japan and tell me the country code to dial for Japan",
+   "expected": "81"
+  },
+  {
+   "id": "v9_calling_code_02",
+   "family": "v9_calling_code",
+   "role": "exact",
+   "start_url": "https://www.countrycallingcodes.com/",
+   "task": "On https://www.countrycallingcodes.com/ choose to call from France to Japan and tell me the country code to dial for Japan",
+   "expected": "81"
+  },
+  {
+   "id": "v9_calling_code_03",
+   "family": "v9_calling_code",
+   "role": "sibling",
+   "start_url": "https://www.countrycallingcodes.com/",
+   "task": "On https://www.countrycallingcodes.com/ choose to call from Germany to Iceland and tell me the country code to dial for Iceland",
+   "expected": "354"
+  },
+  {
+   "id": "v9_calling_code_04",
+   "family": "v9_calling_code",
+   "role": "reworded",
+   "start_url": "https://www.countrycallingcodes.com/",
+   "task": "Go to https://www.countrycallingcodes.com/, use the two lists to call from Italy to Peru and report the country code of Peru",
+   "expected": "51"
+  },
+  {
+   "id": "v10_film_distributor_01",
+   "family": "v10_film_distributor",
+   "role": "learn",
+   "start_url": "https://www.boxofficemojo.com/",
+   "task": "On https://www.boxofficemojo.com/ search for the film Whiplash from 2014, open its page and tell me its domestic distributor",
+   "expected": "Sony Pictures Classics"
+  },
+  {
+   "id": "v10_film_distributor_02",
+   "family": "v10_film_distributor",
+   "role": "exact",
+   "start_url": "https://www.boxofficemojo.com/",
+   "task": "On https://www.boxofficemojo.com/ search for the film Whiplash from 2014, open its page and tell me its domestic distributor",
+   "expected": "Sony Pictures Classics"
+  },
+  {
+   "id": "v10_film_distributor_03",
+   "family": "v10_film_distributor",
+   "role": "sibling",
+   "start_url": "https://www.boxofficemojo.com/",
+   "task": "On https://www.boxofficemojo.com/ search for the film Moonlight from 2016, open its page and tell me its domestic distributor",
+   "expected": "A24"
+  },
+  {
+   "id": "v10_film_distributor_04",
+   "family": "v10_film_distributor",
+   "role": "sibling",
+   "start_url": "https://www.boxofficemojo.com/",
+   "task": "On https://www.boxofficemojo.com/ search for the film Parasite from 2019, open its page and tell me its domestic distributor",
+   "expected": "Neon"
+  },
+  {
+   "id": "v11_moth_name_01",
+   "family": "v11_moth_name",
+   "role": "learn",
+   "start_url": "https://www.ukmoths.org.uk/",
+   "task": "On https://www.ukmoths.org.uk/ search for the moth Garden Tiger, open its page and tell me its scientific name",
+   "expected": "Arctia caja"
+  },
+  {
+   "id": "v11_moth_name_02",
+   "family": "v11_moth_name",
+   "role": "exact",
+   "start_url": "https://www.ukmoths.org.uk/",
+   "task": "On https://www.ukmoths.org.uk/ search for the moth Garden Tiger, open its page and tell me its scientific name",
+   "expected": "Arctia caja"
+  },
+  {
+   "id": "v11_moth_name_03",
+   "family": "v11_moth_name",
+   "role": "sibling",
+   "start_url": "https://www.ukmoths.org.uk/",
+   "task": "On https://www.ukmoths.org.uk/ search for the moth Brimstone Moth, open its page and tell me its scientific name",
+   "expected": "Opisthograptis luteolata"
+  },
+  {
+   "id": "v11_moth_name_04",
+   "family": "v11_moth_name",
+   "role": "reworded",
+   "start_url": "https://www.ukmoths.org.uk/",
+   "task": "Go to https://www.ukmoths.org.uk/, find the Elephant Hawk-moth and report the scientific name on its page",
+   "expected": "Deilephila elpenor"
+  },
+  {
+   "id": "v12_reptile_family_01",
+   "family": "v12_reptile_family",
+   "role": "learn",
+   "start_url": "https://www.reptile-database.org/",
+   "task": "On https://www.reptile-database.org/ search for Varanus komodoensis, open its page and tell me the family it belongs to",
+   "expected": "Varanidae"
+  },
+  {
+   "id": "v12_reptile_family_02",
+   "family": "v12_reptile_family",
+   "role": "exact",
+   "start_url": "https://www.reptile-database.org/",
+   "task": "On https://www.reptile-database.org/ search for Varanus komodoensis, open its page and tell me the family it belongs to",
+   "expected": "Varanidae"
+  },
+  {
+   "id": "v12_reptile_family_03",
+   "family": "v12_reptile_family",
+   "role": "sibling",
+   "start_url": "https://www.reptile-database.org/",
+   "task": "On https://www.reptile-database.org/ search for Ophiophagus hannah, open its page and tell me the family it belongs to",
+   "expected": "Elapidae"
+  },
+  {
+   "id": "v12_reptile_family_04",
+   "family": "v12_reptile_family",
+   "role": "sibling",
+   "start_url": "https://www.reptile-database.org/",
+   "task": "On https://www.reptile-database.org/ search for Crotalus atrox, open its page and tell me the family it belongs to",
+   "expected": "Viperidae"
+  },
+  {
+   "id": "v13_book_year_01",
+   "family": "v13_book_year",
+   "role": "learn",
+   "start_url": "https://www.bookseriesinorder.com/",
+   "task": "On https://www.bookseriesinorder.com/ search for the series Hercule Poirot, open its page and tell me the year of the book The Murder on the Links",
+   "expected": "1923"
+  },
+  {
+   "id": "v13_book_year_02",
+   "family": "v13_book_year",
+   "role": "exact",
+   "start_url": "https://www.bookseriesinorder.com/",
+   "task": "On https://www.bookseriesinorder.com/ search for the series Hercule Poirot, open its page and tell me the year of the book The Murder on the Links",
+   "expected": "1923"
+  },
+  {
+   "id": "v13_book_year_03",
+   "family": "v13_book_year",
+   "role": "sibling",
+   "start_url": "https://www.bookseriesinorder.com/",
+   "task": "On https://www.bookseriesinorder.com/ search for the series Hercule Poirot, open its page and tell me the year of the book The Murder of Roger Ackroyd",
+   "expected": "1926"
+  },
+  {
+   "id": "v13_book_year_04",
+   "family": "v13_book_year",
+   "role": "sibling",
+   "start_url": "https://www.bookseriesinorder.com/",
+   "task": "On https://www.bookseriesinorder.com/ search for the series Discworld, open its page and tell me the year of the book Mort",
+   "expected": "1987"
+  },
+  {
+   "id": "v14_crc32_01",
+   "family": "v14_crc32",
+   "role": "learn",
+   "start_url": "https://emn178.github.io/online-tools/crc32/",
+   "task": "On https://emn178.github.io/online-tools/crc32/ work out the CRC-32 of the text compass and tell me the result",
+   "expected": "50068c4d"
+  },
+  {
+   "id": "v14_crc32_02",
+   "family": "v14_crc32",
+   "role": "exact",
+   "start_url": "https://emn178.github.io/online-tools/crc32/",
+   "task": "On https://emn178.github.io/online-tools/crc32/ work out the CRC-32 of the text compass and tell me the result",
+   "expected": "50068c4d"
+  },
+  {
+   "id": "v14_crc32_03",
+   "family": "v14_crc32",
+   "role": "sibling",
+   "start_url": "https://emn178.github.io/online-tools/crc32/",
+   "task": "On https://emn178.github.io/online-tools/crc32/ work out the CRC-32 of the text silver lantern and tell me the result",
+   "expected": "510f9a8e"
+  },
+  {
+   "id": "v14_crc32_04",
+   "family": "v14_crc32",
+   "role": "reworded",
+   "start_url": "https://emn178.github.io/online-tools/crc32/",
+   "task": "Go to https://emn178.github.io/online-tools/crc32/, get the CRC-32 checksum of north by west and report it",
+   "expected": "fccdcc10"
+  },
+  {
+   "id": "v15_common_divisor_01",
+   "family": "v15_common_divisor",
+   "role": "learn",
+   "start_url": "https://www.alcula.com/calculators/math/gcd/",
+   "task": "On https://www.alcula.com/calculators/math/gcd/ work out the greatest common divisor of 84 and 126 and tell me the result",
+   "expected": "42"
+  },
+  {
+   "id": "v15_common_divisor_02",
+   "family": "v15_common_divisor",
+   "role": "exact",
+   "start_url": "https://www.alcula.com/calculators/math/gcd/",
+   "task": "On https://www.alcula.com/calculators/math/gcd/ work out the greatest common divisor of 84 and 126 and tell me the result",
+   "expected": "42"
+  },
+  {
+   "id": "v15_common_divisor_03",
+   "family": "v15_common_divisor",
+   "role": "sibling",
+   "start_url": "https://www.alcula.com/calculators/math/gcd/",
+   "task": "On https://www.alcula.com/calculators/math/gcd/ work out the greatest common divisor of 462 and 1071 and tell me the result",
+   "expected": "21"
+  },
+  {
+   "id": "v15_common_divisor_04",
+   "family": "v15_common_divisor",
+   "role": "sibling",
+   "start_url": "https://www.alcula.com/calculators/math/gcd/",
+   "task": "On https://www.alcula.com/calculators/math/gcd/ work out the greatest common divisor of 270 and 192 and tell me the result",
+   "expected": "6"
+  },
+  {
+   "id": "v16_power_modulo_01",
+   "family": "v16_power_modulo",
+   "role": "learn",
+   "start_url": "https://planetcalc.com/8979/",
+   "task": "On https://planetcalc.com/8979/ work out 7 to the power 13 modulo 11 and tell me the result",
+   "expected": "2"
+  },
+  {
+   "id": "v16_power_modulo_02",
+   "family": "v16_power_modulo",
+   "role": "exact",
+   "start_url": "https://planetcalc.com/8979/",
+   "task": "On https://planetcalc.com/8979/ work out 7 to the power 13 modulo 11 and tell me the result",
+   "expected": "2"
+  },
+  {
+   "id": "v16_power_modulo_03",
+   "family": "v16_power_modulo",
+   "role": "sibling",
+   "start_url": "https://planetcalc.com/8979/",
+   "task": "On https://planetcalc.com/8979/ work out 5 to the power 20 modulo 23 and tell me the result",
+   "expected": "12"
+  },
+  {
+   "id": "v16_power_modulo_04",
+   "family": "v16_power_modulo",
+   "role": "sibling",
+   "start_url": "https://planetcalc.com/8979/",
+   "task": "On https://planetcalc.com/8979/ work out 4 to the power 15 modulo 19 and tell me the result",
+   "expected": "11"
+  },
+  {
+   "id": "v17_subnet_network_01",
+   "family": "v17_subnet_network",
+   "role": "learn",
+   "start_url": "https://www.subnet-calculator.com/cidr.php",
+   "task": "On https://www.subnet-calculator.com/cidr.php enter the IP address 10.20.30.40 with 20 mask bits and tell me the CIDR network (the route)",
+   "expected": "10.20.16.0"
+  },
+  {
+   "id": "v17_subnet_network_02",
+   "family": "v17_subnet_network",
+   "role": "exact",
+   "start_url": "https://www.subnet-calculator.com/cidr.php",
+   "task": "On https://www.subnet-calculator.com/cidr.php enter the IP address 10.20.30.40 with 20 mask bits and tell me the CIDR network (the route)",
+   "expected": "10.20.16.0"
+  },
+  {
+   "id": "v17_subnet_network_03",
+   "family": "v17_subnet_network",
+   "role": "sibling",
+   "start_url": "https://www.subnet-calculator.com/cidr.php",
+   "task": "On https://www.subnet-calculator.com/cidr.php enter the IP address 172.16.99.7 with 18 mask bits and tell me the CIDR network (the route)",
+   "expected": "172.16.64.0"
+  },
+  {
+   "id": "v17_subnet_network_04",
+   "family": "v17_subnet_network",
+   "role": "sibling",
+   "start_url": "https://www.subnet-calculator.com/cidr.php",
+   "task": "On https://www.subnet-calculator.com/cidr.php enter the IP address 192.168.77.200 with 26 mask bits and tell me the CIDR network (the route)",
+   "expected": "192.168.77.192"
+  },
+  {
+   "id": "v18_syllables_01",
+   "family": "v18_syllables",
+   "role": "learn",
+   "start_url": "https://www.howmanysyllables.com/",
+   "task": "On https://www.howmanysyllables.com/ look up the word serendipity and tell me how many syllables it has",
+   "expected": "5"
+  },
+  {
+   "id": "v18_syllables_02",
+   "family": "v18_syllables",
+   "role": "exact",
+   "start_url": "https://www.howmanysyllables.com/",
+   "task": "On https://www.howmanysyllables.com/ look up the word serendipity and tell me how many syllables it has",
+   "expected": "5"
+  },
+  {
+   "id": "v18_syllables_03",
+   "family": "v18_syllables",
+   "role": "sibling",
+   "start_url": "https://www.howmanysyllables.com/",
+   "task": "On https://www.howmanysyllables.com/ look up the word encyclopedia and tell me how many syllables it has",
+   "expected": "6"
+  },
+  {
+   "id": "v18_syllables_04",
+   "family": "v18_syllables",
+   "role": "reworded",
+   "start_url": "https://www.howmanysyllables.com/",
+   "task": "Go to https://www.howmanysyllables.com/, find out how many syllables lantern has and report the number",
+   "expected": "2"
+  },
+  {
+   "id": "v19_color_green_01",
+   "family": "v19_color_green",
+   "role": "learn",
+   "start_url": "https://www.webfx.com/web-design/color-picker/",
+   "task": "On https://www.webfx.com/web-design/color-picker/ enter the hex color FF7F50 and tell me its green (G) value from 0 to 255",
+   "expected": "127"
+  },
+  {
+   "id": "v19_color_green_02",
+   "family": "v19_color_green",
+   "role": "exact",
+   "start_url": "https://www.webfx.com/web-design/color-picker/",
+   "task": "On https://www.webfx.com/web-design/color-picker/ enter the hex color FF7F50 and tell me its green (G) value from 0 to 255",
+   "expected": "127"
+  },
+  {
+   "id": "v19_color_green_03",
+   "family": "v19_color_green",
+   "role": "sibling",
+   "start_url": "https://www.webfx.com/web-design/color-picker/",
+   "task": "On https://www.webfx.com/web-design/color-picker/ enter the hex color 1E90FF and tell me its green (G) value from 0 to 255",
+   "expected": "144"
+  },
+  {
+   "id": "v19_color_green_04",
+   "family": "v19_color_green",
+   "role": "sibling",
+   "start_url": "https://www.webfx.com/web-design/color-picker/",
+   "task": "On https://www.webfx.com/web-design/color-picker/ enter the hex color 663399 and tell me its green (G) value from 0 to 255",
+   "expected": "51"
+  },
+  {
+   "id": "v20_character_count_01",
+   "family": "v20_character_count",
+   "role": "learn",
+   "start_url": "https://www.charactercountonline.com/",
+   "task": "On https://www.charactercountonline.com/ count the characters in the text north by west we sail and tell me how many there are",
+   "expected": "21"
+  },
+  {
+   "id": "v20_character_count_02",
+   "family": "v20_character_count",
+   "role": "exact",
+   "start_url": "https://www.charactercountonline.com/",
+   "task": "On https://www.charactercountonline.com/ count the characters in the text north by west we sail and tell me how many there are",
+   "expected": "21"
+  },
+  {
+   "id": "v20_character_count_03",
+   "family": "v20_character_count",
+   "role": "sibling",
+   "start_url": "https://www.charactercountonline.com/",
+   "task": "On https://www.charactercountonline.com/ count the characters in the text silver lantern and tell me how many there are",
+   "expected": "14"
+  },
+  {
+   "id": "v20_character_count_04",
+   "family": "v20_character_count",
+   "role": "sibling",
+   "start_url": "https://www.charactercountonline.com/",
+   "task": "On https://www.charactercountonline.com/ count the characters in the text compass rose in the sand and tell me how many there are",
+   "expected": "24"
+  },
+  {
+   "id": "v20_character_count_05",
+   "family": "v20_character_count",
+   "role": "related",
+   "start_url": "https://www.charactercountonline.com/",
+   "task": "On https://www.charactercountonline.com/ count the words in the text compass rose in the sand and tell me how many there are",
+   "expected": "5"
+  },
+  {
+   "id": "v21_champion_class_01",
+   "family": "v21_champion_class",
+   "role": "learn",
+   "start_url": "https://wiki.leagueoflegends.com/en-us/",
+   "task": "On https://wiki.leagueoflegends.com/en-us/ search for the champion Ahri, open its page and tell me its class (not the legacy class)",
+   "expected": "Burst"
+  },
+  {
+   "id": "v21_champion_class_02",
+   "family": "v21_champion_class",
+   "role": "exact",
+   "start_url": "https://wiki.leagueoflegends.com/en-us/",
+   "task": "On https://wiki.leagueoflegends.com/en-us/ search for the champion Ahri, open its page and tell me its class (not the legacy class)",
+   "expected": "Burst"
+  },
+  {
+   "id": "v21_champion_class_03",
+   "family": "v21_champion_class",
+   "role": "sibling",
+   "start_url": "https://wiki.leagueoflegends.com/en-us/",
+   "task": "On https://wiki.leagueoflegends.com/en-us/ search for the champion Garen, open its page and tell me its class (not the legacy class)",
+   "expected": "Juggernaut"
+  },
+  {
+   "id": "v21_champion_class_04",
+   "family": "v21_champion_class",
+   "role": "sibling",
+   "start_url": "https://wiki.leagueoflegends.com/en-us/",
+   "task": "On https://wiki.leagueoflegends.com/en-us/ search for the champion Thresh, open its page and tell me its class (not the legacy class)",
+   "expected": "Catcher"
+  },
+  {
+   "id": "v21_champion_class_05",
+   "family": "v21_champion_class",
+   "role": "related",
+   "start_url": "https://wiki.leagueoflegends.com/en-us/",
+   "task": "On https://wiki.leagueoflegends.com/en-us/ search for the champion Thresh, open its page and tell me its adaptive type",
+   "expected": "Physical"
+  },
+  {
+   "id": "v22_film_director_01",
+   "family": "v22_film_director",
+   "role": "learn",
+   "start_url": "https://www.bbfc.co.uk/",
+   "task": "On https://www.bbfc.co.uk/ search for the film Paddington 2 from 2017, open its page and tell me the director",
+   "expected": "Paul King"
+  },
+  {
+   "id": "v22_film_director_02",
+   "family": "v22_film_director",
+   "role": "exact",
+   "start_url": "https://www.bbfc.co.uk/",
+   "task": "On https://www.bbfc.co.uk/ search for the film Paddington 2 from 2017, open its page and tell me the director",
+   "expected": "Paul King"
+  },
+  {
+   "id": "v22_film_director_03",
+   "family": "v22_film_director",
+   "role": "sibling",
+   "start_url": "https://www.bbfc.co.uk/",
+   "task": "On https://www.bbfc.co.uk/ search for the film Whiplash from 2013, open its page and tell me the director",
+   "expected": "Damien Chazelle"
+  },
+  {
+   "id": "v22_film_director_04",
+   "family": "v22_film_director",
+   "role": "sibling",
+   "start_url": "https://www.bbfc.co.uk/",
+   "task": "On https://www.bbfc.co.uk/ search for the film Moonlight from 2016, open its page and tell me the director",
+   "expected": "Barry Jenkins"
+  },
+  {
+   "id": "v22_film_director_05",
+   "family": "v22_film_director",
+   "role": "related",
+   "start_url": "https://www.bbfc.co.uk/",
+   "task": "On https://www.bbfc.co.uk/ search for the film Moonlight from 2016, open its page and tell me the distributor",
+   "expected": "Altitude Film Distribution"
+  },
+  {
+   "id": "v23_game_developer_01",
+   "family": "v23_game_developer",
+   "role": "learn",
+   "start_url": "https://www.metacritic.com/",
+   "task": "On https://www.metacritic.com/ search for the game Celeste, open its page and tell me the developer",
+   "expected": "Maddy Makes Games"
+  },
+  {
+   "id": "v23_game_developer_02",
+   "family": "v23_game_developer",
+   "role": "exact",
+   "start_url": "https://www.metacritic.com/",
+   "task": "On https://www.metacritic.com/ search for the game Celeste, open its page and tell me the developer",
+   "expected": "Maddy Makes Games"
+  },
+  {
+   "id": "v23_game_developer_03",
+   "family": "v23_game_developer",
+   "role": "sibling",
+   "start_url": "https://www.metacritic.com/",
+   "task": "On https://www.metacritic.com/ search for the game Hades, open its page and tell me the developer",
+   "expected": "Supergiant Games"
+  },
+  {
+   "id": "v23_game_developer_04",
+   "family": "v23_game_developer",
+   "role": "reworded",
+   "start_url": "https://www.metacritic.com/",
+   "task": "Go to https://www.metacritic.com/, find the game Portal 2 and report the developer on its page",
+   "expected": "Valve Software"
+  },
+  {
+   "id": "v24_atid_price_01",
+   "family": "v24_atid_price",
+   "role": "learn",
+   "start_url": "https://atid.store/store/",
+   "task": "On https://atid.store/store/ search for the product Blue Hoodie, open its page and tell me its price",
+   "expected": "150"
+  },
+  {
+   "id": "v24_atid_price_02",
+   "family": "v24_atid_price",
+   "role": "exact",
+   "start_url": "https://atid.store/store/",
+   "task": "On https://atid.store/store/ search for the product Blue Hoodie, open its page and tell me its price",
+   "expected": "150"
+  },
+  {
+   "id": "v24_atid_price_03",
+   "family": "v24_atid_price",
+   "role": "sibling",
+   "start_url": "https://atid.store/store/",
+   "task": "On https://atid.store/store/ search for the product Anchor Bracelet, open its page and tell me its price",
+   "expected": "250"
+  },
+  {
+   "id": "v24_atid_price_04",
+   "family": "v24_atid_price",
+   "role": "sibling",
+   "start_url": "https://atid.store/store/",
+   "task": "On https://atid.store/store/ search for the product Dark Gray Jeans, open its page and tell me its price",
+   "expected": "150"
+  },
+  {
+   "id": "v24_atid_price_05",
+   "family": "v24_atid_price",
+   "role": "related",
+   "start_url": "https://atid.store/store/",
+   "task": "On https://atid.store/store/ search for the product Dark Gray Jeans, open its page and tell me its category",
+   "expected": "Men"
+  }
+ ]
+}
