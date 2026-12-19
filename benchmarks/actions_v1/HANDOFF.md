@@ -1,5 +1,7 @@
 # Handoff, 19 December 2026
 
+**Update, night of 19 December:** PRs #317 and #318 are merged and blind set 19 was run once. It passes every bar: 88 right and 2 wrong against 90 and 0, first visits 0.59x the time and 0.85x the cost, repeats 3.83x faster and 9.91x cheaper (`RESULTS.md`, "Set 19"). Both wrong answers are one fault: a label printed under its value was not used, so a saved position was read on another page. Spent: $74.523435 of $100. Next: fix that fault, then the owner decides on the release.
+
 **Update, evening of 19 December:** work is back on the first PC. Steps 1 to 8 below are done. PR #315 is merged, and blind set 18 was run once: 90 right, 0 wrong and 4 unsure against 91, 3 and 0, first visits at 1.00x the cost, repeats 4.87x cheaper but only 2.58x faster. It misses the repeat-speed bar, so there is no release (`RESULTS.md`, "Set 18"). Spent: $72.499148 of $100. Next: fix what set 18 showed, then a new set on new sites, with the owner's go for its cost. The rest of this file is as written at the handoff.
 
 ## Goal
