@@ -1,0 +1,13 @@
+all          n=130 right=125 wrong= 5 unsure= 0 mean=  7.37s med=  6.09s p90= 14.77s $0.7133 calls=135
+first visit  n= 30 right= 29 wrong= 1 unsure= 0 mean= 11.64s med= 11.67s p90= 17.15s $0.4068 calls=66
+repeats      n= 90 right= 86 wrong= 4 unsure= 0 mean=  5.59s med=  4.42s p90= 12.01s $0.2061 calls=43
+exact        n= 30 right= 28 wrong= 2 unsure= 0 mean=  4.09s med=  3.14s p90=  7.67s $0.0267 calls=3
+same shape   n= 50 right= 49 wrong= 1 unsure= 0 mean=  5.88s med=  4.56s p90= 12.40s $0.1170 calls=24
+reworded     n= 10 right=  9 wrong= 1 unsure= 0 mean=  8.60s med=  6.72s p90= 12.01s $0.0624 calls=16
+related      n= 10 right= 10 wrong= 0 unsure= 0 mean= 10.63s med=  8.07s p90= 18.81s $0.1005 calls=26
+failure classes: misunderstanding=5
+  s14_nook_birthday_01 wrong action_cold class=misunderstanding failure= at=None 'October 1st' | want October 1 | 
+  s14_nook_birthday_02 wrong action_exact_replay class=misunderstanding failure= at=None 'October 1st' | want October 1 | 
+  s14_nook_birthday_03 wrong action_repair class=misunderstanding failure=answer_missing at=2 'September 29th' | want September 29 | 
+  s14_nook_birthday_04 wrong action_repair class=misunderstanding failure=answer_missing at=2 'February 10th' | want February 10 | 
+  s26_word_counter_02 wrong action_exact_replay class=misunderstanding failure= at=None '0' | want 43 | 

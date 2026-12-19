@@ -1,0 +1,11 @@
+all          n=121 right=118 wrong= 3 unsure= 0 mean=  6.93s med=  5.07s p90= 15.74s $0.5876 calls=122
+first visit  n= 28 right= 28 wrong= 0 unsure= 0 mean= 11.54s med= 11.14s p90= 18.56s $0.4004 calls=61
+repeats      n= 84 right= 81 wrong= 3 unsure= 0 mean=  5.25s med=  3.17s p90= 10.83s $0.1267 calls=42
+exact        n= 28 right= 27 wrong= 1 unsure= 0 mean=  3.15s med=  2.48s p90=  6.13s $0.0000 calls=0
+same shape   n= 46 right= 44 wrong= 2 unsure= 0 mean=  5.99s med=  3.42s p90= 15.18s $0.0859 calls=26
+reworded     n= 10 right= 10 wrong= 0 unsure= 0 mean=  7.72s med=  6.95s p90= 12.77s $0.0409 calls=16
+related      n=  9 right=  9 wrong= 0 unsure= 0 mean=  8.33s med=  8.09s p90=  9.92s $0.0604 calls=19
+failure classes: misunderstanding=3
+  t6_http_name_02 wrong action_exact_replay class=misunderstanding failure= at=None '×× CLIENT ERROR' | want Conflict | 
+  t12_jpet_price_04 wrong action_template_replay class=misunderstanding failure= at=None '$65.00' | want $58.50 | 
+  t17_rsc_discovery_04 wrong action_template_replay class=misunderstanding failure= at=None '1803' | want 1783 | 

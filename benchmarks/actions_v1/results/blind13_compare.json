@@ -1,0 +1,342 @@
+{
+ "pairs": 121,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 121,
+   "right": 118,
+   "wrong": 3,
+   "unsure": 0,
+   "mean_s": 6.93,
+   "median_s": 5.07,
+   "p90_s": 15.74,
+   "usd": 0.5876
+  },
+  "browser_use": {
+   "n": 121,
+   "right": 108,
+   "wrong": 0,
+   "unsure": 13,
+   "mean_s": 16.06,
+   "median_s": 15.32,
+   "p90_s": 20.81,
+   "usd": 1.8451
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 28,
+   "right": 28,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 11.54,
+   "median_s": 11.14,
+   "p90_s": 18.56,
+   "usd": 0.4004
+  },
+  "browser_use": {
+   "n": 28,
+   "right": 25,
+   "wrong": 0,
+   "unsure": 3,
+   "mean_s": 17.01,
+   "median_s": 15.66,
+   "p90_s": 20.29,
+   "usd": 0.4368
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 84,
+   "right": 81,
+   "wrong": 3,
+   "unsure": 0,
+   "mean_s": 5.25,
+   "median_s": 3.17,
+   "p90_s": 10.83,
+   "usd": 0.1267
+  },
+  "browser_use": {
+   "n": 84,
+   "right": 75,
+   "wrong": 0,
+   "unsure": 9,
+   "mean_s": 15.71,
+   "median_s": 14.8,
+   "p90_s": 20.82,
+   "usd": 1.2511
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 9,
+   "right": 9,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 8.33,
+   "median_s": 8.09,
+   "p90_s": 9.92,
+   "usd": 0.0604
+  },
+  "browser_use": {
+   "n": 9,
+   "right": 8,
+   "wrong": 0,
+   "unsure": 1,
+   "mean_s": 16.41,
+   "median_s": 15.87,
+   "p90_s": 18.81,
+   "usd": 0.1572
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": false,
+  "1_strictly_more_accurate": true,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_speed": 1.47,
+  "repeat_speed": 2.99,
+  "repeat_cost": 9.87,
+  "total_cost": 3.14
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:t10_gw2_rarity_03",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t10_gw2_rarity_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t11_abante_model_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t12_jpet_price_03",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t17_rsc_discovery_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t20_feet_meters_04",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t27_pursuit_package_03",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t27_pursuit_package_04",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t28_spell_school_03",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t28_spell_school_04",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t4_mineral_system_04",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t5_julia_author_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t5_julia_author_04",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t6_http_name_03",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t6_http_name_04",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t9_tf2_ammo_04",
+   "at": 0,
+   "why": "no_change",
+   "then": "browser_use_fallback",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:t12_jpet_price_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "$65.00",
+   "want": "$58.50"
+  },
+  {
+   "row": "r0:t17_rsc_discovery_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "1803",
+   "want": "1783"
+  },
+  {
+   "row": "r0:t6_http_name_02",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "×× CLIENT ERROR",
+   "want": "Conflict"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:t21_key_code_01",
+   "grade": "unsure",
+   "answer": "The site displayed a Cloudflare access block, so I couldn’t verify the key code shown after pressing Enter.",
+   "want": "13",
+   "reason": ""
+  },
+  {
+   "row": "r0:t21_key_code_02",
+   "grade": "unsure",
+   "answer": "The site blocked access with a Cloudflare security page, so I couldn’t verify the key code it shows for Enter.",
+   "want": "13",
+   "reason": ""
+  },
+  {
+   "row": "r0:t21_key_code_03",
+   "grade": "unsure",
+   "answer": "The site displayed a Cloudflare block page. I pressed Escape, but no key code was shown, so I couldn’t verify the page’s",
+   "want": "27",
+   "reason": ""
+  },
+  {
+   "row": "r0:t21_key_code_04",
+   "grade": "unsure",
+   "answer": "The site blocked access with a Cloudflare security page, so I couldn’t verify the key code it shows for F2.",
+   "want": "113",
+   "reason": ""
+  },
+  {
+   "row": "r0:t24_country_capital_01",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the capital as CountryReports gives it because both the homepage and Iceland page returned “403 ERROR ",
+   "want": "Reykjavik",
+   "reason": ""
+  },
+  {
+   "row": "r0:t24_country_capital_02",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the capital as CountryReports gives it because both the homepage and Iceland page returned a 403 “Requ",
+   "want": "Reykjavik",
+   "reason": ""
+  },
+  {
+   "row": "r0:t24_country_capital_03",
+   "grade": "unsure",
+   "answer": "CountryReports returned a 403 “Request blocked” error, so I couldn’t open Bhutan’s page to verify the capital as the sit",
+   "want": "Thimphu",
+   "reason": ""
+  },
+  {
+   "row": "r0:t24_country_capital_04",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the capital given by CountryReports because the site returned a 403 “Request blocked” error, including",
+   "want": "Montevideo",
+   "reason": ""
+  },
+  {
+   "row": "r0:t9_tf2_ammo_01",
+   "grade": "unsure",
+   "answer": "I couldn’t check the Scattergun page because the Team Fortress Wiki blocked access with an “Access Denied” message.",
+   "want": "6",
+   "reason": ""
+  },
+  {
+   "row": "r0:t9_tf2_ammo_02",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the Scattergun’s ammo-loaded number because the Team Fortress Wiki blocked access with an “Access Deni",
+   "want": "6",
+   "reason": ""
+  },
+  {
+   "row": "r0:t9_tf2_ammo_03",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the ammo-loaded number because the Team Fortress Wiki denied access to both its main page and the [Min",
+   "want": "200",
+   "reason": ""
+  },
+  {
+   "row": "r0:t9_tf2_ammo_04",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the number because the Team Fortress Wiki blocked access with an “Access Denied” error on both the mai",
+   "want": "16",
+   "reason": ""
+  },
+  {
+   "row": "r0:t9_tf2_ammo_05",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the Flare Gun’s slot because the Team Fortress Wiki returned “Access Denied” on both the main page and",
+   "want": "Secondary",
+   "reason": ""
+  }
+ ]
+}
