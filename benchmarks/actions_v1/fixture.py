@@ -60,6 +60,14 @@ EXTRA_PAGES = {
     "/slow-basket": ("Basket", "<div><h4>Tent</h4><button onclick=\"add('$80.00')\">Add</button></div><div><h4>Stove</h4><button onclick=\""
                                "add('$35.00')\">Add</button></div><p id=t>Your basket is empty</p><script>function add(p){var t=document."
                                "getElementById('t');t.textContent='Adding...';setTimeout(function(){t.textContent='Basket total: '+p},1100)}</script>"),
+    # a converter that puts its result into a text box: no text on the page ever shows it
+    "/encode": ("Encode", "<label>Text<textarea id=i></textarea></label><button onclick=\"document.getElementById('r').value="
+                          "btoa(document.getElementById('i').value)\">Encode</button><label>Result<textarea id=r readonly></textarea></label>"),
+    # an advert from a host whose name takes seconds to look up
+    "/advert": ("Advert", "<button onclick=\"document.getElementById('o').textContent='Done now'\">Go</button><p id=o></p><img id=a>"
+                          "<script>setTimeout(function(){fetch('http://ads.slow.example/x').catch(function(){})},400)</script>"),
+    # a page that freezes for a few seconds when its button is clicked
+    "/freeze": ("Freeze", "<button onclick=\"setTimeout(function(){var e=Date.now()+5000;while(Date.now()<e);},30)\">Work</button><p>Idle</p>"),
     "/one-shelf": ("Shelf", "<div><p>Shelf 1</p><button onclick=\"document.getElementById('o').textContent='Opened shelf 1'\">Open"
                             "</button></div><p id=o></p>"),
     # text that takes clicks though nothing about it says so

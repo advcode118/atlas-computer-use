@@ -164,7 +164,10 @@ class LibError(ValueError):
 
 
 def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path | None = None,
-            trust_legacy_tasks: bool = False) -> dict:
+            trust_legacy_tasks: bool = False, legacy_keys: bool = False) -> dict:
+    """``legacy_keys``: also index tasks whose original wording is unknown (only a lowercased key was kept), under that
+    key. For a throwaway library that a sweep replays by site and parameters; never for one that answers tasks, since
+    the lowercased words are not what anybody asked."""
     lib = json.loads(Path(lib_path).read_text(encoding="utf-8"))
     if lib.get("schema_version") not in READABLE_SCHEMAS:
         raise LibError(f"replay_lib schema {lib.get('schema_version')!r}, want one of {sorted(READABLE_SCHEMAS)}")
@@ -221,6 +224,8 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
             legacy_key_tasks = 0
             unknown_contract_tasks = 0
             for t in lib["tasks"]:
+                if legacy_keys and t.get("task_text") is None:
+                    t = {"contract_key": "", **t, "task_text": t["task_key"]}
                 if t.get("task_text") is None or t["task_text"] != t["task_key"]:
                     legacy_key_tasks += 1  # old lowercased key: the original task text is unknown -> shape only
                     continue
@@ -260,10 +265,12 @@ def main(argv=None) -> int:
     i.add_argument("--lib", type=Path, default=DEFAULT_LIB)
     i.add_argument("--trust-legacy-tasks", action="store_true",
                    help="trust tasks without per-task map_version/code_sha (pre-#131 export format)")
+    i.add_argument("--legacy-keys", action="store_true",
+                   help="also index tasks that only have a lowercased key (for a throwaway sweep library, see import_)")
     a = ap.parse_args(argv)
     try:
         got = export(a.db, a.out) if a.cmd == "export" else import_(
-            a.lib, a.into, trust_legacy_tasks=a.trust_legacy_tasks)
+            a.lib, a.into, trust_legacy_tasks=a.trust_legacy_tasks, legacy_keys=a.legacy_keys)
     except (LibError, OSError, sqlite3.Error, KeyError) as err:
         print(f"replay_lib {a.cmd}: {type(err).__name__}: {err}", file=sys.stderr)
         return 2

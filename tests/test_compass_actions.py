@@ -1078,3 +1078,50 @@ def test_footnote_marks_at_the_end_of_a_line_may_differ():
     spec = make_answer_spec("5,199 m", "Elevation 5,199 m (17,057 ft)[1]", "Elevation 5,199 m (17,057 ft)[1]", {})
     assert read_answer(spec, "Elevation 5,642 m (18,510 ft)[1][2][3]", {})[0] == "5,642 m"
     assert read_answer(spec, "Elevation 5,642 m (18,510 ft) above the sea", {})[0] is None
+
+
+def test_a_result_shown_in_a_text_box_is_an_answer_and_typed_text_is_not(tmp_path, shop):
+    t = "On {u}/encode encode the text {w} and tell me the result"
+    _twice(tmp_path, shop, "/encode", t.format(u=shop.url, w="Hello"), [
+        {"steps": [("fill", ("textbox", "Text"), "Hello"), ("click", ("button", "Encode"), "")]},
+        {"done": True, "answer": "Hello", "evidence": 'Box "Text": Hello'},  # what was typed proves nothing
+        {"done": True, "answer": "SGVsbG8=", "evidence": 'Box "Result": SGVsbG8=', "params": {"text": "Hello"}}],
+        "SGVsbG8=", t.format(u=shop.url, w="Ship it"), "U2hpcCBpdA==")
+
+
+def test_a_page_that_freezes_ends_the_run_soon_and_the_next_run_gets_another_browser(tmp_path, shop, monkeypatch):
+    monkeypatch.setattr("compass.actions.CALL_S", 1.0)
+    monkeypatch.setattr("compass.actions.ACT_S", 2.0)
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Work"), "")]}]))
+    t0 = time.monotonic()
+    r = eng.act(f"On {shop.url}/freeze press Work and tell me the state", f"{shop.url}/freeze", fallback=False)
+    assert not r.ok and r.metadata["trace"]["failure"] == "frozen" and time.monotonic() - t0 < 5
+    eng.close()
+    (tmp_path / "b").mkdir()
+    t0 = time.monotonic()
+    _twice(tmp_path / "b", shop, "/sweets", f"On {shop.url}/sweets add Nerds to the basket and tell me the total", [
+        {"steps": [("click", ("link", "Add to basket", "Nerds"), "")]},
+        {"done": True, "answer": "$0.60", "evidence": "Basket total: $0.60", "params": {"sweet": "Nerds"}}], "$0.60")
+
+
+def test_a_host_that_is_slow_to_look_up_does_not_hold_up_the_page(monkeypatch):
+    from atlas.compass import pageweb
+    real = pageweb.public_addresses
+
+    def lookup(host, *a, **k):
+        if host == "ads.slow.example":
+            time.sleep(6)
+        return real(host, *a, **k)
+    monkeypatch.setattr(pageweb, "public_addresses", lookup)
+    shop = ShopFixture()
+    try:
+        web = pageweb.Web(shop.url, commit_approved=True, deadline=time.monotonic() + 30, fresh=True)
+        from compass.actions import Tab
+        tab = Tab(web, f"{shop.url}/advert")
+        t0 = time.monotonic()
+        tab.act("click", tab.resolve({"role": "button", "name": "Go", "near": "", "cands": []})["sel"])
+        assert "Done now" in tab.state()[1] and time.monotonic() - t0 < 3.5
+        tab.close()
+        web.close()
+    finally:
+        shop.close()
