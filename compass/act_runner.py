@@ -321,6 +321,7 @@ class ActionRunner:
             except Exception as exc:  # noqa: BLE001
                 trace.failure, trace.outcome = ("external" if is_external(exc) else "open_failed"), "failed"
                 notes["open_error"] = str(exc)[:300]
+                trace.turn(turn=-1, error=str(exc)[:200])
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason=f"could not open the start page: {str(exc)[:200]}")
             out = self._cold(tab, task, url, trace, meter, deadline)
@@ -578,6 +579,7 @@ class ActionRunner:
         idle = 0  # turns in a row that showed nothing new and entered nothing
         named: dict[str, Any] = {}  # the task's values, as the model named them so far
         before = 0  # steps recorded before the last turn
+        face = ""
         for turn in range(self.max_turns):
             if deadline - time.monotonic() < 8:
                 trace.failure = "timeout"
@@ -593,10 +595,10 @@ class ActionRunner:
                 return {"ok": False, "why": "the site shows a human check"}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # two turns that only waited: wait for the page here, not with more model calls
-                face = _mask(tab.state()[1])
-                tab.wait_until(lambda u, t: _mask(t) != face,  # noqa: B023
+                tab.wait_until(lambda u, t: _mask(t) != face,  # noqa: B023 - the page as the last turn was shown it
                                min(WAKE_S, max(0.0, deadline - time.monotonic() - 30)))
                 obs = tab.observe()
+            face = _mask(tab.state()[1])
             look = hash((obs.get("url"), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1

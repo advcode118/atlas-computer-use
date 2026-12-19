@@ -21,6 +21,7 @@ stored, and are blanked in traces.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
@@ -778,12 +779,24 @@ class Tab:
             if len(pages) > 1:
                 obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
             return obs
-        return self.on(work)
+        return self._reading(work)
 
     def _box_lines(self, held: list) -> list[str]:
         """What the text boxes hold, as lines of the page: ``Box "Result": SGk=``. Not what this run typed itself."""
         return [f"Box {json.dumps(squash(name), ensure_ascii=False)}: {squash(value)}" for name, value in held
                 if _low(value) not in self._entered]
+
+    def _reading(self, work: Callable[[Any], Any]) -> Any:
+        """Read the page; if it is replaced in the middle of that, read the new one."""
+        def careful(tab):
+            try:
+                return work(tab)
+            except Exception as exc:  # noqa: BLE001
+                if "context was destroyed" not in str(exc):
+                    raise
+                tab.wait_for_load_state("domcontentloaded", timeout=5000)
+                return work(tab)
+        return self.on(careful)
 
     def state(self) -> tuple[str, str]:
         def work(tab):
@@ -799,7 +812,7 @@ class Tab:
             parts = self._box_lines(held) + parts
             parts += [f"Dialog: {m}" for m in self.dialogs]
             return url, "\n".join(x for x in parts if x)
-        return self.on(work)
+        return self._reading(work)
 
     def probe(self, spec: dict) -> dict:
         def work(tab):
@@ -966,12 +979,18 @@ class Tab:
     @staticmethod
     def _click(loc: Any) -> None:
         """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
+        page = loc.page
+        before = page.url
         try:
             loc.click(timeout=1500)
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
-            if "performing click" in msg or "click action done" in msg:
-                raise  # it was clicked: never twice
+            if "click action done" in msg:  # clicked; only the page it leads to is slow
+                with contextlib.suppress(Exception):
+                    page.wait_for_url(lambda u: u != before, timeout=4500, wait_until="commit")
+                return
+            if "performing click" in msg:
+                raise  # it may have been clicked: never twice
             if "intercepts pointer events" in msg:
                 over = loc.evaluate(OVER_JS)
                 if over:

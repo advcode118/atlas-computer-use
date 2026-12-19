@@ -1252,3 +1252,23 @@ def test_a_model_call_given_up_on_is_counted_at_its_worst_case(tmp_path, monkeyp
                           api_key="k", ledger=ledger)
     data = json.loads((tmp_path / "l.json").read_text())
     assert slow.n == 2 and not data["reservations"] and data["spent_usd"] == pytest.approx(r["usd"], abs=1e-6) and r["usd"] > 0.05
+
+
+def test_a_click_whose_page_is_slow_to_come_counts_as_clicked(tmp_path, shop):
+    task = f"On {shop.url}/slow-link open the report and tell me the total"
+    actor = Actor([{"steps": [("click", ("link", "Open the report"), "")], "expect": "Total: {answer}", "answer": "1"}])
+    eng = _eng(tmp_path, actor)
+    for calls in (1, 0):
+        r = eng.act(task, f"{shop.url}/slow-link", fallback=False)
+        assert r.ok and r.answer == "77" and r.model_calls == calls, r.metadata
+    eng.close()
+
+
+def test_two_turns_that_waited_do_not_wait_again_for_a_page_that_has_changed(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Enter"), "")]}, {"steps": [("wait", None, "1")]}, {"steps": [("wait", None, "5")]},
+                   {"done": True, "answer": "77", "evidence": "Total: 77"}])
+    eng = _eng(tmp_path, actor)
+    t0 = time.monotonic()
+    r = eng.act(f"On {shop.url}/letting-in press Enter and tell me the total", f"{shop.url}/letting-in", fallback=False)
+    assert r.ok and r.answer == "77" and time.monotonic() - t0 < 20, r.metadata
+    eng.close()

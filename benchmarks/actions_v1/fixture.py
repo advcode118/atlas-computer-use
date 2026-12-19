@@ -10,6 +10,7 @@ import http.server
 import json
 import secrets
 import threading
+import time
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
 PRODUCTS = [
@@ -97,6 +98,11 @@ EXTRA_PAGES = {
                           "getElementById('o').textContent='Found '+document.getElementById('q').value\">Search</button><p id=o></p>"
                           "<script>document.getElementById('q').addEventListener('input',function(){var b=document.getElementById('b');"
                           "b.className='off';setTimeout(function(){b.className=''},450)})</script>"),
+    # a link to a page that takes a while to come, and a sign-in that takes a while to let you in
+    "/slow-link": ("Slow link", "<a href='/slow-page'>Open the report</a>"),
+    "/slow-page": ("Report", "<p>Total: 77</p>"),
+    "/letting-in": ("Letting in", "<button onclick=\"document.getElementById('o').textContent='Signing in';setTimeout(function(){"
+                                  "document.getElementById('o').textContent='Total: 77'},4500)\">Enter</button><p id=o></p>"),
     # modules whose links send on to the first page of their section
     "/modules": ("Modules", "".join(f"<a href='/{m.lower()}/module'>{m}</a> " for m in ("Leave", "Time", "Recruitment"))),
     "/one-shelf": ("Shelf", "<div><p>Shelf 1</p><button onclick=\"document.getElementById('o').textContent='Opened shelf 1'\">Open"
@@ -302,6 +308,8 @@ class ShopFixture:
                 if u.path == "/catalogue":
                     links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
                     return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path == "/slow-page":
+                    time.sleep(2.5)
                 if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
                     title, body = EXTRA_PAGES[u.path]
                     return self._send(_page(title, body, user), sid)
