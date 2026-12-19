@@ -37,7 +37,8 @@ Use it for any read-only lookup on a public site.
 
 To DO something on a site (log in, search, filter, fill a form, add to a cart) use the act_* tools:
 1. act_start(task, start_url). A saved route replays at once and returns the answer. Otherwise you get a
-   session_id and the page: numbered elements and visible text (and any saved routes for the site).
+   session_id and the page: numbered elements and visible text (and any saved routes for the site,
+   and saved pieces of them, which can do the first steps of a new task).
 2. act_step(session_id, steps) with element numbers from the page you were shown. Batch steps on one page.
 3. act_done(session_id, answer, evidence, params): evidence is one whole line of page text that proves the
    result; params are the values from the task that a similar task would change. Compass saves the route,
@@ -196,6 +197,9 @@ def build_mcp(
                                                        "form, logging in, adding to a cart)")] = False,
         skill_id: Annotated[str, Field(description="Optional: a saved route from saved_routes that does exactly this task")] = "",
         values: Annotated[dict[str, str], Field(description="With skill_id: a value for each of its params, copied from the task")] = {},  # noqa: B006
+        pieces: Annotated[list[dict[str, Any]], Field(description="Optional: [{piece_id, values}] from saved_pieces, in order, that do "
+                                                                  "the first steps of this task; values holds one for each input, copied "
+                                                                  "from the task")] = [],  # noqa: B006
         session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
                                                   "login`. Use it only when the user asked to act from their account")] = "",
         confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
@@ -205,7 +209,7 @@ def build_mcp(
         if session and not allow_sessions:
             return dict(NO_SESSIONS)
         return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
-                     confirmed=confirmed)
+                     confirmed=confirmed, pieces=pieces)
 
     @mcp.tool(structured_output=True)
     def act_step(

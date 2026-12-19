@@ -47,6 +47,7 @@ from compass.actions import (
     templatize,
 )
 from compass.browser_use import FallbackOutcome, run_browser_use_sync
+from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
@@ -127,24 +128,38 @@ TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 READ_CHARS = 8000  # of the page's text
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
+_PAIRS: dict[str, Any] = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["name", "value"],
+        "properties": {"name": {"type": "string"}, "value": {"type": "string"}},
+    },
+}
+
 ROUTE_SYSTEM = """Decide whether ONE saved browser route does exactly the new task on the same site, with different values.
-Return skill_id "" unless you are sure: same steps in the same order, same thing reported. Give a value for every parameter of that route, copied verbatim from the new task."""
+Return skill_id "" unless you are sure: same steps in the same order, same thing reported. Give a value for every parameter of that route, copied verbatim from the new task.
+
+If no route does the whole task, `pieces` may name saved pieces that do its FIRST steps, in order (sign in, search, open the item). The first starts on the start page, and each later one on the page the one before it ends on. Take a piece only if the new task needs exactly what it does. Give every input a value copied verbatim from the new task. Stop before the first thing no piece does; [] if none fit. `whole`: true only when the pieces do everything the task asks, so that only the result is left to read."""
 
 ROUTE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["skill_id", "params"],
+    "required": ["skill_id", "params", "pieces", "whole"],
     "properties": {
         "skill_id": {"type": "string"},
-        "params": {
+        "params": _PAIRS,
+        "pieces": {
             "type": "array",
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["name", "value"],
-                "properties": {"name": {"type": "string"}, "value": {"type": "string"}},
+                "required": ["piece_id", "params"],
+                "properties": {"piece_id": {"type": "string"}, "params": _PAIRS},
             },
         },
+        "whole": {"type": "boolean"},
     },
 }
 
@@ -303,7 +318,20 @@ class ActionRunner:
         tab: Tab | None = None
         try:
             # 1. a saved route: exact repeat, same-shaped task, or the router's pick
-            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes)
+            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved)
+            if skill is not None and how == "pieces":
+                trace = Trace(mode="pieces", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+                notes.update(route=how, pieces=skill["pieces"])
+                tab, out = self._from_pieces(web, skill, task, url, trace, meter, deadline)
+                if gone := ended():
+                    return gone
+                if out["ok"]:
+                    learned = learn and self._learn(task, url, site, key, out, base_values=values)
+                    trace.outcome = "done"
+                    return result("verified", "action_pieces", answer=out["answer"], trace=trace, evidence=self._ev(out),
+                                  reused=True, learned=learned)
+                return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
+                                           result, learn)
             if skill is not None:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
                 notes["route"] = how
@@ -409,7 +437,7 @@ class ActionRunner:
     # ---- finding and replaying a saved route --------------------------------------------------------------------------
 
     def _find_route(self, task: str, url: str, site: str, key: str, meter, deadline: float, notes: dict, *,
-                    allow_model: bool = True):
+                    allow_model: bool = True, may_send: bool = False):
         store = self.eng.store
         ptr = store.load_action_pointer(key)
         if ptr:
@@ -419,10 +447,8 @@ class ActionRunner:
                 if set(values) >= set(skill.get("params") or []):
                     return skill, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
-        skills = [s for s in store.action_skills_for_site(site) if s.get("steps")
-                  and set(s.get("params") or []) <= acting_params(s)]
-        if not skills:
-            return None, {}, ""
+        saved = [s for s in store.action_skills_for_site(site) if s.get("steps")]
+        skills = [s for s in saved if set(s.get("params") or []) <= acting_params(s)]
         low_task = _low(task)
         aligned = len(low_task) == len(task)
         for s in skills:
@@ -440,17 +466,18 @@ class ActionRunner:
                     return s, values, "template"
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
-        # one small model call to map a reworded task onto a saved route
+        # one small model call to map a reworded task onto a saved route, or its first part onto pieces of saved routes
         skills = [s for s in skills if says_fixed(s, task)]
-        if not skills:
+        pieces = pieces_for(saved, url, may_send=may_send)
+        if not skills and not pieces:
             return None, {}, ""
         listing = [{"skill_id": s["skill_id"], "task": s["summary"], "params": s.get("params") or [],
                     "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills[:8]]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
                                        deadline=deadline, most_s=TURN_S, json_schema=ROUTE_SCHEMA, schema_name="route",
-                                       messages=[{"role": "user", "content": json.dumps({"new_task": task, "start_url": url,
-                                                                                          "routes": listing})}])
+                                       messages=[{"role": "user", "content": json.dumps({
+                                           "new_task": task, "start_url": url, "routes": listing, "pieces": list_pieces(pieces)})}])
         except (TimeoutError, BudgetExceeded):
             raise
         except Exception as exc:  # noqa: BLE001
@@ -459,7 +486,11 @@ class ActionRunner:
         data = reply.get("json") or {}
         pick = next((s for s in skills if s["skill_id"] == data.get("skill_id")), None)
         if pick is None:
-            return None, {}, ""
+            joined = join(pieces, data.get("pieces") or [], task, url)
+            if joined is None:
+                return None, {}, ""
+            joined["whole"] = bool(data.get("whole")) and joined["all"]
+            return joined, joined["values"], "pieces"
         values = {}
         for p in data.get("params") or []:
             n, v = str(p.get("name") or ""), str(p.get("value") or "")
@@ -469,6 +500,27 @@ class ActionRunner:
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
         return pick, values, "routed"
+
+    def _from_pieces(self, web: Web, joined: dict, task: str, url: str, trace: Trace, meter, deadline: float):
+        """Follow pieces of saved routes as far as they go, then let the model do what is left of the task."""
+        values = joined["values"]
+        tab, ok, why, _, _, _ = self._replay(web, joined, values, trace)
+        if tab is None:
+            return None, {"ok": False, "why": f"could not open the start page: {why}"}
+        if why == "approval":
+            return tab, {"ok": False, "approval": True, "why": trace.steps[-1].get("error") or "a step sends data", "confirm": trace.confirm}
+        if why == "frozen":
+            return tab, {"ok": False, "why": "the page stopped reacting"}
+        done = joined["steps"][:len(joined["steps"]) if ok else trace.failed_at or 0]
+        if why == "no_change":  # that step was done and led somewhere else: keep it, with what it led to
+            done = [*done, {**joined["steps"][trace.failed_at], "_after_raw": trace.steps[-1].get("observed_after") or {}}]
+        hint = "\n".join([f"Saved steps already did the first part of this task, {len(done)} step(s):",
+                          *(f"  {i + 1}. {_describe(s)}" for i, s in enumerate([s for s in trace.steps if s.get("ok")][-8:])),
+                          *([] if ok else [f"The next one ({_describe(fill_in(joined['steps'][trace.failed_at], values))}) failed its check: {why}."]),
+                          "Do not repeat what is already done. Carry on from the page as it is now."])
+        trace.failure = ""
+        return tab, self._cold(tab, task, url, trace, meter, deadline + self._take_waited(), prefix=[dict(s) for s in done], values=values,
+                               hint=hint, read_first=ok and joined.get("whole", False))
 
     @staticmethod
     def _start_ok(skill: dict, url: str, values: dict) -> bool:
@@ -534,6 +586,9 @@ class ActionRunner:
                 trace.steps[-1]["branch"] = skill["skill_id"]
                 trace.planned_steps = len(skill["steps"])
             i += 1
+        if "pieces" in skill:  # the first part of another task: what it shows is for the model to read
+            trace.sent = list(tab.sent)
+            return tab, True, "", None, "", skill
         reacted = True
         if not (skill.get("answer") or {}).get("fresh") and _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(
                 s["verb"] in ("fill", "choose") for s in skill["steps"]):
@@ -978,6 +1033,8 @@ class ActionRunner:
                 raw = s.pop("_after_raw")
                 s["after"] = {k: (templatize(v, params, url=True) if k == "url" else [templatize(x, params) for x in v])
                               for k, v in raw.items()}
+            if (s.get("target") or {}).get("type") == "password":
+                secret.update(re.findall(r"\{(\w+)\}", str(s.get("value") or "")))
             steps.append(s)
         for row in out.get("recorded") or []:
             target = dict(row.get("target") or {}) or None

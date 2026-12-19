@@ -28,6 +28,7 @@ from compass.actions import (
     site_of,
     spans_for,
 )
+from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
 
@@ -83,7 +84,8 @@ class AgentActions:
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
-              values: dict[str, str] | None = None, session: str = "", confirmed: bool = False) -> dict[str, Any]:
+              values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
+              pieces: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Replay a saved route, or open the page for the client to drive."""
         self._sweep()
         task = squash(task)
@@ -126,6 +128,15 @@ class AgentActions:
                             "commits to something", "note": "nothing was opened. Show the user `confirm` and ask; only if they say "
                             "yes, call act_start again with the same arguments and confirmed=true"}
                 return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
+            offered = pieces_for([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], url, may_send=allow_sends)
+            if pieces:
+                joined = join(offered, [{"piece_id": p.get("piece_id"), "params": [{"name": k, "value": v} for k, v in (p.get("values") or {}).items()]}
+                                        for p in pieces], task, url)
+                if joined is None or not joined["all"]:
+                    web.close()
+                    return {"ok": False, "status": "error", "error": "those pieces do not fit: each must start on the page the one before "
+                            "it ends on (the first on the start page), with a value copied word for word from the task for every input"}
+                return self._replay(task, url, site, key, allow_sends, web, joined, joined["values"], "pieces")
             trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
             tab = Tab(web, url)
             if gone := self._signed_out(tab, web, url):
@@ -143,6 +154,10 @@ class AgentActions:
             out["saved_routes"] = routes
             out["hint"] = ("If one saved route does exactly this task with other values, call act_start again with its "
                            "skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.")
+        if offered:
+            out["saved_pieces"] = list_pieces(offered)
+            out["hint"] = (out.get("hint", "") + " If no route does the whole task but saved pieces do its first steps, call act_start again "
+                           "with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.").strip()
         return out
 
     def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False) -> dict[str, Any]:
@@ -226,7 +241,9 @@ class AgentActions:
         tab, ok, why, answer, line, skill = self.runner._replay(web, skill, values, trace, alts,
                                                                 by_position=how != "routed" or same_place_asked(skill, task, values),
                                                                 exact=how == "exact")
-        if ok:
+        if how == "pieces":
+            trace.mode = "pieces"
+        elif ok:
             store.mark_action_skill(skill["skill_id"], True)
             if how != "exact":
                 spans = spans_for(task, values)
@@ -240,7 +257,8 @@ class AgentActions:
                                skill_id=skill["skill_id"])
             self._shut(tab, web)
             return res
-        store.mark_action_skill(skill["skill_id"], False)
+        if how != "pieces":
+            store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone
         if (why == "approval" and not trace.confirm) or tab is None:
@@ -249,7 +267,7 @@ class AgentActions:
                     "error": "a saved step sends data; ask the user, then start again with allow_sends=true"
                     if why == "approval" else f"the saved route failed: {why}"}
         # carry on from where the route stopped, as a repair
-        prefix = [dict(skill["steps"][i]) for i in range(trace.failed_at or 0)]
+        prefix = [dict(skill["steps"][i]) for i in range(len(skill["steps"]) if ok else trace.failed_at or 0)]
         if why == "no_change" and trace.failed_at is not None:
             acted = dict(skill["steps"][trace.failed_at])
             acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
@@ -259,6 +277,8 @@ class AgentActions:
         s.prefix, s.values, s.repairs, s.why = prefix, dict(values), skill["skill_id"], why
         out = self._page(s, status="driving")
         out["hint"] = self.runner._repair_hint(skill, trace, why)
+        if how == "pieces" and ok:
+            out["hint"] = f"The saved pieces did their {len(prefix)} step(s). Do what is left of the task from this page with act_step, then act_done."
         if trace.confirm:
             out.update(ok=False, status="approval_required", confirm=trace.confirm, hint="The saved route was followed up to a step that "
                        "commits to something, which was not done. Show the user `confirm` and ask; only if they say yes, do it with "
