@@ -1,0 +1,725 @@
+{
+ "version": 19,
+ "blind": [
+  {
+   "id": "z1_potus_religion_01",
+   "family": "z1_potus_religion",
+   "role": "learn",
+   "start_url": "https://potus.com/",
+   "task": "On https://potus.com/ open the page of president Millard Fillmore and tell me the religion it gives",
+   "expected": "Unitarian"
+  },
+  {
+   "id": "z1_potus_religion_02",
+   "family": "z1_potus_religion",
+   "role": "exact",
+   "start_url": "https://potus.com/",
+   "task": "On https://potus.com/ open the page of president Millard Fillmore and tell me the religion it gives",
+   "expected": "Unitarian"
+  },
+  {
+   "id": "z1_potus_religion_03",
+   "family": "z1_potus_religion",
+   "role": "sibling",
+   "start_url": "https://potus.com/",
+   "task": "On https://potus.com/ open the page of president James Buchanan and tell me the religion it gives",
+   "expected": "Presbyterian"
+  },
+  {
+   "id": "z1_potus_religion_04",
+   "family": "z1_potus_religion",
+   "role": "reworded",
+   "start_url": "https://potus.com/",
+   "task": "Go to https://potus.com/, find president Warren G. Harding and report which religion is listed",
+   "expected": "Baptist"
+  },
+  {
+   "id": "z1_potus_religion_05",
+   "family": "z1_potus_religion",
+   "role": "related",
+   "start_url": "https://potus.com/",
+   "task": "On https://potus.com/ open the page of president Zachary Taylor and tell me the political party it gives",
+   "expected": "Whig"
+  },
+  {
+   "id": "z2_aerodrome_victories_01",
+   "family": "z2_aerodrome_victories",
+   "role": "learn",
+   "start_url": "https://www.theaerodrome.com/aces/",
+   "task": "On https://www.theaerodrome.com/aces/ find the First World War ace Albert Ball and tell me the number of victories his page gives",
+   "expected": "44"
+  },
+  {
+   "id": "z2_aerodrome_victories_02",
+   "family": "z2_aerodrome_victories",
+   "role": "exact",
+   "start_url": "https://www.theaerodrome.com/aces/",
+   "task": "On https://www.theaerodrome.com/aces/ find the First World War ace Albert Ball and tell me the number of victories his page gives",
+   "expected": "44"
+  },
+  {
+   "id": "z2_aerodrome_victories_03",
+   "family": "z2_aerodrome_victories",
+   "role": "sibling",
+   "start_url": "https://www.theaerodrome.com/aces/",
+   "task": "On https://www.theaerodrome.com/aces/ find the First World War ace Edward Mannock and tell me the number of victories his page gives",
+   "expected": "61"
+  },
+  {
+   "id": "z2_aerodrome_victories_04",
+   "family": "z2_aerodrome_victories",
+   "role": "reworded",
+   "start_url": "https://www.theaerodrome.com/aces/",
+   "task": "Go to https://www.theaerodrome.com/aces/, look up the ace James McCudden and report how many victories are listed",
+   "expected": "57"
+  },
+  {
+   "id": "z2_aerodrome_victories_05",
+   "family": "z2_aerodrome_victories",
+   "role": "related",
+   "start_url": "https://www.theaerodrome.com/aces/",
+   "task": "On https://www.theaerodrome.com/aces/ find the aces of Belgium and tell me how many aces are listed",
+   "expected": "6"
+  },
+  {
+   "id": "z3_shakespeare_scenes_01",
+   "family": "z3_shakespeare_scenes",
+   "role": "learn",
+   "start_url": "https://www.opensourceshakespeare.org/",
+   "task": "On https://www.opensourceshakespeare.org/ open the play Coriolanus and tell me how many scenes it has in total",
+   "expected": "28"
+  },
+  {
+   "id": "z3_shakespeare_scenes_02",
+   "family": "z3_shakespeare_scenes",
+   "role": "exact",
+   "start_url": "https://www.opensourceshakespeare.org/",
+   "task": "On https://www.opensourceshakespeare.org/ open the play Coriolanus and tell me how many scenes it has in total",
+   "expected": "28"
+  },
+  {
+   "id": "z3_shakespeare_scenes_03",
+   "family": "z3_shakespeare_scenes",
+   "role": "sibling",
+   "start_url": "https://www.opensourceshakespeare.org/",
+   "task": "On https://www.opensourceshakespeare.org/ open the play Othello and tell me how many scenes it has in total",
+   "expected": "15"
+  },
+  {
+   "id": "z3_shakespeare_scenes_04",
+   "family": "z3_shakespeare_scenes",
+   "role": "sibling",
+   "start_url": "https://www.opensourceshakespeare.org/",
+   "task": "On https://www.opensourceshakespeare.org/ open the play Richard III and tell me how many scenes it has in total",
+   "expected": "25"
+  },
+  {
+   "id": "z3_shakespeare_scenes_05",
+   "family": "z3_shakespeare_scenes",
+   "role": "related",
+   "start_url": "https://www.opensourceshakespeare.org/",
+   "task": "On https://www.opensourceshakespeare.org/ open the play Macbeth and tell me how many characters it has in total",
+   "expected": "40"
+  },
+  {
+   "id": "z4_rgb_to_hex_01",
+   "family": "z4_rgb_to_hex",
+   "role": "learn",
+   "start_url": "https://www.rgbtohex.net/",
+   "task": "On https://www.rgbtohex.net/ convert the colour red 45, green 120, blue 200 to hex and tell me the hex code",
+   "expected": "2D78C8"
+  },
+  {
+   "id": "z4_rgb_to_hex_02",
+   "family": "z4_rgb_to_hex",
+   "role": "exact",
+   "start_url": "https://www.rgbtohex.net/",
+   "task": "On https://www.rgbtohex.net/ convert the colour red 45, green 120, blue 200 to hex and tell me the hex code",
+   "expected": "2D78C8"
+  },
+  {
+   "id": "z4_rgb_to_hex_03",
+   "family": "z4_rgb_to_hex",
+   "role": "sibling",
+   "start_url": "https://www.rgbtohex.net/",
+   "task": "On https://www.rgbtohex.net/ convert the colour red 70, green 130, blue 180 to hex and tell me the hex code",
+   "expected": "4682B4"
+  },
+  {
+   "id": "z4_rgb_to_hex_04",
+   "family": "z4_rgb_to_hex",
+   "role": "sibling",
+   "start_url": "https://www.rgbtohex.net/",
+   "task": "On https://www.rgbtohex.net/ convert the colour red 255, green 127, blue 80 to hex and tell me the hex code",
+   "expected": "FF7F50"
+  },
+  {
+   "id": "z5_hackmath_lcm_01",
+   "family": "z5_hackmath_lcm",
+   "role": "learn",
+   "start_url": "https://www.hackmath.net/en/calculator/",
+   "task": "On https://www.hackmath.net/en/calculator/ use the least common multiple calculator to find the LCM of 21 and 36",
+   "expected": "252"
+  },
+  {
+   "id": "z5_hackmath_lcm_02",
+   "family": "z5_hackmath_lcm",
+   "role": "exact",
+   "start_url": "https://www.hackmath.net/en/calculator/",
+   "task": "On https://www.hackmath.net/en/calculator/ use the least common multiple calculator to find the LCM of 21 and 36",
+   "expected": "252"
+  },
+  {
+   "id": "z5_hackmath_lcm_03",
+   "family": "z5_hackmath_lcm",
+   "role": "sibling",
+   "start_url": "https://www.hackmath.net/en/calculator/",
+   "task": "On https://www.hackmath.net/en/calculator/ use the least common multiple calculator to find the LCM of 45 and 60",
+   "expected": "180"
+  },
+  {
+   "id": "z5_hackmath_lcm_04",
+   "family": "z5_hackmath_lcm",
+   "role": "reworded",
+   "start_url": "https://www.hackmath.net/en/calculator/",
+   "task": "Go to https://www.hackmath.net/en/calculator/, work out the least common multiple of 28 and 42 with the LCM calculator",
+   "expected": "84"
+  },
+  {
+   "id": "z5_hackmath_lcm_05",
+   "family": "z5_hackmath_lcm",
+   "role": "related",
+   "start_url": "https://www.hackmath.net/en/calculator/",
+   "task": "On https://www.hackmath.net/en/calculator/ use the greatest common divisor calculator to find the GCD of 84 and 126",
+   "expected": "42"
+  },
+  {
+   "id": "z6_mean_01",
+   "family": "z6_mean",
+   "role": "learn",
+   "start_url": "https://meancalculator.com/",
+   "task": "On https://meancalculator.com/ calculate the mean of the numbers 12, 19, 5, 8, 31",
+   "expected": "15"
+  },
+  {
+   "id": "z6_mean_02",
+   "family": "z6_mean",
+   "role": "exact",
+   "start_url": "https://meancalculator.com/",
+   "task": "On https://meancalculator.com/ calculate the mean of the numbers 12, 19, 5, 8, 31",
+   "expected": "15"
+  },
+  {
+   "id": "z6_mean_03",
+   "family": "z6_mean",
+   "role": "sibling",
+   "start_url": "https://meancalculator.com/",
+   "task": "On https://meancalculator.com/ calculate the mean of the numbers 14, 9, 22, 35",
+   "expected": "20"
+  },
+  {
+   "id": "z6_mean_04",
+   "family": "z6_mean",
+   "role": "sibling",
+   "start_url": "https://meancalculator.com/",
+   "task": "On https://meancalculator.com/ calculate the mean of the numbers 7, 7, 10, 16, 45",
+   "expected": "17"
+  },
+  {
+   "id": "z7_cat_breed_origin_01",
+   "family": "z7_cat_breed_origin",
+   "role": "learn",
+   "start_url": "https://www.catbreedslist.com/all-cat-breeds/",
+   "task": "On https://www.catbreedslist.com/all-cat-breeds/ open the page of the cat breed Sphynx and tell me its country of origin",
+   "expected": "Canada"
+  },
+  {
+   "id": "z7_cat_breed_origin_02",
+   "family": "z7_cat_breed_origin",
+   "role": "exact",
+   "start_url": "https://www.catbreedslist.com/all-cat-breeds/",
+   "task": "On https://www.catbreedslist.com/all-cat-breeds/ open the page of the cat breed Sphynx and tell me its country of origin",
+   "expected": "Canada"
+  },
+  {
+   "id": "z7_cat_breed_origin_03",
+   "family": "z7_cat_breed_origin",
+   "role": "sibling",
+   "start_url": "https://www.catbreedslist.com/all-cat-breeds/",
+   "task": "On https://www.catbreedslist.com/all-cat-breeds/ open the page of the cat breed Birman and tell me its country of origin",
+   "expected": "France"
+  },
+  {
+   "id": "z7_cat_breed_origin_04",
+   "family": "z7_cat_breed_origin",
+   "role": "reworded",
+   "start_url": "https://www.catbreedslist.com/all-cat-breeds/",
+   "task": "Go to https://www.catbreedslist.com/all-cat-breeds/, find the Korat cat and report which country it comes from",
+   "expected": "Thailand"
+  },
+  {
+   "id": "z8_opera_role_01",
+   "family": "z8_opera_role",
+   "role": "learn",
+   "start_url": "https://www.opera-arias.com/",
+   "task": "On https://www.opera-arias.com/ search for the aria Nessun dorma and tell me which role sings it",
+   "expected": "Calaf"
+  },
+  {
+   "id": "z8_opera_role_02",
+   "family": "z8_opera_role",
+   "role": "exact",
+   "start_url": "https://www.opera-arias.com/",
+   "task": "On https://www.opera-arias.com/ search for the aria Nessun dorma and tell me which role sings it",
+   "expected": "Calaf"
+  },
+  {
+   "id": "z8_opera_role_03",
+   "family": "z8_opera_role",
+   "role": "sibling",
+   "start_url": "https://www.opera-arias.com/",
+   "task": "On https://www.opera-arias.com/ search for the aria Celeste Aida and tell me which role sings it",
+   "expected": "Radames"
+  },
+  {
+   "id": "z8_opera_role_04",
+   "family": "z8_opera_role",
+   "role": "sibling",
+   "start_url": "https://www.opera-arias.com/",
+   "task": "On https://www.opera-arias.com/ search for the aria E lucevan le stelle and tell me which role sings it",
+   "expected": "Cavaradossi"
+  },
+  {
+   "id": "z9_bg3_spell_level_01",
+   "family": "z9_bg3_spell_level",
+   "role": "learn",
+   "start_url": "https://bg3.wiki/",
+   "task": "On https://bg3.wiki/ open the page of the spell Fireball and tell me what level spell it is",
+   "expected": "3"
+  },
+  {
+   "id": "z9_bg3_spell_level_02",
+   "family": "z9_bg3_spell_level",
+   "role": "exact",
+   "start_url": "https://bg3.wiki/",
+   "task": "On https://bg3.wiki/ open the page of the spell Fireball and tell me what level spell it is",
+   "expected": "3"
+  },
+  {
+   "id": "z9_bg3_spell_level_03",
+   "family": "z9_bg3_spell_level",
+   "role": "sibling",
+   "start_url": "https://bg3.wiki/",
+   "task": "On https://bg3.wiki/ open the page of the spell Ice Storm and tell me what level spell it is",
+   "expected": "4"
+  },
+  {
+   "id": "z9_bg3_spell_level_04",
+   "family": "z9_bg3_spell_level",
+   "role": "reworded",
+   "start_url": "https://bg3.wiki/",
+   "task": "Go to https://bg3.wiki/, look up the spell Cone of Cold and report its spell level",
+   "expected": "5"
+  },
+  {
+   "id": "z10_messier_constellation_01",
+   "family": "z10_messier_constellation",
+   "role": "learn",
+   "start_url": "https://www.messier-objects.com/messier-object-list/",
+   "task": "On https://www.messier-objects.com/messier-object-list/ open the page of Messier 57 and tell me which constellation it is in",
+   "expected": "Lyra"
+  },
+  {
+   "id": "z10_messier_constellation_02",
+   "family": "z10_messier_constellation",
+   "role": "exact",
+   "start_url": "https://www.messier-objects.com/messier-object-list/",
+   "task": "On https://www.messier-objects.com/messier-object-list/ open the page of Messier 57 and tell me which constellation it is in",
+   "expected": "Lyra"
+  },
+  {
+   "id": "z10_messier_constellation_03",
+   "family": "z10_messier_constellation",
+   "role": "sibling",
+   "start_url": "https://www.messier-objects.com/messier-object-list/",
+   "task": "On https://www.messier-objects.com/messier-object-list/ open the page of Messier 13 and tell me which constellation it is in",
+   "expected": "Hercules"
+  },
+  {
+   "id": "z10_messier_constellation_04",
+   "family": "z10_messier_constellation",
+   "role": "reworded",
+   "start_url": "https://www.messier-objects.com/messier-object-list/",
+   "task": "Go to https://www.messier-objects.com/messier-object-list/, find Messier 45 and report the constellation given in its facts",
+   "expected": "Taurus"
+  },
+  {
+   "id": "z11_song_album_01",
+   "family": "z11_song_album",
+   "role": "learn",
+   "start_url": "https://www.songfacts.com/",
+   "task": "On https://www.songfacts.com/ search for the song Billie Jean, open its page and tell me the album it is from",
+   "expected": "Thriller"
+  },
+  {
+   "id": "z11_song_album_02",
+   "family": "z11_song_album",
+   "role": "exact",
+   "start_url": "https://www.songfacts.com/",
+   "task": "On https://www.songfacts.com/ search for the song Billie Jean, open its page and tell me the album it is from",
+   "expected": "Thriller"
+  },
+  {
+   "id": "z11_song_album_03",
+   "family": "z11_song_album",
+   "role": "sibling",
+   "start_url": "https://www.songfacts.com/",
+   "task": "On https://www.songfacts.com/ search for the song Come Together, open its page and tell me the album it is from",
+   "expected": "Abbey Road"
+  },
+  {
+   "id": "z11_song_album_04",
+   "family": "z11_song_album",
+   "role": "sibling",
+   "start_url": "https://www.songfacts.com/",
+   "task": "On https://www.songfacts.com/ search for the song Smells Like Teen Spirit, open its page and tell me the album it is from",
+   "expected": "Nevermind"
+  },
+  {
+   "id": "z12_chmod_octal_01",
+   "family": "z12_chmod_octal",
+   "role": "learn",
+   "start_url": "https://chmod-calculator.com/",
+   "task": "On https://chmod-calculator.com/ enter the symbolic permissions rwxr-x--x and tell me the numeric value",
+   "expected": "751"
+  },
+  {
+   "id": "z12_chmod_octal_02",
+   "family": "z12_chmod_octal",
+   "role": "exact",
+   "start_url": "https://chmod-calculator.com/",
+   "task": "On https://chmod-calculator.com/ enter the symbolic permissions rwxr-x--x and tell me the numeric value",
+   "expected": "751"
+  },
+  {
+   "id": "z12_chmod_octal_03",
+   "family": "z12_chmod_octal",
+   "role": "sibling",
+   "start_url": "https://chmod-calculator.com/",
+   "task": "On https://chmod-calculator.com/ enter the symbolic permissions rw-rw-r-- and tell me the numeric value",
+   "expected": "664"
+  },
+  {
+   "id": "z12_chmod_octal_04",
+   "family": "z12_chmod_octal",
+   "role": "reworded",
+   "start_url": "https://chmod-calculator.com/",
+   "task": "Go to https://chmod-calculator.com/, turn the symbolic permissions rwxr-xr-- into the numeric (octal) form",
+   "expected": "754"
+  },
+  {
+   "id": "z13_next_prime_01",
+   "family": "z13_next_prime",
+   "role": "learn",
+   "start_url": "https://factordb.com/",
+   "task": "On https://factordb.com/ use the next prime above option for the number 8051 and tell me the prime it finds",
+   "expected": "8053"
+  },
+  {
+   "id": "z13_next_prime_02",
+   "family": "z13_next_prime",
+   "role": "exact",
+   "start_url": "https://factordb.com/",
+   "task": "On https://factordb.com/ use the next prime above option for the number 8051 and tell me the prime it finds",
+   "expected": "8053"
+  },
+  {
+   "id": "z13_next_prime_03",
+   "family": "z13_next_prime",
+   "role": "sibling",
+   "start_url": "https://factordb.com/",
+   "task": "On https://factordb.com/ use the next prime above option for the number 10403 and tell me the prime it finds",
+   "expected": "10427"
+  },
+  {
+   "id": "z13_next_prime_04",
+   "family": "z13_next_prime",
+   "role": "sibling",
+   "start_url": "https://factordb.com/",
+   "task": "On https://factordb.com/ use the next prime above option for the number 7300 and tell me the prime it finds",
+   "expected": "7307"
+  },
+  {
+   "id": "z13_next_prime_05",
+   "family": "z13_next_prime",
+   "role": "related",
+   "start_url": "https://factordb.com/",
+   "task": "On https://factordb.com/ use the previous prime below option for the number 5000 and tell me the prime it finds",
+   "expected": "4999"
+  },
+  {
+   "id": "z14_tropical_family_01",
+   "family": "z14_tropical_family",
+   "role": "learn",
+   "start_url": "https://tropical.theferns.info/",
+   "task": "On https://tropical.theferns.info/ open the page of the plant Kadsura coccinea and tell me the plant family it belongs to",
+   "expected": "Schisandraceae"
+  },
+  {
+   "id": "z14_tropical_family_02",
+   "family": "z14_tropical_family",
+   "role": "exact",
+   "start_url": "https://tropical.theferns.info/",
+   "task": "On https://tropical.theferns.info/ open the page of the plant Kadsura coccinea and tell me the plant family it belongs to",
+   "expected": "Schisandraceae"
+  },
+  {
+   "id": "z14_tropical_family_03",
+   "family": "z14_tropical_family",
+   "role": "sibling",
+   "start_url": "https://tropical.theferns.info/",
+   "task": "On https://tropical.theferns.info/ open the page of the plant Cabralea canjerana and tell me the plant family it belongs to",
+   "expected": "Meliaceae"
+  },
+  {
+   "id": "z14_tropical_family_04",
+   "family": "z14_tropical_family",
+   "role": "sibling",
+   "start_url": "https://tropical.theferns.info/",
+   "task": "On https://tropical.theferns.info/ open the page of the plant Lablab purpureus and tell me the plant family it belongs to",
+   "expected": "Fabaceae"
+  },
+  {
+   "id": "z15_state_bird_01",
+   "family": "z15_state_bird",
+   "role": "learn",
+   "start_url": "https://statesymbolsusa.org/states",
+   "task": "On https://statesymbolsusa.org/states open the symbols of Utah and tell me the state bird",
+   "expected": "California Gull"
+  },
+  {
+   "id": "z15_state_bird_02",
+   "family": "z15_state_bird",
+   "role": "exact",
+   "start_url": "https://statesymbolsusa.org/states",
+   "task": "On https://statesymbolsusa.org/states open the symbols of Utah and tell me the state bird",
+   "expected": "California Gull"
+  },
+  {
+   "id": "z15_state_bird_03",
+   "family": "z15_state_bird",
+   "role": "sibling",
+   "start_url": "https://statesymbolsusa.org/states",
+   "task": "On https://statesymbolsusa.org/states open the symbols of Ohio and tell me the state bird",
+   "expected": "Northern Cardinal"
+  },
+  {
+   "id": "z15_state_bird_04",
+   "family": "z15_state_bird",
+   "role": "sibling",
+   "start_url": "https://statesymbolsusa.org/states",
+   "task": "On https://statesymbolsusa.org/states open the symbols of Texas and tell me the state bird",
+   "expected": "Mockingbird"
+  },
+  {
+   "id": "z15_state_bird_05",
+   "family": "z15_state_bird",
+   "role": "related",
+   "start_url": "https://statesymbolsusa.org/states",
+   "task": "On https://statesymbolsusa.org/states open the symbols of Maine and tell me the state gemstone",
+   "expected": "Tourmaline"
+  },
+  {
+   "id": "z16_glottolog_iso_01",
+   "family": "z16_glottolog_iso",
+   "role": "learn",
+   "start_url": "https://glottolog.org/glottolog/language",
+   "task": "On https://glottolog.org/glottolog/language filter the list of languages by the name Sandawe and tell me its ISO-639-3 code",
+   "expected": "sad"
+  },
+  {
+   "id": "z16_glottolog_iso_02",
+   "family": "z16_glottolog_iso",
+   "role": "exact",
+   "start_url": "https://glottolog.org/glottolog/language",
+   "task": "On https://glottolog.org/glottolog/language filter the list of languages by the name Sandawe and tell me its ISO-639-3 code",
+   "expected": "sad"
+  },
+  {
+   "id": "z16_glottolog_iso_03",
+   "family": "z16_glottolog_iso",
+   "role": "sibling",
+   "start_url": "https://glottolog.org/glottolog/language",
+   "task": "On https://glottolog.org/glottolog/language filter the list of languages by the name Hadza and tell me its ISO-639-3 code",
+   "expected": "hts"
+  },
+  {
+   "id": "z16_glottolog_iso_04",
+   "family": "z16_glottolog_iso",
+   "role": "sibling",
+   "start_url": "https://glottolog.org/glottolog/language",
+   "task": "On https://glottolog.org/glottolog/language filter the list of languages by the name Burushaski and tell me its ISO-639-3 code",
+   "expected": "bsk"
+  },
+  {
+   "id": "z17_best_picture_01",
+   "family": "z17_best_picture",
+   "role": "learn",
+   "start_url": "https://www.filmsite.org/oscars.html",
+   "task": "On https://www.filmsite.org/oscars.html open the Academy Awards of the 1960s and tell me which film won Best Picture for 1962",
+   "expected": "Lawrence of Arabia"
+  },
+  {
+   "id": "z17_best_picture_02",
+   "family": "z17_best_picture",
+   "role": "exact",
+   "start_url": "https://www.filmsite.org/oscars.html",
+   "task": "On https://www.filmsite.org/oscars.html open the Academy Awards of the 1960s and tell me which film won Best Picture for 1962",
+   "expected": "Lawrence of Arabia"
+  },
+  {
+   "id": "z17_best_picture_03",
+   "family": "z17_best_picture",
+   "role": "sibling",
+   "start_url": "https://www.filmsite.org/oscars.html",
+   "task": "On https://www.filmsite.org/oscars.html open the Academy Awards of the 1980s and tell me which film won Best Picture for 1984",
+   "expected": "Amadeus"
+  },
+  {
+   "id": "z17_best_picture_04",
+   "family": "z17_best_picture",
+   "role": "sibling",
+   "start_url": "https://www.filmsite.org/oscars.html",
+   "task": "On https://www.filmsite.org/oscars.html open the Academy Awards of the 1970s and tell me which film won Best Picture for 1972",
+   "expected": "Godfather"
+  },
+  {
+   "id": "z18_caesar_01",
+   "family": "z18_caesar",
+   "role": "learn",
+   "start_url": "https://cryptii.com/pipes/caesar-cipher",
+   "task": "On https://cryptii.com/pipes/caesar-cipher encode the word pebble with the Caesar cipher, leaving the settings as they are, and tell me the ciphertext",
+   "expected": "wliisl"
+  },
+  {
+   "id": "z18_caesar_02",
+   "family": "z18_caesar",
+   "role": "exact",
+   "start_url": "https://cryptii.com/pipes/caesar-cipher",
+   "task": "On https://cryptii.com/pipes/caesar-cipher encode the word pebble with the Caesar cipher, leaving the settings as they are, and tell me the ciphertext",
+   "expected": "wliisl"
+  },
+  {
+   "id": "z18_caesar_03",
+   "family": "z18_caesar",
+   "role": "sibling",
+   "start_url": "https://cryptii.com/pipes/caesar-cipher",
+   "task": "On https://cryptii.com/pipes/caesar-cipher encode the word garden with the Caesar cipher, leaving the settings as they are, and tell me the ciphertext",
+   "expected": "nhyklu"
+  },
+  {
+   "id": "z18_caesar_04",
+   "family": "z18_caesar",
+   "role": "sibling",
+   "start_url": "https://cryptii.com/pipes/caesar-cipher",
+   "task": "On https://cryptii.com/pipes/caesar-cipher encode the word silver with the Caesar cipher, leaving the settings as they are, and tell me the ciphertext",
+   "expected": "zpscly"
+  },
+  {
+   "id": "z19_gem_crystal_01",
+   "family": "z19_gem_crystal",
+   "role": "learn",
+   "start_url": "https://www.gemdat.org/",
+   "task": "On https://www.gemdat.org/ search for the gem Spinel, open its page and tell me its crystal system",
+   "expected": "Isometric"
+  },
+  {
+   "id": "z19_gem_crystal_02",
+   "family": "z19_gem_crystal",
+   "role": "exact",
+   "start_url": "https://www.gemdat.org/",
+   "task": "On https://www.gemdat.org/ search for the gem Spinel, open its page and tell me its crystal system",
+   "expected": "Isometric"
+  },
+  {
+   "id": "z19_gem_crystal_03",
+   "family": "z19_gem_crystal",
+   "role": "sibling",
+   "start_url": "https://www.gemdat.org/",
+   "task": "On https://www.gemdat.org/ search for the gem Topaz, open its page and tell me its crystal system",
+   "expected": "Orthorhombic"
+  },
+  {
+   "id": "z19_gem_crystal_04",
+   "family": "z19_gem_crystal",
+   "role": "sibling",
+   "start_url": "https://www.gemdat.org/",
+   "task": "On https://www.gemdat.org/ search for the gem Benitoite, open its page and tell me its crystal system",
+   "expected": "Hexagonal"
+  },
+  {
+   "id": "z20_cat_years_01",
+   "family": "z20_cat_years",
+   "role": "learn",
+   "start_url": "https://www.calculatorcat.com/cats/cat-years.phtml",
+   "task": "On https://www.calculatorcat.com/cats/cat-years.phtml use the calculator to tell me how old a cat of 3 years is in human years",
+   "expected": "29"
+  },
+  {
+   "id": "z20_cat_years_02",
+   "family": "z20_cat_years",
+   "role": "exact",
+   "start_url": "https://www.calculatorcat.com/cats/cat-years.phtml",
+   "task": "On https://www.calculatorcat.com/cats/cat-years.phtml use the calculator to tell me how old a cat of 3 years is in human years",
+   "expected": "29"
+  },
+  {
+   "id": "z20_cat_years_03",
+   "family": "z20_cat_years",
+   "role": "sibling",
+   "start_url": "https://www.calculatorcat.com/cats/cat-years.phtml",
+   "task": "On https://www.calculatorcat.com/cats/cat-years.phtml use the calculator to tell me how old a cat of 7 years is in human years",
+   "expected": "45"
+  },
+  {
+   "id": "z20_cat_years_04",
+   "family": "z20_cat_years",
+   "role": "sibling",
+   "start_url": "https://www.calculatorcat.com/cats/cat-years.phtml",
+   "task": "On https://www.calculatorcat.com/cats/cat-years.phtml use the calculator to tell me how old a cat of 11 years is in human years",
+   "expected": "61"
+  },
+  {
+   "id": "z21_ascii_octal_01",
+   "family": "z21_ascii_octal",
+   "role": "learn",
+   "start_url": "https://www.ascii-code.com/",
+   "task": "On https://www.ascii-code.com/ open the page of ASCII code 65 and tell me its octal value",
+   "expected": "101"
+  },
+  {
+   "id": "z21_ascii_octal_02",
+   "family": "z21_ascii_octal",
+   "role": "exact",
+   "start_url": "https://www.ascii-code.com/",
+   "task": "On https://www.ascii-code.com/ open the page of ASCII code 65 and tell me its octal value",
+   "expected": "101"
+  },
+  {
+   "id": "z21_ascii_octal_03",
+   "family": "z21_ascii_octal",
+   "role": "sibling",
+   "start_url": "https://www.ascii-code.com/",
+   "task": "On https://www.ascii-code.com/ open the page of ASCII code 90 and tell me its octal value",
+   "expected": "132"
+  },
+  {
+   "id": "z21_ascii_octal_04",
+   "family": "z21_ascii_octal",
+   "role": "sibling",
+   "start_url": "https://www.ascii-code.com/",
+   "task": "On https://www.ascii-code.com/ open the page of ASCII code 126 and tell me its octal value",
+   "expected": "176"
+  }
+ ]
+}

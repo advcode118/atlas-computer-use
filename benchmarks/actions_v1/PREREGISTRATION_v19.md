@@ -1,0 +1,18 @@
+# actions_v19 preregistration (19 December 2026)
+
+The main task measurement for the next Compass release: 21 new kinds of task, 90 tasks for each tool. Sets 12 to 18 each missed at least one bar. Set 18 missed only repeat speed (2.58x faster, bar 3x; `RESULTS.md`), so the release is measured again after the fixes, on new sites.
+
+- **The bars are unchanged since set 18.** They were relaxed on 19 December, before set 18 was built: accuracy from "at least as many right and no more wrong" to "within 5%", and "cheaper in total" to a limit on first-visit cost. The results must say so.
+- **What changed since set 18:** PR #318. A number given with its unit is accepted; a cookie notice that is new on a repeat is closed without a model call; a count with examples in brackets after it is read.
+- **Tuning:** no retired set was run again with a model. The fixes were tested on the local fixture pages and with free scripted checks on two sites of set 18.
+- **Code under test:** the `compass/` and `atlas/` trees at the commit that adds this file.
+- **Blind set (`tasks_v19.json`, 90 tasks, 21 families):** tools (RGB to hex, least common multiple, mean, file permissions, next prime, Caesar cipher, cat years) and look-ups (POTUS.com, The Aerodrome, Open Source Shakespeare, Cat Breeds List, opera-arias.com, the Baldur's Gate 3 wiki, Messier Objects, Songfacts, Useful Tropical Plants, State Symbols USA, Glottolog, Filmsite, Gemdat, ASCII Code). No earlier set, test or result in this repository uses these sites. Pinned by SHA-256 in `tests/test_compass_actions.py`.
+- **Task shape:** as in set 18: per family 1 first visit, its exact repeat, then 2 tasks of the same shape with other values. In 7 families the last one is also reworded. 6 families end with a **related** task, a different question on the same site, reported on its own line.
+- **Expected answers:** read with a scripted browser at freeze time. Neither tool was run on these pages.
+- **Sites left out while choosing, and why:** sites that refused the scripted browser or showed a human check (among them NetHackWiki, hexcolor.co, PCGamingWiki, Etymonline, VolcanoDiscovery, In-The-Sky, PoE Wiki); sites where the scripted browser did not reach one clear answer (among them the Hollow Knight and Undertale wikis, Word Game Dictionary, RacingCircuits.info, Plants For A Future, The Art Story); one calculator (Ohm's law) whose result could not be read with the same script.
+- **Wording:** answers that can be written in more than one way were avoided, because the frozen grader compares words. For The Godfather only the distinctive word is compared.
+- **Known oddities:** the facts are as printed on the pages that day. Some names are printed the other way round from the task ("Ball, Albert"), a shape that was slow for Compass in set 18. The ASCII Code start page already shows the answer in its table, so that family needs little or no clicking.
+- **Arms, grader, exclusions, failure analysis:** as in `PREREGISTRATION.md`, one replicate per arm (Compass first, then Browser Use, nothing else running). 3 families at a time in each arm. No answer counts as not right. The grader and runner are unchanged.
+- **Bars:** at least 95% as many right as Browser Use; first visits at most 1.25x its mean time and at most 1.2x its cost; repeats at least 3x faster on mean time and at least 3x cheaper. All after the preregistered exclusions, as `compare.py` applies them.
+- **Reported:** every wrong answer, mean and p90 time, first visits, repeats and related tasks apart, cost per 100 tasks, stuck or handed-over runs, repeats that called the model.
+- **Commitment:** one run, published whichever way it goes. The set is then retired.
