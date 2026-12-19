@@ -689,8 +689,13 @@ class ActionRunner:
         if spec.get("kind") == "pattern" and answer is not None:
             if exact or not spec.get("row"):
                 return answer, line, "line"
-            # a table row known only by the data in it: the answer must also stand where it stood
-            return (answer, line, "line") if el and _low(tab.read_el(el)) == _low(answer) else (None, "", "")
+            # a table row known only by the data in it: the answer must also stand where it stood, there or in the row
+            # that says what the task names
+            if el and _low(tab.read_el(el)) == _low(answer):
+                return answer, line, "line"
+            way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
+            same = way and _low(tab.read_beside(str(values.get(way["param"]) or ""), way)) == _low(answer)
+            return (answer, line, "beside") if same else (None, "", "")
         gaps = lambda *xs: set(re.findall(r"\{(\w+)\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
         acting = acting_params({**skill, "answer": {}})
         # values that only name the answer's row: what stands in its place on another page may belong to another name

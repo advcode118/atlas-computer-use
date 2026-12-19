@@ -1557,6 +1557,38 @@ def test_the_only_one_in_a_line_is_not_read_by_its_place_where_there_are_two(tmp
     eng.close()
 
 
+def test_the_row_of_another_name_is_read_after_a_link_that_only_opened_the_table(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Drivers"), "")], "last": True, "params": {"driver": "ALONSO Fernando"}},
+                   {"read": {"answer": "2001", "evidence": "ALONSO Fernando Spain 2001 2026"}, "params": {"driver": "ALONSO Fernando"}},
+                   {"impossible": "not in the list"}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda n: eng.act(f"On {shop.url}/paddock open the list of drivers and tell me the year {n} began", f"{shop.url}/paddock",  # noqa: E731
+                            commit_approved=True, fallback=False)
+    for n, year, calls in (("ALONSO Fernando", "2001", 2), ("GASLY Pierre", "2017", 0), ("HAMILTON Lewis", "2007", 0)):
+        r = ask(n)
+        assert r.answer == year and r.model_calls == calls, (n, r.answer, r.metadata)
+    assert not ask("SENNA Ayrton").ok
+    eng.close()
+
+
+def test_a_banner_is_closed_when_its_button_is_gone_whatever_advert_comes_after(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Accept necessary"), ""), ("click", ("button", "Show the total"), "")], "expect": "Total: 31",
+                    "answer": "31"}])
+    eng = _eng(tmp_path, actor)
+    for calls in (1, 0):
+        r = eng.act(f"On {shop.url}/adverts show the total and tell me what it is", f"{shop.url}/adverts", commit_approved=True, fallback=False)
+        assert r.answer == "31" and r.model_calls == calls, r.metadata
+    eng.close()
+
+
+def test_which_buttons_only_close_a_banner():
+    from compass.actions import DISMISS
+    for name in ("Accept necessary", "Accept only essential", "Reject optional", "Do not consent", "Reject All", "Accept all cookies", "Got it"):
+        assert DISMISS.search(name), name
+    for name in ("Accept order", "Accept", "Accept invitation", "Accept necessary changes", "Essential oils", "Show all", "Delete all"):
+        assert not DISMISS.search(name), name
+
+
 def test_a_frame_with_a_whole_advert_for_a_name_does_not_fill_the_prompt(shop):
     from compass.actions import render_observation
 

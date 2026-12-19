@@ -123,6 +123,15 @@ EXTRA_PAGES = {
        for n, o, f, town, by in (("Amanita", "Agaricales", "Amanitaceae", "Leeds", "<a href='/s'>Ann Lee</a>"),
                            ("Boletus", "<a href='/o'>Boletales</a>", "Boletaceae", "York", "<a href='/s'>Bo Ray</a> and <a href='/s'>Cy Fox</a>"),
                            ("Cantharellus", "Cantharellales", "Cantharellaceae", "Bath", "<a href='/s'>Di May</a>"))},
+    # a link to a table in which each row is about another driver
+    "/paddock": ("Paddock", "<a href='/drivers'>Drivers</a>"),
+    "/drivers": ("Drivers", "<table><tr><th>Name<th>From<th>Begin in<th>Last" + "".join(
+        f"<tr><td><a href='/d'>{n}</a><td>{c}<td><a href='/y'>{a}</a><td>{z}" for n, c, a, z in (
+            ("ALONSO Fernando", "Spain", 2001, 2026), ("GASLY Pierre", "France", 2017, 2026), ("HAMILTON Lewis", "UK", 2007, 2025))) + "</table>"),
+    # a banner, and behind it another advert at each visit
+    "/adverts": ("Adverts", "<div id=b><p>We use cookies here</p><button onclick=\"document.getElementById('b').remove();document.getElementById('a')"
+                            ".textContent='Buy number '+String.fromCharCode(...[1,2,3,4,5,6].map(()=>97+Math.random()*26))+' today'\">Accept necessary</button></div>"
+                            "<p id=a></p><button onclick=\"document.getElementById('o').textContent='Total: 31'\">Show the total</button><p id=o></p>"),
     # an advert whose frame has the whole advert as its name
     "/ad-frame": ("Ad frame", f'<p>Total: 12</p><iframe name="1-0-40;{"x" * 20000}" src="/frame-form" width="500" height="160"></iframe>'),
     # links that say the name in one element and another name after it

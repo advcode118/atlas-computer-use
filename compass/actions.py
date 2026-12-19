@@ -472,7 +472,7 @@ def same_option(a: Any, b: Any) -> bool:
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
-                     r"\b(?:cookies?|all)\b|^close ad\b", re.I)  # closing a banner: no choice of the task's
+                     r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^do not consent\b", re.I)  # closing a banner: no choice of the task's
 
 
 _PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
@@ -1527,13 +1527,16 @@ def acting_params(skill: dict) -> set[str]:
     # without a value behind it: an unmarked "Add to cart" may have been about this very value.
     ans = skill.get("answer") or {}
     steps = skill.get("steps") or []
-    if all(st.get("verb") in ("scroll", "wait", "hover", "back", "goto") or chosen_by_task(st) or DISMISS.search(
-               str((st.get("target") or {}).get("name") or "")) or rx.search(str(st.get("value") or ""))
-           or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
-           or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or "")))
-           for i, st in enumerate(steps)):
-        if ans.get("beside"):
-            used.add(ans["beside"]["param"])
+    loose = [st for i, st in enumerate(steps) if not (
+        st.get("verb") in ("scroll", "wait", "hover", "back", "goto") or chosen_by_task(st) or DISMISS.search(
+            str((st.get("target") or {}).get("name") or "")) or rx.search(str(st.get("value") or ""))
+        or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
+        or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or ""))))]
+    # A link that only opened a page ("Drivers") did nothing about a value; its row on that page still has to say it.
+    if ans.get("beside") and all(st.get("verb") == "click" and (st.get("target") or {}).get("role") == "link"
+                                 and (st.get("after") or {}).get("url") for st in loose):
+        used.add(ans["beside"]["param"])
+    if not loose:
         if ans.get("kind") == "pattern":
             used.update(rx.findall(ans.get("pre") or "") + rx.findall(ans.get("post") or ""))
     return used
@@ -1670,6 +1673,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         alts = [b for b in branches or [] if b.get("after")]
         hit: list[int] = []
         link = got.get("to") or "" if verb == "click" and chosen_by_task(step) and step["after"].get("url") else ""
+        banner = verb == "click" and not chosen_by_task(step) and not step["after"].get("url") and bool(
+            DISMISS.search(str((step.get("target") or {}).get("name") or "")))
 
         def landed(u: str, t: str) -> bool:
             if check_after(step, u, t, values, ids_follow, before_text):
@@ -1682,7 +1687,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
-            return False
+            # a banner is dealt with once its button is gone: what shows then may be another advert each time
+            return banner and not tab.resolve(spec).get("ok")
         if not tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=2.0):
             info["observed_after"] = observed_change(before_url, before_text, *tab.state())
             return False, "no_change", info

@@ -24,6 +24,33 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 16: repeats over 3x, but one wrong answer and one prompt that cost $1.36
+
+[Preregistered](PREREGISTRATION_v16.md), 94 pairs on 22 new sites. Run once per arm at commit `32298a3c` (`results/blind16_r1_*`, bars in `results/blind16_compare.json`). The 5 pairs on UESP, the Elder Scrolls wiki, are excluded under the preregistered rule, because its search showed Compass a human check. That leaves 89: 21 first visits, 63 repeats and 5 related tasks.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 88 / 1 / 0 | 89 / 0 / 0 |
+| First visit (21), mean / p90 | 11.7 s / 17.1 s | 17.5 s / 22.3 s |
+| Repeats (63), mean / p90 | 5.2 s / 9.9 s | 17.6 s / 25.3 s |
+| Related tasks (5), mean / p90 | 9.7 s / 12.9 s | 18.6 s / 22.3 s |
+| All, mean / p90 | 7.0 s / 13.1 s, $1.89 in total | 17.6 s / 25.7 s, $1.75 in total |
+
+| Bar | Result |
+|---|---|
+| At least as many right, no more wrong | **failed:** 88 and 1 against 89 and 0 |
+| First visits within 1.25x of its time | passed: 0.67x |
+| Repeats at least 3x faster | passed: 3.35x |
+| Cheaper in total, repeats at least 3x cheaper | **failed:** 0.93x and 0.85x |
+
+**The exclusion favours Compass.** Browser Use answered all five UESP tasks; only Compass was stopped there. Counting them, it is 88 right, 1 wrong and 5 unsure for Compass against 94 right for Browser Use.
+
+- **The wrong answer** is on First Nature. A page says "Order: Agaricales - Family: Amanitaceae" with only the family as a link. Compass remembered "the link in that line"; for the next mushroom the order is a link too, and it gave the order.
+- **The cost** is one model call. Classic FM showed an advert in a frame whose name is the whole advert, and Compass wrote that name beside every element of the frame: 338,908 tokens, $1.35. Without that one task the total would have been 3.3x cheaper and repeats 12x cheaper.
+- 48 of the 63 repeats needed no model call.
+
+Both faults are fixed after the run (tests in `tests/test_compass_actions.py`), and measured on the next set only.
+
 ## Set 15: most right, but two wrong answers and repeats under 3x
 
 [Preregistered](PREREGISTRATION_v15.md), 102 pairs on 24 new sites. Run once per arm at commit `d426eea4` (`results/blind15_r1_*`, bars in `results/blind15_compare.json`). 8 pairs are excluded under the preregistered rule: ScummVM's wiki (1), ChemSpider (4) and Merriam-Webster (3) refused Browser Use. That leaves 94: 22 first visits, 66 repeats and 6 related tasks.
