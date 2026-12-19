@@ -21,6 +21,7 @@ stored, and are blanked in traces.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
@@ -125,7 +126,7 @@ const boxes = () => [...document.querySelectorAll('textarea,input')].filter(e =>
   .slice(0, 40).map(e => [nameOf(e) || e.id || '', norm(e.value).slice(0, 2000)]);
 const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
   type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
-const maskd = s => low(s).replace(/\d+/g, '#');
+const maskd = s => low(s).replace(/\d+(?:[.,]\d+)*/g, '#');  // "$1,025" and "$885.95" are both a price
 const holds = (t, v) => { const a = low(t), b = low(v); for (let i = a.indexOf(b); i >= 0; i = a.indexOf(b, i + 1))
     if (!/[a-z0-9]/.test((a[i - 1] || '') + (a[i + b.length] || ''))) return true; return false; };
 // `firm`: the values from the task in the name and the nearby text. Other numbers may differ (a price), these never do.
@@ -140,7 +141,9 @@ const same = (spec, e, loose) => { if (roleOf(e) !== spec.role) return false; co
 const plainAll = name => { const n = low(name); const hit = [...document.querySelectorAll('body *')].filter(e => vis(e) &&
     !['SCRIPT', 'STYLE'].includes(e.tagName) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n);
   return hit.filter(e => !hit.some(x => x !== e && e.contains(x))); };
-const says = (e, v) => (e.innerText || '').split('\n').some(l => low(l) === v);
+// A list of choices says every unit or size there is: that names nothing.
+const isChoice = (e, v) => [...e.querySelectorAll('option')].some(o => low(o.text) === v);
+const says = (e, v) => (e.innerText || '').split('\n').some(l => low(l) === v) && !isChoice(e, v);
 // Of the elements `kin`, those in the smallest block that has a line saying `value`: the button in the card of the
 // product the task names. Two separate blocks that say it: nothing, since either could be meant.
 const inBlock = (kin, value) => { const v = low(value); const home = new Map();
@@ -159,6 +162,10 @@ const findAll = (spec) => {
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
   hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
   if (spec.near && !((spec.firm || {}).near || []).length) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
+  // the task's value with another sign before it ("\u00a3 Pound Sterling", "\u20ac Euro"): all its letters and numbers agree
+  if (((spec.firm || {}).name || []).length) { const bare = t => maskd(t).replace(/[^\p{L}\p{N}#]+/gu, ' ').trim();
+    hit = all.filter(e => roleOf(e) === spec.role && bare(nameOf(e)) === bare(spec.name) && firm(spec, 'name', nameOf(e)));
+    if (hit.length === 1) return [hit, 'signs']; }
   if (spec.lead) {  // a card named by the task value, then text that may grow ("Out of stock"): the value leads, the next
     // word agrees and the learned rest follows in order
     const L = low(spec.lead), toks = s => maskd(s).split(' ').filter(Boolean);
@@ -198,7 +205,7 @@ BLOCK_JS = "(i) => {" + _PRELUDE + r"""
   const bare = Object.assign(specOf(e), {near: ''}); const alone = listed().filter(vis).filter(x => same(bare, x, false)).length < 2;
   const out = new Set(); let p = e.parentElement;
   for (let k = 0; p && p !== document.body && k < 8; k++, p = p.parentElement) { const t = p.innerText || ''; if (t.length > 1500 || (alone && t.split('\n').filter(norm).length > 12)) break;
-    for (const l of t.split('\n')) { const x = norm(l); if (x.length > 2 && x.length <= 80) out.add(x); } }
+    for (const l of t.split('\n')) { const x = norm(l); if (x.length > 2 && x.length <= 80 && !isChoice(p, low(x))) out.add(x); } }
   return [...out].slice(0, 40);
 }"""
 
@@ -225,7 +232,7 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
     const nn = how === 'lead' ? hit : listed().filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
     if (nn.length) pick = nn[0]; }
   if (pick) pick.setAttribute('data-compass-t', mark);
-  return { n: hit.length, how, ok: !!pick };
+  return { n: hit.length, how, ok: !!pick, to: pick ? (pick.closest('a[href]') || {}).href || '' : '' };
 }"""
 
 FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
@@ -235,6 +242,10 @@ FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
   const to = e => (e.closest('a') || {}).href || '';
   return nn[0] === el || (!!to(el) && to(nn[0]) === to(el));
 }"""
+
+# The box the cursor is in, if it still holds what was just typed: some boxes are drawn again, under another name.
+FOCUSED_JS = """(value) => { const e = document.activeElement, low = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  return !!e && ['INPUT', 'TEXTAREA'].includes(e.tagName) && low(e.value) === low(value); }"""
 
 STATE_JS = "() => {" + _PRELUDE + " return [location.href, document.body ? document.body.innerText : '', boxes()]; }"
 
@@ -320,6 +331,13 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
   const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return !!top && top !== e && e.closest('label').contains(top); }"""
 
+# What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
+OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  if (!t || e.contains(t) || t.contains(e)) return '';
+  while (t && t !== document.body && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
+  if (!t || t === document.body) return '';
+  return (t.innerText || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
+
 NEW_TAB_JS = "(e) => { const a = e.closest('a[target]'); return !!a && !!a.href && !['', '_self', '_top', '_parent'].includes(a.target); }"
 
 VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
@@ -341,6 +359,12 @@ def _mask(s: Any) -> str:
 
 def _lines(text: str) -> list[str]:
     return [squash(x) for x in str(text or "").split("\n") if squash(x)]
+
+
+def same_option(a: Any, b: Any) -> bool:
+    """"Yard" for "Yards", "extra large" for "Extra Large"."""
+    one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
+    return bool(_low(a)) and one(a) == one(b)
 
 
 def _path_key(url: str) -> str:
@@ -755,12 +779,24 @@ class Tab:
             if len(pages) > 1:
                 obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
             return obs
-        return self.on(work)
+        return self._reading(work)
 
     def _box_lines(self, held: list) -> list[str]:
         """What the text boxes hold, as lines of the page: ``Box "Result": SGk=``. Not what this run typed itself."""
         return [f"Box {json.dumps(squash(name), ensure_ascii=False)}: {squash(value)}" for name, value in held
                 if _low(value) not in self._entered]
+
+    def _reading(self, work: Callable[[Any], Any]) -> Any:
+        """Read the page; if it is replaced in the middle of that, read the new one."""
+        def careful(tab):
+            try:
+                return work(tab)
+            except Exception as exc:  # noqa: BLE001
+                if "context was destroyed" not in str(exc):
+                    raise
+                tab.wait_for_load_state("domcontentloaded", timeout=5000)
+                return work(tab)
+        return self.on(careful)
 
     def state(self) -> tuple[str, str]:
         def work(tab):
@@ -776,7 +812,7 @@ class Tab:
             parts = self._box_lines(held) + parts
             parts += [f"Dialog: {m}" for m in self.dialogs]
             return url, "\n".join(x for x in parts if x)
-        return self.on(work)
+        return self._reading(work)
 
     def probe(self, spec: dict) -> dict:
         def work(tab):
@@ -815,6 +851,10 @@ class Tab:
         got["sel"] = f'[data-compass-t="{mark}"]'
         return got
 
+    def focused(self, value: str) -> bool:
+        """Is the cursor in a box that holds ``value``?"""
+        return bool(value) and bool(self.on(lambda tab: tab.evaluate(FOCUSED_JS, value)))
+
     def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
         busy = getattr(self.session, "_busy", None)
 
@@ -824,7 +864,8 @@ class Tab:
             except Exception:  # noqa: BLE001
                 pass
             end = time.monotonic() + most_s
-            last, since = None, time.monotonic()
+            last, since, text_since = None, time.monotonic(), time.monotonic()
+            site = registrable(urlsplit(tab.url).hostname or "")
             while time.monotonic() < end:
                 try:
                     now_sig = tab.evaluate("() => [location.href, document.body ? document.body.innerText.length : 0, "
@@ -832,11 +873,14 @@ class Tab:
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
+                if now_sig is None or last is None or now_sig[:2] != last[:2]:
+                    text_since = t
                 if now_sig != last:
                     last, since = now_sig, t
-                elif busy and busy.loading() and t - since < 2.5:
+                still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
+                if busy and still < 2.5 and busy.loading("" if still < 1.5 else site):
                     pass
-                elif (t - since) * 1000 >= quiet_ms:
+                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(700, quiet_ms):
                     return
                 tab.wait_for_timeout(50)
         self.on(work)
@@ -855,7 +899,7 @@ class Tab:
             if verb == "click":
                 if loc.evaluate(NEW_TAB_JS):
                     opens.append(True)
-                (loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc).click(timeout=6000)
+                self._click(loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc)
             elif verb == "fill":
                 loc.fill(str(value), timeout=6000)
                 try:  # fill types no keys: pages that filter on keyup would not notice
@@ -864,9 +908,10 @@ class Tab:
                     pass
             elif verb == "choose":
                 try:
-                    loc.select_option(label=str(value), timeout=3000)
-                except Exception:  # noqa: BLE001 - the option may be named by its value instead
-                    loc.select_option(value=str(value), timeout=3000)
+                    loc.select_option(label=str(value), timeout=600)
+                except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
+                    alike = [o for o in loc.evaluate("e => [...e.options].map(o => o.text)") if same_option(o, value)]
+                    loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
                 if loc.evaluate(COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
@@ -930,6 +975,27 @@ class Tab:
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
         s._refused()  # raises NeedsApproval when the step tried to send something unapproved
+
+    @staticmethod
+    def _click(loc: Any) -> None:
+        """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
+        page = loc.page
+        before = page.url
+        try:
+            loc.click(timeout=1500)
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc)
+            if "click action done" in msg:  # clicked; only the page it leads to is slow
+                with contextlib.suppress(Exception):
+                    page.wait_for_url(lambda u: u != before, timeout=4500, wait_until="commit")
+                return
+            if "performing click" in msg:
+                raise  # it may have been clicked: never twice
+            if "intercepts pointer events" in msg:
+                over = loc.evaluate(OVER_JS)
+                if over:
+                    raise PageError(f"covered by {over!r}: close that first") from None
+            loc.click(timeout=4500)
 
     def _at(self, idx: Any) -> str:
         return f'[data-compass-i="{idx}"]'
@@ -1019,6 +1085,9 @@ class Tab:
             if now > end:
                 return False
             self.on(lambda tab: tab.wait_for_timeout(100))
+
+    def status(self) -> int:
+        return getattr(self.session, "_status", 200)
 
     def close(self) -> None:
         try:
@@ -1137,6 +1206,28 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     return True
 
 
+def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[str, str] | None = None) -> bool:
+    """Did a click on ``link``, the one the task names, open the page it points to? Then the page is right whatever words
+    its address is made of ("/mens-tee" for "Men's Tee"). It must be the same kind of address as the recorded one.
+    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section."""
+    if not link.startswith("http") or _path_key(url) == _path_key(before_url):
+        return False
+    to, now = urlsplit(link), urlsplit(url)
+    parts = lambda path: len([x for x in path.split("/") if x])  # noqa: E731
+    if to.hostname != now.hostname or parts(now.path) != parts(recorded.partition("?")[0]):
+        return False
+    a, b = _decoded(to.path.rstrip("/")).split("/"), _decoded(now.path.rstrip("/")).split("/")
+    if a != b and a[:-1] == b[:-1] and {_slug(v) for v in (values or {}).values()} & set(b[1:-1]):
+        return True
+    return (a == b and set(to.query.split("&")) - {""} <= set(now.query.split("&")))
+
+
+def _same_page(recorded: str, landed: tuple[str, str] | None, url: str) -> bool:
+    """Is ``url`` still the page a followed link opened, and ``recorded`` the one it opened when the route was saved?"""
+    return bool(landed) and recorded.partition("?")[0] == landed[0].partition("?")[0] and \
+        _path_key(url).partition("?")[0] == _path_key(landed[1]).partition("?")[0]
+
+
 def _one_thing(address: str, values: list[str]) -> bool:
     """Does a fixed address look like the page of one particular thing (``/product/5``, ``/tops/mens-slim-tee``)?"""
     path = _low(unquote(_path_key(address)))
@@ -1163,13 +1254,32 @@ def acting_params(skill: dict) -> set[str]:
     # A value can also pick the line or the card the answer is read from. That is enough only when nothing was clicked
     # without a value behind it: an unmarked "Add to cart" may have been about this very value.
     ans = skill.get("answer") or {}
-    if all(st.get("verb") in ("scroll", "wait", "hover", "back") or chosen_by_task(st) or rx.search(str(st.get("value") or ""))
-           or st.get("verb") == "goto" for st in skill.get("steps") or []):
+    steps = skill.get("steps") or []
+    if all(st.get("verb") in ("scroll", "wait", "hover", "back", "goto") or chosen_by_task(st) or rx.search(str(st.get("value") or ""))
+           or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
+           or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or "")))
+           for i, st in enumerate(steps)):
         if ans.get("beside"):
             used.add(ans["beside"]["param"])
         if ans.get("kind") == "pattern":
             used.update(rx.findall(ans.get("pre") or "") + rx.findall(ans.get("post") or ""))
     return used
+
+
+_PLACE_WORDS = re.compile(r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|next|previous|other|top|bottom|left|"
+                          r"right|most|least|cheapest|dearest|highest|lowest|newest|latest|oldest|best|worst|not|without|\d[\d.,]*\w*)\b")
+
+
+def same_place_asked(skill: dict, task: str, values: dict[str, str]) -> bool:
+    """Do both tasks ask for the same one of several things? The words that say which ("second", "cheapest", "without"),
+    and numbers, must be the same outside the values. Then the place the answer was read from fits a reworded task too."""
+    rest = _low(_URL_IN_TEXT.sub(" ", task))
+    for v in sorted((_low(v) for v in values.values()), key=len, reverse=True):
+        rest = rest.replace(v, " ") if v else rest
+    summary = re.sub(r"\{[^{}]*\}", " ", _low(_URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
+    moves = [st for st in skill.get("steps") or [] if (st.get("after") or {}).get("url")]
+    return sorted(set(_PLACE_WORDS.findall(rest))) == sorted(set(_PLACE_WORDS.findall(summary))) and \
+        bool(moves) and chosen_by_task(moves[-1])  # and it is the page of the thing the task names, not a list
 
 
 def says_fixed(skill: dict, task: str) -> bool:
@@ -1184,27 +1294,41 @@ def same_step(a: dict, b: dict) -> bool:
             and all(ta.get(k) == tb.get(k) for k in ("role", "name", "near", "within")))
 
 
+def same_target(a: dict, b: dict) -> bool:
+    """Are both steps about the same box? One may have been recorded after the page renamed it."""
+    ta, tb = a.get("target") or {}, b.get("target") or {}
+    return ta.get("frame") == tb.get("frame") and not ta.get("frame") and (
+        ta.get("name") == tb.get("name") or bool(set(ta.get("cands") or []) & set(tb.get("cands") or [])))
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
-             branches: list[dict] | None = None, ids_follow: bool = False) -> tuple[bool, str, dict]:
+             branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
+             prev: dict | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
+    ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one.
     """
     verb = step["verb"]
     info: dict[str, Any] = {}
     if check and step.get("before"):
-        ok = tab.wait_until(lambda u, _t: _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
+        ok = tab.wait_until(lambda u, _t: _same_page(step["before"], landed, u) or
+                            _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
         if not ok:
             return False, "off_route", info
     sel = ""
+    got = {}
     if step.get("target"):
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [str(values[n]) for n, _ in _PLACE.findall(str(step["target"].get(k) or "")) if n in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        got: dict = {}
         end = time.monotonic() + 4.0
         while True:
+            if verb == "press" and prev and prev["verb"] == "fill" and same_target(prev, step) and tab.focused(
+                    str(fill_in(prev.get("value") or "", values))):
+                got = {"ok": True, "sel": "", "how": "focused"}  # Enter, in the box just typed in, however it is drawn now
+                break
             got = tab.resolve(spec)
             if got.get("ok") or time.monotonic() > end:
                 break
@@ -1241,7 +1365,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel)
-        if got_v is not None and _low(value) not in (_low(got_v[0]), _low(got_v[1])):
+        if got_v is not None and _low(value) != _low(got_v[1]) and not same_option(got_v[0], value):
             return False, "value_mismatch", info
     elif verb in ("check", "uncheck"):
         got_v = tab.value_of(sel)
@@ -1255,10 +1379,14 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     elif step.get("after"):
         alts = [b for b in branches or [] if b.get("after")]
         hit: list[int] = []
+        link = got.get("to") or "" if verb == "click" and chosen_by_task(step) and step["after"].get("url") else ""
 
         def landed(u: str, t: str) -> bool:
             if check_after(step, u, t, values, ids_follow, before_text):
                 hit.append(-1)
+                return True
+            if link and went_to(link, step["after"]["url"], before_url, u, values) and tab.status() < 400:
+                info["landed"] = (step["after"]["url"], u)
                 return True
             for j, b in enumerate(alts):
                 if check_after(b, u, t, values, ids_follow, before_text):

@@ -369,8 +369,10 @@ def responses_call(
 
     raw_body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     res_token = ""
+    worst = _worst_case_usd(model, len(raw_body), max_out)
+    lost = 0.0  # calls given up on may still be billed: counted in full
     if active_ledger is not None:
-        res_token = active_ledger.reserve(_worst_case_usd(model, len(raw_body), max_out))
+        res_token = active_ledger.reserve(worst)
 
     headers = {
         "Authorization": f"Bearer {key}",
@@ -390,6 +392,14 @@ def responses_call(
                 )
             except httpx.HTTPError as exc:
                 last_exc = exc
+                if isinstance(exc, httpx.ReadTimeout):
+                    lost += worst
+                    if active_ledger is not None and res_token:
+                        active_ledger.settle(res_token, model=model, tag=tag + "_timed_out", input_tokens=0, cached_tokens=0,
+                                             output_tokens=0, usd=worst)
+                        res_token = ""
+                        if attempt < 2:
+                            res_token = active_ledger.reserve(worst)
                 if attempt < 2:
                     time.sleep(1.0 * (attempt + 1))
                     continue
@@ -434,7 +444,7 @@ def responses_call(
                 "input_tokens": inp,
                 "cached_tokens": cached,
                 "output_tokens": out,
-                "usd": usd,
+                "usd": usd + lost,
                 "attempts": attempts,
             }
         raise RuntimeError(f"OpenAI call failed after retries: {last_exc}")

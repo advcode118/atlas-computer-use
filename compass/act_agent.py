@@ -19,6 +19,7 @@ from compass.actions import (
     Tab,
     Trace,
     acting_params,
+    same_place_asked,
     says_fixed,
     challenge_on,
     is_external,
@@ -195,7 +196,8 @@ class AgentActions:
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
                 and x["summary"] == skill["summary"]]
         tab, ok, why, answer, line, skill = self.runner._replay(web, skill, values, trace, alts,
-                                                                by_position=how in ("exact", "template"), exact=how == "exact")
+                                                                by_position=how != "routed" or same_place_asked(skill, task, values),
+                                                                exact=how == "exact")
         if ok:
             store.mark_action_skill(skill["skill_id"], True)
             if how != "exact":
