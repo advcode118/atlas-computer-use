@@ -1,0 +1,192 @@
+{
+ "pairs": 90,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 90,
+   "right": 88,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 6.12,
+   "median_s": 5.1,
+   "p90_s": 12.28,
+   "usd": 0.4462
+  },
+  "browser_use": {
+   "n": 90,
+   "right": 90,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 16.88,
+   "median_s": 16.48,
+   "p90_s": 22.16,
+   "usd": 1.5781
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 21,
+   "right": 21,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 10.07,
+   "median_s": 10.13,
+   "p90_s": 13.06,
+   "usd": 0.2791
+  },
+  "browser_use": {
+   "n": 21,
+   "right": 21,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 16.97,
+   "median_s": 15.99,
+   "p90_s": 22.42,
+   "usd": 0.3296
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 63,
+   "right": 61,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 4.37,
+   "median_s": 2.39,
+   "p90_s": 9.24,
+   "usd": 0.1166
+  },
+  "browser_use": {
+   "n": 63,
+   "right": 63,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 16.75,
+   "median_s": 16.62,
+   "p90_s": 21.29,
+   "usd": 1.1555
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 6,
+   "right": 6,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 10.62,
+   "median_s": 10.88,
+   "p90_s": 13.72,
+   "usd": 0.0505
+  },
+  "browser_use": {
+   "n": 6,
+   "right": 6,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.94,
+   "median_s": 17.05,
+   "p90_s": 21.03,
+   "usd": 0.093
+  }
+ },
+ "bars": {
+  "1_accuracy_within_5pct": true,
+  "2_first_visit_within_1.25x": true,
+  "2_first_visit_cost_within_1.2x": true,
+  "3_repeats_3x_faster": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_cost": 0.85,
+  "first_visit_speed": 1.69,
+  "repeat_speed": 3.83,
+  "repeat_cost": 9.91,
+  "total_cost": 3.54
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:z11_song_album_03",
+   "at": 4,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z19_gem_crystal_03",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z19_gem_crystal_04",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z2_aerodrome_victories_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z7_cat_breed_origin_03",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z8_opera_role_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z8_opera_role_04",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z9_bg3_spell_level_03",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:z9_bg3_spell_level_04",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:z15_state_bird_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "The Adena Pipe",
+   "want": "Northern Cardinal"
+  },
+  {
+   "row": "r0:z15_state_bird_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Commemorative Air Force",
+   "want": "Mockingbird"
+  }
+ ],
+ "browser_use_not_right": []
+}

@@ -1,0 +1,10 @@
+all          n= 90 right= 88 wrong= 2 unsure= 0 mean=  6.12s med=  5.10s p90= 12.28s $0.4462 calls=89
+first visit  n= 21 right= 21 wrong= 0 unsure= 0 mean= 10.07s med= 10.13s p90= 13.06s $0.2791 calls=46
+repeats      n= 63 right= 61 wrong= 2 unsure= 0 mean=  4.37s med=  2.39s p90=  9.24s $0.1166 calls=29
+exact        n= 21 right= 21 wrong= 0 unsure= 0 mean=  2.75s med=  2.02s p90=  5.35s $0.0000 calls=0
+same shape   n= 35 right= 33 wrong= 2 unsure= 0 mean=  4.70s med=  2.28s p90=  9.88s $0.0740 calls=16
+reworded     n=  7 right=  7 wrong= 0 unsure= 0 mean=  7.63s med=  6.77s p90= 10.41s $0.0426 calls=13
+related      n=  6 right=  6 wrong= 0 unsure= 0 mean= 10.62s med= 10.88s p90= 13.72s $0.0505 calls=14
+failure classes: misunderstanding=2
+  z15_state_bird_03 wrong action_template_replay class=misunderstanding failure= at=None 'The Adena Pipe' | want Northern Cardinal | 
+  z15_state_bird_04 wrong action_template_replay class=misunderstanding failure= at=None 'Commemorative Air Force' | want Mockingbird | 
