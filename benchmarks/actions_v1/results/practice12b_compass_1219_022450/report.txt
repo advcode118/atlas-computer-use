@@ -1,0 +1,8 @@
+all          n=120 right=119 wrong= 0 unsure= 1 mean=  8.38s med=  4.38s p90= 14.33s $0.5083 calls=119
+first visit  n= 30 right= 29 wrong= 0 unsure= 1 mean= 13.36s med= 11.00s p90= 20.83s $0.3849 calls=71
+repeats      n= 90 right= 90 wrong= 0 unsure= 0 mean=  6.72s med=  3.60s p90=  8.25s $0.1234 calls=48
+exact        n= 30 right= 30 wrong= 0 unsure= 0 mean=  6.18s med=  3.17s p90=  6.24s $0.0327 calls=8
+same shape   n= 50 right= 50 wrong= 0 unsure= 0 mean=  6.09s med=  3.30s p90=  8.25s $0.0692 calls=27
+reworded     n= 10 right= 10 wrong= 0 unsure= 0 mean= 11.49s med=  5.00s p90=  8.41s $0.0215 calls=13
+failure classes: first_step=1
+  s29_brickset_pieces_01 unsure unsure class=first_step failure=observe_error at=None None | want 5197 | stopped after sending data: observe_error

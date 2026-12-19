@@ -1,0 +1,1 @@
+{"run_id": "07f8533d9b78", "mode": "cold+fallback", "task_hash": "4a99dacbe450", "site": "brickset.com", "start_url": "https://brickset.com/", "steps": [], "turns": [], "planned_steps": 0, "steps_ok": 0, "failed_at": null, "failure": "open_failed", "sent": [], "outcome": "failed", "open_s": null, "elapsed_s": 92.87}

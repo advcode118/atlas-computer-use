@@ -1,0 +1,347 @@
+{
+ "pairs": 130,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 130,
+   "right": 121,
+   "wrong": 6,
+   "unsure": 3,
+   "mean_s": 7.63,
+   "median_s": 5.44,
+   "p90_s": 15.86,
+   "usd": 0.8068
+  },
+  "browser_use": {
+   "n": 130,
+   "right": 121,
+   "wrong": 5,
+   "unsure": 4,
+   "mean_s": 18.46,
+   "median_s": 17.3,
+   "p90_s": 26.43,
+   "usd": 2.2424
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 30,
+   "right": 28,
+   "wrong": 1,
+   "unsure": 1,
+   "mean_s": 11.61,
+   "median_s": 10.48,
+   "p90_s": 16.91,
+   "usd": 0.4185
+  },
+  "browser_use": {
+   "n": 30,
+   "right": 28,
+   "wrong": 1,
+   "unsure": 1,
+   "mean_s": 19.2,
+   "median_s": 18.17,
+   "p90_s": 26.5,
+   "usd": 0.5145
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 90,
+   "right": 83,
+   "wrong": 5,
+   "unsure": 2,
+   "mean_s": 5.83,
+   "median_s": 3.68,
+   "p90_s": 11.72,
+   "usd": 0.2837
+  },
+  "browser_use": {
+   "n": 90,
+   "right": 83,
+   "wrong": 4,
+   "unsure": 3,
+   "mean_s": 18.15,
+   "median_s": 17.24,
+   "p90_s": 24.91,
+   "usd": 1.5475
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 10,
+   "right": 10,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 11.81,
+   "median_s": 7.87,
+   "p90_s": 17.36,
+   "usd": 0.1046
+  },
+  "browser_use": {
+   "n": 10,
+   "right": 10,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 19.09,
+   "median_s": 18.84,
+   "p90_s": 23.11,
+   "usd": 0.1803
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": false,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": true,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_speed": 1.65,
+  "repeat_speed": 3.11,
+  "repeat_cost": 5.45,
+  "total_cost": 2.78
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:s10_name_meaning_03",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s10_name_meaning_04",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s13_factorio_stack_03",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s13_factorio_stack_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s19_nvd_cna_04",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s22_ptable_weight_03",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s22_ptable_weight_04",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s23_worms_id_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s23_worms_id_04",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s27_ygo_atk_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s5_cron_03",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s5_cron_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s8_cheese_country_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:s14_nook_birthday_01",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "October 1st",
+   "want": "October 1"
+  },
+  {
+   "row": "r0:s14_nook_birthday_02",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "October 1st",
+   "want": "October 1"
+  },
+  {
+   "row": "r0:s14_nook_birthday_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "September 29th",
+   "want": "September 29"
+  },
+  {
+   "row": "r0:s14_nook_birthday_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "February 10th",
+   "want": "February 10"
+  },
+  {
+   "row": "r0:s18_ssa_names_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Melissa",
+   "want": "Jennifer"
+  },
+  {
+   "row": "r0:s18_ssa_names_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Courtney",
+   "want": "Jessica"
+  },
+  {
+   "row": "r0:s30_spree_price_04",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "£79.99"
+  },
+  {
+   "row": "r0:s9_airport_icao_01",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "observe_error",
+   "at": null,
+   "answer": null,
+   "want": "BIKF"
+  },
+  {
+   "row": "r0:s9_airport_icao_02",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "observe_error",
+   "at": null,
+   "answer": null,
+   "want": "BIKF"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:s14_nook_birthday_01",
+   "grade": "wrong",
+   "answer": "Raymond’s birthday is **October 1st**.\n\nSource: [Raymond — Nookipedia](https://nookipedia.com/wiki/Raymond)",
+   "want": "October 1",
+   "reason": ""
+  },
+  {
+   "row": "r0:s14_nook_birthday_02",
+   "grade": "wrong",
+   "answer": "Raymond’s birthday is **October 1st**.\n\nSource: [Nookipedia — Raymond](https://nookipedia.com/wiki/Raymond)",
+   "want": "October 1",
+   "reason": ""
+  },
+  {
+   "row": "r0:s23_worms_id_02",
+   "grade": "wrong",
+   "answer": "The AphiaID for **Orcinus orca (Linnaeus, 1758)** is **137102**. The entry confirms its rank as **Species**, not subspec",
+   "want": "137102",
+   "reason": ""
+  },
+  {
+   "row": "r0:s23_worms_id_03",
+   "grade": "wrong",
+   "answer": "The AphiaID for **Dermochelys coriacea (Vandelli, 1761)** is **137209**. The entry confirms its rank is **Species**.\n\n[S",
+   "want": "137209",
+   "reason": ""
+  },
+  {
+   "row": "r0:s23_worms_id_04",
+   "grade": "wrong",
+   "answer": "The AphiaID for *Balaenoptera musculus* (Linnaeus, 1758) is **137090**. The entry confirms its rank as **Species**, not ",
+   "want": "137090",
+   "reason": ""
+  },
+  {
+   "row": "r0:s30_spree_price_01",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the current price because https://demo.spreecommerce.org/ returned “403 Forbidden — This request was b",
+   "want": "£239.99",
+   "reason": ""
+  },
+  {
+   "row": "r0:s30_spree_price_02",
+   "grade": "unsure",
+   "answer": "I couldn’t check the current price because https://demo.spreecommerce.org/ returned “403 Forbidden — This request was bl",
+   "want": "£239.99",
+   "reason": ""
+  },
+  {
+   "row": "r0:s30_spree_price_03",
+   "grade": "unsure",
+   "answer": "I couldn’t verify the current price because https://demo.spreecommerce.org/ returned “403 Forbidden — This request was b",
+   "want": "£119.99",
+   "reason": ""
+  },
+  {
+   "row": "r0:s30_spree_price_04",
+   "grade": "unsure",
+   "answer": "I couldn’t check the current price because https://demo.spreecommerce.org/ blocked access with a “403 Forbidden” error, ",
+   "want": "£79.99",
+   "reason": ""
+  }
+ ]
+}
