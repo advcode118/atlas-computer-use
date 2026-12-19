@@ -1491,6 +1491,23 @@ def test_a_number_with_examples_in_brackets_is_read_for_another_value(tmp_path, 
         "274", t.format(u=shop.url, p="Neptune"), "14")
 
 
+def test_a_place_in_a_list_proves_nothing_when_the_label_under_it_is_another(tmp_path, shop):
+    task = "On {u}/symbols open {s} and tell me the state bird"
+    actor = Actor([{"steps": [("click", ("link", "Utah"), "")]},
+                   {"done": True, "answer": "Gull", "evidence": "Gull", "params": {"state": "Utah"}}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda s: eng.act(task.format(u=shop.url, s=s), f"{shop.url}/symbols", fallback=False)  # noqa: E731
+    assert ask("Utah").learned
+    same = ask("Idaho")  # the same list: read again without the model
+    assert same.ok and same.answer == "Bluebird" and same.model_calls == 0, same.metadata
+    for state in ("Ohio", "Guam"):  # the bird is elsewhere in the list, or there is none
+        actor.turns = [{"done": True, "answer": "Cardinal", "evidence": "Cardinal"}] if state == "Ohio" else []
+        r = ask(state)
+        assert r.answer not in ("Adena Pipe", "Bougainvillea"), (state, r.metadata)
+        assert state != "Ohio" or (r.ok and r.answer == "Cardinal" and r.model_calls), r.metadata
+    eng.close()
+
+
 def test_a_button_that_fades_in_is_saved_and_used_again(tmp_path, shop):
     t = "On {u}/fading search for {w} and tell me what is found"
     _twice(tmp_path, shop, "/fading", t.format(u=shop.url, w="Nerds"), [

@@ -25,6 +25,7 @@ from compass.actions import (
     acting_params,
     asked_for,
     line_below,
+    lines_around,
     lone_letter,
     pinned,
     value_in,
@@ -44,6 +45,7 @@ from compass.actions import (
     make_answer_spec,
     observed_change,
     open_fields,
+    out_of_place,
     read_answer,
     render_observation,
     route_skill,
@@ -688,6 +690,8 @@ class ActionRunner:
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         fresh = lambda v: v if v and _low(v) not in old else None  # noqa: E731
+        in_place = lambda v, row=False: v if v and (exact or not out_of_place(  # noqa: E731
+            spec.get("around") or {}, v, text, values, str(skill.get("summary") or ""), row=row)) else None
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) for n in spec.get("named") or []):
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
@@ -716,7 +720,7 @@ class ActionRunner:
                 return None, "", ""
         way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
         if way and not rows - {way["param"]}:  # in the card or row of what the task names
-            value = fresh(tab.read_beside(str(values.get(way["param"]) or ""), way))
+            value = in_place(fresh(tab.read_beside(str(values.get(way["param"]) or ""), way)), row=True)
             if value:
                 return value, value, "beside"
             if way["param"] not in acting:
@@ -725,7 +729,7 @@ class ActionRunner:
         # for word, so the position it asks for is the one saved; never after a model mapped a reworded task.
         # Not if the learned answer stood in several places alike ("Burst", a tag and the class): which one was meant?
         by_position = by_position and not rows and (exact or not el.get("many"))
-        value = fresh(tab.read_el(el)) if el else None
+        value = in_place(fresh(tab.read_el(el))) if el else None
         if answer is None:
             return (value, value, "position") if value and by_position else (None, "", "")
         # The learned words are on the page. For another value they prove nothing by themselves: the author of the last
@@ -1268,6 +1272,8 @@ class ActionRunner:
         if answer_spec["kind"] == "pattern" and not answer_spec.get("row") and re.fullmatch(r"\d[\d.,]*", answer_spec["answer"]) and \
                 re.fullmatch(r"\s*\([^(){}]*\)", answer_spec["post"]) and asked_for(answer_spec["pre"], task, params):
             answer_spec["note"] = True  # what stands in the brackets is about this one answer
+        if answer_spec["kind"] == "literal" and (around := lines_around(out["answer"], out.get("final_text") or "", params)):
+            answer_spec["around"] = around
         title = "" if fixed or under else title_beside(answer_spec, task, params)
         if title and "title" not in params:
             return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},
