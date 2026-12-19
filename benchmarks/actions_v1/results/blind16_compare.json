@@ -1,0 +1,168 @@
+{
+ "pairs": 89,
+ "excluded": [
+  "r0:w17_skyrim_class_01",
+  "r0:w17_skyrim_class_02",
+  "r0:w17_skyrim_class_03",
+  "r0:w17_skyrim_class_04",
+  "r0:w17_skyrim_class_05"
+ ],
+ "all": {
+  "compass": {
+   "n": 89,
+   "right": 88,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 7.01,
+   "median_s": 5.56,
+   "p90_s": 13.13,
+   "usd": 1.8918
+  },
+  "browser_use": {
+   "n": 89,
+   "right": 89,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.61,
+   "median_s": 16.67,
+   "p90_s": 25.65,
+   "usd": 1.7545
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 21,
+   "right": 21,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 11.69,
+   "median_s": 10.63,
+   "p90_s": 17.12,
+   "usd": 0.3652
+  },
+  "browser_use": {
+   "n": 21,
+   "right": 21,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.47,
+   "median_s": 16.67,
+   "p90_s": 22.3,
+   "usd": 0.4209
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 63,
+   "right": 62,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 5.24,
+   "median_s": 4.21,
+   "p90_s": 9.9,
+   "usd": 1.4535
+  },
+  "browser_use": {
+   "n": 63,
+   "right": 63,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.57,
+   "median_s": 16.7,
+   "p90_s": 25.33,
+   "usd": 1.23
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 9.65,
+   "median_s": 8.23,
+   "p90_s": 12.9,
+   "usd": 0.0731
+  },
+  "browser_use": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 18.58,
+   "median_s": 15.57,
+   "p90_s": 22.31,
+   "usd": 0.1036
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": false,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": true,
+  "4_cheaper_total": false,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_speed": 1.49,
+  "repeat_speed": 3.35,
+  "repeat_cost": 0.85,
+  "total_cost": 0.93
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:w14_composer_born_02",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w14_composer_born_03",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w14_composer_born_04",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w20_standard_year_03",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w6_kanji_strokes_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w6_kanji_strokes_04",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:w11_fungus_family_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Boletales",
+   "want": "Boletaceae"
+  }
+ ],
+ "browser_use_not_right": []
+}
