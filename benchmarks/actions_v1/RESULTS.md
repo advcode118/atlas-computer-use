@@ -24,6 +24,33 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 12: fast and cheap enough, but two wrong answers
+
+[Preregistered](PREREGISTRATION_v12.md), 130 pairs on 30 new sites: 30 first visits, 90 repeats and 10 related tasks (a different question on a site seen earlier in the run). Run once per arm at commit `5e12dc87` (`results/blind12_r1_*`, bars in `results/blind12_compare.json`).
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 121 / 6 / 3 | 121 / 5 / 4 |
+| First visit (30), mean / p90 | 11.6 s / 16.9 s, $1.40 per 100 | 19.2 s / 26.5 s, $1.72 per 100 |
+| Repeats (90), mean / p90 | 5.8 s / 11.7 s, $0.32 per 100 | 18.2 s / 24.9 s, $1.72 per 100 |
+| Related tasks (10), mean / p90 | 11.8 s / 17.4 s, $1.05 per 100 | 19.1 s / 23.1 s, $1.80 per 100 |
+| All, mean / p90 | 7.6 s / 15.9 s, $0.81 in total | 18.5 s / 26.4 s, $2.24 in total |
+
+| Bar | Result |
+|---|---|
+| At least as many right, no more wrong | **failed:** as many right, but 6 wrong against 5 |
+| First visits within 1.25x of its time | passed: 0.60x |
+| Repeats at least 3x faster | passed: 3.11x |
+| Cheaper in total, repeats at least 3x cheaper | passed: 2.8x and 5.5x |
+
+**Read by hand, the gap is wider than the grade says.** The grader counts "October 1st" as wrong where "October 1" was expected, and answers over 300 characters as wrong. Without those, Compass has 125 right, **2 wrong** and 3 unsure; Browser Use has 126 right, **0 wrong** and 4 unsure (one shop refused it with a 403). The grader is frozen, so the table above stands.
+
+- **2 wrong (SSA baby names):** the route learned from the table row "1 James Linda" and let the number vary, so for 1975 it read "4 James Melissa". This fault was also in 1.1.2.
+- **2 unsure (airport codes):** the page names a map widget of its own `Map`, after which the browser driver could return nothing from it.
+- **1 unsure (Spree):** the search dialog came after the 160 controls Compass lists, so the model never saw its box.
+
+All three are fixed after this run, each with a test, along with consent walls inside a shadow root, which cost about 6 s each on two sites. The fixes are measured on the next set, not here.
+
 ## Set 11: the main result for 1.1.2
 
 [Preregistered](PREREGISTRATION_v11.md), 120 pairs: 30 new kinds of task on 30 sites new to both arms, so 30 first visits and 90 repeats. Run once per arm, code unchanged between freeze and release (`results/blind11_r1_*`, bars in `results/blind11_compare.json`).

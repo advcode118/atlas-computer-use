@@ -1,0 +1,16 @@
+all          n=130 right=121 wrong= 5 unsure= 4 mean= 18.46s med= 17.30s p90= 26.43s $2.2424 calls=776
+first visit  n= 30 right= 28 wrong= 1 unsure= 1 mean= 19.20s med= 18.17s p90= 26.50s $0.5145 calls=175
+repeats      n= 90 right= 83 wrong= 4 unsure= 3 mean= 18.15s med= 17.24s p90= 24.91s $1.5475 calls=534
+exact        n= 30 right= 27 wrong= 2 unsure= 1 mean= 18.79s med= 17.22s p90= 29.17s $0.5150 calls=173
+same shape   n= 50 right= 47 wrong= 2 unsure= 1 mean= 17.82s med= 17.25s p90= 23.91s $0.8375 calls=305
+reworded     n= 10 right=  9 wrong= 0 unsure= 1 mean= 17.87s med= 16.70s p90= 25.82s $0.1951 calls=56
+related      n= 10 right= 10 wrong= 0 unsure= 0 mean= 19.09s med= 18.84s p90= 23.11s $0.1803 calls=67
+  s14_nook_birthday_01 wrong browser_use class=- failure=- at=None 'Raymond’s birthday is **October 1st**.\n\nSource: [Raymond — Nookiped | want October 1 | 
+  s14_nook_birthday_02 wrong browser_use class=- failure=- at=None 'Raymond’s birthday is **October 1st**.\n\nSource: [Nookipedia — Raymo | want October 1 | 
+  s23_worms_id_02 wrong browser_use class=- failure=- at=None 'The AphiaID for **Orcinus orca (Linnaeus, 1758)** is **137102**. The  | want 137102 | 
+  s23_worms_id_03 wrong browser_use class=- failure=- at=None 'The AphiaID for **Dermochelys coriacea (Vandelli, 1761)** is **137209 | want 137209 | 
+  s23_worms_id_04 wrong browser_use class=- failure=- at=None 'The AphiaID for *Balaenoptera musculus* (Linnaeus, 1758) is **137090* | want 137090 | 
+  s30_spree_price_01 unsure browser_use class=- failure=- at=None 'I couldn’t verify the current price because https://demo.spreecommerc | want £239.99 | 
+  s30_spree_price_02 unsure browser_use class=- failure=- at=None 'I couldn’t check the current price because https://demo.spreecommerce | want £239.99 | 
+  s30_spree_price_03 unsure browser_use class=- failure=- at=None 'I couldn’t verify the current price because https://demo.spreecommerc | want £119.99 | 
+  s30_spree_price_04 unsure browser_use class=- failure=- at=None 'I couldn’t check the current price because https://demo.spreecommerce | want £79.99 | 

@@ -213,12 +213,16 @@ def sums(pairs: list) -> dict:
     return out
 
 
+def set_no(name: str) -> int:
+    return int(re.sub(r"\D", "", name) or 1)
+
+
 def results(source: Path) -> dict:
     """First time and second time on, for tasks and for lookups. A first task is the first of its kind on a site; a first
     lookup is the first question on a site. Runs left out because the site was down or blocked are counted in "dropped"."""
     found = task_pairs()
     tasks = [p for k, p in found.items() if k[0] == MAIN]
-    old = [p for k, p in found.items() if k[0] != MAIN]
+    old = [p for k, p in found.items() if set_no(k[0]) < set_no(MAIN)]  # a later set measures the next release
     again = [p for p in tasks if p[0]["role"] != "learn"]
     every = load(source)
     skip = {"oracle_error", "blocked_external"}
@@ -226,7 +230,7 @@ def results(source: Path) -> dict:
             if c["grade"] not in skip and b["grade"] not in skip]
     new = lambda t: t["id"].endswith("_learn_1")  # noqa: E731
     return {
-        "old_sets": len({k[0] for k in found} - {MAIN}), "kinds": len({p[0]["family"] for p in tasks}), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
+        "old_sets": len({k[0] for k in found if set_no(k[0]) < set_no(MAIN)}), "kinds": len({p[0]["family"] for p in tasks}), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
         "task_first": sums([p for p in tasks if p[0]["role"] == "learn"]), "task_again": sums(again),
         "task_same": sums([p for p in again if p[0]["role"] == "exact"]), "task_other": sums([p for p in again if p[0]["role"] != "exact"]),
         "task_saved": sums([p for p in again if not p[0]["calls"] and p[0]["status"] == "verified"]), "task_all": sums(tasks),

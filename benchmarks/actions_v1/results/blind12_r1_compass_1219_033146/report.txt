@@ -1,0 +1,17 @@
+all          n=130 right=121 wrong= 6 unsure= 3 mean=  7.63s med=  5.44s p90= 15.86s $0.8068 calls=140
+first visit  n= 30 right= 28 wrong= 1 unsure= 1 mean= 11.61s med= 10.48s p90= 16.91s $0.4185 calls=66
+repeats      n= 90 right= 83 wrong= 5 unsure= 2 mean=  5.83s med=  3.68s p90= 11.72s $0.2837 calls=48
+exact        n= 30 right= 28 wrong= 1 unsure= 1 mean=  3.54s med=  3.44s p90=  5.45s $0.0110 calls=1
+same shape   n= 50 right= 48 wrong= 2 unsure= 0 mean=  5.99s med=  3.78s p90= 13.66s $0.1529 calls=26
+reworded     n= 10 right=  7 wrong= 2 unsure= 1 mean= 11.93s med=  5.75s p90= 29.47s $0.1199 calls=21
+related      n= 10 right= 10 wrong= 0 unsure= 0 mean= 11.81s med=  7.87s p90= 17.36s $0.1046 calls=26
+failure classes: first_step=3, misunderstanding=6
+  s9_airport_icao_01 unsure unsure class=first_step failure=observe_error at=None None | want BIKF | stopped after sending data: observe_error
+  s9_airport_icao_02 unsure unsure class=first_step failure=observe_error at=None None | want BIKF | stopped after sending data: observe_error
+  s14_nook_birthday_01 wrong action_cold class=misunderstanding failure= at=None 'October 1st' | want October 1 | 
+  s14_nook_birthday_02 wrong action_exact_replay class=misunderstanding failure= at=None 'October 1st' | want October 1 | 
+  s14_nook_birthday_03 wrong action_template_replay class=misunderstanding failure= at=None 'September 29th' | want September 29 | 
+  s14_nook_birthday_04 wrong action_routed_replay class=misunderstanding failure= at=None 'February 10th' | want February 10 | 
+  s18_ssa_names_03 wrong action_template_replay class=misunderstanding failure= at=None 'Melissa' | want Jennifer | 
+  s18_ssa_names_04 wrong action_routed_replay class=misunderstanding failure= at=None 'Courtney' | want Jessica | 
+  s30_spree_price_04 unsure unsure class=first_step failure=stuck at=None None | want £79.99 | stopped after sending data: stuck

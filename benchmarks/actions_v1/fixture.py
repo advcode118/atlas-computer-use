@@ -89,6 +89,23 @@ EXTRA_PAGES = {
     "/walled": ("Walled", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
                           "<div id=w style='position:fixed;inset:0;background:#fff8'><p>We value your privacy</p><button onclick=\"document."
                           "getElementById('w').remove()\">Accept all</button></div>"),
+    # the same wall inside a shadow root, as consent tools build it
+    "/shadow-wall": ("Shadow wall", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
+                                    "<div id=w></div><script>var r=document.getElementById('w').attachShadow({mode:'open'});r.innerHTML="
+                                    "\"<div style='position:fixed;inset:0;background:#fff8'><p>We value your privacy</p><button>Accept all"
+                                    "</button></div>\";r.querySelector('button').onclick=function(){document.getElementById('w').remove()}</script>"),
+    # more links than are listed, then a dialog at the very end
+    "/crowded": ("Crowded", "".join(f"<a href='/item?id={i}'>Link {i}</a> " for i in range(200)) +
+                            "<button onclick=\"document.getElementById('d').hidden=false\">Open search</button><div id=d role=dialog hidden>"
+                            "<input aria-label='Search the shop'></div>"),
+    # a page that has a thing of its own called Map
+    "/map": ("Where", "<p>Total: 12</p><script>window.Map=function Map(){return {}}</script>"),
+    # a table in which a name of one year stands in another row the next
+    "/ranks": ("Ranks", "<select aria-label=Year><option>1950<option>1975<option>1995</select><button onclick=\"var r={1950:[['James','Linda'],"
+                        "['Robert','Mary']],1975:[['Michael','Jennifer'],['Jason','Amy'],['James','Melissa']],1995:[['Michael','Jessica'],"
+                        "['James','Courtney']]}[document.querySelector('select').value];document.getElementById('o').innerHTML='<table><tr>"
+                        "<th>Rank<th>Boys<th>Girls'+r.map(function(x,i){return '<tr><td>'+(i+1)+'<td>'+x[0]+'<td>'+x[1]}).join('')+'</table>'"
+                        "\">Go</button><div id=o></div>"),
     # adverts that never come to rest, and an answer that does
     "/restless": ("Restless", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
                               "<div id=a></div><script>setInterval(function(){document.getElementById('a').appendChild(document."

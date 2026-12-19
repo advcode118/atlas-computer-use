@@ -43,7 +43,8 @@ def main(c_glob: str, b_glob: str) -> dict:
     keys = [k for k in keys if k not in excluded]
     out: dict = {"pairs": len(keys), "excluded": [f"r{k[0]}:{k[1]}" for k in excluded]}
     for name, pick in (("all", lambda r: True), ("first_visit", lambda r: r["role"] == "learn"),
-                       ("repeats", lambda r: r["role"] != "learn")):
+                       ("repeats", lambda r: r["role"] not in ("learn", "related")),
+                       ("related", lambda r: r["role"] == "related")):
         ks = [k for k in keys if pick(c[k])]
         out[name] = {"compass": summary([c[k] for k in ks]), "browser_use": summary([b[k] for k in ks])}
     a, f, r = out["all"], out["first_visit"], out["repeats"]
