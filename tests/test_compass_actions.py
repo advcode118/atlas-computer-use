@@ -533,6 +533,10 @@ def test_blind_action_set_is_pinned():
     v15 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v15.json").read_text(encoding="utf-8"))
     digest15 = hashlib.sha256(json.dumps(v15["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest15 == "2f8c7e680e37f468817134af6ef6855d48ae0835118ff65060d2a564449b6929"
+    v16 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v16.json").read_text(encoding="utf-8"))
+    digest16 = hashlib.sha256(json.dumps(v16["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest16 == "31da8af63797478e0870353501c78af8a5ebe60233651cec414960f7453c801a"
+    assert len(v16["blind"]) == 94
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():
@@ -1530,6 +1534,70 @@ def test_an_answer_that_is_also_a_tag_is_read_under_the_name_the_task_asks_for(t
         r = eng.act(f"On {shop.url}/champions open {n} and tell me its class", f"{shop.url}/champions", commit_approved=True, fallback=False)
         assert r.answer == kind and r.model_calls == calls, (n, r.answer, r.metadata)
     eng.close()
+
+
+def test_an_answer_in_a_line_of_facts_is_read_after_its_name_and_not_by_its_place(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Amanita"), "")], "last": True, "params": {"mushroom": "Amanita"}},
+                   {"read": {"answer": "Amanitaceae", "evidence": "Amanitaceae"}}])
+    eng = _eng(tmp_path, actor)
+    for n, family, calls in (("Amanita", "Amanitaceae", 2), ("Boletus", "Boletaceae", 0), ("Cantharellus", "Cantharellaceae", 0)):
+        r = eng.act(f"On {shop.url}/mushrooms open {n} and tell me its family", f"{shop.url}/mushrooms", commit_approved=True, fallback=False)
+        assert r.answer == family and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_the_only_one_in_a_line_is_not_read_by_its_place_where_there_are_two(tmp_path, shop):
+    both = "Bo Ray and Cy Fox"
+    actor = Actor([{"steps": [("click", ("link", "Amanita"), "")], "last": True, "params": {"mushroom": "Amanita"}},
+                   {"read": {"answer": "Ann Lee", "evidence": "Ann Lee"}}, {"read": {"answer": both, "evidence": f"Recorded in York, sung by {both}"}}])
+    eng = _eng(tmp_path, actor)
+    for n, who, calls in (("Amanita", "Ann Lee", 2), ("Cantharellus", "Di May", 0), ("Boletus", both, 1)):
+        r = eng.act(f"On {shop.url}/mushrooms open {n} and tell me who made the song", f"{shop.url}/mushrooms", commit_approved=True, fallback=False)
+        assert r.answer == who and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_the_row_of_another_name_is_read_after_a_link_that_only_opened_the_table(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Drivers"), "")], "last": True, "params": {"driver": "ALONSO Fernando"}},
+                   {"read": {"answer": "2001", "evidence": "ALONSO Fernando Spain 2001 2026"}, "params": {"driver": "ALONSO Fernando"}},
+                   {"impossible": "not in the list"}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda n: eng.act(f"On {shop.url}/paddock open the list of drivers and tell me the year {n} began", f"{shop.url}/paddock",  # noqa: E731
+                            commit_approved=True, fallback=False)
+    for n, year, calls in (("ALONSO Fernando", "2001", 2), ("GASLY Pierre", "2017", 0), ("HAMILTON Lewis", "2007", 0)):
+        r = ask(n)
+        assert r.answer == year and r.model_calls == calls, (n, r.answer, r.metadata)
+    assert not ask("SENNA Ayrton").ok
+    eng.close()
+
+
+def test_a_banner_is_closed_when_its_button_is_gone_whatever_advert_comes_after(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Accept necessary"), ""), ("click", ("button", "Show the total"), "")], "expect": "Total: 31",
+                    "answer": "31"}])
+    eng = _eng(tmp_path, actor)
+    for calls in (1, 0):
+        r = eng.act(f"On {shop.url}/adverts show the total and tell me what it is", f"{shop.url}/adverts", commit_approved=True, fallback=False)
+        assert r.answer == "31" and r.model_calls == calls, r.metadata
+    eng.close()
+
+
+def test_which_buttons_only_close_a_banner():
+    from compass.actions import DISMISS
+    for name in ("Accept necessary", "Accept only essential", "Reject optional", "Do not consent", "Reject All", "Accept all cookies", "Got it"):
+        assert DISMISS.search(name), name
+    for name in ("Accept order", "Accept", "Accept invitation", "Accept necessary changes", "Essential oils", "Show all", "Delete all"):
+        assert not DISMISS.search(name), name
+
+
+def test_a_frame_with_a_whole_advert_for_a_name_does_not_fill_the_prompt(shop):
+    from compass.actions import render_observation
+
+    def work(tab):
+        obs = tab.observe()
+        assert len(render_observation(obs)) < 3000
+        el = next(e for e in obs["els"] if e["name"] == "Coupon code")
+        return tab.resolve({**tab.live_spec(el["i"]), "frame": el["frame"]})  # still found by the short name
+    assert _on(shop, "/ad-frame", work)["sel"]
 
 
 def test_an_answer_that_stands_in_several_places_is_not_read_by_its_place_for_another_value(tmp_path, shop):

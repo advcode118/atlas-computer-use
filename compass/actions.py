@@ -316,6 +316,15 @@ _LABEL = r"""
       const t = word(c[0].innerText); if (t) return t.length <= 40 && /\p{L}{3}/u.test(t) && !/\d/.test(t) ? [c[0], e] : null; }
     return null; };
   const factOf = (e, block) => block ? blockOf(e) : pairOf(e);
+  // The name right before it in running text: "Order: <a>Boletales</a> - Family: <a>Boletaceae</a>".
+  const leadOf = e => { for (let k = 0; e && e !== document.body && k < 3; k++, e = e.parentElement) {
+      let p = e.previousSibling; while (p && !(p.nodeType === 3 ? norm(p.data) : p.nodeType === 1 && norm(p.textContent))) p = p.previousSibling;
+      if (!p) continue; const t = p.nodeType === 3 ? p.data : p.textContent.length <= 60 ? p.textContent : '';
+      const m = low(t).match(/(\p{L}[\p{L} ]{1,30}):$/u); return m ? m[1].trim() : ''; }
+    return ''; };
+  // how many of its kind stand in the same running text ("Directed by <a>..</a> and <a>..</a>"); 0: it stands in none
+  const inText = e => { const p = e.parentElement; return p && [...p.childNodes].some(n => n.nodeType === 3 && /\p{L}/u.test(n.data)) ?
+    [...p.children].filter(x => x.tagName === e.tagName && x.getClientRects().length).length : 0; };
 """
 
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
@@ -330,7 +339,7 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   if (!cands.length) return null;
   // "Burst" is a tag at the top and also the "Class" the task asks for: the one under that name is the answer
   const wanted = t => (t.match(/\p{L}{4,}/gu) || []).some(w => asked.some(x => x.slice(0, 5) === w.slice(0, 5)));
-  const named = cands.filter(([e, a]) => a === 'text' && [pairOf(e), blockOf(e)].some(p => p && wanted(word(p[0].innerText))));
+  const named = cands.filter(([e, a]) => a === 'text' && ([pairOf(e), blockOf(e)].some(p => p && wanted(word(p[0].innerText))) || wanted(leadOf(e))));
   const [el, attr] = (named.length ? named : cands).reduce((a, b) => (a[0].contains(b[0]) ? b : a));
   const stable = c => c && !/\d|^(active|selected|hover|focus|open|show)$/i.test(c);  // a number in it is often an id
   const part = (e, nth) => { let x = e.tagName.toLowerCase();
@@ -350,6 +359,7 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   const out = { sel, attr }; const block = attr === 'text' && !pairOf(el) && !!blockOf(el) && wanted(word(blockOf(el)[0].innerText));
   const pair = attr === 'text' ? factOf(el, block) : null; const says_ = pair ? word(pair[0].innerText) : '';
   if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === want; if (block) out.block = true; }
+  if (attr === 'text' && !out.label) { const lead = leadOf(el); if (lead && wanted(lead)) out.lead = lead; else if (inText(el) === 1) out.alone = true; }
   if (seen.length && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
@@ -357,7 +367,7 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   // other has, a heading): what stands here on another page may be something else.
   const spots = cands.filter(([e, a]) => a === 'text' && !cands.some(([x]) => x !== e && e.contains(x)));
   const single = e => { const b = part(e, false); return b.includes('.') && document.querySelectorAll(b).length === 1; };
-  let own = !!out.short || !!out.label || /^H[1-3]$/.test(el.tagName);
+  let own = !!out.short || !!out.label || !!out.lead || /^H[1-3]$/.test(el.tagName);
   for (let e = el, k = 0; !own && e && k < 4 && low(e.innerText) === want; k++, e = e.parentElement) own = !!(e.id && stable(e.id)) || single(e);
   if (attr === 'text' && spots.length > 1 && !own) out.many = spots.length;
   return out;
@@ -369,6 +379,7 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
   // a hidden element still has innerText: never read it
   const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
     if (spec.label) { const pair = factOf(e, spec.block); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
+    if (spec.lead ? leadOf(e) !== low(spec.lead) : spec.alone && inText(e) > 1) return null;
     const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
     return attr === 'text' ? whole(v, e) : v || null; };
   let a = text(get(spec.sel)), b = null;
@@ -376,7 +387,9 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
     for (const [tag, k] of spec.seen[1]) { if (!e) break; e = [...e.children].filter(x => x.tagName.toLowerCase() === tag && shown(x))[k] || null; }
     b = text(e); }
   if (a && b && a !== b) return null;  // "the first one shown" is not where it was: do not guess
-  return a || b || (spec.short ? text(get(spec.short)) : null); }"""
+  const c = a || b || (spec.short ? text(get(spec.short)) : null); if (c || !spec.lead) return c;
+  const got = new Set([...document.querySelectorAll('body *')].filter(e => leadOf(e) === low(spec.lead) && vis(e)).map(text));
+  return got.size === 1 ? [...got][0] : null; }"""
 
 READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
   if (block) { for (const e of document.querySelectorAll('body *')) { const v = e.nextElementSibling;
@@ -459,7 +472,7 @@ def same_option(a: Any, b: Any) -> bool:
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
-                     r"\b(?:cookies?|all)\b|^close ad\b", re.I)  # closing a banner: no choice of the task's
+                     r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^do not consent\b", re.I)  # closing a banner: no choice of the task's
 
 
 _PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
@@ -739,7 +752,10 @@ def drop_text(text: str) -> str:
 
 
 def _frame_key(frame: Any) -> str:
-    return frame.name or _path_key(frame.url)
+    """What a frame is called. The frames of adverts have the whole advert as their name: it goes beside every element
+    of the frame, so a long one is cut."""
+    key = frame.name or _path_key(frame.url)
+    return key if len(key) <= 100 else f"{key[:40]}~{hashlib.sha1(key.encode('utf-8', 'replace')).hexdigest()[:8]}"
 
 
 class Gone(PageError):
@@ -1352,7 +1368,7 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
 
 
 def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> str:
-    out = [f"URL: {obs.get('url', '')}", f"TITLE: {obs.get('title', '')}"]
+    out = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
     if obs.get("tabs"):
         out.append("TABS (switch_tab value = number): " + "; ".join(
             f"[{t['i']}]{' (current)' if t['current'] else ''} {t['url']}" for t in obs["tabs"]))
@@ -1375,7 +1391,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> st
             bits.append("disabled")
         if e.get("frame"):
             bits.append(f"in frame {json.dumps(e['frame'])}")
-        out.append(" ".join(bits))
+        out.append(" ".join(bits)[:2000])
     text = obs.get("text") or ""
     out.append("PAGE TEXT:")
     out.append(excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) +
@@ -1511,13 +1527,16 @@ def acting_params(skill: dict) -> set[str]:
     # without a value behind it: an unmarked "Add to cart" may have been about this very value.
     ans = skill.get("answer") or {}
     steps = skill.get("steps") or []
-    if all(st.get("verb") in ("scroll", "wait", "hover", "back", "goto") or chosen_by_task(st) or DISMISS.search(
-               str((st.get("target") or {}).get("name") or "")) or rx.search(str(st.get("value") or ""))
-           or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
-           or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or "")))
-           for i, st in enumerate(steps)):
-        if ans.get("beside"):
-            used.add(ans["beside"]["param"])
+    loose = [st for i, st in enumerate(steps) if not (
+        st.get("verb") in ("scroll", "wait", "hover", "back", "goto") or chosen_by_task(st) or DISMISS.search(
+            str((st.get("target") or {}).get("name") or "")) or rx.search(str(st.get("value") or ""))
+        or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
+        or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or ""))))]
+    # A link that only opened a page ("Drivers") did nothing about a value; its row on that page still has to say it.
+    if ans.get("beside") and all(st.get("verb") == "click" and (st.get("target") or {}).get("role") == "link"
+                                 and (st.get("after") or {}).get("url") for st in loose):
+        used.add(ans["beside"]["param"])
+    if not loose:
         if ans.get("kind") == "pattern":
             used.update(rx.findall(ans.get("pre") or "") + rx.findall(ans.get("post") or ""))
     return used
@@ -1654,6 +1673,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         alts = [b for b in branches or [] if b.get("after")]
         hit: list[int] = []
         link = got.get("to") or "" if verb == "click" and chosen_by_task(step) and step["after"].get("url") else ""
+        banner = verb == "click" and not chosen_by_task(step) and not step["after"].get("url") and bool(
+            DISMISS.search(str((step.get("target") or {}).get("name") or "")))
 
         def landed(u: str, t: str) -> bool:
             if check_after(step, u, t, values, ids_follow, before_text):
@@ -1666,7 +1687,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
-            return False
+            # a banner is dealt with once its button is gone: what shows then may be another advert each time
+            return banner and not tab.resolve(spec).get("ok")
         if not tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=2.0):
             info["observed_after"] = observed_change(before_url, before_text, *tab.state())
             return False, "no_change", info

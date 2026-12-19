@@ -1,0 +1,14 @@
+all          n= 94 right= 88 wrong= 1 unsure= 5 mean=  7.79s med=  6.26s p90= 16.20s $1.9810 calls=100
+first visit  n= 22 right= 21 wrong= 0 unsure= 1 mean= 12.15s med= 10.94s p90= 17.12s $0.3833 calls=49
+repeats      n= 66 right= 62 wrong= 1 unsure= 3 mean=  6.01s med=  4.69s p90= 13.08s $1.5078 calls=36
+exact        n= 22 right= 21 wrong= 0 unsure= 1 mean=  5.25s med=  3.53s p90=  7.15s $1.3737 calls=6
+same shape   n= 37 right= 34 wrong= 1 unsure= 2 mean=  6.33s med=  4.71s p90= 13.13s $0.1191 calls=22
+reworded     n=  7 right=  7 wrong= 0 unsure= 0 mean=  6.67s med=  6.76s p90=  7.52s $0.0149 calls=8
+related      n=  6 right=  5 wrong= 0 unsure= 1 mean= 11.46s med= 10.57s p90= 13.02s $0.0900 calls=15
+failure classes: first_step=5, misunderstanding=1
+  w11_fungus_family_03 wrong action_template_replay class=misunderstanding failure= at=None 'Boletales' | want Boletaceae | 
+  w17_skyrim_class_01 unsure unsure class=first_step failure=gave_up at=None None | want Warrior | stopped after sending data: impossible: Cloudflare security verification blocks access to 
+  w17_skyrim_class_02 unsure unsure class=first_step failure=gave_up at=None None | want Warrior | stopped after sending data: impossible: Cloudflare security verification blocks access to 
+  w17_skyrim_class_03 unsure unsure class=first_step failure=gave_up at=None None | want Thief | stopped after sending data: impossible: Cloudflare security verification is blocking acces
+  w17_skyrim_class_04 unsure unsure class=first_step failure=gave_up at=None None | want Vampire | stopped after sending data: impossible: Cloudflare security verification blocks access to 
+  w17_skyrim_class_05 unsure unsure class=first_step failure=gave_up at=None None | want Wood Elf | stopped after sending data: impossible: Cloudflare security verification is blocking acces

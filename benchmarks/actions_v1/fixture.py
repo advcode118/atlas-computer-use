@@ -116,6 +116,24 @@ EXTRA_PAGES = {
                                     "".join(f"<option value='{v}'>{n}" for n, v in xs) + "</select>" for xs in (
                                         (("001 Snorlax", "by number"), ("002 Lapras", "by number")), (("Gengar", "Shadow"), ("Golem", "Rock")),
                                         (("Lapras", "Transport"), ("Magnemite", "Magnet")), (("Snorlax", "Sleeping"),))) + "<p id=o></p>"),
+    # a line of facts in which the first page links one and the next page two; songs by one and by two
+    "/mushrooms": ("Mushrooms", "".join(f"<a href='/mushroom/{n.lower()}'>{n}</a><br>" for n in ("Amanita", "Boletus", "Cantharellus"))),
+    **{f"/mushroom/{n.lower()}": (n, f"<h1>{n}</h1><p>Phylum:&nbsp;Basidiomycota - Order:&nbsp;{o} - Family:&nbsp;<a href='/f'>{f}</a></p>"
+                                    f"<p>Recorded in {town}, sung by {by}</p>")
+       for n, o, f, town, by in (("Amanita", "Agaricales", "Amanitaceae", "Leeds", "<a href='/s'>Ann Lee</a>"),
+                           ("Boletus", "<a href='/o'>Boletales</a>", "Boletaceae", "York", "<a href='/s'>Bo Ray</a> and <a href='/s'>Cy Fox</a>"),
+                           ("Cantharellus", "Cantharellales", "Cantharellaceae", "Bath", "<a href='/s'>Di May</a>"))},
+    # a link to a table in which each row is about another driver
+    "/paddock": ("Paddock", "<a href='/drivers'>Drivers</a>"),
+    "/drivers": ("Drivers", "<table><tr><th>Name<th>From<th>Begin in<th>Last" + "".join(
+        f"<tr><td><a href='/d'>{n}</a><td>{c}<td><a href='/y'>{a}</a><td>{z}" for n, c, a, z in (
+            ("ALONSO Fernando", "Spain", 2001, 2026), ("GASLY Pierre", "France", 2017, 2026), ("HAMILTON Lewis", "UK", 2007, 2025))) + "</table>"),
+    # a banner, and behind it another advert at each visit
+    "/adverts": ("Adverts", "<div id=b><p>We use cookies here</p><button onclick=\"document.getElementById('b').remove();document.getElementById('a')"
+                            ".textContent='Buy number '+String.fromCharCode(...[1,2,3,4,5,6].map(()=>97+Math.random()*26))+' today'\">Accept necessary</button></div>"
+                            "<p id=a></p><button onclick=\"document.getElementById('o').textContent='Total: 31'\">Show the total</button><p id=o></p>"),
+    # an advert whose frame has the whole advert as its name
+    "/ad-frame": ("Ad frame", f'<p>Total: 12</p><iframe name="1-0-40;{"x" * 20000}" src="/frame-form" width="500" height="160"></iframe>'),
     # links that say the name in one element and another name after it
     "/moths": ("Moths", "".join(f"<a href='/moth/{b.split()[0].lower()}'><strong>{a}</strong> <em>{b}</em></a><br>" for a, b in (
         ("Garden Tiger", "Arctia caja"), ("Brimstone Moth", "Opisthograptis luteolata"), ("Emperor Moth Trap", "Robinson kind")))),

@@ -1,0 +1,757 @@
+{
+ "version": 16,
+ "blind": [
+  {
+   "id": "w1_gematria_01",
+   "family": "w1_gematria",
+   "role": "learn",
+   "start_url": "https://www.gematrix.org/",
+   "task": "On https://www.gematrix.org/ look up compass and tell me its value in Simple Gematria",
+   "expected": "86"
+  },
+  {
+   "id": "w1_gematria_02",
+   "family": "w1_gematria",
+   "role": "exact",
+   "start_url": "https://www.gematrix.org/",
+   "task": "On https://www.gematrix.org/ look up compass and tell me its value in Simple Gematria",
+   "expected": "86"
+  },
+  {
+   "id": "w1_gematria_03",
+   "family": "w1_gematria",
+   "role": "sibling",
+   "start_url": "https://www.gematrix.org/",
+   "task": "On https://www.gematrix.org/ look up silver lantern and tell me its value in Simple Gematria",
+   "expected": "169"
+  },
+  {
+   "id": "w1_gematria_04",
+   "family": "w1_gematria",
+   "role": "sibling",
+   "start_url": "https://www.gematrix.org/",
+   "task": "On https://www.gematrix.org/ look up north and tell me its value in Simple Gematria",
+   "expected": "75"
+  },
+  {
+   "id": "w2_emoji_version_01",
+   "family": "w2_emoji_version",
+   "role": "learn",
+   "start_url": "https://emojipedia.org/",
+   "task": "On https://emojipedia.org/ search for the emoji Teapot, open its page and tell me which Unicode version it was approved in",
+   "expected": "13.0"
+  },
+  {
+   "id": "w2_emoji_version_02",
+   "family": "w2_emoji_version",
+   "role": "exact",
+   "start_url": "https://emojipedia.org/",
+   "task": "On https://emojipedia.org/ search for the emoji Teapot, open its page and tell me which Unicode version it was approved in",
+   "expected": "13.0"
+  },
+  {
+   "id": "w2_emoji_version_03",
+   "family": "w2_emoji_version",
+   "role": "sibling",
+   "start_url": "https://emojipedia.org/",
+   "task": "On https://emojipedia.org/ search for the emoji Compass, open its page and tell me which Unicode version it was approved in",
+   "expected": "11.0"
+  },
+  {
+   "id": "w2_emoji_version_04",
+   "family": "w2_emoji_version",
+   "role": "sibling",
+   "start_url": "https://emojipedia.org/",
+   "task": "On https://emojipedia.org/ search for the emoji Otter, open its page and tell me which Unicode version it was approved in",
+   "expected": "12.0"
+  },
+  {
+   "id": "w3_color_hex_01",
+   "family": "w3_color_hex",
+   "role": "learn",
+   "start_url": "https://www.color-name.com/",
+   "task": "On https://www.color-name.com/ search for the color Cobalt, open the one called exactly Cobalt and tell me its hex code",
+   "expected": "#043D9C"
+  },
+  {
+   "id": "w3_color_hex_02",
+   "family": "w3_color_hex",
+   "role": "exact",
+   "start_url": "https://www.color-name.com/",
+   "task": "On https://www.color-name.com/ search for the color Cobalt, open the one called exactly Cobalt and tell me its hex code",
+   "expected": "#043D9C"
+  },
+  {
+   "id": "w3_color_hex_03",
+   "family": "w3_color_hex",
+   "role": "sibling",
+   "start_url": "https://www.color-name.com/",
+   "task": "On https://www.color-name.com/ search for the color Periwinkle, open the one called exactly Periwinkle and tell me its hex code",
+   "expected": "#CCCCFF"
+  },
+  {
+   "id": "w3_color_hex_04",
+   "family": "w3_color_hex",
+   "role": "sibling",
+   "start_url": "https://www.color-name.com/",
+   "task": "On https://www.color-name.com/ search for the color Chartreuse, open the one called exactly Chartreuse and tell me its hex code",
+   "expected": "#7FFF00"
+  },
+  {
+   "id": "w4_surname_usage_01",
+   "family": "w4_surname_usage",
+   "role": "learn",
+   "start_url": "https://surnames.behindthename.com/",
+   "task": "On https://surnames.behindthename.com/ look up the surname Schumacher and tell me its usage (the language or country)",
+   "expected": "German"
+  },
+  {
+   "id": "w4_surname_usage_02",
+   "family": "w4_surname_usage",
+   "role": "exact",
+   "start_url": "https://surnames.behindthename.com/",
+   "task": "On https://surnames.behindthename.com/ look up the surname Schumacher and tell me its usage (the language or country)",
+   "expected": "German"
+  },
+  {
+   "id": "w4_surname_usage_03",
+   "family": "w4_surname_usage",
+   "role": "sibling",
+   "start_url": "https://surnames.behindthename.com/",
+   "task": "On https://surnames.behindthename.com/ look up the surname Ferrari and tell me its usage (the language or country)",
+   "expected": "Italian"
+  },
+  {
+   "id": "w4_surname_usage_04",
+   "family": "w4_surname_usage",
+   "role": "reworded",
+   "start_url": "https://surnames.behindthename.com/",
+   "task": "Go to https://surnames.behindthename.com/, find the surname Kowalski and report the usage its page gives",
+   "expected": "Polish"
+  },
+  {
+   "id": "w5_tree_family_01",
+   "family": "w5_tree_family",
+   "role": "learn",
+   "start_url": "https://www.treesandshrubsonline.org/",
+   "task": "On https://www.treesandshrubsonline.org/ search for Davidia involucrata, open its page and tell me its family",
+   "expected": "Nyssaceae"
+  },
+  {
+   "id": "w5_tree_family_02",
+   "family": "w5_tree_family",
+   "role": "exact",
+   "start_url": "https://www.treesandshrubsonline.org/",
+   "task": "On https://www.treesandshrubsonline.org/ search for Davidia involucrata, open its page and tell me its family",
+   "expected": "Nyssaceae"
+  },
+  {
+   "id": "w5_tree_family_03",
+   "family": "w5_tree_family",
+   "role": "sibling",
+   "start_url": "https://www.treesandshrubsonline.org/",
+   "task": "On https://www.treesandshrubsonline.org/ search for Parrotia persica, open its page and tell me its family",
+   "expected": "Hamamelidaceae"
+  },
+  {
+   "id": "w5_tree_family_04",
+   "family": "w5_tree_family",
+   "role": "sibling",
+   "start_url": "https://www.treesandshrubsonline.org/",
+   "task": "On https://www.treesandshrubsonline.org/ search for Liriodendron tulipifera, open its page and tell me its family",
+   "expected": "Magnoliaceae"
+  },
+  {
+   "id": "w6_kanji_strokes_01",
+   "family": "w6_kanji_strokes",
+   "role": "learn",
+   "start_url": "https://www.kanjidamage.com/",
+   "task": "On https://www.kanjidamage.com/ search for the kanji that means bamboo, open its page and tell me how many strokes it has",
+   "expected": "6"
+  },
+  {
+   "id": "w6_kanji_strokes_02",
+   "family": "w6_kanji_strokes",
+   "role": "exact",
+   "start_url": "https://www.kanjidamage.com/",
+   "task": "On https://www.kanjidamage.com/ search for the kanji that means bamboo, open its page and tell me how many strokes it has",
+   "expected": "6"
+  },
+  {
+   "id": "w6_kanji_strokes_03",
+   "family": "w6_kanji_strokes",
+   "role": "sibling",
+   "start_url": "https://www.kanjidamage.com/",
+   "task": "On https://www.kanjidamage.com/ search for the kanji that means horse, open its page and tell me how many strokes it has",
+   "expected": "10"
+  },
+  {
+   "id": "w6_kanji_strokes_04",
+   "family": "w6_kanji_strokes",
+   "role": "sibling",
+   "start_url": "https://www.kanjidamage.com/",
+   "task": "On https://www.kanjidamage.com/ search for the kanji that means mountain, open its page and tell me how many strokes it has",
+   "expected": "3"
+  },
+  {
+   "id": "w7_book_published_01",
+   "family": "w7_book_published",
+   "role": "learn",
+   "start_url": "https://www.litcharts.com/",
+   "task": "On https://www.litcharts.com/ search for the guide to Frankenstein, open it and tell me the year the book was published",
+   "expected": "1818"
+  },
+  {
+   "id": "w7_book_published_02",
+   "family": "w7_book_published",
+   "role": "exact",
+   "start_url": "https://www.litcharts.com/",
+   "task": "On https://www.litcharts.com/ search for the guide to Frankenstein, open it and tell me the year the book was published",
+   "expected": "1818"
+  },
+  {
+   "id": "w7_book_published_03",
+   "family": "w7_book_published",
+   "role": "sibling",
+   "start_url": "https://www.litcharts.com/",
+   "task": "On https://www.litcharts.com/ search for the guide to Of Mice and Men, open it and tell me the year the book was published",
+   "expected": "1937"
+  },
+  {
+   "id": "w7_book_published_04",
+   "family": "w7_book_published",
+   "role": "reworded",
+   "start_url": "https://www.litcharts.com/",
+   "task": "Go to https://www.litcharts.com/, look up the guide to Fahrenheit 451 and report the year the book was published",
+   "expected": "1953"
+  },
+  {
+   "id": "w8_text_reverse_01",
+   "family": "w8_text_reverse",
+   "role": "learn",
+   "start_url": "https://www.textreverse.com/",
+   "task": "On https://www.textreverse.com/ reverse the text compass rose and tell me the result",
+   "expected": "esor ssapmoc"
+  },
+  {
+   "id": "w8_text_reverse_02",
+   "family": "w8_text_reverse",
+   "role": "exact",
+   "start_url": "https://www.textreverse.com/",
+   "task": "On https://www.textreverse.com/ reverse the text compass rose and tell me the result",
+   "expected": "esor ssapmoc"
+  },
+  {
+   "id": "w8_text_reverse_03",
+   "family": "w8_text_reverse",
+   "role": "sibling",
+   "start_url": "https://www.textreverse.com/",
+   "task": "On https://www.textreverse.com/ reverse the text silver lantern and tell me the result",
+   "expected": "nretnal revlis"
+  },
+  {
+   "id": "w8_text_reverse_04",
+   "family": "w8_text_reverse",
+   "role": "reworded",
+   "start_url": "https://www.textreverse.com/",
+   "task": "Go to https://www.textreverse.com/, turn north by west back to front and report what comes out",
+   "expected": "tsew yb htron"
+  },
+  {
+   "id": "w9_ship_class_01",
+   "family": "w9_ship_class",
+   "role": "learn",
+   "start_url": "https://www.halopedia.org/Main_Page",
+   "task": "On https://www.halopedia.org/Main_Page search for the ship UNSC In Amber Clad, open its page and tell me its class",
+   "expected": "Stalwart-class"
+  },
+  {
+   "id": "w9_ship_class_02",
+   "family": "w9_ship_class",
+   "role": "exact",
+   "start_url": "https://www.halopedia.org/Main_Page",
+   "task": "On https://www.halopedia.org/Main_Page search for the ship UNSC In Amber Clad, open its page and tell me its class",
+   "expected": "Stalwart-class"
+  },
+  {
+   "id": "w9_ship_class_03",
+   "family": "w9_ship_class",
+   "role": "sibling",
+   "start_url": "https://www.halopedia.org/Main_Page",
+   "task": "On https://www.halopedia.org/Main_Page search for the ship UNSC Pillar of Autumn, open its page and tell me its class",
+   "expected": "Halcyon-class"
+  },
+  {
+   "id": "w9_ship_class_04",
+   "family": "w9_ship_class",
+   "role": "sibling",
+   "start_url": "https://www.halopedia.org/Main_Page",
+   "task": "On https://www.halopedia.org/Main_Page search for the ship UNSC Forward Unto Dawn, open its page and tell me its class",
+   "expected": "Charon-class"
+  },
+  {
+   "id": "w9_ship_class_05",
+   "family": "w9_ship_class",
+   "role": "related",
+   "start_url": "https://www.halopedia.org/Main_Page",
+   "task": "On https://www.halopedia.org/Main_Page search for the ship UNSC Forward Unto Dawn, open its page and tell me its manufacturer",
+   "expected": "SinoViet Heavy Machinery"
+  },
+  {
+   "id": "w10_boss_location_01",
+   "family": "w10_boss_location",
+   "role": "learn",
+   "start_url": "https://www.metroidwiki.org/",
+   "task": "On https://www.metroidwiki.org/ search for the boss Phantoon, open its page and tell me its location",
+   "expected": "Wrecked Ship"
+  },
+  {
+   "id": "w10_boss_location_02",
+   "family": "w10_boss_location",
+   "role": "exact",
+   "start_url": "https://www.metroidwiki.org/",
+   "task": "On https://www.metroidwiki.org/ search for the boss Phantoon, open its page and tell me its location",
+   "expected": "Wrecked Ship"
+  },
+  {
+   "id": "w10_boss_location_03",
+   "family": "w10_boss_location",
+   "role": "sibling",
+   "start_url": "https://www.metroidwiki.org/",
+   "task": "On https://www.metroidwiki.org/ search for the boss Crocomire, open its page and tell me its location",
+   "expected": "Norfair"
+  },
+  {
+   "id": "w10_boss_location_04",
+   "family": "w10_boss_location",
+   "role": "reworded",
+   "start_url": "https://www.metroidwiki.org/",
+   "task": "Go to https://www.metroidwiki.org/, look up the boss Draygon and report the location on its page",
+   "expected": "Maridia"
+  },
+  {
+   "id": "w11_fungus_family_01",
+   "family": "w11_fungus_family",
+   "role": "learn",
+   "start_url": "https://www.first-nature.com/fungi/index1binom.php",
+   "task": "On https://www.first-nature.com/fungi/index1binom.php open the page of Amanita muscaria and tell me its family",
+   "expected": "Amanitaceae"
+  },
+  {
+   "id": "w11_fungus_family_02",
+   "family": "w11_fungus_family",
+   "role": "exact",
+   "start_url": "https://www.first-nature.com/fungi/index1binom.php",
+   "task": "On https://www.first-nature.com/fungi/index1binom.php open the page of Amanita muscaria and tell me its family",
+   "expected": "Amanitaceae"
+  },
+  {
+   "id": "w11_fungus_family_03",
+   "family": "w11_fungus_family",
+   "role": "sibling",
+   "start_url": "https://www.first-nature.com/fungi/index1binom.php",
+   "task": "On https://www.first-nature.com/fungi/index1binom.php open the page of Boletus edulis and tell me its family",
+   "expected": "Boletaceae"
+  },
+  {
+   "id": "w11_fungus_family_04",
+   "family": "w11_fungus_family",
+   "role": "sibling",
+   "start_url": "https://www.first-nature.com/fungi/index1binom.php",
+   "task": "On https://www.first-nature.com/fungi/index1binom.php open the page of Cantharellus cibarius and tell me its family",
+   "expected": "Cantharellaceae"
+  },
+  {
+   "id": "w11_fungus_family_05",
+   "family": "w11_fungus_family",
+   "role": "related",
+   "start_url": "https://www.first-nature.com/fungi/index1binom.php",
+   "task": "On https://www.first-nature.com/fungi/index1binom.php open the page of Cantharellus cibarius and tell me its order",
+   "expected": "Cantharellales"
+  },
+  {
+   "id": "w12_sha256_01",
+   "family": "w12_sha256",
+   "role": "learn",
+   "start_url": "https://xorbin.com/tools/sha256-hash-calculator",
+   "task": "On https://xorbin.com/tools/sha256-hash-calculator work out the SHA-256 hash of the text compass and tell me the whole hash",
+   "expected": "d1068beeb96a6a79937661d5cc9f290dddaa5730e64b7ab2b238078a1194c614"
+  },
+  {
+   "id": "w12_sha256_02",
+   "family": "w12_sha256",
+   "role": "exact",
+   "start_url": "https://xorbin.com/tools/sha256-hash-calculator",
+   "task": "On https://xorbin.com/tools/sha256-hash-calculator work out the SHA-256 hash of the text compass and tell me the whole hash",
+   "expected": "d1068beeb96a6a79937661d5cc9f290dddaa5730e64b7ab2b238078a1194c614"
+  },
+  {
+   "id": "w12_sha256_03",
+   "family": "w12_sha256",
+   "role": "sibling",
+   "start_url": "https://xorbin.com/tools/sha256-hash-calculator",
+   "task": "On https://xorbin.com/tools/sha256-hash-calculator work out the SHA-256 hash of the text silver lantern and tell me the whole hash",
+   "expected": "87b173480107cf587e0d464ab1066fa42d135f53e76ad289263cf1ea9a206d72"
+  },
+  {
+   "id": "w12_sha256_04",
+   "family": "w12_sha256",
+   "role": "sibling",
+   "start_url": "https://xorbin.com/tools/sha256-hash-calculator",
+   "task": "On https://xorbin.com/tools/sha256-hash-calculator work out the SHA-256 hash of the text north by west and tell me the whole hash",
+   "expected": "3f09a572bfa52fda35f4e0a6ff8f8ec9684edba1ef599f3972e0dd3e96e377cf"
+  },
+  {
+   "id": "w13_common_multiple_01",
+   "family": "w13_common_multiple",
+   "role": "learn",
+   "start_url": "https://www.calculator-online.net/lcm-calculator/",
+   "task": "On https://www.calculator-online.net/lcm-calculator/ work out the least common multiple of 12 and 18 and tell me the result",
+   "expected": "36"
+  },
+  {
+   "id": "w13_common_multiple_02",
+   "family": "w13_common_multiple",
+   "role": "exact",
+   "start_url": "https://www.calculator-online.net/lcm-calculator/",
+   "task": "On https://www.calculator-online.net/lcm-calculator/ work out the least common multiple of 12 and 18 and tell me the result",
+   "expected": "36"
+  },
+  {
+   "id": "w13_common_multiple_03",
+   "family": "w13_common_multiple",
+   "role": "sibling",
+   "start_url": "https://www.calculator-online.net/lcm-calculator/",
+   "task": "On https://www.calculator-online.net/lcm-calculator/ work out the least common multiple of 21 and 35 and tell me the result",
+   "expected": "105"
+  },
+  {
+   "id": "w13_common_multiple_04",
+   "family": "w13_common_multiple",
+   "role": "sibling",
+   "start_url": "https://www.calculator-online.net/lcm-calculator/",
+   "task": "On https://www.calculator-online.net/lcm-calculator/ work out the least common multiple of 8 and 14 and tell me the result",
+   "expected": "56"
+  },
+  {
+   "id": "w14_composer_born_01",
+   "family": "w14_composer_born",
+   "role": "learn",
+   "start_url": "https://www.classicfm.com/composers/",
+   "task": "On https://www.classicfm.com/composers/ open the page of the composer Holst and tell me the year of birth",
+   "expected": "1874"
+  },
+  {
+   "id": "w14_composer_born_02",
+   "family": "w14_composer_born",
+   "role": "exact",
+   "start_url": "https://www.classicfm.com/composers/",
+   "task": "On https://www.classicfm.com/composers/ open the page of the composer Holst and tell me the year of birth",
+   "expected": "1874"
+  },
+  {
+   "id": "w14_composer_born_03",
+   "family": "w14_composer_born",
+   "role": "sibling",
+   "start_url": "https://www.classicfm.com/composers/",
+   "task": "On https://www.classicfm.com/composers/ open the page of the composer Sibelius and tell me the year of birth",
+   "expected": "1865"
+  },
+  {
+   "id": "w14_composer_born_04",
+   "family": "w14_composer_born",
+   "role": "reworded",
+   "start_url": "https://www.classicfm.com/composers/",
+   "task": "Go to https://www.classicfm.com/composers/, find the composer Grieg in the list and report the year of birth",
+   "expected": "1843"
+  },
+  {
+   "id": "w15_yeast_attenuation_01",
+   "family": "w15_yeast_attenuation",
+   "role": "learn",
+   "start_url": "https://www.brewersfriend.com/yeast/",
+   "task": "On https://www.brewersfriend.com/yeast/ search for Danstar - Nottingham Ale Yeast, open its page and tell me its attenuation",
+   "expected": "77"
+  },
+  {
+   "id": "w15_yeast_attenuation_02",
+   "family": "w15_yeast_attenuation",
+   "role": "exact",
+   "start_url": "https://www.brewersfriend.com/yeast/",
+   "task": "On https://www.brewersfriend.com/yeast/ search for Danstar - Nottingham Ale Yeast, open its page and tell me its attenuation",
+   "expected": "77"
+  },
+  {
+   "id": "w15_yeast_attenuation_03",
+   "family": "w15_yeast_attenuation",
+   "role": "sibling",
+   "start_url": "https://www.brewersfriend.com/yeast/",
+   "task": "On https://www.brewersfriend.com/yeast/ search for Fermentis - Safale - American Ale Yeast US-05, open its page and tell me its attenuation",
+   "expected": "81"
+  },
+  {
+   "id": "w15_yeast_attenuation_04",
+   "family": "w15_yeast_attenuation",
+   "role": "sibling",
+   "start_url": "https://www.brewersfriend.com/yeast/",
+   "task": "On https://www.brewersfriend.com/yeast/ search for Danstar - Belle Saison Yeast, open its page and tell me its attenuation",
+   "expected": "80"
+  },
+  {
+   "id": "w15_yeast_attenuation_05",
+   "family": "w15_yeast_attenuation",
+   "role": "related",
+   "start_url": "https://www.brewersfriend.com/yeast/",
+   "task": "On https://www.brewersfriend.com/yeast/ search for Danstar - Belle Saison Yeast, open its page and tell me its flocculation",
+   "expected": "Low"
+  },
+  {
+   "id": "w16_driver_began_01",
+   "family": "w16_driver_began",
+   "role": "learn",
+   "start_url": "https://www.statsf1.com/en/default.aspx",
+   "task": "On https://www.statsf1.com/en/default.aspx open the list of drivers and tell me the year ALONSO Fernando began",
+   "expected": "2001"
+  },
+  {
+   "id": "w16_driver_began_02",
+   "family": "w16_driver_began",
+   "role": "exact",
+   "start_url": "https://www.statsf1.com/en/default.aspx",
+   "task": "On https://www.statsf1.com/en/default.aspx open the list of drivers and tell me the year ALONSO Fernando began",
+   "expected": "2001"
+  },
+  {
+   "id": "w16_driver_began_03",
+   "family": "w16_driver_began",
+   "role": "sibling",
+   "start_url": "https://www.statsf1.com/en/default.aspx",
+   "task": "On https://www.statsf1.com/en/default.aspx open the list of drivers and tell me the year HAMILTON Lewis began",
+   "expected": "2007"
+  },
+  {
+   "id": "w16_driver_began_04",
+   "family": "w16_driver_began",
+   "role": "sibling",
+   "start_url": "https://www.statsf1.com/en/default.aspx",
+   "task": "On https://www.statsf1.com/en/default.aspx open the list of drivers and tell me the year GASLY Pierre began",
+   "expected": "2017"
+  },
+  {
+   "id": "w17_skyrim_class_01",
+   "family": "w17_skyrim_class",
+   "role": "learn",
+   "start_url": "https://en.uesp.net/wiki/Main_Page",
+   "task": "On https://en.uesp.net/wiki/Main_Page search for Skyrim:Lydia, open the page and tell me the class of this character",
+   "expected": "Warrior"
+  },
+  {
+   "id": "w17_skyrim_class_02",
+   "family": "w17_skyrim_class",
+   "role": "exact",
+   "start_url": "https://en.uesp.net/wiki/Main_Page",
+   "task": "On https://en.uesp.net/wiki/Main_Page search for Skyrim:Lydia, open the page and tell me the class of this character",
+   "expected": "Warrior"
+  },
+  {
+   "id": "w17_skyrim_class_03",
+   "family": "w17_skyrim_class",
+   "role": "sibling",
+   "start_url": "https://en.uesp.net/wiki/Main_Page",
+   "task": "On https://en.uesp.net/wiki/Main_Page search for Skyrim:Faendal, open the page and tell me the class of this character",
+   "expected": "Thief"
+  },
+  {
+   "id": "w17_skyrim_class_04",
+   "family": "w17_skyrim_class",
+   "role": "sibling",
+   "start_url": "https://en.uesp.net/wiki/Main_Page",
+   "task": "On https://en.uesp.net/wiki/Main_Page search for Skyrim:Serana, open the page and tell me the class of this character",
+   "expected": "Vampire"
+  },
+  {
+   "id": "w17_skyrim_class_05",
+   "family": "w17_skyrim_class",
+   "role": "related",
+   "start_url": "https://en.uesp.net/wiki/Main_Page",
+   "task": "On https://en.uesp.net/wiki/Main_Page search for Skyrim:Faendal, open the page and tell me the race of this character",
+   "expected": "Wood Elf"
+  },
+  {
+   "id": "w18_joker_rarity_01",
+   "family": "w18_joker_rarity",
+   "role": "learn",
+   "start_url": "https://balatrowiki.org/",
+   "task": "On https://balatrowiki.org/ search for the joker Blueprint, open its page and tell me its rarity",
+   "expected": "Rare"
+  },
+  {
+   "id": "w18_joker_rarity_02",
+   "family": "w18_joker_rarity",
+   "role": "exact",
+   "start_url": "https://balatrowiki.org/",
+   "task": "On https://balatrowiki.org/ search for the joker Blueprint, open its page and tell me its rarity",
+   "expected": "Rare"
+  },
+  {
+   "id": "w18_joker_rarity_03",
+   "family": "w18_joker_rarity",
+   "role": "sibling",
+   "start_url": "https://balatrowiki.org/",
+   "task": "On https://balatrowiki.org/ search for the joker Joker Stencil, open its page and tell me its rarity",
+   "expected": "Uncommon"
+  },
+  {
+   "id": "w18_joker_rarity_04",
+   "family": "w18_joker_rarity",
+   "role": "reworded",
+   "start_url": "https://balatrowiki.org/",
+   "task": "Go to https://balatrowiki.org/, look up the joker Photograph and report the rarity on its page",
+   "expected": "Common"
+  },
+  {
+   "id": "w18_joker_rarity_05",
+   "family": "w18_joker_rarity",
+   "role": "related",
+   "start_url": "https://balatrowiki.org/",
+   "task": "On https://balatrowiki.org/ search for the joker Photograph, open its page and tell me its buy price",
+   "expected": "5"
+  },
+  {
+   "id": "w19_melting_point_01",
+   "family": "w19_melting_point",
+   "role": "learn",
+   "start_url": "https://www.lenntech.com/periodic/periodic-chart.htm",
+   "task": "On https://www.lenntech.com/periodic/periodic-chart.htm open the page of the element Tungsten and tell me its melting point in °C",
+   "expected": "3414"
+  },
+  {
+   "id": "w19_melting_point_02",
+   "family": "w19_melting_point",
+   "role": "exact",
+   "start_url": "https://www.lenntech.com/periodic/periodic-chart.htm",
+   "task": "On https://www.lenntech.com/periodic/periodic-chart.htm open the page of the element Tungsten and tell me its melting point in °C",
+   "expected": "3414"
+  },
+  {
+   "id": "w19_melting_point_03",
+   "family": "w19_melting_point",
+   "role": "sibling",
+   "start_url": "https://www.lenntech.com/periodic/periodic-chart.htm",
+   "task": "On https://www.lenntech.com/periodic/periodic-chart.htm open the page of the element Bismuth and tell me its melting point in °C",
+   "expected": "271.406"
+  },
+  {
+   "id": "w19_melting_point_04",
+   "family": "w19_melting_point",
+   "role": "sibling",
+   "start_url": "https://www.lenntech.com/periodic/periodic-chart.htm",
+   "task": "On https://www.lenntech.com/periodic/periodic-chart.htm open the page of the element Iodine and tell me its melting point in °C",
+   "expected": "113.7"
+  },
+  {
+   "id": "w19_melting_point_05",
+   "family": "w19_melting_point",
+   "role": "related",
+   "start_url": "https://www.lenntech.com/periodic/periodic-chart.htm",
+   "task": "On https://www.lenntech.com/periodic/periodic-chart.htm open the page of the element Iodine and tell me its boiling point in °C",
+   "expected": "184.4"
+  },
+  {
+   "id": "w20_standard_year_01",
+   "family": "w20_standard_year",
+   "role": "learn",
+   "start_url": "https://www.jazzstandards.com/compositions/index.htm",
+   "task": "On https://www.jazzstandards.com/compositions/index.htm open the page of the song Body and Soul and tell me the year given with its title",
+   "expected": "1930"
+  },
+  {
+   "id": "w20_standard_year_02",
+   "family": "w20_standard_year",
+   "role": "exact",
+   "start_url": "https://www.jazzstandards.com/compositions/index.htm",
+   "task": "On https://www.jazzstandards.com/compositions/index.htm open the page of the song Body and Soul and tell me the year given with its title",
+   "expected": "1930"
+  },
+  {
+   "id": "w20_standard_year_03",
+   "family": "w20_standard_year",
+   "role": "sibling",
+   "start_url": "https://www.jazzstandards.com/compositions/index.htm",
+   "task": "On https://www.jazzstandards.com/compositions/index.htm open the page of the song Autumn Leaves and tell me the year given with its title",
+   "expected": "1947"
+  },
+  {
+   "id": "w20_standard_year_04",
+   "family": "w20_standard_year",
+   "role": "sibling",
+   "start_url": "https://www.jazzstandards.com/compositions/index.htm",
+   "task": "On https://www.jazzstandards.com/compositions/index.htm open the page of the song Summertime and tell me the year given with its title",
+   "expected": "1935"
+  },
+  {
+   "id": "w21_molar_mass_01",
+   "family": "w21_molar_mass",
+   "role": "learn",
+   "start_url": "https://www.webqc.org/mmcalc.php",
+   "task": "On https://www.webqc.org/mmcalc.php work out the molar mass of C8H10N4O2 and tell me the result in g/mol",
+   "expected": "194.1906"
+  },
+  {
+   "id": "w21_molar_mass_02",
+   "family": "w21_molar_mass",
+   "role": "exact",
+   "start_url": "https://www.webqc.org/mmcalc.php",
+   "task": "On https://www.webqc.org/mmcalc.php work out the molar mass of C8H10N4O2 and tell me the result in g/mol",
+   "expected": "194.1906"
+  },
+  {
+   "id": "w21_molar_mass_03",
+   "family": "w21_molar_mass",
+   "role": "sibling",
+   "start_url": "https://www.webqc.org/mmcalc.php",
+   "task": "On https://www.webqc.org/mmcalc.php work out the molar mass of NaCl and tell me the result in g/mol",
+   "expected": "58.4428"
+  },
+  {
+   "id": "w21_molar_mass_04",
+   "family": "w21_molar_mass",
+   "role": "reworded",
+   "start_url": "https://www.webqc.org/mmcalc.php",
+   "task": "Go to https://www.webqc.org/mmcalc.php, use the calculator to find the molar mass of C6H12O6 and report it in g/mol",
+   "expected": "180.1559"
+  },
+  {
+   "id": "w22_caesar_01",
+   "family": "w22_caesar",
+   "role": "learn",
+   "start_url": "https://www.boxentriq.com/ciphers/caesar-cipher",
+   "task": "On https://www.boxentriq.com/ciphers/caesar-cipher encode the word COMPASS with a Caesar shift of 3 and tell me the result",
+   "expected": "FRPSDVV"
+  },
+  {
+   "id": "w22_caesar_02",
+   "family": "w22_caesar",
+   "role": "exact",
+   "start_url": "https://www.boxentriq.com/ciphers/caesar-cipher",
+   "task": "On https://www.boxentriq.com/ciphers/caesar-cipher encode the word COMPASS with a Caesar shift of 3 and tell me the result",
+   "expected": "FRPSDVV"
+  },
+  {
+   "id": "w22_caesar_03",
+   "family": "w22_caesar",
+   "role": "sibling",
+   "start_url": "https://www.boxentriq.com/ciphers/caesar-cipher",
+   "task": "On https://www.boxentriq.com/ciphers/caesar-cipher encode the word LANTERN with a Caesar shift of 5 and tell me the result",
+   "expected": "QFSYJWS"
+  },
+  {
+   "id": "w22_caesar_04",
+   "family": "w22_caesar",
+   "role": "sibling",
+   "start_url": "https://www.boxentriq.com/ciphers/caesar-cipher",
+   "task": "On https://www.boxentriq.com/ciphers/caesar-cipher encode the word SILVER with a Caesar shift of 7 and tell me the result",
+   "expected": "ZPSCLY"
+  }
+ ]
+}
