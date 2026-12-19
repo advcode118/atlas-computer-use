@@ -53,6 +53,8 @@ Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser
 
 All but the currency code are fixed after the run (tests in `tests/test_compass_actions.py`), and measured on the next set only. `compare.py` now also knows "Just a moment" and "verification page" as a human check, for both arms; the numbers above were made before that.
 
+**Live pass after the fixes (tuning data, not a result).** Compass alone on the retired sets 14 to 17 at `9e6b16c3`, 405 tasks: 394 right, 0 wrong, 11 unsure. Set 17: 88 of 94; set 16: 89 of 94; set 15: 102 of 102; set 14: 115 of 115. Nine of the 11 are Cloudflare checks (Rosetta Code 4, UESP 5). The other two are Metal Archives, which gave a nearly empty page twice; a check is likely there too, but not confirmed. The later changes on `compass/leaner-pages` (`2e1e8193`) have passed the offline tests only.
+
 ## Set 16: repeats over 3x, but one wrong answer and one prompt that cost $1.36
 
 [Preregistered](PREREGISTRATION_v16.md), 94 pairs on 22 new sites. Run once per arm at commit `32298a3c` (`results/blind16_r1_*`, bars in `results/blind16_compare.json`). The 5 pairs on UESP, the Elder Scrolls wiki, are excluded under the preregistered rule, because its search showed Compass a human check. That leaves 89: 21 first visits, 63 repeats and 5 related tasks.
