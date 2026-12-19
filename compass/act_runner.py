@@ -31,6 +31,7 @@ from compass.actions import (
     _shown,
     challenge_on,
     chosen_by_task,
+    excerpt,
     expected_line,
     fill_in,
     is_external,
@@ -46,6 +47,7 @@ from compass.actions import (
     says_fixed,
     site_of,
     spans_for,
+    task_words,
     template_regex,
     templatize,
     whole_at,
@@ -721,7 +723,7 @@ class ActionRunner:
 
     def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
               values: dict | None = None, hint: str = "", read_first: bool = False) -> dict[str, Any]:
-        self._task = task
+        self._task, tab.words = task, task_words(task)
         recorded: list[dict] = []
         history: list[str] = []
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
@@ -754,7 +756,7 @@ class ActionRunner:
                                min(WAKE_S, max(0.0, deadline - time.monotonic() - 30)))
                 obs = tab.observe()
             face = _mask(tab.state()[1])
-            look = hash((obs.get("url"), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
+            look = hash((obs.get("url"), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1
             seen.add(look)
@@ -854,7 +856,7 @@ class ActionRunner:
             reply = self.eng._call_llm(meter, system=READ_SYSTEM, max_out=1200, effort=self.effort, tag="act_read",
                                        deadline=deadline, most_s=TURN_S, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
                                        messages=[{"role": "user", "content": f"TASK: {task}\n\n{done}\n\nURL: {url}\nPAGE TEXT:\n"
-                                                                             f"{text[:READ_CHARS]}{cut}"}])
+                                                                             f"{excerpt(text, tab.words, READ_CHARS)}{cut}"}])
         except BudgetExceeded:
             raise
         except Exception as exc:  # noqa: BLE001

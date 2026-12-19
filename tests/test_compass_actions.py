@@ -31,6 +31,12 @@ from compass.actions import (
     templatize,
     value_in,
     whole_at,
+    MAX_ELEMENTS,
+    render_observation,
+    task_words,
+    MORE_CHARS,
+    TEXT_CHARS,
+    excerpt,
 )
 from compass.act_runner import _param_for
 from compass.browser_use import FallbackOutcome
@@ -440,6 +446,33 @@ def test_a_wall_in_a_shadow_root_can_be_seen_and_answered(shop):
     assert "Ready: 42" in _on(shop, "/shadow-wall", work)
 
 
+def test_lists_and_named_links_are_shown_behind_hundreds_of_menu_links(shop):
+    """Set 14 got stuck on Serebii: only the first 160 controls were listed, the lists came after 400 links, and scrolling changed nothing."""
+    def work(tab):
+        tab.words = task_words("On https://x.test/menu choose Snorlax from the lists, then open the Zubrowka details of the menu thing")
+        seen = tab.observe()
+        tab.act("scroll", "", "More 450")
+        return seen, [e["name"] for e in tab.observe()["els"]]
+    seen, later = _on(shop, "/menus", work)
+    lists = [e for e in seen["els"] if e["tag"] == "select"]
+    assert len(seen["els"]) == MAX_ELEMENTS and len(lists) == 2 and lists[0]["options"][0] == "031 Snorlax"
+    assert "(32 in all)" in render_observation(seen) and "Zubrowka details" in [e["name"] for e in seen["els"]]
+    assert "More 450" in later and "More 450" not in [e["name"] for e in seen["els"]]
+
+
+def test_an_answer_far_down_a_long_page_is_shown(shop):
+    """On Serebii the answer stood 29,000 characters down; the model was shown 5,000 and scrolling showed no others."""
+    def work(tab):
+        tab.words = task_words("On https://x.test/deep tell me its classification")
+        first = render_observation(tab.observe())
+        tab.act("scroll", "", "Footer remark 250")
+        return first, render_observation(tab.observe())
+    first, later = _on(shop, "/deep", work)
+    assert "Classification Height\nSleeping kind 2.1m" in first and "Footer remark 250" not in first and "Footer remark 250" in later
+    assert len(later.split("PAGE TEXT:")[1]) < TEXT_CHARS + MORE_CHARS + 900
+    assert excerpt("short", ["x"], 100) == "short"
+
+
 def test_an_open_dialog_is_listed_first_on_a_crowded_page(shop):
     def work(tab):
         tab.act("click", tab.resolve({"role": "button", "name": "Open search", "near": "", "cands": []})["sel"])
@@ -494,6 +527,9 @@ def test_blind_action_set_is_pinned():
     v13 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v13.json").read_text(encoding="utf-8"))
     digest13 = hashlib.sha256(json.dumps(v13["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest13 == "8d4562f4f59855872b9b13eadf62f5e6418f1483d8b5cc6a07cf3a261d8a424a"
+    v14 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v14.json").read_text(encoding="utf-8"))
+    digest14 = hashlib.sha256(json.dumps(v14["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest14 == "58aba97bc07e8f39be3d0025e523a302365aa9ac04bb223f0d30aba80da2adbb"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():

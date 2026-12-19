@@ -1,0 +1,21 @@
+all          n=115 right=101 wrong= 2 unsure=12 mean= 19.38s med= 18.37s p90= 25.36s $2.2433 calls=696
+first visit  n= 26 right= 22 wrong= 1 unsure= 3 mean= 18.58s med= 18.44s p90= 22.99s $0.4968 calls=151
+repeats      n= 78 right= 69 wrong= 1 unsure= 8 mean= 19.51s med= 18.33s p90= 26.98s $1.5150 calls=474
+exact        n= 26 right= 23 wrong= 1 unsure= 2 mean= 21.05s med= 19.16s p90= 25.73s $0.5047 calls=162
+same shape   n= 42 right= 36 wrong= 0 unsure= 6 mean= 19.32s med= 18.38s p90= 26.98s $0.8701 calls=265
+reworded     n= 10 right= 10 wrong= 0 unsure= 0 mean= 16.27s med= 17.51s p90= 19.10s $0.1401 calls=47
+related      n= 11 right= 10 wrong= 0 unsure= 1 mean= 20.34s med= 20.47s p90= 25.00s $0.2316 calls=71
+  u2_iata_code_01 wrong browser_use class=- failure=- at=None 'The 3-letter location code for Ushuaia’s Malvinas Argentinas Airport  | want USH | 
+  u2_iata_code_02 wrong browser_use class=- failure=- at=None 'The 3-letter location code for Ushuaia (Malvinas Argentinas Airport)  | want USH | 
+  u13_distro_origin_01 unsure browser_use class=- failure=- at=None 'DistroWatch returned **403 Forbidden**, so I couldn’t open Slackware’ | want USA | 
+  u13_distro_origin_02 unsure browser_use class=- failure=- at=None 'I couldn’t verify Slackware’s origin on DistroWatch because both the  | want USA | 
+  u13_distro_origin_03 unsure browser_use class=- failure=- at=None 'I couldn’t verify Alpine’s origin on DistroWatch because both the hom | want Norway | 
+  u13_distro_origin_04 unsure browser_use class=- failure=- at=None 'I couldn’t verify Void’s origin on DistroWatch because both the homep | want Spain | 
+  u17_strategy_year_01 unsure browser_use class=- failure=- at=None 'StrategyWiki is blocked by a Cloudflare security verification page, s | want 1995 | 
+  u17_strategy_year_02 unsure browser_use class=- failure=- at=None 'I couldn’t verify the release year on StrategyWiki because its Cloudf | want 1995 | 
+  u17_strategy_year_03 unsure browser_use class=- failure=- at=None 'I couldn’t verify the release year on StrategyWiki because its Cloudf | want 1994 | 
+  u17_strategy_year_04 unsure browser_use class=- failure=- at=None 'StrategyWiki’s security verification blocked access, so I couldn’t op | want 1993 | 
+  u17_strategy_year_05 unsure browser_use class=- failure=- at=None 'I couldn’t verify the developer on StrategyWiki because its Cloudflar | want Quintet | 
+  u24_diffords_glass_01 unsure browser_use class=- failure=- at=None 'I couldn’t verify the glass because Difford’s Guide returned “403 For | want Coupe | 
+  u24_diffords_glass_03 unsure browser_use class=- failure=- at=None 'I couldn’t verify the glass because Difford’s Guide returned “403 For | want Flute | 
+  u24_diffords_glass_04 unsure browser_use class=- failure=- at=None 'I couldn’t verify the glass because Difford’s Guide returned “403 For | want Collins | 

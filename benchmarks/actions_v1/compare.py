@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import glob
 import json
+import re
 import statistics as st
 import sys
 from pathlib import Path
@@ -24,8 +25,15 @@ def load(pattern: str) -> dict[tuple[int, str], dict]:
     return out
 
 
+REFUSED = re.compile(r"\b(?:403|429|50[0234])\b|forbidden|access denied|cloudflare|captcha|bot check|"
+                     r"(?:security|human|browser) (?:check|verification)|(?:site|server) (?:is|was) (?:down|unavailable)", re.I)
+
+
 def external(r: dict) -> bool:
-    return r.get("failure_class") == "external" or "human check" in str(r.get("reason") or "")
+    """The site was down or refused this arm, in the arm's own words. Only a run that gave no answer can count as that."""
+    if r.get("failure_class") == "external" or "human check" in str(r.get("reason") or ""):
+        return True
+    return r.get("grade") == "unsure" and bool(REFUSED.search(f"{r.get('reason') or ''} {r.get('answer') or ''}"))
 
 
 def summary(rows: list[dict]) -> dict:

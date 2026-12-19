@@ -1,0 +1,13 @@
+all          n=115 right=110 wrong= 0 unsure= 5 mean=  8.57s med=  6.86s p90= 16.59s $0.8955 calls=133
+first visit  n= 26 right= 24 wrong= 0 unsure= 2 mean= 13.20s med= 12.05s p90= 18.06s $0.5293 calls=63
+repeats      n= 78 right= 75 wrong= 0 unsure= 3 mean=  6.26s med=  5.02s p90=  9.39s $0.2273 calls=38
+exact        n= 26 right= 25 wrong= 0 unsure= 1 mean=  5.54s med=  4.10s p90=  8.81s $0.0525 calls=6
+same shape   n= 42 right= 41 wrong= 0 unsure= 1 mean=  6.45s med=  4.98s p90=  8.97s $0.1282 calls=19
+reworded     n= 10 right=  9 wrong= 0 unsure= 1 mean=  7.37s med=  6.03s p90=  9.20s $0.0466 calls=13
+related      n= 11 right= 11 wrong= 0 unsure= 0 mean= 14.00s med= 10.62s p90= 18.00s $0.1388 calls=32
+failure classes: first_step=5
+  u5_winget_publisher_01 unsure unsure class=first_step failure=gave_up at=None None | want Audacity Team | stopped after sending data: impossible: winget.run returns “500 An error occured” for the 
+  u26_pokemon_class_01 unsure unsure class=first_step failure=stuck at=None None | want Sleeping Pokémon | stopped after sending data: stuck
+  u26_pokemon_class_02 unsure unsure class=first_step failure=stuck at=None None | want Sleeping Pokémon | stopped after sending data: stuck
+  u26_pokemon_class_03 unsure unsure class=first_step failure=stuck at=None None | want Transport Pokémon | stopped after sending data: stuck
+  u26_pokemon_class_04 unsure unsure class=first_step failure=stuck at=None None | want Shadow Pokémon | stopped after sending data: stuck

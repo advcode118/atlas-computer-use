@@ -98,6 +98,16 @@ EXTRA_PAGES = {
     "/crowded": ("Crowded", "".join(f"<a href='/item?id={i}'>Link {i}</a> " for i in range(200)) +
                             "<button onclick=\"document.getElementById('d').hidden=false\">Open search</button><div id=d role=dialog hidden>"
                             "<input aria-label='Search the shop'></div>"),
+    # hundreds of menu links before the lists to choose from, as on Serebii
+    "/menus": ("Menus", "".join(f"<a href='/item?id={i}'>Menu thing {i}</a><br>" for i in range(300)) +
+                        "".join(f"<select onchange='location.href=this.value'><option value=''>{n}" +
+                                "".join(f"<option value='/things/{x}'>{k:03d} {x}" for k, x in enumerate(xs, 1)) + "</select>"
+                                for n, xs in (("First", [f"one{i}" for i in range(30)] + ["Snorlax"]), ("Second", ["Lapras", "Gengar"]))) +
+                        "".join(f"<a href='/item?id={i}'>More {i}</a><br>" for i in range(300, 500)) + "<a href='/things/rare'>Zubrowka details</a>"),
+    # the answer stands under thousands of characters of menu
+    "/deep": ("Deep", "".join(f"<a href='/item?id={i}'>Menu thing number {i}</a><br>" for i in range(700)) +
+                      "<table><tr><td>Classification<td>Height<tr><td>Sleeping kind<td>2.1m</table>" +
+                      "".join(f"<p>Footer remark {i}</p>" for i in range(300))),
     # a page that has a thing of its own called Map
     "/map": ("Where", "<p>Total: 12</p><script>window.Map=function Map(){return {}}</script>"),
     # a table in which a name of one year stands in another row the next
