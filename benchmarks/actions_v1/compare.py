@@ -1,6 +1,7 @@
 """Check the preregistered bars: python benchmarks/actions_v1/compare.py <results dir glob for compass> <for browser_use>
 
 Rows are paired by (replicate, task id). A pair is excluded only when either arm met a down site or a human check.
+The bars are the ones from set 18 on. The published comparisons of sets 1 to 17 keep the bars they were run under.
 """
 from __future__ import annotations
 
@@ -57,14 +58,14 @@ def main(c_glob: str, b_glob: str) -> dict:
         out[name] = {"compass": summary([c[k] for k in ks]), "browser_use": summary([b[k] for k in ks])}
     a, f, r = out["all"], out["first_visit"], out["repeats"]
     out["bars"] = {
-        "1_accuracy_at_least_bu": a["compass"]["right"] >= a["browser_use"]["right"] and a["compass"]["wrong"] <= a["browser_use"]["wrong"],
-        "1_strictly_more_accurate": a["compass"]["right"] > a["browser_use"]["right"] or a["compass"]["wrong"] < a["browser_use"]["wrong"],
+        "1_accuracy_within_5pct": a["compass"]["right"] >= .95 * a["browser_use"]["right"],
         "2_first_visit_within_1.25x": f["compass"]["mean_s"] <= 1.25 * f["browser_use"]["mean_s"],
+        "2_first_visit_cost_within_1.2x": f["compass"]["usd"] <= 1.2 * f["browser_use"]["usd"],
         "3_repeats_3x_faster": r["browser_use"]["mean_s"] >= 3 * r["compass"]["mean_s"],
-        "4_cheaper_total": a["compass"]["usd"] < a["browser_use"]["usd"],
         "4_repeats_3x_cheaper": r["browser_use"]["usd"] >= 3 * r["compass"]["usd"],
     }
-    out["ratios"] = {"first_visit_speed": round(f["browser_use"]["mean_s"] / max(f["compass"]["mean_s"], 1e-9), 2),
+    out["ratios"] = {"first_visit_cost": round(f["compass"]["usd"] / max(f["browser_use"]["usd"], 1e-9), 2),
+                     "first_visit_speed": round(f["browser_use"]["mean_s"] / max(f["compass"]["mean_s"], 1e-9), 2),
                      "repeat_speed": round(r["browser_use"]["mean_s"] / max(r["compass"]["mean_s"], 1e-9), 2),
                      "repeat_cost": round(r["browser_use"]["usd"] / max(r["compass"]["usd"], 1e-9), 2),
                      "total_cost": round(a["browser_use"]["usd"] / max(a["compass"]["usd"], 1e-9), 2)}

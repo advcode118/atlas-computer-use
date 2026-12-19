@@ -1,0 +1,10 @@
+all          n= 94 right= 91 wrong= 3 unsure= 0 mean= 17.67s med= 17.03s p90= 23.35s $1.6703 calls=498
+first visit  n= 22 right= 22 wrong= 0 unsure= 0 mean= 18.99s med= 17.31s p90= 23.47s $0.3982 calls=121
+repeats      n= 66 right= 63 wrong= 3 unsure= 0 mean= 16.88s med= 16.04s p90= 22.36s $1.1534 calls=338
+exact        n= 22 right= 22 wrong= 0 unsure= 0 mean= 17.36s med= 16.82s p90= 21.47s $0.3888 calls=116
+same shape   n= 37 right= 34 wrong= 3 unsure= 0 mean= 16.61s med= 15.90s p90= 22.36s $0.6504 calls=187
+reworded     n=  7 right=  7 wrong= 0 unsure= 0 mean= 16.76s med= 16.93s p90= 19.27s $0.1142 calls=35
+related      n=  6 right=  6 wrong= 0 unsure= 0 mean= 21.60s med= 19.31s p90= 25.08s $0.1186 calls=39
+  y2_edit_distance_04 wrong browser_use class=- failure=- at=None 'The Levenshtein distance between **“lantern”** and **“cabin”** is **6 | want 5 | 
+  y5_triangle_area_03 wrong browser_use class=- failure=- at=None 'The triangle’s area is **60 square units**, as confirmed by [Triangle | want 60 | 
+  y15_dwarf_planet_orbit_03 wrong browser_use class=- failure=- at=None 'Makemake’s orbital period is approximately **305 Earth years**, accor | want 309.88 | 

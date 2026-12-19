@@ -1,0 +1,757 @@
+{
+ "version": 18,
+ "blind": [
+  {
+   "id": "y1_cube_volume_01",
+   "family": "y1_cube_volume",
+   "role": "learn",
+   "start_url": "https://goodcalculators.com/cube-volume-calculator/",
+   "task": "On https://goodcalculators.com/cube-volume-calculator/ calculate the volume of a cube with a side of 7 inches and tell me the volume in cubic inches",
+   "expected": "343"
+  },
+  {
+   "id": "y1_cube_volume_02",
+   "family": "y1_cube_volume",
+   "role": "exact",
+   "start_url": "https://goodcalculators.com/cube-volume-calculator/",
+   "task": "On https://goodcalculators.com/cube-volume-calculator/ calculate the volume of a cube with a side of 7 inches and tell me the volume in cubic inches",
+   "expected": "343"
+  },
+  {
+   "id": "y1_cube_volume_03",
+   "family": "y1_cube_volume",
+   "role": "sibling",
+   "start_url": "https://goodcalculators.com/cube-volume-calculator/",
+   "task": "On https://goodcalculators.com/cube-volume-calculator/ calculate the volume of a cube with a side of 12 inches and tell me the volume in cubic inches",
+   "expected": "1728"
+  },
+  {
+   "id": "y1_cube_volume_04",
+   "family": "y1_cube_volume",
+   "role": "sibling",
+   "start_url": "https://goodcalculators.com/cube-volume-calculator/",
+   "task": "On https://goodcalculators.com/cube-volume-calculator/ calculate the volume of a cube with a side of 15 inches and tell me the volume in cubic inches",
+   "expected": "3375"
+  },
+  {
+   "id": "y2_edit_distance_01",
+   "family": "y2_edit_distance",
+   "role": "learn",
+   "start_url": "https://www.unit-conversion.info/texttools/levenshtein-distance/",
+   "task": "On https://www.unit-conversion.info/texttools/levenshtein-distance/ compare the words \"kitten\" and \"sitting\" and tell me the Levenshtein distance",
+   "expected": "3"
+  },
+  {
+   "id": "y2_edit_distance_02",
+   "family": "y2_edit_distance",
+   "role": "exact",
+   "start_url": "https://www.unit-conversion.info/texttools/levenshtein-distance/",
+   "task": "On https://www.unit-conversion.info/texttools/levenshtein-distance/ compare the words \"kitten\" and \"sitting\" and tell me the Levenshtein distance",
+   "expected": "3"
+  },
+  {
+   "id": "y2_edit_distance_03",
+   "family": "y2_edit_distance",
+   "role": "sibling",
+   "start_url": "https://www.unit-conversion.info/texttools/levenshtein-distance/",
+   "task": "On https://www.unit-conversion.info/texttools/levenshtein-distance/ compare the words \"orchard\" and \"richer\" and tell me the Levenshtein distance",
+   "expected": "4"
+  },
+  {
+   "id": "y2_edit_distance_04",
+   "family": "y2_edit_distance",
+   "role": "sibling",
+   "start_url": "https://www.unit-conversion.info/texttools/levenshtein-distance/",
+   "task": "On https://www.unit-conversion.info/texttools/levenshtein-distance/ compare the words \"lantern\" and \"cabin\" and tell me the Levenshtein distance",
+   "expected": "5"
+  },
+  {
+   "id": "y3_text_length_01",
+   "family": "y3_text_length",
+   "role": "learn",
+   "start_url": "https://string-functions.com/",
+   "task": "On https://string-functions.com/ open the String Length tool, measure the text \"copper kettle on the stove\" and tell me the number of characters without spaces",
+   "expected": "22"
+  },
+  {
+   "id": "y3_text_length_02",
+   "family": "y3_text_length",
+   "role": "exact",
+   "start_url": "https://string-functions.com/",
+   "task": "On https://string-functions.com/ open the String Length tool, measure the text \"copper kettle on the stove\" and tell me the number of characters without spaces",
+   "expected": "22"
+  },
+  {
+   "id": "y3_text_length_03",
+   "family": "y3_text_length",
+   "role": "sibling",
+   "start_url": "https://string-functions.com/",
+   "task": "On https://string-functions.com/ open the String Length tool, measure the text \"seven quiet foxes\" and tell me the number of characters without spaces",
+   "expected": "15"
+  },
+  {
+   "id": "y3_text_length_04",
+   "family": "y3_text_length",
+   "role": "sibling",
+   "start_url": "https://string-functions.com/",
+   "task": "On https://string-functions.com/ open the String Length tool, measure the text \"the quick brown fox\" and tell me the number of characters without spaces",
+   "expected": "16"
+  },
+  {
+   "id": "y3_text_length_05",
+   "family": "y3_text_length",
+   "role": "related",
+   "start_url": "https://string-functions.com/",
+   "task": "On https://string-functions.com/ open the Decimal to Hex tool, convert 48879 and tell me the hexadecimal result",
+   "expected": "BEEF"
+  },
+  {
+   "id": "y4_syllables_01",
+   "family": "y4_syllables",
+   "role": "learn",
+   "start_url": "https://syllablecounter.net/",
+   "task": "On https://syllablecounter.net/ count the syllables of the word \"refrigerator\" and tell me the total number",
+   "expected": "5"
+  },
+  {
+   "id": "y4_syllables_02",
+   "family": "y4_syllables",
+   "role": "exact",
+   "start_url": "https://syllablecounter.net/",
+   "task": "On https://syllablecounter.net/ count the syllables of the word \"refrigerator\" and tell me the total number",
+   "expected": "5"
+  },
+  {
+   "id": "y4_syllables_03",
+   "family": "y4_syllables",
+   "role": "sibling",
+   "start_url": "https://syllablecounter.net/",
+   "task": "On https://syllablecounter.net/ count the syllables of the word \"watermelon\" and tell me the total number",
+   "expected": "4"
+  },
+  {
+   "id": "y4_syllables_04",
+   "family": "y4_syllables",
+   "role": "sibling",
+   "start_url": "https://syllablecounter.net/",
+   "task": "On https://syllablecounter.net/ count the syllables of the word \"encyclopedia\" and tell me the total number",
+   "expected": "6"
+  },
+  {
+   "id": "y5_triangle_area_01",
+   "family": "y5_triangle_area",
+   "role": "learn",
+   "start_url": "https://www.triangle-calculator.com/",
+   "task": "On https://www.triangle-calculator.com/ solve the triangle with the sides a=13 b=14 c=15 and tell me its area",
+   "expected": "84"
+  },
+  {
+   "id": "y5_triangle_area_02",
+   "family": "y5_triangle_area",
+   "role": "exact",
+   "start_url": "https://www.triangle-calculator.com/",
+   "task": "On https://www.triangle-calculator.com/ solve the triangle with the sides a=13 b=14 c=15 and tell me its area",
+   "expected": "84"
+  },
+  {
+   "id": "y5_triangle_area_03",
+   "family": "y5_triangle_area",
+   "role": "sibling",
+   "start_url": "https://www.triangle-calculator.com/",
+   "task": "On https://www.triangle-calculator.com/ solve the triangle with the sides a=8 b=15 c=17 and tell me its area",
+   "expected": "60"
+  },
+  {
+   "id": "y5_triangle_area_04",
+   "family": "y5_triangle_area",
+   "role": "sibling",
+   "start_url": "https://www.triangle-calculator.com/",
+   "task": "On https://www.triangle-calculator.com/ solve the triangle with the sides a=11 b=13 c=20 and tell me its area",
+   "expected": "66"
+  },
+  {
+   "id": "y6_day_of_week_01",
+   "family": "y6_day_of_week",
+   "role": "learn",
+   "start_url": "https://www.dayoftheweek.org/",
+   "task": "On https://www.dayoftheweek.org/ look up July 20, 1969 and tell me which day of the week it was",
+   "expected": "Sunday"
+  },
+  {
+   "id": "y6_day_of_week_02",
+   "family": "y6_day_of_week",
+   "role": "exact",
+   "start_url": "https://www.dayoftheweek.org/",
+   "task": "On https://www.dayoftheweek.org/ look up July 20, 1969 and tell me which day of the week it was",
+   "expected": "Sunday"
+  },
+  {
+   "id": "y6_day_of_week_03",
+   "family": "y6_day_of_week",
+   "role": "sibling",
+   "start_url": "https://www.dayoftheweek.org/",
+   "task": "On https://www.dayoftheweek.org/ look up May 8, 1945 and tell me which day of the week it was",
+   "expected": "Tuesday"
+  },
+  {
+   "id": "y6_day_of_week_04",
+   "family": "y6_day_of_week",
+   "role": "sibling",
+   "start_url": "https://www.dayoftheweek.org/",
+   "task": "On https://www.dayoftheweek.org/ look up November 9, 1989 and tell me which day of the week it was",
+   "expected": "Thursday"
+  },
+  {
+   "id": "y7_pokemon_english_01",
+   "family": "y7_pokemon_english",
+   "role": "learn",
+   "start_url": "https://www.pokewiki.de/",
+   "task": "On https://www.pokewiki.de/ search for the Pokémon Relaxo, open its page and tell me its English name",
+   "expected": "Snorlax"
+  },
+  {
+   "id": "y7_pokemon_english_02",
+   "family": "y7_pokemon_english",
+   "role": "exact",
+   "start_url": "https://www.pokewiki.de/",
+   "task": "On https://www.pokewiki.de/ search for the Pokémon Relaxo, open its page and tell me its English name",
+   "expected": "Snorlax"
+  },
+  {
+   "id": "y7_pokemon_english_03",
+   "family": "y7_pokemon_english",
+   "role": "sibling",
+   "start_url": "https://www.pokewiki.de/",
+   "task": "On https://www.pokewiki.de/ search for the Pokémon Enton, open its page and tell me its English name",
+   "expected": "Psyduck"
+  },
+  {
+   "id": "y7_pokemon_english_04",
+   "family": "y7_pokemon_english",
+   "role": "reworded",
+   "start_url": "https://www.pokewiki.de/",
+   "task": "Go to https://www.pokewiki.de/, find the article on Glumanda and report what this Pokémon is called in English",
+   "expected": "Charmander"
+  },
+  {
+   "id": "y8_royal_house_01",
+   "family": "y8_royal_house",
+   "role": "learn",
+   "start_url": "https://www.britroyals.com/",
+   "task": "On https://www.britroyals.com/ open Kings & Queens, then the page of Henry VIII, and tell me which royal house the monarch belonged to",
+   "expected": "Tudor"
+  },
+  {
+   "id": "y8_royal_house_02",
+   "family": "y8_royal_house",
+   "role": "exact",
+   "start_url": "https://www.britroyals.com/",
+   "task": "On https://www.britroyals.com/ open Kings & Queens, then the page of Henry VIII, and tell me which royal house the monarch belonged to",
+   "expected": "Tudor"
+  },
+  {
+   "id": "y8_royal_house_03",
+   "family": "y8_royal_house",
+   "role": "sibling",
+   "start_url": "https://www.britroyals.com/",
+   "task": "On https://www.britroyals.com/ open Kings & Queens, then the page of George III, and tell me which royal house the monarch belonged to",
+   "expected": "Hanover"
+  },
+  {
+   "id": "y8_royal_house_04",
+   "family": "y8_royal_house",
+   "role": "reworded",
+   "start_url": "https://www.britroyals.com/",
+   "task": "Go to https://www.britroyals.com/, go to the list of kings and queens, pick Charles II and report the royal house",
+   "expected": "Stuart"
+  },
+  {
+   "id": "y9_constellation_area_01",
+   "family": "y9_constellation_area",
+   "role": "learn",
+   "start_url": "https://www.constellation-guide.com/constellation-list/",
+   "task": "On https://www.constellation-guide.com/constellation-list/ find Cygnus in the table of constellations and tell me its area in square degrees exactly as printed",
+   "expected": "803.983"
+  },
+  {
+   "id": "y9_constellation_area_02",
+   "family": "y9_constellation_area",
+   "role": "exact",
+   "start_url": "https://www.constellation-guide.com/constellation-list/",
+   "task": "On https://www.constellation-guide.com/constellation-list/ find Cygnus in the table of constellations and tell me its area in square degrees exactly as printed",
+   "expected": "803.983"
+  },
+  {
+   "id": "y9_constellation_area_03",
+   "family": "y9_constellation_area",
+   "role": "sibling",
+   "start_url": "https://www.constellation-guide.com/constellation-list/",
+   "task": "On https://www.constellation-guide.com/constellation-list/ find Draco in the table of constellations and tell me its area in square degrees exactly as printed",
+   "expected": "1082.952"
+  },
+  {
+   "id": "y9_constellation_area_04",
+   "family": "y9_constellation_area",
+   "role": "sibling",
+   "start_url": "https://www.constellation-guide.com/constellation-list/",
+   "task": "On https://www.constellation-guide.com/constellation-list/ find Hydra in the table of constellations and tell me its area in square degrees exactly as printed",
+   "expected": "1302.844"
+  },
+  {
+   "id": "y10_planet_moons_01",
+   "family": "y10_planet_moons",
+   "role": "learn",
+   "start_url": "https://space-facts.com/",
+   "task": "On https://space-facts.com/ open the page of the planet Saturn and tell me how many moons its profile lists",
+   "expected": "274"
+  },
+  {
+   "id": "y10_planet_moons_02",
+   "family": "y10_planet_moons",
+   "role": "exact",
+   "start_url": "https://space-facts.com/",
+   "task": "On https://space-facts.com/ open the page of the planet Saturn and tell me how many moons its profile lists",
+   "expected": "274"
+  },
+  {
+   "id": "y10_planet_moons_03",
+   "family": "y10_planet_moons",
+   "role": "sibling",
+   "start_url": "https://space-facts.com/",
+   "task": "On https://space-facts.com/ open the page of the planet Neptune and tell me how many moons its profile lists",
+   "expected": "14"
+  },
+  {
+   "id": "y10_planet_moons_04",
+   "family": "y10_planet_moons",
+   "role": "reworded",
+   "start_url": "https://space-facts.com/",
+   "task": "Go to https://space-facts.com/, find the facts about Uranus and report the number of moons in the planet profile",
+   "expected": "27"
+  },
+  {
+   "id": "y11_currency_code_01",
+   "family": "y11_currency_code",
+   "role": "learn",
+   "start_url": "https://www.country-facts.com/",
+   "task": "On https://www.country-facts.com/ search for Peru, open its country page and tell me the three-letter code of its currency",
+   "expected": "PEN"
+  },
+  {
+   "id": "y11_currency_code_02",
+   "family": "y11_currency_code",
+   "role": "exact",
+   "start_url": "https://www.country-facts.com/",
+   "task": "On https://www.country-facts.com/ search for Peru, open its country page and tell me the three-letter code of its currency",
+   "expected": "PEN"
+  },
+  {
+   "id": "y11_currency_code_03",
+   "family": "y11_currency_code",
+   "role": "sibling",
+   "start_url": "https://www.country-facts.com/",
+   "task": "On https://www.country-facts.com/ search for Kenya, open its country page and tell me the three-letter code of its currency",
+   "expected": "KES"
+  },
+  {
+   "id": "y11_currency_code_04",
+   "family": "y11_currency_code",
+   "role": "sibling",
+   "start_url": "https://www.country-facts.com/",
+   "task": "On https://www.country-facts.com/ search for Nepal, open its country page and tell me the three-letter code of its currency",
+   "expected": "NPR"
+  },
+  {
+   "id": "y11_currency_code_05",
+   "family": "y11_currency_code",
+   "role": "related",
+   "start_url": "https://www.country-facts.com/",
+   "task": "On https://www.country-facts.com/ search for Ghana, open its country page and tell me the official language",
+   "expected": "English"
+  },
+  {
+   "id": "y12_club_founded_01",
+   "family": "y12_club_founded",
+   "role": "learn",
+   "start_url": "https://www.footballhistory.org/",
+   "task": "On https://www.footballhistory.org/ open the football clubs, then the page of Arsenal, and tell me the year the club was founded",
+   "expected": "1886"
+  },
+  {
+   "id": "y12_club_founded_02",
+   "family": "y12_club_founded",
+   "role": "exact",
+   "start_url": "https://www.footballhistory.org/",
+   "task": "On https://www.footballhistory.org/ open the football clubs, then the page of Arsenal, and tell me the year the club was founded",
+   "expected": "1886"
+  },
+  {
+   "id": "y12_club_founded_03",
+   "family": "y12_club_founded",
+   "role": "sibling",
+   "start_url": "https://www.footballhistory.org/",
+   "task": "On https://www.footballhistory.org/ open the football clubs, then the page of Ajax, and tell me the year the club was founded",
+   "expected": "1900"
+  },
+  {
+   "id": "y12_club_founded_04",
+   "family": "y12_club_founded",
+   "role": "sibling",
+   "start_url": "https://www.footballhistory.org/",
+   "task": "On https://www.footballhistory.org/ open the football clubs, then the page of Porto, and tell me the year the club was founded",
+   "expected": "1893"
+  },
+  {
+   "id": "y12_club_founded_05",
+   "family": "y12_club_founded",
+   "role": "related",
+   "start_url": "https://www.footballhistory.org/",
+   "task": "On https://www.footballhistory.org/ open the football clubs, then the page of Celtic, and tell me the city the club is from",
+   "expected": "Glasgow"
+  },
+  {
+   "id": "y13_monster_slain_by_01",
+   "family": "y13_monster_slain_by",
+   "role": "learn",
+   "start_url": "https://www.theoi.com/",
+   "task": "On https://www.theoi.com/ open the Bestiary, then the page of the Chimera, and tell me who it was slain by",
+   "expected": "Bellerophon"
+  },
+  {
+   "id": "y13_monster_slain_by_02",
+   "family": "y13_monster_slain_by",
+   "role": "exact",
+   "start_url": "https://www.theoi.com/",
+   "task": "On https://www.theoi.com/ open the Bestiary, then the page of the Chimera, and tell me who it was slain by",
+   "expected": "Bellerophon"
+  },
+  {
+   "id": "y13_monster_slain_by_03",
+   "family": "y13_monster_slain_by",
+   "role": "sibling",
+   "start_url": "https://www.theoi.com/",
+   "task": "On https://www.theoi.com/ open the Bestiary, then the page of the Nemean Lion, and tell me who it was slain by",
+   "expected": "Heracles"
+  },
+  {
+   "id": "y13_monster_slain_by_04",
+   "family": "y13_monster_slain_by",
+   "role": "sibling",
+   "start_url": "https://www.theoi.com/",
+   "task": "On https://www.theoi.com/ open the Bestiary, then the page of the Minotaur, and tell me who it was slain by",
+   "expected": "Theseus"
+  },
+  {
+   "id": "y13_monster_slain_by_05",
+   "family": "y13_monster_slain_by",
+   "role": "related",
+   "start_url": "https://www.theoi.com/",
+   "task": "On https://www.theoi.com/ open the Bestiary, then the page of Cerberus, and tell me its home",
+   "expected": "Hades"
+  },
+  {
+   "id": "y14_surface_area_01",
+   "family": "y14_surface_area",
+   "role": "learn",
+   "start_url": "https://countryeconomy.com/",
+   "task": "On https://countryeconomy.com/ open Countries, then Iceland, and tell me its surface area in km2",
+   "expected": "103000"
+  },
+  {
+   "id": "y14_surface_area_02",
+   "family": "y14_surface_area",
+   "role": "exact",
+   "start_url": "https://countryeconomy.com/",
+   "task": "On https://countryeconomy.com/ open Countries, then Iceland, and tell me its surface area in km2",
+   "expected": "103000"
+  },
+  {
+   "id": "y14_surface_area_03",
+   "family": "y14_surface_area",
+   "role": "sibling",
+   "start_url": "https://countryeconomy.com/",
+   "task": "On https://countryeconomy.com/ open Countries, then Norway, and tell me its surface area in km2",
+   "expected": "624500"
+  },
+  {
+   "id": "y14_surface_area_04",
+   "family": "y14_surface_area",
+   "role": "reworded",
+   "start_url": "https://countryeconomy.com/",
+   "task": "Go to https://countryeconomy.com/, go to the list of countries, choose Portugal and report the surface area in square kilometres",
+   "expected": "92230"
+  },
+  {
+   "id": "y14_surface_area_05",
+   "family": "y14_surface_area",
+   "role": "related",
+   "start_url": "https://countryeconomy.com/",
+   "task": "On https://countryeconomy.com/ open Countries, then Japan, and tell me its capital",
+   "expected": "Tokyo"
+  },
+  {
+   "id": "y15_dwarf_planet_orbit_01",
+   "family": "y15_dwarf_planet_orbit",
+   "role": "learn",
+   "start_url": "https://nineplanets.org/",
+   "task": "On https://nineplanets.org/ open the page of the dwarf planet Haumea and tell me its orbit period in years",
+   "expected": "283.28"
+  },
+  {
+   "id": "y15_dwarf_planet_orbit_02",
+   "family": "y15_dwarf_planet_orbit",
+   "role": "exact",
+   "start_url": "https://nineplanets.org/",
+   "task": "On https://nineplanets.org/ open the page of the dwarf planet Haumea and tell me its orbit period in years",
+   "expected": "283.28"
+  },
+  {
+   "id": "y15_dwarf_planet_orbit_03",
+   "family": "y15_dwarf_planet_orbit",
+   "role": "sibling",
+   "start_url": "https://nineplanets.org/",
+   "task": "On https://nineplanets.org/ open the page of the dwarf planet Makemake and tell me its orbit period in years",
+   "expected": "309.88"
+  },
+  {
+   "id": "y15_dwarf_planet_orbit_04",
+   "family": "y15_dwarf_planet_orbit",
+   "role": "reworded",
+   "start_url": "https://nineplanets.org/",
+   "task": "Go to https://nineplanets.org/, find the page about Ceres and report the orbit period it gives in years",
+   "expected": "4.6"
+  },
+  {
+   "id": "y16_element_discovered_01",
+   "family": "y16_element_discovered",
+   "role": "learn",
+   "start_url": "https://www.chemicalelements.com/",
+   "task": "On https://www.chemicalelements.com/ open the group Halogens, then Bromine, and tell me the date of discovery",
+   "expected": "1826"
+  },
+  {
+   "id": "y16_element_discovered_02",
+   "family": "y16_element_discovered",
+   "role": "exact",
+   "start_url": "https://www.chemicalelements.com/",
+   "task": "On https://www.chemicalelements.com/ open the group Halogens, then Bromine, and tell me the date of discovery",
+   "expected": "1826"
+  },
+  {
+   "id": "y16_element_discovered_03",
+   "family": "y16_element_discovered",
+   "role": "sibling",
+   "start_url": "https://www.chemicalelements.com/",
+   "task": "On https://www.chemicalelements.com/ open the group Transition Metals, then Nickel, and tell me the date of discovery",
+   "expected": "1751"
+  },
+  {
+   "id": "y16_element_discovered_04",
+   "family": "y16_element_discovered",
+   "role": "sibling",
+   "start_url": "https://www.chemicalelements.com/",
+   "task": "On https://www.chemicalelements.com/ open the group Noble Gases, then Krypton, and tell me the date of discovery",
+   "expected": "1898"
+  },
+  {
+   "id": "y16_element_discovered_05",
+   "family": "y16_element_discovered",
+   "role": "related",
+   "start_url": "https://www.chemicalelements.com/",
+   "task": "On https://www.chemicalelements.com/ open the group Halogens, then Bromine, and tell me the crystal structure",
+   "expected": "Orthorhombic"
+  },
+  {
+   "id": "y17_species_name_01",
+   "family": "y17_species_name",
+   "role": "learn",
+   "start_url": "https://www.prehistoric-wildlife.com/",
+   "task": "On https://www.prehistoric-wildlife.com/ open the list of species by letter, then the letter B, then Baryonyx, and tell me the name of its species",
+   "expected": "walkeri"
+  },
+  {
+   "id": "y17_species_name_02",
+   "family": "y17_species_name",
+   "role": "exact",
+   "start_url": "https://www.prehistoric-wildlife.com/",
+   "task": "On https://www.prehistoric-wildlife.com/ open the list of species by letter, then the letter B, then Baryonyx, and tell me the name of its species",
+   "expected": "walkeri"
+  },
+  {
+   "id": "y17_species_name_03",
+   "family": "y17_species_name",
+   "role": "sibling",
+   "start_url": "https://www.prehistoric-wildlife.com/",
+   "task": "On https://www.prehistoric-wildlife.com/ open the list of species by letter, then the letter O, then Ouranosaurus, and tell me the name of its species",
+   "expected": "nigeriensis"
+  },
+  {
+   "id": "y17_species_name_04",
+   "family": "y17_species_name",
+   "role": "sibling",
+   "start_url": "https://www.prehistoric-wildlife.com/",
+   "task": "On https://www.prehistoric-wildlife.com/ open the list of species by letter, then the letter M, then Maiasaura, and tell me the name of its species",
+   "expected": "peeblesorum"
+  },
+  {
+   "id": "y18_rookie_year_01",
+   "family": "y18_rookie_year",
+   "role": "learn",
+   "start_url": "https://www.thebluealliance.com/teams",
+   "task": "On https://www.thebluealliance.com/teams open the list of the 2000's, then team 2056, and tell me its rookie year",
+   "expected": "2007"
+  },
+  {
+   "id": "y18_rookie_year_02",
+   "family": "y18_rookie_year",
+   "role": "exact",
+   "start_url": "https://www.thebluealliance.com/teams",
+   "task": "On https://www.thebluealliance.com/teams open the list of the 2000's, then team 2056, and tell me its rookie year",
+   "expected": "2007"
+  },
+  {
+   "id": "y18_rookie_year_03",
+   "family": "y18_rookie_year",
+   "role": "sibling",
+   "start_url": "https://www.thebluealliance.com/teams",
+   "task": "On https://www.thebluealliance.com/teams open the list of the 1000's, then team 1114, and tell me its rookie year",
+   "expected": "2003"
+  },
+  {
+   "id": "y18_rookie_year_04",
+   "family": "y18_rookie_year",
+   "role": "reworded",
+   "start_url": "https://www.thebluealliance.com/teams",
+   "task": "Go to https://www.thebluealliance.com/teams, look in the 3000's for team 3476 and report the rookie year on its page",
+   "expected": "2011"
+  },
+  {
+   "id": "y19_chess_opening_01",
+   "family": "y19_chess_opening",
+   "role": "learn",
+   "start_url": "https://www.365chess.com/eco.php",
+   "task": "On https://www.365chess.com/eco.php find the ECO code C41 in the list and tell me the name of its opening",
+   "expected": "Philidor"
+  },
+  {
+   "id": "y19_chess_opening_02",
+   "family": "y19_chess_opening",
+   "role": "exact",
+   "start_url": "https://www.365chess.com/eco.php",
+   "task": "On https://www.365chess.com/eco.php find the ECO code C41 in the list and tell me the name of its opening",
+   "expected": "Philidor"
+  },
+  {
+   "id": "y19_chess_opening_03",
+   "family": "y19_chess_opening",
+   "role": "sibling",
+   "start_url": "https://www.365chess.com/eco.php",
+   "task": "On https://www.365chess.com/eco.php find the ECO code C45 in the list and tell me the name of its opening",
+   "expected": "Scotch"
+  },
+  {
+   "id": "y19_chess_opening_04",
+   "family": "y19_chess_opening",
+   "role": "sibling",
+   "start_url": "https://www.365chess.com/eco.php",
+   "task": "On https://www.365chess.com/eco.php find the ECO code B01 in the list and tell me the name of its opening",
+   "expected": "Scandinavian"
+  },
+  {
+   "id": "y20_paper_width_01",
+   "family": "y20_paper_width",
+   "role": "learn",
+   "start_url": "https://www.papersizes.org/",
+   "task": "On https://www.papersizes.org/ open the A Sizes page and tell me the width of A3 paper in mm",
+   "expected": "297"
+  },
+  {
+   "id": "y20_paper_width_02",
+   "family": "y20_paper_width",
+   "role": "exact",
+   "start_url": "https://www.papersizes.org/",
+   "task": "On https://www.papersizes.org/ open the A Sizes page and tell me the width of A3 paper in mm",
+   "expected": "297"
+  },
+  {
+   "id": "y20_paper_width_03",
+   "family": "y20_paper_width",
+   "role": "sibling",
+   "start_url": "https://www.papersizes.org/",
+   "task": "On https://www.papersizes.org/ open the C Sizes page and tell me the width of C4 paper in mm",
+   "expected": "229"
+  },
+  {
+   "id": "y20_paper_width_04",
+   "family": "y20_paper_width",
+   "role": "sibling",
+   "start_url": "https://www.papersizes.org/",
+   "task": "On https://www.papersizes.org/ open the A Sizes page and tell me the width of A5 paper in mm",
+   "expected": "148"
+  },
+  {
+   "id": "y21_wheel_arrangement_01",
+   "family": "y21_wheel_arrangement",
+   "role": "learn",
+   "start_url": "https://www.steamlocomotive.com/whyte/",
+   "task": "On https://www.steamlocomotive.com/whyte/ open the wheel arrangement 4-6-2 and tell me the nickname in the title of its page",
+   "expected": "Pacific"
+  },
+  {
+   "id": "y21_wheel_arrangement_02",
+   "family": "y21_wheel_arrangement",
+   "role": "exact",
+   "start_url": "https://www.steamlocomotive.com/whyte/",
+   "task": "On https://www.steamlocomotive.com/whyte/ open the wheel arrangement 4-6-2 and tell me the nickname in the title of its page",
+   "expected": "Pacific"
+  },
+  {
+   "id": "y21_wheel_arrangement_03",
+   "family": "y21_wheel_arrangement",
+   "role": "sibling",
+   "start_url": "https://www.steamlocomotive.com/whyte/",
+   "task": "On https://www.steamlocomotive.com/whyte/ open the wheel arrangement 2-8-2 and tell me the nickname in the title of its page",
+   "expected": "Mikado"
+  },
+  {
+   "id": "y21_wheel_arrangement_04",
+   "family": "y21_wheel_arrangement",
+   "role": "reworded",
+   "start_url": "https://www.steamlocomotive.com/whyte/",
+   "task": "Go to https://www.steamlocomotive.com/whyte/, open the page of the 2-6-0 locomotives and report the nickname its title gives them",
+   "expected": "Mogul"
+  },
+  {
+   "id": "y22_card_game_region_01",
+   "family": "y22_card_game_region",
+   "role": "learn",
+   "start_url": "https://www.pagat.com/alpha/",
+   "task": "On https://www.pagat.com/alpha/ open the game Scopa from the alphabetical index and tell me the region given for it",
+   "expected": "Italy"
+  },
+  {
+   "id": "y22_card_game_region_02",
+   "family": "y22_card_game_region",
+   "role": "exact",
+   "start_url": "https://www.pagat.com/alpha/",
+   "task": "On https://www.pagat.com/alpha/ open the game Scopa from the alphabetical index and tell me the region given for it",
+   "expected": "Italy"
+  },
+  {
+   "id": "y22_card_game_region_03",
+   "family": "y22_card_game_region",
+   "role": "sibling",
+   "start_url": "https://www.pagat.com/alpha/",
+   "task": "On https://www.pagat.com/alpha/ open the game Mus from the alphabetical index and tell me the region given for it",
+   "expected": "Spain"
+  },
+  {
+   "id": "y22_card_game_region_04",
+   "family": "y22_card_game_region",
+   "role": "sibling",
+   "start_url": "https://www.pagat.com/alpha/",
+   "task": "On https://www.pagat.com/alpha/ open the game Cuarenta from the alphabetical index and tell me the region given for it",
+   "expected": "Ecuador"
+  }
+ ]
+}

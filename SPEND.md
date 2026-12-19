@@ -9,8 +9,8 @@
 | Metric | Amount |
 |---|---:|
 | Cap | $100.000000 |
-| Spent to date | $35.625624 |
-| Remaining | $64.374376 |
+| Spent to date | $72.499148 |
+| Remaining | $27.500852 |
 
 ## Run Log
 
@@ -32,3 +32,4 @@
 | 2026-12-18 | Fewer stalls and model calls (after 1.1.1): the retired sets before and after (161 tasks each), two partial checks, then blind set 10 (28 pairs) | `gpt-6.1-sol` | — | $2.251071 | $31.405254 | Set 10: Compass `$0.21` vs BU `$0.37` |
 | 2026-12-18 | 1.1.2: practice on 185 retired tasks (several runs), then blind set 11 (120 pairs) | `gpt-6.1-sol` | — | $4.220370 | $35.625624 | Set 11: Compass `$0.73` vs BU `$2.07`. From here on the ledger counts the charge for writing to the prompt cache, which earlier rows miss |
 | 2026-12-19 | Blind sets 12 to 17, practice runs, diagnosis and live accuracy passes on retired sets (to the handoff) | `gpt-6.1-sol` | — | $32.299043 | $67.924667 | Set runs, Compass / BU: 12 `$0.81` / `$2.24`, 13 `$0.59` / `$1.85`, 14 `$0.90` / `$2.24`, 15 `$0.58` / `$1.85`, 16 `$1.98` / `$1.85`, 17 `$0.90` / `$1.75`; the rest is tuning. Total read from the ledger, no open reservation |
+| 2026-12-19 | Two live passes on retired sets 17, 16 and 13 before merging #315, a key check (one request of 13 tokens, not in the ledger), then blind set 18 | `gpt-6.1-sol` | — | $4.574481 | $72.499148 | Set 18: Compass `$0.68` vs BU `$1.67`; live passes `$2.23`. Total read from the ledger, no open reservation |
