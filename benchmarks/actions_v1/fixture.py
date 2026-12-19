@@ -240,6 +240,12 @@ EXTRA_PAGES = {
                           "<script>document.getElementById('q').addEventListener('input',function(){var b=document.getElementById('b');"
                           "b.className='off';setTimeout(function(){b.className=''},450)})</script>"),
     # a link to a page that takes a while to come, and a sign-in that takes a while to let you in
+    "/moons": ("Moons", "<a href='/moons-saturn'>Saturn</a> <a href='/moons-neptune'>Neptune</a>"),
+    "/moons-saturn": ("Saturn", "<table><tr><td>Moons:</td><td>1</td><td>274</td></tr></table><table><tr><td>Moons:</td><td>274 (<a href='/t'>"
+                                "Titan</a>, Rhea)</td></tr></table>"),
+    "/moons-neptune": ("Neptune", "<table><tr><td>Moons:</td><td>1</td><td>14</td></tr></table><table><tr><td>Moons:</td><td>14 (<a href='/t'>"
+                                  "Triton</a>)</td></tr></table>"),
+    "/paper": ("Paper", "<table><tr><td>A3</td><td>297 x 420 mm</td></tr><tr><td>A5</td><td>148 x 210 mm</td></tr></table>"),
     "/stall": ("Stall", "<a href='/stalled'>Open the results</a>"),  # they only come when the page is opened a second time
     "/slow-link": ("Slow link", "<a href='/slow-page'>Open the report</a>"),
     "/slow-page": ("Report", "<p>Total: 77</p>"),

@@ -1676,6 +1676,9 @@ def same_target(a: dict, b: dict) -> bool:
         ta.get("name") == tb.get("name") or bool(set(ta.get("cands") or []) & set(tb.get("cands") or [])))
 
 
+NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
@@ -1750,6 +1753,14 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if not got.get("ok"):
             return False, "target_missing", info
         tab.act(verb, got["sel"], value, sel2, cleared=cleared)
+    except PageError as exc:  # a cookie notice that was not there when the route was saved
+        shut = verb == "click" and sel and not spec.get("frame") and str(exc).startswith("covered by") and tab.way_out(sel, NOTICE_EL)
+        if not shut:
+            raise
+        tab.act("click", f'[data-compass-i="{NOTICE_EL}"]', "")
+        info["closed"] = shut.get("name")
+        before_url, before_text = tab.state() if check and step.get("after") else ("", "")
+        tab.act(verb, sel, value, sel2, cleared=cleared)
     if not check:
         return True, "", info
     if verb == "fill":
@@ -1841,6 +1852,15 @@ def whole_at(part: str, line: str) -> int:
             return at
         at = line.find(part, at + 1)
     return -1
+
+
+def without_unit(answer: str, evidence: str) -> str:
+    """"297" for "297 mm" when the line has the number and the unit apart ("297 x 420 mm"), else the answer as it is."""
+    m = re.fullmatch(r"(\d[\d.,]*)\s*([^\W\d_][^\d]{0,14})", squash(answer))
+    if not m or _low(answer) in _low(evidence) or whole_at(m.group(1), evidence) < 0 or \
+            not re.search(r"(?<!\w)" + re.escape(_low(m.group(2))) + r"(?!\w)", _low(evidence)):
+        return answer
+    return m.group(1)
 
 
 def pinned(address: str, start_url: str) -> bool:
@@ -1959,6 +1979,10 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
                 m = rx.match(line)
                 if m and m.group(1).strip():
                     return m.group(1).strip(), line
+        if spec.get("note"):  # "Moons: 274 (Titan, Rhea)" learned, "Moons: 14 (Triton)" here
+            rx = re.compile("^" + _context_rx(spec["pre"], values, vary=False, side="pre") + r"\s*(\d[\d.,]*)\s*\([^()]*\)$", re.I)
+            got = {m.group(1): line for line in lines if (m := rx.match(line))}
+            return next(iter(got.items())) if len(got) == 1 else (None, "")
         return _but_one_name(spec, lines, values)
     want = _low(fill_in(spec.get("line") or "", values))
     for line in lines:
