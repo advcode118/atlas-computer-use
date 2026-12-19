@@ -27,6 +27,7 @@ from compass.actions import (
     render_observation,
     site_of,
     spans_for,
+    task_words,
 )
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
@@ -296,6 +297,7 @@ class AgentActions:
         return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:
+        tab.words = task_words(task)
         s = _Session(secrets.token_hex(8), task, url, site, key, allow_sends, web, tab, trace)
         with self._lock:
             self._sessions[s.sid] = s

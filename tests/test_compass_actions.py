@@ -31,6 +31,12 @@ from compass.actions import (
     templatize,
     value_in,
     whole_at,
+    MAX_ELEMENTS,
+    render_observation,
+    task_words,
+    MORE_CHARS,
+    TEXT_CHARS,
+    excerpt,
 )
 from compass.act_runner import _param_for
 from compass.browser_use import FallbackOutcome
@@ -438,6 +444,33 @@ def test_a_wall_in_a_shadow_root_can_be_seen_and_answered(shop):
         tab.act("click", els["Work it out"])
         return tab.state()[1]
     assert "Ready: 42" in _on(shop, "/shadow-wall", work)
+
+
+def test_lists_and_named_links_are_shown_behind_hundreds_of_menu_links(shop):
+    """Set 14 got stuck on Serebii: only the first 160 controls were listed, the lists came after 400 links, and scrolling changed nothing."""
+    def work(tab):
+        tab.words = task_words("On https://x.test/menu choose Snorlax from the lists, then open the Zubrowka details of the menu thing")
+        seen = tab.observe()
+        tab.act("scroll", "", "More 450")
+        return seen, [e["name"] for e in tab.observe()["els"]]
+    seen, later = _on(shop, "/menus", work)
+    lists = [e for e in seen["els"] if e["tag"] == "select"]
+    assert len(seen["els"]) == MAX_ELEMENTS and len(lists) == 2 and lists[0]["options"][0] == "031 Snorlax"
+    assert "(32 in all)" in render_observation(seen) and "Zubrowka details" in [e["name"] for e in seen["els"]]
+    assert "More 450" in later and "More 450" not in [e["name"] for e in seen["els"]]
+
+
+def test_an_answer_far_down_a_long_page_is_shown(shop):
+    """On Serebii the answer stood 29,000 characters down; the model was shown 5,000 and scrolling showed no others."""
+    def work(tab):
+        tab.words = task_words("On https://x.test/deep tell me its classification")
+        first = render_observation(tab.observe())
+        tab.act("scroll", "", "Footer remark 250")
+        return first, render_observation(tab.observe())
+    first, later = _on(shop, "/deep", work)
+    assert "Classification Height\nSleeping kind 2.1m" in first and "Footer remark 250" not in first and "Footer remark 250" in later
+    assert len(later.split("PAGE TEXT:")[1]) < TEXT_CHARS + MORE_CHARS + 900
+    assert excerpt("short", ["x"], 100) == "short"
 
 
 def test_an_open_dialog_is_listed_first_on_a_crowded_page(shop):

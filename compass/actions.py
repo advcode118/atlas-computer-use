@@ -38,6 +38,8 @@ from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, P
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
+MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
+PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
@@ -190,26 +192,46 @@ const findAll = (spec) => {
   return [[], 'none']; };
 """
 
-OBSERVE_JS = "(start) => {" + _PRELUDE + r"""
+OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
   for (const root of [document, ...walls()]) root.querySelectorAll('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
-  const els = []; const first = start || 0; let i = first; let pool = listed();
-  if (pool.length > %d) {  // not all will be listed: what stands in an open dialog comes first (it is often last on the page)
-    const box = e => e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]');
-    const top = pool.filter(box); if (top.length) pool = top.concat(pool.filter(e => !box(e))); }
+  const els = []; const first = start || 0; let i = first; let pool = listed(); const most = %d;
+  const has = (t, w) => (' ' + low(t).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ').includes(' ' + w + ' ');
+  if (pool.length > most && (pool = pool.filter(vis)).length > most) {
+    // Not all can be listed. First what stands in an open dialog (it is often last on the page), then what takes input,
+    // what the task names (the rarer the word, the better), what is on the screen now, and the rest from the top.
+    const at = new Map(pool.map((e, n) => [e, n])); const keep = new Set();
+    const add = (es, room) => { for (const e of es) { if (keep.size >= most || room <= 0) break; if (!keep.has(e)) { keep.add(e); room--; } } };
+    const box = pool.filter(e => e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'));
+    add(box, most);
+    add(pool.filter(e => ['SELECT', 'TEXTAREA', 'INPUT'].includes(e.tagName)), 50);
+    const told = new Map(); const said = new Map(words.map(w => [w, 0]));
+    for (const e of pool) { const t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || '').slice(0, 120);
+      const ws = words.filter(w => has(t, w)); if (ws.length) { told.set(e, ws); ws.forEach(w => said.set(w, said.get(w) + 1)); } }
+    const worth = e => told.get(e).reduce((n, w) => n + 1 / said.get(w), 0);
+    add([...told.keys()].sort((x, y) => worth(y) - worth(x) || at.get(x) - at.get(y)), 40);
+    add(pool.filter(e => e.tagName === 'BUTTON'), 30);
+    add(pool.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }), most);
+    add(pool, most);
+    const top = new Set(box); pool = [...keep].sort((x, y) => (top.has(y) - top.has(x)) || at.get(x) - at.get(y)); }
   for (const e of pool) {
-    if (i - first >= %d) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
+    if (i - first >= most) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
     if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
     e.setAttribute('data-compass-i', String(i));
     const o = Object.assign({ i }, sp);
     if (['input', 'textarea'].includes(t)) { o.value = sp.type === 'password' ? (e.value ? '(filled)' : '') : (e.value || '').slice(0, 60); }
     if (['checkbox', 'radio'].includes(sp.role) || sp.role === 'switch') o.checked = !!(e.checked || e.getAttribute('aria-checked') === 'true');
-    if (t === 'select') { o.options = [...e.options].slice(0, 25).map(x => norm(x.text)); o.value = norm((e.selectedOptions[0] || {}).text || ''); }
+    if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
+      o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
     if (e.disabled) o.disabled = true;
     els.push(o); i++; }
   const text = document.body ? document.body.innerText : '';
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes() };
-}""" % (MAX_ELEMENTS, MAX_ELEMENTS, TEXT_CHARS * 2)
+  const screen = [];  // what a scroll brought into view
+  if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
+    while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
+      const b = r.getBoundingClientRect(); if (b.height && b.bottom > 0 && b.top < innerHeight) screen.push(t); } }
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen };
+}""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
 # of its name needs no card to be found, so for it only a small block counts (a card that happens to be alone).
@@ -405,6 +427,16 @@ def same_option(a: Any, b: Any) -> bool:
     """"Yard" for "Yards", "extra large" for "Extra Large"."""
     one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
     return bool(_low(a)) and one(a) == one(b)
+
+
+_PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
+                   "called exactly named name one all are you out how many much has have after under first list number".split())
+
+
+def task_words(task: str) -> list[str]:
+    """The words that say what a task is about, without its addresses and the words every task has."""
+    words = re.findall(r"[^\W_]{3,}", _low(re.sub(r"https?://\S+", " ", task)))
+    return [w for w in dict.fromkeys(words) if w not in _PLAIN][:20]
 
 
 def _path_key(url: str) -> str:
@@ -707,6 +739,7 @@ class Tab:
         self.dialogs: list[str] = []
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
+        self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
 
@@ -811,14 +844,14 @@ class Tab:
         self._adopt()
 
         def work(tab):
-            obs = tab.evaluate(OBSERVE_JS, 0)
+            obs = tab.evaluate(OBSERVE_JS, [0, self.words])
             held = obs.pop("boxes", [])
             self._idx_frame = {}
             nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
             room = FRAME_ELEMENTS
             for f in self._frames(tab):
                 try:
-                    sub = f.evaluate(OBSERVE_JS, nxt)
+                    sub = f.evaluate(OBSERVE_JS, [nxt, self.words])
                 except Exception:  # noqa: BLE001
                     continue
                 sub["els"] = (sub.get("els") or [])[:room]
@@ -833,6 +866,7 @@ class Tab:
                     obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
                 held += sub.get("boxes") or []
             obs["text"] = "\n".join([*self._box_lines(held), obs.get("text") or ""])  # first: a long page is cut at the end
+            obs["words"] = self.words
             if self.dialogs:
                 obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
             pages = self._pages(tab)
@@ -1218,6 +1252,54 @@ class Tab:
             pass
 
 
+def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None) -> str:
+    """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
+    the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
+    characters of menu come first."""
+    if len(text) <= most:
+        return text
+    lines = text[most:].split("\n")[1:]
+    low = [_low(x) for x in lines]
+    keep: dict[int, str] = {}
+
+    def add(i: int, room: int) -> int:
+        if 0 <= i < len(lines) and i not in keep and low[i]:
+            keep[i] = squash(lines[i])[:600]
+            return room - len(keep[i])
+        return room
+    said: dict[str, list[int]] = {}
+    for i, x in enumerate(low):
+        for tok in set(re.findall(r"[^\W_]{4,}", x)):
+            for w in words:
+                if tok.startswith(w) or w.startswith(tok):
+                    said.setdefault(w, []).append(i)
+    worth: dict[int, float] = {}
+    for hits in said.values():
+        for i in set(hits):
+            worth[i] = worth.get(i, 0.0) + 1 / len(set(hits))
+    room = MORE_CHARS
+    seen = [_low(x) for x in screen or [] if len(x) >= 8]
+    at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
+    if at:  # from the first to the last line known to be on the screen
+        part = MORE_CHARS // 2
+        for i in range(min(at), max(at) + 1):
+            if part <= 0:
+                break
+            part = add(i, part)
+        room -= MORE_CHARS // 2 - part
+    for i in sorted(worth, key=lambda n: (-worth[n], n)):
+        for k in (i, i + 1, i - 1, i + 2):
+            if room > 0:
+                room = add(k, room)
+    out, last = [text[:most]], -1
+    for i in sorted(keep):
+        if i != last + 1 or last < 0:
+            out.append("…(further down)")
+        out.append(keep[i])
+        last = i
+    return "\n".join(out)
+
+
 def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> str:
     out = [f"URL: {obs.get('url', '')}", f"TITLE: {obs.get('title', '')}"]
     if obs.get("tabs"):
@@ -1235,7 +1317,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> st
         if "checked" in e:
             bits.append("checked" if e["checked"] else "unchecked")
         if e.get("options"):
-            bits.append("options=" + json.dumps(e["options"][:12]))
+            bits.append("options=" + json.dumps(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > 12 else ""))
         if e.get("href"):
             bits.append(f"href={e['href']}")
         if e.get("disabled"):
@@ -1245,7 +1327,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> st
         out.append(" ".join(bits))
     text = obs.get("text") or ""
     out.append("PAGE TEXT:")
-    out.append(text[:max_text] + ("\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else ""))
+    out.append(excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) +
+               ("\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else ""))
     return "\n".join(out)
 
 
