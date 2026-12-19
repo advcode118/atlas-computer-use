@@ -1,0 +1,13 @@
+all          n= 94 right= 89 wrong= 0 unsure= 5 mean=  8.47s med=  5.61s p90= 17.47s $0.8964 calls=140
+first visit  n= 22 right= 21 wrong= 0 unsure= 1 mean= 14.40s med= 12.39s p90= 20.50s $0.5024 calls=64
+repeats      n= 66 right= 63 wrong= 0 unsure= 3 mean=  6.62s med=  4.15s p90= 15.42s $0.3577 calls=64
+exact        n= 22 right= 21 wrong= 0 unsure= 1 mean=  4.85s med=  2.88s p90=  6.57s $0.0380 calls=10
+same shape   n= 37 right= 35 wrong= 0 unsure= 2 mean=  6.64s med=  4.34s p90= 15.42s $0.2294 calls=38
+reworded     n=  7 right=  7 wrong= 0 unsure= 0 mean= 12.09s med=  9.28s p90= 19.36s $0.0903 calls=16
+related      n=  6 right=  5 wrong= 0 unsure= 1 mean=  7.09s med=  7.40s p90=  7.91s $0.0362 calls=12
+failure classes: first_step=5
+  x10_type_checking_01 unsure unsure class=first_step failure=gave_up at=None None | want Dynamic | stopped after sending data: impossible: The site displays a 'Just a moment...' verificatio
+  x10_type_checking_02 unsure unsure class=first_step failure=gave_up at=None None | want Dynamic | stopped after sending data: impossible: The site displays a “Just a moment...” verificatio
+  x10_type_checking_03 unsure unsure class=first_step failure=gave_up at=None None | want Static | stopped after sending data: impossible: The site displays a “Just a moment...” verificatio
+  x10_type_checking_04 unsure unsure class=first_step failure=gave_up at=None None | want Dynamic | stopped after sending data: impossible: The site displays a “Just a moment...” browser ver
+  x19_band_formed_05 unsure unsure class=first_step failure=gave_up at=0 None | want Canada | stopped after sending data: impossible: Cloudflare Error 1015: the website has temporarily
