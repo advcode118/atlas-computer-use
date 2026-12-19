@@ -18,6 +18,8 @@ from compass.actions import (
     drop_text,
     Tab,
     acting_params,
+    asked_for,
+    line_below,
     pinned,
     value_in,
     Trace,
@@ -538,6 +540,7 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
+        before = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
         i = 0
         landed: tuple[str, str] | None = None  # the page a link was followed to: as recorded, as it is
         follow = False  # once a link chosen by a task value was followed, ids in addresses follow that value
@@ -603,7 +606,7 @@ class ActionRunner:
             text = tab.state()[1]
             for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
                                    and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
-                answer, line, how = self._read(tab, cand, text, values, by_position, exact)
+                answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
                 if answer is not None and (reacted or how == "beside"):
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
@@ -643,10 +646,20 @@ class ActionRunner:
         return bool(goal) and _path_matches(goal, tab.state()[0], values, ids_follow=follow)
 
     @staticmethod
-    def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool) -> tuple[str | None, str, str]:
+    def _stood(tab: Tab, skill: dict, values: dict) -> list[str]:
+        """What stands in the answer's place before the route starts, when the answer is known to be new on the page."""
+        spec = skill.get("answer") or {}
+        if not spec.get("fresh") or not spec.get("el"):
+            return []
+        el = fill_in(spec["el"], values)
+        return [v for v in (tab.read_el(el), tab.read_label(el["label"]) if el.get("label") else None) if v]
+
+    @staticmethod
+    def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
+              before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
         spec = skill.get("answer") or {}
-        old = {_low(x) for x in tab.start_text.split("\n")} if spec.get("fresh") else set()
+        old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         fresh = lambda v: v if v and _low(v) not in old else None  # noqa: E731
@@ -1156,15 +1169,21 @@ class ActionRunner:
             steps.append(step)
         if not steps and (base_values or out.get("prefix")):
             return False
-        answer_spec = make_answer_spec(out["answer"], out["evidence"], out.get("final_text") or "", params,
+        under = line_below(out["answer"], out["evidence"], out.get("final_text") or "")
+        if under and not asked_for(under[0], task, params):
+            under = None
+        answer_spec = make_answer_spec(out["answer"], under[1] if under else out["evidence"], out.get("final_text") or "", params,
                                        start_text=out.get("start_text") or "", el=out.get("answer_el"))
+        if under:
+            if answer_spec["kind"] == "literal":  # the whole line is the answer
+                answer_spec.update(kind="pattern", pre="", post="")
+            answer_spec["above"] = templatize(under[0], params)
+            answer_spec.pop("row", None)
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
                                       and _low(v) in _low(out.get("final_text")) and (moved or _low(v) not in _low(out.get("start_text"))))
         if (label := (answer_spec.get("el") or {}).get("label")) is not None:
-            words = re.findall(r"[^\W\d_]{3,}", _low(re.sub(r"\{[^{}]*\}", " ", templatize(task, params))))
-            answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and any(
-                w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", label) for x in words)
+            answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and asked_for(label, task, params)
             answer_spec["el"]["label"] = templatize(label, params)
         near_name = min(((n, way) for n, way in (out.get("beside") or {}).items() if n in params),
                         key=lambda x: x[1]["up"], default=None)  # the closest card

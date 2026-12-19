@@ -120,6 +120,15 @@ EXTRA_PAGES = {
     "/thing/ore": ("Ore", "<h1>Ore</h1><dl><dt>Kind</dt><dd>Metal</dd><dt>Rarity</dt><dd><b>Basic</b></dd></dl>"),
     "/thing/orb": ("Orb", "<h1>Orb</h1><dl><dt>Kind</dt><dd>Glass</dd><dt>Origin</dt><dd><b>Moon</b></dd><dt>Rarity:</dt><dd><b>Exotic</b></dd></dl>"),
     "/thing/coin": ("Coin", "<h1>Coin</h1><dl><dt>Kind</dt><dd>Money</dd><dt>Origin</dt><dd><b>Mint</b></dd></dl><p>It is Rare.</p>"),
+    # a number under its label, with the same number again in an address beside it
+    "/taxa": ("Taxa", "<a href='/taxon/orca'>Orca</a> <a href='/taxon/whale'>Whale</a>"),
+    "/taxon/orca": ("Orca", "<h1>Orca</h1><div>TaxonID</div><div>137102 (urn:x:137102)</div><div>Rank</div><div>Species</div>"),
+    "/taxon/whale": ("Whale", "<h1>Whale</h1><div>Seen</div><div>1902 (Oslo)</div><div>TaxonID</div><div>88 (urn:x:88)</div>"),
+    # a counter that says 0 at first, and counts a moment after the typing; its other number is quicker
+    "/counter": ("Counter", "<textarea aria-label=Text></textarea><table><tr><td>Words<td id=w>0<tr><td>Characters<td id=c>0</table><script>"
+                            "document.querySelector('textarea').addEventListener('input',function(){var v=this.value;document.getElementById('w')"
+                            ".textContent=v.split(' ').length;setTimeout(function(){document.getElementById('c').textContent=v.length},900)})"
+                            "</script>"),
     # the price stands in the row of a name the task gives; in another list that name is in another row
     "/pets": ("Pets", "<a href='/pets/fish'>Fish</a> <a href='/pets/cats'>Cats</a>"),
     "/pets/fish": ("Fish", "<h1>Fish</h1><table><tr><th>Id<th>What<th>Price<th><tr><td>F-4<td>Spotted Koi (young)<td>$18.50<td>Buy</table>"),

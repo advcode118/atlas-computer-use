@@ -919,6 +919,11 @@ class Tab:
         """Is the cursor in a box that holds ``value``?"""
         return bool(value) and bool(self.on(lambda tab: tab.evaluate(FOCUSED_JS, value)))
 
+    def loading(self) -> bool:
+        """Is the page still waiting for anything it asked for?"""
+        busy = getattr(self.session, "_busy", None)
+        return bool(busy and busy.loading(""))
+
     def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
         busy = getattr(self.session, "_busy", None)
 
@@ -1443,14 +1448,20 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         goes = (step.get("after") or {}).get("url") or ""
         if verb == "click" and spec.get("role") == "link" and chosen_by_task(step) and _PLACE.search(goes) and not spec.get("within"):
             spec["goes"] = fill_in(goes, values)
-        end = time.monotonic() + 4.0
+        start = changed = time.monotonic()
+        seen = None
         while True:
             if verb == "press" and prev and prev["verb"] == "fill" and same_target(prev, step) and tab.focused(
                     str(fill_in(prev.get("value") or "", values))):
                 got = {"ok": True, "sel": "", "how": "focused"}  # Enter, in the box just typed in, however it is drawn now
                 break
             got = tab.resolve(spec)
-            if got.get("ok") or time.monotonic() > end:
+            now, face = time.monotonic(), tab.state()
+            if face != seen:
+                seen, changed = face, now
+            # nothing has moved for a while and nothing is on its way: it will not come
+            idle = now - start > 2.0 and now - changed > 1.5 and not tab.loading()
+            if got.get("ok") or now - start > 4.0 or idle:
                 break
             tab.on(lambda t: t.wait_for_timeout(150))
         info["how"] = got.get("how")
@@ -1595,6 +1606,24 @@ def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, 
     return {"kind": "literal", "line": templatize(line, params), "answer": templatize(answer or line, params), "fresh": fresh}
 
 
+def asked_for(label: str, task: str, params: dict[str, str]) -> bool:
+    """Does the task ask for what this label names ("rarity" for "Rarity:")? Other words beside an answer may be data."""
+    words = re.findall(r"[^\W\d_]{3,}", _low(re.sub(r"\{[^{}]*\}", " ", templatize(task, params))))
+    return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", _low(label)) for x in words)
+
+
+def line_below(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
+    """The label and the line under it, when the proof the model gave runs over both ("AphiaID" / "137102 (urn:...)")."""
+    answer, evidence, lines = _low(answer), _low(evidence), _lines(text)
+    if not answer or any(evidence in _low(x) for x in lines):
+        return None
+    for above, line in zip(lines, lines[1:]):
+        if answer in _low(line) and evidence.startswith(_low(above) + " ") and answer not in _low(above) and len(above) <= 40 and \
+                not re.search(r"\d", above) and (evidence[len(_low(above)):].strip(" :") in _low(line)):
+            return above, line
+    return None
+
+
 _NOTES = re.compile(r"(?:\[\d+\])+$")  # footnote marks at the end of a line ("8,849 m[1][2]"): each page has its own
 
 
@@ -1603,6 +1632,11 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
         return None, ""
     old = {_low(x) for x in _lines(start_text)} if spec.get("fresh") else set()
     lines = [x for x in _lines(text) if _low(x) not in old]
+    if spec.get("above"):  # the lines right under the label the task asks for; two that differ say nothing
+        every, label = _lines(text), _low(fill_in(spec["above"], values))
+        lines = [b for a, b in zip(every, every[1:]) if _low(a) == label]
+        if len({_low(x) for x in lines}) != 1:
+            return None, ""
     if spec.get("kind") == "pattern":
         for vary in (False, True):  # the same numbers around it first; then they may differ (a count, a date)
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +

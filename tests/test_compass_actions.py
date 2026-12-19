@@ -16,9 +16,11 @@ from benchmarks.actions_v1.fixture import ShopFixture
 from compass.actions import (
     _path_matches,
     acting_params,
+    asked_for,
     check_after,
     classify_failure,
     expected_line,
+    line_below,
     make_answer_spec,
     pinned,
     read_answer,
@@ -341,6 +343,39 @@ def test_a_fact_is_found_by_its_label_and_never_by_place_alone(tmp_path, shop):
     assert orb[0].answer == "Exotic" and orb[0].model_calls == 0, orb[0].metadata  # its second fact is "Moon"
     assert coin[0].answer == "Rare" and coin[0].model_calls >= 1, coin[0].metadata  # its second fact is "Mint"
     eng.close()
+
+
+def test_a_value_under_its_label_is_read_again(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Orca"), "")], "last": True, "params": {"taxon": "Orca"}},
+                   {"read": {"answer": "137102", "evidence": "TaxonID 137102"}}])
+    eng = _eng(tmp_path, actor)
+    first, again, other = _each(eng, actor, shop, "/taxa", "On {u}/taxa open {t} and tell me its TaxonID",
+                                {"t": "Orca"}, {"t": "Orca"}, {"t": "Whale"})
+    assert first[0].answer == again[0].answer == "137102" and again[0].model_calls == 0, again[0].metadata
+    assert other[0].answer == "88" and other[0].model_calls == 0, other[0].metadata
+    eng.close()
+    assert line_below("Linda", "James Linda", "1\nJames\nLinda") == ("James", "Linda") and not asked_for(
+        "James", "tell me the most popular name", {})  # data, not a label: never used
+
+
+def test_a_counter_is_read_after_it_has_counted(shop):
+    """The label was right, but the number was still the 0 from before the typing (a word counter answered 0)."""
+    from compass.act_runner import ActionRunner
+
+    def work(tab):
+        spec = {"kind": "pattern", "pre": "Characters: ", "post": " in all", "fresh": True,
+                "el": {"attr": "text", "sel": "#c", "label": "characters", "asked": True}}
+        skill, read = {"answer": spec, "steps": []}, []
+        stood = ActionRunner._stood(tab, skill, {})
+        for text in ("", "north by west"):
+            if text:
+                box = next(e["i"] for e in tab.observe()["els"] if e["name"] == "Text")
+                tab.act("fill", f'[data-compass-i="{box}"]', text)
+                tab.wait_until(lambda _u, t: "Characters 13" in t or "Characters\t13" in t, 5.0)
+            read.append(ActionRunner._read(tab, skill, tab.state()[1], {}, True, True, stood)[0])
+        return stood, read
+    stood, read = _on(shop, "/counter", work)
+    assert set(stood) == {"0"} and read == [None, "13"]
 
 
 def test_a_row_known_by_a_name_is_not_read_by_its_place(tmp_path, shop):
