@@ -4,6 +4,7 @@ See ``compass.actions`` for what a step is and how it is checked.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -24,6 +25,7 @@ from compass.actions import (
     acting_params,
     asked_for,
     line_below,
+    lone_letter,
     pinned,
     value_in,
     Trace,
@@ -180,6 +182,7 @@ _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
+RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
 
 def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
@@ -236,7 +239,9 @@ def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[
 
 def _describe(step: dict) -> str:
     t = step.get("target") or {}
-    what = f'{t.get("role", "")} "{t.get("name", "")}"' if t else ""
+    # what follows the code in a suggestion ("59718 Bozeman, MT") belongs to that one code
+    name = f'{t["lead"]} ...' if t.get("lead") and t.get("role") == "option" else t.get("name", "")
+    what = f'{t.get("role", "")} "{name}"' if t else ""
     t2 = step.get("target2") or {}
     if t2:
         what += f' onto {t2.get("role", "")} "{t2.get("name", "")}"'
@@ -759,6 +764,7 @@ class ActionRunner:
         named: dict[str, Any] = {}  # the task's values, as the model named them so far
         before = 0  # steps recorded before the last turn
         face = ""
+        again = False  # a page that never finished loading was opened once more
         for turn in range(self.max_turns):
             deadline += self._take_waited()
             if deadline - time.monotonic() < 8:
@@ -775,8 +781,15 @@ class ActionRunner:
                 return {"ok": False, "why": "the site shows a human check"}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # two turns that only waited: wait for the page here, not with more model calls
-                tab.wait_until(lambda u, t: _mask(t) != face,  # noqa: B023 - the page as the last turn was shown it
-                               min(WAKE_S, max(0.0, deadline - time.monotonic() - 30)))
+                def moved(most_s: float) -> bool:
+                    return tab.wait_until(lambda u, t: _mask(t) != face,  # noqa: B023 - the page as the last turn was shown it
+                                          min(most_s, max(0.0, deadline - time.monotonic() - 30)))
+                if not moved(RELOAD_S):
+                    if not again and self._can_reopen(tab, [*(prefix or []), *recorded]):
+                        again = True
+                        with contextlib.suppress(PageError):
+                            tab.act("goto", "", tab.state()[0])
+                    moved(WAKE_S - RELOAD_S)
                 obs = tab.observe()
             face = _mask(tab.state()[1])
             look = hash((obs.get("url"), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
@@ -860,6 +873,14 @@ class ActionRunner:
         trace.sent = list(tab.sent)
         return {"ok": False, "why": trace.failure}
 
+    @staticmethod
+    def _can_reopen(tab: Tab, steps: list[dict]) -> bool:
+        """Does the page stand at an address the last step led to, so that opening it again loses nothing? Never after
+        a step that committed to something."""
+        last = next((s for s in reversed(steps) if s.get("verb") != "wait"), {})
+        return bool((last.get("_after_raw") or last.get("after") or {}).get("url")) and "#" not in tab.state()[0] and not (
+            tab.committed or any(s.get("commits") for s in steps))
+
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, str] | None:
         """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
         for _ in range(2):
@@ -929,6 +950,19 @@ class ActionRunner:
                 batch_ok = False
                 break
             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
+            if verb == "click" and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
+                # a cookie notice: close it here, not with one more look by the model
+                shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
+                if shut:
+                    els[shut["i"]] = shut
+                    way = self._do(tab, "click", shut, shut["i"], "", trace)
+                    history.append(f"- {_describe(way)} -> " + ("ok (it lay over the page)" if way.get("ok") else f"FAILED: {way.get('error', '')}"))
+                    if way.get("ok"):
+                        recorded.append(way)
+                        if way.get("url_after") != start_url:
+                            batch_ok = False
+                            break
+                        row = self._do(tab, verb, el, idx, value, trace, el2=el2)
             history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                            + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
             if row.get("approval"):
@@ -1071,7 +1105,7 @@ class ActionRunner:
         url, text = tab.state()
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
-        beside = {n: way for n, v in params.items() if answer and len(answer) <= 200 and _low(v) not in _low(answer)
+        beside = {n: way for n, v in {**(values or {}), **params}.items() if answer and len(answer) <= 200 and _low(v) not in _low(answer)
                   for way in [tab.beside(answer, v)] if way}
         return {"ok": True, "beside": beside, "answer": answer or squash(str(data.get("evidence"))),
                 "answer_el": tab.answer_el(answer, re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(
@@ -1158,6 +1192,10 @@ class ActionRunner:
                 target["near"] = templatize(target.get("near") or "", words)
                 if not box:
                     target["name"] = short_in_name(target["name"], words, task)
+                    letter = lone_letter(target["name"], task) if row["verb"] == "click" and not fixed and "letter" not in params else ""
+                    if letter:
+                        return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "letter": letter}},
+                                           base_values=base_values, replaces=replaces)
                 before_it = steps[-1] if steps else {}
                 if row["verb"] == "click" and target.get("role") == "link" and _GAP.fullmatch(target["name"]) and "within" not in target and \
                         before_it.get("verb") in ("click", "hover") and not (before_it.get("after") or {}).get("url") and not DISMISS.search(
@@ -1237,10 +1275,11 @@ class ActionRunner:
         if lead := (answer_spec.get("el") or {}).get("lead"):
             answer_spec["el"]["lead"] = templatize(lead, params)
         near_name = min(((n, way) for n, way in (out.get("beside") or {}).items() if n in params),
-                        key=lambda x: x[1]["up"], default=None)  # the closest card
+                        # the closest: its own row, not the heading from which the answer is so many rows down
+                        key=lambda x: x[1]["up"] + x[1]["rel"].count(" > "), default=None)
         if near_name:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
-            if (answer_spec.get("el") or {}).get("label"):
+            if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)

@@ -1427,12 +1427,12 @@ def test_a_reworded_task_reads_the_same_place_only_when_it_asks_for_the_same_one
 def test_a_click_under_a_cookie_wall_says_so_at_once_and_adverts_do_not_hold_up_the_rest(tmp_path, shop):
     work = ("click", ("button", "Work it out"), "")
     done = {"expect": "Ready: {answer}", "answer": "42"}
-    actor = Actor([{"steps": [work]}, {"steps": [("click", ("button", "Accept all"), ""), work], **done}])
+    actor = Actor([{"steps": [work]}, {"steps": [("click", ("button", "Close"), ""), work], **done}])
     eng = _eng(tmp_path, actor)
     t0 = time.monotonic()
-    r = eng.act(f"On {shop.url}/walled work it out and tell me the number", f"{shop.url}/walled", fallback=False)
+    r = eng.act(f"On {shop.url}/grown-up work it out and tell me the number", f"{shop.url}/grown-up", fallback=False)
     assert r.ok and r.answer == "42" and time.monotonic() - t0 < 7, r.metadata
-    assert "We value your privacy" in actor.seen[1] and "covered by" in actor.seen[1]
+    assert "Are you over 18?" in actor.seen[1] and "covered by" in actor.seen[1]  # not a cookie notice: for the model to answer
     eng.close()
     (tmp_path / "b").mkdir()
     eng = _eng(tmp_path / "b", Actor([{"steps": [work], **done}]))
@@ -1440,6 +1440,17 @@ def test_a_click_under_a_cookie_wall_says_so_at_once_and_adverts_do_not_hold_up_
     assert eng.act(task, f"{shop.url}/restless", fallback=False).learned
     again = eng.act(task, f"{shop.url}/restless", fallback=False)
     assert again.ok and again.model_calls == 0 and again.metadata["trace"]["elapsed_s"] < 4, again.metadata
+    eng.close()
+
+
+@pytest.mark.parametrize("page,button", [("walled", "Accept all"), ("shadow-wall", "Accept all"), ("notice", "Reject all")])
+def test_a_cookie_notice_over_a_button_is_closed_without_the_model(tmp_path, shop, page, button):
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Work it out"), "")], "expect": "Ready: {answer}", "answer": "1"}]))
+    for calls in (1, 0):
+        r = eng.act(f"On {shop.url}/{page} work it out and tell me the number", f"{shop.url}/{page}", fallback=False)
+        assert r.ok and r.answer == "42" and r.model_calls == calls, r.metadata
+        done = [(s["target"] or {}).get("name") for s in r.metadata["trace"]["steps"] if s["check"] != "error"]
+        assert done == [button, "Work it out"], r.metadata
     eng.close()
 
 
@@ -1500,6 +1511,16 @@ def test_two_turns_that_waited_do_not_wait_again_for_a_page_that_has_changed(tmp
     t0 = time.monotonic()
     r = eng.act(f"On {shop.url}/letting-in press Enter and tell me the total", f"{shop.url}/letting-in", fallback=False)
     assert r.ok and r.answer == "77" and time.monotonic() - t0 < 20, r.metadata
+    eng.close()
+
+
+def test_a_page_that_never_finishes_loading_is_opened_once_more(tmp_path, shop):
+    nap = {"steps": [("wait", None, "0.2")]}
+    actor = Actor([{"steps": [("click", ("link", "Open the results"), "")]}, nap, nap, {"done": True, "answer": "88", "evidence": "Total: 88"}])
+    eng = _eng(tmp_path, actor)
+    t0 = time.monotonic()
+    r = eng.act(f"On {shop.url}/stall open the results and tell me the total", f"{shop.url}/stall", fallback=False)
+    assert r.ok and r.answer == "88" and time.monotonic() - t0 < 25, r.metadata
     eng.close()
 
 
@@ -1671,7 +1692,13 @@ def test_a_result_box_without_a_name_is_called_by_the_words_beside_it(tmp_path, 
     _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "", "Rise"), "8"), ("fill", ("textbox", "", "Run"), "4"), ("click", ("button", "Work out"), "")],
                             "expect": 'Box "Slope": 2', "answer": "2", "params": {"rise": "8", "run": "4"}}],
           "/slope", "work out the slope for a rise of {0} and a run of {1}",
-          [(["8", "4"], "2", 1), (["15", "5"], "3", 0), (["30", "6"], "5", 0)])
+          [(["8", "4"], "2", 1), (["15", "5"], "3", 0), (["30", "6"], "5", 0), (["4", "2"], "2", 0)])
+
+
+def test_a_result_that_is_also_a_number_typed_is_still_a_result(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "", "Rise"), "4"), ("fill", ("textbox", "", "Run"), "2"), ("click", ("button", "Work out"), "")],
+                            "expect": 'Box "Slope": 2', "answer": "2", "params": {"rise": "4", "run": "2"}}],
+          "/slope", "work out the slope for a rise of {0} and a run of {1}", [(["4", "2"], "2", 1), (["15", "5"], "3", 0)])
 
 
 def test_a_short_value_only_counts_in_a_name_the_task_says():
@@ -1681,6 +1708,63 @@ def test_a_short_value_only_counts_in_a_name_the_task_says():
     for name, params, task in (("M Index", {"x": "M"}, "open the list under M"), ("Vitamin A Index", {"x": "a"}, "open the vitamin a index"),
                                ("2 of 2", {"n": "2"}, "open 2 of 2"), ("Index", {"x": "M"}, "open the M index")):
         assert short_in_name(name, params, task) == name, name
+
+
+def test_a_letter_the_model_did_not_name_is_a_value_too(tmp_path, shop):
+    from compass.actions import lone_letter
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "M Index"), "")]},
+                           {"steps": [("click", ("link", "Malachite"), "")], "last": True, "params": {"mineral": "Malachite"}},
+                           {"read": {"answer": "3.8", "evidence": "Average density: 3.8"}}],
+          "/minerals", "open the {0} index, then the page of {1}, and tell me its average density",
+          [(["M", "Malachite"], "3.8", 3), (["T", "Talc"], "2.75", 0), (["G", "Galena"], "7.4", 0)])
+    for name, task in (("A Index", "open the a index and a page"), ("M Index", "open the list under M"), ("Index", "open the index"),
+                       ("The A Team", "open the A team")):
+        assert lone_letter(name, task) == "", name
+
+
+def test_a_number_in_the_row_the_task_names_is_read_in_another_table(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Wales"), "")], "last": True, "params": {"country": "Wales", "stand": "Liberty"}},
+                           {"read": {"answer": "20,520", "evidence": "Swansea Swans Liberty 20,520 20,972"}}],
+          "/stands", "open the stands of {0} and tell me the capacity of {1}",
+          [(["Wales", "Liberty"], "20,520", 2), (["Norway", "Stadion"], "17,967", 0), (["Scotland", "Tannadice"], "14,223", 0)])
+
+
+def test_a_repaired_reading_learns_the_row_too(tmp_path, shop):
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Malta"), "")], "last": True, "params": {"country": "Malta", "stand": "Ta Qali"}},
+                           {"read": {"answer": "16,997", "evidence": "Attard Hibs Ta Qali 16,997 16,997"}},
+                           {"read": {"answer": "17,967", "evidence": "Bergen Brann Stadion 17,967 24,800"}}],
+          "/stands", "open the stands of {0} and tell me the capacity of {1}",
+          [(["Malta", "Ta Qali"], "16,997", 2), (["Norway", "Stadion"], "17,967", 1), (["Scotland", "Tannadice"], "14,223", 0)])
+
+
+def test_a_button_under_the_pages_own_layout_is_reached_with_the_keyboard(shop):
+    def work(tab):
+        el = next(e for e in tab.observe()["els"] if e["name"] == "Seek")
+        tab.act("click", f'[data-compass-i="{el["i"]}"]', "")
+        return tab.state()[0]
+    assert _on(shop, "/beneath", work).partition("?")[0].endswith("/ground/rhyl")
+    with pytest.raises(Exception, match="(?i)timeout|intercepts"):  # a window that wants an answer first is never gone round
+        _on(shop, "/window", work)
+
+
+def test_the_page_is_told_to_the_model_without_saying_things_twice():
+    def link(i, name, near, href):
+        return {"i": i, "role": "link", "name": name, "near": near, "href": href}
+    els = [link(0, "Greek Gods", "Norse Gods", "https://x.test/greek-gods/"), link(1, "Help", "Greek Gods", "https://x.test/oracle?id=1"),
+           link(2, "Details", "Blue Tee", "/item/1"), link(3, "Details", "Red Tee", "/item/2"), link(4, "View", "Thor of Asgard", "/v/7"),
+           link(5, "B", "A B C", "../b/"), link(6, "Ta\u00df Forum", "Help", "https://x.test.org/f"), {"i": 7, "role": "button", "name": "Go", "near": "Search"}]
+    said = render_observation({"url": "https://x.test/", "els": els, "text": "", "words": ["thor"]}).split("\n")[3:-2]
+    assert said == ['[0] link "Greek Gods"', '[1] link "Help" href=/oracle?id=1', '[2] link "Details" near "Blue Tee" href=/item/1',
+                    '[3] link "Details" near "Red Tee" href=/item/2', '[4] link "View" near "Thor of Asgard" href=/v/7',
+                    '[5] link "B" near "A B C" href=../b/', '[6] link "Ta\u00df Forum" href=https://x.test.org/f', '[7] button "Go" near "Search"']
+    render_observation({"url": "https://x.test/", "els": [link(0, "Hi \ud83d", "", "")], "text": ""}).encode("utf-8")  # half an emoji
+
+
+def test_a_saved_suggestion_is_described_without_the_words_of_one_value():
+    from compass.act_runner import _describe
+    target = {"role": "option", "name": "{zip} Bozeman, MT", "lead": "{zip}"}
+    assert _describe({"verb": "click", "target": target}) == 'click option "{zip} ..."'
+    assert _describe({"verb": "click", "target": {**target, "role": "link", "name": "{team} Roster"}}) == 'click link "{team} Roster"'
 
 
 def test_one_proper_name_beside_a_number_may_change_and_no_more():

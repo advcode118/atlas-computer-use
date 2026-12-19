@@ -89,6 +89,14 @@ EXTRA_PAGES = {
     "/walled": ("Walled", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
                           "<div id=w style='position:fixed;inset:0;background:#fff8'><p>We value your privacy</p><button onclick=\"document."
                           "getElementById('w').remove()\">Accept all</button></div>"),
+    # a cookie notice in a box of its own beside the grey layer, with a way to refuse; and a window that asks something else
+    "/notice": ("Notice", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p><div id=w>"
+                          "<div style='position:fixed;inset:0;background:#fff8'></div><div role=dialog style='position:fixed;bottom:0'>We use cookies. "
+                          "<a href='/policy'>Accept all</a> <button onclick=\"document.title='took all';w.remove()\">Accept all</button>"
+                          "<button onclick=\"document.title='refused';w.remove()\">Reject all</button></div></div>"),
+    "/grown-up": ("Grown up", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
+                              "<div id=w style='position:fixed;inset:0;background:#fff8'><p>Are you over 18?</p><button onclick=\"w.remove()\">Close"
+                              "</button></div>"),
     # the same wall inside a shadow root, as consent tools build it
     "/shadow-wall": ("Shadow wall", "<button onclick=\"document.getElementById('o').textContent='Ready: 42'\">Work it out</button><p id=o></p>"
                                     "<div id=w></div><script>var r=document.getElementById('w').attachShadow({mode:'open'});r.innerHTML="
@@ -139,6 +147,19 @@ EXTRA_PAGES = {
     "/minerals": ("Minerals", "<a href='/minerals/M'>M Index</a> <a href='/minerals/T'>T Index</a> <a href='/minerals/G'>G Index</a>"),
     **{f"/minerals/{n[0]}": (f"{n[0]} Index", f"<a href='/mineral/{n.lower()}'>{n}</a>") for n in ("Malachite", "Talc", "Galena")},
     **{f"/mineral/{n.lower()}": (n, f"<h1>{n}</h1><p>Average density: {d}</p>") for n, d in (("Malachite", "3.8"), ("Talc", "2.75"), ("Galena", "7.4"))},
+    # tables of one kind by country; in the first one the number asked for stands twice in its row
+    "/stands": ("Stands", "".join(f"<a href='/stands/{n.lower()}'>{n}</a><br>" for n in ("Malta", "Wales", "Norway", "Scotland"))),
+    **{f"/stands/{n.lower()}": (n, f"<h1>{n}</h1><table><tr><th>City<th>Club<th>Stadium<th>Cap.<th>Record</tr>" + "".join(
+        "<tr><td>" + "<td>".join(r) + "</tr>" for r in rows) + "</table>") for n, rows in (
+            ("Malta", (("Attard", "Hibs", "Ta Qali", "16,997", "16,997"), ("Paola", "Spartans", "Corradino", "2,000", "1,900"))),
+            ("Wales", (("Cardiff", "City", "Leckwith", "33,280", "33,150"), ("Swansea", "Swans", "Liberty", "20,520", "20,972"))),
+            ("Norway", (("Bergen", "Brann", "Stadion", "17,967", "24,800"), ("Molde", "MFK", "Aker", "11,249", "13,308"))),
+            ("Scotland", (("Aberdeen", "Dons", "Pittodrie", "21,412", "45,061"), ("Dundee", "Arabs", "Tannadice", "14,223", "28,000"))))},
+    # a button that the page's own layout lies over, and one under a window that wants an answer first
+    "/beneath": ("Beneath", "<form action='/ground/rhyl' style='position:relative'><button>Seek</button>"
+                        "<div style='position:absolute;inset:0'></div></form>"),
+    "/window": ("Window", "<form action='/ground/rhyl' style='position:relative'><button>Seek</button>"
+                          "<div role=dialog style='position:absolute;inset:0'>Are you over 18?</div></form>"),
     # boxes without a name, in which the result is put too
     "/slope": ("Slope", "".join(f"<div><label>{t}</label><span><input id={k}q></span></div>" for t, k in (("Rise", "a"), ("Run", "b"))) +
                "<button onclick=\"cq.value=aq.value/bq.value\">Work out</button><div><label>Slope</label><span><input id=cq readonly></span></div>"),
@@ -219,6 +240,7 @@ EXTRA_PAGES = {
                           "<script>document.getElementById('q').addEventListener('input',function(){var b=document.getElementById('b');"
                           "b.className='off';setTimeout(function(){b.className=''},450)})</script>"),
     # a link to a page that takes a while to come, and a sign-in that takes a while to let you in
+    "/stall": ("Stall", "<a href='/stalled'>Open the results</a>"),  # they only come when the page is opened a second time
     "/slow-link": ("Slow link", "<a href='/slow-page'>Open the report</a>"),
     "/slow-page": ("Report", "<p>Total: 77</p>"),
     "/letting-in": ("Letting in", "<button onclick=\"document.getElementById('o').textContent='Signing in';setTimeout(function(){"
@@ -436,6 +458,9 @@ class ShopFixture:
                     said = (q.get("said") or [""])[0]
                     return self._send(_page("Notes", (f"<p>Posted: {html.escape(said)}</p>" if said else "") + '<form method="post" action="/notes">'
                                             '<input name="text" aria-label="Note"><button type="submit">Post</button></form>', user), sid)
+                if u.path == "/stalled":
+                    s["stalled"] = s.get("stalled", 0) + 1
+                    return self._send(_page("Results", "<p>Total: 88</p>" if s["stalled"] > 1 else "<p>Loading the results</p>", user), sid)
                 if u.path == "/slow-page":
                     time.sleep(2.5)
                 if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
