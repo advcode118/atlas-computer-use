@@ -188,6 +188,7 @@ _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
 STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
+NO_PROGRESS_LIMIT = 3  # repeating the exact same failing or no-op step this many times stops early
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
@@ -791,6 +792,8 @@ class ActionRunner:
         before = 0  # steps recorded before the last turn
         face = ""
         again = False  # a page that never finished loading was opened once more
+        last_noop_sig: tuple[Any, ...] | None = None
+        noop_streak = 0
         for turn in range(self.max_turns):
             deadline += self._take_waited()
             if deadline - time.monotonic() < 8:
@@ -872,10 +875,46 @@ class ActionRunner:
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
             last = bool(data.get("last") or data.get("expect")) and bool(data.get("steps"))
-            before_url, before_text = tab.state() if last else ("", "")
-            batch_ok, stop = self._run_batch(tab, obs, data.get("steps") or [], trace, recorded, history)
+            step_before_url, step_before_text = tab.state()
+            before_url, before_text = (step_before_url, step_before_text) if last else ("", "")
+            batch_steps = data.get("steps") or []
+            els_map = {e["i"]: e for e in obs.get("els") or []}
+            sig_items = tuple(
+                (
+                    st.get("verb"),
+                    (els_map.get(st.get("el")) or {}).get("role", ""),
+                    (els_map.get(st.get("el")) or {}).get("name", ""),
+                    str(st.get("value") or ""),
+                )
+                for st in batch_steps[:6]
+            )
+            batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
+            # Shift-left no-progress loop detector: catch repeated identical failing or zero-effect actions even if a live clock ticks.
+            if sig_items and not all(item[0] in ("wait", "scroll") for item in sig_items):
+                step_after_url, step_after_text = tab.state()
+                no_effect = (not batch_ok) or (
+                    step_after_url == step_before_url and _mask(step_after_text) == _mask(step_before_text)
+                )
+                cur_sig = (step_before_url, sig_items)
+                if no_effect:
+                    if cur_sig == last_noop_sig:
+                        noop_streak += 1
+                    else:
+                        last_noop_sig = cur_sig
+                        noop_streak = 1
+                    if noop_streak >= NO_PROGRESS_LIMIT:
+                        trace.failure = "no_progress"
+                        break
+                    if noop_streak == NO_PROGRESS_LIMIT - 1:
+                        feedback = (
+                            "NO_PROGRESS: repeating the same action produced no change. "
+                            "Check ALERTS, invalid fields, or an open dialog, and try a different control or stop."
+                        )
+                else:
+                    last_noop_sig = None
+                    noop_streak = 0
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
                 got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, tab.state()[1]) if batch_ok else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
@@ -1483,6 +1522,7 @@ class LiveActionSession:
         max_turns: int = 12,
         max_time_s: float = 600.0,
         trace_dir: str | os.PathLike | None = None,
+        download_dir: str | os.PathLike | None = None,
         owns_engine: bool = False,
     ):
         from compass.engine import _ensure_warmed
@@ -1519,7 +1559,7 @@ class LiveActionSession:
                     self.runner._waited += took
                     self.web._deadline += took
             self.web.confirm = _ask
-        self.tab: Tab = Tab(self.web, self.start_url)
+        self.tab: Tab = Tab(self.web, self.start_url, download_dir=download_dir)
         self.turns: list[dict[str, Any]] = []
         self._closed = False
 
@@ -1584,8 +1624,11 @@ class LiveActionSession:
         def result(status: str, source: str, *, answer: Any = None, reason: str = "", trace: Trace | None = None,
                    evidence: list | None = None, learned: bool = False):
             if self.tab.downloads:
+                keys = ("filename", "size_bytes", "sha256", "lines", "truncated", "url", "preview")
+                if not self.tab._owns_download_dir:
+                    keys = (*keys, "path")
                 notes["downloads"] = [
-                    {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
+                    {k: d.get(k) for k in keys}
                     for d in self.tab.downloads
                 ]
                 if trace is not None:

@@ -223,7 +223,9 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     const at = new Map(pool.map((e, n) => [e, n])); const keep = new Set();
     const add = (es, room) => { for (const e of es) { if (keep.size >= most || room <= 0) break; if (!keep.has(e)) { keep.add(e); room--; } } };
     const box = pool.filter(e => e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'));
+    const opts = pool.filter(e => e.getAttribute('role') === 'option' || e.closest('[role=listbox]'));
     add(box, most);
+    add(opts, 40);
     add(pool.filter(e => ['SELECT', 'TEXTAREA', 'INPUT'].includes(e.tagName)), 50);
     const told = new Map(); const said = new Map(words.map(w => [w, 0]));
     for (const e of pool) { const t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || '').slice(0, 120);
@@ -244,14 +246,29 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
       o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
-    if (e.disabled) o.disabled = true;
+    if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
+    if (e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
+    if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
+    const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
+    const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && !e.checkValidity());
+    if (ariaInvalid || nativeInvalid) {
+      let msg = norm(e.validationMessage || '');
+      const errId = e.getAttribute('aria-errormessage') || e.getAttribute('aria-describedby') || '';
+      if (!msg && errId) {
+        const errEl = document.getElementById(errId.split(/\s+/)[0]);
+        if (errEl) msg = norm(errEl.innerText || errEl.textContent || '');
+      }
+      o.invalid = (msg || 'invalid').slice(0, 120);
+    }
     els.push(o); i++; }
+  const alerts = [...document.querySelectorAll('[role=alert],[aria-live=assertive]')].filter(vis)
+    .map(e => norm(e.innerText || e.textContent || '').slice(0, 160)).filter(Boolean).slice(0, 5);
   const text = document.body ? document.body.innerText : '';
   const screen = [];  // what a scroll brought into view
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
     while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
       const b = r.getBoundingClientRect(); if (b.height && b.bottom > 0 && b.top < innerHeight) screen.push(t); } }
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen };
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen, alerts };
 }""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
@@ -858,7 +875,7 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str):
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None):
         self.web = web
         self.start_url = url
         self.session = BrowserSession(web, url, settle=False)
@@ -871,7 +888,11 @@ class Tab:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
         self.downloads: list[dict[str, Any]] = []
-        self._download_dir: Path | None = None
+        self._owns_download_dir: bool = download_dir is None
+        self._download_dir: Path | None = Path(download_dir) if download_dir is not None else None
+        if self._download_dir is not None:
+            self._download_dir.mkdir(parents=True, exist_ok=True)
+        self.nav_log: list[str] = [url] if url else []
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
         self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
@@ -942,12 +963,16 @@ class Tab:
             digest = hashlib.sha256(data).hexdigest()[:16]
             preview = ""
             line_count = 0
+            truncated = len(data) > MAX_DOWNLOAD_PREVIEW_BYTES
             if data and b"\x00" not in data[:4096]:
                 try:
                     decoded = data[:MAX_DOWNLOAD_PREVIEW_BYTES].decode("utf-8")
                     lines = [ln.strip() for ln in decoded.replace("\r\n", "\n").split("\n") if ln.strip()]
                     line_count = len(lines)
-                    preview = "\n".join(lines)[:MAX_DOWNLOAD_PREVIEW_CHARS]
+                    full_joined = "\n".join(lines)
+                    if len(full_joined) > MAX_DOWNLOAD_PREVIEW_CHARS:
+                        truncated = True
+                    preview = full_joined[:MAX_DOWNLOAD_PREVIEW_CHARS]
                 except UnicodeDecodeError:
                     preview = ""
             self.downloads.append({
@@ -957,6 +982,7 @@ class Tab:
                 "sha256": digest,
                 "url": str(getattr(dl, "url", "") or "")[:300],
                 "lines": line_count,
+                "truncated": truncated,
                 "preview": preview,
             })
         except Exception:  # noqa: BLE001 - never crash the browser loop on a download hook
@@ -1349,6 +1375,10 @@ class Tab:
             self.on(lambda tab: tab.wait_for_timeout(100))
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
+        with contextlib.suppress(Exception):
+            cur_u = self.on(lambda tab: tab.url)
+            if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
+                self.nav_log.append(cur_u)
         why, what = "", ""
         try:
             s._refused()  # raises NeedsApproval when the step tried to send something unapproved
@@ -1514,7 +1544,7 @@ class Tab:
             self.session.close()
         except Exception:  # noqa: BLE001
             pass
-        if self._download_dir is not None:
+        if self._download_dir is not None and self._owns_download_dir:
             shutil.rmtree(self._download_dir, ignore_errors=True)
             self._download_dir = None
 
@@ -1586,6 +1616,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
     if obs.get("downloads"):
         head.append("DOWNLOADS: " + "; ".join(
             f'{d["filename"]} ({d["size_bytes"]}B)' for d in obs["downloads"]))
+    if obs.get("alerts"):
+        head.append("ALERTS: " + " | ".join(str(a)[:160] for a in obs["alerts"][:5]))
     text = obs.get("text") or ""
     text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) + (
         "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
@@ -1619,6 +1651,12 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             bits.append(f"href={href}")
         if e.get("disabled"):
             bits.append("disabled")
+        if e.get("expanded"):
+            bits.append("expanded")
+        if e.get("invalid"):
+            bits.append(f"invalid={says(e['invalid'])}")
+        if e.get("in_dialog"):
+            bits.append("in dialog")
         if e.get("frame"):
             bits.append(f"in frame {says(e['frame'])}")
         line = " ".join(bits)[:2000]

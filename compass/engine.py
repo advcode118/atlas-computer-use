@@ -1278,6 +1278,7 @@ class Compass:
         max_turns: int = 12,
         max_time_s: float = 600.0,
         trace_dir: str | os.PathLike | None = None,
+        download_dir: str | os.PathLike | None = None,
     ):
         """Open a stateful multi-turn browser session that keeps live filters, tabs, downloads, and turn memory
         across follow-up ``act()`` calls without restarting from the start page."""
@@ -1293,6 +1294,7 @@ class Compass:
             max_turns=max_turns,
             max_time_s=max_time_s,
             trace_dir=trace_dir,
+            download_dir=download_dir,
         )
 
     def _quick_answer(

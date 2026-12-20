@@ -18,6 +18,21 @@ from typing import Any, Callable
 from compass.act_runner import LiveActionSession
 from compass.browser_use import Agent, CompassAgent, CompassHistory, HandoffContext, validate_fallback_outcome
 from compass.engine import Compass, CompassResult, start
+from compass.evidence import (
+    ComparisonResult,
+    DatasetEvidence,
+    EvidenceRecord,
+    MoneyValue,
+    ProvenanceRef,
+    RefusalError,
+    compare_datasets,
+    compute_delivered_total,
+    deduplicate_records,
+    load_csv_evidence,
+    load_html_table_evidence,
+    load_json_evidence,
+    parse_money,
+)
 from compass.store import CompassStore, default_db_path
 from compass.verify import PageEvidence
 
@@ -31,12 +46,25 @@ __all__ = [
     "CompassHistory",
     "CompassResult",
     "CompassStore",
+    "ComparisonResult",
+    "DatasetEvidence",
+    "EvidenceRecord",
     "HandoffContext",
     "LiveActionSession",
+    "MoneyValue",
     "PageEvidence",
+    "ProvenanceRef",
+    "RefusalError",
     "__version__",
+    "compare_datasets",
+    "compute_delivered_total",
+    "deduplicate_records",
     "default_db_path",
     "format_stats",
+    "load_csv_evidence",
+    "load_html_table_evidence",
+    "load_json_evidence",
+    "parse_money",
     "reset_stats",
     "run",
     "session",
@@ -118,6 +146,7 @@ def session(
     headless: bool = True,
     session_name: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
+    download_dir: str | os.PathLike | None = None,
 ) -> LiveActionSession:
     """Open a stateful multi-turn browser session (use as a context manager: ``with compass.session(url) as s:``)."""
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
@@ -129,6 +158,7 @@ def session(
             session=session_name,
             confirm=confirm,
             max_time_s=max_time_s,
+            download_dir=download_dir,
             owns_engine=True,
         )
     except Exception:
