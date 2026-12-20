@@ -15,7 +15,8 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
-from compass.browser_use import Agent, CompassAgent, CompassHistory
+from compass.act_runner import LiveActionSession
+from compass.browser_use import Agent, CompassAgent, CompassHistory, HandoffContext, validate_fallback_outcome
 from compass.engine import Compass, CompassResult, start
 from compass.store import CompassStore, default_db_path
 from compass.verify import PageEvidence
@@ -30,14 +31,18 @@ __all__ = [
     "CompassHistory",
     "CompassResult",
     "CompassStore",
+    "HandoffContext",
+    "LiveActionSession",
     "PageEvidence",
     "__version__",
     "default_db_path",
     "format_stats",
     "reset_stats",
     "run",
+    "session",
     "start",
     "stats",
+    "validate_fallback_outcome",
 ]
 
 def run(
@@ -100,6 +105,35 @@ def act(
                        session=session, confirm=confirm)
     finally:
         eng.close()
+
+
+def session(
+    start_url: str,
+    *,
+    db_path: str | os.PathLike | None = None,
+    model: str = "gpt-6.1-sol",
+    commit_approved: bool = False,
+    max_time_s: float = 600.0,
+    api_key: str | None = None,
+    headless: bool = True,
+    session_name: str = "",
+    confirm: Callable[[dict[str, Any]], bool] | None = None,
+) -> LiveActionSession:
+    """Open a stateful multi-turn browser session (use as a context manager: ``with compass.session(url) as s:``)."""
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
+    try:
+        return LiveActionSession(
+            eng,
+            start_url,
+            commit_approved=commit_approved,
+            session=session_name,
+            confirm=confirm,
+            max_time_s=max_time_s,
+            owns_engine=True,
+        )
+    except Exception:
+        eng.close()
+        raise
 
 
 def stats(db_path: str | os.PathLike | None = None) -> dict[str, Any]:

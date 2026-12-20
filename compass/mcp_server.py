@@ -204,12 +204,14 @@ def build_mcp(
                                                   "login`. Use it only when the user asked to act from their account")] = "",
         confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
                                                      "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
+        continue_session: Annotated[str, Field(description="Optional: session_id kept open by a prior act_done(keep_open=True) "
+                                                           "to continue on the exact live page without restarting")] = "",
     ) -> dict[str, Any]:
         """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
         if session and not allow_sessions:
             return dict(NO_SESSIONS)
         return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
-                     confirmed=confirmed, pieces=pieces)
+                     confirmed=confirmed, pieces=pieces, continue_session=continue_session)
 
     @mcp.tool(structured_output=True)
     def act_step(
@@ -228,9 +230,10 @@ def build_mcp(
         evidence: Annotated[str, Field(description="One whole line copied from the page text that shows the answer")],
         params: Annotated[list[dict[str, str]], Field(description="[{name, value}] for every value from the task a "
                                                                   "similar task would change, snake_case names")] = [],  # noqa: B006
+        keep_open: Annotated[bool, Field(description="True to keep the browser tab open for a follow-up act_start(continue_session=...)")] = False,
     ) -> dict[str, Any]:
         """Finish: the evidence must be on the page. Saves the route so the next such task replays with no model."""
-        return _safe(_acts().done, session_id, answer, evidence, params)
+        return _safe(_acts().done, session_id, answer, evidence, params, keep_open=keep_open)
 
     @mcp.tool(structured_output=True)
     def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> dict[str, Any]:

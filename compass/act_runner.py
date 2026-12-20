@@ -5,6 +5,7 @@ See ``compass.actions`` for what a step is and how it is checked.
 from __future__ import annotations
 
 import contextlib
+import inspect
 import json
 import os
 import re
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import sessions
 from compass.actions import (
+    ALL_VERBS,
     DISMISS,
     NO_TARGET,
     Gone,
@@ -35,6 +37,7 @@ from compass.actions import (
     _one_thing,
     _path_key,
     _path_matches,
+    _scrub,
     _shown,
     challenge_on,
     chosen_by_task,
@@ -62,7 +65,8 @@ from compass.actions import (
     whole_at,
     without_unit,
 )
-from compass.browser_use import FallbackOutcome, run_browser_use_sync
+from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
+from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
 from compass.store import goal_key
@@ -290,9 +294,18 @@ class ActionRunner:
             url = found[0].rstrip(".,)") if found else ""
         site = site_of(url)
         notes: dict[str, Any] = {"model": self.eng.model, "kind": "action"}
+        tab: Tab | None = None
 
         def result(status: str, source: str, *, answer: Any = None, reason: str = "", trace: Trace | None = None,
                    evidence: list | None = None, reused: bool = False, learned: bool = False, skill_id: str | None = None):
+            if tab is not None and tab.downloads:
+                dls = [
+                    {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
+                    for d in tab.downloads
+                ]
+                notes["downloads"] = dls
+                if trace is not None:
+                    trace.downloads = list(tab.downloads)
             if trace is not None:
                 notes["trace"] = trace.to_dict()
                 self._save_trace(notes["trace"])
@@ -345,12 +358,14 @@ class ActionRunner:
                     self._waited += took
                     web._deadline += took
             web.confirm = ask
-        tab: Tab | None = None
         try:
             # 1. a saved route: exact repeat, same-shaped task, or the router's pick
+            t_route = time.monotonic()
             skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved)
+            route_s = time.monotonic() - t_route
             if skill is not None and how == "pieces":
                 trace = Trace(mode="pieces", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+                trace.record_phase("route", route_s)
                 notes.update(route=how, pieces=skill["pieces"])
                 tab, out = self._from_pieces(web, skill, task, url, trace, meter, deadline)
                 if gone := ended():
@@ -364,6 +379,7 @@ class ActionRunner:
                                            result, learn)
             if skill is not None:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+                trace.record_phase("route", route_s)
                 notes["route"] = how
                 if ask is not None and (about := commit_steps(skill, values, url)):  # asked before anything is opened
                     if not ask(about):
@@ -373,9 +389,11 @@ class ActionRunner:
                     deadline += self._take_waited()
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
                         and s["summary"] == skill["summary"]]
+                t_rep = time.monotonic()
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how != "routed" or same_place_asked(skill, task, values),
                                                                  exact=how == "exact")
+                trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
                     if how != "exact" and learn:
@@ -425,13 +443,16 @@ class ActionRunner:
 
             # 2. first visit
             trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
+            trace.record_phase("route", route_s)
             if fallback and self.eng.store.stuck_before(site, task, url):
                 trace.failure, trace.outcome = "known_stuck", "skipped"
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason="Compass got stuck on a task like this here")
             try:
+                t_open = time.monotonic()
                 tab = Tab(web, url)
                 trace.open_s = trace.at()
+                trace.record_phase("open", time.monotonic() - t_open)
             except Exception as exc:  # noqa: BLE001
                 trace.failure, trace.outcome = ("external" if is_external(exc) else "open_failed"), "failed"
                 notes["open_error"] = str(exc)[:300]
@@ -776,7 +797,9 @@ class ActionRunner:
                 trace.failure = "timeout"
                 break
             try:
+                t_obs = time.monotonic()
                 obs = tab.observe()
+                trace.record_phase("observe", time.monotonic() - t_obs)
             except Exception as exc:  # noqa: BLE001
                 trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
                 break
@@ -822,9 +845,11 @@ class ActionRunner:
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
+                trace.record_phase("model", time.monotonic() - t0)
                 trace.failure = "timeout" if isinstance(exc, TimeoutError) else "model_error"
                 trace.turn(turn=turn, error=str(exc)[:200])
                 break
+            trace.record_phase("model", time.monotonic() - t0)
             data = reply.get("json") or {}
             for p in data.get("params") or []:
                 if p.get("value") not in named.values():
@@ -930,63 +955,84 @@ class ActionRunner:
         els = {e["i"]: e for e in obs.get("els") or []}
         start_url = obs.get("url") or ""
         batch_ok = bool(steps)
-        for st in steps[:6]:
-            verb, idx, value = st.get("verb"), st.get("el"), str(st.get("value") or "")
-            el = els.get(idx) if isinstance(idx, int) else None
-            if verb == "click" and el is None and value.strip():  # named by its text: it has no number
-                text, _, near = value.rpartition(" @ ") if " @ " in value else (value, "", "")
-                got = tab.text_el(text, near, max([*els, 0]) + 1)
-                if not got.get("el"):
-                    history.append(f"- click {value!r}: {got.get('n', 0)} places say that; nothing done"
-                                   + (' (add " @ " and a line from the same card)' if got.get("n", 0) > 1 else ""))
+        t_batch = time.monotonic()
+        try:
+            for step_pos, st in enumerate(steps[:6]):
+                verb, idx, value = st.get("verb"), st.get("el"), str(st.get("value") or "")
+                if verb not in ALL_VERBS:
+                    history.append(f"- {verb!r}: unknown verb; nothing done")
                     batch_ok = False
                     break
-                el, idx, value = got["el"], got["el"]["i"], ""
-                els[idx] = el
-            if verb not in NO_TARGET and el is None:
-                history.append(f"- {verb} [{idx}]: no such element; nothing done")
-                batch_ok = False
-                break
-            if verb == "goto" and not value:
-                batch_ok = False
-                break
-            el2 = els.get(int(value)) if verb == "drag" and value.strip().isdigit() else None
-            if verb == "drag" and el2 is None and (not value.strip() or value.strip().isdigit()):
-                history.append(f"- drag [{idx}]: value must be the number of the element to drop it on, or its exact "
-                               "visible text; nothing done")
-                batch_ok = False
-                break
-            row = self._do(tab, verb, el, idx, value, trace, el2=el2)
-            if verb == "click" and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
-                # a cookie notice: close it here, not with one more look by the model
-                shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
-                if shut:
-                    els[shut["i"]] = shut
-                    way = self._do(tab, "click", shut, shut["i"], "", trace)
-                    history.append(f"- {_describe(way)} -> " + ("ok (it lay over the page)" if way.get("ok") else f"FAILED: {way.get('error', '')}"))
-                    if way.get("ok"):
-                        recorded.append(way)
-                        if way.get("url_after") != start_url:
-                            batch_ok = False
-                            break
-                        row = self._do(tab, verb, el, idx, value, trace, el2=el2)
-            history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
-                           + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
-            if row.get("approval"):
-                trace.failure, trace.outcome = "approval", "approval_required"
-                trace.sent = list(tab.sent)
-                trace.confirm = row.get("confirm")
-                return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True, "confirm": row.get("confirm")}
-            if row.get("frozen"):
-                trace.failure = "frozen"
-                return False, {"ok": False, "why": row["error"]}
-            if not row.get("ok"):
-                batch_ok = False
-                break
-            recorded.append(row)
-            if row.get("url_after") != start_url:
-                break
-        return batch_ok, None
+                el = els.get(idx) if isinstance(idx, int) else None
+                if verb == "click" and el is None and value.strip():  # named by its text: it has no number
+                    text, _, near = value.rpartition(" @ ") if " @ " in value else (value, "", "")
+                    got = tab.text_el(text, near, max([*els, 0]) + 1)
+                    if not got.get("el"):
+                        history.append(f"- click {value!r}: {got.get('n', 0)} places say that; nothing done"
+                                       + (' (add " @ " and a line from the same card)' if got.get("n", 0) > 1 else ""))
+                        batch_ok = False
+                        break
+                    el, idx, value = got["el"], got["el"]["i"], ""
+                    els[idx] = el
+                if verb not in NO_TARGET and el is None:
+                    history.append(f"- {verb} [{idx}]: no such element; nothing done")
+                    batch_ok = False
+                    break
+                if verb == "goto" and not value:
+                    batch_ok = False
+                    break
+                if verb == "switch_tab" and not value.strip().isdigit():
+                    history.append(f"- switch_tab {value!r}: tab index must be a number; nothing done")
+                    batch_ok = False
+                    break
+                el2 = els.get(int(value)) if verb == "drag" and value.strip().isdigit() else None
+                if verb == "drag" and el2 is None and (not value.strip() or value.strip().isdigit()):
+                    history.append(f"- drag [{idx}]: value must be the number of the element to drop it on, or its exact "
+                                   "visible text; nothing done")
+                    batch_ok = False
+                    break
+                # Shift-left target integrity guard: before step 0 touches a control, verify the DOM didn't reorder or swap it.
+                if step_pos == 0 and el is not None and verb in ("click", "check", "uncheck", "choose"):
+                    drift = tab.element_drift(el, idx)
+                    if drift:
+                        history.append(f"- {verb} [{idx}]: STALE_TARGET ({drift}); nothing done")
+                        trace.add(verb=verb, target={"role": el.get("role"), "name": el.get("name"), "near": el.get("near")},
+                                  value=value, ok=False, check="stale_target", ms=0, url=self._url(tab), error=drift)
+                        batch_ok = False
+                        break
+                row = self._do(tab, verb, el, idx, value, trace, el2=el2)
+                if verb == "click" and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
+                    # a cookie notice: close it here, not with one more look by the model
+                    shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
+                    if shut:
+                        els[shut["i"]] = shut
+                        way = self._do(tab, "click", shut, shut["i"], "", trace)
+                        history.append(f"- {_describe(way)} -> " + ("ok (it lay over the page)" if way.get("ok") else f"FAILED: {way.get('error', '')}"))
+                        if way.get("ok"):
+                            recorded.append(way)
+                            if way.get("url_after") != start_url:
+                                batch_ok = False
+                                break
+                            row = self._do(tab, verb, el, idx, value, trace, el2=el2)
+                history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
+                               + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
+                if row.get("approval"):
+                    trace.failure, trace.outcome = "approval", "approval_required"
+                    trace.sent = list(tab.sent)
+                    trace.confirm = row.get("confirm")
+                    return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True, "confirm": row.get("confirm")}
+                if row.get("frozen"):
+                    trace.failure = "frozen"
+                    return False, {"ok": False, "why": row["error"]}
+                if not row.get("ok"):
+                    batch_ok = False
+                    break
+                recorded.append(row)
+                if row.get("url_after") != start_url:
+                    break
+            return batch_ok, None
+        finally:
+            trace.record_phase("act", time.monotonic() - t_batch)
 
     def _spec(self, tab: Tab, el: dict, idx: Any) -> dict:
         spec = {k: el.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
@@ -1321,22 +1367,68 @@ class ActionRunner:
             notes["no_fallback"] = "data was already sent in this run"
             return result("unsure", "unsure", reason=f"stopped after sending data: {out.get('why')}", trace=trace)
         return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
-                                      reason=str(out.get("why") or "compass could not finish"), learn=learn)
+                                      reason=str(out.get("why") or "compass could not finish"), learn=learn, tab=tab)
+
+    @staticmethod
+    def _build_handoff(url: str, tab: Tab | None, trace: Trace, reason: str, remaining_s: float) -> HandoffContext:
+        current = ActionRunner._url(tab)
+        visited: list[str] = []
+        for candidate in [url, *(str(s.get("url") or "") for s in trace.steps), current]:
+            if candidate and candidate.startswith(("http://", "https://")) and candidate not in visited:
+                visited.append(candidate)
+        done_steps = [_describe(s) for s in trace.steps if s.get("ok")][-8:]
+        if trace.hide:
+            current = _scrub(current, trace.hide)
+            visited = _scrub(visited, trace.hide)
+            done_steps = _scrub(done_steps, trace.hide)
+            reason = _scrub(reason, trace.hide)
+        return HandoffContext(
+            start_url=url,
+            current_url=current,
+            visited_urls=visited,
+            completed_steps=done_steps,
+            reason=reason,
+            remaining_s=remaining_s,
+            untrusted_hint=True,
+        )
+
+    @staticmethod
+    def _accepts_handoff(fn: Callable[..., Any]) -> bool:
+        try:
+            sig = inspect.signature(fn)
+        except (TypeError, ValueError):
+            return False
+        for p in sig.parameters.values():
+            if p.name == "handoff" or p.kind == inspect.Parameter.VAR_KEYWORD:
+                return True
+        return False
 
     def _fallback_or_fail(self, task, url, trace, fallback, fallback_runner, meter, deadline, notes, result, *, reason: str,
-                          learn: bool = False):
+                          learn: bool = False, tab: Tab | None = None):
         if trace.outcome == "human_check" or not fallback:
             return result("unsure", "unsure", reason=reason, trace=trace)
         left = max(20.0, deadline - time.monotonic())
+        handoff = self._build_handoff(url, tab, trace, reason, left)
         notes["fallback_triggered"] = True
+        notes["handoff"] = handoff.to_dict()
+        t_fb = time.monotonic()
         if fallback_runner is not None:
-            fb = fallback_runner(task, url, timeout_s=left)
+            if self._accepts_handoff(fallback_runner):
+                fb = fallback_runner(task, url, timeout_s=left, handoff=handoff)
+            else:
+                fb = fallback_runner(task, url, timeout_s=left)
         else:
             fb = run_browser_use_sync(task, url, model=self.eng.model, effort=self.eng.effort, api_key=self.eng.api_key,
                                       ledger=self.eng.ledger, timeout_s=left, headless=self.eng.headless,
-                                      tag="compass_act_fallback")
+                                      handoff=handoff, tag="compass_act_fallback")
+        trace.record_phase("fallback", time.monotonic() - t_fb)
+        fb = validate_fallback_outcome(fb, start_url=url)
         meter.add(calls=fb.model_calls, usd=fb.usd)
         notes["fallback_s"] = round(fb.elapsed_s, 3)
+        if fb.invalid:
+            trace.failure, trace.outcome = "invalid_run", "invalid_run"
+            notes["invalid_run"] = fb.invalid_reason
+            return result("invalid_run", "invalid_run", reason=f"INVALID_RUN: {fb.invalid_reason}", trace=trace)
         if not fb.ok or not fb.answer:
             return result("unsure", "unsure", reason=fb.error or reason, trace=trace)
         trace.mode = trace.mode + "+fallback"
@@ -1369,3 +1461,266 @@ class ActionRunner:
                                                                     encoding="utf-8")
         except OSError:
             pass
+
+
+class LiveActionSession:
+    """Stateful multi-turn browser session: keeps one live tab, active filters, open sub-tabs, downloads, and prior-turn
+    memory across follow-up ``act()`` calls without restarting from the homepage.
+
+    Reports ``status="session_lost"`` explicitly if the underlying browser tab dies or is closed instead of silently
+    opening a fresh homepage tab.
+    """
+
+    def __init__(
+        self,
+        engine: "Compass",
+        start_url: str,
+        *,
+        commit_approved: bool = False,
+        session: str = "",
+        confirm: Callable[[dict[str, Any]], bool] | None = None,
+        effort: str = "low",
+        max_turns: int = 12,
+        max_time_s: float = 600.0,
+        trace_dir: str | os.PathLike | None = None,
+        owns_engine: bool = False,
+    ):
+        from compass.engine import _ensure_warmed
+
+        _ensure_warmed()
+        self.eng = engine
+        self._owns_engine = owns_engine
+        self.start_url = (start_url or "").strip()
+        if not self.start_url:
+            raise ValueError("LiveActionSession requires a start_url")
+        self.base_commit_approved = bool(commit_approved or confirm is not None)
+        self.confirm = confirm
+        self.session_name = session
+        self.runner = ActionRunner(engine, effort=effort, max_turns=max_turns, trace_dir=trace_dir)
+        self.site = site_of(self.start_url)
+        self.login = sessions.load(self.site, session) if session else None
+        if self.login is not None:
+            self.site = self.login.key
+        self._deadline = time.monotonic() + max_time_s
+        self.web = Web(
+            self.start_url,
+            commit_approved=self.base_commit_approved,
+            deadline=self._deadline,
+            fresh=True,
+            state=self.login.state if self.login else None,
+        )
+        if confirm is not None:
+            def _ask(about: dict) -> bool:
+                t0 = time.monotonic()
+                try:
+                    return confirm(about) is True
+                finally:
+                    took = time.monotonic() - t0
+                    self.runner._waited += took
+                    self.web._deadline += took
+            self.web.confirm = _ask
+        self.tab: Tab = Tab(self.web, self.start_url)
+        self.turns: list[dict[str, Any]] = []
+        self._closed = False
+
+    def __enter__(self) -> "LiveActionSession":
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        self.close()
+
+    @property
+    def url(self) -> str:
+        return self.runner._url(self.tab) if not self._closed else ""
+
+    @property
+    def downloads(self) -> list[dict[str, Any]]:
+        return list(self.tab.downloads)
+
+    def is_alive(self) -> bool:
+        return (not self._closed) and self.tab.is_alive()
+
+    def observe(self) -> dict[str, Any]:
+        if not self.is_alive():
+            raise PageError("browser session is closed or lost")
+        return self.tab.observe()
+
+    def state(self) -> tuple[str, str]:
+        if not self.is_alive():
+            raise PageError("browser session is closed or lost")
+        return self.tab.state()
+
+    def _prior_memory_hint(self) -> str:
+        if not self.turns:
+            return ""
+        lines = ["PRIOR TURNS IN THIS SAME LIVE BROWSER SESSION (the page, filters, tabs, and downloads remain active; "
+                 "do NOT restart from the homepage unless asked):"]
+        for i, t in enumerate(self.turns[-6:], 1):
+            dl_note = f" | downloads: {', '.join(t['downloads'])}" if t.get("downloads") else ""
+            lines.append(f"  {i}. Task: {t['task'][:160]} -> {t['status']}: {str(t.get('answer') or '')[:160]} (at {t['url']}){dl_note}")
+        return "\n".join(lines)
+
+    def act(
+        self,
+        task: str,
+        *,
+        commit_approved: bool | None = None,
+        confirm: Callable[[dict[str, Any]], bool] | None = None,
+        fallback: bool = False,
+        fallback_runner: Callable[..., FallbackOutcome] | None = None,
+        learn: bool = False,
+        max_time_s: float = 180.0,
+    ) -> "CompassResult":
+        """Continue working inside the SAME live browser tab without restarting from the start page."""
+        from compass.engine import CompassResult, _Meter
+
+        started = time.monotonic()
+        meter = _Meter()
+        task = squash(task)
+        effective_confirm = confirm if confirm is not None else self.confirm
+        effective_commit = self.base_commit_approved if commit_approved is None else bool(commit_approved or effective_confirm is not None)
+        notes: dict[str, Any] = {"model": self.eng.model, "kind": "action_session", "turn_index": len(self.turns) + 1}
+
+        def result(status: str, source: str, *, answer: Any = None, reason: str = "", trace: Trace | None = None,
+                   evidence: list | None = None, learned: bool = False):
+            if self.tab.downloads:
+                notes["downloads"] = [
+                    {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
+                    for d in self.tab.downloads
+                ]
+                if trace is not None:
+                    trace.downloads = list(self.tab.downloads)
+            if trace is not None:
+                notes["trace"] = trace.to_dict()
+                self.runner._save_trace(notes["trace"])
+            res = CompassResult(
+                status=status,
+                answer=answer,
+                source=source,
+                reused=False,
+                learned=learned,
+                reason=reason or None,
+                evidence=evidence or [],
+                elapsed_s=time.monotonic() - started,
+                model_calls=meter.calls,
+                usd=meter.usd,
+                metadata=notes,
+            )
+            self.eng._record(self.site, res)
+            return res
+
+        if not self.is_alive():
+            return result(
+                "session_lost",
+                "session_lost",
+                reason="browser session was lost or closed; refusing to silently restart at the start page",
+            )
+
+        cur_url, cur_text = self.tab.state()
+        blocked = check_safe_request(task, cur_url or self.start_url, commit_approved=effective_commit)
+        if blocked:
+            return result("approval_required", "approval_required", reason=blocked)
+
+        # Keep live session policy synchronized for this turn.
+        self.web._commit_approved = effective_commit
+        if effective_confirm is not None:
+            def _ask_turn(about: dict) -> bool:
+                t0 = time.monotonic()
+                try:
+                    return effective_confirm(about) is True
+                finally:
+                    took = time.monotonic() - t0
+                    self.runner._waited += took
+                    self.web._deadline += took
+            self.tab.confirm = _ask_turn
+            self.web.confirm = _ask_turn
+            self.web._stops = lambda method, u, nav: not self.tab.cleared and commits_request(method, u, nav)
+        elif effective_commit:
+            self.tab.confirm = None
+            self.web.confirm = None
+            self.web._stops = None
+
+        deadline = started + max_time_s
+        if deadline > self.web._deadline:
+            self.web._deadline = deadline
+
+        # Update per-turn baseline so lines that appear in THIS follow-up turn count as new evidence,
+        # while existing filters/tabs/downloads stay untouched.
+        if self.turns:
+            self.tab.start_url = cur_url or self.tab.start_url
+            self.tab.start_text = cur_text
+        dl_before = len(self.tab.downloads)
+        key = goal_key(f"{task} #{self.session_name}" if self.session_name else task, cur_url or self.start_url, effective_commit)
+        trace = Trace(mode="session_continue" if self.turns else "session_start", task_hash=key[:12],
+                      site=self.site, start_url=cur_url or self.start_url)
+        self.runner._waited = 0.0
+
+        if self.login is not None:
+            why_out = sessions.signed_out(self.tab, cur_url or self.start_url)
+            if why_out:
+                notes["signed_out"] = True
+                return result("signed_out", "unsure", reason=sessions.ended(self.login, why_out), trace=trace)
+
+        out = self.runner._cold(
+            self.tab,
+            task,
+            cur_url or self.start_url,
+            trace,
+            meter,
+            deadline,
+            hint=self._prior_memory_hint(),
+        )
+        new_downloads = [d["filename"] for d in self.tab.downloads[dl_before:]]
+        if out["ok"]:
+            learned = learn and not self.turns and self.runner._learn(task, self.start_url, self.site, key, out)
+            trace.outcome = "done"
+            self.turns.append({
+                "task": task,
+                "status": "verified",
+                "answer": out["answer"],
+                "url": out.get("final_url") or self.runner._url(self.tab),
+                "downloads": new_downloads,
+            })
+            return result("verified", "action_session", answer=out["answer"], trace=trace,
+                          evidence=self.runner._ev(out), learned=learned)
+
+        if out.get("approval"):
+            notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
+            return result("approval_required", "approval_required",
+                          reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
+
+        # Fallback only if caller opted in AND no sends occurred and not signed-in/confirm-gated
+        allow_fb = bool(fallback and self.login is None and effective_commit and effective_confirm is None)
+        res = self.runner._after_failure(out, trace, self.tab, task, cur_url or self.start_url, allow_fb,
+                                         fallback_runner, meter, deadline, notes, result, learn=False)
+        self.turns.append({
+            "task": task,
+            "status": res.status,
+            "answer": res.answer,
+            "url": self.runner._url(self.tab),
+            "downloads": new_downloads,
+        })
+        return res
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            if self.login is not None:
+                sessions.refresh(self.login, self.tab)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.tab.close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.web.close()
+        except Exception:  # noqa: BLE001
+            pass
+        if self._owns_engine:
+            try:
+                self.eng.close()
+            except Exception:  # noqa: BLE001
+                pass

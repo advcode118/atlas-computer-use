@@ -26,9 +26,12 @@ import hashlib
 import json
 import re
 import secrets
+import shutil
+import tempfile
 import time
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
@@ -37,9 +40,13 @@ from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, P
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
+ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
+MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
+MAX_DOWNLOAD_PREVIEW_BYTES = 16_384
+MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
@@ -730,10 +737,16 @@ class Trace:
     confirm: dict | None = None  # what the run stopped at because nobody had said yes to it
     began: float = field(default_factory=time.monotonic)
     open_s: float | None = None  # how long the start page took
+    phases: dict[str, float] = field(default_factory=dict)  # phase -> cumulative seconds (open, route, replay, observe, model, act, fallback)
+    downloads: list[dict[str, Any]] = field(default_factory=list)
 
     def at(self) -> float:
         """Seconds into the run. Every step and turn has the moment it ended, so time spent between them shows."""
         return round(time.monotonic() - self.began, 2)
+
+    def record_phase(self, name: str, seconds: float) -> None:
+        if seconds > 0:
+            self.phases[name] = round(self.phases.get(name, 0.0) + float(seconds), 4)
 
     def turn(self, **row: Any) -> None:
         self.turns.append({**row, "at": self.at()})
@@ -747,12 +760,21 @@ class Trace:
 
     def to_dict(self) -> dict[str, Any]:
         done = sum(1 for s in self.steps if s.get("ok"))
+        elapsed = self.at()
+        phases_out = {k: round(v, 3) for k, v in self.phases.items()}
+        accounted = sum(phases_out.values())
         out = {
             "run_id": self.run_id, "mode": self.mode, "task_hash": self.task_hash, "site": self.site,
             "start_url": self.start_url, "steps": self.steps, "turns": self.turns, "planned_steps": self.planned_steps,
             "steps_ok": done, "failed_at": self.failed_at, "failure": self.failure, "sent": self.sent[:20],
-            "outcome": self.outcome, "open_s": self.open_s, "elapsed_s": self.at(),
+            "outcome": self.outcome, "open_s": self.open_s, "elapsed_s": elapsed,
+            "phases": phases_out, "unaccounted_s": round(max(0.0, elapsed - accounted), 3),
         }
+        if self.downloads:
+            out["downloads"] = [
+                {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
+                for d in self.downloads[:10]
+            ]
         return _scrub(out, self.hide) if self.hide else out
 
 
@@ -848,6 +870,8 @@ class Tab:
         if self.confirm is not None:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
+        self.downloads: list[dict[str, Any]] = []
+        self._download_dir: Path | None = None
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
         self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
@@ -898,8 +922,95 @@ class Tab:
                     d.accept()
             except Exception:  # noqa: BLE001
                 pass
+        def download(dl):
+            self._capture_download(dl)
+
         page.on("requestfinished", finished)
         page.on("dialog", dialog)
+        page.on("download", download)
+
+    def _capture_download(self, dl: Any) -> None:
+        """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
+        try:
+            raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
+            safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(raw_name).name).strip("._") or "download.bin"
+            if self._download_dir is None:
+                self._download_dir = Path(tempfile.mkdtemp(prefix="compass_dl_"))
+            dest = self._download_dir / f"{len(self.downloads) + 1}_{safe_name}"
+            dl.save_as(str(dest))
+            data = dest.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()[:16]
+            preview = ""
+            line_count = 0
+            if data and b"\x00" not in data[:4096]:
+                try:
+                    decoded = data[:MAX_DOWNLOAD_PREVIEW_BYTES].decode("utf-8")
+                    lines = [ln.strip() for ln in decoded.replace("\r\n", "\n").split("\n") if ln.strip()]
+                    line_count = len(lines)
+                    preview = "\n".join(lines)[:MAX_DOWNLOAD_PREVIEW_CHARS]
+                except UnicodeDecodeError:
+                    preview = ""
+            self.downloads.append({
+                "filename": raw_name[:160],
+                "path": str(dest),
+                "size_bytes": len(data),
+                "sha256": digest,
+                "url": str(getattr(dl, "url", "") or "")[:300],
+                "lines": line_count,
+                "preview": preview,
+            })
+        except Exception:  # noqa: BLE001 - never crash the browser loop on a download hook
+            pass
+
+    def _download_lines(self) -> list[str]:
+        out: list[str] = []
+        for d in self.downloads[-5:]:
+            head = f'Download {json.dumps(d["filename"], ensure_ascii=False)} ({d["size_bytes"]} bytes, sha256={d["sha256"]})'
+            if d.get("preview"):
+                compact = " | ".join(ln for ln in d["preview"].split("\n")[:6])
+                out.append(f"{head}: {compact[:600]}")
+            else:
+                out.append(head)
+        return out
+
+    def is_alive(self) -> bool:
+        """Whether this tab's browser page is still open and responsive (never silently restarts a lost session)."""
+        try:
+            if getattr(self.session, "_closed", False):
+                return False
+            return bool(self.on(lambda tab: not tab.is_closed(), limit=3.0))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def element_drift(self, el: dict[str, Any], idx: Any) -> str:
+        """Shift-left target integrity check: detect if [data-compass-i=idx] changed role, name, or card context
+        between observe() and act() (e.g., async list reorder with identical buttons)."""
+        try:
+            live = self.live_spec(idx)
+        except Exception:  # noqa: BLE001
+            return ""
+        if not live:
+            return ""
+        old_role, new_role = _low(el.get("role")), _low(live.get("role"))
+        input_roles = {"textbox", "searchbox", "combobox"}
+        if old_role and new_role and old_role != new_role and not ({old_role, new_role} <= input_roles):
+            return f"target role changed from {old_role!r} to {new_role!r}; re-observe before acting"
+        old_name, new_name = squash(str(el.get("name") or "")), squash(str(live.get("name") or ""))
+        if old_name and new_name and _low(old_name) != _low(new_name):
+            # Allow harmless count/state suffix growth, reject disjoint target swap
+            old_toks = set(re.findall(r"[^\W\d_]{2,}", _low(old_name)))
+            new_toks = set(re.findall(r"[^\W\d_]{2,}", _low(new_name)))
+            if old_toks and new_toks and not (old_toks & new_toks):
+                return f"target name drifted from {old_name[:60]!r} to {new_name[:60]!r}; re-observe before acting"
+        old_near, new_near = squash(str(el.get("near") or "")), squash(str(live.get("near") or ""))
+        if old_near and new_near and _low(old_near) != _low(new_near):
+            old_nt = set(re.findall(r"[^\W\d_]{2,}", _low(old_near)))
+            new_nt = set(re.findall(r"[^\W\d_]{2,}", _low(new_near)))
+            # Allow pure additive growth (e.g. a card adding "In cart"), but reject entity swaps
+            # where an identifying word vanished and a different word took its place (e.g. "Alpha Seller" -> "Beta Seller").
+            if old_nt and new_nt and (old_nt - new_nt) and (new_nt - old_nt):
+                return f"target context drifted from near {old_near[:60]!r} to {new_near[:60]!r}; re-observe before acting"
+        return ""
 
     def _adopt(self) -> bool:
         """Move to the newest tab the page opened, if any."""
@@ -980,6 +1091,12 @@ class Tab:
             obs["words"] = self.words
             if self.dialogs:
                 obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
+            if self.downloads:
+                obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(self._download_lines())
+                obs["downloads"] = [
+                    {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
+                    for d in self.downloads[-5:]
+                ]
             pages = self._pages(tab)
             if len(pages) > 1:
                 obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
@@ -1021,6 +1138,7 @@ class Tab:
                 held += sub
             parts = self._box_lines(held) + parts
             parts += [f"Dialog: {m}" for m in self.dialogs]
+            parts += self._download_lines()
             return url, "\n".join(x for x in parts if x)
         return self._reading(work)
 
@@ -1396,6 +1514,9 @@ class Tab:
             self.session.close()
         except Exception:  # noqa: BLE001
             pass
+        if self._download_dir is not None:
+            shutil.rmtree(self._download_dir, ignore_errors=True)
+            self._download_dir = None
 
 
 def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None) -> str:
@@ -1450,19 +1571,31 @@ def _plain(s: Any) -> str:
     return re.sub(r"[\W_]+", "", unquote(str(s or ""))).casefold()
 
 
-def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> str:
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
-    neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again."""
+    neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
+    Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
     says = lambda x: json.dumps(x, ensure_ascii=False)  # noqa: E731
     els, words = obs.get("els") or [], [w for w in obs.get("words") or [] if len(w) > 2]
     alike = Counter((e["role"], _low(e.get("name"))) for e in els)
     here = re.match(r"https?://[^/?#]+", str(obs.get("url", "")))
-    out = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
+    head = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
     if obs.get("tabs"):
-        out.append("TABS (switch_tab value = number): " + "; ".join(
+        head.append("TABS (switch_tab value = number): " + "; ".join(
             f"[{t['i']}]{' (current)' if t['current'] else ''} {t['url']}" for t in obs["tabs"]))
-    out.append("ELEMENTS (use the number in `el`):")
-    for e in els:
+    if obs.get("downloads"):
+        head.append("DOWNLOADS: " + "; ".join(
+            f'{d["filename"]} ({d["size_bytes"]}B)' for d in obs["downloads"]))
+    text = obs.get("text") or ""
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) + (
+        "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
+    head_len = sum(len(x) + 1 for x in head) + 40
+    min_text_room = min(len(text_body), max(1000, max_total // 2))
+    el_budget = max(2000, max_total - head_len - min_text_room)
+    el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
+    used_el = len(el_lines[0]) + 1
+    omitted = 0
+    for idx_pos, e in enumerate(els):
         name, near, href = e.get("name") or "", e.get("near") or "", e.get("href") or ""
         if here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", href):
             href = href[here.end():]
@@ -1488,11 +1621,20 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> st
             bits.append("disabled")
         if e.get("frame"):
             bits.append(f"in frame {says(e['frame'])}")
-        out.append(" ".join(bits)[:2000])
-    text = obs.get("text") or ""
-    out.append("PAGE TEXT:")
-    out.append(excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) +
-               ("\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else ""))
+        line = " ".join(bits)[:2000]
+        if used_el + len(line) + 1 > el_budget and idx_pos > 0:
+            omitted = len(els) - idx_pos
+            break
+        el_lines.append(line)
+        used_el += len(line) + 1
+    if omitted:
+        el_lines.append(f"…({omitted} more element(s) omitted for prompt budget)")
+    out = [*head, *el_lines, "PAGE TEXT:"]
+    remaining = max(500, max_total - sum(len(x) + 1 for x in out))
+    if len(text_body) > remaining:
+        suffix = "\n…(truncated for prompt budget)"
+        text_body = text_body[:max(0, remaining - len(suffix))] + suffix
+    out.append(text_body)
     return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
 
 

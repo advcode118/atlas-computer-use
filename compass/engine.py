@@ -1267,6 +1267,34 @@ class Compass:
             fallback_runner=fallback_runner, session=session, confirm=confirm,
         )
 
+    def session(
+        self,
+        start_url: str,
+        *,
+        commit_approved: bool = False,
+        session: str = "",
+        confirm: Callable[[dict[str, Any]], bool] | None = None,
+        effort: str = "low",
+        max_turns: int = 12,
+        max_time_s: float = 600.0,
+        trace_dir: str | os.PathLike | None = None,
+    ):
+        """Open a stateful multi-turn browser session that keeps live filters, tabs, downloads, and turn memory
+        across follow-up ``act()`` calls without restarting from the start page."""
+        from compass.act_runner import LiveActionSession
+
+        return LiveActionSession(
+            self,
+            start_url,
+            commit_approved=commit_approved,
+            session=session,
+            confirm=confirm,
+            effort=effort,
+            max_turns=max_turns,
+            max_time_s=max_time_s,
+            trace_dir=trace_dir,
+        )
+
     def _quick_answer(
         self,
         task: str,

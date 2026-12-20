@@ -29,6 +29,7 @@ from compass.actions import (
     spans_for,
     task_words,
 )
+from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
@@ -58,6 +59,7 @@ class _Session:
     values: dict = field(default_factory=dict)
     repairs: str = ""  # skill_id of the saved route this session carries on from
     why: str = ""  # why that route's check failed
+    prior_turns: list[dict[str, Any]] = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
 
@@ -86,10 +88,49 @@ class AgentActions:
 
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
-              pieces: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        """Replay a saved route, or open the page for the client to drive."""
+              pieces: list[dict[str, Any]] | None = None, continue_session: str = "") -> dict[str, Any]:
+        """Replay a saved route, continue an open stateful session, or open the page for the client to drive."""
         self._sweep()
         task = squash(task)
+        if continue_session:
+            s = self._get(continue_session)
+            if s is None or not s.tab.is_alive():
+                if s is not None:
+                    self._end(s, "session_lost")
+                return {
+                    "ok": False,
+                    "status": "session_lost",
+                    "error": "browser session was lost or closed; call act_start without continue_session to start fresh",
+                }
+            cur_url, cur_text = s.tab.state()
+            blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends or s.commit_approved)
+            if blocked:
+                return {"ok": False, "status": "approval_required", "error": blocked}
+            effective_sends = bool(allow_sends or s.commit_approved)
+            s.task = task
+            s.commit_approved = effective_sends
+            s.web._commit_approved = effective_sends
+            s.web.said_yes = confirmed
+            if effective_sends:
+                s.web.confirm = lambda about: s.web.said_yes
+                s.tab.confirm = s.web.confirm
+                s.web._stops = lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)
+            s.tab.words = task_words(task)
+            s.tab.start_url = cur_url or s.tab.start_url
+            s.tab.start_text = cur_text
+            s.recorded.clear()
+            s.history.clear()
+            s.prefix.clear()
+            s.values.clear()
+            s.repairs = ""
+            s.why = ""
+            s.started = time.monotonic()
+            s.trace = Trace(mode="session_continue", task_hash=s.key[:12], site=s.site, start_url=cur_url or s.url)
+            out = self._page(s, status="driving")
+            if s.prior_turns:
+                out["prior_turns"] = list(s.prior_turns[-6:])
+                out["hint"] = "Continuing in the same live browser session (filters, open tabs, and downloads remain active)."
+            return out
         url = (start_url or "").strip()
         if not url:
             import re
@@ -163,8 +204,10 @@ class AgentActions:
 
     def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False) -> dict[str, Any]:
         s = self._get(session_id)
-        if s is None:
-            return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
+        if s is None or not s.tab.is_alive():
+            if s is not None:
+                self._end(s, "session_lost")
+            return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         self.runner._task = s.task
         done_before = len(s.history)
         s.web.said_yes = confirmed  # for these steps only
@@ -188,10 +231,13 @@ class AgentActions:
             out["note"] = "the site shows a human check; Compass does not get past those"
         return out
 
-    def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None,
+             *, keep_open: bool = False) -> dict[str, Any]:
         s = self._get(session_id)
-        if s is None:
-            return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
+        if s is None or not s.tab.is_alive():
+            if s is not None:
+                self._end(s, "session_lost")
+            return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         data = {"answer": answer, "evidence": evidence, "params": _with_passwords(params or [], s.recorded, s.task)}
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
@@ -200,13 +246,33 @@ class AgentActions:
             return out
         out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
         branch = s.why in ("no_change", "answer_missing")
-        learned = self.runner._learn(s.task, s.url, s.site, s.key, out, base_values=s.values,
-                                     replaces="" if (branch or not s.repairs) else s.repairs)
+        learned = (not s.prior_turns) and self.runner._learn(
+            s.task, s.url, s.site, s.key, out, base_values=s.values,
+            replaces="" if (branch or not s.repairs) else s.repairs,
+        )
         s.trace.outcome = "done"
+        if s.tab.downloads:
+            s.trace.downloads = list(s.tab.downloads)
         res = self._result(s, "verified", "action_agent_repair" if s.repairs else "action_agent", answer=out["answer"],
                            evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs))
-        self._end(s, None)
-        if not learned:
+        if s.tab.downloads:
+            res["downloads"] = [
+                {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
+                for d in s.tab.downloads
+            ]
+        if keep_open:
+            s.prior_turns.append({
+                "task": s.task,
+                "answer": out["answer"],
+                "url": out.get("final_url") or self.runner._url(s.tab),
+                "downloads": [d["filename"] for d in s.tab.downloads],
+            })
+            s.touched = time.monotonic()
+            res["session_open"] = True
+            res["session_id"] = s.sid
+        else:
+            self._end(s, None)
+        if not learned and not s.prior_turns:
             res["note"] = ("the route was not saved: a step could not be pinned to one element, or a password was not "
                            "in the task (passwords are never stored)")
         return res
