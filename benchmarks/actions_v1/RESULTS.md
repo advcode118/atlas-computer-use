@@ -24,6 +24,32 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 19: every bar passed, two wrong answers on repeats
+
+[Preregistered](PREREGISTRATION_v19.md), 90 pairs on 21 new sites, run once per arm at commit `eadeacad` (`results/blind19_r1_*`, bars in `results/blind19_compare.json`). Nothing is excluded: 21 first visits, 63 repeats and 6 related tasks. The bars are those of set 18, which were relaxed before that set was built: accuracy within 5% instead of "at least as many right and no more wrong", and a limit on first-visit cost instead of "cheaper in total".
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure | 88 / 2 / 0 | 90 / 0 / 0 |
+| First visit (21), mean / p90 | 10.1 s / 13.1 s, $0.279 | 17.0 s / 22.4 s, $0.330 |
+| Repeats (63), mean / p90 | 4.4 s / 9.2 s, $0.117 | 16.8 s / 21.3 s, $1.156 |
+| Related tasks (6), mean / p90 | 10.6 s / 13.7 s | 17.9 s / 21.0 s |
+| All, mean / p90 | 6.1 s / 12.3 s, $0.45 in total | 16.9 s / 22.2 s, $1.58 in total |
+
+| Bar | Result |
+|---|---|
+| At least 95% as many right | passed: 88 against 90 (97.8%) |
+| First visits within 1.25x of its time | passed: 0.59x |
+| First visits within 1.2x of its cost | passed: 0.85x |
+| Repeats at least 3x faster | passed: 3.83x |
+| Repeats at least 3x cheaper | passed: 9.91x |
+
+**Under the earlier accuracy bar this set would have failed** (two fewer right, two more wrong). It is the first of eight sets (12 to 19) to pass every bar of its day; sets 12 to 17 were held to the stricter accuracy bar.
+
+- **Both wrong answers came from saved steps, with no model call and no warning.** State Symbols USA prints each label under its value ("California Gull", then "State Bird"). Compass learned the bird of Utah by its place in the list. The lists of Ohio and Texas start with other symbols, so the same place held "The Adena Pipe" and "Commemorative Air Force". This is a fault in Compass, not in the site or the task.
+- **Repeats.** 46 of the 63 needed no model call: 2.6 s against 16.5 s, 6.3x faster (the two wrong ones are among them). The other 17 took 9.1 s against 17.3 s. All 21 exact repeats ran without the model and were right.
+- **Repeats that called the model:** a name written another way round ("Mannock, Edward"), a list page or decade that differs per value (Cat Breeds List, Filmsite), an answer or button not found again on another page (Gemdat, the Baldur's Gate 3 wiki, Songfacts, opera-arias.com), and five of the reworded tasks on other sites, which the model matched or solved again.
+
 ## Set 18: every bar but one, repeats 2.6x faster
 
 [Preregistered](PREREGISTRATION_v18.md), 94 pairs on 22 new sites, run once per arm at commit `5f354326` (`results/blind18_r1_*`, bars in `results/blind18_compare.json`). Nothing is excluded: 22 first visits, 66 repeats and 6 related tasks. **The bars were relaxed before this set was built:** accuracy within 5% instead of "at least as many right and no more wrong", and a limit on first-visit cost instead of "cheaper in total".
