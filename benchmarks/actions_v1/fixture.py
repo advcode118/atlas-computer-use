@@ -245,6 +245,13 @@ EXTRA_PAGES = {
                                 "Titan</a>, Rhea)</td></tr></table>"),
     "/moons-neptune": ("Neptune", "<table><tr><td>Moons:</td><td>1</td><td>14</td></tr></table><table><tr><td>Moons:</td><td>14 (<a href='/t'>"
                                   "Triton</a>)</td></tr></table>"),
+    # each label stands under its value, and another state has other things in the list
+    "/symbols": ("Symbols", "<a href='/symbols-utah'>Utah</a> <a href='/symbols-idaho'>Idaho</a> <a href='/symbols-ohio'>Ohio</a> "
+                            "<a href='/symbols-guam'>Guam</a>"),
+    **{f"/symbols-{state.lower()}": (state, "".join(f"<div><p><b>{v}</b></p><p>State {k}</p></div>" for k, v in has)) for state, has in (
+        ("Utah", (("Animal", "Elk"), ("Bird", "Gull"), ("Fish", "Trout"))), ("Idaho", (("Animal", "Horse"), ("Bird", "Bluebird"), ("Fish", "Salmon"))),
+        ("Ohio", (("Amphibian", "Salamander"), ("Artifact", "Adena Pipe"), ("Bird", "Cardinal"))),
+        ("Guam", (("Animal", "Iguana"), ("Flower", "Bougainvillea"), ("Tree", "Ifit"))))},
     "/paper": ("Paper", "<table><tr><td>A3</td><td>297 x 420 mm</td></tr><tr><td>A5</td><td>148 x 210 mm</td></tr></table>"),
     "/stall": ("Stall", "<a href='/stalled'>Open the results</a>"),  # they only come when the page is opened a second time
     "/slow-link": ("Slow link", "<a href='/slow-page'>Open the report</a>"),

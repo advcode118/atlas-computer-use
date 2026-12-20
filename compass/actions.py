@@ -1939,6 +1939,34 @@ def line_below(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
     return None
 
 
+def lines_around(answer: str, text: str, params: dict[str, str]) -> dict[str, str]:
+    """The short lines without a number right above and under the answer, where it is a line of its own ("California Gull" /
+    "State Bird"). Either may be its label."""
+    lines = _lines(text)
+    at = [i for i, x in enumerate(lines) if _low(x) == _low(answer)]
+    if len(at) != 1:
+        return {}
+    near = {"above": at[0] - 1, "under": at[0] + 1}
+    return {k: templatize(lines[i], params) for k, i in near.items() if 0 <= i < len(lines) and len(lines[i]) <= 40 and
+            re.search(r"[^\W\d_]{3}", lines[i]) and not re.search(r"\d", lines[i])}
+
+
+def out_of_place(around: dict[str, str], value: str, text: str, values: dict[str, str], task: str, *, row: bool = False) -> bool:
+    """Does what stood beside the learned answer show that ``value``, read in its place on another page, is something else?
+    So it does when that line is now beside another value, or is gone though the task asks for it by name. In the ``row``
+    of what the task names only a label it asks for counts: what stands under the answer is often the next row."""
+    lines = [_low(x) for x in _lines(text)]
+    at = [i for i, x in enumerate(lines) if x == _low(value)]
+    asked = set(re.findall(r"[^\W\d_]{3,}", _low(task)))
+    for side, step in (("above", -1), ("under", 1)):
+        label = _low(fill_in(around.get(side) or "", values))
+        if not at or not label or any(0 <= i + step < len(lines) and lines[i + step] == label for i in at):
+            continue
+        if (label in lines and not row) or set(re.findall(r"[^\W\d_]{3,}", label)) <= asked:
+            return True
+    return False
+
+
 _NOTES = re.compile(r"(?:\[\d+\])+$")  # footnote marks at the end of a line ("8,849 m[1][2]"): each page has its own
 
 
