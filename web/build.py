@@ -127,12 +127,13 @@ asyncio.run(main())'''
 
 CLIENTS = [
     ("claude-code", "Claude Code", mcp(step("Add it to Claude Code, for all your projects.", cmd(CLAUDE)))),
-    ("cursor", "Cursor", mcp(step(f'<a href="{e(CURSOR_LINK)}">Add it to Cursor in one click</a>, or open or create <code>.cursor/mcp.json</code> in your home folder and add this.', cmd(as_json("mcpServers", type="stdio"), "Cursor config")))),
+    ("antigravity", "Antigravity", mcp(step("Add it from your terminal.", cmd(f"agy mcp add compass -- {RUN}")))),
     ("codex", "Codex", mcp(step("Add this to <code>.codex/config.toml</code> in your home folder.", cmd(TOML, "Codex config")))),
     ("vs-code", "VS Code", mcp(step(f'<a href="{e(VSCODE_LINK)}">Add it to VS Code in one click</a>, or press Ctrl+Shift+P (Cmd+Shift+P on a Mac), choose <b>MCP: Open User Configuration</b> and add this.', cmd(as_json("servers", type="stdio"), "VS Code config")))),
     ("claude-desktop", "Claude Desktop", mcp(step("Go to Settings, Developer, <b>Edit Config</b> and add this. Then quit Claude fully and open it again.", cmd(as_json("mcpServers"), "Claude Desktop config")))),
-    ("antigravity", "Antigravity", mcp(step("Add it from your terminal.", cmd(f"agy mcp add compass -- {RUN}")))),
+    ("grok-build", "Grok Build", mcp(step("Add it from your terminal.", cmd(f"grok mcp add compass -- {RUN}")))),
     ("devin", "Devin", mcp(step("Add it from your terminal.", cmd(f"devin mcp add -s user compass -- {RUN}")))),
+    ("cursor", "Cursor", mcp(step(f'<a href="{e(CURSOR_LINK)}">Add it to Cursor in one click</a>, or open or create <code>.cursor/mcp.json</code> in your home folder and add this.', cmd(as_json("mcpServers", type="stdio"), "Cursor config")))),
     ("python", "Python", "<ol>" + step("Install Compass with Python 3.11 or newer.", cmd(PIP)) + KEY
      + step("Do a task, then do it again for something else.", cmd(ACT, "Python task example"))
      + step("Or look something up.", cmd(PY, "Python lookup example")) + "</ol>"
@@ -144,7 +145,7 @@ CLIENTS = [
     ("http", "Anything else", "<ol>" + UV + step(
         "Start Compass as a local web service. Choose your own token.", cmd(f"{RUN} --http --port 8765 --token choose-a-secret"))
      + step("Point any MCP client at this address, with the header <code>Authorization: Bearer choose-a-secret</code>.", cmd("http://127.0.0.1:8765/mcp", "Address")) + "</ol>"
-     '<p class="note">Any client that can start a local MCP server can also use the Cursor settings.</p>'),
+     '<p class="note">Any client that can start a local MCP server can also use the Claude Desktop JSON settings.</p>'),
 ]
 
 FAQ = [
@@ -159,8 +160,8 @@ FAQ = [
      "which is how the wrong answers in our earlier tests happened, so check the link it gives you when the answer matters."),
     ("What does it store, and where?",
      "For lookups: routes, page addresses, page titles, and the names of links and headings, never the answer. For tasks: the steps, and short pieces "
-     "of page text it uses to check them, which can include the last result. It doesn't save passwords. Everything is in a folder called "
-     "<code>.compass</code> in your home folder. Delete that folder to forget it all."),
+     "of page text it uses to check them, which can include the last result. If you save a sign-in with <code>compass login</code>, that site's cookies "
+     "stay in <code>.compass/sessions</code>. It never saves passwords. Everything is in <code>.compass</code> in your home folder—delete that folder to forget it all."),
     ("Does anything leave my computer?",
      "Compass has no server and sends us nothing. Your agent's model sees the pages it reads, as with any browsing tool. "
      "The Python version sends page content to OpenAI, and its Browser Use fallback sends anonymous usage data to Browser Use unless you set "
@@ -305,8 +306,9 @@ def demo() -> dict:
             acts.insert(0, [0, "Open the shop"])
             acts.append([r["s"], "Read the subtotal"])
         name, phone = TITLES[r["name"]]
-        runs.append({"id": r["name"], "name": name, "phone": phone, "s": r["s"], "calls": r["calls"], "think": r["model"], "task": r["task"],
-                     "acts": acts, "answer": re.search(r"\$ ?([\d,.]+\d)", r["answer"]).group(1)})
+        runs.append({"id": r["name"], "name": name, "phone": phone, "s": r["s"], "calls": r["calls"], "usd": r["usd"],
+                     "think": r["model"], "task": r["task"], "acts": acts,
+                     "answer": re.search(r"\$ ?([\d,.]+\d)", r["answer"]).group(1)})
     return {"recorded": film["recorded"], "runs": runs}
 
 
@@ -341,6 +343,7 @@ def render(src: Path, destination: Path) -> None:
     ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in FAQ]}
     r, film = results(src), demo()
+    by_id = {run["id"]: run for run in film["runs"]}
     groups = ("task_first", "task_again", "look_first", "look_again")
     top = {k: max(max(r[g][k]) for g in groups) for k in ("s", "usd")}
     day = date.fromisoformat(film["recorded"])
@@ -357,6 +360,14 @@ def render(src: Path, destination: Path) -> None:
         **{f"N_{k.upper()}": str(r[k]["n"]) for k in ("task_all", "task_again", "task_saved", "look_all", "old_all")},
         "SITES": str(r["sites"]), "OLD_SETS": str(r["old_sets"]), "KINDS": str(r["kinds"]),
         "WRONG": str(r["task_all"]["wrong"][0]), "FASTER": f"{r['task_again']['s'][1] / r['task_again']['s'][0]:.1f}",
+        "CHEAPER_PCT": f"{abs(100 * (r['task_again']['usd'][0] / r['task_again']['usd'][1] - 1)):.0f}",
+        "DEMO_FIRST_S": f"{by_id['first']['s']:.1f}",
+        "DEMO_AGAIN_S": f"{by_id['again']['s']:.1f}", "DEMO_BU_S": f"{by_id['browser_use']['s']:.1f}",
+        "DEMO_FIRST_TOTAL": e(by_id["first"]["answer"].replace("$ ", "$")),
+        "DEMO_AGAIN_TOTAL": e(by_id["again"]["answer"].replace("$ ", "$")),
+        "DEMO_SAVED_S": f"{by_id['browser_use']['s'] - by_id['again']['s']:.1f}",
+        "DEMO_BU_CALLS": str(by_id["browser_use"]["calls"]), "DEMO_BU_USD": f"${by_id['browser_use']['usd']:.2f}",
+        "DEMO_RATIO": f"{by_id['browser_use']['s'] / by_id['again']['s']:.0f}",
         "TIMELINES": timelines(film["runs"]), "DEMO_DAY": f"{day.day} {day:%B %Y}",
         "DATA": json.dumps({"demo": film["runs"]}, separators=(",", ":")).replace("</", "<\\/"),
         "ROUTES": (WEB / "public" / "routes.svg").read_text(encoding="utf-8"),
