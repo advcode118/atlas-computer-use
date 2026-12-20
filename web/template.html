@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compass: browser tasks and lookups for AI agents</title>
-<meta name="description" content="Compass lets your AI agent click, type and look things up on websites. It saves the steps that worked, so the next similar task needs little or no thinking. Works with Claude Code, Cursor, Codex, VS Code and Python.">
-<meta property="og:title" content="Compass: browser tasks and lookups for AI agents">
-<meta property="og:description" content="Your agent works out a browser task once. Compass saves the steps and repeats them, checking each one. Runs on your own computer, with no API key needed for Claude Code, Cursor or Codex.">
+<title>Compass: give your AI a browser that remembers</title>
+<meta name="description" content="Compass lets your AI agent click, fill forms and look things up on real websites—then replays the steps in seconds with zero model calls. Works with Claude Code, Antigravity, Codex, Python and Browser Use.">
+<meta property="og:title" content="Compass: give your AI a browser that remembers">
+<meta property="og:description" content="Your AI figures out a website once. Compass replays clicks, forms and lookups in seconds with zero model calls. Free, local, and a 1-line drop-in for Browser Use.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{SITE}}/">
 <link rel="canonical" href="{{SITE}}/">
 <meta property="og:image" content="{{SITE}}/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Compass home page: browser tasks and lookups for AI agents">
+<meta property="og:image:alt" content="Compass home page: give your AI a browser that remembers">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="text/markdown" href="/install.md" title="Install instructions for AI agents">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="Compass for AI agents">
@@ -31,11 +31,20 @@
   <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
   <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
   <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4.8c0-1.5 1.4-2.1 2.5-1.4l12 7.2c1.2.7 1.2 2.1 0 2.8l-12 7.2C7.4 21.3 6 20.7 6 19.2z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.6"/></symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+  <symbol id="click" viewBox="0 0 24 24"><path d="m4 4 7 17 2.5-6.5L20 12 4 4zm10.5 10.5L20 20"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-7 7-9-9a2 2 0 0 1-2-2z"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m8 17-5-5 5-5m8 0 5 5-5 5m-2-13-4 16"/></symbol>
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="M12 12h9m-3 0v3m-3-3v2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V6l-8-3z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3zm-9 9 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></symbol>
 </svg>
 <header class="top"><div class="in">
   <a class="mark" href="#main"><img width="36" height="36" src="/compass.svg" alt="">Compass</a>
   <nav id="nav" aria-label="Main">
-    <a href="#results">Benchmarks</a><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#install">Install</a><a href="#questions">FAQ</a>
+    <a href="#demo">Demo</a><a href="#uses">Use cases</a><a href="#workflow">Integrations</a><a href="#results">Benchmarks</a><a href="#install">Install</a><a href="#questions">FAQ</a>
   </nav>
   <a class="github button" href="{{REPO}}"><img src="/github.svg" width="18" height="18" alt="">GitHub<svg aria-hidden="true"><use href="#external"/></svg></a>
   <button class="menu" type="button" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></button>
@@ -53,13 +62,19 @@
       <svg aria-hidden="true"><use href="#play"/></svg>
     </button>
     <div class="pitch">
-      <a class="release" href="{{REPO}}/releases/tag/{{REF}}">Compass {{REF}}<svg aria-hidden="true"><use href="#external"/></svg></a>
-      <h1>Browser tasks,<br>worked out once.</h1>
-      <p>Compass saves the steps your AI agent takes on a website. Next time, it can replay them for a different product, search or form.</p>
+      <a class="release" href="{{REPO}}/releases/tag/{{REF}}"><span class="dot" aria-hidden="true"></span>Compass {{REF}}<svg aria-hidden="true"><use href="#external"/></svg></a>
+      <h1>Give your AI a browser<br>that remembers.</h1>
+      <p>Compass saves the steps your AI takes on a website. Change the input and it runs those steps on the live page, calling the model only when needed.</p>
+      <div class="hero-stats" aria-label="Headline benchmark numbers">
+        <div><b>{{FASTER}}&times;</b><span>faster on repeats</span></div>
+        <div><b>{{CHEAPER_PCT}}%</b><span>lower repeat cost</span></div>
+        <div><b>{{TASK_SAVED}}s</b><span>zero-model replay</span></div>
+      </div>
       <div class="actions">
         <a class="button primary" href="#install"><svg aria-hidden="true"><use href="#download"/></svg>Install Compass</a>
-        <a class="button watch" href="#film"><svg aria-hidden="true"><use href="#play"/></svg>Watch demo</a>
+        <a class="button watch" href="#film"><svg aria-hidden="true"><use href="#play"/></svg>Watch {{DEMO_AGAIN_S}}s vs {{DEMO_BU_S}}s</a>
       </div>
+      <p class="trust">Free &amp; open source &middot; Runs locally &middot; No API key for Claude, Antigravity or Codex</p>
     </div>
   </div>
 </section>
@@ -67,20 +82,235 @@
   <div class="in">
     <span>Works with</span>
     <a href="#claude-code"><img src="/claude.svg" alt="">Claude Code</a>
-    <a href="#cursor"><img src="/cursor.svg" alt="">Cursor</a>
-    <a href="#codex"><img src="/openai.svg" alt="">Codex</a>
-    <a href="#vs-code"><img src="/vscode.svg" alt="">VS Code</a>
     <a href="#antigravity"><img src="/antigravity.svg" alt="">Antigravity</a>
+    <a href="#codex"><img src="/openai.svg" alt="">Codex</a>
     <a href="#python"><img src="/python.svg" alt="">Python</a>
+    <a href="#vs-code"><img src="/vscode.svg" alt="">VS Code</a>
+    <a href="#grok-build"><img src="/grok.svg" alt="">Grok Build</a>
   </div>
 </div>
+
+<section id="demo"><div class="in">
+  <div class="demo-head">
+    <div>
+      <h2>{{DEMO_AGAIN_S}}s vs {{DEMO_BU_S}}s. One task, two runs.</h2>
+      <p class="lede">Both agents add a Pixel 4 to the cart and read the subtotal. Compass reuses the steps from an earlier Samsung run. Browser Use starts from scratch.</p>
+    </div>
+    <div class="mode-switch" role="group" aria-label="Demo view">
+      <button type="button" id="mode-race" aria-pressed="true">Side-by-side race</button>
+      <button type="button" id="mode-single" aria-pressed="false">Inspect single run</button>
+    </div>
+  </div>
+
+  <div id="film" class="demo-anchor">
+    <div class="race-stage" id="race-stage">
+      <div class="race-grid">
+        <div class="race-card us" id="race-card-again">
+          <div class="race-bar">
+            <span class="race-who"><i aria-hidden="true"></i><b>Compass</b><em>Saved steps</em></span>
+            <span class="race-meta">0 model calls &middot; $0.00</span>
+            <b class="race-clock" id="race-clock-again">0.0s</b>
+          </div>
+          <div class="race-screen">
+            <video id="race-v-again" muted playsinline preload="none" poster="/again.jpg" width="1440" height="900" aria-label="Compass replaying the Pixel 4 task in 1.8 seconds"></video>
+            <div class="race-done" id="race-done-again">
+              <svg aria-hidden="true"><use href="#bolt"/></svg>
+              <span>Finished in {{DEMO_AGAIN_S}}s &middot; <b>{{DEMO_AGAIN_TOTAL}}</b></span>
+            </div>
+          </div>
+          <div class="race-foot">
+            <span class="race-step" id="race-step-again">Ready to replay saved steps</span>
+            <span class="race-tag">No model</span>
+          </div>
+        </div>
+
+        <div class="race-card bu" id="race-card-bu">
+          <div class="race-bar">
+            <span class="race-who"><i aria-hidden="true"></i><b>Browser Use</b><em>Same task</em></span>
+            <span class="race-meta">{{DEMO_BU_CALLS}} model calls &middot; {{DEMO_BU_USD}}</span>
+            <b class="race-clock" id="race-clock-bu">0.0s</b>
+          </div>
+          <div class="race-screen">
+            <video id="race-v-bu" muted playsinline preload="none" poster="/browser_use.jpg" width="1440" height="900" aria-label="Browser Use running the Pixel 4 task in 18.2 seconds"></video>
+            <div class="race-think" id="race-think-bu" aria-hidden="true"><span></span>Model thinking&hellip;</div>
+            <div class="race-done bu" id="race-done-bu">
+              <span>Finished in {{DEMO_BU_S}}s &middot; <b>{{DEMO_AGAIN_TOTAL}}</b></span>
+            </div>
+          </div>
+          <div class="race-foot">
+            <span class="race-step" id="race-step-bu">Ready to run from scratch</span>
+            <span class="race-tag">{{DEMO_BU_CALLS}} calls</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="race-controls">
+        <button type="button" class="button primary race-btn" id="race-toggle">
+          <svg class="ic-play" aria-hidden="true"><use href="#play"/></svg>
+          <svg class="ic-pause" aria-hidden="true"><use href="#pause"/></svg>
+          <svg class="ic-replay" aria-hidden="true"><use href="#replay"/></svg>
+          <span id="race-toggle-label">Play race</span>
+        </button>
+        <p class="race-summary" id="race-summary">Press play to race both real recordings on the same clock.</p>
+      </div>
+    </div>
+
+    <div class="stage" id="single-stage" hidden>
+      <div class="screen">
+        <video id="single-video" muted playsinline preload="none" poster="/again.jpg" width="1440" height="900" aria-label="Recording of the browser during the run"></video>
+        <button type="button" id="toggle" aria-label="Play demo"><svg aria-hidden="true"><use href="#play"/></svg></button>
+      </div>
+      <div class="log">
+        <h3 id="run-name"></h3>
+        <p id="run-task"></p>
+        <ol id="run-steps"></ol>
+        <p class="clock"><b id="run-clock"></b><span id="run-calls"></span></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="runs" role="group" aria-label="Choose a run to inspect">{{TIMELINES}}</div>
+  <p class="key"><span><i class="think"></i>AI model thinking</span><span><i></i>Browser working</span><span class="hint">Click any row to inspect its step-by-step trace.</span></p>
+  <p class="cap">Real recordings from {{DEMO_DAY}}, at normal speed. The second time is for a different phone. One run each, so go by <a href="#results">the averages</a>: repeats aren't always this smooth.</p>
+</div></section>
+
+<section id="uses"><div class="in">
+  <h2>Browser automation workflows</h2>
+  <p class="lede">Compass saves the route, not the result. Each run reads fresh data from the site.</p>
+  <div class="uses-grid">
+    <article class="use-card">
+      <h3><svg aria-hidden="true"><use href="#code"/></svg>Browser Use integration</h3>
+      <p>Replace the <code>Agent</code> import to replay matching tasks. If the page changes, Browser Use can take over.</p>
+    </article>
+    <article class="use-card">
+      <h3><svg aria-hidden="true"><use href="#tag"/></svg>Batch lookups</h3>
+      <p>Check price and stock for a list of SKUs. Compass reuses the search steps and reads each product page independently.</p>
+    </article>
+    <article class="use-card">
+      <h3><svg aria-hidden="true"><use href="#click"/></svg>Form automation</h3>
+      <p>Apply filters, select options and attach files. For a batch of returns, change the order ID and receipt on each run.</p>
+    </article>
+    <article class="use-card">
+      <h3><svg aria-hidden="true"><use href="#key"/></svg>Authenticated sessions</h3>
+      <p>Sign in with <code>compass login</code>, then reuse the local session to retrieve invoices or export reports.</p>
+    </article>
+    <article class="use-card">
+      <h3><svg aria-hidden="true"><use href="#layers"/></svg>Partial replay</h3>
+      <p>Reuse the steps that open a dashboard and set a date range. The model can pick up from there to run a new query.</p>
+    </article>
+    <article class="use-card">
+      <h3><svg aria-hidden="true"><use href="#shield"/></svg>Approval checks</h3>
+      <p>Let the agent prepare an order or booking. Use a confirmation callback to review the final action before submission.</p>
+    </article>
+  </div>
+</div></section>
+
+<section id="workflow"><div class="in">
+  <h2>Integrations</h2>
+  <p class="lede">Connect your agent to the local MCP server or call Compass directly from Python.</p>
+  <div class="work-grid">
+    <div class="work-card">
+      <div class="work-head">
+        <div>
+          <span class="work-badge">Local MCP server</span>
+          <h3>Claude, Codex, etc.</h3>
+        </div>
+        <span class="work-apps">Example conversation</span>
+      </div>
+      <div class="chat-mock" aria-label="Example conversation using Compass in an AI agent">
+        <div class="msg user">
+          <span class="msg-who">You</span>
+          <p>On bstackdemo.com, filter by Samsung, add the Galaxy S20+ and check the subtotal.</p>
+        </div>
+        <div class="msg bot">
+          <div class="msg-meta"><span class="pill learn">First run &middot; {{DEMO_FIRST_S}}s &middot; Steps saved</span></div>
+          <p>Galaxy S20+ &middot; Subtotal <b>{{DEMO_FIRST_TOTAL}}</b></p>
+        </div>
+        <div class="msg user">
+          <span class="msg-who">You</span>
+          <p>Start with an empty cart and repeat for the Google Pixel 4.</p>
+        </div>
+        <div class="msg bot fast">
+          <div class="msg-meta"><span class="pill fast"><svg aria-hidden="true"><use href="#bolt"/></svg>Replay &middot; {{DEMO_AGAIN_S}}s &middot; No model calls</span></div>
+          <p>Google Pixel 4 &middot; Subtotal <b>{{DEMO_AGAIN_TOTAL}}</b></p>
+        </div>
+      </div>
+      <p class="work-foot">Timings from the Python recording above; in MCP, first-run speed depends on your agent's model. No separate API key needed. <a href="#install">Connect your agent</a>.</p>
+    </div>
+
+    <div class="work-card">
+      <div class="work-head">
+        <div>
+          <span class="work-badge dev">Python 3.11+ &middot; OpenAI key</span>
+          <h3>Python SDK</h3>
+        </div>
+        <div class="code-tabs" role="tablist" aria-label="Python usage examples">
+          <button type="button" role="tab" id="ex-bu" aria-controls="p-ex-bu" aria-selected="true">Browser Use</button>
+          <button type="button" role="tab" id="ex-act" aria-controls="p-ex-act" aria-selected="false">Tasks</button>
+          <button type="button" role="tab" id="ex-login" aria-controls="p-ex-login" aria-selected="false">Saved login</button>
+        </div>
+      </div>
+      <div class="code-panels">
+        <div class="code-panel" role="tabpanel" id="p-ex-bu" aria-labelledby="ex-bu">
+          <pre tabindex="0"><code><span class="cm"># Swap one import. Keep the rest of your code.</span>
+<span class="del">- from browser_use import Agent</span>
+<span class="add">+ from compass import CompassAgent as Agent</span>
+
+agent = Agent(
+    task=<span class="st">"On https://pypi.org/, version of requests?"</span>,
+    llm=ChatOpenAI(model=<span class="st">"gpt-6.1-sol"</span>),
+)
+history = <span class="kw">await</span> agent.run()</code></pre>
+          <p class="code-note">Keep your Browser Use setup. Compass replays matching runs with zero model calls and hands back to Browser Use if a page changes.</p>
+        </div>
+        <div class="code-panel" role="tabpanel" id="p-ex-act" aria-labelledby="ex-act" hidden>
+          <pre tabindex="0"><code><span class="kw">from</span> compass <span class="kw">import</span> Compass
+
+c = Compass()
+shop = <span class="st">"https://bstackdemo.com/"</span>
+
+<span class="cm"># 1st run learns the flow on Samsung</span>
+c.act(<span class="st">"Add Samsung Galaxy S20+, read total"</span>, shop)
+
+<span class="cm"># 2nd run replays on Google — 0 model calls</span>
+r = c.act(<span class="st">"Add Google Pixel 4, read total"</span>, shop)
+print(r.answer, r.model_calls, r.elapsed_s)</code></pre>
+          <p class="code-note">Pass <code>confirm=fn</code> to approve final actions (Buy, Submit, Delete) in code, or <code>trace_dir=</code> to inspect every step.</p>
+        </div>
+        <div class="code-panel" role="tabpanel" id="p-ex-login" aria-labelledby="ex-login" hidden>
+          <pre tabindex="0"><code><span class="cm"># 1. Sign in once yourself in a real browser</span>
+compass login https://portal.example.com --as work
+
+<span class="cm"># 2. Reuse it — Compass never sees your password</span>
+<span class="kw">from</span> compass <span class="kw">import</span> Compass
+r = Compass().act(
+    <span class="st">"Total on my latest invoice"</span>,
+    <span class="st">"https://portal.example.com/invoices"</span>,
+    session=<span class="st">"work"</span>,
+)</code></pre>
+          <p class="code-note">Cookies stay on your machine in <code>~/.compass/sessions</code>. Signed-in runs stay in Compass and never fall back externally.</p>
+        </div>
+      </div>
+      <p class="work-foot">Install with <code>pip</code> or test from the terminal with <code>compass act</code>. <a href="#python">See Python setup</a>.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="how"><div class="in">
+  <h2>How it works</h2>
+  <div class="can">
+    <div><h3>Save the steps</h3><p>Your agent works through a site once—clicking, typing and reading the result. Compass saves the path and leaves item names, searches and inputs open as variables.</p></div>
+    <div><h3>Replay and verify</h3><p>Next time, Compass runs the steps live and checks every one: same page, exact control, expected change. If the site changed, the model takes over and saves the new path.</p></div>
+    <div><h3>Ask before sending</h3><p>Compass stops for your approval before submitting a form, order or booking. It runs locally on your machine and never saves passwords.</p></div>
+  </div>
+</div></section>
 
 <section id="results"><div class="in">
 <div class="bench-head">
   <h2>Benchmarks</h2>
   <div class="legend"><span>Compass</span><span>Browser Use</span></div>
 </div>
-<p class="lede">Same jobs, same model. Repeats were faster and cheaper with Compass, but it left {{LEFT}} of {{N_TASK_ALL}} tasks unanswered.</p>
+<p class="lede">Same jobs, same model. Repeats were {{FASTER}} times faster with Compass and much cheaper, but it got {{WRONG}} of {{N_TASK_ALL}} tasks wrong.</p>
 <div class="boards">{{BOARDS}}</div>
 <details class="more"><summary>Full results, method and failures</summary><div>
 <p class="cap">Repeats include similar jobs with a different item. Saved steps alone finished {{N_TASK_SAVED}} of {{N_TASK_AGAIN}} repeat tasks, averaging {{TASK_SAVED}}s against {{TASK_SAVED_BU}}s with no model cost.</p>
@@ -89,45 +319,16 @@
 <tr><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th></tr></thead>
 <tbody>{{FULL_TABLE}}</tbody></table></div>
 <div class="facts">
-<div><h3>How we tested</h3><p>We fixed the jobs, answers and marking before the run, on websites we hadn't tuned Compass for, and ran each tool once. Tasks are our newest set: {{KINDS}} kinds of job on {{KINDS}} websites. The {{OLD_SETS}} earlier sets ({{N_OLD_ALL}} tasks) are in the table too, the bad ones included. Lookups are our fourth test, on {{SITES}} websites; the first was stopped early, the second passed and the third missed its speed target. Costs for lookups and earlier tasks miss a charge OpenAI adds for saving prompts, so both tools really cost a bit more.</p></div>
-<div><h3>What went wrong</h3><p>Compass gave no wrong answers but left {{LEFT}} of {{N_TASK_ALL}} tasks unanswered. On a Base64 site (4) it did the work but couldn't confirm a result shown inside a text box. On Brickset (1) a click hung until time ran out. We also wanted repeats to be 3 times faster, and they were {{FASTER}} times faster. Browser Use's one miss was our strict marking: it wrote "2 tablespoons" where we expected "2 tbsp".</p></div>
+<div><h3>How we tested</h3><p>We fixed the jobs, answers and marking before the run, on websites we hadn't tuned Compass for, and ran each tool once. Tasks are our newest set: {{KINDS}} kinds of job on {{KINDS}} websites. The {{OLD_SETS}} earlier sets ({{N_OLD_ALL}} tasks) are in the table too, the bad ones included. Lookups are our fourth test, on {{SITES}} websites; the first was stopped early, the second passed and the third missed its speed target. Costs for lookups and our first ten task sets miss a charge OpenAI adds for saving prompts, so both tools really cost a bit more.</p></div>
+<div><h3>What went wrong</h3><p>Compass gave {{WRONG}} wrong answers, both on repeats on one site, and didn't notice. It had saved where a state's bird stood in a list, and for two other states that place held something else. {{REF}} checks the label beside a saved place and asks the model if it has moved. We made that fix after this test, so it isn't measured here. The run met our targets, but we had relaxed the one for accuracy to "within 5% of Browser Use" before writing it, and the seven sets before it each missed at least one.</p></div>
 </div>
-<p class="cap">These numbers are for the Python version. In Claude Code, Cursor or Codex, speed and cost depend on your agent's own model. See every job and result for <a href="{{REPO}}/blob/{{REF}}/benchmarks/actions_v1/RESULTS.md">tasks</a> and <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">lookups</a>.</p>
+<p class="cap">These numbers are for the Python version. In Claude Code, Antigravity or Codex, speed and cost depend on your agent's own model. See every job and result for <a href="{{REPO}}/blob/{{REF}}/benchmarks/actions_v1/RESULTS.md">tasks</a> and <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">lookups</a>.</p>
 </div></details>
-</div></section>
-
-<section id="demo"><div class="in">
-  <h2>Same steps, different phone.</h2>
-  <p class="lede">Watch Compass replay a shopping task, then compare it with the first run and Browser Use.</p>
-  <div class="stage" id="film">
-    <div class="screen">
-      <video muted playsinline preload="none" poster="/again.jpg" width="1440" height="900" aria-label="Recording of the browser during the run"></video>
-      <button type="button" id="toggle" aria-label="Play demo"><svg aria-hidden="true"><use href="#play"/></svg></button>
-    </div>
-    <div class="log">
-      <h3 id="run-name"></h3>
-      <p id="run-task"></p>
-      <ol id="run-steps"></ol>
-      <p class="clock"><b id="run-clock"></b><span id="run-calls"></span></p>
-    </div>
-  </div>
-  <div class="runs" role="group" aria-label="Choose a run to watch">{{TIMELINES}}</div>
-  <p class="key"><span><i class="think"></i>AI model thinking</span><span><i></i>Browser working</span></p>
-  <p class="cap">Real recordings from {{DEMO_DAY}}, at normal speed. The second time is for a different phone. One run each, so go by <a href="#results">the averages</a>: repeats aren't always this smooth.</p>
-</div></section>
-
-<section id="how"><div class="in">
-  <h2>How it works</h2>
-  <div class="can">
-    <div><h3>Save the steps</h3><p>Your agent finds a phone and adds it to the cart. Compass saves the clicks, leaving the brand and model open.</p></div>
-    <div><h3>Replay and check</h3><p>Ask for a different phone and Compass checks each step on the live page. If something changes, your agent takes over.</p></div>
-    <div><h3>Ask before sending</h3><p>Compass waits for your approval before submitting a form, order or booking. It never saves passwords.</p></div>
-  </div>
 </div></section>
 
 <section class="install" id="install"><div class="in">
 <div class="say"><h2>Install Compass</h2>
-<p class="lede">Paste this message into Claude Code, Cursor, Codex or another agent that can run commands. Compass runs locally and needs no separate API key in these apps.</p>
+<p class="lede">Paste this message into Claude Code, Antigravity, Codex or another agent that can run commands. Compass runs locally and needs no separate API key in these apps.</p>
 {{PROMPT_CMD}}
 <p class="note">Your agent follows <a href="/install.md">these instructions</a> and checks that Compass works.</p></div>
 <h3 class="manual">Or set it up yourself</h3>
@@ -140,8 +341,8 @@
 <section class="leave" id="limits"><div class="in">
 <h2>When to leave it off</h2>
 <div class="stop">
-<div><h3>You'll only do it once</h3><p>The first time is no faster, and can cost more.</p></div>
-<div><h3>It needs your own accounts</h3><p>It opens a clean browser with none of your logins. It can sign in with a password you put in the task, which suits test accounts.</p></div>
+<div><h3>You'll only do it once</h3><p>The first time on a site can cost more—the payoff comes when you repeat it.</p></div>
+<div><h3>It needs your open Chrome tabs</h3><p>It opens a clean browser without your everyday profile. Use <code>compass login</code> to save a site login, though pages that block bots or use session-only storage won't carry over.</p></div>
 <div><h3>The page has unusual controls</h3><p>It can miss oddly built buttons, and getting unstuck is slow.</p></div>
 <div><h3>The site blocks bots</h3><p>It can't get past "verify you're human" pages and doesn't try to.</p></div>
 </div>
@@ -160,11 +361,11 @@
 <footer><div class="in">
 <div class="cols">
 <div><p class="big">Free and open source. Your saved steps stay on your computer.</p></div>
-<div><h3>Install</h3><ul><li><a href="#claude-code">Claude Code</a></li><li><a href="#cursor">Cursor</a></li><li><a href="#codex">Codex</a></li><li><a href="#python">Python</a></li><li><a href="#install">All setups</a></li></ul></div>
-<div><h3>Learn</h3><ul><li><a href="#results">Benchmarks</a></li><li><a href="#demo">Demo</a></li><li><a href="#how">How it works</a></li><li><a href="#limits">When to leave it off</a></li><li><a href="#questions">Questions</a></li></ul></div>
-<div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}">Star on GitHub</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li></ul></div>
+<div><h3>Install</h3><ul><li><a href="#claude-code">Claude Code</a></li><li><a href="#antigravity">Antigravity</a></li><li><a href="#codex">Codex</a></li><li><a href="#python">Python</a></li><li><a href="#install">All setups</a></li></ul></div>
+<div><h3>Learn</h3><ul><li><a href="#demo">Demo</a></li><li><a href="#uses">Use cases</a></li><li><a href="#workflow">Integrations</a></li><li><a href="#results">Benchmarks</a></li><li><a href="#limits">When to leave it off</a></li><li><a href="#questions">Questions</a></li></ul></div>
+<div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li><li><a href="mailto:compassmcp@gmail.com">Contact me</a></li></ul></div>
 </div>
-<div class="legal"><a class="mark" href="#main"><img width="36" height="36" src="/compass.svg" alt="">Compass</a><a href="/credits.txt">Credits</a><span>Version {{VERSION}}</span></div>
+<div class="legal"><a class="mark" href="#main"><img width="36" height="36" src="/compass.svg" alt="">Compass</a><a href="mailto:compassmcp@gmail.com">compassmcp@gmail.com</a><a href="/credits.txt">Credits</a><span>Version {{VERSION}}</span></div>
 </div></footer>
 <div class="sr" role="status" aria-live="polite" id="said"></div>
 

@@ -75,8 +75,8 @@ const setOS = (o) => {
 setOS(/Win/i.test(navigator.userAgent) ? 'win' : 'unix');
 for (const b of $$('.os button')) b.onclick = () => setOS(b.dataset.os);
 
-/* install tabs */
-const tabs = $$('[role=tab]');
+/* install tabs (scoped to .board so workflow code tabs stay independent) */
+const tabs = $$('.board [role=tab]');
 const pick = (t, focus) => {
   for (const x of tabs) {
     const on = x === t;
@@ -115,6 +115,29 @@ for (const a of $$('a[href^="#"]'))
   a.addEventListener('click', () => {
     if (a.hash === location.hash) jump();
   });
+
+/* workflow code example tabs */
+const codeTabs = $$('.code-tabs [role=tab]');
+const pickCode = (t, focus) => {
+  for (const x of codeTabs) {
+    const on = x === t;
+    x.setAttribute('aria-selected', on);
+    x.tabIndex = on ? 0 : -1;
+    $('#' + x.getAttribute('aria-controls')).hidden = !on;
+  }
+  if (focus) t.focus();
+};
+codeTabs.forEach((t, i) => {
+  t.onclick = () => pickCode(t);
+  t.onkeydown = (e) => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (d) {
+      e.preventDefault();
+      pickCode(codeTabs[(i + d + codeTabs.length) % codeTabs.length], true);
+    }
+  };
+});
+if (codeTabs.length) pickCode(codeTabs[0]);
 
 /* star count, once there are enough to mention; the link works without it */
 const stars = new IntersectionObserver(async (es) => {

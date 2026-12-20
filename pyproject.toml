@@ -1,6 +1,6 @@
 [project]
 name = "compass-browser"
-version = "1.1.2"
+version = "1.2.0"
 description = "Browser tasks and lookups for AI agents. Saves the steps that worked, so repeats need little or no model time. MCP server and Python package."
 readme = "README.md"
 requires-python = ">=3.11"

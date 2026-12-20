@@ -15,8 +15,8 @@ curl -fsSL https://compass-browser.vercel.app/install.md
 The short version, for Claude Code:
 
 1. Make sure `uvx` exists. If not, install uv from https://docs.astral.sh/uv/getting-started/installation/
-2. Download Compass: `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser --help`
-3. Add it: `claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser`
+2. Download Compass: `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl compass-browser --help`
+3. Add it: `claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl compass-browser`
 4. Check it, including a real page: `uv run https://compass-browser.vercel.app/check.py`
 5. Tell the user to restart the agent and try "Use Compass to find the latest version of the serde crate on lib.rs"
 
