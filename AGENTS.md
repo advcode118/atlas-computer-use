@@ -8,14 +8,36 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Computer-use project: read first
+## Compass: read first
 
-Every agent working here reads `docs/HISTORY.md`, `docs/TEST_RESULTS.md` (the current scoreboard) and `NOTES.md` before changing anything. The slim cascade stack (frozen grader, cascade arm, extdev control; PRs #84–#89) is merged, so `main` is the tip: branch from `main` and open PRs against it. The `t3/*` branches and PRs #45–#83 are older and contained; do not stack on them (`docs/PR_DISPOSITION.md` records each one).
+Compass (`compass-browser` on GitHub releases) lets AI agents do tasks and look things up on websites, saves the steps that worked, and repeats them with little or no model use. It ships as an MCP server and a Python package.
 
-- **Product direction:** a cascade. script_first (one script, at most one grounded repair, a precision-first self-check) hands off to browser_use when the self-check is not a confident PASS. See `docs/CASCADE.md` for the selectable arm, timing and offline precision. Baselines: browser_use, playwright_mcp, stagehand. Specialists, segments, observe-first, the proxy arms and the old `loop/` browser loop were deleted; find them in git history, not in the tree. `proxy/` keeps only the script parser, settling and ignore counting that `bench/` imports.
-- **Model:** `gpt-6.1-sol` at medium effort is the default for every arm. `gpt-6-luna` is allowed only as an explicit comparison or as the fallback stage.
-- **Spend:** Alex approved a fresh **$15** OpenAI budget, tracked on a new ledger `~/.cu-optimisation/openai-spend-20261117.json` ($15 project cap, $5 per-run cap, enforced in `bench/openai_spend.py`). The old ledgers (`openai-spend*.json`, $20 cap, conservatively $14.58 spent per `docs/PR_INTEGRATION_20261116/budget.md`) are closed: do not write to them and do not count them against the new budget. Resolve the open reservation (`32f86e…`, $0.012660) from the provider dashboard before the first paid run. No live probe without Alex's explicit go for that run. Claude API probes: `claude-sonnet-5-5` only, $50 total cap, last recorded total $26.022488.
-- **Grading:** the post-run grade is `bench/grade.py`, frozen behind a sha256 pin test. Do not edit it without a new pin and a full offline re-grade (`python tools/regrade.py`). script_first's live run must never read task markers (`tests/test_script_cache.py::test_the_live_run_never_reads_the_answer_key`). Report mean and p90 wall time, not only the median.
-- **Claim sets:** heldout3 is retired as a claim set (inspected during development). Any accuracy claim needs a fresh pre-registered external set.
-- Never merge into or push to `main`, never force-push, never delete branches, never close or comment on PRs without the user's go. One task per branch and worktree, draft PRs on GitHub, push often.
-- Offline tests: Python 3.11+, `pip install -e '.[dev]'`, `playwright install chromium`, `node` on PATH; `pytest -q bench/test_harness.py tests`.
+Before changing anything, read `README.md`. Before benchmark work, also read `benchmarks/actions_v1/HANDOFF.md` (its dated updates at the top are the newest), `benchmarks/actions_v1/RESULTS.md` and `SPEND.md`.
+
+**Where things are**
+- `compass/`: the product. It also uses `atlas/atlas/compass/`.
+- `benchmarks/`: the blind sets and their results. `web/`: the Compass website. `app/`: the separate Next.js stats site.
+- `bench/`, `proxy/`, `NOTES.md` and most of `docs/`: the earlier `script_first` and cascade work. It is history, not the product direction.
+
+**Benchmarks**
+- Baseline: Browser Use with the same model, `gpt-6.1-sol`.
+- Bars: accuracy within 5% of Browser Use; first visits at most 1.25x its time and 1.2x its cost; repeats at least 3x faster and 3x cheaper.
+- Preregister and pin each blind set before its run, run it once, and publish the result either way. It is then retired: never tune on it and then claim it. A new claim needs a new set on unused sites.
+- `grade()` in `benchmarks/actions_v1/run.py` and `bench/grade.py` are frozen.
+- Never work around bot checks. Exclude a blocked site for both tools and say so.
+- Report wrong answers and exclusions openly, with mean and p90 times.
+
+**Spend**
+- OpenAI cap: $100 in total, on the one shared ledger `~/.cu-optimisation/openai-spend-compass-v1.json`. `SPEND.md` has the running total. Never split, reset or replace the ledger, and leave the older ones alone.
+- Every paid run needs Alex's explicit go. No Anthropic API spend.
+- Never print or commit the OpenAI key.
+
+**Git and releases**
+- Branch from `main`, one task per branch and worktree, draft PRs, push often. The GitHub remote may be called `github`; check with `git remote -v`.
+- Without Alex's go: no merging or pushing to `main`, no force-push, no deleting branches, no closing or commenting on PRs, and no GitHub release, PyPI publish or website deploy.
+
+**Tests** (Python 3.11+, `node` on PATH)
+- Setup: `pip install -e '.[dev,mcp]' -r atlas/requirements-postgres.txt`, then `playwright install chromium`.
+- Compass only: `pytest -q tests/test_compass*.py` with `PYTHONPATH` set to the repo root and `atlas/`.
+- Before calling a PR ready, run what CI runs: `ruff check .`, `pytest -q bench/test_harness.py tests`, and `python -m pytest -q tests` from `atlas/`.
+- `test_blind_v1_manifest_integrity` can fail on Windows because of line endings; it passes on CI.
