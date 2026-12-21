@@ -16,6 +16,15 @@ import os
 from typing import Any, Callable
 
 from compass.act_runner import LiveActionSession
+from compass.approvals import (
+    ApprovalError,
+    ApprovalPreview,
+    ApprovalToken,
+    CommitOutcome,
+    attachment_metadata,
+    capture_commit_preview,
+    reconcile_by_readback,
+)
 from compass.browser_use import Agent, CompassAgent, CompassHistory, HandoffContext, validate_fallback_outcome
 from compass.engine import Compass, CompassResult, start
 from compass.evidence import (
@@ -40,7 +49,13 @@ __version__ = "1.2.0"
 
 __all__ = [
     "Agent",
+    "ApprovalError",
+    "ApprovalPreview",
+    "ApprovalToken",
+    "CommitOutcome",
     "act",
+    "attachment_metadata",
+    "capture_commit_preview",
     "Compass",
     "CompassAgent",
     "CompassHistory",
@@ -65,6 +80,7 @@ __all__ = [
     "load_html_table_evidence",
     "load_json_evidence",
     "parse_money",
+    "reconcile_by_readback",
     "reset_stats",
     "run",
     "session",
@@ -145,6 +161,7 @@ def session(
     api_key: str | None = None,
     headless: bool = True,
     session_name: str = "",
+    expected_account: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
     download_dir: str | os.PathLike | None = None,
 ) -> LiveActionSession:
@@ -156,6 +173,7 @@ def session(
             start_url,
             commit_approved=commit_approved,
             session=session_name,
+            expected_account=expected_account,
             confirm=confirm,
             max_time_s=max_time_s,
             download_dir=download_dir,

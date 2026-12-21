@@ -65,6 +65,7 @@ from compass.actions import (
     whole_at,
     without_unit,
 )
+from compass.approvals import CommitOutcome, reconcile_by_readback
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
@@ -336,8 +337,13 @@ class ActionRunner:
                                                      "Browser Use cannot be kept from sending, so it only runs when all sends are approved")
 
         def ended():
-            """The result to give if the session has run out, else None."""
-            why = sessions.signed_out(tab, url) if login is not None and tab is not None else ""
+            """The result to give if the session has run out or switched to the wrong account, else None."""
+            if login is None or tab is None:
+                return None
+            if mismatch := sessions.account_mismatch(tab, login):
+                notes["wrong_account"] = mismatch
+                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {mismatch}", trace=trace)
+            why = sessions.signed_out(tab, url)
             if not why:
                 return None
             notes["signed_out"] = True
@@ -443,7 +449,9 @@ class ActionRunner:
                                                notes, result, learn)
 
             # 2. first visit
-            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
+            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url, private=login is not None)
+            if login is not None:
+                trace.hide.extend(sessions.private_secrets(login))
             trace.record_phase("route", route_s)
             if fallback and self.eng.store.stuck_before(site, task, url):
                 trace.failure, trace.outcome = "known_stuck", "skipped"
@@ -452,6 +460,8 @@ class ActionRunner:
             try:
                 t_open = time.monotonic()
                 tab = Tab(web, url)
+                if login is not None:
+                    tab.account = login.account or login.name
                 trace.open_s = trace.at()
                 trace.record_phase("open", time.monotonic() - t_open)
             except Exception as exc:  # noqa: BLE001
@@ -474,7 +484,7 @@ class ActionRunner:
             return result("error", "unsure", reason=f"budget: {exc}")
         finally:
             if tab is not None:
-                if login is not None and not notes.get("signed_out"):
+                if login is not None and not notes.get("signed_out") and not notes.get("wrong_account"):
                     sessions.refresh(login, tab)
                 tab.close()
             try:
@@ -1518,6 +1528,7 @@ class LiveActionSession:
         *,
         commit_approved: bool = False,
         session: str = "",
+        expected_account: str = "",
         confirm: Callable[[dict[str, Any]], bool] | None = None,
         effort: str = "low",
         max_turns: int = 12,
@@ -1538,10 +1549,12 @@ class LiveActionSession:
         self.confirm = confirm
         self.session_name = session
         self.runner = ActionRunner(engine, effort=effort, max_turns=max_turns, trace_dir=trace_dir)
-        self.site = site_of(self.start_url)
-        self.login = sessions.load(self.site, session) if session else None
+        self.base_site = site_of(self.start_url)
+        self.site = self.base_site
+        self.login = sessions.load(self.base_site, session) if session else None
         if self.login is not None:
             self.site = self.login.key
+        self.expected_account = (expected_account or (self.login.account if self.login is not None else "")).strip()
         self._deadline = time.monotonic() + max_time_s
         self.web = Web(
             self.start_url,
@@ -1561,6 +1574,8 @@ class LiveActionSession:
                     self.web._deadline += took
             self.web.confirm = _ask
         self.tab: Tab = Tab(self.web, self.start_url, download_dir=download_dir)
+        if self.login is not None or self.expected_account:
+            self.tab.account = self.expected_account or (self.login.name if self.login is not None else "")
         self.turns: list[dict[str, Any]] = []
         self._closed = False
 
@@ -1695,15 +1710,31 @@ class LiveActionSession:
             self.tab.start_text = cur_text
         dl_before = len(self.tab.downloads)
         key = goal_key(f"{task} #{self.session_name}" if self.session_name else task, cur_url or self.start_url, effective_commit)
-        trace = Trace(mode="session_continue" if self.turns else "session_start", task_hash=key[:12],
-                      site=self.site, start_url=cur_url or self.start_url)
+        is_private = bool(self.login is not None or self.expected_account)
+        trace = Trace(
+            mode="session_continue" if self.turns else "session_start",
+            task_hash=key[:12],
+            site=self.site,
+            start_url=cur_url or self.start_url,
+            private=is_private,
+        )
+        if self.login is not None:
+            trace.hide.extend(sessions.private_secrets(self.login))
         self.runner._waited = 0.0
 
-        if self.login is not None:
+        if is_private:
+            if mismatch := sessions.account_mismatch(self.tab, self.login, expected_account=self.expected_account):
+                notes["wrong_account"] = mismatch
+                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {mismatch}", trace=trace)
             why_out = sessions.signed_out(self.tab, cur_url or self.start_url)
             if why_out:
                 notes["signed_out"] = True
-                return result("signed_out", "unsure", reason=sessions.ended(self.login, why_out), trace=trace)
+                return result(
+                    "signed_out",
+                    "unsure",
+                    reason=sessions.ended(self.login, why_out) if self.login is not None else f"SIGNED_OUT: {why_out}",
+                    trace=trace,
+                )
 
         out = self.runner._cold(
             self.tab,
@@ -1715,6 +1746,20 @@ class LiveActionSession:
             hint=self._prior_memory_hint(),
         )
         new_downloads = [d["filename"] for d in self.tab.downloads[dl_before:]]
+        if is_private and self.is_alive():
+            if mismatch := sessions.account_mismatch(self.tab, self.login, expected_account=self.expected_account):
+                notes["wrong_account"] = mismatch
+                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {mismatch}", trace=trace)
+            if not out["ok"]:
+                why_out = sessions.signed_out(self.tab, cur_url or self.start_url)
+                if why_out:
+                    notes["signed_out"] = True
+                    return result(
+                        "signed_out",
+                        "unsure",
+                        reason=sessions.ended(self.login, why_out) if self.login is not None else f"SIGNED_OUT: {why_out}",
+                        trace=trace,
+                    )
         if out["ok"]:
             learned = learn and not self.turns and self.runner._learn(task, self.start_url, self.site, key, out)
             trace.outcome = "done"
@@ -1745,6 +1790,103 @@ class LiveActionSession:
             "downloads": new_downloads,
         })
         return res
+
+    def resume_auth(
+        self,
+        reauth_fn: Callable[[str, str], dict[str, Any] | None] | None = None,
+        *,
+        expected_account: str = "",
+        url: str = "",
+    ) -> dict[str, Any]:
+        """Safely resume a private session after sign-in/MFA expiry.
+
+        Stops safely on user cancel (``cancelled``), site mismatch (``site_mismatch``), wrong account
+        (``wrong_account``), or lost browser/worker (``session_lost``). Never saves unverified state.
+        """
+        if not self.is_alive():
+            return {"ok": False, "status": "session_lost", "reason": "worker or browser tab was lost; cannot resume"}
+        want_acct = (expected_account or self.expected_account).strip()
+        try:
+            if reauth_fn is not None:
+                raw_state = reauth_fn(self.base_site, self.session_name or "default")
+                if raw_state is None:
+                    return {"ok": False, "status": "cancelled", "reason": "user cancelled re-authentication"}
+                filtered = sessions.only_site(raw_state, self.base_site)
+            else:
+                reloaded = sessions.load(self.base_site, self.session_name)
+                filtered = sessions.only_site(reloaded.state, self.base_site)
+                if not want_acct and reloaded.account:
+                    want_acct = reloaded.account
+        except KeyboardInterrupt:
+            return {"ok": False, "status": "cancelled", "reason": "user cancelled re-authentication"}
+        except sessions.SessionError as exc:
+            msg = str(exc)
+            status = "cancelled" if "cancelled" in msg.lower() else "error"
+            return {"ok": False, "status": status, "reason": msg}
+
+        if not filtered.get("cookies") and not filtered.get("origins"):
+            return {
+                "ok": False,
+                "status": "site_mismatch",
+                "reason": f"re-authentication returned no cookies or storage for {self.base_site}",
+            }
+
+        target_url = (url or self.url or self.start_url).strip()
+        try:
+            def _apply_and_reload(page):
+                ctx = page.context
+                ctx.clear_cookies()
+                if filtered.get("cookies"):
+                    ctx.add_cookies(filtered["cookies"])
+                page.goto(target_url, wait_until="domcontentloaded", timeout=25000)
+
+            self.tab.on(_apply_and_reload, limit=30.0)
+            self.tab.settle(most_s=4.0, quiet_ms=250)
+        except Exception as exc:  # noqa: BLE001
+            if not self.is_alive():
+                return {"ok": False, "status": "session_lost", "reason": f"browser tab lost during resume: {exc}"}
+            return {"ok": False, "status": "error", "reason": f"failed to reload page after resume: {exc}"}
+
+        if mismatch := sessions.account_mismatch(self.tab, self.login, expected_account=want_acct):
+            with contextlib.suppress(Exception):
+                self.tab.on(lambda page: page.context.clear_cookies())
+            return {"ok": False, "status": "wrong_account", "reason": mismatch}
+
+        if why_out := sessions.signed_out(self.tab, target_url):
+            return {"ok": False, "status": "signed_out", "reason": f"still signed out after re-authentication: {why_out}"}
+
+        if self.session_name:
+            self.login = sessions.Session(self.base_site, self.session_name, filtered, account=want_acct)
+            with contextlib.suppress(sessions.SessionError):
+                sessions.save(self.base_site, self.session_name, filtered, account=want_acct)
+        self.expected_account = want_acct
+        self.tab.account = want_acct or self.session_name
+        return {"ok": True, "status": "resumed", "url": self.url, "account": want_acct}
+
+    def reconcile_commit(
+        self,
+        *,
+        readback_url: str,
+        expected_tokens: list[str] | tuple[str, ...] = (),
+        match_fn: Callable[[str, str], bool] | None = None,
+    ) -> CommitOutcome:
+        """Reconcile an uncertain/lost commit response via read-only GET readback; never resubmits blindly."""
+        if not self.is_alive():
+            return CommitOutcome(
+                status="outcome_unknown",
+                verified=False,
+                resubmitted=False,
+                readback_url=readback_url,
+                reason="browser session lost before readback; refusing blind resubmit",
+                binding_digest=self.tab.last_approval_digest,
+            )
+        return reconcile_by_readback(
+            self.tab,
+            readback_url=readback_url,
+            expected_tokens=expected_tokens,
+            match_fn=match_fn,
+            binding_digest=self.tab.last_approval_digest,
+        )
 
     def close(self) -> None:
         if self._closed:

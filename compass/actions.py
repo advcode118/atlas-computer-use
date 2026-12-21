@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
+from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.guards import STAKES_JS, commits, commits_request, grave_question
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
@@ -756,6 +757,7 @@ class Trace:
     open_s: float | None = None  # how long the start page took
     phases: dict[str, float] = field(default_factory=dict)  # phase -> cumulative seconds (open, route, replay, observe, model, act, fallback)
     downloads: list[dict[str, Any]] = field(default_factory=list)
+    private: bool = False  # signed-in/private session trace: always redacted and marked isolated
 
     def at(self) -> float:
         """Seconds into the run. Every step and turn has the moment it ended, so time spent between them shows."""
@@ -787,25 +789,36 @@ class Trace:
             "outcome": self.outcome, "open_s": self.open_s, "elapsed_s": elapsed,
             "phases": phases_out, "unaccounted_s": round(max(0.0, elapsed - accounted), 3),
         }
+        if self.private:
+            out["private"] = True
+            out["redacted"] = True
         if self.downloads:
             out["downloads"] = [
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
                 for d in self.downloads[:10]
             ]
-        return _scrub(out, self.hide) if self.hide else out
+        return _scrub(out, self.hide, redact_tokens=self.private) if (self.hide or self.private) else out
 
 
-def _scrub(obj: Any, hide: list[str]) -> Any:
+_SECRET_TOKEN_RE = re.compile(
+    r"(?:Bearer\s+[A-Za-z0-9._~+/=-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}|"
+    r"(?i:token|session|auth|api[_-]?key|secret)=[^&\s\"']{4,})"
+)
+
+
+def _scrub(obj: Any, hide: list[str], *, redact_tokens: bool = False) -> Any:
     """A form sent by GET puts the password in the address (``?password=...``): no copy of it may reach a trace."""
     if isinstance(obj, str):
         for v in sorted({str(h) for h in hide if h}, key=len, reverse=True):
             for f in {v, quote(v), quote_plus(v)}:
                 obj = re.sub(r"(?<![A-Za-z0-9])" + re.escape(f) + r"(?![A-Za-z0-9])", "(secret)", obj)
+        if redact_tokens:
+            obj = _SECRET_TOKEN_RE.sub("(redacted)", obj)
         return obj
     if isinstance(obj, list):
-        return [_scrub(x, hide) for x in obj]
+        return [_scrub(x, hide, redact_tokens=redact_tokens) for x in obj]
     if isinstance(obj, dict):
-        return {k: _scrub(v, hide) for k, v in obj.items()}
+        return {k: _scrub(v, hide, redact_tokens=redact_tokens) for k, v in obj.items()}
     return obj
 
 
@@ -888,6 +901,9 @@ class Tab:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
         self.downloads: list[dict[str, Any]] = []
+        self.attachments: list[dict[str, Any]] = []
+        self.account: str = ""
+        self.last_approval_digest: str = ""
         self._owns_download_dir: bool = download_dir is None
         self._download_dir: Path | None = Path(download_dir) if download_dir is not None else None
         if self._download_dir is not None:
@@ -1257,9 +1273,20 @@ class Tab:
             raise Gone("the element is gone from the page") from None
 
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
-        """Note what a step commits to, and get a yes for it when someone wants to be asked."""
+        """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
+        and invalidate immediately if live page values drift between approval and execution."""
         self.cleared, self.committed = cleared, ""
         self._unasked.clear()
+        if verb == "upload":
+            meta = attachment_metadata(value)
+            self.committed = "disclose a local file"
+            if self.confirm is not None and not cleared:
+                preview = capture_commit_preview(
+                    self, action="upload", effect=self.committed, sel=sel,
+                    control=meta["name"], account=self.account, attachments=[meta],
+                )
+                self._confirmed_bound(preview, sel=sel, attachments=[meta])
+            return
         if verb not in ("click", "press"):
             return
         if sel:
@@ -1268,13 +1295,58 @@ class Tab:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
         self.committed = commits(verb, value, about)
         if self.committed and self.confirm is not None and not cleared:
-            self._confirmed({"action": verb, "why": self.committed,
-                             "control": squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80],
-                             "page": self.on(lambda tab: tab.url), "dialog": squash(str(about.get("box") or ""))[:300]})
+            ctrl = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
+            preview = capture_commit_preview(
+                self, action=verb, effect=self.committed, sel=sel,
+                control=ctrl, account=self.account, attachments=self.attachments,
+            )
+            if about.get("box") and not preview.dialog:
+                preview = capture_commit_preview(
+                    self, action=verb, effect=self.committed, sel=sel,
+                    control=ctrl, account=self.account, attachments=self.attachments,
+                )
+            about_dict = preview.to_dict()
+            if about.get("box") and not about_dict.get("dialog"):
+                about_dict["dialog"] = squash(str(about.get("box") or ""))[:300]
+            self._confirmed_bound(preview, about_dict=about_dict, sel=sel, attachments=self.attachments)
 
     def _confirmed(self, about: dict[str, Any]) -> None:
         if not self.confirm(about):
             raise NeedsConfirm(about)
+        self.cleared = True
+
+    def _confirmed_bound(
+        self,
+        preview: Any,
+        *,
+        about_dict: dict[str, Any] | None = None,
+        sel: str = "",
+        attachments: list[dict[str, Any]] | None = None,
+    ) -> None:
+        payload = about_dict if about_dict is not None else preview.to_dict()
+        if not self.confirm(payload):
+            raise NeedsConfirm(payload)
+        token = ApprovalToken(preview=preview)
+        live = capture_commit_preview(
+            self,
+            action=preview.action,
+            effect=preview.effect,
+            sel=sel,
+            control=preview.control,
+            account=self.account,
+            attachments=attachments,
+        )
+        try:
+            token.consume(live)
+        except ApprovalError as exc:
+            drifted_about = {
+                **live.to_dict(),
+                "why": f"approval invalidated due to drift ({exc.code})",
+                "drifted": exc.diff,
+                "approved_digest": token.binding_digest,
+            }
+            raise NeedsConfirm(drifted_about) from None
+        self.last_approval_digest = token.binding_digest
         self.cleared = True
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False) -> None:
@@ -1362,6 +1434,7 @@ class Tab:
                 s._tab, s._busy = page, _loading(page)
             elif verb == "upload":
                 loc.set_input_files(str(value), timeout=6000)
+                self.attachments.append(attachment_metadata(value))
             elif verb == "drag":
                 loc.drag_to(self._in(tab, sel2).locator(sel2).first, timeout=6000)
             elif verb == "wait":
