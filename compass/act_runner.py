@@ -918,7 +918,7 @@ class ActionRunner:
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
             last = bool(data.get("last") or data.get("expect")) and bool(data.get("steps"))
-            step_before_url, step_before_text = (obs_url, obs_text) if obs_complete else tab.state()
+            step_before_url, step_before_text = (obs_url, obs_text) if obs_complete and not last else tab.state()  # what an expected line is held against is read whole
             before_url, before_text = (step_before_url, step_before_text) if last else ("", "")
             batch_steps = data.get("steps") or []
             els_map = {e["i"]: e for e in obs.get("els") or []}
@@ -946,6 +946,11 @@ class ActionRunner:
                     step_after_url == step_before_url and _mask(step_after_text) == _mask(step_before_text)
                 )
                 cur_sig = (step_before_url, sig_items)
+                if no_effect and batch_ok and cur_sig == last_noop_sig and squash(step_after_text) != squash(step_before_text):
+                    # Only numbers changed. A clock goes on by itself; a quantity that went from 1 to 2 is what the step did.
+                    now_text = tab.state()[1]
+                    tab.on(lambda t: t.wait_for_timeout(1200))
+                    no_effect = squash(tab.state()[1]) != squash(now_text)
                 if no_effect:
                     if cur_sig == last_noop_sig:
                         noop_streak += 1
@@ -1111,7 +1116,8 @@ class ActionRunner:
                     trace.failure, trace.outcome = "approval", "approval_required"
                     trace.sent = list(tab.sent)
                     trace.confirm = row.get("confirm")
-                    return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True, "confirm": row.get("confirm")}
+                    return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True, "confirm": row.get("confirm"),
+                                   "at": step_pos}
                 if row.get("frozen"):
                     trace.failure = "frozen"
                     return False, {"ok": False, "why": row["error"]}
@@ -1726,7 +1732,7 @@ class LiveActionSession:
             return result("approval_required", "approval_required", reason=blocked)
 
         # Keep live session policy synchronized for this turn.
-        self.web._commit_approved = effective_commit
+        self.web._approved = effective_commit
         if effective_confirm is not None:
             def _ask_turn(about: dict) -> bool:
                 t0 = time.monotonic()
@@ -1739,7 +1745,7 @@ class LiveActionSession:
             self.tab.confirm = _ask_turn
             self.web.confirm = _ask_turn
             self.web._stops = lambda method, u, nav: not self.tab.cleared and commits_request(method, u, nav)
-        elif effective_commit:
+        else:
             self.tab.confirm = None
             self.web.confirm = None
             self.web._stops = None

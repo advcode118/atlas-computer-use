@@ -217,7 +217,8 @@ compass.act("Post the note 'Back at 3' and tell me what it says was posted", "ht
 ```
 
 - Only `True` lets the step happen. A saved route that commits to something is asked about once, before the browser opens.
-- An MCP client gets `approval_required` with `confirm`, and repeats the call with `confirmed=true` once you say yes, even if it has `allow_sends=true`.
+- **From an MCP client, Compass asks you itself**, in the app you're using, and shows what would be sent. Your agent can't answer for you. This needs an app that supports MCP elicitation. In one that doesn't, the step isn't done, unless you add `--trust-agent-confirm` to Compass's arguments. Then your agent passes on your yes with `confirmed=true`, and Compass takes its word for it.
+- A yes covers exactly what you were shown, once. If the form changes before the step is done, you're asked again.
 - `compass act ... --allow-sends` asks in the terminal. `--yes` approves those steps too.
 - Compass tells these steps apart by the button's name, the dialog or form around it, and the request it sends. It reads English. A button that says nothing about what it does, and sends a request that says nothing either, counts as an ordinary send. Leave sends unapproved where a mistake would be costly.
 

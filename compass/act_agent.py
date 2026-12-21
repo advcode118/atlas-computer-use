@@ -11,7 +11,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions
@@ -29,6 +29,7 @@ from compass.actions import (
     spans_for,
     task_words,
 )
+from compass.approvals import Yes, binding
 from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
@@ -83,13 +84,18 @@ class AgentActions:
         self.runner = ActionRunner(engine, trace_dir=trace_dir)
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.Lock()
+        self._yes = Yes()  # for saved routes, asked about before anything is open
 
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
-              pieces: list[dict[str, Any]] | None = None, continue_session: str = "") -> dict[str, Any]:
-        """Replay a saved route, continue an open stateful session, or open the page for the client to drive."""
+              pieces: list[dict[str, Any]] | None = None, continue_session: str = "",
+              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "") -> dict[str, Any]:
+        """Replay a saved route, continue an open stateful session, or open the page for the client to drive.
+
+        What commits needs the user's yes to exactly that: from ``ask``, or ``approved``/``confirmed`` for what an earlier
+        call stopped at and showed (see ``compass.approvals.Yes``)."""
         self._sweep()
         task = squash(task)
         if continue_session:
@@ -103,18 +109,14 @@ class AgentActions:
                     "error": "browser session was lost or closed; call act_start without continue_session to start fresh",
                 }
             cur_url, cur_text = s.tab.state()
-            blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends or s.commit_approved)
+            blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends)
             if blocked:
                 return {"ok": False, "status": "approval_required", "error": blocked}
-            effective_sends = bool(allow_sends or s.commit_approved)
             s.task = task
-            s.commit_approved = effective_sends
-            s.web._commit_approved = effective_sends
-            s.web.said_yes = confirmed
-            if effective_sends:
-                s.web.confirm = lambda about: s.web.said_yes
-                s.tab.confirm = s.web.confirm
-                s.web._stops = lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)
+            s.commit_approved = s.web._approved = bool(allow_sends)  # for this task; the last one's does not carry over
+            s.web.yes.turn()
+            s.web.confirm = s.tab.confirm = s.web.yes if allow_sends else None
+            s.web._stops = (lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)) if allow_sends else None
             s.tab.words = task_words(task)
             s.tab.start_url = cur_url or s.tab.start_url
             s.tab.start_text = cur_text
@@ -164,9 +166,10 @@ class AgentActions:
         web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
                   state=login.state if login else None)
         web.login = login
-        web.said_yes = confirmed
+        web.yes = Yes()
+        web.yes.turn(ask)
         if allow_sends:
-            web.confirm = lambda about: web.said_yes  # ordinary sends go; what commits needs its own yes from the user
+            web.confirm = web.yes  # ordinary sends go; what commits needs its own yes from the user
         try:
             skill, vals, how = self._route(task, url, site, key, skill_id, values or {})
             if skill_id and skill is None:
@@ -174,12 +177,22 @@ class AgentActions:
                 return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
                         "params needs a value copied word for word from the task, and the start address must match"}
             if skill is not None:
-                about = commit_steps(skill, vals, url) if allow_sends and not confirmed else None
+                about = commit_steps(skill, vals, url) if allow_sends else None
                 if about:
-                    web.close()
-                    return {"ok": False, "status": "approval_required", "confirm": about, "error": "the saved route for this task "
-                            "commits to something", "note": "nothing was opened. Show the user `confirm` and ask; only if they say "
-                            "yes, call act_start again with the same arguments and confirmed=true"}
+                    with self._lock:
+                        self._yes.turn(None, confirmed=confirmed, approved=approved)
+                        said = self._yes(about)
+                        if not said:
+                            self._yes.shown = binding(about)
+                    if not said and ask is not None:
+                        said = ask(about) is True
+                        if not said:
+                            web.close()
+                            return {"ok": False, "status": "declined", "confirm": about, "note": "the user said no; nothing was opened"}
+                    if not said:
+                        web.close()
+                        return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
+                                "error": "the saved route for this task commits to something", "note": "nothing was opened"}
                 return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
             offered = pieces_for([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], url, may_send=allow_sends)
             if pieces:
@@ -217,7 +230,10 @@ class AgentActions:
                            "with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.").strip()
         return out
 
-    def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False) -> dict[str, Any]:
+    def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False, *,
+             ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", hold: bool = False) -> dict[str, Any]:
+        """Do steps on the open page. ``hold``: at a commit, leave the page and its numbers as they are and give back the
+        steps not done yet, to be sent again with ``approved`` once the user has said yes."""
         s = self._get(session_id)
         if s is None or not s.tab.is_alive():
             if s is not None:
@@ -225,16 +241,23 @@ class AgentActions:
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         self.runner._task = s.task
         done_before = len(s.history)
-        s.web.said_yes = confirmed  # for these steps only
+        if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
+            return gone  # still signed out, or in the wrong account: do nothing there
+        s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
         try:
             batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": "error", "session_id": session_id, "error": str(exc)[:300]}
         if stop and stop.get("confirm"):
             s.trace.failure = s.trace.outcome = ""
-            out = self._page(s, status="approval_required", ok=False)
-            out.update(confirm=stop["confirm"], did=s.history[done_before:], note="that step was not done. Show the user `confirm` "
-                       "and ask; only if they say yes, send that one step again with confirmed=true")
+            s.touched = time.monotonic()  # someone may have thought about it for a while
+            declined = s.web.yes.declined
+            s.web.yes.shown = "" if declined else binding(stop["confirm"])
+            if hold:
+                return {"ok": False, "status": "approval_required", "session_id": s.sid, "confirm": stop["confirm"], "held": steps[stop["at"]:]}
+            out = self._page(s, status="declined" if declined else "approval_required", ok=False)
+            out.update(confirm=stop["confirm"], did=s.history[done_before:], note="that step was not done"
+                       + (": the user said no. Do not try it again unless they ask for it" if declined else ""))
             return out
         if stop:
             self._end(s, "approval_required")
@@ -369,9 +392,11 @@ class AgentActions:
         if how == "pieces" and ok:
             out["hint"] = f"The saved pieces did their {len(prefix)} step(s). Do what is left of the task from this page with act_step, then act_done."
         if trace.confirm:
-            out.update(ok=False, status="approval_required", confirm=trace.confirm, hint="The saved route was followed up to a step that "
-                       "commits to something, which was not done. Show the user `confirm` and ask; only if they say yes, do it with "
-                       "act_step and confirmed=true.")
+            declined = web.yes.declined
+            web.yes.shown = "" if declined else binding(trace.confirm)
+            out.update(ok=False, status="declined" if declined else "approval_required", confirm=trace.confirm,
+                       hint="The saved route was followed up to a step that commits to something, which was not done"
+                       + (": the user said no." if declined else ". Do it with act_step if the user wants it."))
             trace.confirm, trace.failure = None, ""
         return out
 
@@ -380,9 +405,9 @@ class AgentActions:
         if login is None or tab is None:
             return None
         kind, why = sessions.check_session_health(tab, login, url)
+        web.spoiled = bool(kind)
         if not kind:
             return None
-        web.login = None  # nothing of this is kept
         if close_on_fail:
             self._shut(tab, web)
         if kind == "wrong_account":
@@ -432,7 +457,7 @@ class AgentActions:
     @staticmethod
     def _shut(tab: Tab | None, web: Web) -> None:
         if tab is not None:
-            if getattr(web, "login", None) is not None:
+            if getattr(web, "login", None) is not None and not getattr(web, "spoiled", False):  # else nothing of it is kept
                 sessions.refresh(web.login, tab)
             try:
                 tab.close()

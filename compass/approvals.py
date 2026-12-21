@@ -24,6 +24,8 @@ FORM_PREVIEW_JS = r"""(e) => {
   const form = (hit && (hit.form || (hit.closest && hit.closest('form')))) || null;
   const dialog = (hit && hit.closest && hit.closest('dialog[open],[role=dialog],[role=alertdialog]')) || null;
   const scope = form || dialog || document.body;
+  const put = (key, value) => { let k = key; for (let n = 2; k in fields; n++) k = key + ' (' + n + ')'; fields[k] = value; };
+  const said = v => { const t = norm(v); return t.length > 20000 ? t.slice(0, 20000) + ' (' + t.length + ' characters)' : t; };
   const rawAction = form ? (form.getAttribute('action') || '') : '';
   let dest = location.href;
   try { dest = rawAction ? new URL(rawAction, location.href).href : location.href; } catch (_) {}
@@ -36,8 +38,8 @@ FORM_PREVIEW_JS = r"""(e) => {
       const ty = (c.getAttribute('type') || 'text').toLowerCase();
       if (['hidden', 'submit', 'button', 'reset', 'image'].includes(ty)) continue;
       let key = c.getAttribute('aria-label') || '';
-      if (!key && c.id) {
-        const lb = document.querySelector('label[for="' + CSS.escape(c.id) + '"]');
+      if (!key) {
+        const lb = c.labels && c.labels[0];
         if (lb) key = norm(lb.innerText || lb.textContent || '');
       }
       if (!key) key = c.getAttribute('name') || c.getAttribute('placeholder') || c.id || '';
@@ -50,19 +52,28 @@ FORM_PREVIEW_JS = r"""(e) => {
         continue;
       }
       if (ty === 'password') {
-        if (c.value) fields[key] = '(secret)';
+        if (c.value) put(key, '(secret)');
         continue;
       }
+      const about = [c.getAttribute('autocomplete'), c.getAttribute('name'), c.id, key].join(' ');
+      if (/cc-csc|\bcvv|\bcvc|security.?code/i.test(about)) { if (c.value) put(key, '(secret)'); continue; }
+      if (/cc-number|card.?number/i.test(about)) { if (c.value) put(key, '(card ending ' + c.value.replace(/\D/g, '').slice(-4) + ')'); continue; }
       if (ty === 'checkbox' || ty === 'radio') {
-        if (c.checked) fields[key] = norm(c.value || 'checked');
+        if (c.checked) put(key, norm(c.value || 'checked'));
         continue;
       }
       if (tag === 'select') {
         const opt = c.selectedOptions && c.selectedOptions[0];
-        fields[key] = norm((opt && opt.text) || c.value || '').slice(0, 160);
+        put(key, said((opt && opt.text) || c.value || ''));
       } else {
-        fields[key] = norm(c.value || '').slice(0, 160);
+        put(key, said(c.value || ''));
       }
+    }
+    // a message is often written in a box that is no form field
+    for (const c of scope.querySelectorAll('[contenteditable=""],[contenteditable=true]')) {
+      if (c.parentElement && c.parentElement.isContentEditable) continue;
+      const text = said(c.innerText || '');
+      if (text) put(norm(c.getAttribute('aria-label') || c.getAttribute('data-placeholder') || 'Text').slice(0, 60), text);
     }
   }
   const summaryEl = scope && scope.querySelector('[data-commit-total],[data-order-total],[data-summary]');
@@ -125,13 +136,14 @@ class ApprovalPreview:
                 }
                 for a in self.attachments
             ],
+            "dialog": self.dialog,
         }
         raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()[:24]
 
     def diff_against(self, other: "ApprovalPreview") -> dict[str, Any]:
         changes: dict[str, Any] = {}
-        for attr in ("action", "effect", "destination", "account", "control"):
+        for attr in ("action", "effect", "destination", "account", "control", "dialog"):
             a, b = getattr(self, attr), getattr(other, attr)
             if a != b:
                 changes[attr] = {"approved": a, "live": b}
@@ -160,6 +172,65 @@ class ApprovalPreview:
             "page": self.page,
             "binding_digest": self.binding_digest,
         }
+
+
+def binding(about: dict[str, Any]) -> str:
+    """What a yes to ``about`` is a yes to. A yes counts for a step only if this is still the same."""
+    if about.get("binding_digest"):
+        return str(about["binding_digest"])
+    said = {k: about.get(k) or "" for k in ("action", "why", "control", "page", "dialog", "steps", "task")}
+    return hashlib.sha256(json.dumps(said, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:24]
+
+
+class Yes:
+    """The user's yes to one commit at a time, for an MCP client. Every commit asks here.
+
+    ``ask`` puts the question to the user while the step waits. Where that cannot be done the step stops, the question is
+    shown some other way, and ``approved`` (the ``binding`` of what was shown) lets that one commit through, once.
+    """
+
+    def __init__(self) -> None:
+        self.ask: Callable[[dict[str, Any]], bool] | None = None
+        self.approved = ""
+        self.shown = ""
+        self.declined = False
+
+    def turn(self, ask: Callable[[dict[str, Any]], bool] | None = None, *, confirmed: bool = False, approved: str = "") -> None:
+        """Start a call. ``confirmed``: the client says the user agreed to what the last call showed."""
+        self.ask, self.approved = ask, approved or (self.shown if confirmed else "")
+        self.shown, self.declined = "", False
+
+    def __call__(self, about: dict[str, Any]) -> bool:
+        if self.approved and self.approved == binding(about):
+            self.approved = ""
+            return True
+        if self.ask is None:
+            return False
+        ok = self.ask(about) is True
+        self.declined = not ok
+        return ok
+
+
+def question(about: dict[str, Any], task: str = "") -> str:
+    """What the user is asked, in plain words, from what the page would really send."""
+    cut = lambda s, n: s if len(s) <= n else f"{s[:n]}... ({len(s) - n} more characters)"  # noqa: E731
+    out = [f"Let Compass do this? {about.get('why') or 'commit to something'}", f"Page: {cut(str(about.get('page') or ''), 300)}"]
+    if about.get("control"):
+        out.append(f"Button: {about['control']}")
+    out += [f"Step: {cut(str(s), 400)}" for s in about.get("steps") or []]
+    if about.get("destination") and about["destination"] != about.get("page"):
+        out.append(f"Sends to: {cut(str(about['destination']), 300)}")
+    if about.get("account"):
+        out.append(f"Account: {about['account']}")
+    out += [f"{k}: {cut(str(v), 1500)}" for k, v in (about.get("fields") or {}).items() if v]
+    out += [f"File: {a.get('name')} ({a.get('size_bytes', 0)} bytes)" for a in about.get("attachments") or []]
+    if about.get("dialog"):
+        out.append(f"The page says: {about['dialog']}")
+    if about.get("drifted"):
+        out.append("This changed since you were last asked.")
+    if task or about.get("task"):
+        out.append(f"Task the agent gave Compass: {cut(str(task or about['task']), 400)}")
+    return "\n".join(out)
 
 
 @dataclass
@@ -235,14 +306,11 @@ def capture_commit_preview(
     attachments: list[dict[str, Any]] | None = None,
 ) -> ApprovalPreview:
     """Inspect the live form/dialog on ``tab`` to build a cryptographically bound ``ApprovalPreview``."""
-    raw: dict[str, Any] = {}
-    try:
-        if sel:
-            raw = tab.on(lambda t: tab._of(tab._in(t, sel).locator(sel).first, FORM_PREVIEW_JS)) or {}
-        else:
-            raw = tab.on(lambda t: t.evaluate(f"() => ({FORM_PREVIEW_JS})(document.activeElement || document.body)")) or {}
-    except Exception:  # noqa: BLE001
-        raw = {}
+    # An error here stops the step: nobody can say yes to what could not be read.
+    if sel:
+        raw = tab.on(lambda t: tab._of(tab._in(t, sel).locator(sel).first, FORM_PREVIEW_JS)) or {}
+    else:
+        raw = tab.on(lambda t: t.evaluate(f"() => ({FORM_PREVIEW_JS})(document.activeElement || document.body)")) or {}
     cur_url = str(raw.get("page") or "")
     if not cur_url:
         try:
@@ -250,7 +318,10 @@ def capture_commit_preview(
         except Exception:  # noqa: BLE001
             cur_url = ""
     dest = str(raw.get("destination") or cur_url)
-    acct = (account or str(raw.get("page_account") or "")).strip()
+    shown = str(raw.get("page_account") or "").strip()
+    acct = (account or shown).strip()
+    if shown and shown.casefold() != acct.casefold():
+        acct = f"{acct} (the page says {shown})"
     known_att = {str(a.get("name") or ""): dict(a) for a in (attachments or []) if a.get("name")}
     merged_att: list[dict[str, Any]] = []
     seen_names: set[str] = set()

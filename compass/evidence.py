@@ -28,7 +28,7 @@ _MISSING_RE = re.compile(
 _FREE_RE = re.compile(r"^\s*free(?:\s+shipping)?\s*$", re.I)
 _CURRENCY_SYMBOLS = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
 _CURRENCY_CODES = re.compile(r"\b(USD|EUR|GBP|CAD|AUD|JPY)\b", re.I)
-_NUMBER_RE = re.compile(r"-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+(?:\.\d+)?")
+_NUMBER_RE = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 
 
 class RefusalError(ValueError):
@@ -107,9 +107,10 @@ def parse_money(raw: Any, *, default_currency: str = "") -> MoneyValue | None:
             currency = m_code.group(1).upper()
     if not currency:
         currency = default_currency.upper()
-    m_num = _NUMBER_RE.search(text)
-    if not m_num:
+    found = list(_NUMBER_RE.finditer(text))
+    if len(found) != 1:  # "2 for $30", "1.234,50", "$10 - $20": which number is the price is a guess
         return None
+    m_num = found[0]
     try:
         amount = Decimal(m_num.group(0).replace(",", ""))
     except InvalidOperation:

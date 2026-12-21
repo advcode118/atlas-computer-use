@@ -1355,13 +1355,15 @@ class Tab:
                 )
                 self._confirmed_bound(preview, sel=sel, attachments=[meta])
             return
-        if verb not in ("click", "press"):
+        if verb not in ("click", "press", "click_at"):
             return
-        if sel:
+        if verb == "click_at":
+            about = self._at_point(value)
+        elif sel:
             about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, STAKES_JS))
         else:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
-        self.committed = commits(verb, value, about)
+        self.committed = commits("click" if verb == "click_at" else verb, value, about)
         if self.committed and self.confirm is not None and not cleared:
             ctrl = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
             preview = capture_commit_preview(
@@ -1372,6 +1374,22 @@ class Tab:
             if about.get("box") and not about_dict.get("dialog"):
                 about_dict["dialog"] = squash(str(about.get("box") or ""))[:300]
             self._confirmed_bound(preview, about_dict=about_dict, sel=sel, attachments=self.attachments)
+
+    def _at_point(self, value: str) -> dict:
+        """What a click at a place would hit. Only the drawing itself: a control over it has a number to be clicked by."""
+        try:
+            x, y = parse_xy(value)
+        except VisualError as exc:
+            raise PageError(str(exc)) from None
+        lease = next((ls for ls in self._visual_leases if ls.contains(x, y)), None)
+        if lease is None:
+            raise PageError(f"click_at({x:.1f}, {y:.1f}) is out_of_bounds: not inside any observed visual region")
+        about = self.on(lambda tab: tab.evaluate(
+            f"([x, y, sel]) => {{ const e = document.elementFromPoint(x, y), v = document.querySelector(sel);"
+            f" return e && v && (e === v || v.contains(e)) ? ({STAKES_JS})(e) : null; }}", [x, y, lease.selector]))
+        if about is None:
+            raise PageError("click_at: something else covers that place; use its element number")
+        return about
 
     def _confirmed(self, about: dict[str, Any]) -> None:
         if not self.confirm(about):
