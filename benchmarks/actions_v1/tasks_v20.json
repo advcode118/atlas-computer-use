@@ -1,0 +1,477 @@
+{
+ "version": 20,
+ "blind": [
+  {
+   "id": "a1_book_genre_01",
+   "family": "a1_book_genre",
+   "role": "learn",
+   "start_url": "https://danube-web.shop/",
+   "task": "On https://danube-web.shop/ open the book Celsius 233 and tell me its genre",
+   "expected": "scifi"
+  },
+  {
+   "id": "a1_book_genre_02",
+   "family": "a1_book_genre",
+   "role": "exact",
+   "start_url": "https://danube-web.shop/",
+   "task": "On https://danube-web.shop/ open the book Celsius 233 and tell me its genre",
+   "expected": "scifi"
+  },
+  {
+   "id": "a1_book_genre_03",
+   "family": "a1_book_genre",
+   "role": "sibling",
+   "start_url": "https://danube-web.shop/",
+   "task": "On https://danube-web.shop/ open the book The Polar Turtle and tell me its genre",
+   "expected": "fantasy"
+  },
+  {
+   "id": "a1_book_genre_04",
+   "family": "a1_book_genre",
+   "role": "reworded",
+   "start_url": "https://danube-web.shop/",
+   "task": "Go to https://danube-web.shop/, find the book The Grand Grotsby and report which genre it is listed under",
+   "expected": "novel"
+  },
+  {
+   "id": "a1_book_genre_05",
+   "family": "a1_book_genre",
+   "role": "casual",
+   "start_url": "https://danube-web.shop/",
+   "task": "what kind of book is The Transformation? the shop is https://danube-web.shop/ and I want the genre it gives",
+   "expected": "horror"
+  },
+  {
+   "id": "a2_cart_total_01",
+   "family": "a2_cart_total",
+   "role": "learn",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "On https://practice-react.sdetunicorns.com/shop-grid-standard add the Logitech Wireless Keyboard and Mouse Combo to the cart, open the cart and tell me the grand total",
+   "expected": "$33.00"
+  },
+  {
+   "id": "a2_cart_total_02",
+   "family": "a2_cart_total",
+   "role": "exact",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "On https://practice-react.sdetunicorns.com/shop-grid-standard add the Logitech Wireless Keyboard and Mouse Combo to the cart, open the cart and tell me the grand total",
+   "expected": "$33.00"
+  },
+  {
+   "id": "a2_cart_total_03",
+   "family": "a2_cart_total",
+   "role": "sibling",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "On https://practice-react.sdetunicorns.com/shop-grid-standard add the Dell Chromebook 11 3120 to the cart, open the cart and tell me the grand total",
+   "expected": "$700.00"
+  },
+  {
+   "id": "a2_cart_total_04",
+   "family": "a2_cart_total",
+   "role": "reworded",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "Go to https://practice-react.sdetunicorns.com/shop-grid-standard, put the Lenovo ThinkPad T460S in the shopping cart and report the grand total the cart page shows",
+   "expected": "$338.00"
+  },
+  {
+   "id": "a2_cart_total_05",
+   "family": "a2_cart_total",
+   "role": "casual",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "I want to buy a Lenovo IdeaPad 1 from https://practice-react.sdetunicorns.com/shop-grid-standard - put it in my cart (don't check out) and say what the grand total comes to",
+   "expected": "$199.00"
+  },
+  {
+   "id": "a3_phone_battery_01",
+   "family": "a3_phone_battery",
+   "role": "learn",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "On https://www.gsmarena.com/ find the phone Google Pixel 5 and tell me its battery capacity in mAh",
+   "expected": "4080"
+  },
+  {
+   "id": "a3_phone_battery_02",
+   "family": "a3_phone_battery",
+   "role": "exact",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "On https://www.gsmarena.com/ find the phone Google Pixel 5 and tell me its battery capacity in mAh",
+   "expected": "4080"
+  },
+  {
+   "id": "a3_phone_battery_03",
+   "family": "a3_phone_battery",
+   "role": "sibling",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "On https://www.gsmarena.com/ find the phone OnePlus 6T and tell me its battery capacity in mAh",
+   "expected": "3700"
+  },
+  {
+   "id": "a3_phone_battery_04",
+   "family": "a3_phone_battery",
+   "role": "reworded",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "Go to https://www.gsmarena.com/, look up the Nokia 7 plus and report how many mAh its battery has",
+   "expected": "3800"
+  },
+  {
+   "id": "a3_phone_battery_05",
+   "family": "a3_phone_battery",
+   "role": "casual",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "how big is the battery in the Sony Xperia 5 II, in mAh? check https://www.gsmarena.com/",
+   "expected": "4000"
+  },
+  {
+   "id": "a4_company_date_01",
+   "family": "a4_company_date",
+   "role": "learn",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "On https://find-and-update.company-information.service.gov.uk/ search for the company GREGGS PLC, open its page and tell me the date it was incorporated on",
+   "expected": "29 December 1951"
+  },
+  {
+   "id": "a4_company_date_02",
+   "family": "a4_company_date",
+   "role": "exact",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "On https://find-and-update.company-information.service.gov.uk/ search for the company GREGGS PLC, open its page and tell me the date it was incorporated on",
+   "expected": "29 December 1951"
+  },
+  {
+   "id": "a4_company_date_03",
+   "family": "a4_company_date",
+   "role": "sibling",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "On https://find-and-update.company-information.service.gov.uk/ search for the company TESCO PLC, open its page and tell me the date it was incorporated on",
+   "expected": "27 November 1947"
+  },
+  {
+   "id": "a4_company_date_04",
+   "family": "a4_company_date",
+   "role": "reworded",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "Go to https://find-and-update.company-information.service.gov.uk/, look up J D WETHERSPOON PLC and report its date of incorporation",
+   "expected": "25 March 1983"
+  },
+  {
+   "id": "a4_company_date_05",
+   "family": "a4_company_date",
+   "role": "casual",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "when was DUNELM GROUP PLC incorporated? look it up on https://find-and-update.company-information.service.gov.uk/",
+   "expected": "23 March 2003"
+  },
+  {
+   "id": "a4_company_date_06",
+   "family": "a4_company_date",
+   "role": "related",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "On https://find-and-update.company-information.service.gov.uk/ search for the company TESCO PLC, open its page and tell me its company number",
+   "expected": "00445790"
+  },
+  {
+   "id": "a5_dialling_code_01",
+   "family": "a5_dialling_code",
+   "role": "learn",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "On https://en.wikivoyage.org/wiki/Main_Page open the page of Estonia and tell me its country code for phone calls",
+   "expected": "372"
+  },
+  {
+   "id": "a5_dialling_code_02",
+   "family": "a5_dialling_code",
+   "role": "exact",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "On https://en.wikivoyage.org/wiki/Main_Page open the page of Estonia and tell me its country code for phone calls",
+   "expected": "372"
+  },
+  {
+   "id": "a5_dialling_code_03",
+   "family": "a5_dialling_code",
+   "role": "sibling",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "On https://en.wikivoyage.org/wiki/Main_Page open the page of Uruguay and tell me its country code for phone calls",
+   "expected": "598"
+  },
+  {
+   "id": "a5_dialling_code_04",
+   "family": "a5_dialling_code",
+   "role": "reworded",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "Go to https://en.wikivoyage.org/wiki/Main_Page, find the travel guide for Nepal and report the telephone country code it lists",
+   "expected": "977"
+  },
+  {
+   "id": "a5_dialling_code_05",
+   "family": "a5_dialling_code",
+   "role": "casual",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "what dialling code do I need to call Iceland? use https://en.wikivoyage.org/wiki/Main_Page",
+   "expected": "354"
+  },
+  {
+   "id": "a5_dialling_code_06",
+   "family": "a5_dialling_code",
+   "role": "related",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "On https://en.wikivoyage.org/wiki/Main_Page open the page of Kenya and tell me the capital it lists",
+   "expected": "Nairobi"
+  },
+  {
+   "id": "a6_uboat_launched_01",
+   "family": "a6_uboat_launched",
+   "role": "learn",
+   "start_url": "https://uboat.net/boats/",
+   "task": "On https://uboat.net/boats/ find the page of the WWII submarine U-96 and tell me the date it was launched",
+   "expected": "1 Aug 1940"
+  },
+  {
+   "id": "a6_uboat_launched_02",
+   "family": "a6_uboat_launched",
+   "role": "exact",
+   "start_url": "https://uboat.net/boats/",
+   "task": "On https://uboat.net/boats/ find the page of the WWII submarine U-96 and tell me the date it was launched",
+   "expected": "1 Aug 1940"
+  },
+  {
+   "id": "a6_uboat_launched_03",
+   "family": "a6_uboat_launched",
+   "role": "sibling",
+   "start_url": "https://uboat.net/boats/",
+   "task": "On https://uboat.net/boats/ find the page of the WWII submarine U-552 and tell me the date it was launched",
+   "expected": "14 Sep 1940"
+  },
+  {
+   "id": "a6_uboat_launched_04",
+   "family": "a6_uboat_launched",
+   "role": "reworded",
+   "start_url": "https://uboat.net/boats/",
+   "task": "Go to https://uboat.net/boats/, look up U-505 from the Second World War and report its launch date",
+   "expected": "24 May 1941"
+  },
+  {
+   "id": "a6_uboat_launched_05",
+   "family": "a6_uboat_launched",
+   "role": "casual",
+   "start_url": "https://uboat.net/boats/",
+   "task": "when did U-47 (the WW2 one) get launched? https://uboat.net/boats/ should have it",
+   "expected": "29 Oct 1938"
+  },
+  {
+   "id": "a6_uboat_launched_06",
+   "family": "a6_uboat_launched",
+   "role": "related",
+   "start_url": "https://uboat.net/boats/",
+   "task": "On https://uboat.net/boats/ find the page of the WWII submarine U-47 and tell me the date it was commissioned",
+   "expected": "17 Dec 1938"
+  },
+  {
+   "id": "a7_bmi_01",
+   "family": "a7_bmi",
+   "role": "learn",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "On https://www.bmi-calculator.net/ work out the BMI, in metric units, for a height of 178 cm and a weight of 82 kg and tell me the BMI",
+   "expected": "25.9"
+  },
+  {
+   "id": "a7_bmi_02",
+   "family": "a7_bmi",
+   "role": "exact",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "On https://www.bmi-calculator.net/ work out the BMI, in metric units, for a height of 178 cm and a weight of 82 kg and tell me the BMI",
+   "expected": "25.9"
+  },
+  {
+   "id": "a7_bmi_03",
+   "family": "a7_bmi",
+   "role": "sibling",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "On https://www.bmi-calculator.net/ work out the BMI, in metric units, for a height of 165 cm and a weight of 54 kg and tell me the BMI",
+   "expected": "19.8"
+  },
+  {
+   "id": "a7_bmi_04",
+   "family": "a7_bmi",
+   "role": "reworded",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "Go to https://www.bmi-calculator.net/, use the metric BMI calculator with 190 cm and 101 kg and report the BMI",
+   "expected": "28.0"
+  },
+  {
+   "id": "a7_bmi_05",
+   "family": "a7_bmi",
+   "role": "casual",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "I'm 182 cm tall and weigh 69 kg, what's my BMI according to https://www.bmi-calculator.net/?",
+   "expected": "20.8"
+  },
+  {
+   "id": "a8_compound_interest_01",
+   "family": "a8_compound_interest",
+   "role": "learn",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "On https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php calculate compound interest on an initial 8000 at a yearly rate of 4 percent for 6 years, compounded monthly with no regular deposits, and tell me the total interest earned",
+   "expected": "2165.94"
+  },
+  {
+   "id": "a8_compound_interest_02",
+   "family": "a8_compound_interest",
+   "role": "exact",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "On https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php calculate compound interest on an initial 8000 at a yearly rate of 4 percent for 6 years, compounded monthly with no regular deposits, and tell me the total interest earned",
+   "expected": "2165.94"
+  },
+  {
+   "id": "a8_compound_interest_03",
+   "family": "a8_compound_interest",
+   "role": "sibling",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "On https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php calculate compound interest on an initial 2500 at a yearly rate of 6 percent for 10 years, compounded monthly with no regular deposits, and tell me the total interest earned",
+   "expected": "2048.49"
+  },
+  {
+   "id": "a8_compound_interest_04",
+   "family": "a8_compound_interest",
+   "role": "reworded",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "Go to https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php, enter 12000 as the starting amount at 3.5 percent a year for 4 years, monthly compounding, nothing added, and report the total interest earned",
+   "expected": "1800.47"
+  },
+  {
+   "id": "a8_compound_interest_05",
+   "family": "a8_compound_interest",
+   "role": "casual",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "if I leave 15000 in savings at 5 percent a year for 8 years, compounding monthly and adding nothing, how much interest do I earn in total? work it out on https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "expected": "7358.78"
+  },
+  {
+   "id": "a9_recipe_prep_01",
+   "family": "a9_recipe_prep",
+   "role": "learn",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "On https://www.bbcgoodfood.com/ search for the recipe Lemon drizzle cake, open it and tell me the preparation time in minutes",
+   "expected": "15"
+  },
+  {
+   "id": "a9_recipe_prep_02",
+   "family": "a9_recipe_prep",
+   "role": "exact",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "On https://www.bbcgoodfood.com/ search for the recipe Lemon drizzle cake, open it and tell me the preparation time in minutes",
+   "expected": "15"
+  },
+  {
+   "id": "a9_recipe_prep_03",
+   "family": "a9_recipe_prep",
+   "role": "sibling",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "On https://www.bbcgoodfood.com/ search for the recipe Classic Victoria sandwich recipe, open it and tell me the preparation time in minutes",
+   "expected": "40"
+  },
+  {
+   "id": "a9_recipe_prep_04",
+   "family": "a9_recipe_prep",
+   "role": "reworded",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "Go to https://www.bbcgoodfood.com/, look up the recipe called Classic Italian lasagne and report its prep time in minutes",
+   "expected": "40"
+  },
+  {
+   "id": "a9_recipe_prep_05",
+   "family": "a9_recipe_prep",
+   "role": "casual",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "how many minutes of prep does No-fuss shepherd's pie need? it's a recipe on https://www.bbcgoodfood.com/",
+   "expected": "15"
+  },
+  {
+   "id": "a10_birthplace_01",
+   "family": "a10_birthplace",
+   "role": "learn",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "On https://www.transfermarkt.com/ search for the footballer Harry Kane, open the profile and tell me his place of birth",
+   "expected": "London"
+  },
+  {
+   "id": "a10_birthplace_02",
+   "family": "a10_birthplace",
+   "role": "exact",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "On https://www.transfermarkt.com/ search for the footballer Harry Kane, open the profile and tell me his place of birth",
+   "expected": "London"
+  },
+  {
+   "id": "a10_birthplace_03",
+   "family": "a10_birthplace",
+   "role": "sibling",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "On https://www.transfermarkt.com/ search for the footballer Kevin De Bruyne, open the profile and tell me his place of birth",
+   "expected": "Drongen"
+  },
+  {
+   "id": "a10_birthplace_04",
+   "family": "a10_birthplace",
+   "role": "reworded",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "Go to https://www.transfermarkt.com/, look up Virgil van Dijk and report the place of birth on the profile",
+   "expected": "Breda"
+  },
+  {
+   "id": "a10_birthplace_05",
+   "family": "a10_birthplace",
+   "role": "casual",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "where was Marcus Rashford born? get it from the profile on https://www.transfermarkt.com/",
+   "expected": "Manchester"
+  },
+  {
+   "id": "a10_birthplace_06",
+   "family": "a10_birthplace",
+   "role": "related",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "On https://www.transfermarkt.com/ search for the footballer Marcus Rashford, open the profile and tell me his citizenship",
+   "expected": "England"
+  },
+  {
+   "id": "a11_book_author_01",
+   "family": "a11_book_author",
+   "role": "learn",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "On https://danube-web.shop/search?string= type Foreigner into the search box, press the search button and tell me the author of the book it finds",
+   "expected": "Alberto Camuso"
+  },
+  {
+   "id": "a11_book_author_02",
+   "family": "a11_book_author",
+   "role": "exact",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "On https://danube-web.shop/search?string= type Foreigner into the search box, press the search button and tell me the author of the book it finds",
+   "expected": "Alberto Camuso"
+  },
+  {
+   "id": "a11_book_author_03",
+   "family": "a11_book_author",
+   "role": "sibling",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "On https://danube-web.shop/search?string= type Pickled into the search box, press the search button and tell me the author of the book it finds",
+   "expected": "Ant One"
+  },
+  {
+   "id": "a11_book_author_04",
+   "family": "a11_book_author",
+   "role": "reworded",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "Go to https://danube-web.shop/search?string=, search the shop for Margaritas and report who wrote the book",
+   "expected": "Michel Bulgak"
+  },
+  {
+   "id": "a11_book_author_05",
+   "family": "a11_book_author",
+   "role": "casual",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "who wrote the book with Gautama in its title? search for it at https://danube-web.shop/search?string=",
+   "expected": "Erman Essen"
+  }
+ ]
+}
