@@ -40,14 +40,18 @@ STAKES_JS = r"""(e) => {
   return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     submit: go ? label(go) : '', box: box ? txt(box, 400) : '', field: hit.getAttribute('aria-label') || hit.getAttribute('placeholder') || '',
     card: !!(form && form.querySelector('[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]')),
-    text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form};
+    text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form,
+    button: hit.tagName === 'BUTTON' || hit.getAttribute('role') === 'button' || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)};
 }"""
 
 
 def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     """What a click or key press would commit to, in a few words, or nothing."""
     name = str(about.get("name") or "")
-    if verb == "press":
+    if verb == "press" and about.get("button"):  # Enter or Space on a button is a click on it
+        if not re.fullmatch(r"(?:Numpad)?Enter| |Space(?:bar)?", str(value or "Enter"), re.I):
+            return ""
+    elif verb == "press":
         if not re.search(r"enter$", str(value or "Enter"), re.I):
             return ""
         if about.get("text"):  # a box for text: Enter sends a chat message, or only starts a new line

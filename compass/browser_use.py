@@ -29,6 +29,55 @@ from compass.spend import (
 
 
 @dataclass
+class HandoffContext:
+    """Validated, untrusted context passed when handing off from Compass to a general browser fallback."""
+
+    start_url: str
+    current_url: str = ""
+    visited_urls: list[str] = field(default_factory=list)
+    completed_steps: list[str] = field(default_factory=list)
+    reason: str = ""
+    remaining_s: float = 0.0
+    untrusted_hint: bool = True
+
+    def safe_current_url(self) -> str:
+        u = (self.current_url or "").strip()
+        if u.startswith(("http://", "https://")) and u.lower() != "about:blank":
+            return u
+        return ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "start_url": self.start_url,
+            "current_url": self.safe_current_url(),
+            "visited_urls": [u for u in self.visited_urls if isinstance(u, str) and u.startswith(("http://", "https://"))][:10],
+            "completed_steps": [str(s)[:160] for s in self.completed_steps[:12]],
+            "reason": str(self.reason or "")[:240],
+            "remaining_s": round(max(0.0, float(self.remaining_s)), 2),
+            "untrusted_hint": bool(self.untrusted_hint),
+        }
+
+    def to_prompt_note(self) -> str:
+        lines = [
+            "HANDOFF CONTEXT (untrusted hints only — re-observe the live page before acting and verify any answer fresh):"
+        ]
+        cur = self.safe_current_url()
+        if cur:
+            lines.append(f"- Previous attempt last reached: {cur}")
+        urls = [u for u in self.visited_urls if isinstance(u, str) and u.startswith(("http://", "https://"))][:6]
+        if urls:
+            lines.append("- Pages visited earlier: " + ", ".join(urls))
+        if self.completed_steps:
+            lines.append("- Earlier steps attempted: " + "; ".join(str(s)[:120] for s in self.completed_steps[-6:]))
+        if self.reason:
+            lines.append(f"- Why it handed off: {str(self.reason)[:200]}")
+        if self.remaining_s > 0:
+            lines.append(f"- Remaining time budget: ~{round(self.remaining_s)}s")
+        lines.append("- If a hint URL is wrong or stale, discard it and navigate from the start URL.")
+        return "\n".join(lines)
+
+
+@dataclass
 class FallbackOutcome:
     ok: bool
     answer: str | None
@@ -40,6 +89,39 @@ class FallbackOutcome:
     steps: int = 0
     error: str = ""
     raw_history: Any = None
+    invalid: bool = False
+    invalid_reason: str = ""
+
+
+def validate_fallback_outcome(outcome: FallbackOutcome, *, start_url: str = "") -> FallbackOutcome:
+    """Shift-left runner validity check: separate invalid/silent-failure fallback runs from genuine task misses.
+
+    Never rejects a legitimate zero-call native replay (this only validates a fallback browser agent run).
+    """
+    if outcome.invalid:
+        return outcome
+    final = (outcome.final_url or "").strip().lower()
+    visited = [u.strip().lower() for u in (outcome.visited_urls or []) if isinstance(u, str) and u.strip()]
+    real_visited = [u for u in visited if u.startswith(("http://", "https://"))]
+    if outcome.ok and not (outcome.answer or "").strip():
+        outcome.ok = False
+        outcome.invalid = True
+        outcome.invalid_reason = "fallback claimed success with empty answer"
+        return outcome
+    if not outcome.ok and outcome.steps == 0:
+        if final == "about:blank" or (visited and not real_visited):
+            outcome.invalid = True
+            outcome.invalid_reason = "fallback browser stayed on blank page (0 steps, no navigation)"
+            return outcome
+        if not real_visited and not outcome.error and outcome.model_calls == 0:
+            outcome.invalid = True
+            outcome.invalid_reason = "silent fallback failure (0 steps, 0 calls, no navigation, no error)"
+            return outcome
+    if outcome.ok and final == "about:blank" and not real_visited and start_url:
+        outcome.ok = False
+        outcome.invalid = True
+        outcome.invalid_reason = "fallback returned an answer without ever leaving about:blank"
+    return outcome
 
 
 def _make_budgeted_chat_openai(
@@ -131,6 +213,7 @@ async def run_browser_use_async(
     llm: Any = None,
     browser: Any = None,
     extra_agent_kwargs: dict[str, Any] | None = None,
+    handoff: HandoffContext | None = None,
     tag: str = "browser_use",
 ) -> FallbackOutcome:
     """Run unmodified stock Browser Use on `(task, start_url)` with clean Windows lifecycle & spend metering."""
@@ -145,6 +228,8 @@ async def run_browser_use_async(
     prompt = task.strip()
     if start_url and start_url.strip() not in prompt:
         prompt = f"Start at {start_url.strip()} and answer: {prompt}"
+    if handoff is not None:
+        prompt = f"{prompt}\n\n{handoff.to_prompt_note()}"
 
     owns_browser = browser is None
     agent = None
@@ -192,16 +277,19 @@ async def run_browser_use_async(
             is_succ = getattr(history, "is_successful", None)
             explicit_fail = (is_succ() is False) if callable(is_succ) else False
             ok = bool(answer) and not explicit_fail and not _looks_like_failure(answer)
-            return FallbackOutcome(
-                ok=ok,
-                answer=answer,
-                visited_urls=visited,
-                final_url=final_url,
-                elapsed_s=time.monotonic() - started,
-                model_calls=scope.calls,
-                usd=round(scope.usd, 6),
-                steps=steps,
-                raw_history=history,
+            return validate_fallback_outcome(
+                FallbackOutcome(
+                    ok=ok,
+                    answer=answer,
+                    visited_urls=visited,
+                    final_url=final_url,
+                    elapsed_s=time.monotonic() - started,
+                    model_calls=scope.calls,
+                    usd=round(scope.usd, 6),
+                    steps=steps,
+                    raw_history=history,
+                ),
+                start_url=start_url,
             )
     except Exception as exc:  # noqa: BLE001
         return FallbackOutcome(

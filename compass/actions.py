@@ -26,20 +26,29 @@ import hashlib
 import json
 import re
 import secrets
+import shutil
+import tempfile
 import time
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
+from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.guards import STAKES_JS, commits, commits_request, grave_question
+from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
+ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
+MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
+MAX_DOWNLOAD_PREVIEW_BYTES = 16_384
+MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
@@ -178,7 +187,14 @@ const findAll = (spec) => {
   // the task's value with another sign before it ("\u00a3 Pound Sterling", "\u20ac Euro"): all its letters and numbers agree
   if (((spec.firm || {}).name || []).length) { const bare = t => maskd(t).replace(/[^\p{L}\p{N}#]+/gu, ' ').trim();
     hit = all.filter(e => roleOf(e) === spec.role && bare(nameOf(e)) === bare(spec.name) && firm(spec, 'name', nameOf(e)));
-    if (hit.length === 1) return [hit, 'signs']; }
+    if (hit.length === 1) return [hit, 'signs'];
+    // Exact two-word alphabetic name written inverted with a comma ("Edward Mannock" <-> "Mannock, Edward")
+    const fw = ((spec.firm || {}).name || []).length === 1 ? low(spec.name).split(' ').filter(Boolean) : [];
+    if (fw.length === 2 && fw.every(w => /^[\p{L}'’-]{2,}$/u.test(w))) {
+      const inv = fw[1] + ', ' + fw[0];
+      hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)) === inv);
+      if (hit.length === 1) return [hit, 'inverted'];
+    } }
   if (spec.lead) {  // a card named by the task value, then text that may grow ("Out of stock"): the value leads, the next
     // word agrees and the learned rest follows in order
     const L = low(spec.lead), toks = s => maskd(s).split(' ').filter(Boolean);
@@ -216,7 +232,9 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     const at = new Map(pool.map((e, n) => [e, n])); const keep = new Set();
     const add = (es, room) => { for (const e of es) { if (keep.size >= most || room <= 0) break; if (!keep.has(e)) { keep.add(e); room--; } } };
     const box = pool.filter(e => e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'));
+    const opts = pool.filter(e => e.getAttribute('role') === 'option' || e.closest('[role=listbox]'));
     add(box, most);
+    add(opts, 40);
     add(pool.filter(e => ['SELECT', 'TEXTAREA', 'INPUT'].includes(e.tagName)), 50);
     const told = new Map(); const said = new Map(words.map(w => [w, 0]));
     for (const e of pool) { const t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || '').slice(0, 120);
@@ -237,14 +255,65 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
       o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
-    if (e.disabled) o.disabled = true;
+    if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
+    if (e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
+    if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
+    const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
+    const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && !e.checkValidity());
+    if (ariaInvalid || nativeInvalid) {
+      let msg = norm(e.validationMessage || '');
+      const errId = e.getAttribute('aria-errormessage') || e.getAttribute('aria-describedby') || '';
+      if (!msg && errId) {
+        const errEl = document.getElementById(errId.split(/\s+/)[0]);
+        if (errEl) msg = norm(errEl.innerText || errEl.textContent || '');
+      }
+      o.invalid = (msg || 'invalid').slice(0, 120);
+    }
     els.push(o); i++; }
+  const alerts = [...document.querySelectorAll('[role=alert],[aria-live=assertive]')].filter(vis)
+    .map(e => norm(e.innerText || e.textContent || '').slice(0, 160)).filter(Boolean).slice(0, 5);
+  const visuals = [];
+  for (const root of [document]) {
+    root.querySelectorAll('[data-compass-v]').forEach(e => e.removeAttribute('data-compass-v'));
+    let vi = 0;
+    for (const ve of root.querySelectorAll('canvas,svg')) {
+      if (visuals.length >= 4) break;
+      const tag = ve.tagName.toLowerCase();
+      // Cheap attribute pre-filter BEFORE vis(ve) avoids forced layout reflows on icon-heavy SVG pages
+      if (tag === 'svg' && !ve.getAttribute('aria-label') && !ve.getAttribute('role') && !ve.id && !ve.onclick && !ve.getAttribute('onclick')) continue;
+      if (!vis(ve)) continue;
+      if (tag === 'svg' && ve.querySelector('[data-compass-i]')) continue;
+      const r = ve.getBoundingClientRect();
+      if (r.width < 60 || r.height < 40) continue;
+      if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+      ve.setAttribute('data-compass-v', String(vi));
+      const label = norm(ve.getAttribute('aria-label') || ve.getAttribute('title') || ve.id || tag).slice(0, 60);
+      visuals.push({
+        v: vi,
+        tag,
+        label,
+        selector: '[data-compass-v="' + vi + '"]',
+        x: Math.round(r.x),
+        y: Math.round(r.y),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      });
+      vi++;
+    }
+  }
+  const viewport = {
+    width: innerWidth || document.documentElement.clientWidth || 0,
+    height: innerHeight || document.documentElement.clientHeight || 0,
+    scroll_x: scrollX || pageXOffset || 0,
+    scroll_y: scrollY || pageYOffset || 0,
+    dom_count: document.body ? document.body.getElementsByTagName('*').length : 0,
+  };
   const text = document.body ? document.body.innerText : '';
   const screen = [];  // what a scroll brought into view
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
     while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
       const b = r.getBoundingClientRect(); if (b.height && b.bottom > 0 && b.top < innerHeight) screen.push(t); } }
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen };
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen, alerts, visuals, viewport };
 }""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
@@ -730,10 +799,17 @@ class Trace:
     confirm: dict | None = None  # what the run stopped at because nobody had said yes to it
     began: float = field(default_factory=time.monotonic)
     open_s: float | None = None  # how long the start page took
+    phases: dict[str, float] = field(default_factory=dict)  # phase -> cumulative seconds (open, route, replay, observe, model, act, fallback)
+    downloads: list[dict[str, Any]] = field(default_factory=list)
+    private: bool = False  # signed-in/private session trace: always redacted and marked isolated
 
     def at(self) -> float:
         """Seconds into the run. Every step and turn has the moment it ended, so time spent between them shows."""
         return round(time.monotonic() - self.began, 2)
+
+    def record_phase(self, name: str, seconds: float) -> None:
+        if seconds > 0:
+            self.phases[name] = round(self.phases.get(name, 0.0) + float(seconds), 4)
 
     def turn(self, **row: Any) -> None:
         self.turns.append({**row, "at": self.at()})
@@ -747,26 +823,46 @@ class Trace:
 
     def to_dict(self) -> dict[str, Any]:
         done = sum(1 for s in self.steps if s.get("ok"))
+        elapsed = self.at()
+        phases_out = {k: round(v, 3) for k, v in self.phases.items()}
+        accounted = sum(phases_out.values())
         out = {
             "run_id": self.run_id, "mode": self.mode, "task_hash": self.task_hash, "site": self.site,
             "start_url": self.start_url, "steps": self.steps, "turns": self.turns, "planned_steps": self.planned_steps,
             "steps_ok": done, "failed_at": self.failed_at, "failure": self.failure, "sent": self.sent[:20],
-            "outcome": self.outcome, "open_s": self.open_s, "elapsed_s": self.at(),
+            "outcome": self.outcome, "open_s": self.open_s, "elapsed_s": elapsed,
+            "phases": phases_out, "unaccounted_s": round(max(0.0, elapsed - accounted), 3),
         }
-        return _scrub(out, self.hide) if self.hide else out
+        if self.private:
+            out["private"] = True
+            out["redacted"] = True
+        if self.downloads:
+            out["downloads"] = [
+                {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
+                for d in self.downloads[:10]
+            ]
+        return _scrub(out, self.hide, redact_tokens=self.private) if (self.hide or self.private) else out
 
 
-def _scrub(obj: Any, hide: list[str]) -> Any:
+_SECRET_TOKEN_RE = re.compile(
+    r"(?:Bearer\s+[A-Za-z0-9._~+/=-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}|"
+    r"(?i:token|session|auth|api[_-]?key|secret)=[^&\s\"']{4,})"
+)
+
+
+def _scrub(obj: Any, hide: list[str], *, redact_tokens: bool = False) -> Any:
     """A form sent by GET puts the password in the address (``?password=...``): no copy of it may reach a trace."""
     if isinstance(obj, str):
         for v in sorted({str(h) for h in hide if h}, key=len, reverse=True):
             for f in {v, quote(v), quote_plus(v)}:
                 obj = re.sub(r"(?<![A-Za-z0-9])" + re.escape(f) + r"(?![A-Za-z0-9])", "(secret)", obj)
+        if redact_tokens:
+            obj = _SECRET_TOKEN_RE.sub("(redacted)", obj)
         return obj
     if isinstance(obj, list):
-        return [_scrub(x, hide) for x in obj]
+        return [_scrub(x, hide, redact_tokens=redact_tokens) for x in obj]
     if isinstance(obj, dict):
-        return {k: _scrub(v, hide) for k, v in obj.items()}
+        return {k: _scrub(v, hide, redact_tokens=redact_tokens) for k, v in obj.items()}
     return obj
 
 
@@ -800,7 +896,7 @@ def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
 
 FRAME_ELEMENTS = 80  # listed from all child frames together: a page with adverts has hundreds that nobody needs
 MAX_FRAMES = 4  # child frames looked into (visible ones, at least 60x40)
-NO_TARGET = ("goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait")  # verbs that may have no element
+NO_TARGET = ("goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait", "click_at")  # verbs that may have no element
 
 
 def drop_text(text: str) -> str:
@@ -836,7 +932,7 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str):
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None):
         self.web = web
         self.start_url = url
         self.session = BrowserSession(web, url, settle=False)
@@ -848,11 +944,21 @@ class Tab:
         if self.confirm is not None:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
+        self.downloads: list[dict[str, Any]] = []
+        self.attachments: list[dict[str, Any]] = []
+        self.account: str = ""
+        self.last_approval_digest: str = ""
+        self._owns_download_dir: bool = download_dir is None
+        self._download_dir: Path | None = Path(download_dir) if download_dir is not None else None
+        if self._download_dir is not None:
+            self._download_dir.mkdir(parents=True, exist_ok=True)
+        self.nav_log: list[str] = [url] if url else []
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
         self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
+        self._visual_leases: list[VisualLease] = []  # live leases for canvas/svg regions from last observe()
 
         def listen(_b):
             self._watch(self.session._tab)
@@ -898,8 +1004,105 @@ class Tab:
                     d.accept()
             except Exception:  # noqa: BLE001
                 pass
+        def download(dl):
+            self._capture_download(dl)
+
         page.on("requestfinished", finished)
         page.on("dialog", dialog)
+        page.on("download", download)
+
+    def _capture_download(self, dl: Any) -> None:
+        """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
+        try:
+            raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
+            safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(raw_name).name).strip("._") or "download.bin"
+            if self._download_dir is None:
+                self._download_dir = Path(tempfile.mkdtemp(prefix="compass_dl_"))
+            dest = self._download_dir / f"{len(self.downloads) + 1}_{safe_name}"
+            dl.save_as(str(dest))
+            data = dest.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()[:16]
+            preview = ""
+            line_count = 0
+            truncated = len(data) > MAX_DOWNLOAD_PREVIEW_BYTES
+            if data and b"\x00" not in data[:4096]:
+                try:
+                    decoded = data[:MAX_DOWNLOAD_PREVIEW_BYTES].decode("utf-8")
+                    lines = [ln.strip() for ln in decoded.replace("\r\n", "\n").split("\n") if ln.strip()]
+                    line_count = len(lines)
+                    full_joined = "\n".join(lines)
+                    if len(full_joined) > MAX_DOWNLOAD_PREVIEW_CHARS:
+                        truncated = True
+                    preview = full_joined[:MAX_DOWNLOAD_PREVIEW_CHARS]
+                except UnicodeDecodeError:
+                    preview = ""
+            self.downloads.append({
+                "filename": raw_name[:160],
+                "path": str(dest),
+                "size_bytes": len(data),
+                "sha256": digest,
+                "url": str(getattr(dl, "url", "") or "")[:300],
+                "lines": line_count,
+                "truncated": truncated,
+                "preview": preview,
+            })
+        except Exception:  # noqa: BLE001 - never crash the browser loop on a download hook
+            pass
+
+    def _download_lines(self) -> list[str]:
+        out: list[str] = []
+        for d in self.downloads[-5:]:
+            head = f'Download {json.dumps(d["filename"], ensure_ascii=False)} ({d["size_bytes"]} bytes, sha256={d["sha256"]})'
+            if d.get("preview"):
+                compact = " | ".join(ln for ln in d["preview"].split("\n")[:6])
+                out.append(f"{head}: {compact[:600]}")
+            else:
+                out.append(head)
+        return out
+
+    def url(self) -> str:
+        """Fast lightweight read of the active tab URL (avoids serializing full page innerText/frames)."""
+        return str(self.on(lambda tab: tab.url) or "")
+
+    def is_alive(self) -> bool:
+        """Whether this tab's browser page is still open and responsive (never silently restarts a lost session)."""
+        try:
+            if getattr(self.session, "_closed", False):
+                return False
+            return bool(self.on(lambda tab: not tab.is_closed(), limit=3.0))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def element_drift(self, el: dict[str, Any], idx: Any, *, live: dict[str, Any] | None = None) -> str:
+        """Shift-left target integrity check: detect if [data-compass-i=idx] changed role, name, or card context
+        between observe() and act() (e.g., async list reorder with identical buttons)."""
+        if live is None:
+            try:
+                live = self.live_spec(idx)
+            except Exception:  # noqa: BLE001
+                return ""
+        if not live:
+            return ""
+        old_role, new_role = _low(el.get("role")), _low(live.get("role"))
+        input_roles = {"textbox", "searchbox", "combobox"}
+        if old_role and new_role and old_role != new_role and not ({old_role, new_role} <= input_roles):
+            return f"target role changed from {old_role!r} to {new_role!r}; re-observe before acting"
+        old_name, new_name = squash(str(el.get("name") or "")), squash(str(live.get("name") or ""))
+        if old_name and new_name and _low(old_name) != _low(new_name):
+            # Allow harmless count/state suffix growth, reject disjoint target swap
+            old_toks = set(re.findall(r"[^\W\d_]{2,}", _low(old_name)))
+            new_toks = set(re.findall(r"[^\W\d_]{2,}", _low(new_name)))
+            if old_toks and new_toks and not (old_toks & new_toks):
+                return f"target name drifted from {old_name[:60]!r} to {new_name[:60]!r}; re-observe before acting"
+        old_near, new_near = squash(str(el.get("near") or "")), squash(str(live.get("near") or ""))
+        if old_near and new_near and _low(old_near) != _low(new_near):
+            old_nt = set(re.findall(r"[^\W\d_]{2,}", _low(old_near)))
+            new_nt = set(re.findall(r"[^\W\d_]{2,}", _low(new_near)))
+            # Allow pure additive growth (e.g. a card adding "In cart"), but reject entity swaps
+            # where an identifying word vanished and a different word took its place (e.g. "Alpha Seller" -> "Beta Seller").
+            if old_nt and new_nt and (old_nt - new_nt) and (new_nt - old_nt):
+                return f"target context drifted from near {old_near[:60]!r} to {new_near[:60]!r}; re-observe before acting"
+        return ""
 
     def _adopt(self) -> bool:
         """Move to the newest tab the page opened, if any."""
@@ -980,9 +1183,30 @@ class Tab:
             obs["words"] = self.words
             if self.dialogs:
                 obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
+            if self.downloads:
+                obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(self._download_lines())
+                obs["downloads"] = [
+                    {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
+                    for d in self.downloads[-5:]
+                ]
             pages = self._pages(tab)
             if len(pages) > 1:
                 obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
+            vp = obs.get("viewport") or {}
+            self._visual_leases = [
+                VisualLease(
+                    url=str(obs.get("url") or ""),
+                    viewport_w=int(vp.get("width") or 0),
+                    viewport_h=int(vp.get("height") or 0),
+                    scroll_x=float(vp.get("scroll_x") or 0.0),
+                    scroll_y=float(vp.get("scroll_y") or 0.0),
+                    region_rect=(float(v["x"]), float(v["y"]), float(v["width"]), float(v["height"])),
+                    selector=str(v.get("selector") or ""),
+                    dom_count=int(vp.get("dom_count") or 0),
+                    label=str(v.get("label") or ""),
+                )
+                for v in (obs.get("visuals") or [])
+            ]
             return obs
         return self._reading(work)
 
@@ -1021,6 +1245,7 @@ class Tab:
                 held += sub
             parts = self._box_lines(held) + parts
             parts += [f"Dialog: {m}" for m in self.dialogs]
+            parts += self._download_lines()
             return url, "\n".join(x for x in parts if x)
         return self._reading(work)
 
@@ -1096,9 +1321,12 @@ class Tab:
                 if busy and still < 2.5 and busy.loading("" if still < 1.5 else site):
                     pass
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(700, quiet_ms):
-                    return
+                    return str(now_sig[0]) if now_sig else str(tab.url or "")
                 tab.wait_for_timeout(50)
-        self.on(work)
+            return str(tab.url or "")
+        cur_u = self.on(work)
+        if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
+            self.nav_log.append(cur_u)
 
     @staticmethod
     def _of(loc: Any, script: str) -> Any:
@@ -1113,24 +1341,93 @@ class Tab:
             raise Gone("the element is gone from the page") from None
 
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
-        """Note what a step commits to, and get a yes for it when someone wants to be asked."""
+        """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
+        and invalidate immediately if live page values drift between approval and execution."""
         self.cleared, self.committed = cleared, ""
         self._unasked.clear()
-        if verb not in ("click", "press"):
+        if verb == "upload":
+            meta = attachment_metadata(value)
+            self.committed = "disclose a local file"
+            if self.confirm is not None and not cleared:
+                preview = capture_commit_preview(
+                    self, action="upload", effect=self.committed, sel=sel,
+                    control=meta["name"], account=self.account, attachments=[meta],
+                )
+                self._confirmed_bound(preview, sel=sel, attachments=[meta])
             return
-        if sel:
+        if verb not in ("click", "press", "click_at"):
+            return
+        if verb == "click_at":
+            about = self._at_point(value)
+        elif sel:
             about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, STAKES_JS))
         else:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
-        self.committed = commits(verb, value, about)
+        self.committed = commits("click" if verb == "click_at" else verb, value, about)
         if self.committed and self.confirm is not None and not cleared:
-            self._confirmed({"action": verb, "why": self.committed,
-                             "control": squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80],
-                             "page": self.on(lambda tab: tab.url), "dialog": squash(str(about.get("box") or ""))[:300]})
+            ctrl = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
+            preview = capture_commit_preview(
+                self, action=verb, effect=self.committed, sel=sel,
+                control=ctrl, account=self.account, attachments=self.attachments,
+            )
+            about_dict = preview.to_dict()
+            if about.get("box") and not about_dict.get("dialog"):
+                about_dict["dialog"] = squash(str(about.get("box") or ""))[:300]
+            self._confirmed_bound(preview, about_dict=about_dict, sel=sel, attachments=self.attachments)
+
+    def _at_point(self, value: str) -> dict:
+        """What a click at a place would hit. Only the drawing itself: a control over it has a number to be clicked by."""
+        try:
+            x, y = parse_xy(value)
+        except VisualError as exc:
+            raise PageError(str(exc)) from None
+        lease = next((ls for ls in self._visual_leases if ls.contains(x, y)), None)
+        if lease is None:
+            raise PageError(f"click_at({x:.1f}, {y:.1f}) is out_of_bounds: not inside any observed visual region")
+        about = self.on(lambda tab: tab.evaluate(
+            f"([x, y, sel]) => {{ const e = document.elementFromPoint(x, y), v = document.querySelector(sel);"
+            f" return e && v && (e === v || v.contains(e)) ? ({STAKES_JS})(e) : null; }}", [x, y, lease.selector]))
+        if about is None:
+            raise PageError("click_at: something else covers that place; use its element number")
+        return about
 
     def _confirmed(self, about: dict[str, Any]) -> None:
         if not self.confirm(about):
             raise NeedsConfirm(about)
+        self.cleared = True
+
+    def _confirmed_bound(
+        self,
+        preview: Any,
+        *,
+        about_dict: dict[str, Any] | None = None,
+        sel: str = "",
+        attachments: list[dict[str, Any]] | None = None,
+    ) -> None:
+        payload = about_dict if about_dict is not None else preview.to_dict()
+        if not self.confirm(payload):
+            raise NeedsConfirm(payload)
+        token = ApprovalToken(preview=preview)
+        live = capture_commit_preview(
+            self,
+            action=preview.action,
+            effect=preview.effect,
+            sel=sel,
+            control=preview.control,
+            account=self.account,
+            attachments=attachments,
+        )
+        try:
+            token.consume(live)
+        except ApprovalError as exc:
+            drifted_about = {
+                **live.to_dict(),
+                "why": f"approval invalidated due to drift ({exc.code})",
+                "drifted": exc.diff,
+                "approved_digest": token.binding_digest,
+            }
+            raise NeedsConfirm(drifted_about) from None
+        self.last_approval_digest = token.binding_digest
         self.cleared = True
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False) -> None:
@@ -1218,14 +1515,30 @@ class Tab:
                 s._tab, s._busy = page, _loading(page)
             elif verb == "upload":
                 loc.set_input_files(str(value), timeout=6000)
+                self.attachments.append(attachment_metadata(value))
             elif verb == "drag":
                 loc.drag_to(self._in(tab, sel2).locator(sel2).first, timeout=6000)
             elif verb == "wait":
                 tab.wait_for_timeout(min(5.0, max(0.2, float(value or 1))) * 1000)
+            elif verb == "click_at":
+                raise PageError("click_at must run through lease-verified path")
             else:
                 raise PageError(f"unknown step {verb!r}")
-        self.on(work, ACT_S)
-        self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+        if verb == "click_at":
+            try:
+                x, y = parse_xy(value)
+                lease = next((ls for ls in self._visual_leases if ls.contains(x, y)), None)
+                if lease is None:
+                    raise VisualError(
+                        "out_of_bounds",
+                        f"click_at({x:.1f}, {y:.1f}) is not inside any observed visual region",
+                    )
+                click_at_with_lease(self, x, y, lease=lease, require_change=True)
+            except VisualError as exc:
+                raise PageError(str(exc)) from None
+        else:
+            self.on(work, ACT_S)
+            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
             self.on(lambda tab: tab.wait_for_timeout(100))
@@ -1396,6 +1709,9 @@ class Tab:
             self.session.close()
         except Exception:  # noqa: BLE001
             pass
+        if self._download_dir is not None and self._owns_download_dir:
+            shutil.rmtree(self._download_dir, ignore_errors=True)
+            self._download_dir = None
 
 
 def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None) -> str:
@@ -1450,19 +1766,41 @@ def _plain(s: Any) -> str:
     return re.sub(r"[\W_]+", "", unquote(str(s or ""))).casefold()
 
 
-def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> str:
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
-    neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again."""
+    neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
+    Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
     says = lambda x: json.dumps(x, ensure_ascii=False)  # noqa: E731
     els, words = obs.get("els") or [], [w for w in obs.get("words") or [] if len(w) > 2]
     alike = Counter((e["role"], _low(e.get("name"))) for e in els)
     here = re.match(r"https?://[^/?#]+", str(obs.get("url", "")))
-    out = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
+    head = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
     if obs.get("tabs"):
-        out.append("TABS (switch_tab value = number): " + "; ".join(
+        head.append("TABS (switch_tab value = number): " + "; ".join(
             f"[{t['i']}]{' (current)' if t['current'] else ''} {t['url']}" for t in obs["tabs"]))
-    out.append("ELEMENTS (use the number in `el`):")
-    for e in els:
+    if obs.get("downloads"):
+        head.append("DOWNLOADS: " + "; ".join(
+            f'{d["filename"]} ({d["size_bytes"]}B)' for d in obs["downloads"]))
+    if obs.get("alerts"):
+        head.append("ALERTS: " + " | ".join(str(a)[:160] for a in obs["alerts"][:5]))
+    if obs.get("visuals"):
+        head.append(
+            "VISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): "
+            + "; ".join(
+                f"{v['tag']} {says(v.get('label') or v['tag'])} rect=({v['x']},{v['y']},{v['width']}x{v['height']})"
+                for v in obs["visuals"][:4]
+            )
+        )
+    text = obs.get("text") or ""
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) + (
+        "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
+    head_len = sum(len(x) + 1 for x in head) + 40
+    min_text_room = min(len(text_body), max(1000, max_total // 2))
+    el_budget = max(2000, max_total - head_len - min_text_room)
+    el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
+    used_el = len(el_lines[0]) + 1
+    omitted = 0
+    for idx_pos, e in enumerate(els):
         name, near, href = e.get("name") or "", e.get("near") or "", e.get("href") or ""
         if here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", href):
             href = href[here.end():]
@@ -1486,13 +1824,28 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> st
             bits.append(f"href={href}")
         if e.get("disabled"):
             bits.append("disabled")
+        if e.get("expanded"):
+            bits.append("expanded")
+        if e.get("invalid"):
+            bits.append(f"invalid={says(e['invalid'])}")
+        if e.get("in_dialog"):
+            bits.append("in dialog")
         if e.get("frame"):
             bits.append(f"in frame {says(e['frame'])}")
-        out.append(" ".join(bits)[:2000])
-    text = obs.get("text") or ""
-    out.append("PAGE TEXT:")
-    out.append(excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) +
-               ("\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else ""))
+        line = " ".join(bits)[:2000]
+        if used_el + len(line) + 1 > el_budget and idx_pos > 0:
+            omitted = len(els) - idx_pos
+            break
+        el_lines.append(line)
+        used_el += len(line) + 1
+    if omitted:
+        el_lines.append(f"…({omitted} more element(s) omitted for prompt budget)")
+    out = [*head, *el_lines, "PAGE TEXT:"]
+    remaining = max(500, max_total - sum(len(x) + 1 for x in out))
+    if len(text_body) > remaining:
+        suffix = "\n…(truncated for prompt budget)"
+        text_body = text_body[:max(0, remaining - len(suffix))] + suffix
+    out.append(text_body)
     return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
 
 
@@ -1691,10 +2044,13 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     verb = step["verb"]
     info: dict[str, Any] = {}
     if check and step.get("before"):
-        ok = tab.wait_until(lambda u, _t: _same_page(step["before"], landed, u) or
-                            _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
-        if not ok:
-            return False, "off_route", info
+        cur_u = tab.url()
+        if not (_same_page(step["before"], landed, cur_u) or
+                _path_matches(step["before"], cur_u, values, ids_follow=ids_follow)):
+            ok = tab.wait_until(lambda u, _t: _same_page(step["before"], landed, u) or
+                                _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
+            if not ok:
+                return False, "off_route", info
     sel = ""
     got = {}
     if step.get("target"):
@@ -1715,12 +2071,14 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 got = {"ok": True, "sel": "", "how": "focused"}  # Enter, in the box just typed in, however it is drawn now
                 break
             got = tab.resolve(spec)
+            if got.get("ok"):
+                break
             now, face = time.monotonic(), tab.state()
             if face != seen:
                 seen, changed = face, now
             # nothing has moved for a while and nothing is on its way: it will not come
             idle = now - start > 2.0 and now - changed > 1.5 and not tab.loading()
-            if got.get("ok") or now - start > 4.0 or idle:
+            if now - start > 4.0 or idle:
                 break
             tab.on(lambda t: t.wait_for_timeout(150))
         info["how"] = got.get("how")

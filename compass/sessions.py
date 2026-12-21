@@ -23,6 +23,15 @@ from compass.actions import site_of
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 _SIGN_IN = re.compile(r"(?:^|[/._-])(?:log-?in|log_in|sign-?in|sign_in|signon|sso|authenticate|oauth2?|sessions?/new)(?:[/._-]|$)", re.I)
+_EXPIRED_TEXT = re.compile(
+    r"\b(?:session (?:has )?expired|please sign in again|please log in again|sign in to continue|"
+    r"log in to continue|re-?authenticate|two-factor authentication|enter (?:your )?(?:verification|mfa|2fa) code)\b",
+    re.I,
+)
+_ACCOUNT_BANNER = re.compile(
+    r"(?:signed in as|logged in as|active account|account|user)\s*:\s*([A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+)?)",
+    re.I,
+)
 _KEYS = re.compile(r"token|auth|session|user|jwt", re.I)
 
 
@@ -35,6 +44,7 @@ class Session:
     site: str
     name: str
     state: dict[str, Any]
+    account: str = ""
 
     @property
     def key(self) -> str:
@@ -65,7 +75,7 @@ def only_site(state: dict[str, Any], site: str) -> dict[str, Any]:
             "origins": [o for o in state.get("origins") or [] if _of_site(urlsplit(o.get("origin") or "").hostname or "", site)]}
 
 
-def save(site: str, name: str, state: dict[str, Any]) -> Path:
+def save(site: str, name: str, state: dict[str, Any], *, account: str = "") -> Path:
     path = _file(site, name)
     state = only_site(state, site)
     if not state["cookies"] and not state["origins"]:
@@ -73,9 +83,12 @@ def save(site: str, name: str, state: dict[str, Any]) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_suffix(f".{secrets.token_hex(4)}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # nobody else may read it, not even for a moment
+    payload: dict[str, Any] = {"site": site, "name": name, "saved_at": time.time(), "state": state}
+    if account:
+        payload["account"] = str(account).strip()
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"site": site, "name": name, "saved_at": time.time(), "state": state}, f)
+            json.dump(payload, f)
         os.replace(tmp, path)
     finally:
         with contextlib.suppress(OSError):
@@ -87,7 +100,7 @@ def load(site: str, name: str) -> Session:
     path = _file(site, name)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return Session(site, name, data["state"])
+        return Session(site, name, data["state"], account=str(data.get("account") or ""))
     except FileNotFoundError:
         have = [s["name"] for s in saved() if s["site"] == site]
         raise SessionError(f"no session {name!r} for {site}" + (f" (there is: {', '.join(have)})" if have else "")
@@ -96,13 +109,108 @@ def load(site: str, name: str) -> Session:
         raise SessionError(f"session {name!r} for {site} cannot be read ({type(exc).__name__}); sign in again") from None
 
 
+def private_secrets(session: Session) -> list[str]:
+    """Sensitive cookie/storage tokens from a private session that must never appear in traces or logs."""
+    out: list[str] = []
+    for c in (session.state or {}).get("cookies") or []:
+        val = str(c.get("value") or "").strip()
+        if len(val) >= 6:
+            out.append(val)
+    for o in (session.state or {}).get("origins") or []:
+        for item in o.get("localStorage") or []:
+            key = str(item.get("name") or "")
+            val = str(item.get("value") or "").strip()
+            if len(val) >= 6 and _KEYS.search(key):
+                out.append(val)
+    return list(dict.fromkeys(out))
+
+
+_AUTH_SNAPSHOT_JS = """() => {
+  const pw = [...document.querySelectorAll('input[type=password]')].some(el => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+  });
+  const el = document.querySelector('[data-account],[data-user-email],[data-username]');
+  const domAccount = el ? (el.getAttribute('data-account') || el.getAttribute('data-user-email') || el.getAttribute('data-username') || '') : '';
+  const body = document.body ? document.body.innerText : '';
+  return { url: location.href, has_password: pw, dom_account: domAccount, body_head: body.slice(0, 6000) };
+}"""
+
+
+def _auth_snapshot(tab: Any) -> dict[str, Any]:
+    return tab.on(lambda t: t.evaluate(_AUTH_SNAPSHOT_JS)) or {}
+
+
+def check_session_health(
+    tab: Any,
+    session: Session | None,
+    start_url: str,
+    *,
+    expected_account: str = "",
+) -> tuple[str, str]:
+    """Single-RPC check for wrong account or session expiry/sign-out.
+
+    Returns ``("wrong_account", reason)``, ``("signed_out", reason)``, or ``("", "")``.
+    """
+    want = (expected_account or (session.account if session is not None else "")).strip()
+    try:
+        snap = _auth_snapshot(tab)
+    except Exception:  # noqa: BLE001
+        return "", ""
+    body = str(snap.get("body_head") or "")
+    if want:
+        dom_acct = str(snap.get("dom_account") or "").strip()
+        if dom_acct and dom_acct.casefold() != want.casefold():
+            return "wrong_account", f"wrong account: expected {want!r}, page reports {dom_acct!r}"
+        for m in _ACCOUNT_BANNER.finditer(body):
+            found = m.group(1).strip()
+            if found and found.casefold() != want.casefold():
+                return "wrong_account", f"wrong account: expected {want!r}, page shows {found!r}"
+    url = str(snap.get("url") or "")
+    asked, now = urlsplit(start_url), urlsplit(url)
+    if not _SIGN_IN.search(asked.path):
+        same_page = (asked.hostname, asked.path.rstrip("/")) == (now.hostname, now.path.rstrip("/"))
+        if not same_page and _SIGN_IN.search(now.path):
+            return "signed_out", f"the site asks to sign in again ({now.hostname}{now.path})"
+        if snap.get("has_password"):
+            return "signed_out", f"the site asks to sign in again ({now.hostname}{now.path})"
+        if _EXPIRED_TEXT.search(body[:4000]):
+            return "signed_out", f"the session expired or requires re-authentication ({now.hostname}{now.path})"
+    return "", ""
+
+
+def account_mismatch(tab: Any, session: Session | None, *, expected_account: str = "") -> str:
+    """Detect if the live page belongs to a different signed-in account than expected."""
+    want = (expected_account or (session.account if session is not None else "")).strip()
+    if not want:
+        return ""
+    try:
+        snap = _auth_snapshot(tab)
+        dom_acct = str(snap.get("dom_account") or "").strip()
+        if dom_acct and dom_acct.casefold() != want.casefold():
+            return f"wrong account: expected {want!r}, page reports {dom_acct!r}"
+        for m in _ACCOUNT_BANNER.finditer(str(snap.get("body_head") or "")):
+            found = m.group(1).strip()
+            if found and found.casefold() != want.casefold():
+                return f"wrong account: expected {want!r}, page shows {found!r}"
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def saved() -> list[dict[str, Any]]:
-    """Site, name and age of each session; never what is in it."""
+    """Site, name, age, and optional account label of each session; never what is in it."""
     out = []
     for path in sorted(folder().glob("*--*.json")):
         with contextlib.suppress(ValueError, KeyError, TypeError, OSError):
             data = json.loads(path.read_text(encoding="utf-8"))
-            out.append({"site": data["site"], "name": data["name"], "saved_at": data["saved_at"]})
+            out.append({
+                "site": data["site"],
+                "name": data["name"],
+                "saved_at": data["saved_at"],
+                "account": str(data.get("account") or ""),
+            })
     return out
 
 
@@ -137,18 +245,27 @@ def refresh(session: Session, tab: Any) -> None:
     with contextlib.suppress(Exception):
         new = only_site(tab.on(lambda t: browser_state(t.context)), session.site)
         if new != session.state and still_in(session.state, new) and _file(session.site, session.name).exists():
-            save(session.site, session.name, new)
+            save(session.site, session.name, new, account=session.account)
 
 
 def signed_out(tab: Any, start_url: str) -> str:
-    """Why the page now open shows that the session has ended, or nothing."""
+    """Why the page now open shows that the session has ended, or nothing.
+
+    Detects both sign-in redirects AND same-URL session expiry / MFA / password gates in one RPC.
+    """
     try:
-        url = tab.on(lambda t: t.url)
+        snap = _auth_snapshot(tab)
+        url = str(snap.get("url") or "")
         asked, now = urlsplit(start_url), urlsplit(url)
-        if _SIGN_IN.search(asked.path) or (asked.hostname, asked.path.rstrip("/")) == (now.hostname, now.path.rstrip("/")):
+        if _SIGN_IN.search(asked.path):
             return ""
-        if _SIGN_IN.search(now.path) or tab.on(lambda t: t.locator("input[type=password]:visible").count()):
+        same_page = (asked.hostname, asked.path.rstrip("/")) == (now.hostname, now.path.rstrip("/"))
+        if not same_page and _SIGN_IN.search(now.path):
             return f"the site asks to sign in again ({now.hostname}{now.path})"
+        if snap.get("has_password"):
+            return f"the site asks to sign in again ({now.hostname}{now.path})"
+        if _EXPIRED_TEXT.search(str(snap.get("body_head") or "")[:4000]):
+            return f"the session expired or requires re-authentication ({now.hostname}{now.path})"
     except Exception:  # noqa: BLE001 - the page is gone: something else will say so
         pass
     return ""
@@ -159,7 +276,14 @@ def ended(session: Session, why: str) -> str:
             f"compass login https://{session.site} --as {session.name}")
 
 
-def sign_in(url: str, name: str = "default", *, wait: Callable[[], Any], headless: bool = False) -> Path:
+def sign_in(
+    url: str,
+    name: str = "default",
+    *,
+    wait: Callable[[], Any],
+    headless: bool = False,
+    account: str = "",
+) -> Path:
     """Open a window at ``url``, let the user sign in there, and keep the session once ``wait()`` returns."""
     from playwright.sync_api import sync_playwright
 
@@ -198,4 +322,4 @@ def sign_in(url: str, name: str = "default", *, wait: Callable[[], Any], headles
             raise SessionError("cancelled; nothing was kept")
         state = browser_state(context)
         browser.close()
-    return save(site, name, state)
+    return save(site, name, state, account=account)

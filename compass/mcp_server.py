@@ -12,15 +12,23 @@ Model-free by default (zero LLM calls inside the server, no API keys required):
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import secrets
+import threading
 from pathlib import Path
 from typing import Annotated, Any
 
+import anyio.from_thread
+from mcp.server.mcpserver import Context
+from mcp_types import ElicitRequest, ElicitRequestFormParams, InputRequiredResult
+from mcp_types.version import is_version_at_least
 from pydantic import Field
 
 from atlas.compass.connector import Connector, PlaywrightPort
 from atlas.compass.connector_server import BearerGate, RateLimiter
 from atlas.compass.memory_store import MemoryStore
+from compass.approvals import binding, question
 from compass.store import CompassStore, default_db_path
 
 
@@ -40,11 +48,13 @@ To DO something on a site (log in, search, filter, fill a form, add to a cart) u
    session_id and the page: numbered elements and visible text (and any saved routes for the site,
    and saved pieces of them, which can do the first steps of a new task).
 2. act_step(session_id, steps) with element numbers from the page you were shown. Batch steps on one page.
-3. act_done(session_id, answer, evidence, params): evidence is one whole line of page text that proves the
+3. act_done(session_id, answer, evidence, params, keep_open=false): evidence is one whole line of page text that proves the
    result; params are the values from the task that a similar task would change. Compass saves the route,
-   so the next such task replays with no model. Steps that send data stop unless allow_sends=true.
-Even then, a step that commits to something (buy, pay, post, send, delete, book) stops with approval_required and
-`confirm`. Show the user what it is, ask, and only after their yes repeat the call with confirmed=true.
+   so the next such task replays with no model. Pass keep_open=true when a follow-up turn needs the same live tab,
+   filters, or downloads, then continue with act_start(task, continue_session=session_id). Steps that send data stop unless allow_sends=true.
+Even then, a step that commits to something (buy, pay, post, send, delete, book) needs the user's own yes. Compass asks
+them itself, in this app. If it cannot, the step stops with approval_required and `note` says what to do. After "declined",
+do not try the step again unless the user asks.
 To work in the user's own account, pass session="<name>" to act_start (only when the user asked for that). The user makes
 one with `compass login <address>` in their own terminal; never ask them for a password to do it for them.
 """
@@ -55,7 +65,8 @@ ACT_STEPS_HELP = (
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
     "switch_tab (value = tab number, el -1), close_tab (el -1), upload (value = a file path named in the task), "
-    "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5). "
+    "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
+    "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
     "A step that opens another page must be the last one."
 )
@@ -70,6 +81,90 @@ STEPS_HELP = (
     "{op:'read_match',pattern:'pip install [^\\n]+\\s+([0-9][^ \\n]*)'}]. "
     "Never put the answer itself in a step."
 )
+
+
+CONFIRMED_HELP = ("Leave false. Compass asks the user itself. It counts only if the user started Compass with --trust-agent-confirm, "
+                  "and then only right after they said yes to exactly what `confirm` showed")
+CANNOT_ASK = ("this step was not done: it needs the user's own yes, and this app gives Compass no way to ask them. Tell the user what "
+              "`confirm` shows. They can do that step themselves, use an app that supports MCP elicitation, or add "
+              "--trust-agent-confirm to Compass's arguments to let you pass on their yes. Do not change that setting for them")
+SHOW_AND_REPEAT = ("this step was not done. Show the user `confirm` and ask; only if they say yes, send it again with confirmed=true: "
+                   "the one step for act_step, the same arguments for the other tools")
+
+
+NO_FIELDS: dict[str, Any] = {"type": "object", "properties": {}}  # nothing to fill in: the client shows Accept and Decline
+
+
+class Asker:
+    """Puts a commit to the user through their MCP client, so that a yes comes from them and not from the client's model.
+
+    Up to protocol 2025-11-25 the question goes out while the step waits (``now``). From 2026-07-28 a server cannot do that:
+    the call ends with the question and the client sends it again with the answer (``later``), so what is left to do is kept
+    here in between. The model cannot answer either one: the client does, and it is the client that must show it.
+    """
+
+    MOST = 50  # questions kept waiting
+
+    def __init__(self, trust: bool):
+        self.trust = trust
+        self._waiting: dict[str, tuple[str, str, Any]] = {}  # question id -> (the call, what was shown, steps left)
+        self._lock = threading.Lock()
+
+    def _way(self, ctx: Context) -> str:
+        if self.trust or ctx.protocol_version is None:
+            return ""
+        can = ctx.client_capabilities.elicitation if ctx.client_capabilities else None
+        if can is None or (can.form is None and can.url is not None):
+            return ""
+        if is_version_at_least(ctx.protocol_version, "2026-07-28"):
+            return "later"
+        return "now" if ctx.session.can_send_request else ""
+
+    def later(self, ctx: Context) -> bool:
+        return self._way(ctx) == "later"
+
+    def now(self, ctx: Context, task: str = ""):
+        if self._way(ctx) != "now":
+            return None
+
+        def ask(about: dict[str, Any]) -> bool:
+            try:
+                got = anyio.from_thread.run(ctx.session.elicit_form, question(about, task), NO_FIELDS, ctx.request_id)
+            except Exception:  # noqa: BLE001 - no clear answer is a no
+                return False
+            return got.action == "accept"
+        return ask
+
+    def run(self, ctx: Context, call: list[Any], go, *, confirmed: bool, task: str = "") -> Any:
+        """``go(held, ...)`` does the call, or with ``held`` what was left of it."""
+        same = json.dumps(call, sort_keys=True, ensure_ascii=False)
+        held, approved = None, ""
+        if ctx.protocol_version is not None and ctx.request_state:
+            with self._lock:
+                was, shown, held = self._waiting.pop(ctx.request_state, ("", "", None))
+            if was != same:
+                return {"ok": False, "status": "error", "error": "that question is no longer open; nothing was done"}
+            got = (ctx.input_responses or {}).get("approve")
+            if getattr(got, "action", "") != "accept":
+                return {"ok": False, "status": "declined", "note": "the user said no; that step was not done. Do not try it again "
+                        "unless they ask for it", **({"session_id": call[1]} if call[0] == "act_step" else {})}
+            approved = shown
+        out = go(held, ask=self.now(ctx, task), approved=approved, confirmed=confirmed and self.trust)
+        if out.get("status") != "approval_required" or not out.get("confirm"):
+            return out
+        left = out.pop("held", None)
+        if left and self.later(ctx):
+            key = secrets.token_hex(16)
+            with self._lock:
+                while len(self._waiting) >= self.MOST:
+                    self._waiting.pop(next(iter(self._waiting)))
+                self._waiting[key] = (same, binding(out["confirm"]), None if left is True else left)
+            return InputRequiredResult(request_state=key, input_requests={"approve": ElicitRequest(params=ElicitRequestFormParams(
+                message=question(out["confirm"], task), requested_schema=NO_FIELDS))})
+        # stopped with the page shown: a retry of the step asks
+        out["note"] = SHOW_AND_REPEAT if self.trust else CANNOT_ASK if not self._way(ctx) else (
+            "this step was not done. Send it again if the user wants it: Compass will ask them")
+        return out
 
 
 NO_SESSIONS = {"ok": False, "status": "error", "error": "this server is shared over HTTP and was not started with "
@@ -87,16 +182,16 @@ def build_mcp(
     enable_llm: bool = False,
     model: str = "gpt-6.1-sol",
     allow_sessions: bool = True,
+    trust_agent_confirm: bool = False,
 ):
-    """Build the FastMCP/MCPServer exposing Compass v1 tools."""
-    try:
-        from mcp.server.mcpserver import MCPServer
+    """Build the MCPServer exposing Compass v1 tools.
 
-        mcp = MCPServer("Compass", instructions=INSTRUCTIONS)
-    except ImportError:
-        from mcp.server.fastmcp import FastMCP  # type: ignore[import-not-found]
+    What commits is put to the user by this server, through their client. ``trust_agent_confirm`` takes the client model's
+    word for their yes instead (``confirmed=true``), for clients that cannot ask."""
+    from mcp.server.mcpserver import MCPServer
 
-        mcp = FastMCP("Compass", instructions=INSTRUCTIONS)
+    mcp = MCPServer("Compass", instructions=INSTRUCTIONS)
+    asker = Asker(trust_agent_confirm)
 
     def _safe(fn, *args, **kwargs) -> dict[str, Any]:
         try:
@@ -191,6 +286,7 @@ def build_mcp(
 
     @mcp.tool(structured_output=True)
     def act_start(
+        ctx: Context,
         task: Annotated[str, Field(description="What to do on the site, with every value it needs (names, search words, credentials)")],
         start_url: Annotated[str, Field(description="Address to start from")] = "",
         allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (submitting a "
@@ -202,24 +298,29 @@ def build_mcp(
                                                                   "from the task")] = [],  # noqa: B006
         session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
                                                   "login`. Use it only when the user asked to act from their account")] = "",
-        confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
-                                                     "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
-    ) -> dict[str, Any]:
+        confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
+        continue_session: Annotated[str, Field(description="Optional: session_id kept open by a prior act_done(keep_open=True) "
+                                                           "to continue on the exact live page without restarting")] = "",
+    ) -> dict[str, Any] | InputRequiredResult:
         """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
         if session and not allow_sessions:
             return dict(NO_SESSIONS)
-        return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
-                     confirmed=confirmed, pieces=pieces)
+        def go(_held, **yes):
+            return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
+                         pieces=pieces, continue_session=continue_session, **yes)
+        return asker.run(ctx, ["act_start", task, start_url, skill_id, values, session], go, confirmed=confirmed, task=task)
 
     @mcp.tool(structured_output=True)
     def act_step(
+        ctx: Context,
         session_id: Annotated[str, Field(description="session_id from act_start")],
         steps: Annotated[list[dict[str, Any]], Field(description=ACT_STEPS_HELP)],
-        confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
-                                                     "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
-    ) -> dict[str, Any]:
+        confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
+    ) -> dict[str, Any] | InputRequiredResult:
         """Do steps on the open page; Compass records and checks each one and returns the page as it is now."""
-        return _safe(_acts().step, session_id, steps, confirmed)
+        def go(held, **yes):
+            return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), **yes)
+        return asker.run(ctx, ["act_step", session_id, steps], go, confirmed=confirmed)
 
     @mcp.tool(structured_output=True)
     def act_done(
@@ -228,9 +329,10 @@ def build_mcp(
         evidence: Annotated[str, Field(description="One whole line copied from the page text that shows the answer")],
         params: Annotated[list[dict[str, str]], Field(description="[{name, value}] for every value from the task a "
                                                                   "similar task would change, snake_case names")] = [],  # noqa: B006
+        keep_open: Annotated[bool, Field(description="True to keep the browser tab open for a follow-up act_start(continue_session=...)")] = False,
     ) -> dict[str, Any]:
         """Finish: the evidence must be on the page. Saves the route so the next such task replays with no model."""
-        return _safe(_acts().done, session_id, answer, evidence, params)
+        return _safe(_acts().done, session_id, answer, evidence, params, keep_open=keep_open)
 
     @mcp.tool(structured_output=True)
     def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> dict[str, Any]:
@@ -257,6 +359,7 @@ def build_mcp(
 
         @mcp.tool(structured_output=True)
         def compass_act(
+            ctx: Context,
             task: Annotated[str, Field(description="Something to do on a site: click, type, choose, then report what it shows")],
             start_url: Annotated[str, Field(description="Address to start from")] = "",
             allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (submitting a "
@@ -264,8 +367,8 @@ def build_mcp(
                                                            "and ask.")] = False,
             session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
                                                       "login`. Use it only when the user asked to act from their account")] = "",
-            confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
-                                                         "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
+            confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
+            enable_vision: Annotated[bool, Field(description="Optional: attach a bounded cropped image when a page exposes <canvas>/visual widgets")] = False,
         ) -> dict[str, Any]:
             """Do a browser task and remember the route; a repeat replays the saved steps with a check at every step."""
             from compass.engine import Compass
@@ -273,12 +376,21 @@ def build_mcp(
             if session and not allow_sessions:
                 return dict(NO_SESSIONS)
             eng = Compass(store=store, model=model)
-            res = eng.act(task, start_url, commit_approved=allow_sends and confirmed, session=session,
-                          confirm=(lambda about: False) if allow_sends and not confirmed else None)
+            ask = asker.now(ctx, task)
+            trusted = trust_agent_confirm and confirmed
+            res = eng.act(task, start_url, commit_approved=allow_sends and trusted, session=session,
+                          confirm=(ask or (lambda about: False)) if allow_sends and not trusted else None,
+                          enable_vision=enable_vision)
             out = res.to_dict()
+            if (res.metadata or {}).get("confirm") and ask is None:
+                out["note"] = SHOW_AND_REPEAT if trust_agent_confirm else (
+                    "nothing was committed. Do this task with act_start and act_step instead: there Compass can ask the user"
+                    if asker.later(ctx) else CANNOT_ASK)
             trace = (res.metadata or {}).get("trace") or {}
             out["steps"] = [{k: s.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (s.get("target") or {}).get("name")}
                             for s in trace.get("steps") or []]
+            if (res.metadata or {}).get("downloads"):
+                out["downloads"] = res.metadata["downloads"]
             return out
 
     return mcp
@@ -293,6 +405,7 @@ def build_http_app(
     enable_llm: bool = False,
     model: str = "gpt-6.1-sol",
     allow_sessions: bool = False,
+    trust_agent_confirm: bool = False,
 ):
     """Build Starlette streamable-HTTP app with bearer auth & rate limiting (PR #205)."""
     from contextlib import asynccontextmanager
@@ -303,7 +416,8 @@ def build_http_app(
 
     if not token:
         raise ValueError("COMPASS_MCP_TOKEN (or --token) is required for HTTP mode")
-    mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model, allow_sessions=allow_sessions)
+    mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model, allow_sessions=allow_sessions,
+                    trust_agent_confirm=trust_agent_confirm)
     mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True)
     guarded = BearerGate(mcp_app, token, RateLimiter(per_minute))
 
@@ -334,6 +448,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--allow-sessions", action="store_true",
                         help="With --http: let whoever holds the token use the sign-ins saved on this machine (stdio always can)")
+    parser.add_argument("--trust-agent-confirm", action="store_true",
+                        help="Let the agent say that you approved a purchase, post or deletion (confirmed=true), instead of Compass "
+                             "asking you. For apps that cannot show Compass's question")
     parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.1-sol"))
     args = parser.parse_args(argv)
 
@@ -355,10 +472,12 @@ def main(argv: list[str] | None = None) -> None:
                 enable_llm=args.enable_llm,
                 model=args.model,
                 allow_sessions=args.allow_sessions,
+                trust_agent_confirm=args.trust_agent_confirm,
             )
             uvicorn.run(app, host=args.host, port=args.port)
         else:
-            mcp = build_mcp(connector, store, enable_llm=args.enable_llm, model=args.model)
+            mcp = build_mcp(connector, store, enable_llm=args.enable_llm, model=args.model,
+                            trust_agent_confirm=args.trust_agent_confirm)
             mcp.run()
     finally:
         pages.close_all()

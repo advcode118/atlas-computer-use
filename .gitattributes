@@ -1,4 +1,6 @@
 # Locked eval files must check out byte-identical to their pinned hashes on every platform.
+bench/grade.py -text
+bench/ext_sources/mind2web_train_slim.jsonl -text
 atlas/eval/compass/triager_eval_v1.json -text
 atlas/eval/compass/triager_grader.py -text
 atlas/eval/compass/triager_eval_v1.sha256 -text
@@ -8,6 +10,12 @@ atlas/eval/compass_heldout_v1/compass_heldout_v1.sha256 -text
 atlas/eval/compass_heldout_v2/compass_heldout_v2.json -text
 atlas/eval/compass_heldout_v2/heldout_grader.py -text
 atlas/eval/compass_heldout_v2/compass_heldout_v2.sha256 -text
+benchmarks/blind_v1/tasks.json -text
+benchmarks/blind_v1/oracle.py -text
+benchmarks/blind_v1/MANIFEST.sha256 -text
+benchmarks/blind_v2/tasks.json -text
+benchmarks/blind_v2/oracle.py -text
+benchmarks/blind_v2/MANIFEST.sha256 -text
 benchmarks/blind_v3/tasks.json -text
 benchmarks/blind_v3/oracle.py -text
 benchmarks/blind_v3/MANIFEST.sha256 -text

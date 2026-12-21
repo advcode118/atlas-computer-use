@@ -17,7 +17,8 @@ def _sessions(args: argparse.Namespace) -> None:
     if args.cmd == "sessions":
         rows = sessions.saved()
         for row in rows:
-            print(f"{row['site']}  {row['name']}  {(time.time() - row['saved_at']) / 86400:.1f} days old")
+            acct = f"  account={row['account']}" if row.get("account") else ""
+            print(f"{row['site']}  {row['name']}{acct}  {(time.time() - row['saved_at']) / 86400:.1f} days old")
         if not rows:
             print(f"No saved sessions in {sessions.folder()}")
         return
@@ -29,7 +30,12 @@ def _sessions(args: argparse.Namespace) -> None:
             return
         if not sys.stdin.isatty():
             raise sessions.SessionError("run `compass login` yourself in a terminal: it waits for you to sign in")
-        path = sessions.sign_in(url, args.name, wait=lambda: input("Sign in in the window that opens, then press Enter here... "))
+        path = sessions.sign_in(
+            url,
+            args.name,
+            wait=lambda: input("Sign in in the window that opens, then press Enter here... "),
+            account=getattr(args, "account", ""),
+        )
     except sessions.SessionError as exc:
         print(exc, file=sys.stderr)
         sys.exit(1)
@@ -38,8 +44,18 @@ def _sessions(args: argparse.Namespace) -> None:
 
 def _ask(about: dict) -> bool:
     """Ask in the terminal. With nobody there to answer, the answer is no."""
-    what = "\n".join(f"  {s}" for s in about.get("steps") or []) or f"  {about['action']} {about['control'] or about['dialog']}"
+    what = "\n".join(f"  {s}" for s in about.get("steps") or []) or f"  {about['action']} {about.get('control') or about.get('dialog') or ''}"
     print(f"\nThis would {about['why']} on {about['page']}:\n{what}", file=sys.stderr)
+    if about.get("account"):
+        print(f"  account: {about['account']}", file=sys.stderr)
+    if about.get("fields"):
+        pairs = ", ".join(f"{k}={v!r}" for k, v in list(about["fields"].items())[:8])
+        print(f"  fields: {pairs}", file=sys.stderr)
+    if about.get("attachments"):
+        files = ", ".join(f"{a.get('name')} ({a.get('size_bytes', 0)}B)" for a in about["attachments"][:5])
+        print(f"  attachments: {files}", file=sys.stderr)
+    if about.get("drifted"):
+        print(f"  DRIFTED since approval: {about['drifted']}", file=sys.stderr)
     if not sys.stdin.isatty():
         print("Not done: nobody is here to ask. Run it in a terminal, or add --yes.", file=sys.stderr)
         return False
@@ -78,11 +94,13 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_act.add_argument("--no-learn", action="store_true", help="Do not save the route")
+    p_act.add_argument("--vision", action="store_true", help="Attach bounded cropped images when pages expose <canvas>/visual regions")
     p_act.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
 
     p_login = sub.add_parser("login", help="Sign in to a site yourself in a browser window, and keep the session for later runs")
     p_login.add_argument("url", help="Address to sign in at")
     p_login.add_argument("--as", default="default", dest="name", help="Name for the session (default: default)")
+    p_login.add_argument("--account", default="", help="Optional expected account identifier/email to bind to this session")
 
     p_logout = sub.add_parser("logout", help="Delete a saved session from this machine")
     p_logout.add_argument("url", help="Address of the site")
@@ -98,7 +116,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.cmd in ("run", "act"):
         more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,
-                "session": args.session} if args.cmd == "act" else {}
+                "session": args.session, "enable_vision": args.vision} if args.cmd == "act" else {}
         res = getattr(compass, args.cmd)(
             args.task,
             args.url,

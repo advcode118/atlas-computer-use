@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import atexit
+import contextlib
 import hashlib
 import io
 import json
@@ -31,7 +32,7 @@ from atlas.compass.skills import (
     normalize_output,
     solve_accepts_params,
 )
-from compass.browser_use import FallbackOutcome, run_browser_use_sync
+from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.quick import QUICK_SCHEMA, QUICK_SYSTEM, QuickAnswer, quick_answer
 from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, responses_call
 from compass.store import CompassStore, goal_key, hash_answer
@@ -923,7 +924,7 @@ class Compass:
         meter: _Meter,
         *,
         system: str,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         max_out: int,
         effort: str,
         tag: str,
@@ -1167,9 +1168,33 @@ class Compass:
             return res
 
         bu_left = max(20.0, deadline - time.monotonic())
+        visited_so_far: list[str] = []
+        for cand in [url_clean, *(p.url for p in (quick.pages or fallback_pages) if getattr(p, "url", ""))]:
+            if cand and cand.startswith(("http://", "https://")) and cand not in visited_so_far:
+                visited_so_far.append(cand)
+        handoff = HandoffContext(
+            start_url=url_clean,
+            current_url=visited_so_far[-1] if visited_so_far else "",
+            visited_urls=visited_so_far,
+            reason=str(notes.get("cold_failure") or quick.why or "compass unsure"),
+            remaining_s=bu_left,
+            untrusted_hint=True,
+        )
         notes["fallback_triggered"] = True
+        notes["handoff"] = handoff.to_dict()
         if fallback_runner is not None:
-            fb = fallback_runner(task_clean, url_clean, timeout_s=bu_left)
+            import inspect
+            accepts_handoff = False
+            with contextlib.suppress(TypeError, ValueError):
+                sig = inspect.signature(fallback_runner)
+                accepts_handoff = any(
+                    p.name == "handoff" or p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                )
+            if accepts_handoff:
+                fb = fallback_runner(task_clean, url_clean, timeout_s=bu_left, handoff=handoff)
+            else:
+                fb = fallback_runner(task_clean, url_clean, timeout_s=bu_left)
         else:
             fb = run_browser_use_sync(
                 task_clean,
@@ -1180,13 +1205,30 @@ class Compass:
                 ledger=self.ledger,
                 timeout_s=bu_left,
                 headless=self.headless,
+                handoff=handoff,
                 tag="compass_fallback",
             )
+        fb = validate_fallback_outcome(fb, start_url=url_clean)
         meter.add(calls=fb.model_calls, usd=fb.usd)
         notes["fallback_s"] = round(fb.elapsed_s, 3)
         notes["fallback_steps"] = fb.steps
         if fb.error:
             notes["fallback_error"] = fb.error[:300]
+
+        if fb.invalid:
+            notes["invalid_run"] = fb.invalid_reason
+            res = CompassResult(
+                status="invalid_run",
+                answer=None,
+                source="invalid_run",
+                reason=f"INVALID_RUN: {fb.invalid_reason}",
+                elapsed_s=time.monotonic() - started,
+                model_calls=meter.calls,
+                usd=meter.usd,
+                metadata=notes,
+            )
+            self._record(site_host, res)
+            return res
 
         if not fb.ok or not fb.answer:
             res = CompassResult(
@@ -1246,6 +1288,7 @@ class Compass:
         trace_dir: str | os.PathLike | None = None,
         session: str = "",
         confirm: Callable[[dict[str, Any]], bool] | None = None,
+        enable_vision: bool = False,
     ) -> CompassResult:
         """Do something on a site (click, type, choose), check every step, and remember the route.
 
@@ -1262,9 +1305,43 @@ class Compass:
         """
         from compass.act_runner import ActionRunner
 
-        return ActionRunner(self, effort=effort, trace_dir=trace_dir).run(
+        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision).run(
             task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
             fallback_runner=fallback_runner, session=session, confirm=confirm,
+        )
+
+    def session(
+        self,
+        start_url: str,
+        *,
+        commit_approved: bool = False,
+        session: str = "",
+        expected_account: str = "",
+        confirm: Callable[[dict[str, Any]], bool] | None = None,
+        effort: str = "low",
+        max_turns: int = 12,
+        max_time_s: float = 600.0,
+        trace_dir: str | os.PathLike | None = None,
+        download_dir: str | os.PathLike | None = None,
+        enable_vision: bool = False,
+    ):
+        """Open a stateful multi-turn browser session that keeps live filters, tabs, downloads, and turn memory
+        across follow-up ``act()`` calls without restarting from the start page."""
+        from compass.act_runner import LiveActionSession
+
+        return LiveActionSession(
+            self,
+            start_url,
+            commit_approved=commit_approved,
+            session=session,
+            expected_account=expected_account,
+            confirm=confirm,
+            effort=effort,
+            max_turns=max_turns,
+            max_time_s=max_time_s,
+            trace_dir=trace_dir,
+            download_dir=download_dir,
+            enable_vision=enable_vision,
         )
 
     def _quick_answer(

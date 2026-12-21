@@ -11,7 +11,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions
@@ -29,6 +29,8 @@ from compass.actions import (
     spans_for,
     task_words,
 )
+from compass.approvals import Yes, binding
+from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
@@ -58,6 +60,7 @@ class _Session:
     values: dict = field(default_factory=dict)
     repairs: str = ""  # skill_id of the saved route this session carries on from
     why: str = ""  # why that route's check failed
+    prior_turns: list[dict[str, Any]] = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
 
@@ -81,15 +84,66 @@ class AgentActions:
         self.runner = ActionRunner(engine, trace_dir=trace_dir)
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.Lock()
+        self._yes = Yes()  # for saved routes, asked about before anything is open
 
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
-              pieces: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        """Replay a saved route, or open the page for the client to drive."""
+              pieces: list[dict[str, Any]] | None = None, continue_session: str = "",
+              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "") -> dict[str, Any]:
+        """Replay a saved route, continue an open stateful session, or open the page for the client to drive.
+
+        What commits needs the user's yes to exactly that: from ``ask``, or ``approved``/``confirmed`` for what an earlier
+        call stopped at and showed (see ``compass.approvals.Yes``)."""
         self._sweep()
         task = squash(task)
+        if continue_session:
+            s = self._get(continue_session)
+            if s is None or not s.tab.is_alive():
+                if s is not None:
+                    self._end(s, "session_lost")
+                return {
+                    "ok": False,
+                    "status": "session_lost",
+                    "error": "browser session was lost or closed; call act_start without continue_session to start fresh",
+                }
+            cur_url, cur_text = s.tab.state()
+            blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends)
+            if blocked:
+                return {"ok": False, "status": "approval_required", "error": blocked}
+            s.task = task
+            s.commit_approved = s.web._approved = bool(allow_sends)  # for this task; the last one's does not carry over
+            s.web.yes.turn()
+            s.web.confirm = s.tab.confirm = s.web.yes if allow_sends else None
+            s.web._stops = (lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)) if allow_sends else None
+            s.tab.words = task_words(task)
+            s.tab.start_url = cur_url or s.tab.start_url
+            s.tab.start_text = cur_text
+            s.recorded.clear()
+            s.history.clear()
+            s.prefix.clear()
+            s.values.clear()
+            s.repairs = ""
+            s.why = ""
+            s.started = time.monotonic()
+            login_obj = getattr(s.web, "login", None)
+            s.trace = Trace(
+                mode="session_continue",
+                task_hash=s.key[:12],
+                site=s.site,
+                start_url=cur_url or s.url,
+                private=login_obj is not None,
+            )
+            if login_obj is not None:
+                s.trace.hide.extend(sessions.private_secrets(login_obj))
+            if gone := self._signed_out(s.tab, s.web, cur_url or s.url, close_on_fail=False):
+                return gone
+            out = self._page(s, status="driving")
+            if s.prior_turns:
+                out["prior_turns"] = list(s.prior_turns[-6:])
+                out["hint"] = "Continuing in the same live browser session (filters, open tabs, and downloads remain active)."
+            return out
         url = (start_url or "").strip()
         if not url:
             import re
@@ -112,9 +166,10 @@ class AgentActions:
         web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
                   state=login.state if login else None)
         web.login = login
-        web.said_yes = confirmed
+        web.yes = Yes()
+        web.yes.turn(ask)
         if allow_sends:
-            web.confirm = lambda about: web.said_yes  # ordinary sends go; what commits needs its own yes from the user
+            web.confirm = web.yes  # ordinary sends go; what commits needs its own yes from the user
         try:
             skill, vals, how = self._route(task, url, site, key, skill_id, values or {})
             if skill_id and skill is None:
@@ -122,12 +177,22 @@ class AgentActions:
                 return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
                         "params needs a value copied word for word from the task, and the start address must match"}
             if skill is not None:
-                about = commit_steps(skill, vals, url) if allow_sends and not confirmed else None
+                about = commit_steps(skill, vals, url) if allow_sends else None
                 if about:
-                    web.close()
-                    return {"ok": False, "status": "approval_required", "confirm": about, "error": "the saved route for this task "
-                            "commits to something", "note": "nothing was opened. Show the user `confirm` and ask; only if they say "
-                            "yes, call act_start again with the same arguments and confirmed=true"}
+                    with self._lock:
+                        self._yes.turn(None, confirmed=confirmed, approved=approved)
+                        said = self._yes(about)
+                        if not said:
+                            self._yes.shown = binding(about)
+                    if not said and ask is not None:
+                        said = ask(about) is True
+                        if not said:
+                            web.close()
+                            return {"ok": False, "status": "declined", "confirm": about, "note": "the user said no; nothing was opened"}
+                    if not said:
+                        web.close()
+                        return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
+                                "error": "the saved route for this task commits to something", "note": "nothing was opened"}
                 return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
             offered = pieces_for([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], url, may_send=allow_sends)
             if pieces:
@@ -138,8 +203,12 @@ class AgentActions:
                     return {"ok": False, "status": "error", "error": "those pieces do not fit: each must start on the page the one before "
                             "it ends on (the first on the start page), with a value copied word for word from the task for every input"}
                 return self._replay(task, url, site, key, allow_sends, web, joined, joined["values"], "pieces")
-            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
+            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url, private=login is not None)
+            if login is not None:
+                trace.hide.extend(sessions.private_secrets(login))
             tab = Tab(web, url)
+            if login is not None:
+                tab.account = login.account or login.name
             if gone := self._signed_out(tab, web, url):
                 return gone
         except Exception as exc:  # noqa: BLE001
@@ -161,37 +230,54 @@ class AgentActions:
                            "with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.").strip()
         return out
 
-    def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False) -> dict[str, Any]:
+    def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False, *,
+             ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", hold: bool = False) -> dict[str, Any]:
+        """Do steps on the open page. ``hold``: at a commit, leave the page and its numbers as they are and give back the
+        steps not done yet, to be sent again with ``approved`` once the user has said yes."""
         s = self._get(session_id)
-        if s is None:
-            return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
+        if s is None or not s.tab.is_alive():
+            if s is not None:
+                self._end(s, "session_lost")
+            return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         self.runner._task = s.task
         done_before = len(s.history)
-        s.web.said_yes = confirmed  # for these steps only
+        if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
+            return gone  # still signed out, or in the wrong account: do nothing there
+        s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
         try:
             batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": "error", "session_id": session_id, "error": str(exc)[:300]}
         if stop and stop.get("confirm"):
             s.trace.failure = s.trace.outcome = ""
-            out = self._page(s, status="approval_required", ok=False)
-            out.update(confirm=stop["confirm"], did=s.history[done_before:], note="that step was not done. Show the user `confirm` "
-                       "and ask; only if they say yes, send that one step again with confirmed=true")
+            s.touched = time.monotonic()  # someone may have thought about it for a while
+            declined = s.web.yes.declined
+            s.web.yes.shown = "" if declined else binding(stop["confirm"])
+            if hold:
+                return {"ok": False, "status": "approval_required", "session_id": s.sid, "confirm": stop["confirm"], "held": steps[stop["at"]:]}
+            out = self._page(s, status="declined" if declined else "approval_required", ok=False)
+            out.update(confirm=stop["confirm"], did=s.history[done_before:], note="that step was not done"
+                       + (": the user said no. Do not try it again unless they ask for it" if declined else ""))
             return out
         if stop:
             self._end(s, "approval_required")
             return {"ok": False, "status": "approval_required", "error": stop.get("why"),
                     "note": "the step would send data; ask the user, then start again with allow_sends=true"}
+        if gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False):
+            return gone
         out = self._page(s, status="driving", ok=batch_ok)
         out["did"] = s.history[done_before:]
         if challenge_on(s.obs.get("text") or "") and len(s.obs.get("els") or []) < 25:
             out["note"] = "the site shows a human check; Compass does not get past those"
         return out
 
-    def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None,
+             *, keep_open: bool = False) -> dict[str, Any]:
         s = self._get(session_id)
-        if s is None:
-            return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
+        if s is None or not s.tab.is_alive():
+            if s is not None:
+                self._end(s, "session_lost")
+            return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         data = {"answer": answer, "evidence": evidence, "params": _with_passwords(params or [], s.recorded, s.task)}
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
@@ -200,13 +286,33 @@ class AgentActions:
             return out
         out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
         branch = s.why in ("no_change", "answer_missing")
-        learned = self.runner._learn(s.task, s.url, s.site, s.key, out, base_values=s.values,
-                                     replaces="" if (branch or not s.repairs) else s.repairs)
+        learned = (not s.prior_turns) and self.runner._learn(
+            s.task, s.url, s.site, s.key, out, base_values=s.values,
+            replaces="" if (branch or not s.repairs) else s.repairs,
+        )
         s.trace.outcome = "done"
+        if s.tab.downloads:
+            s.trace.downloads = list(s.tab.downloads)
         res = self._result(s, "verified", "action_agent_repair" if s.repairs else "action_agent", answer=out["answer"],
                            evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs))
-        self._end(s, None)
-        if not learned:
+        if s.tab.downloads:
+            res["downloads"] = [
+                {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
+                for d in s.tab.downloads
+            ]
+        if keep_open:
+            s.prior_turns.append({
+                "task": s.task,
+                "answer": out["answer"],
+                "url": out.get("final_url") or self.runner._url(s.tab),
+                "downloads": [d["filename"] for d in s.tab.downloads],
+            })
+            s.touched = time.monotonic()
+            res["session_open"] = True
+            res["session_id"] = s.sid
+        else:
+            self._end(s, None)
+        if not learned and not s.prior_turns:
             res["note"] = ("the route was not saved: a step could not be pinned to one element, or a password was not "
                            "in the task (passwords are never stored)")
         return res
@@ -236,12 +342,17 @@ class AgentActions:
 
     def _replay(self, task, url, site, key, allow_sends, web, skill, values, how) -> dict[str, Any]:
         store = self.eng.store
-        trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+        login = getattr(web, "login", None)
+        trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
+                      planned_steps=len(skill["steps"]), private=login is not None)
+        if login is not None:
+            trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
                 and x["summary"] == skill["summary"]]
         tab, ok, why, answer, line, skill = self.runner._replay(web, skill, values, trace, alts,
                                                                 by_position=how != "routed" or same_place_asked(skill, task, values),
-                                                                exact=how == "exact")
+                                                                exact=how == "exact",
+                                                                account=(login.account or login.name) if login is not None else "")
         if how == "pieces":
             trace.mode = "pieces"
         elif ok:
@@ -281,19 +392,26 @@ class AgentActions:
         if how == "pieces" and ok:
             out["hint"] = f"The saved pieces did their {len(prefix)} step(s). Do what is left of the task from this page with act_step, then act_done."
         if trace.confirm:
-            out.update(ok=False, status="approval_required", confirm=trace.confirm, hint="The saved route was followed up to a step that "
-                       "commits to something, which was not done. Show the user `confirm` and ask; only if they say yes, do it with "
-                       "act_step and confirmed=true.")
+            declined = web.yes.declined
+            web.yes.shown = "" if declined else binding(trace.confirm)
+            out.update(ok=False, status="declined" if declined else "approval_required", confirm=trace.confirm,
+                       hint="The saved route was followed up to a step that commits to something, which was not done"
+                       + (": the user said no." if declined else ". Do it with act_step if the user wants it."))
             trace.confirm, trace.failure = None, ""
         return out
 
-    def _signed_out(self, tab: Tab | None, web: Web, url: str) -> dict[str, Any] | None:
+    def _signed_out(self, tab: Tab | None, web: Web, url: str, *, close_on_fail: bool = True) -> dict[str, Any] | None:
         login = getattr(web, "login", None)
-        why = sessions.signed_out(tab, url) if login is not None and tab is not None else ""
-        if not why:
+        if login is None or tab is None:
             return None
-        web.login = None  # nothing of this is kept
-        self._shut(tab, web)
+        kind, why = sessions.check_session_health(tab, login, url)
+        web.spoiled = bool(kind)
+        if not kind:
+            return None
+        if close_on_fail:
+            self._shut(tab, web)
+        if kind == "wrong_account":
+            return {"ok": False, "status": "wrong_account", "error": f"WRONG_ACCOUNT: {why}"}
         return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:
@@ -339,7 +457,7 @@ class AgentActions:
     @staticmethod
     def _shut(tab: Tab | None, web: Web) -> None:
         if tab is not None:
-            if getattr(web, "login", None) is not None:
+            if getattr(web, "login", None) is not None and not getattr(web, "spoiled", False):  # else nothing of it is kept
                 sessions.refresh(web.login, tab)
             try:
                 tab.close()

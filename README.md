@@ -190,6 +190,8 @@ print(r.answer, r.source, r.model_calls)
 print(r.metadata["trace"])  # every step: what it targeted, what the check saw, how long it took
 ```
 
+> **Compass refuses to buy, post, book or delete anything if your app can't ask you first.** Over MCP, it puts the question to you itself, which needs an app that supports MCP elicitation. Claude Code does. This is new after 1.2.0, where your agent passed on your yes. See [Be asked before anything final](#be-asked-before-anything-final) for the `--trust-agent-confirm` setting and what it risks.
+
 - **Nothing is sent without your say-so.** A step that would send a form (a POST, a checkout, a booking) stops with `approval_required` unless you pass `commit_approved=True` or a `confirm` function (below). Browser Use can't be held to that, so `act` only falls back to it when you approve everything. Once something has been sent, Compass never starts again elsewhere, so nothing is sent twice.
 - **Passwords are never stored.** A saved route keeps where a password goes, not the password: it must come from the task each time, or be read again from the page when the page itself shows it (demo accounts). Traces show `(secret)`, also where a site puts the password in an address.
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
@@ -217,7 +219,8 @@ compass.act("Post the note 'Back at 3' and tell me what it says was posted", "ht
 ```
 
 - Only `True` lets the step happen. A saved route that commits to something is asked about once, before the browser opens.
-- An MCP client gets `approval_required` with `confirm`, and repeats the call with `confirmed=true` once you say yes, even if it has `allow_sends=true`.
+- **From an MCP client, Compass asks you itself**, in the app you're using, and shows what would be sent. Your agent can't answer for you. This needs an app that supports MCP elicitation. In one that doesn't, the step isn't done, unless you add `--trust-agent-confirm` to Compass's arguments. Then your agent passes on your yes with `confirmed=true`, and Compass takes its word for it.
+- A yes covers exactly what you were shown, once. If the form changes before the step is done, you're asked again.
 - `compass act ... --allow-sends` asks in the terminal. `--yes` approves those steps too.
 - Compass tells these steps apart by the button's name, the dialog or form around it, and the request it sends. It reads English. A button that says nothing about what it does, and sends a request that says nothing either, counts as an ordinary send. Leave sends unapproved where a mistake would be costly.
 
