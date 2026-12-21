@@ -379,17 +379,14 @@ class AgentActions:
         login = getattr(web, "login", None)
         if login is None or tab is None:
             return None
-        if mismatch := sessions.account_mismatch(tab, login):
-            web.login = None
-            if close_on_fail:
-                self._shut(tab, web)
-            return {"ok": False, "status": "wrong_account", "error": f"WRONG_ACCOUNT: {mismatch}"}
-        why = sessions.signed_out(tab, url)
-        if not why:
+        kind, why = sessions.check_session_health(tab, login, url)
+        if not kind:
             return None
         web.login = None  # nothing of this is kept
         if close_on_fail:
             self._shut(tab, web)
+        if kind == "wrong_account":
+            return {"ok": False, "status": "wrong_account", "error": f"WRONG_ACCOUNT: {why}"}
         return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:

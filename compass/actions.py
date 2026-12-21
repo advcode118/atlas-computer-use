@@ -187,7 +187,14 @@ const findAll = (spec) => {
   // the task's value with another sign before it ("\u00a3 Pound Sterling", "\u20ac Euro"): all its letters and numbers agree
   if (((spec.firm || {}).name || []).length) { const bare = t => maskd(t).replace(/[^\p{L}\p{N}#]+/gu, ' ').trim();
     hit = all.filter(e => roleOf(e) === spec.role && bare(nameOf(e)) === bare(spec.name) && firm(spec, 'name', nameOf(e)));
-    if (hit.length === 1) return [hit, 'signs']; }
+    if (hit.length === 1) return [hit, 'signs'];
+    // Exact two-word alphabetic name written inverted with a comma ("Edward Mannock" <-> "Mannock, Edward")
+    const fw = ((spec.firm || {}).name || []).length === 1 ? low(spec.name).split(' ').filter(Boolean) : [];
+    if (fw.length === 2 && fw.every(w => /^[\p{L}'’-]{2,}$/u.test(w))) {
+      const inv = fw[1] + ', ' + fw[0];
+      hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)) === inv);
+      if (hit.length === 1) return [hit, 'inverted'];
+    } }
   if (spec.lead) {  // a card named by the task value, then text that may grow ("Out of stock"): the value leads, the next
     // word agrees and the learned rest follows in order
     const L = low(spec.lead), toks = s => maskd(s).split(' ').filter(Boolean);
@@ -271,13 +278,14 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     let vi = 0;
     for (const ve of root.querySelectorAll('canvas,svg')) {
       if (visuals.length >= 4) break;
+      const tag = ve.tagName.toLowerCase();
+      // Cheap attribute pre-filter BEFORE vis(ve) avoids forced layout reflows on icon-heavy SVG pages
+      if (tag === 'svg' && !ve.getAttribute('aria-label') && !ve.getAttribute('role') && !ve.id && !ve.onclick && !ve.getAttribute('onclick')) continue;
       if (!vis(ve)) continue;
-      if (ve.tagName.toLowerCase() === 'svg' && ve.querySelector('[data-compass-i]')) continue;
+      if (tag === 'svg' && ve.querySelector('[data-compass-i]')) continue;
       const r = ve.getBoundingClientRect();
       if (r.width < 60 || r.height < 40) continue;
       if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
-      const tag = ve.tagName.toLowerCase();
-      if (tag === 'svg' && !ve.getAttribute('aria-label') && !ve.getAttribute('role') && !ve.id && !handled(ve)) continue;
       ve.setAttribute('data-compass-v', String(vi));
       const label = norm(ve.getAttribute('aria-label') || ve.getAttribute('title') || ve.id || tag).slice(0, 60);
       visuals.push({
@@ -1052,6 +1060,10 @@ class Tab:
                 out.append(head)
         return out
 
+    def url(self) -> str:
+        """Fast lightweight read of the active tab URL (avoids serializing full page innerText/frames)."""
+        return str(self.on(lambda tab: tab.url) or "")
+
     def is_alive(self) -> bool:
         """Whether this tab's browser page is still open and responsive (never silently restarts a lost session)."""
         try:
@@ -1061,13 +1073,14 @@ class Tab:
         except Exception:  # noqa: BLE001
             return False
 
-    def element_drift(self, el: dict[str, Any], idx: Any) -> str:
+    def element_drift(self, el: dict[str, Any], idx: Any, *, live: dict[str, Any] | None = None) -> str:
         """Shift-left target integrity check: detect if [data-compass-i=idx] changed role, name, or card context
         between observe() and act() (e.g., async list reorder with identical buttons)."""
-        try:
-            live = self.live_spec(idx)
-        except Exception:  # noqa: BLE001
-            return ""
+        if live is None:
+            try:
+                live = self.live_spec(idx)
+            except Exception:  # noqa: BLE001
+                return ""
         if not live:
             return ""
         old_role, new_role = _low(el.get("role")), _low(live.get("role"))
@@ -1308,9 +1321,12 @@ class Tab:
                 if busy and still < 2.5 and busy.loading("" if still < 1.5 else site):
                     pass
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(700, quiet_ms):
-                    return
+                    return str(now_sig[0]) if now_sig else str(tab.url or "")
                 tab.wait_for_timeout(50)
-        self.on(work)
+            return str(tab.url or "")
+        cur_u = self.on(work)
+        if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
+            self.nav_log.append(cur_u)
 
     @staticmethod
     def _of(loc: Any, script: str) -> Any:
@@ -1352,11 +1368,6 @@ class Tab:
                 self, action=verb, effect=self.committed, sel=sel,
                 control=ctrl, account=self.account, attachments=self.attachments,
             )
-            if about.get("box") and not preview.dialog:
-                preview = capture_commit_preview(
-                    self, action=verb, effect=self.committed, sel=sel,
-                    control=ctrl, account=self.account, attachments=self.attachments,
-                )
             about_dict = preview.to_dict()
             if about.get("box") and not about_dict.get("dialog"):
                 about_dict["dialog"] = squash(str(about.get("box") or ""))[:300]
@@ -1515,10 +1526,6 @@ class Tab:
             self.on(lambda tab: tab.wait_for_timeout(100))
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
-        with contextlib.suppress(Exception):
-            cur_u = self.on(lambda tab: tab.url)
-            if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
-                self.nav_log.append(cur_u)
         why, what = "", ""
         try:
             s._refused()  # raises NeedsApproval when the step tried to send something unapproved
@@ -2019,10 +2026,13 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     verb = step["verb"]
     info: dict[str, Any] = {}
     if check and step.get("before"):
-        ok = tab.wait_until(lambda u, _t: _same_page(step["before"], landed, u) or
-                            _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
-        if not ok:
-            return False, "off_route", info
+        cur_u = tab.url()
+        if not (_same_page(step["before"], landed, cur_u) or
+                _path_matches(step["before"], cur_u, values, ids_follow=ids_follow)):
+            ok = tab.wait_until(lambda u, _t: _same_page(step["before"], landed, u) or
+                                _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
+            if not ok:
+                return False, "off_route", info
     sel = ""
     got = {}
     if step.get("target"):
@@ -2043,12 +2053,14 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 got = {"ok": True, "sel": "", "how": "focused"}  # Enter, in the box just typed in, however it is drawn now
                 break
             got = tab.resolve(spec)
+            if got.get("ok"):
+                break
             now, face = time.monotonic(), tab.state()
             if face != seen:
                 seen, changed = face, now
             # nothing has moved for a while and nothing is on its way: it will not come
             idle = now - start > 2.0 and now - changed > 1.5 and not tab.loading()
-            if got.get("ok") or now - start > 4.0 or idle:
+            if now - start > 4.0 or idle:
                 break
             tab.on(lambda t: t.wait_for_timeout(150))
         info["how"] = got.get("how")

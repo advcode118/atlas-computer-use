@@ -125,22 +125,72 @@ def private_secrets(session: Session) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+_AUTH_SNAPSHOT_JS = """() => {
+  const pw = [...document.querySelectorAll('input[type=password]')].some(el => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+  });
+  const el = document.querySelector('[data-account],[data-user-email],[data-username]');
+  const domAccount = el ? (el.getAttribute('data-account') || el.getAttribute('data-user-email') || el.getAttribute('data-username') || '') : '';
+  const body = document.body ? document.body.innerText : '';
+  return { url: location.href, has_password: pw, dom_account: domAccount, body_head: body.slice(0, 6000) };
+}"""
+
+
+def _auth_snapshot(tab: Any) -> dict[str, Any]:
+    return tab.on(lambda t: t.evaluate(_AUTH_SNAPSHOT_JS)) or {}
+
+
+def check_session_health(
+    tab: Any,
+    session: Session | None,
+    start_url: str,
+    *,
+    expected_account: str = "",
+) -> tuple[str, str]:
+    """Single-RPC check for wrong account or session expiry/sign-out.
+
+    Returns ``("wrong_account", reason)``, ``("signed_out", reason)``, or ``("", "")``.
+    """
+    want = (expected_account or (session.account if session is not None else "")).strip()
+    try:
+        snap = _auth_snapshot(tab)
+    except Exception:  # noqa: BLE001
+        return "", ""
+    body = str(snap.get("body_head") or "")
+    if want:
+        dom_acct = str(snap.get("dom_account") or "").strip()
+        if dom_acct and dom_acct.casefold() != want.casefold():
+            return "wrong_account", f"wrong account: expected {want!r}, page reports {dom_acct!r}"
+        for m in _ACCOUNT_BANNER.finditer(body):
+            found = m.group(1).strip()
+            if found and found.casefold() != want.casefold():
+                return "wrong_account", f"wrong account: expected {want!r}, page shows {found!r}"
+    url = str(snap.get("url") or "")
+    asked, now = urlsplit(start_url), urlsplit(url)
+    if not _SIGN_IN.search(asked.path):
+        same_page = (asked.hostname, asked.path.rstrip("/")) == (now.hostname, now.path.rstrip("/"))
+        if not same_page and _SIGN_IN.search(now.path):
+            return "signed_out", f"the site asks to sign in again ({now.hostname}{now.path})"
+        if snap.get("has_password"):
+            return "signed_out", f"the site asks to sign in again ({now.hostname}{now.path})"
+        if _EXPIRED_TEXT.search(body[:4000]):
+            return "signed_out", f"the session expired or requires re-authentication ({now.hostname}{now.path})"
+    return "", ""
+
+
 def account_mismatch(tab: Any, session: Session | None, *, expected_account: str = "") -> str:
     """Detect if the live page belongs to a different signed-in account than expected."""
     want = (expected_account or (session.account if session is not None else "")).strip()
     if not want:
         return ""
     try:
-        dom_acct = tab.on(
-            lambda t: t.evaluate(
-                "() => { const el = document.querySelector('[data-account],[data-user-email],[data-username]'); "
-                "return el ? (el.getAttribute('data-account') || el.getAttribute('data-user-email') || el.getAttribute('data-username') || '') : ''; }"
-            )
-        )
-        if isinstance(dom_acct, str) and dom_acct.strip() and dom_acct.strip().casefold() != want.casefold():
-            return f"wrong account: expected {want!r}, page reports {dom_acct.strip()!r}"
-        _, text = tab.state()
-        for m in _ACCOUNT_BANNER.finditer(text or ""):
+        snap = _auth_snapshot(tab)
+        dom_acct = str(snap.get("dom_account") or "").strip()
+        if dom_acct and dom_acct.casefold() != want.casefold():
+            return f"wrong account: expected {want!r}, page reports {dom_acct!r}"
+        for m in _ACCOUNT_BANNER.finditer(str(snap.get("body_head") or "")):
             found = m.group(1).strip()
             if found and found.casefold() != want.casefold():
                 return f"wrong account: expected {want!r}, page shows {found!r}"
@@ -201,20 +251,20 @@ def refresh(session: Session, tab: Any) -> None:
 def signed_out(tab: Any, start_url: str) -> str:
     """Why the page now open shows that the session has ended, or nothing.
 
-    Detects both sign-in redirects AND same-URL session expiry / MFA / password gates.
+    Detects both sign-in redirects AND same-URL session expiry / MFA / password gates in one RPC.
     """
     try:
-        url = tab.on(lambda t: t.url)
+        snap = _auth_snapshot(tab)
+        url = str(snap.get("url") or "")
         asked, now = urlsplit(start_url), urlsplit(url)
         if _SIGN_IN.search(asked.path):
             return ""
         same_page = (asked.hostname, asked.path.rstrip("/")) == (now.hostname, now.path.rstrip("/"))
         if not same_page and _SIGN_IN.search(now.path):
             return f"the site asks to sign in again ({now.hostname}{now.path})"
-        if tab.on(lambda t: t.locator("input[type=password]:visible").count()):
+        if snap.get("has_password"):
             return f"the site asks to sign in again ({now.hostname}{now.path})"
-        body = tab.on(lambda t: (t.evaluate("() => (document.body ? document.body.innerText : '').slice(0, 4000)") or ""))
-        if _EXPIRED_TEXT.search(body):
+        if _EXPIRED_TEXT.search(str(snap.get("body_head") or "")[:4000]):
             return f"the session expired or requires re-authentication ({now.hostname}{now.path})"
     except Exception:  # noqa: BLE001 - the page is gone: something else will say so
         pass

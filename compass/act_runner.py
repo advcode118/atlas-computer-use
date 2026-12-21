@@ -343,14 +343,14 @@ class ActionRunner:
             """The result to give if the session has run out or switched to the wrong account, else None."""
             if login is None or tab is None:
                 return None
-            if mismatch := sessions.account_mismatch(tab, login):
-                notes["wrong_account"] = mismatch
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {mismatch}", trace=trace)
-            why = sessions.signed_out(tab, url)
-            if not why:
-                return None
-            notes["signed_out"] = True
-            return result("signed_out", "unsure", reason=sessions.ended(login, why), trace=trace)
+            kind, why = sessions.check_session_health(tab, login, url)
+            if kind == "wrong_account":
+                notes["wrong_account"] = why
+                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why}", trace=trace)
+            if kind == "signed_out":
+                notes["signed_out"] = True
+                return result("signed_out", "unsure", reason=sessions.ended(login, why), trace=trace)
+            return None
 
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
@@ -823,15 +823,15 @@ class ActionRunner:
             if deadline - time.monotonic() < 8:
                 trace.failure = "timeout"
                 break
-            if not tab.is_alive():
-                trace.failure = "session_lost"
-                break
             try:
                 t_obs = time.monotonic()
                 obs = tab.observe()
                 trace.record_phase("observe", time.monotonic() - t_obs)
             except Exception as exc:  # noqa: BLE001
-                trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
+                if not tab.is_alive():
+                    trace.failure = "session_lost"
+                else:
+                    trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
                 break
             if challenge_on(obs.get("text") or "") and len(obs.get("els") or []) < 25:
                 trace.failure = "external"
@@ -846,10 +846,13 @@ class ActionRunner:
                     if not again and self._can_reopen(tab, [*(prefix or []), *recorded]):
                         again = True
                         with contextlib.suppress(PageError):
-                            tab.act("goto", "", tab.state()[0])
+                            tab.act("goto", "", tab.url())
                     moved(WAKE_S - RELOAD_S)
                 obs = tab.observe()
-            face = _mask(tab.state()[1])
+            obs_url = str(obs.get("url") or "")
+            obs_text = str(obs.get("text") or "")
+            obs_complete = int(obs.get("full") or 0) <= len(obs_text)
+            face = _mask(obs_text if obs_complete else tab.state()[1])
             look = hash((obs.get("url"), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1
@@ -915,7 +918,7 @@ class ActionRunner:
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
             last = bool(data.get("last") or data.get("expect")) and bool(data.get("steps"))
-            step_before_url, step_before_text = tab.state()
+            step_before_url, step_before_text = (obs_url, obs_text) if obs_complete else tab.state()
             before_url, before_text = (step_before_url, step_before_text) if last else ("", "")
             batch_steps = data.get("steps") or []
             els_map = {e["i"]: e for e in obs.get("els") or []}
@@ -928,12 +931,17 @@ class ActionRunner:
                 )
                 for st in batch_steps[:6]
             )
+            rec_before = len(recorded)
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
+            last_row = recorded[-1] if len(recorded) > rec_before else None
             # Shift-left no-progress loop detector: catch repeated identical failing or zero-effect actions even if a live clock ticks.
             if sig_items and not all(item[0] in ("wait", "scroll") for item in sig_items):
-                step_after_url, step_after_text = tab.state()
+                if last_row is not None and "_text_after" in last_row:
+                    step_after_url, step_after_text = str(last_row.get("url_after") or ""), str(last_row["_text_after"])
+                else:
+                    step_after_url, step_after_text = tab.state()
                 no_effect = (not batch_ok) or (
                     step_after_url == step_before_url and _mask(step_after_text) == _mask(step_before_text)
                 )
@@ -1072,15 +1080,18 @@ class ActionRunner:
                     batch_ok = False
                     break
                 # Shift-left target integrity guard: before step 0 touches a control, verify the DOM didn't reorder or swap it.
+                prefetched_live: dict[str, Any] | None = None
                 if step_pos == 0 and el is not None and verb in ("click", "check", "uncheck", "choose"):
-                    drift = tab.element_drift(el, idx)
+                    with contextlib.suppress(Exception):
+                        prefetched_live = tab.live_spec(idx)
+                    drift = tab.element_drift(el, idx, live=prefetched_live)
                     if drift:
                         history.append(f"- {verb} [{idx}]: STALE_TARGET ({drift}); nothing done")
                         trace.add(verb=verb, target={"role": el.get("role"), "name": el.get("name"), "near": el.get("near")},
                                   value=value, ok=False, check="stale_target", ms=0, url=self._url(tab), error=drift)
                         batch_ok = False
                         break
-                row = self._do(tab, verb, el, idx, value, trace, el2=el2)
+                row = self._do(tab, verb, el, idx, value, trace, el2=el2, prefetched_live=prefetched_live)
                 if verb == "click" and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
                     # a cookie notice: close it here, not with one more look by the model
                     shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
@@ -1114,10 +1125,10 @@ class ActionRunner:
         finally:
             trace.record_phase("act", time.monotonic() - t_batch)
 
-    def _spec(self, tab: Tab, el: dict, idx: Any) -> dict:
+    def _spec(self, tab: Tab, el: dict, idx: Any, *, prefetched_live: dict[str, Any] | None = None) -> dict:
         spec = {k: el.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
         try:
-            live = tab.live_spec(idx)  # an earlier step in this batch may have changed it, or drawn it again
+            live = prefetched_live if prefetched_live is not None else tab.live_spec(idx)  # reuse step-0 check when available
             if not live and tab.refind({**spec, **({"frame": el["frame"]} if el.get("frame") else {})}, idx):
                 live = tab.live_spec(idx)
             if live:
@@ -1160,8 +1171,8 @@ class ActionRunner:
         return spec
 
     def _do(self, tab: Tab, verb: str, el: dict | None, idx: Any, value: str, trace: Trace, *,
-            el2: dict | None = None) -> dict[str, Any]:
-        spec = self._spec(tab, el, idx) if el is not None else None
+            el2: dict | None = None, prefetched_live: dict[str, Any] | None = None) -> dict[str, Any]:
+        spec = self._spec(tab, el, idx, prefetched_live=prefetched_live) if el is not None else None
         if verb == "fill" and spec and spec.get("type") == "password" and value:
             trace.hide.append(value)
         t0 = time.monotonic()
@@ -1198,7 +1209,8 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       sends=tab.sent[sent_before:], commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
+                       _text_after=after_text, sends=tab.sent[sent_before:],
+                       commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
@@ -1525,7 +1537,7 @@ class ActionRunner:
         if tab is None:
             return ""
         try:
-            return tab.state()[0]
+            return tab.url()
         except Exception:  # noqa: BLE001
             return ""
 
@@ -1756,16 +1768,18 @@ class LiveActionSession:
         self.runner._waited = 0.0
 
         if is_private:
-            if mismatch := sessions.account_mismatch(self.tab, self.login, expected_account=self.expected_account):
-                notes["wrong_account"] = mismatch
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {mismatch}", trace=trace)
-            why_out = sessions.signed_out(self.tab, cur_url or self.start_url)
-            if why_out:
+            kind, why_health = sessions.check_session_health(
+                self.tab, self.login, cur_url or self.start_url, expected_account=self.expected_account
+            )
+            if kind == "wrong_account":
+                notes["wrong_account"] = why_health
+                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why_health}", trace=trace)
+            if kind == "signed_out":
                 notes["signed_out"] = True
                 return result(
                     "signed_out",
                     "unsure",
-                    reason=sessions.ended(self.login, why_out) if self.login is not None else f"SIGNED_OUT: {why_out}",
+                    reason=sessions.ended(self.login, why_health) if self.login is not None else f"SIGNED_OUT: {why_health}",
                     trace=trace,
                 )
 
@@ -1780,19 +1794,20 @@ class LiveActionSession:
         )
         new_downloads = [d["filename"] for d in self.tab.downloads[dl_before:]]
         if is_private and self.is_alive():
-            if mismatch := sessions.account_mismatch(self.tab, self.login, expected_account=self.expected_account):
-                notes["wrong_account"] = mismatch
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {mismatch}", trace=trace)
-            if not out["ok"]:
-                why_out = sessions.signed_out(self.tab, cur_url or self.start_url)
-                if why_out:
-                    notes["signed_out"] = True
-                    return result(
-                        "signed_out",
-                        "unsure",
-                        reason=sessions.ended(self.login, why_out) if self.login is not None else f"SIGNED_OUT: {why_out}",
-                        trace=trace,
-                    )
+            kind, why_health = sessions.check_session_health(
+                self.tab, self.login, cur_url or self.start_url, expected_account=self.expected_account
+            )
+            if kind == "wrong_account":
+                notes["wrong_account"] = why_health
+                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why_health}", trace=trace)
+            if not out["ok"] and kind == "signed_out":
+                notes["signed_out"] = True
+                return result(
+                    "signed_out",
+                    "unsure",
+                    reason=sessions.ended(self.login, why_health) if self.login is not None else f"SIGNED_OUT: {why_health}",
+                    trace=trace,
+                )
         if out["ok"]:
             learned = learn and not self.turns and self.runner._learn(task, self.start_url, self.site, key, out)
             trace.outcome = "done"
