@@ -99,9 +99,8 @@ def _drive(tmp_path, mode, answer, work, **server):
     return asked
 
 
-YES = lambda _m: ElicitResult(action="accept", content={"approve": True})  # noqa: E731
-NOES = [lambda _m: ElicitResult(action="decline"), lambda _m: ElicitResult(action="cancel"),
-        lambda _m: ElicitResult(action="accept", content={"approve": False})]
+YES = lambda _m: ElicitResult(action="accept")  # noqa: E731
+NOES = [lambda _m: ElicitResult(action="decline"), lambda _m: ElicitResult(action="cancel")]
 
 
 def _note(shop, out, call, note="hello", **more):  # noqa: F811

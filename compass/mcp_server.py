@@ -20,11 +20,10 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import anyio.from_thread
-from mcp.server.elicitation import render_elicitation_schema
 from mcp.server.mcpserver import Context
 from mcp_types import ElicitRequest, ElicitRequestFormParams, InputRequiredResult
 from mcp_types.version import is_version_at_least
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from atlas.compass.connector import Connector, PlaywrightPort
 from atlas.compass.connector_server import BearerGate, RateLimiter
@@ -93,8 +92,7 @@ SHOW_AND_REPEAT = ("this step was not done. Show the user `confirm` and ask; onl
                    "the one step for act_step, the same arguments for the other tools")
 
 
-class Approve(BaseModel):
-    approve: bool = Field(default=False, title="Yes, do this")
+NO_FIELDS: dict[str, Any] = {"type": "object", "properties": {}}  # nothing to fill in: the client shows Accept and Decline
 
 
 class Asker:
@@ -131,10 +129,10 @@ class Asker:
 
         def ask(about: dict[str, Any]) -> bool:
             try:
-                got = anyio.from_thread.run(ctx.elicit, question(about, task), Approve)
+                got = anyio.from_thread.run(ctx.session.elicit_form, question(about, task), NO_FIELDS, ctx.request_id)
             except Exception:  # noqa: BLE001 - no clear answer is a no
                 return False
-            return got.action == "accept" and got.data.approve is True
+            return got.action == "accept"
         return ask
 
     def run(self, ctx: Context, call: list[Any], go, *, confirmed: bool, task: str = "") -> Any:
@@ -147,8 +145,7 @@ class Asker:
             if was != same:
                 return {"ok": False, "status": "error", "error": "that question is no longer open; nothing was done"}
             got = (ctx.input_responses or {}).get("approve")
-            content = (getattr(got, "content", None) or {}) if getattr(got, "action", "") == "accept" else {}
-            if content.get("approve") is not True:
+            if getattr(got, "action", "") != "accept":
                 return {"ok": False, "status": "declined", "note": "the user said no; that step was not done. Do not try it again "
                         "unless they ask for it", **({"session_id": call[1]} if call[0] == "act_step" else {})}
             approved = shown
@@ -163,7 +160,7 @@ class Asker:
                     self._waiting.pop(next(iter(self._waiting)))
                 self._waiting[key] = (same, binding(out["confirm"]), None if left is True else left)
             return InputRequiredResult(request_state=key, input_requests={"approve": ElicitRequest(params=ElicitRequestFormParams(
-                message=question(out["confirm"], task), requested_schema=render_elicitation_schema(Approve)))})
+                message=question(out["confirm"], task), requested_schema=NO_FIELDS))})
         # stopped with the page shown: a retry of the step asks
         out["note"] = SHOW_AND_REPEAT if self.trust else CANNOT_ASK if not self._way(ctx) else (
             "this step was not done. Send it again if the user wants it: Compass will ask them")

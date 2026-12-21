@@ -150,8 +150,14 @@ CLIENTS = [
 
 FAQ = [
     ("Can it buy something or send a form by mistake?",
-     "It stops before any step that sends something, such as a form, an order or a booking, and asks. It only carries on if you approve, "
+     "It stops before any step that sends something, such as a form, an order or a booking, unless you approved sending. Before it buys, posts, books or "
+     "deletes anything, Compass asks you itself and shows what would be sent. Your agent can't answer for you. It tells these steps apart by their "
+     "names and the requests they send, so it can miss one with a vague name. It only carries on if you approve, "
      "and once something has been sent it never starts the task again, so nothing is sent twice. Give approval for the task you mean, not in general."),
+    ("Why did it refuse to buy, post, book or delete something?",
+     "Your app may not be able to show Compass's question (it needs \"MCP elicitation\"). Compass then doesn't do the step, and says so. You can do that step yourself, "
+     "use an app that can ask, such as Claude Code, or add <code>--trust-agent-confirm</code> to the end of Compass's arguments. With that setting your agent "
+     "tells Compass that you said yes, and Compass takes its word for it, so only use it with an agent you trust to ask. This is new after version 1.2.0."),
     ("What happens when the website changes?",
      "Compass checks every step: it must be on the same page, find exactly one match, and see the page change the way it did before. "
      "If a check fails, the model takes over from that point and Compass saves the new way."),

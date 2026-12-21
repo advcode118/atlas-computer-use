@@ -190,6 +190,8 @@ print(r.answer, r.source, r.model_calls)
 print(r.metadata["trace"])  # every step: what it targeted, what the check saw, how long it took
 ```
 
+> **Compass refuses to buy, post, book or delete anything if your app can't ask you first.** Over MCP, it puts the question to you itself, which needs an app that supports MCP elicitation. Claude Code does. This is new after 1.2.0, where your agent passed on your yes. See [Be asked before anything final](#be-asked-before-anything-final) for the `--trust-agent-confirm` setting and what it risks.
+
 - **Nothing is sent without your say-so.** A step that would send a form (a POST, a checkout, a booking) stops with `approval_required` unless you pass `commit_approved=True` or a `confirm` function (below). Browser Use can't be held to that, so `act` only falls back to it when you approve everything. Once something has been sent, Compass never starts again elsewhere, so nothing is sent twice.
 - **Passwords are never stored.** A saved route keeps where a password goes, not the password: it must come from the task each time, or be read again from the page when the page itself shows it (demo accounts). Traces show `(secret)`, also where a site puts the password in an address.
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
