@@ -905,7 +905,8 @@ class ActionRunner:
                         last_noop_sig = cur_sig
                         noop_streak = 1
                     if noop_streak >= NO_PROGRESS_LIMIT:
-                        trace.failure = "no_progress"
+                        trace.failure = "stuck"
+                        trace.turns[-1]["no_progress"] = True
                         break
                     if noop_streak == NO_PROGRESS_LIMIT - 1:
                         feedback = (

@@ -333,7 +333,8 @@ def test_no_progress_loop_breaker_stops_early_even_with_ticking_clock(tmp_path: 
         res = eng.act("Trigger Stuck Action", app.url + "clock", fallback=False, learn=False)
         assert res.status == "unsure"
         trace = res.metadata["trace"]
-        assert trace["failure"] == "no_progress"
+        assert trace["failure"] == "stuck"
+        assert trace["turns"][-1].get("no_progress") is True
         # Stopped cleanly at repeat #3 (3 turns, NOT 12!)
         assert len(trace["turns"]) == 3
         # Explicit NO_PROGRESS feedback injected before turn 3
