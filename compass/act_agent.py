@@ -125,7 +125,18 @@ class AgentActions:
             s.repairs = ""
             s.why = ""
             s.started = time.monotonic()
-            s.trace = Trace(mode="session_continue", task_hash=s.key[:12], site=s.site, start_url=cur_url or s.url)
+            login_obj = getattr(s.web, "login", None)
+            s.trace = Trace(
+                mode="session_continue",
+                task_hash=s.key[:12],
+                site=s.site,
+                start_url=cur_url or s.url,
+                private=login_obj is not None,
+            )
+            if login_obj is not None:
+                s.trace.hide.extend(sessions.private_secrets(login_obj))
+            if gone := self._signed_out(s.tab, s.web, cur_url or s.url, close_on_fail=False):
+                return gone
             out = self._page(s, status="driving")
             if s.prior_turns:
                 out["prior_turns"] = list(s.prior_turns[-6:])
@@ -179,8 +190,12 @@ class AgentActions:
                     return {"ok": False, "status": "error", "error": "those pieces do not fit: each must start on the page the one before "
                             "it ends on (the first on the start page), with a value copied word for word from the task for every input"}
                 return self._replay(task, url, site, key, allow_sends, web, joined, joined["values"], "pieces")
-            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url)
+            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url, private=login is not None)
+            if login is not None:
+                trace.hide.extend(sessions.private_secrets(login))
             tab = Tab(web, url)
+            if login is not None:
+                tab.account = login.account or login.name
             if gone := self._signed_out(tab, web, url):
                 return gone
         except Exception as exc:  # noqa: BLE001
@@ -225,6 +240,8 @@ class AgentActions:
             self._end(s, "approval_required")
             return {"ok": False, "status": "approval_required", "error": stop.get("why"),
                     "note": "the step would send data; ask the user, then start again with allow_sends=true"}
+        if gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False):
+            return gone
         out = self._page(s, status="driving", ok=batch_ok)
         out["did"] = s.history[done_before:]
         if challenge_on(s.obs.get("text") or "") and len(s.obs.get("els") or []) < 25:
@@ -302,12 +319,17 @@ class AgentActions:
 
     def _replay(self, task, url, site, key, allow_sends, web, skill, values, how) -> dict[str, Any]:
         store = self.eng.store
-        trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+        login = getattr(web, "login", None)
+        trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
+                      planned_steps=len(skill["steps"]), private=login is not None)
+        if login is not None:
+            trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
                 and x["summary"] == skill["summary"]]
         tab, ok, why, answer, line, skill = self.runner._replay(web, skill, values, trace, alts,
                                                                 by_position=how != "routed" or same_place_asked(skill, task, values),
-                                                                exact=how == "exact")
+                                                                exact=how == "exact",
+                                                                account=(login.account or login.name) if login is not None else "")
         if how == "pieces":
             trace.mode = "pieces"
         elif ok:
@@ -353,13 +375,21 @@ class AgentActions:
             trace.confirm, trace.failure = None, ""
         return out
 
-    def _signed_out(self, tab: Tab | None, web: Web, url: str) -> dict[str, Any] | None:
+    def _signed_out(self, tab: Tab | None, web: Web, url: str, *, close_on_fail: bool = True) -> dict[str, Any] | None:
         login = getattr(web, "login", None)
-        why = sessions.signed_out(tab, url) if login is not None and tab is not None else ""
+        if login is None or tab is None:
+            return None
+        if mismatch := sessions.account_mismatch(tab, login):
+            web.login = None
+            if close_on_fail:
+                self._shut(tab, web)
+            return {"ok": False, "status": "wrong_account", "error": f"WRONG_ACCOUNT: {mismatch}"}
+        why = sessions.signed_out(tab, url)
         if not why:
             return None
         web.login = None  # nothing of this is kept
-        self._shut(tab, web)
+        if close_on_fail:
+            self._shut(tab, web)
         return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:

@@ -322,7 +322,7 @@ def extract_usage(data: dict[str, Any]) -> tuple[int, int, int, int]:
 def responses_call(
     model: str,
     system: str,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
     max_out: int = 8000,
     effort: str = "medium",

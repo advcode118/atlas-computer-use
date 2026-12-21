@@ -40,9 +40,10 @@ To DO something on a site (log in, search, filter, fill a form, add to a cart) u
    session_id and the page: numbered elements and visible text (and any saved routes for the site,
    and saved pieces of them, which can do the first steps of a new task).
 2. act_step(session_id, steps) with element numbers from the page you were shown. Batch steps on one page.
-3. act_done(session_id, answer, evidence, params): evidence is one whole line of page text that proves the
+3. act_done(session_id, answer, evidence, params, keep_open=false): evidence is one whole line of page text that proves the
    result; params are the values from the task that a similar task would change. Compass saves the route,
-   so the next such task replays with no model. Steps that send data stop unless allow_sends=true.
+   so the next such task replays with no model. Pass keep_open=true when a follow-up turn needs the same live tab,
+   filters, or downloads, then continue with act_start(task, continue_session=session_id). Steps that send data stop unless allow_sends=true.
 Even then, a step that commits to something (buy, pay, post, send, delete, book) stops with approval_required and
 `confirm`. Show the user what it is, ask, and only after their yes repeat the call with confirmed=true.
 To work in the user's own account, pass session="<name>" to act_start (only when the user asked for that). The user makes
@@ -55,7 +56,8 @@ ACT_STEPS_HELP = (
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
     "switch_tab (value = tab number, el -1), close_tab (el -1), upload (value = a file path named in the task), "
-    "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5). "
+    "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
+    "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
     "A step that opens another page must be the last one."
 )
@@ -269,6 +271,7 @@ def build_mcp(
                                                       "login`. Use it only when the user asked to act from their account")] = "",
             confirmed: Annotated[bool, Field(description="True only when the user has just said yes to exactly what `confirm` "
                                                          "showed (a purchase, post, message, deletion...). Never on your own judgement")] = False,
+            enable_vision: Annotated[bool, Field(description="Optional: attach a bounded cropped image when a page exposes <canvas>/visual widgets")] = False,
         ) -> dict[str, Any]:
             """Do a browser task and remember the route; a repeat replays the saved steps with a check at every step."""
             from compass.engine import Compass
@@ -277,11 +280,14 @@ def build_mcp(
                 return dict(NO_SESSIONS)
             eng = Compass(store=store, model=model)
             res = eng.act(task, start_url, commit_approved=allow_sends and confirmed, session=session,
-                          confirm=(lambda about: False) if allow_sends and not confirmed else None)
+                          confirm=(lambda about: False) if allow_sends and not confirmed else None,
+                          enable_vision=enable_vision)
             out = res.to_dict()
             trace = (res.metadata or {}).get("trace") or {}
             out["steps"] = [{k: s.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (s.get("target") or {}).get("name")}
                             for s in trace.get("steps") or []]
+            if (res.metadata or {}).get("downloads"):
+                out["downloads"] = res.metadata["downloads"]
             return out
 
     return mcp

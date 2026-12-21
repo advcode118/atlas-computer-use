@@ -923,7 +923,7 @@ class Compass:
         meter: _Meter,
         *,
         system: str,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         max_out: int,
         effort: str,
         tag: str,
@@ -1246,6 +1246,7 @@ class Compass:
         trace_dir: str | os.PathLike | None = None,
         session: str = "",
         confirm: Callable[[dict[str, Any]], bool] | None = None,
+        enable_vision: bool = False,
     ) -> CompassResult:
         """Do something on a site (click, type, choose), check every step, and remember the route.
 
@@ -1262,7 +1263,7 @@ class Compass:
         """
         from compass.act_runner import ActionRunner
 
-        return ActionRunner(self, effort=effort, trace_dir=trace_dir).run(
+        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision).run(
             task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
             fallback_runner=fallback_runner, session=session, confirm=confirm,
         )
@@ -1280,6 +1281,7 @@ class Compass:
         max_time_s: float = 600.0,
         trace_dir: str | os.PathLike | None = None,
         download_dir: str | os.PathLike | None = None,
+        enable_vision: bool = False,
     ):
         """Open a stateful multi-turn browser session that keeps live filters, tabs, downloads, and turn memory
         across follow-up ``act()`` calls without restarting from the start page."""
@@ -1297,6 +1299,7 @@ class Compass:
             max_time_s=max_time_s,
             trace_dir=trace_dir,
             download_dir=download_dir,
+            enable_vision=enable_vision,
         )
 
     def _quick_answer(

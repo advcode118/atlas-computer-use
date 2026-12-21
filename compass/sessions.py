@@ -150,12 +150,17 @@ def account_mismatch(tab: Any, session: Session | None, *, expected_account: str
 
 
 def saved() -> list[dict[str, Any]]:
-    """Site, name and age of each session; never what is in it."""
+    """Site, name, age, and optional account label of each session; never what is in it."""
     out = []
     for path in sorted(folder().glob("*--*.json")):
         with contextlib.suppress(ValueError, KeyError, TypeError, OSError):
             data = json.loads(path.read_text(encoding="utf-8"))
-            out.append({"site": data["site"], "name": data["name"], "saved_at": data["saved_at"]})
+            out.append({
+                "site": data["site"],
+                "name": data["name"],
+                "saved_at": data["saved_at"],
+                "account": str(data.get("account") or ""),
+            })
     return out
 
 
@@ -221,7 +226,14 @@ def ended(session: Session, why: str) -> str:
             f"compass login https://{session.site} --as {session.name}")
 
 
-def sign_in(url: str, name: str = "default", *, wait: Callable[[], Any], headless: bool = False) -> Path:
+def sign_in(
+    url: str,
+    name: str = "default",
+    *,
+    wait: Callable[[], Any],
+    headless: bool = False,
+    account: str = "",
+) -> Path:
     """Open a window at ``url``, let the user sign in there, and keep the session once ``wait()`` returns."""
     from playwright.sync_api import sync_playwright
 
@@ -260,4 +272,4 @@ def sign_in(url: str, name: str = "default", *, wait: Callable[[], Any], headles
             raise SessionError("cancelled; nothing was kept")
         state = browser_state(context)
         browser.close()
-    return save(site, name, state)
+    return save(site, name, state, account=account)

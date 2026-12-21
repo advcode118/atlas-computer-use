@@ -37,11 +37,12 @@ from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.guards import STAKES_JS, commits, commits_request, grave_question
+from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
-ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait")
+ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
@@ -264,12 +265,47 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     els.push(o); i++; }
   const alerts = [...document.querySelectorAll('[role=alert],[aria-live=assertive]')].filter(vis)
     .map(e => norm(e.innerText || e.textContent || '').slice(0, 160)).filter(Boolean).slice(0, 5);
+  const visuals = [];
+  for (const root of [document]) {
+    root.querySelectorAll('[data-compass-v]').forEach(e => e.removeAttribute('data-compass-v'));
+    let vi = 0;
+    for (const ve of root.querySelectorAll('canvas,svg')) {
+      if (visuals.length >= 4) break;
+      if (!vis(ve)) continue;
+      if (ve.tagName.toLowerCase() === 'svg' && ve.querySelector('[data-compass-i]')) continue;
+      const r = ve.getBoundingClientRect();
+      if (r.width < 60 || r.height < 40) continue;
+      if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+      const tag = ve.tagName.toLowerCase();
+      if (tag === 'svg' && !ve.getAttribute('aria-label') && !ve.getAttribute('role') && !ve.id && !handled(ve)) continue;
+      ve.setAttribute('data-compass-v', String(vi));
+      const label = norm(ve.getAttribute('aria-label') || ve.getAttribute('title') || ve.id || tag).slice(0, 60);
+      visuals.push({
+        v: vi,
+        tag,
+        label,
+        selector: '[data-compass-v="' + vi + '"]',
+        x: Math.round(r.x),
+        y: Math.round(r.y),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      });
+      vi++;
+    }
+  }
+  const viewport = {
+    width: innerWidth || document.documentElement.clientWidth || 0,
+    height: innerHeight || document.documentElement.clientHeight || 0,
+    scroll_x: scrollX || pageXOffset || 0,
+    scroll_y: scrollY || pageYOffset || 0,
+    dom_count: document.body ? document.body.getElementsByTagName('*').length : 0,
+  };
   const text = document.body ? document.body.innerText : '';
   const screen = [];  // what a scroll brought into view
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
     while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
       const b = r.getBoundingClientRect(); if (b.height && b.bottom > 0 && b.top < innerHeight) screen.push(t); } }
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen, alerts };
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen, alerts, visuals, viewport };
 }""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
@@ -852,7 +888,7 @@ def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
 
 FRAME_ELEMENTS = 80  # listed from all child frames together: a page with adverts has hundreds that nobody needs
 MAX_FRAMES = 4  # child frames looked into (visible ones, at least 60x40)
-NO_TARGET = ("goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait")  # verbs that may have no element
+NO_TARGET = ("goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait", "click_at")  # verbs that may have no element
 
 
 def drop_text(text: str) -> str:
@@ -914,6 +950,7 @@ class Tab:
         self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
+        self._visual_leases: list[VisualLease] = []  # live leases for canvas/svg regions from last observe()
 
         def listen(_b):
             self._watch(self.session._tab)
@@ -1142,6 +1179,21 @@ class Tab:
             pages = self._pages(tab)
             if len(pages) > 1:
                 obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
+            vp = obs.get("viewport") or {}
+            self._visual_leases = [
+                VisualLease(
+                    url=str(obs.get("url") or ""),
+                    viewport_w=int(vp.get("width") or 0),
+                    viewport_h=int(vp.get("height") or 0),
+                    scroll_x=float(vp.get("scroll_x") or 0.0),
+                    scroll_y=float(vp.get("scroll_y") or 0.0),
+                    region_rect=(float(v["x"]), float(v["y"]), float(v["width"]), float(v["height"])),
+                    selector=str(v.get("selector") or ""),
+                    dom_count=int(vp.get("dom_count") or 0),
+                    label=str(v.get("label") or ""),
+                )
+                for v in (obs.get("visuals") or [])
+            ]
             return obs
         return self._reading(work)
 
@@ -1439,10 +1491,25 @@ class Tab:
                 loc.drag_to(self._in(tab, sel2).locator(sel2).first, timeout=6000)
             elif verb == "wait":
                 tab.wait_for_timeout(min(5.0, max(0.2, float(value or 1))) * 1000)
+            elif verb == "click_at":
+                raise PageError("click_at must run through lease-verified path")
             else:
                 raise PageError(f"unknown step {verb!r}")
-        self.on(work, ACT_S)
-        self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+        if verb == "click_at":
+            try:
+                x, y = parse_xy(value)
+                lease = next((ls for ls in self._visual_leases if ls.contains(x, y)), None)
+                if lease is None:
+                    raise VisualError(
+                        "out_of_bounds",
+                        f"click_at({x:.1f}, {y:.1f}) is not inside any observed visual region",
+                    )
+                click_at_with_lease(self, x, y, lease=lease, require_change=True)
+            except VisualError as exc:
+                raise PageError(str(exc)) from None
+        else:
+            self.on(work, ACT_S)
+            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
             self.on(lambda tab: tab.wait_for_timeout(100))
@@ -1691,6 +1758,14 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             f'{d["filename"]} ({d["size_bytes"]}B)' for d in obs["downloads"]))
     if obs.get("alerts"):
         head.append("ALERTS: " + " | ".join(str(a)[:160] for a in obs["alerts"][:5]))
+    if obs.get("visuals"):
+        head.append(
+            "VISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): "
+            + "; ".join(
+                f"{v['tag']} {says(v.get('label') or v['tag'])} rect=({v['x']},{v['y']},{v['width']}x{v['height']})"
+                for v in obs["visuals"][:4]
+            )
+        )
     text = obs.get("text") or ""
     text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) + (
         "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")

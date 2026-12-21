@@ -44,6 +44,19 @@ from compass.evidence import (
 )
 from compass.store import CompassStore, default_db_path
 from compass.verify import PageEvidence
+from compass.visual import (
+    ArmSummary,
+    ReplayComparison,
+    VisualClickResult,
+    VisualCrop,
+    VisualError,
+    VisualLease,
+    capture_visual_crop,
+    capture_visual_lease,
+    click_at_with_lease,
+    compare_cold_warm,
+    summarize_arm,
+)
 
 __version__ = "1.2.0"
 
@@ -52,10 +65,14 @@ __all__ = [
     "ApprovalError",
     "ApprovalPreview",
     "ApprovalToken",
+    "ArmSummary",
     "CommitOutcome",
     "act",
     "attachment_metadata",
     "capture_commit_preview",
+    "capture_visual_crop",
+    "capture_visual_lease",
+    "click_at_with_lease",
     "Compass",
     "CompassAgent",
     "CompassHistory",
@@ -70,7 +87,13 @@ __all__ = [
     "PageEvidence",
     "ProvenanceRef",
     "RefusalError",
+    "ReplayComparison",
+    "VisualClickResult",
+    "VisualCrop",
+    "VisualError",
+    "VisualLease",
     "__version__",
+    "compare_cold_warm",
     "compare_datasets",
     "compute_delivered_total",
     "deduplicate_records",
@@ -86,6 +109,7 @@ __all__ = [
     "session",
     "start",
     "stats",
+    "summarize_arm",
     "validate_fallback_outcome",
 ]
 
@@ -136,6 +160,7 @@ def act(
     headless: bool = True,
     session: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
+    enable_vision: bool = False,
 ) -> CompassResult:
     """Do a task on a site: click, type, choose. Repeats replay the saved steps with no model call.
 
@@ -146,7 +171,7 @@ def act(
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-                       session=session, confirm=confirm)
+                       session=session, confirm=confirm, enable_vision=enable_vision)
     finally:
         eng.close()
 
@@ -164,6 +189,7 @@ def session(
     expected_account: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
     download_dir: str | os.PathLike | None = None,
+    enable_vision: bool = False,
 ) -> LiveActionSession:
     """Open a stateful multi-turn browser session (use as a context manager: ``with compass.session(url) as s:``)."""
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
@@ -177,6 +203,7 @@ def session(
             confirm=confirm,
             max_time_s=max_time_s,
             download_dir=download_dir,
+            enable_vision=enable_vision,
             owns_engine=True,
         )
     except Exception:

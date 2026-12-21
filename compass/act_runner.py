@@ -72,13 +72,14 @@ from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
+from compass.visual import VisualError, capture_visual_crop
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
 
 ACT_SYSTEM = """You operate a web browser to complete the user's task on a live site. Each turn you see the page as it is now: numbered elements and the visible text. Reply with JSON only.
 
-- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
+- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
 - `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds.
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
@@ -109,7 +110,7 @@ ACT_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "verb": {"type": "string", "enum": ["click", "fill", "choose", "check", "uncheck", "press", "goto", "hover",
                                                          "scroll", "back", "switch_tab", "close_tab", "upload", "drag",
-                                                         "wait"]},
+                                                         "wait", "click_at"]},
                     "el": {"type": "integer"},
                     "value": {"type": "string"},
                 },
@@ -269,12 +270,14 @@ def commit_steps(skill: dict, values: dict, url: str) -> dict[str, Any] | None:
 
 
 class ActionRunner:
-    def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12, trace_dir: str | os.PathLike | None = None):
+    def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12,
+                 trace_dir: str | os.PathLike | None = None, enable_vision: bool = False):
         self.eng = engine
         self._task = ""
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
         self.effort = effort
         self.max_turns = max_turns
+        self.enable_vision = bool(enable_vision)
         env_dir = os.environ.get("COMPASS_TRACE_DIR", "")
         self.trace_dir = Path(trace_dir) if trace_dir else (Path(env_dir) if env_dir else None)
 
@@ -371,10 +374,14 @@ class ActionRunner:
             skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved)
             route_s = time.monotonic() - t_route
             if skill is not None and how == "pieces":
-                trace = Trace(mode="pieces", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+                trace = Trace(mode="pieces", task_hash=key[:12], site=site, start_url=url,
+                              planned_steps=len(skill["steps"]), private=login is not None)
+                if login is not None:
+                    trace.hide.extend(sessions.private_secrets(login))
                 trace.record_phase("route", route_s)
                 notes.update(route=how, pieces=skill["pieces"])
-                tab, out = self._from_pieces(web, skill, task, url, trace, meter, deadline)
+                tab, out = self._from_pieces(web, skill, task, url, trace, meter, deadline,
+                                             account=(login.account or login.name) if login is not None else "")
                 if gone := ended():
                     return gone
                 if out["ok"]:
@@ -385,7 +392,10 @@ class ActionRunner:
                 return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
                                            result, learn)
             if skill is not None:
-                trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(skill["steps"]))
+                trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
+                              planned_steps=len(skill["steps"]), private=login is not None)
+                if login is not None:
+                    trace.hide.extend(sessions.private_secrets(login))
                 trace.record_phase("route", route_s)
                 notes["route"] = how
                 if ask is not None and (about := commit_steps(skill, values, url)):  # asked before anything is opened
@@ -399,7 +409,8 @@ class ActionRunner:
                 t_rep = time.monotonic()
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how != "routed" or same_place_asked(skill, task, values),
-                                                                 exact=how == "exact")
+                                                                 exact=how == "exact",
+                                                                 account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
@@ -563,10 +574,11 @@ class ActionRunner:
             return None, {}, ""
         return pick, values, "routed"
 
-    def _from_pieces(self, web: Web, joined: dict, task: str, url: str, trace: Trace, meter, deadline: float):
+    def _from_pieces(self, web: Web, joined: dict, task: str, url: str, trace: Trace, meter, deadline: float, *,
+                     account: str = ""):
         """Follow pieces of saved routes as far as they go, then let the model do what is left of the task."""
         values = joined["values"]
-        tab, ok, why, _, _, _ = self._replay(web, joined, values, trace)
+        tab, ok, why, _, _, _ = self._replay(web, joined, values, trace, account=account)
         if tab is None:
             return None, {"ok": False, "why": f"could not open the start page: {why}"}
         if why == "approval":
@@ -590,11 +602,13 @@ class ActionRunner:
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False):
+                by_position: bool = False, exact: bool = False, account: str = ""):
         alts = list(alts or [])
         try:
             t0 = time.monotonic()
             tab = Tab(web, fill_in(skill["start_url"], values))
+            if account:
+                tab.account = account
             trace.open_s = round(time.monotonic() - t0, 2)
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
@@ -809,6 +823,9 @@ class ActionRunner:
             if deadline - time.monotonic() < 8:
                 trace.failure = "timeout"
                 break
+            if not tab.is_alive():
+                trace.failure = "session_lost"
+                break
             try:
                 t_obs = time.monotonic()
                 obs = tab.observe()
@@ -850,9 +867,21 @@ class ActionRunner:
                 msg.append(feedback)
                 feedback = ""
             msg.append(render_observation(obs))
+            prompt_text = "\n\n".join(msg)
+            vision_meta: dict[str, Any] | None = None
+            user_content: Any = prompt_text
+            if self.enable_vision and obs.get("visuals"):
+                first_vis = obs["visuals"][0]
+                with contextlib.suppress(VisualError, Exception):
+                    crop = capture_visual_crop(tab, selector=str(first_vis.get("selector") or ""), label=str(first_vis.get("label") or ""))
+                    vision_meta = crop.to_dict()
+                    user_content = [
+                        {"type": "input_text", "text": prompt_text},
+                        {"type": "input_image", "image_url": crop.data_url},
+                    ]
             t0 = time.monotonic()
             try:
-                reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": "\n\n".join(msg)}],
+                reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
                                            max_out=2500, effort=self.effort, tag="act", deadline=deadline, most_s=TURN_S,
                                            json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
             except BudgetExceeded:
@@ -871,7 +900,8 @@ class ActionRunner:
             data["answer"] = without_unit(str(data.get("answer") or ""), str(data.get("expect") or data.get("evidence") or ""))
             trace.turn(turn=turn, s=round(time.monotonic() - t0, 2), note=str(data.get("note", ""))[:120],
                        steps=len(data.get("steps") or []), done=bool(data.get("done")),
-                       impossible=str(data.get("impossible") or "")[:160])
+                       impossible=str(data.get("impossible") or "")[:160],
+                       **({"vision_crop": vision_meta} if vision_meta else {}))
             if data.get("steps") and all(s.get("verb") == "wait" for s in data["steps"]):
                 trace.turns[-1]["waited"] = True
             if data.get("impossible"):
@@ -1250,6 +1280,8 @@ class ActionRunner:
                 secret.update(re.findall(r"\{(\w+)\}", str(s.get("value") or "")))
             steps.append(s)
         for row in out.get("recorded") or []:
+            if row.get("verb") == "click_at":
+                return False  # raw coordinate clicks require a fresh visual lease and cannot be replayed blindly
             target = dict(row.get("target") or {}) or None
             value = row.get("value") or ""
             is_secret = bool(target and target.get("type") == "password")
@@ -1535,6 +1567,7 @@ class LiveActionSession:
         max_time_s: float = 600.0,
         trace_dir: str | os.PathLike | None = None,
         download_dir: str | os.PathLike | None = None,
+        enable_vision: bool = False,
         owns_engine: bool = False,
     ):
         from compass.engine import _ensure_warmed
@@ -1548,7 +1581,7 @@ class LiveActionSession:
         self.base_commit_approved = bool(commit_approved or confirm is not None)
         self.confirm = confirm
         self.session_name = session
-        self.runner = ActionRunner(engine, effort=effort, max_turns=max_turns, trace_dir=trace_dir)
+        self.runner = ActionRunner(engine, effort=effort, max_turns=max_turns, trace_dir=trace_dir, enable_vision=enable_vision)
         self.base_site = site_of(self.start_url)
         self.site = self.base_site
         self.login = sessions.load(self.base_site, session) if session else None
@@ -1777,6 +1810,14 @@ class LiveActionSession:
             notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
             return result("approval_required", "approval_required",
                           reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
+        if out.get("why") == "session_lost" or not self.is_alive():
+            trace.failure, trace.outcome = "session_lost", "failed"
+            return result(
+                "session_lost",
+                "session_lost",
+                reason="browser session was lost during turn; refusing to silently restart",
+                trace=trace,
+            )
 
         # Fallback only if caller opted in AND no sends occurred and not signed-in/confirm-gated
         allow_fb = bool(fallback and self.login is None and effective_commit and effective_confirm is None)
