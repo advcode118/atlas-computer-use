@@ -165,6 +165,15 @@ def test_the_form_of_a_table():
     assert not say(("Kettle", "$31.00"), ("Toaster", "$44.50")) and "row 1" in say(("Kettle", "$44.50"), ("Toaster", "$31.00"))
 
 
+def test_a_word_of_the_task_and_a_task_that_decides():
+    assert several.from_task("Travel", "books in travel and Music") and not several.from_task("Travel", "travellers") and not several.from_task("5", "the first 5")
+    for task in ("which is cheaper, A or B?", "is A taller than B", "who has more points, A or B"):
+        assert several.decides(task), task
+    for task in ("compare the prices of A and B", "capital and population of Chad"):
+        assert not several.decides(task), task
+    assert several.decides("prices of the Best Pan and the Pot") and not several.decides("prices of the Best Pan and the Pot", ["Best Pan"])
+
+
 def test_when_a_place_in_a_list_may_be_trusted():
     for task in ("list the products under $20", "the three cheapest books", "books with free delivery", "the 5 most popular", "the last two posts"):
         assert several.picks(task, {}), task

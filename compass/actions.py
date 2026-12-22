@@ -45,7 +45,7 @@ from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, P
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
-ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click")
+ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click", "keep")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
@@ -997,7 +997,7 @@ def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
 
 FRAME_ELEMENTS = 80  # listed from all child frames together: a page with adverts has hundreds that nobody needs
 MAX_FRAMES = 4  # child frames looked into (visible ones, at least 60x40)
-NO_TARGET = ("goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait", "click_at")  # verbs that may have no element
+NO_TARGET = ("keep", "goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait", "click_at")  # verbs that may have no element
 
 
 def drop_text(text: str) -> str:
@@ -1049,6 +1049,7 @@ class Tab:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
         self.table: Any = None  # the last answer when it was more than one value: a dict, or one for each thing of a list
+        self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
         self.attachments: list[dict[str, Any]] = []
@@ -2197,7 +2198,7 @@ def acting_params(skill: dict) -> set[str]:
     ans = skill.get("answer") or {}
     steps = skill.get("steps") or []
     loose = [st for i, st in enumerate(steps) if not (
-        st.get("verb") in ("scroll", "wait", "hover", "back", "goto") or chosen_by_task(st) or DISMISS.search(
+        st.get("verb") in ("scroll", "wait", "hover", "back", "goto", "keep") or chosen_by_task(st) or DISMISS.search(
             str((st.get("target") or {}).get("name") or "")) or rx.search(str(st.get("value") or ""))
         or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
         or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or ""))))]
@@ -2205,7 +2206,7 @@ def acting_params(skill: dict) -> set[str]:
     opened = all(st.get("verb") == "click" and (st.get("target") or {}).get("role") == "link" and (st.get("after") or {}).get("url") for st in loose)
     named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | (
         set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "")) if not loose and x.get("kind") == "pattern" else set())
-        for x in ans.get("facts") or [ans]]
+        for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own
     return used
 

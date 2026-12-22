@@ -68,6 +68,8 @@ ACT_STEPS_HELP = (
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
     "switch_tab (value = tab number, el -1), close_tab (el -1), upload (el = a file input or the button that opens the file box; value = a file path named in the task), "
+    "keep (el -1; notes a value of this page before you leave it, for a task that needs values from several pages: value = 'name = the value as the page shows it'; "
+    "give it to act_done in the table), "
     "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
     "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "

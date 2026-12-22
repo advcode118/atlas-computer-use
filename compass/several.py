@@ -28,7 +28,7 @@ HELP = (
     "- `table`: only when the task asks for more than one value; else names [] and rows []. `names`: what each value of a row is, in a word or two (\"title\", \"price\"). "
     "`rows`: a list has one row for each thing, in page order, all that the task asks for and no others; several facts about one thing are one row. Each value "
     "exactly as the page shows it, \"\" when the thing has none. Then `answer` is \"\", and `evidence` is \"\" for a list, or for several facts about one thing "
-    "the whole line of each, one per line, in the order of `names`.")
+    "the whole line of each, one per line, in the order of `names`. Values noted with keep go in too: a comparison has one row for each thing compared.")
 
 
 def asked(task: str) -> bool:
@@ -71,15 +71,21 @@ def in_words(table: dict[str, Any]) -> str:
     return "\n".join(", ".join(v for v in r if v) for r in rows)
 
 
-def lines_of(table: dict[str, Any], evidence: str, text: str, whole_at) -> tuple[list[list[str]], str]:
-    """The line of the page each value stands on, and what is wrong when one does not stand there."""
+def lines_of(table: dict[str, Any], evidence: str, text: str, whole_at, kept: dict[str, str] | None = None) -> tuple[list[list[str]], str]:
+    """The line of the page each value stands on, and what is wrong when one does not stand there. ``kept``: values noted on
+    earlier pages with their lines, and under "" the task, whose words may then name the things compared."""
     lines = [x for x in (squash(x) for x in text.split("\n")) if x]
     said = [squash(x) for x in evidence.split("\n")]
     where: dict[str, list[int]] = {}
     out: list[list[str]] = []
     for n, row in enumerate(table["rows"]):
-        spots = []
+        spots: list[list[int]] = []
+        known: dict[int, str] = {}
         for i, v in enumerate(row):
+            if kept and v and (v.lower() in kept or from_task(v, kept[""])):
+                known[i] = kept.get(v.lower(), kept[""])
+                spots.append([])
+                continue
             if v not in where:
                 where[v] = [k for k, x in enumerate(lines) if whole_at(v, x) >= 0] if v else []
             hits = where[v]
@@ -91,12 +97,31 @@ def lines_of(table: dict[str, Any], evidence: str, text: str, whole_at) -> tuple
                     return [], f"the line {said[i][:80]!r} with {v[:40]!r} in it is not on the page"
             spots.append(hits)
         full = [s for s in spots if s]
-        if len(table["rows"]) > 1 and len(full) > 1 and not any(
+        if not kept and len(table["rows"]) > 1 and len(full) > 1 and not any(
                 all(any(abs(k - k0) <= APART for k in s) for s in full[1:]) for k0 in full[0]):
             return [], f"the values of row {n + 1} do not stand together on the page"
         # the line that is the value itself before one that only holds it
-        out.append([min((lines[k] for k in s), key=len) if s else "" for s in spots])
+        out.append([known.get(i) or (min((lines[k] for k in s), key=len) if s else "") for i, s in enumerate(spots)])
     return out, ""
+
+
+def from_task(value: str, task: str) -> bool:
+    """Is this value the task's own word for a thing (the label of its row), and not something that the page says about it?"""
+    return bool(re.search(r"[^\W\d_]{2}", value) and re.search(rf"(?<!\w){re.escape(value)}(?!\w)", re.sub(r"https?://\S+", " ", task), re.I))
+
+
+_DECIDES = re.compile(
+    r"\b(?:which|who|whose|whether|or|\w+er than|cheaper|dearer|bigger|larger|smaller|taller|shorter|longer|higher|lower|older|newer|younger|faster|"
+    r"slower|heavier|lighter|greater|better|worse|earlier|later|closer|nearer|more|less|fewer|most|least|best|worst|"
+    r"(?!(?:interest|request|forest|harvest)\b)\w{4,}est|wins?)\b", re.I)
+
+
+def decides(task: str, named: Iterable[str] = ()) -> bool:
+    """Does the task want to know which of the things it names it is ("which is cheaper")? Next time it may be another one."""
+    words = re.sub(r"https?://\S+", " ", task)
+    for v in sorted(named, key=len, reverse=True):
+        words = re.sub(re.escape(v), " ", words, flags=re.I)
+    return bool(_DECIDES.search(words))
 
 
 def says_how_many(task: str, n: int) -> bool:

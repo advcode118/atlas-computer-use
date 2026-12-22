@@ -387,7 +387,7 @@ class AgentActions:
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
         s.prefix, s.values, s.repairs, s.why = prefix, dict(values), skill["skill_id"], why
         out = self._page(s, status="driving")
-        out["hint"] = self.runner._repair_hint(skill, trace, why)
+        out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
         if how == "pieces" and ok:
             out["hint"] = f"The saved pieces did their {len(prefix)} step(s). Do what is left of the task from this page with act_step, then act_done."
         if trace.confirm:
