@@ -1933,7 +1933,18 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    def heads(self) -> list[tuple[str, str]]:
+        """The page's headings: which kind each is ("H1"), and its words."""
+        try:
+            return self.on(lambda tab: tab.evaluate("() => {" + _PRELUDE + " return every('h1,h2,h3,[role=heading]').filter(vis).map(e => [e.tagName, norm(e.innerText)]).filter(x => x[1]).slice(0, 60); }"))
+        except Exception:  # noqa: BLE001
+            return []
+
     def read_el(self, el: dict) -> str | None:
+        got = self._read_el(el)
+        return got.strip(" " + _QUOTES) if got and el.get("quoted") else got
+
+    def _read_el(self, el: dict) -> str | None:
         try:
             return self.on(lambda tab: tab.evaluate(READ_EL_JS, el))
         except Exception:  # noqa: BLE001
@@ -2734,6 +2745,17 @@ def numbered_link(target: dict, went: str, start_url: str, params: dict[str, str
     return re.sub(r"(\{\w+(?::\w+)?\})|(?<=/)\d+(?=[/_.-])|(?<=[-_.])\d+(?=$|[/.])", lambda m: m.group(1) or "~0~", to)
 
 
+_QUOTES = "\"'\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb"
+_PAIRS = {'"': '"', "\u201c": "\u201d", "\u201e": "\u201c", "\u00ab": "\u00bb", "(": ")", "[": "]"}
+
+
+def in_a_pair(spec: dict[str, Any], task: str, params: dict[str, str]) -> bool:
+    """Did the answer stand in quotes or brackets right after a label the task asks for, with a sentence behind it that is about
+    this one thing (``Means "brave lion", derived from the Old German elements ...``)? Then the pair says where it ends."""
+    pre, post = squash(spec.get("pre")), squash(spec.get("post"))
+    return len(pre) > 1 and _PAIRS.get(pre[-1]) == post[:1] != "" and len(post.split()) > 5 and "{" not in pre and names_it(pre[:-1], task, params)
+
+
 def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
                      start_text: str = "", el: dict | None = None) -> dict[str, Any]:
     spec = _answer_spec(answer, evidence, final_text, params, start_text)
@@ -2926,6 +2948,13 @@ def _but_one_name(spec: dict[str, Any], lines: list[str], values: dict[str, str]
 _FACT_START = r"(?:(?<![^\W_])|(?<=[a-z\d])(?=[A-Z]))"  # a new word, or the capital in "465gCalories"
 
 
+def said_in_heads(spec: dict[str, Any], heads: list, kind: str, values: dict[str, str]) -> list[str]:
+    """What stands where the answer did in each heading of one kind."""
+    every: list[str] = []
+    read_answer({**spec, "fresh": False}, "\n".join(x for k, x in heads if k == kind), values, every_one=every)
+    return every
+
+
 def inline_fact(spec: dict[str, Any], task: str, params: dict[str, str]) -> list[str] | None:
     """The label right before a number in a longer line, and its unit, when the task asks for just that ("Calories:586cal
     (29%)Carbohydrates:9g"). The facts around it differ from page to page."""
@@ -2961,6 +2990,11 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             got = {m.group(1): line for line in lines for m in rx.finditer(line)}
             if got:
                 return next(iter(got.items())) if len(got) == 1 else (None, "")
+        if spec.get("pair"):
+            pre = squash(spec["pre"])
+            rx = re.compile("^" + _context_rx(pre, values, vary=False, side="pre") + r"\s*([^\n" + re.escape(pre[-1] + _PAIRS[pre[-1]]) + r"]{1,200}?)\s*" + re.escape(_PAIRS[pre[-1]]), re.I)
+            got = {m.group(1): line for line in lines if (m := rx.match(line))}
+            return next(iter(got.items())) if len(got) == 1 else (None, "")
         if spec.get("note"):  # "Moons: 274 (Titan, Rhea)" learned, "Moons: 14 (Triton)" here
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=False, side="pre") + r"\s*(\d[\d.,]*)\s*\([^()]*\)$", re.I)
             got = {m.group(1): line for line in lines if (m := rx.match(line))}

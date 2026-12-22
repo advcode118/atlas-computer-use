@@ -28,6 +28,7 @@ from compass.actions import (
     typed_gaps,
     acting_params,
     asked_for,
+    in_a_pair,
     inline_fact,
     labels_of,
     line_below,
@@ -63,6 +64,7 @@ from compass.actions import (
     out_of_place,
     place_under,
     read_answer,
+    said_in_heads,
     render_observation,
     route_skill,
     run_step,
@@ -1041,6 +1043,11 @@ class ActionRunner:
             # the value steers no step, it only names the card the answer is in: each card has such a line
             only = bool(way) and way["param"] not in acting | gaps(spec.get("pre"), spec.get("post"))
             alike = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
+            if alike and spec.get("head"):  # several lines begin like the heading ("425 Too Early"): the heading says it
+                kind, nth, count = spec["head"]
+                said = said_in_heads(spec, tab.heads(), kind, values)
+                if len(said) == count:
+                    return said[nth], said[nth], "heading"
             if not alike and (exact or not (only or spec.get("row"))):
                 own = _low(tab.read_beside(str(values.get(way["param"]) or ""), way)) if way and not exact else ""
                 if own and own not in _low(line) and _low(answer) not in own:
@@ -1664,8 +1671,13 @@ class ActionRunner:
             return {"beside": {}, "answer_el": None}
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
         ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
+        el = tab.answer_el(answer, words)
+        for a, b in ([] if el else ('""', "\u201c\u201d", "''")):  # the whole element is the answer in quotes
+            if el := tab.answer_el(a + answer + b, words):
+                el["quoted"] = True
+                break
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": tab.answer_el(answer, words)}
+                "answer_el": el}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -1704,7 +1716,7 @@ class ActionRunner:
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
-                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent)}
+                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads()}
 
     def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict], about: list[str], text: str) -> dict[str, Any] | None:
         """Where one value of a table came from: a page noted earlier, the page now, or the task's own words. ``about``: the other
@@ -1939,6 +1951,13 @@ class ActionRunner:
             answer_spec["place"] = place
         if answer_spec["kind"] == "pattern" and (fact := inline_fact(answer_spec, task, params)):
             answer_spec["inline"] = fact
+        elif answer_spec["kind"] == "pattern" and in_a_pair(answer_spec, task, params):
+            answer_spec["pair"] = True
+        if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]):
+            for kind in dict.fromkeys(k for k, x in out.get("heads") or [] if _low(x) == _low(got["evidence"])):
+                said = said_in_heads(answer_spec, out["heads"], kind, params)
+                if [_low(x) for x in said].count(_low(got["answer"])) == 1:
+                    answer_spec["head"] = [kind, [_low(x) for x in said].index(_low(got["answer"])), len(said)]
         if (label := (answer_spec.get("el") or {}).get("label")) is not None:
             answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and asked_for(label, task, params)
             answer_spec["el"]["label"] = templatize(label, params)

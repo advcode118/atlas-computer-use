@@ -1,0 +1,53 @@
+"""Where a saved route finds the answer for another thing: in the heading, in quotes, in a pair after its label."""
+from __future__ import annotations
+
+import pytest
+
+from tests.test_compass_actions import Actor, _eng
+from tests.test_compass_several import _go, page, shop  # noqa: F401
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+
+
+def run(tmp_path, shop, pages, say, first, answer, line, then, wanted):  # noqa: F811
+    links = "".join(f"<a href='/{k}'>{k}</a> " for k in pages)
+    shop_page, texts = pages.pop("_page"), pages
+    shop_page("/all", links.replace("<a href='/_page'>_page</a>", ""))
+    for k, v in texts.items():
+        shop_page(f"/{k}", v)
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", first), "")], "last": True, "params": {"thing": first}, "answer": answer, "evidence": line},
+                                {"done": True, "answer": answer, "evidence": line, "params": {"thing": first}}]))
+    assert _go(eng, shop, "/all", say.format(first)).answer == answer
+    r = _go(eng, shop, "/all", say.format(then))
+    eng.close()
+    assert r.answer == wanted, (r.answer, r.reason)
+    assert r.model_calls == 0 or wanted is None
+
+
+def status(n, name, more=""):
+    return f"<h1>{n} {name}</h1><p>The server says no.</p><pre>{n} HttpStatus.{name.replace(' ', '')}\n{n} status: {name.lower()} code</pre><h1>{n} References</h1>{more}"
+
+
+def test_the_heading_before_lines_that_begin_like_it(tmp_path, shop, page):  # noqa: F811
+    run(tmp_path, shop, {"_page": page, "409": status(409, "Conflict"), "425": status(425, "Too Early")},
+        "open the page for the status code {} and tell me the name of that status", "409", "Conflict", "409 Conflict", "425", "Too Early")
+
+
+def test_a_whole_line_in_quotes(tmp_path, shop, page):  # noqa: F811
+    box = lambda t: f"<h2>Schedule</h2><div id=hr>\u201c{t}\u201d</div><p>next run soon</p>"  # noqa: E731
+    run(tmp_path, shop, {"_page": page, "nightly": box("At 04:05"), "weekly": box("At 22:00, on Monday")},
+        "open the job {} and tell me the description it shows", "nightly", "At 04:05", "\u201cAt 04:05\u201d", "weekly", "At 22:00, on Monday")
+
+
+MEANS = "<h1>{}</h1><p>Means \"{}\", derived from {}</p>"
+
+
+@pytest.mark.parametrize("other, wanted", [
+    (MEANS.format("Ursula", "little bear", "a diminutive form of the Latin word ursa. Saint Ursula was a legendary princess."), "little bear"),
+    ("<h1>Ursula</h1><p>The meaning of this name is unknown, maybe \"bear\".</p>", None),
+    (MEANS.format("Ursula", "little bear", "Latin.") + "<p>Means \"she-bear\", others say.</p>", None)])
+def test_a_fact_in_quotes_after_its_label(tmp_path, shop, page, other, wanted):  # noqa: F811
+    say = "brave lion\", derived from the Old German elements lewo and hart. This was the name of a saint from Noblac."
+    first = f"<h1>Leonard</h1><p>Means \"{say}</p>"
+    run(tmp_path, shop, {"_page": page, "Leonard": first, "Ursula": other}, "open the name {} and tell me what its page says it means",
+        "Leonard", "brave lion", f"Means \"{say}", "Ursula", wanted)
