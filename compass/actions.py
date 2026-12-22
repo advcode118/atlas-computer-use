@@ -997,6 +997,7 @@ def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
 
 FRAME_ELEMENTS = 80  # listed from all child frames together: a page with adverts has hundreds that nobody needs
 MAX_FRAMES = 4  # child frames looked into (visible ones, at least 60x40)
+PICTURE_PX = 12_000  # of a page's height
 NO_TARGET = ("keep", "goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait", "click_at")  # verbs that may have no element
 
 
@@ -1154,6 +1155,23 @@ class Tab:
         """The files this run downloaded, for the caller. ``path`` only when they are kept."""
         keys = ("filename", "size_bytes", "sha256", "lines", "truncated", "url", "preview", *(() if self._owns_download_dir else ("path",)))
         return [{k: d.get(k) for k in keys} for d in self.downloads]
+
+    def picture(self, path: str | Path) -> str:
+        """Save the whole page as it is now, as .png, .jpg or .pdf. A file that is there already is not written over."""
+        path = Path(path).expanduser().absolute()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path = free_path(path.parent, path.name)
+
+        def take(tab) -> None:
+            with contextlib.suppress(Exception):  # images still on their way; a page that never stops asking is not waited for
+                tab.wait_for_load_state("networkidle", timeout=3000)
+            if path.suffix.lower() == ".pdf":
+                tab.pdf(path=str(path), print_background=True)
+            else:
+                tall = min(tab.evaluate("Math.max(document.documentElement.scrollHeight, innerHeight)"), PICTURE_PX)
+                tab.screenshot(path=str(path), full_page=True, clip={"x": 0, "y": 0, "width": tab.evaluate("innerWidth"), "height": tall}, timeout=15_000)
+        self.on(take)
+        return str(path)
 
     def _download_lines(self, most: int | None = None) -> list[str]:
         """The files of this run as lines of the page: the name, then what it says (``most``: only its first lines)."""

@@ -1292,6 +1292,7 @@ class Compass:
         confirm: Callable[[dict[str, Any]], bool] | None = None,
         enable_vision: bool = False,
         download_dir: str | os.PathLike | None = None,
+        picture: str | os.PathLike | None = None,
     ) -> CompassResult:
         """Do something on a site (click, type, choose), check every step, and remember the route.
 
@@ -1308,10 +1309,13 @@ class Compass:
 
         ``download_dir``: keep the files the run downloads in this folder; ``metadata["downloads"]`` then gives their paths.
         Without it they are read and then deleted.
+
+        ``picture``: save the page that shows the answer to this file (.png, .jpg or .pdf); ``metadata["picture"]`` is its path.
         """
         from compass.act_runner import ActionRunner
 
-        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision, download_dir=download_dir).run(
+        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision, download_dir=download_dir,
+                            picture=picture).run(
             task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
             fallback_runner=fallback_runner, session=session, confirm=confirm,
         )

@@ -11,6 +11,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
@@ -92,7 +93,7 @@ class AgentActions:
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
               pieces: list[dict[str, Any]] | None = None, continue_session: str = "",
-              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "") -> dict[str, Any]:
+              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", picture: bool = False) -> dict[str, Any]:
         """Replay a saved route, continue an open stateful session, or open the page for the client to drive.
 
         What commits needs the user's yes to exactly that: from ``ask``, or ``approved``/``confirmed`` for what an earlier
@@ -166,6 +167,7 @@ class AgentActions:
             site = login.key
         web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
                   state=login.state if login else None, choice=self.eng.browser)
+        web.pictures = picture
         web.login = login
         web.yes = Yes()
         web.yes.turn(ask)
@@ -480,6 +482,10 @@ class AgentActions:
                             metadata={"kind": "action", "trace": trace, **({"data": s.tab.table} if status == "verified" and
                                                                                    s.tab is not None and s.tab.table is not None else {})})
         self.eng._record(s.site, res)
+        if status == "verified" and s.web.pictures:
+            folder = self.runner.download_dir
+            res.metadata.update(self.runner._photo(s.tab, Path(folder) / f"{re.sub(r'[^a-z0-9.-]', '_', s.site)}.png") if folder else
+                                {"picture_error": "this server keeps no files; start it with --downloads DIR"})
         out = res.to_dict()
         out["steps"] = [{k: x.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (x.get("target") or {}).get("name")}
                         for x in trace.get("steps") or []]

@@ -315,13 +315,15 @@ def build_mcp(
         confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
         continue_session: Annotated[str, Field(description="Optional: session_id kept open by a prior act_done(keep_open=True) "
                                                            "to continue on the exact live page without restarting")] = "",
+        picture: Annotated[bool, Field(description="True when the user wants a picture of the page that shows the answer: the result's "
+                                                   "metadata.picture is the path of a .png in the downloads folder")] = False,
     ) -> dict[str, Any] | InputRequiredResult:
         """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
         if session and not allow_sessions:
             return dict(NO_SESSIONS)
         def go(_held, **yes):
             return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
-                         pieces=pieces, continue_session=continue_session, **yes)
+                         pieces=pieces, continue_session=continue_session, picture=picture, **yes)
         return asker.run(ctx, ["act_start", task, start_url, skill_id, values, session], go, confirmed=confirmed, task=task)
 
     @mcp.tool(structured_output=True)

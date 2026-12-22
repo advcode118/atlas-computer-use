@@ -279,6 +279,13 @@ def _describe(step: dict) -> str:
     return " ".join(x for x in (step.get("verb", ""), what, f"= {json.dumps(v)}" if v else "") if x)
 
 
+def picture_path(path: str | os.PathLike) -> Path:
+    path = Path(path)
+    if path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".pdf"):
+        raise ValueError(f"picture {path.name!r}: the name must end in .png, .jpg or .pdf")
+    return path
+
+
 def commit_steps(skill: dict, values: dict, url: str) -> dict[str, Any] | None:
     """What a saved route commits to, in words, to be asked about before it starts."""
     steps = [_describe({**s, "target": fill_in(s.get("target"), values), "value": fill_in(s.get("value"), values)})
@@ -290,8 +297,9 @@ def commit_steps(skill: dict, values: dict, url: str) -> dict[str, Any] | None:
 class ActionRunner:
     def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12,
                  trace_dir: str | os.PathLike | None = None, enable_vision: bool = False,
-                 download_dir: str | os.PathLike | None = None):
+                 download_dir: str | os.PathLike | None = None, picture: str | os.PathLike | None = None):
         self.eng = engine
+        self.picture = picture_path(picture) if picture else None
         self.download_dir = download_dir
         self._task = ""
         self._named: dict[str, str] = {}  # the task's values, as named so far
@@ -325,6 +333,8 @@ class ActionRunner:
 
         def result(status: str, source: str, *, answer: Any = None, reason: str = "", trace: Trace | None = None,
                    evidence: list | None = None, reused: bool = False, learned: bool = False, skill_id: str | None = None):
+            if status == "verified" and tab is not None and self.picture:
+                notes.update(self._photo(tab, self.picture))
             if status == "verified" and tab is not None and tab.table is not None:
                 notes["data"] = tab.table
             if tab is not None and tab.downloads:
@@ -375,6 +385,7 @@ class ActionRunner:
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
                   state=login.state if login else None, choice=self.eng.browser)
+        web.pictures = bool(self.picture)
         self._waited = 0.0
         self._ahead, pool = None, ThreadPoolExecutor(1)
         ask = None
@@ -1865,6 +1876,14 @@ class ActionRunner:
             return tab.url()
         except Exception:  # noqa: BLE001
             return ""
+
+    @staticmethod
+    def _photo(tab: Tab, path: str | os.PathLike) -> dict[str, str]:
+        """The answer stands whether or not a picture of the page could be taken."""
+        try:
+            return {"picture": tab.picture(path)}
+        except Exception as exc:  # noqa: BLE001
+            return {"picture_error": str(exc)[:200]}
 
     @staticmethod
     def _ev(out: dict) -> list[PageEvidence]:

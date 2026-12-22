@@ -103,6 +103,7 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_act.add_argument("--no-learn", action="store_true", help="Do not save the route")
+    p_act.add_argument("--picture", default=None, metavar="FILE", help="Save the page that shows the answer to this .png, .jpg or .pdf file")
     p_act.add_argument("--vision", action="store_true", help="Attach bounded cropped images when pages expose <canvas>/visual regions")
     p_act.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
 
@@ -125,7 +126,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.cmd in ("run", "act"):
         more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,
-                "session": args.session, "enable_vision": args.vision, "download_dir": args.downloads} if args.cmd == "act" else {}
+                "session": args.session, "enable_vision": args.vision, "download_dir": args.downloads, "picture": args.picture} if args.cmd == "act" else {}
         res = getattr(compass, args.cmd)(
             args.task,
             args.url,

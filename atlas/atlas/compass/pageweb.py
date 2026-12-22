@@ -342,6 +342,7 @@ class Web:
                  cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=(), read_only: bool = False,
                  fresh: bool = False, state: dict | None = None, choice: BrowserChoice | None = None):
         self._choice = choice or BrowserChoice()
+        self.pictures = False  # load images and fonts too: only when a picture of the page is wanted
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
@@ -580,7 +581,7 @@ def _yield_to_page(request) -> None:
 def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
-        if request.resource_type in ("image", "media", "font", "ping", "beacon"):
+        if request.resource_type in ("media", "ping", "beacon") or request.resource_type in ("image", "font") and not web.pictures:
             return route.abort()
         if _ADVERTS.search(urlsplit(request.url).hostname or "") and _other_site(request):
             return route.abort()

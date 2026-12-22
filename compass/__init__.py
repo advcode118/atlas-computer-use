@@ -166,6 +166,7 @@ def act(
     confirm: Callable[[dict[str, Any]], bool] | None = None,
     enable_vision: bool = False,
     download_dir: str | os.PathLike | None = None,
+    picture: str | os.PathLike | None = None,
 ) -> CompassResult:
     """Do a task on a site: click, type, choose. Repeats replay the saved steps with no model call.
 
@@ -175,11 +176,12 @@ def act(
     ``headless=False`` shows the browser while it works. ``browser`` is "chrome", "msedge", the address of a running browser, or a
     ``BrowserChoice``, which also sets the language, time zone and location that pages see.
     ``download_dir``: keep downloaded files there (their paths are in ``metadata["downloads"]``); else they are read and deleted.
+    ``picture``: save the page that shows the answer to this file (.png, .jpg or .pdf).
     """
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-                       session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir)
+                       session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir, picture=picture)
     finally:
         eng.close()
 
