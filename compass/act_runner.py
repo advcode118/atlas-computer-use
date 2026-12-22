@@ -87,7 +87,7 @@ if TYPE_CHECKING:
 
 ACT_SYSTEM = """You operate a web browser to complete the user's task on a live site. Each turn you see the page as it is now: numbered elements and the visible text. Reply with JSON only.
 
-- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
+- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, double_click, right_click, fill (value = text to type; it replaces what is there; a date or time as the task writes it; a slider's number), choose (value = the option's label in a select; in a list that takes several, each further choose adds one), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
 - `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds.
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
@@ -118,7 +118,7 @@ ACT_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "verb": {"type": "string", "enum": ["click", "fill", "choose", "check", "uncheck", "press", "goto", "hover",
                                                          "scroll", "back", "switch_tab", "close_tab", "upload", "drag",
-                                                         "wait", "click_at"]},
+                                                         "wait", "click_at", "double_click", "right_click"]},
                     "el": {"type": "integer"},
                     "value": {"type": "string"},
                 },
@@ -1177,11 +1177,11 @@ class ActionRunner:
                     batch_ok = False
                     break
                 el = els.get(idx) if isinstance(idx, int) else None
-                if verb == "click" and el is None and value.strip():  # named by its text: it has no number
+                if verb in ("click", "double_click", "right_click") and el is None and value.strip():  # named by its text: it has no number
                     text, _, near = value.rpartition(" @ ") if " @ " in value else (value, "", "")
                     got = tab.text_el(text, near, max([*els, 0]) + 1)
                     if not got.get("el"):
-                        history.append(f"- click {value!r}: {got.get('n', 0)} places say that; nothing done"
+                        history.append(f"- {verb} {value!r}: {got.get('n', 0)} places say that; nothing done"
                                        + (' (add " @ " and a line from the same card)' if got.get("n", 0) > 1 else ""))
                         batch_ok = False
                         break

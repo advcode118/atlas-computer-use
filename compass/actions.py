@@ -36,6 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
+from compass.fields import as_field
 from compass.files import file_text, free_path
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
@@ -43,7 +44,7 @@ from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, P
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
-ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at")
+ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
@@ -64,6 +65,7 @@ _PRELUDE = DEEP_JS + r"""
 const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],' +
   '[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],' +
   '[role=textbox],[role=searchbox],[contenteditable=""],[contenteditable=true],[onclick],[draggable=true],' +
+  '[role=slider],[role=treeitem],[role=menuitemcheckbox],[role=menuitemradio],[role=gridcell][tabindex]:not(:has(button,a)),[ondblclick],[oncontextmenu]:not(body),' +
   'img[alt]:not(a *):not(button *)';  // pictures that are not links: a menu or a caption may show on hover
 const norm = s => (s || '').replace(/\s+/g, ' ').trim();
 const low = s => norm(s).toLowerCase();
@@ -127,6 +129,7 @@ const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
     else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
   if (!norm(s) && !e.matches(INTERACTIVE)) { const l = e.querySelector('[aria-label]'); if (l) s = l.getAttribute('aria-label'); }  // a picture of a cup
   if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
+  if (e.getAttribute('role') === 'treeitem' && !labelOf(e)) s = norm(s) && s.trim().split('\n')[0];  // not the whole branch under it
   if (!norm(s) && hostOf(e)) s = slotText(e) || (t === 'button' && (hostOf(e).getAttribute('aria-label') || hostOf(e).getAttribute('label'))) || '';
   if (!norm(s) && t === 'img') s = e.alt || '';
   if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
@@ -281,6 +284,8 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (['checkbox', 'radio'].includes(sp.role) || sp.role === 'switch') o.checked = !!(e.checked || e.getAttribute('aria-checked') === 'true');
     if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
       o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
+    if (sp.role === 'slider' && t !== 'input') o.value = e.getAttribute('aria-valuenow') || '';
+    if (t === 'select' && e.multiple) o.value = [...e.selectedOptions].map(x => norm(x.text)).join('; ');
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
@@ -584,16 +589,25 @@ KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && 
   const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return !document.querySelector('dialog[open],[aria-modal=true]') && !(t && t.closest('[role=dialog],[role=alertdialog],[role=listbox]')); }"""
 
+# In a list that takes several: what this run chose there before, which a further choice adds to (the first one replaces
+# what was preset, as a click does). Then every option's text and value.
+CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple && e._compassChose; e._compassChose = true;
+  return [again ? all.flatMap((o, n) => o.selected ? [n] : []) : [], all.map(o => [o.text, o.value])]; }"""
+
+SLIDER_JS = "e => e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT'"
+
 # Does a link open a new tab, and is it one to a file?
 LEADS_JS = """(e) => { const a = e.closest('a[href]'); if (!a) return [false, false];
   return [!!a.href && !['', '_self', '_top', '_parent'].includes(a.target), a.hasAttribute('download') ||
     /\\.(?:pdf|csv|tsv|xlsx?|docx?|zip|ics)$/i.test(a.pathname || '')]; }"""
 
 VALUE_JS = "(sel) => {" + DEEP_JS + """ const e = document.querySelector(sel) || allDeep(document, sel)[0]; if (!e) return null;
+  if (e.tagName.toLowerCase() === 'select' && e.multiple) return [[...e.selectedOptions].map(o => o.text).join('\\n'), [...e.selectedOptions].map(o => o.value).join('\\n')];
   if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
   if (e.type === 'checkbox' || e.type === 'radio') return [String(!!e.checked), ''];
   if (e.getAttribute('aria-checked') !== null) return [String(e.getAttribute('aria-checked') === 'true'), ''];
-  return [e.isContentEditable ? e.innerText : (e.value || ''), '']; }"""
+  if (e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT') return [e.getAttribute('aria-valuenow') || '', ''];
+  return [e.isContentEditable ? e.innerText : (e.value || ''), e.tagName === 'INPUT' ? e.type : '']; }"""
 
 
 # ---- small helpers -----------------------------------------------------------------------------------------------
@@ -1033,6 +1047,7 @@ class Tab:
         if self.confirm is not None:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
+        self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
         self.attachments: list[dict[str, Any]] = []
         self.account: str = ""
@@ -1091,6 +1106,11 @@ class Tab:
                 if self.confirm is not None and not self.cleared and d.type == "confirm" and grave_question(d.message):
                     self._unasked.append(squash(d.message)[:200])
                     d.dismiss()
+                elif d.type == "prompt" and not self._say:  # an empty answer could rename a thing to nothing
+                    self.dialogs[-1] += " (it asks for a text; nothing was given. Do that click again with value = the text)"
+                    d.dismiss()
+                elif d.type == "prompt":
+                    d.accept(self._say)
                 else:
                     d.accept()
             except Exception:  # noqa: BLE001
@@ -1468,7 +1488,7 @@ class Tab:
                 )
                 self._confirmed_bound(preview, sel=sel, attachments=[meta])
             return
-        if verb not in ("click", "press", "click_at"):
+        if verb not in ("click", "press", "click_at", "double_click"):
             return
         if verb == "click_at":
             about = self._at_point(value)
@@ -1476,7 +1496,7 @@ class Tab:
             about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, STAKES_JS))
         else:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
-        self.committed = commits("click" if verb == "click_at" else verb, value, about)
+        self.committed = commits("click" if verb != "press" else verb, value, about)
         if self.committed and self.confirm is not None and not cleared:
             ctrl = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
             preview = capture_commit_preview(
@@ -1547,6 +1567,7 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
+        self._say = str(value or "") if verb == "click" else ""
         if verb == "fill":
             self._entered.add(_low(value))
         s._web._acted = True
@@ -1569,18 +1590,35 @@ class Tab:
                 if file:
                     comes.append((len(self.downloads), tab.url))
                 self._click(loc.locator("xpath=ancestor::label[1]") if self._of(loc, COVERED_JS) else loc, open_link)
+            elif verb == "double_click":
+                loc.dblclick(timeout=6000)
+            elif verb == "right_click":
+                loc.click(button="right", timeout=6000)
+            elif verb == "fill" and self._of(loc, SLIDER_JS):
+                self._slide(loc, str(value))
             elif verb == "fill":
-                loc.fill(str(value), timeout=6000)
+                try:
+                    typed = as_field(self._of(loc, "e => e.tagName === 'INPUT' ? e.type : ''"), str(value))
+                except ValueError as exc:
+                    raise PageError(str(exc)) from None
+                loc.fill(typed, timeout=6000)
                 try:  # fill types no keys: pages that filter on keyup would not notice
                     loc.dispatch_event("keyup", timeout=1000)
                 except Exception:  # noqa: BLE001
                     pass
             elif verb == "choose":
-                try:
-                    loc.select_option(label=str(value), timeout=600)
-                except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
-                    alike = [o for o in loc.evaluate("e => [...e.options].map(o => o.text)") if same_option(o, value)]
-                    loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
+                kept, texts = self._of(loc, CHOICES_JS)
+                if kept:
+                    at = [n for n, (text, own) in enumerate(texts) if same_option(text, value) or own == str(value)]
+                    if len(at) != 1:
+                        raise PageError(f"no single option is called {str(value)[:60]!r}")
+                    loc.select_option(index=[*kept, at[0]], timeout=3000)
+                else:
+                    try:
+                        loc.select_option(label=str(value), timeout=600)
+                    except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
+                        alike = [text for text, _ in texts if same_option(text, value)]
+                        loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
@@ -1693,6 +1731,25 @@ class Tab:
         if why:  # it was held back, so nothing has happened yet: with a yes the step is done again
             self._confirmed({"action": verb, "why": why, "control": "", "page": self.on(lambda tab: tab.url), "dialog": what})
             self.act(verb, sel, value, sel2, cleared=True)
+
+    @staticmethod
+    def _slide(loc: Any, value: str) -> None:
+        """Move a slider that is no input box to ``value``, with the arrow keys as its users do."""
+        now = lambda: float(loc.get_attribute("aria-valuenow", timeout=1000) or "nan")  # noqa: E731
+        try:
+            want, at = float(value.replace(",", "").rstrip("% ")), now()
+        except ValueError:
+            raise PageError(f"a slider takes a number, not {value[:40]!r}") from None
+        for _ in range(400):
+            if at == want:
+                return
+            loc.press("ArrowRight" if want > at else "ArrowLeft", timeout=1000)
+            was, at = at, now()
+            if at == was:
+                raise PageError(f"the slider stays at {at:g}")
+            if (was < want < at) or (at < want < was):
+                raise PageError(f"the slider goes from {was:g} to {at:g} and has no {want:g}")
+        raise PageError(f"the slider only got to {at:g}")
 
     @staticmethod
     def _click(loc: Any, go: Callable[[str], None] | None = None) -> None:
@@ -2272,11 +2329,12 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         return True, "", info
     if verb == "fill":
         got_v = tab.value_of(sel)
-        if got_v is not None and _low(got_v[0]) != _low(value):
+        if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))):
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel)
-        if got_v is not None and _low(value) != _low(got_v[1]) and not same_option(got_v[0], value):
+        if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value)
+                                         for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
             return False, "value_mismatch", info
     elif verb in ("check", "uncheck"):
         got_v = tab.value_of(sel)
