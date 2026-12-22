@@ -731,6 +731,14 @@ CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple &&
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
+# The box with the cursor holds ``value``, and under it stands a list that offers other things only: what was there before the typing.
+STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
+  if (!e || !/^(INPUT|TEXTAREA)$/.test(e.tagName) || low(e.value) !== low(value) || !(e.getAttribute('role') === 'combobox' || /list|both/.test(e.getAttribute('aria-autocomplete') || '')) ||
+    e.getAttribute('aria-expanded') === 'false') return false;
+  const own = document.getElementById((e.getAttribute('aria-controls') || e.getAttribute('aria-owns') || '').split(' ')[0]); const items = b => [...b.querySelectorAll('[role=option],[role=menuitem]')].filter(vis);
+  let offers = own ? items(own) : []; for (let b = above(e), k = 0; !offers.length && b && k < 5; k++, b = above(b)) offers = items(b);
+  const word = (low(value).match(/[\p{L}\p{N}]+/u) || [''])[0].slice(0, 5);
+  return offers.length > 0 && word.length > 1 && !offers.some(o => low(o.innerText + ' ' + (o.getAttribute('aria-label') || '')).includes(word)); }"""
 # Before a step: from now on, note messages that may be gone before the page is read, and what is copied. The clipboard of
 # this computer is left alone.
 WATCH_JS = r"""() => { if (!document.body) return; const till = Date.now() + 6000; if (window.__compassSeen) { window.__compassSeen.till = till; return; }
@@ -1285,6 +1293,7 @@ class Tab:
         if self._download_dir is not None:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
+        self._typed = ""  # what was filled in last
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
@@ -1680,6 +1689,26 @@ class Tab:
         """Is the cursor in a box that holds ``value``?"""
         return bool(value) and bool(self.on(lambda tab: tab.evaluate(FOCUSED_JS, value)))
 
+    def fresh_offers(self, value: str) -> None:
+        """Waits until what a box offers goes by what was typed there. A page whose script came late never heard of it: then
+        the last letter is typed once more."""
+        def work(tab):
+            for left in (2, 1, 0):
+                end = time.monotonic() + 1.1
+                while tab.evaluate(STALE_JS, value):
+                    if time.monotonic() > end:
+                        break
+                    tab.wait_for_timeout(60)
+                else:
+                    return
+                if left:
+                    tab.keyboard.press("End")
+                    tab.keyboard.press("Backspace")
+                    tab.keyboard.type(value[-1])
+        if value and len(value) < 80:
+            with contextlib.suppress(Exception):
+                self.on(work)
+
     def ready(self) -> None:
         """Following a saved route: before a control of a page just opened is used, let the page's own scripts take hold."""
         def work(tab):
@@ -1872,6 +1901,9 @@ class Tab:
         self.chose_in = ""
         if verb == "fill":
             self._entered.add(_low(value))
+            self._typed = str(value or "")
+        elif verb == "press" and re.fullmatch(r"enter", str(value or "Enter"), re.I):
+            self.fresh_offers(self._typed)  # Enter takes the first of them
         s._web._acted, s._web._step = True, self._purpose(verb, sel, value)
         s._touched = True
         opens: list[bool] = []
@@ -2900,6 +2932,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             spec["numbered"] = True
         if verb == "choose" and "{" in str(step.get("value") or ""):
             spec["option"] = fill_in(step["value"], values)
+        waiting = True
         start = changed = time.monotonic()
         seen = None
         while True:
@@ -2910,6 +2943,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             got = tab.resolve(spec)
             if got.get("ok"):
                 break
+            if waiting and verb == "click" and spec.get("role") in ("option", "menuitem") and prev and prev["verb"] == "fill":
+                tab.fresh_offers(str(fill_in(prev.get("value") or "", values)))
+            waiting = False
             now, face = time.monotonic(), tab.state()
             if face != seen:
                 seen, changed = face, now
@@ -3594,6 +3630,8 @@ def turned_away(obs: dict[str, Any]) -> str:
         return "the page could not be opened: the site is down, or refuses this browser. Use another source"
     if challenge_on(text) and len(els) < 25:
         return "the site shows a human check; Compass does not get past those"
+    if re.search(r"^access is temporarily restricted$", text, re.I | re.M):  # inside a page that is there otherwise
+        return "the site does not serve this browser here (it says: Access is temporarily restricted). Use another source"
     if len(text) < 1200 and len(els) < 8 and _TURNED_AWAY.search(text):
         return "the site refuses this browser (it says: " + next((x.strip() for x in text.split("\n") if _TURNED_AWAY.search(x)), "no access")[:120] + "). Use another source"
     return ""

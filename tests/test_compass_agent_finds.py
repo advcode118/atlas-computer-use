@@ -173,6 +173,24 @@ def test_what_a_suggestion_adds_may_differ_in_the_address(tmp_path, shop, page, 
     eng.close()
 
 
+@pytest.mark.parametrize("deaf, press", [(400, True), (1900, True), (1900, False)])
+def test_offers_from_before_the_typing_are_not_taken(tmp_path, shop, page, deaf, press):  # noqa: F811
+    """The list first offers the place one is at; it hears of what is typed once its script is there."""
+    page("/near", """<h1>Near</h1><input id=q role=combobox aria-label=Where aria-expanded=true autocomplete=off><ul role=listbox id=l></ul><p id=o></p><script>
+const show = xs => l.innerHTML = xs.map(x => '<li role=option>' + x + '</li>').join(''), take = x => { q.value = x; l.innerHTML = ''; o.innerText = 'First event in ' + x + ': ' + x.length; };
+q.onfocus = () => { if (!q.value) show(['West Berkshire']); };
+setTimeout(() => { q.oninput = () => setTimeout(() => show(['Leeds', 'Oslo'].filter(x => q.value && x.startsWith(q.value))), 150); }, __DEAF__);
+q.onkeydown = e => { if (e.key === 'Enter' && l.children.length) take(l.children[0].innerText); }; l.onclick = e => take(e.target.innerText);</script>""".replace("__DEAF__", str(deaf)))
+    box = ("combobox", "Where")
+    ends = {"last": True, "answer": "5", "evidence": "First event in Leeds: 5", "params": {"town": "Leeds"}}
+    turns = [{"steps": [("fill", box, "Leeds"), ("press", box, "Enter")], **ends}] if press else [{"steps": [("fill", box, "Leeds")]}, {"steps": [("click", ("option", "Leeds"), "")], **ends}]
+    eng = _eng(tmp_path, Actor([*turns, {"done": True, **ends}]))
+    for town, n in (("Leeds", "5"), ("Oslo", "4")):
+        r = eng.act(f"On {shop.url}/near tell me the first event in {town}", f"{shop.url}/near", fallback=False)
+        assert r.ok and r.answer == n, (town, r.answer, r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
 def test_places_of_the_same_name_can_be_told_apart(tmp_path, shop, page):  # noqa: F811
     page("/trip", """<h1>Trip</h1><input role=combobox aria-label=Where><button>Pick a colour</button><ul role=listbox><li role=option aria-label=Vienna><button><b>Vienna</b><br>Austria</button></li>
 <li role=option aria-label=Vienna><button><b>Vienna</b><br>Virginia, USA</button></li><li role=option>Vienna Woods</li></ul>""")

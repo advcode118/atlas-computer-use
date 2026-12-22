@@ -1529,6 +1529,7 @@ class ActionRunner:
                         break
                     start_url = row["url_after"]  # the page only wrote the choice into its own address
             if recorded and recorded[-1]["verb"] == "fill" and batch_ok:
+                tab.fresh_offers(str(recorded[-1].get("value") or ""))
                 tab.settle(quiet_ms=600)  # what a box suggests comes a moment after the typing, and whoever typed last wants to see it
             return batch_ok, None
         finally:
