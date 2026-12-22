@@ -1,0 +1,485 @@
+{
+ "version": 21,
+ "blind": [
+  {
+   "id": "b1_museum_number_01",
+   "family": "b1_museum_number",
+   "role": "learn",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "On https://collections.vam.ac.uk/ search for the Burghley Nef, open the object's page and tell me its accession number",
+   "expected": "M.60-1959"
+  },
+  {
+   "id": "b1_museum_number_02",
+   "family": "b1_museum_number",
+   "role": "exact",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "On https://collections.vam.ac.uk/ search for the Burghley Nef, open the object's page and tell me its accession number",
+   "expected": "M.60-1959"
+  },
+  {
+   "id": "b1_museum_number_03",
+   "family": "b1_museum_number",
+   "role": "sibling",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "On https://collections.vam.ac.uk/ search for the Heneage Jewel, open the object's page and tell me its accession number",
+   "expected": "M.81-1935"
+  },
+  {
+   "id": "b1_museum_number_04",
+   "family": "b1_museum_number",
+   "role": "reworded",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "Go to https://collections.vam.ac.uk/, look up the Becket Casket and report the accession number the museum gives it",
+   "expected": "M.66-1997"
+  },
+  {
+   "id": "b1_museum_number_05",
+   "family": "b1_museum_number",
+   "role": "casual",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "what's the museum's accession number for the Ardabil Carpet? it's in the collection at https://collections.vam.ac.uk/",
+   "expected": "272-1893"
+  },
+  {
+   "id": "b1_museum_number_06",
+   "family": "b1_museum_number",
+   "role": "related",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "On https://collections.vam.ac.uk/ search for the Burghley Nef, open the object's page and tell me its place of origin",
+   "expected": "Paris"
+  },
+  {
+   "id": "b2_recipe_calories_01",
+   "family": "b2_recipe_calories",
+   "role": "learn",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "On https://www.recipetineats.com/ search for the recipe Beef Stroganoff, open it and tell me the calories per serving",
+   "expected": "586"
+  },
+  {
+   "id": "b2_recipe_calories_02",
+   "family": "b2_recipe_calories",
+   "role": "exact",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "On https://www.recipetineats.com/ search for the recipe Beef Stroganoff, open it and tell me the calories per serving",
+   "expected": "586"
+  },
+  {
+   "id": "b2_recipe_calories_03",
+   "family": "b2_recipe_calories",
+   "role": "sibling",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "On https://www.recipetineats.com/ search for the recipe Chicken Fried Rice, open it and tell me the calories per serving",
+   "expected": "441"
+  },
+  {
+   "id": "b2_recipe_calories_04",
+   "family": "b2_recipe_calories",
+   "role": "reworded",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "Go to https://www.recipetineats.com/, find the recipe for Chicken Pad Thai and report how many calories one serving has",
+   "expected": "650"
+  },
+  {
+   "id": "b2_recipe_calories_05",
+   "family": "b2_recipe_calories",
+   "role": "casual",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "how many calories are in a portion of the Shakshuka on https://www.recipetineats.com/?",
+   "expected": "354"
+  },
+  {
+   "id": "b2_recipe_calories_06",
+   "family": "b2_recipe_calories",
+   "role": "related",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "On https://www.recipetineats.com/ search for the recipe Chicken Fried Rice, open it and tell me the cook time in minutes",
+   "expected": "10"
+  },
+  {
+   "id": "b3_plant_family_01",
+   "family": "b3_plant_family",
+   "role": "learn",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "On https://www.rhs.org.uk/plants/search-form search for the plant Digitalis purpurea 'Pam's Choice', open its page and tell me the botanical family it belongs to",
+   "expected": "Plantaginaceae"
+  },
+  {
+   "id": "b3_plant_family_02",
+   "family": "b3_plant_family",
+   "role": "exact",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "On https://www.rhs.org.uk/plants/search-form search for the plant Digitalis purpurea 'Pam's Choice', open its page and tell me the botanical family it belongs to",
+   "expected": "Plantaginaceae"
+  },
+  {
+   "id": "b3_plant_family_03",
+   "family": "b3_plant_family",
+   "role": "sibling",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "On https://www.rhs.org.uk/plants/search-form search for the plant Lavandula angustifolia 'Hidcote', open its page and tell me the botanical family it belongs to",
+   "expected": "Lamiaceae"
+  },
+  {
+   "id": "b3_plant_family_04",
+   "family": "b3_plant_family",
+   "role": "reworded",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "Go to https://www.rhs.org.uk/plants/search-form, look up Hydrangea paniculata 'Limelight' and report which plant family its page lists",
+   "expected": "Hydrangeaceae"
+  },
+  {
+   "id": "b3_plant_family_05",
+   "family": "b3_plant_family",
+   "role": "casual",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "which family of plants is Rosa 'Gertrude Jekyll' in? get it from the plant's page, search at https://www.rhs.org.uk/plants/search-form",
+   "expected": "Rosaceae"
+  },
+  {
+   "id": "b4_mortgage_interest_01",
+   "family": "b4_mortgage_interest",
+   "role": "learn",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "On https://www.mortgagecalculator.org/ work out a mortgage for a home worth 300000 with a down payment of 60000, an interest rate of 5 percent and a term of 20 years, and tell me the total interest paid",
+   "expected": "140134.51"
+  },
+  {
+   "id": "b4_mortgage_interest_02",
+   "family": "b4_mortgage_interest",
+   "role": "exact",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "On https://www.mortgagecalculator.org/ work out a mortgage for a home worth 300000 with a down payment of 60000, an interest rate of 5 percent and a term of 20 years, and tell me the total interest paid",
+   "expected": "140134.51"
+  },
+  {
+   "id": "b4_mortgage_interest_03",
+   "family": "b4_mortgage_interest",
+   "role": "sibling",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "On https://www.mortgagecalculator.org/ work out a mortgage for a home worth 450000 with a down payment of 90000, an interest rate of 4.5 percent and a term of 25 years, and tell me the total interest paid",
+   "expected": "240299.08"
+  },
+  {
+   "id": "b4_mortgage_interest_04",
+   "family": "b4_mortgage_interest",
+   "role": "reworded",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "Go to https://www.mortgagecalculator.org/, enter a home value of 250000, 50000 down, 6 percent interest and 15 years, calculate it and report the total interest paid",
+   "expected": "103788.46"
+  },
+  {
+   "id": "b4_mortgage_interest_05",
+   "family": "b4_mortgage_interest",
+   "role": "casual",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "if I buy a house for 520000, put 120000 down and borrow the rest at 5.5 percent over 30 years, how much interest do I pay in total? use https://www.mortgagecalculator.org/",
+   "expected": "417616.16"
+  },
+  {
+   "id": "b5_box_volume_01",
+   "family": "b5_box_volume",
+   "role": "learn",
+   "start_url": "https://www.calcunation.com/",
+   "task": "On https://www.calcunation.com/ open the geometry calculators, then the rectangular prism volume calculator, and tell me the volume for a length of 12.5, a width of 4 and a height of 6",
+   "expected": "300"
+  },
+  {
+   "id": "b5_box_volume_02",
+   "family": "b5_box_volume",
+   "role": "exact",
+   "start_url": "https://www.calcunation.com/",
+   "task": "On https://www.calcunation.com/ open the geometry calculators, then the rectangular prism volume calculator, and tell me the volume for a length of 12.5, a width of 4 and a height of 6",
+   "expected": "300"
+  },
+  {
+   "id": "b5_box_volume_03",
+   "family": "b5_box_volume",
+   "role": "sibling",
+   "start_url": "https://www.calcunation.com/",
+   "task": "On https://www.calcunation.com/ open the geometry calculators, then the rectangular prism volume calculator, and tell me the volume for a length of 15, a width of 8 and a height of 3.5",
+   "expected": "420"
+  },
+  {
+   "id": "b5_box_volume_04",
+   "family": "b5_box_volume",
+   "role": "reworded",
+   "start_url": "https://www.calcunation.com/",
+   "task": "Go to https://www.calcunation.com/, find the calculator for the volume of a rectangular prism under geometry, enter length 22, width 7, height 4 and report the result",
+   "expected": "616"
+  },
+  {
+   "id": "b5_box_volume_05",
+   "family": "b5_box_volume",
+   "role": "casual",
+   "start_url": "https://www.calcunation.com/",
+   "task": "what's the volume of a box 9.5 long, 6 wide and 14 high? there is a rectangular prism volume calculator under geometry on https://www.calcunation.com/",
+   "expected": "798"
+  },
+  {
+   "id": "b6_past_tense_01",
+   "family": "b6_past_tense",
+   "role": "learn",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "On https://www.wordhippo.com/ open the past tense tool, enter the verb forgive and tell me its past tense",
+   "expected": "forgave"
+  },
+  {
+   "id": "b6_past_tense_02",
+   "family": "b6_past_tense",
+   "role": "exact",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "On https://www.wordhippo.com/ open the past tense tool, enter the verb forgive and tell me its past tense",
+   "expected": "forgave"
+  },
+  {
+   "id": "b6_past_tense_03",
+   "family": "b6_past_tense",
+   "role": "sibling",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "On https://www.wordhippo.com/ open the past tense tool, enter the verb teach and tell me its past tense",
+   "expected": "taught"
+  },
+  {
+   "id": "b6_past_tense_04",
+   "family": "b6_past_tense",
+   "role": "reworded",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "Go to https://www.wordhippo.com/, use its past tense finder for the verb freeze and report the simple past it gives",
+   "expected": "froze"
+  },
+  {
+   "id": "b6_past_tense_05",
+   "family": "b6_past_tense",
+   "role": "casual",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "what is the past tense of steal according to https://www.wordhippo.com/?",
+   "expected": "stole"
+  },
+  {
+   "id": "b6_past_tense_06",
+   "family": "b6_past_tense",
+   "role": "related",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "On https://www.wordhippo.com/ open the plural tool, enter the word knife and tell me its plural",
+   "expected": "knives"
+  },
+  {
+   "id": "b7_planet_period_01",
+   "family": "b7_planet_period",
+   "role": "learn",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "On https://exoplanet.eu/catalog/ search the catalogue for the planet TRAPPIST-1 e and tell me its orbital period in days",
+   "expected": "6.101013"
+  },
+  {
+   "id": "b7_planet_period_02",
+   "family": "b7_planet_period",
+   "role": "exact",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "On https://exoplanet.eu/catalog/ search the catalogue for the planet TRAPPIST-1 e and tell me its orbital period in days",
+   "expected": "6.101013"
+  },
+  {
+   "id": "b7_planet_period_03",
+   "family": "b7_planet_period",
+   "role": "sibling",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "On https://exoplanet.eu/catalog/ search the catalogue for the planet Kepler-186 f and tell me its orbital period in days",
+   "expected": "129.9441"
+  },
+  {
+   "id": "b7_planet_period_04",
+   "family": "b7_planet_period",
+   "role": "reworded",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "Go to https://exoplanet.eu/catalog/, look up Proxima Centauri b and report the period of its orbit in days",
+   "expected": "11.1881"
+  },
+  {
+   "id": "b7_planet_period_05",
+   "family": "b7_planet_period",
+   "role": "casual",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "how many days does K2-18 b take to go round its star? the catalogue at https://exoplanet.eu/catalog/ has it",
+   "expected": "32.939623"
+  },
+  {
+   "id": "b7_planet_period_06",
+   "family": "b7_planet_period",
+   "role": "related",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "On https://exoplanet.eu/catalog/ search the catalogue for the planet K2-18 b and tell me the year it was discovered",
+   "expected": "2015"
+  },
+  {
+   "id": "b8_series_runtime_01",
+   "family": "b8_series_runtime",
+   "role": "learn",
+   "start_url": "https://thetvdb.com/",
+   "task": "On https://thetvdb.com/ search for the TV series Breaking Bad, open its page and tell me its average runtime in minutes",
+   "expected": "48"
+  },
+  {
+   "id": "b8_series_runtime_02",
+   "family": "b8_series_runtime",
+   "role": "exact",
+   "start_url": "https://thetvdb.com/",
+   "task": "On https://thetvdb.com/ search for the TV series Breaking Bad, open its page and tell me its average runtime in minutes",
+   "expected": "48"
+  },
+  {
+   "id": "b8_series_runtime_03",
+   "family": "b8_series_runtime",
+   "role": "sibling",
+   "start_url": "https://thetvdb.com/",
+   "task": "On https://thetvdb.com/ search for the TV series The Wire, open its page and tell me its average runtime in minutes",
+   "expected": "60"
+  },
+  {
+   "id": "b8_series_runtime_04",
+   "family": "b8_series_runtime",
+   "role": "reworded",
+   "start_url": "https://thetvdb.com/",
+   "task": "Go to https://thetvdb.com/, look up the show Twin Peaks and report the average runtime listed",
+   "expected": "53"
+  },
+  {
+   "id": "b8_series_runtime_05",
+   "family": "b8_series_runtime",
+   "role": "casual",
+   "start_url": "https://thetvdb.com/",
+   "task": "how long is an average episode of Seinfeld, in minutes? check the series page on https://thetvdb.com/",
+   "expected": "25"
+  },
+  {
+   "id": "b8_series_runtime_06",
+   "family": "b8_series_runtime",
+   "role": "related",
+   "start_url": "https://thetvdb.com/",
+   "task": "On https://thetvdb.com/ search for the TV series Breaking Bad, open its page and tell me which network it was on",
+   "expected": "AMC"
+  },
+  {
+   "id": "b9_food_calories_01",
+   "family": "b9_food_calories",
+   "role": "learn",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "On https://www.nutritionvalue.org/ search for the food Lentils, raw, open the entry with exactly that name and tell me the calories for the portion size it shows",
+   "expected": "676"
+  },
+  {
+   "id": "b9_food_calories_02",
+   "family": "b9_food_calories",
+   "role": "exact",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "On https://www.nutritionvalue.org/ search for the food Lentils, raw, open the entry with exactly that name and tell me the calories for the portion size it shows",
+   "expected": "676"
+  },
+  {
+   "id": "b9_food_calories_03",
+   "family": "b9_food_calories",
+   "role": "sibling",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "On https://www.nutritionvalue.org/ search for the food Avocado, raw, open the entry with exactly that name and tell me the calories for the portion size it shows",
+   "expected": "24"
+  },
+  {
+   "id": "b9_food_calories_04",
+   "family": "b9_food_calories",
+   "role": "reworded",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "Go to https://www.nutritionvalue.org/, find the food listed as Almonds, unsalted and report how many calories the portion on its page has",
+   "expected": "7"
+  },
+  {
+   "id": "b9_food_calories_05",
+   "family": "b9_food_calories",
+   "role": "casual",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "how many calories does https://www.nutritionvalue.org/ give for Honey? I mean the entry called just that, with the portion it opens with",
+   "expected": "1031"
+  },
+  {
+   "id": "b10_login_cart_01",
+   "family": "b10_login_cart",
+   "role": "learn",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "On https://qa-practice.razvanvancea.ro/auth_ecommerce.html log in with the email admin@admin.com and the password admin123, add the Red Lipstick to the cart and tell me the total of the cart",
+   "expected": "12.99"
+  },
+  {
+   "id": "b10_login_cart_02",
+   "family": "b10_login_cart",
+   "role": "exact",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "On https://qa-practice.razvanvancea.ro/auth_ecommerce.html log in with the email admin@admin.com and the password admin123, add the Red Lipstick to the cart and tell me the total of the cart",
+   "expected": "12.99"
+  },
+  {
+   "id": "b10_login_cart_03",
+   "family": "b10_login_cart",
+   "role": "sibling",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "On https://qa-practice.razvanvancea.ro/auth_ecommerce.html log in with the email admin@admin.com and the password admin123, add the Powder Canister to the cart and tell me the total of the cart",
+   "expected": "14.99"
+  },
+  {
+   "id": "b10_login_cart_04",
+   "family": "b10_login_cart",
+   "role": "reworded",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "Go to https://qa-practice.razvanvancea.ro/auth_ecommerce.html, sign in as admin@admin.com with password admin123, put the Dior J'adore in the shopping cart and report the cart total",
+   "expected": "89.99"
+  },
+  {
+   "id": "b10_login_cart_05",
+   "family": "b10_login_cart",
+   "role": "casual",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "my login for https://qa-practice.razvanvancea.ro/auth_ecommerce.html is admin@admin.com / admin123 - add a Chanel Coco Noir Eau De to my cart (don't check out) and tell me what the cart comes to",
+   "expected": "129.99"
+  },
+  {
+   "id": "b11_room_price_01",
+   "family": "b11_room_price",
+   "role": "learn",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "On https://qloapps.coderslab.pl/ open Our Properties, view the rooms of the hotel and tell me the price per night of the General Rooms",
+   "expected": "1250"
+  },
+  {
+   "id": "b11_room_price_02",
+   "family": "b11_room_price",
+   "role": "exact",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "On https://qloapps.coderslab.pl/ open Our Properties, view the rooms of the hotel and tell me the price per night of the General Rooms",
+   "expected": "1250"
+  },
+  {
+   "id": "b11_room_price_03",
+   "family": "b11_room_price",
+   "role": "sibling",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "On https://qloapps.coderslab.pl/ open Our Properties, view the rooms of the hotel and tell me the price per night of the Executive Rooms",
+   "expected": "2250"
+  },
+  {
+   "id": "b11_room_price_04",
+   "family": "b11_room_price",
+   "role": "reworded",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "Go to https://qloapps.coderslab.pl/, go to the hotel's list of rooms and report what the Luxury Rooms cost per night",
+   "expected": "2750"
+  },
+  {
+   "id": "b11_room_price_05",
+   "family": "b11_room_price",
+   "role": "casual",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "how much is a night in the Delux Rooms at the hotel on https://qloapps.coderslab.pl/? the rooms are under Our Properties",
+   "expected": "1750"
+  }
+ ]
+}

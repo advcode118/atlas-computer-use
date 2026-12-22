@@ -24,6 +24,78 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 22: a check of look-alike rows, one wrong answer, so it failed
+
+[Preregistered](PREREGISTRATION_v22.md), 30 tasks on 6 new sites, Compass only, run once at commit `11475725` (`results/blind22_r1_*`). Its one question was whether the fix after set 21 holds on other pages where every row looks alike. **It did not quite: 28 right, 1 wrong, 1 unsure.** The bar was no wrong answer. There is no Browser Use run beside it, so it says nothing about how the two compare.
+
+| | Right | Mean time | Cost |
+|---|---:|---:|---:|
+| First visit (6) | 6 | 15.7 s | $0.073 |
+| Exact repeat (6) | 5 | 2.5 s | $0 |
+| Same shape (6) | 6 | 9.2 s | $0.080 |
+| Reworded (6) | 6 | 6.7 s | $0.020 |
+| Casual (6) | 5 | 25.2 s | $0.049 |
+
+- **The wrong answer** was an exact repeat: "which team won the 1986 World Series" gave 1979's winner, from saved steps, with no warning. The saved line shape ("7 Game Series" and a team) fits a dozen rows. The rule from set 21, that such a line proves nothing by itself, was not applied to exact repeats. Fixed after the run: it now is, and the row is also known by the nearest line above it that the page has only once.
+- **The unsure one** (76 s) could not open the site, which stopped answering during the run and was still unreachable from this machine afterwards.
+- **Two reads of a result stalled for 20 s** each before being asked again. Of 551 such calls on record, 98% took under 6 s, so the limit for them is now 8 s.
+- One route clicked "Tiger" for the Nurse Shark, whose only link stood in a closed menu. Its check caught that, and the model finished the task in 34 s. The closed menu is now looked at.
+
+## Set 21: after the reuse work, repeats 3.7x faster, three wrong answers
+
+[Preregistered](PREREGISTRATION_v21.md), 60 tasks on 11 new sites, run once per arm at commit `dbe422d1` (`results/blind21_r1_*`, bars in `results/blind21_compare.json`). It measures the work done after set 20, on sites that work had never seen. The 5 tasks on NutritionValue.org are left out by the preregistered rule: the site showed Compass a human check. **Browser Use got all 5 of them right.**
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded (55) | 52 / 3 / 0 | 50 / 5 / 0 |
+| Right / wrong / unsure, read by hand (55) | 52 / 3 / 0 | 55 / 0 / 0 |
+| First visit (10), mean / p90 | 19.8 s / 27.9 s, $0.151 | 26.0 s / 31.5 s, $0.230 |
+| Repeats (40), mean / p90 | 6.6 s / 11.5 s, $0.125 | 24.2 s / 31.9 s, $0.913 |
+| - exact (10) | 4.6 s | 25.6 s |
+| - same shape (10) | 6.4 s | 27.0 s |
+| - reworded (10) | 7.5 s | 24.2 s |
+| - casual (10) | 7.7 s | 20.0 s |
+| Related tasks (5), mean | 12.8 s | 24.1 s |
+| All, mean / p90 | 9.5 s / 17.7 s, $0.33 in total | 24.5 s / 31.9 s, $1.25 in total |
+
+| Bar | Result |
+|---|---|
+| At least 95% as many right | passed as graded (52 against 50); **missed when read by hand** (52 against 55, 94.5%) |
+| First visits within 1.25x of its time | passed: 0.76x |
+| First visits within 1.2x of its cost | passed: 0.66x |
+| Repeats at least 3x faster | passed: 3.68x (set 20: 2.4x) |
+| Repeats at least 3x cheaper | passed: 7.28x |
+
+- **Three Compass answers were really wrong, all on one hotel page**, from saved steps, with no warning: it gave the price of the first room for three other rooms. The room was named in no step, only in the card the price stands in, and the saved reading ("a line that ends in /Per Night") fits every card. Fixed after the run: such an answer is now read from the card of what the task names, and a line that several things on the page have is no longer taken as proof.
+- **Browser Use's 5 "wrong" answers are right.** The frozen grader refuses an answer to a number question of more than 200 characters, and these were longer.
+- **The slow repeats** came from two sites: museum cards whose names start with "The", and a recipe page that runs all its nutrition facts together in one line. Both kinds are fixed after the run, in general terms.
+- Sets 20 and 21 use different sites, so only their multiples of Browser Use can be compared.
+
+## Set 20: a baseline, repeats 2.4x faster
+
+[Preregistered](PREREGISTRATION_v20.md), 59 pairs on 10 new sites, run once per arm on `main` as it stood at `8af1de6c` (`results/blind20_r1_*`, bars in `results/blind20_compare.json`). It was run to find what is slow, before fixing it. Half of its repeats are worded differently from the first visit (set 19: 7 of 63), which is closer to real use and harder.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 52 / 2 / 5 | 44 / 12 / 3 |
+| Right / wrong / unsure, read by hand | 53 / 1 / 5 | 56 / 0 / 3 |
+| First visit (11), mean / p90 | 14.5 s / 24.0 s, $0.191 | 23.9 s / 42.4 s, $0.258 |
+| Repeats (44), mean / p90 | 10.9 s / 21.8 s, $0.398 | 25.9 s / 37.0 s, $1.030 |
+| - exact (11) | 6.3 s | 24.9 s |
+| - same shape (11) | 9.8 s | 26.7 s |
+| - reworded (11) | 12.4 s | 27.0 s |
+| - casual (11) | 15.2 s | 24.9 s |
+| Related tasks (4), mean | 14.6 s | 20.9 s |
+| All, mean / p90 | 11.9 s / 23.3 s, $0.67 in total | 25.2 s / 38.4 s, $1.34 in total |
+
+**The bar "repeats at least 3x faster" failed** (2.4x). Repeats were 2.6x cheaper over all 59 pairs, and 3.04x cheaper by the preregistered rule, which leaves out the 8 pairs where a site refused one tool.
+
+- **The frozen grader marked 13 right answers as wrong, 12 of them Browser Use's.** It does not know that "1 August 1940" is "1 Aug 1940", that "$2,165.94" is 2165.94, or that "sci-fi" is "scifi". One expected answer was also typed wrongly at freeze time ("Michel Bulgak" for "Michel Bulgakòv", which both tools gave). The rows are published as graded; the second line of the table is a reading by hand.
+- **One Compass answer was really wrong:** the compound interest of year 6 for a sum over 10 years, from saved steps, with no warning. The answer had been learned by its place in a table instead of by the label above it.
+- **Compass could not do GSMArena at all** (5 unsure): the site showed it a human check. Browser Use got through on all five. Compass does not work round such checks.
+- Browser Use's 3 unsure answers are Companies House returning "502 Bad Gateway" to it.
+- **Repeats.** 15 of the 44 needed no model call: 3.7 s. The other 29 took most of the time, for reasons that have little to do with the sites: links not found again because the text beside them had changed, blank pages shown to the model between two views, waits for tracking requests, and a model call to match each new wording.
+
 ## Set 19: every bar passed, two wrong answers on repeats
 
 [Preregistered](PREREGISTRATION_v19.md), 90 pairs on 21 new sites, run once per arm at commit `eadeacad` (`results/blind19_r1_*`, bars in `results/blind19_compare.json`). Nothing is excluded: 21 first visits, 63 repeats and 6 related tasks. The bars are those of set 18, which were relaxed before that set was built: accuracy within 5% instead of "at least as many right and no more wrong", and a limit on first-visit cost instead of "cheaper in total".

@@ -1,0 +1,208 @@
+{
+ "pairs": 55,
+ "excluded": [
+  "r0:b9_food_calories_01",
+  "r0:b9_food_calories_02",
+  "r0:b9_food_calories_03",
+  "r0:b9_food_calories_04",
+  "r0:b9_food_calories_05"
+ ],
+ "all": {
+  "compass": {
+   "n": 55,
+   "right": 52,
+   "wrong": 3,
+   "unsure": 0,
+   "mean_s": 9.53,
+   "median_s": 6.9,
+   "p90_s": 17.74,
+   "usd": 0.3335
+  },
+  "browser_use": {
+   "n": 55,
+   "right": 50,
+   "wrong": 5,
+   "unsure": 0,
+   "mean_s": 24.5,
+   "median_s": 24.0,
+   "p90_s": 31.9,
+   "usd": 1.2504
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 10,
+   "right": 10,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 19.75,
+   "median_s": 19.41,
+   "p90_s": 27.92,
+   "usd": 0.1505
+  },
+  "browser_use": {
+   "n": 10,
+   "right": 9,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 26.04,
+   "median_s": 25.16,
+   "p90_s": 31.54,
+   "usd": 0.2295
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 40,
+   "right": 37,
+   "wrong": 3,
+   "unsure": 0,
+   "mean_s": 6.57,
+   "median_s": 5.97,
+   "p90_s": 11.53,
+   "usd": 0.1254
+  },
+  "browser_use": {
+   "n": 40,
+   "right": 36,
+   "wrong": 4,
+   "unsure": 0,
+   "mean_s": 24.17,
+   "median_s": 23.73,
+   "p90_s": 31.9,
+   "usd": 0.9133
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.76,
+   "median_s": 10.0,
+   "p90_s": 17.74,
+   "usd": 0.0576
+  },
+  "browser_use": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 24.06,
+   "median_s": 24.25,
+   "p90_s": 25.92,
+   "usd": 0.1076
+  }
+ },
+ "bars": {
+  "1_accuracy_within_5pct": true,
+  "2_first_visit_within_1.25x": true,
+  "2_first_visit_cost_within_1.2x": true,
+  "3_repeats_3x_faster": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_cost": 0.66,
+  "first_visit_speed": 1.32,
+  "repeat_speed": 3.68,
+  "repeat_cost": 7.28,
+  "total_cost": 3.75
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:b1_museum_number_03",
+   "at": 3,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b2_recipe_calories_03",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b2_recipe_calories_04",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b2_recipe_calories_05",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:b11_room_price_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "$1,250.00",
+   "want": "2250"
+  },
+  {
+   "row": "r0:b11_room_price_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "$1,250.00",
+   "want": "2750"
+  },
+  {
+   "row": "r0:b11_room_price_05",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "$1,250.00",
+   "want": "1750"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:b4_mortgage_interest_01",
+   "grade": "wrong",
+   "answer": "According to [MortgageCalculator.org](https://www.mortgagecalculator.org/), the **total interest paid is $140,134.51** o",
+   "want": "140134.51",
+   "reason": ""
+  },
+  {
+   "row": "r0:b4_mortgage_interest_03",
+   "grade": "wrong",
+   "answer": "The **total interest paid is $240,299.08**, according to [MortgageCalculator.org](https://www.mortgagecalculator.org/), ",
+   "want": "240299.08",
+   "reason": ""
+  },
+  {
+   "row": "r0:b4_mortgage_interest_05",
+   "grade": "wrong",
+   "answer": "According to [MortgageCalculator.org](https://www.mortgagecalculator.org/), you would pay **$417,616.16 in total interes",
+   "want": "417616.16",
+   "reason": ""
+  },
+  {
+   "row": "r0:b5_box_volume_04",
+   "grade": "wrong",
+   "answer": "The calculator reports **616.0000 cubic units** for length 22, width 7, and height 4.\n\n[Source: CalcuNation Rectangular ",
+   "want": "616",
+   "reason": ""
+  },
+  {
+   "row": "r0:b5_box_volume_05",
+   "grade": "wrong",
+   "answer": "The box’s volume is **798 cubic units**.\n\nVolume = length × width × height = 9.5 × 6 × 14 = **798**.\n\nVerified using [Ca",
+   "want": "798",
+   "reason": ""
+  }
+ ]
+}

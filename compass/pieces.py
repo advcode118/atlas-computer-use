@@ -19,17 +19,17 @@ from typing import Any
 from compass.actions import _path_key, fill_in
 
 MOST = 14  # pieces offered at once
-_GAP = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_GAP = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)((?::\w+)?)\}")
 
 
 def _gaps(x: Any) -> list[str]:
     """The inputs a step or a part of one uses, in order, each once."""
-    return list(dict.fromkeys(_GAP.findall(json.dumps(x, ensure_ascii=False, sort_keys=True))))
+    return list(dict.fromkeys(m.group(1) for m in _GAP.finditer(json.dumps(x, ensure_ascii=False, sort_keys=True))))
 
 
 def _renamed(x: Any, names: dict[str, str]) -> Any:
     if isinstance(x, str):
-        return _GAP.sub(lambda m: "{" + names.get(m.group(1), m.group(1)) + "}", x)
+        return _GAP.sub(lambda m: "{" + names.get(m.group(1), m.group(1)) + m.group(2) + "}", x)
     if isinstance(x, list):
         return [_renamed(v, names) for v in x]
     if isinstance(x, dict):

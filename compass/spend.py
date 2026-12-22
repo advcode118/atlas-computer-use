@@ -131,7 +131,7 @@ class SpendLedger:
                 try:
                     fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                     break
-                except FileExistsError:
+                except (FileExistsError, PermissionError):  # Windows says "denied" while another process removes the lock
                     try:
                         if time.time() - os.path.getmtime(lock_path) > 60.0:
                             os.remove(lock_path)
@@ -388,7 +388,7 @@ def responses_call(
                     OPENAI_RESPONSES_URL,
                     content=raw_body,
                     headers=headers,
-                    timeout=timeout,
+                    timeout=timeout if attempt == 0 else max(timeout, 20.0),  # a short limit is for a stalled call, not for a slow day
                 )
             except httpx.HTTPError as exc:
                 last_exc = exc

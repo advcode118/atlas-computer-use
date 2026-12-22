@@ -54,7 +54,8 @@ STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
-_CHALLENGE = re.compile(r"verify you are human|are you a robot|captcha|checking your browser|just a moment", re.I)
+_CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a robot|captcha|"
+                        r"checking your browser|security verification|just a moment", re.I)
 
 # ---- page scripts ------------------------------------------------------------------------------------------------
 
@@ -169,11 +170,15 @@ const inBlock = (kin, value) => { const v = low(value); const home = new Map();
   const blocks = [...new Set(home.values())]; const least = blocks.filter(b => !blocks.some(x => x !== b && b.contains(x)));
   return least.length === 1 ? kin.filter(e => home.get(e) === least[0]) : []; };
 // The links that lead where the route goes.
-const byAddress = spec => { const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
+const byAddress = (spec, shown = true) => { const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
     decodeURIComponent(x.pathname + x.search).toLowerCase().replace(/[\s_+-]+/g, '-').replace(/\/$/, ''); } catch (err) { return ''; } };
-  const to = key(spec.goes); return listed().filter(vis).filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to); };
+  const to = key(spec.goes); return (shown ? listed().filter(vis) : [...document.querySelectorAll('a[href]')]).filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to); };
+// links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
+const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
+const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
 const findAll = (spec) => {
-  if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address']; }
+  if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
+    const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu']; }  // only in a menu that is closed now
   if (spec.within) { const bare = Object.assign({}, spec, {near: ''}); const pool = spec.plain ? plainAll(spec.name) : listed().filter(vis);
     for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
     return [[], 'none']; }  // never a button of another card
@@ -184,6 +189,10 @@ const findAll = (spec) => {
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
   hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
   if (spec.near && !((spec.firm || {}).near || []).length) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
+  // The task names the link, and what stood near it was about the first one ("FC Bayern Munich"): every link of that name
+  // leads to the same place (a picture and a name in one card).
+  if (((spec.firm || {}).name || []).length && spec.role === 'link' && !((spec.firm || {}).near || []).length) {
+    hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); hit = leads(hit); if (oneAddress(hit)) return [hit.slice(0, 1), 'one-address']; }
   // the task's value with another sign before it ("\u00a3 Pound Sterling", "\u20ac Euro"): all its letters and numbers agree
   if (((spec.firm || {}).name || []).length) { const bare = t => maskd(t).replace(/[^\p{L}\p{N}#]+/gu, ' ').trim();
     hit = all.filter(e => roleOf(e) === spec.role && bare(nameOf(e)) === bare(spec.name) && firm(spec, 'name', nameOf(e)));
@@ -215,6 +224,12 @@ const findAll = (spec) => {
     if (hit.length && (spec.first_named || new Set(hit.map(e => e.href)).size === 1)) return [hit.slice(0, 1), 'lead']; }
   if (spec.goes) {  // other words around the value ("409 Conflict", "425 Too Early"), but the link leads where the route goes
     hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address']; }
+  // the name, then figures or details of it ("Dell Chromebook 11 3120 (11.6\", ...)"), when one place alone is called so. Not
+  // the name, then another word: a "Moth Trap" is no moth and an "iPhone 15 Pro" is not the iPhone 15.
+  if (spec.lead && spec.role === 'link') { const L = low(spec.lead);
+    hit = all.filter(e => e.tagName === 'A' && low(nameOf(e)).startsWith(L) && /^\s*[-\u2013,:(\/|\d]/.test(low(nameOf(e)).slice(L.length)) &&
+      !/\d$/.test(L + (/^\d/.test(low(nameOf(e)).slice(L.length)) ? '' : 'x')));
+    if (oneAddress(hit)) return [hit.slice(0, 1), 'lead']; }
   if (spec.menu) {  // in a part of the menu that this route does not open: the link says where it leads, if there is one such place
     const here = location.href.split('#')[0]; hit = [...document.querySelectorAll('a[href]')].filter(e => !vis(e) && low(nameOf(e)) === low(spec.name) &&
       /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
@@ -342,7 +357,7 @@ PROBE_JS = "(spec) => {" + _PRELUDE + r"""
 
 # Mark the element a spec resolves to so Playwright can act on it with real events.
 RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
-  const [hit, how] = findAll(spec);
+  let [hit, how] = findAll(spec);
   let pick = null;
   if (hit.length === 1) pick = hit[0];
   else if (hit.length > 1 && Number.isInteger(spec.nth) && spec.nth < hit.length && spec.count === hit.length) pick = hit[spec.nth];
@@ -352,6 +367,9 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
   if (!pick && spec.first_named) {  // the task names it and the route took the first one so named (a search's top result)
     const nn = how === 'lead' ? hit : listed().filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
     if (nn.length) pick = nn[0]; }
+  if (!pick && hit.length > 1 && ((spec.firm || {}).name || []).length) hit = leads(hit);
+  if (!pick && hit.length && ((spec.firm || {}).name || []).length && hit.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) &&
+      new Set(hit.map(e => e.href.split('#')[0])).size === 1) pick = hit[0];  // a picture and a name that lead to one place
   if (pick) pick.setAttribute('data-compass-t', mark);
   return { n: hit.length, how, ok: !!pick, to: pick ? (pick.closest('a[href]') || {}).href || '' : '' };
 }"""
@@ -359,7 +377,7 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
 FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
   const el = document.querySelector('[data-compass-i="' + i + '"]'); if (!el) return false;
   const nn = listed().filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
-  if (nn.length < 2) return false;
+  if (nn.length < 2 || oneAddress(leads(nn))) return false;
   const to = e => (e.closest('a') || {}).href || '';
   return nn[0] === el || (!!to(el) && to(nn[0]) === to(el));
 }"""
@@ -466,7 +484,12 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
     for (const [tag, k] of spec.seen[1]) { if (!e) break; e = [...e.children].filter(x => x.tagName.toLowerCase() === tag && shown(x))[k] || null; }
     b = text(e); }
   if (a && b && a !== b) return null;  // "the first one shown" is not where it was: do not guess
-  const c = a || b || (spec.short ? text(get(spec.short)) : null); if (c || !spec.lead) return c;
+  const c = a || b || (spec.short ? text(get(spec.short)) : null); if (c) return c;
+  if (spec.label && !spec.block) {  // the same list of facts, one line further down: this page has a fact more or less
+    const up = spec.sel.split(' > '); const k = up.findLastIndex(x => /^(dl|table)\b/.test(x)); const box = k >= 0 ? get(up.slice(0, k + 1).join(' > ')) : null;
+    const got = new Set(box ? [...box.querySelectorAll('dd,td')].filter(e => { const p = shown(e) && pairOf(e); return p && word(p[0].innerText) === low(spec.label); }).map(text) : []);
+    return got.size === 1 ? [...got][0] : null; }
+  if (!spec.lead) return null;
   const got = new Set([...document.querySelectorAll('body *')].filter(e => leadOf(e) === low(spec.lead) && vis(e)).map(text));
   return got.size === 1 ? [...got][0] : null; }"""
 
@@ -576,7 +599,8 @@ def same_option(a: Any, b: Any) -> bool:
     return bool(_low(a)) and one(a) == one(b)
 
 
-DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
+DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
+                     r"^continue with(?:out)? \b.*\bcookies\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
                      r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^do not consent\b", re.I)  # closing a banner: no choice of the task's
 
 
@@ -596,18 +620,43 @@ def _path_key(url: str) -> str:
     return (p.path or "/").rstrip("/") + (("?" + p.query) if p.query else "")
 
 
-_PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(:slug)?\}")
+_PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(:\w+)?\}")
 
 
 def _slug(v: str) -> str:
     return str(v).lower().replace(" ", "-")
 
 
+# What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
+_PARTS: dict[str, Callable[[str], str]] = {
+    "slug": _slug,
+    "digits": lambda v: (re.fullmatch(r"[^\W\d_]{1,5}[-\u2010\u2011 ]?(\d+)", v.strip()) or ("", ""))[1],  # a code; never "5.5 years"
+    "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
+    "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
+    "last": lambda v: (v.split() or [""])[-1],
+    "first": lambda v: (v.split() or [""])[0],
+}
+
+
+def part_of(typed: str, params: dict[str, str]) -> str:
+    """The gap for something typed that is only a part of one value of the task, or "" when that is not beyond doubt."""
+    got = []
+    for name, value in params.items():
+        v = str(value)
+        if _low(v) == _low(typed):
+            return ""
+        if typed.isdigit() and _PARTS["digits"](v) == typed:
+            got.append("{" + name + ":digits}")
+        elif len(v.split()) > 1 and len(typed) > 2:
+            got += ["{" + name + ":" + k + "}" for k in ("last", "first") if _low(_PARTS[k](v)) == _low(typed)]
+    return got[0] if len(got) == 1 else ""
+
+
 def _filled(m: re.Match, values: dict[str, str]) -> str:
     if m.group(1) not in values:
         return m.group(0)
     v = str(values[m.group(1)])
-    return _slug(v) if m.group(2) else v
+    return _PARTS[m.group(2)[1:]](v) if m.group(2) else v
 
 
 def _outside_gaps(text: str, fn: Callable[[str], str]) -> str:
@@ -659,6 +708,7 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
     if not url:
         pieces = re.split(f"({_URL_IN_TEXT.pattern})", out)
         return "".join(p if _URL_IN_TEXT.fullmatch(p) else _templatize_plain(p, params) for p in pieces)
+    out = _once(out)
     origin = _ORIGIN.match(out)
     head, rest = (origin.group(1), out[origin.end():]) if origin else ("", out)
     for name, value in sorted(params.items(), key=lambda kv: -len(str(kv[1]))):
@@ -710,7 +760,14 @@ def lone_letter(name: str, task: str) -> str:
     return got[0] if len(got) == 1 and len(re.findall(_bounded(got[0]), task, re.I)) == 1 else ""
 
 
+def _once(address: str) -> str:
+    """An address that the site encoded twice ("?q=nessun%2Bdorma%2B", "%2520"), encoded once."""
+    x = re.sub(r"%25(?=[0-9a-f]{2})", "%", address, flags=re.I)
+    return re.sub(r"(?<!%2B)(?<=[a-z0-9]{2})%2B(?=$|[&#])", "", re.sub(r"(?<!%2B)(?<=\w)%2B(?=[a-z0-9])", "%20", x, flags=re.I), flags=re.I) if "%2B" in x.upper() else x
+
+
 def _decoded(part: str) -> str:
+    part = _once(part)
     path, _, query = part.partition("?")
     return _low(unquote(path)) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
 
@@ -724,6 +781,18 @@ def _ids(s: str) -> str:
     return re.sub(r"[a-z0-9]*\d[a-z0-9]*", "#", s)
 
 
+def _names_same(recorded: str, want: str, have: str) -> bool:
+    """/item/O73113/the-{object}-salt-cellar-unknown and /item/O33883/the-heneage-jewel-locket-hilliard: the same kind of
+    address, whose last part starts with the name asked for and then describes that one thing."""
+    r, w, h = (x.partition("?")[0].strip("/").split("/") for x in (recorded, want, have))
+    if len(r) < 2 or not len(r) == len(w) == len(h) or [_ids(x) for x in w[:-1]] != [_ids(x) for x in h[:-1]] or "{" in "".join(r[:-1]):
+        return False
+    gap = re.match(r"(?:(?:the|an?)-)?\{\w+(?::\w+)?\}(?=-)", r[-1])
+    rest = re.sub(r"[\s_-]+", "-", r[-1][gap.end():]) if gap else ""
+    name = _low(w[-1])[:-len(rest)] if rest and _low(w[-1]).endswith(_low(rest)) else ""
+    return len(name) > 5 and _low(h[-1]).startswith(name + "-")
+
+
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
     """``ids_follow``: the step's target was chosen by a task value (a product link), so numbers in the address it
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
@@ -733,7 +802,7 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
         return True
     dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
     want, have = dashed(want), dashed(have)
-    if want == have or (ids_follow and _ids(want) == _ids(have)):
+    if want == have or (ids_follow and (_ids(want) == _ids(have) or _names_same(recorded, want, have))):
         return True
     # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
     wp, _, wq = want.partition("?")
@@ -932,9 +1001,12 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None):
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False):
         self.web = web
         self.start_url = url
+        self._ready_at: str | None = None
+        self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
+        self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
@@ -1290,6 +1362,23 @@ class Tab:
         """Is the cursor in a box that holds ``value``?"""
         return bool(value) and bool(self.on(lambda tab: tab.evaluate(FOCUSED_JS, value)))
 
+    def ready(self) -> None:
+        """Following a saved route: before a control of a page just opened is used, let the page's own scripts take hold."""
+        def work(tab):
+            with contextlib.suppress(Exception):
+                tab.wait_for_load_state("load", timeout=1500)
+        here = _path_key(self.nav_log[-1] if self.nav_log else "")
+        if self.brisk and self._ready_at != here:
+            self.on(work)
+            self._ready_at = here
+
+    def covered(self, sel: str) -> str:
+        """What lies over the element at ``sel``, or "" when a person could click it."""
+        try:
+            return str(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, OVER_JS)) or "")
+        except Exception:  # noqa: BLE001 - it is gone: say it cannot be reached
+            return "?"
+
     def loading(self) -> bool:
         """Is the page still waiting for anything it asked for?"""
         busy = getattr(self.session, "_busy", None)
@@ -1305,11 +1394,13 @@ class Tab:
                 pass
             end = time.monotonic() + most_s
             last, since, text_since = None, time.monotonic(), time.monotonic()
+            begun = since
             site = registrable(urlsplit(tab.url).hostname or "")
+            brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end:
                 try:
                     now_sig = tab.evaluate("() => [location.href, document.body ? document.body.innerText.length : 0, "
-                                           "document.body ? document.body.getElementsByTagName('*').length : 0]")
+                                           "document.body ? document.body.getElementsByTagName('*').length : 0, performance.timeOrigin]")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
@@ -1318,9 +1409,14 @@ class Tab:
                 if now_sig != last:
                     last, since = now_sig, t
                 still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
-                if busy and still < 2.5 and busy.loading("" if still < 1.5 else site):
+                was = self._was  # another view of the same document, with most of the text gone: the new one is on its way
+                bare = was and now_sig and now_sig[3] == was[3] and now_sig[0].partition("#")[0] != was[0].partition("#")[0] and now_sig[1] < was[1] / 3
+                if (now_sig is None or now_sig[1] < 20 or bare and still < 1.2 and not brisk) and still < 2.5 and t - begun < 3.0:
+                    pass  # as when the page is blank
+                elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
                     pass
-                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(700, quiet_ms):
+                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms):
+                    self._was = now_sig or self._was
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
                 tab.wait_for_timeout(50)
             return str(tab.url or "")
@@ -1596,7 +1692,7 @@ class Tab:
             if "intercepts pointer events" in msg and loc.evaluate(KEYED_JS):
                 loc.press("Enter", timeout=1500)  # the page's own layout lies over its button: the keyboard still reaches it
                 return
-            loc.click(timeout=4500)
+            loc.click(timeout=2500)
 
     def _at(self, idx: Any) -> str:
         return f'[data-compass-i="{idx}"]'
@@ -1966,7 +2062,7 @@ def acting_params(skill: dict) -> set[str]:
     replays only the task it was learned on (an exact repeat), never one with another value.
     """
     used: set[str] = set()
-    rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::slug)?\}")
+    rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
     for st in skill.get("steps") or []:
         if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):
             used.clear()  # whatever the values chose so far, this goes to the same one thing every time
@@ -2007,7 +2103,15 @@ def same_place_asked(skill: dict, task: str, values: dict[str, str]) -> bool:
     summary = re.sub(r"\{[^{}]*\}", " ", _low(_URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
     moves = [st for st in skill.get("steps") or [] if (st.get("after") or {}).get("url")]
     return sorted(set(_PLACE_WORDS.findall(rest))) == sorted(set(_PLACE_WORDS.findall(summary))) and \
-        bool(moves) and chosen_by_task(moves[-1])  # and it is the page of the thing the task names, not a list
+        bool(moves) and (chosen_by_task(moves[-1]) or "{" in moves[-1]["after"]["url"].replace("{*}", ""))
+    # and it is the page of the thing the task names (its link, or /search?q={name}), not a list
+
+
+def names_in(task: str) -> set[str]:
+    """What a task names: its numbers and capitalised words, but for one that only starts a sentence."""
+    rest = _URL_IN_TEXT.sub(" ", task)
+    starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?:]\s+)([^\W\d_]\w*)", rest)}
+    return {_low(w) for w in re.findall(r"\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
 
 
 def says_fixed(skill: dict, task: str) -> bool:
@@ -2055,7 +2159,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     got = {}
     if step.get("target"):
         spec = fill_in(step["target"], values)
-        spec["firm"] = {k: [str(values[n]) for n, _ in _PLACE.findall(str(step["target"].get(k) or "")) if n in values]
+        spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         if verb == "click" and spec.get("role") == "link" and not spec.get("within") and _PLACE.search(goes if chosen else goes.partition("?")[0]):
@@ -2077,7 +2181,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             if face != seen:
                 seen, changed = face, now
             # nothing has moved for a while and nothing is on its way: it will not come
-            idle = now - start > 2.0 and now - changed > 1.5 and not tab.loading()
+            idle = now - start > 1.2 and now - changed > 1.0 and not tab.loading()
             if now - start > 4.0 or idle:
                 break
             tab.on(lambda t: t.wait_for_timeout(150))
@@ -2086,6 +2190,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             return False, ("target_ambiguous" if got.get("n", 0) > 1 else "target_missing"), info
         sel = got["sel"]
     value = fill_in(step.get("value") or "", values)
+    if verb == "fill" and not str(value).strip() and _PLACE.search(str(step.get("value") or "")):
+        return False, "value_missing", info  # the part of the value that was typed is not in this one
     if step.get("value_from_page"):
         value = tab.read_source(step["value_from_page"]) or ""
         if not value:
@@ -2104,6 +2210,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         ok = tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S)
         return ok, "" if ok else "no_change", info
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
+    if check and verb in ("click", "fill", "choose", "check", "uncheck", "press") and not got.get("to"):
+        tab.ready()  # a link needs no script to work
     try:
         tab.act(verb, sel, value, sel2, cleared=cleared)
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
@@ -2180,7 +2288,7 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
     number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
     out = []
-    for i, piece in enumerate(re.split(r"(\{\w+(?::slug)?\})", template)):
+    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\})", template)):
         if i % 2 and fill_in(piece, values) != piece:
             out.append(r"\s*".join(re.escape(w) for w in fill_in(piece, values).split()))
         elif vary:
@@ -2195,7 +2303,7 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     return "".join(out)
 
 
-_PINNED = re.compile(r"/\d+/[^/?]*\{\w+(?::slug)?\}[^/?]*/?(?:[?#]|$)|/\d+[-_.]\{\w+(?::slug)?\}|\{\w+(?::slug)?\}[-_.](?:\w-?)?\d+(?:[/?.]|$)")
+_PINNED = re.compile(r"/\d+/[^/?]*\{\w+(?::\w+)?\}[^/?]*/?(?:[?#]|$)|/\d+[-_.]\{\w+(?::\w+)?\}|\{\w+(?::\w+)?\}[-_.](?:\w-?)?\d+(?:[/?.]|$)")
 
 
 def whole_at(part: str, line: str) -> int:
@@ -2285,6 +2393,16 @@ def asked_for(label: str, task: str, params: dict[str, str]) -> bool:
     return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", _low(label)) for x in words)
 
 
+def names_it(label: str, task: str, params: dict[str, str]) -> bool:
+    """Is this label, for the most part, what the task asks for ("Total interest" for "how much interest in total")? One
+    word in common is not enough, unless it is the whole label."""
+    if "{" in label or not asked_for(label, task, params):
+        return False
+    words = [w for w in re.findall(r"[^\W\d_]{3,}", _low(label)) if w not in _PLAIN]
+    asked = re.findall(r"[^\W\d_]{3,}", _low(re.sub(r"\{[^{}]*\}", " ", templatize(task, params))))
+    return bool(words) and 2 * sum(any(w[:5] == x[:5] for x in asked) for w in words) >= len(words) + (len(words) > 1)
+
+
 def line_below(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
     """The label and the line under it, when the proof the model gave runs over both ("AphiaID" / "137102 (urn:...)")."""
     answer, evidence, lines = _low(answer), _low(evidence), _lines(text)
@@ -2295,6 +2413,15 @@ def line_below(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
                 not re.search(r"\d", above) and (evidence[len(_low(above)):].strip(" :") in _low(line)):
             return above, line
     return None
+
+
+def labels_of(answer: str, text: str) -> list[tuple[str, str]]:
+    """The lines above and under each place where the answer is a line of its own ("$338.00" is the price, the subtotal and
+    under "Grand Total"), as (side, line): those above first, short ones without a number only."""
+    lines = _lines(text)
+    at = [i for i, x in enumerate(lines) if _low(x) == _low(answer)]
+    got = [(side, lines[i + step]) for side, step in (("above", -1), ("under", 1)) for i in at if 0 <= i + step < len(lines)]
+    return [(side, x) for side, x in dict.fromkeys(got) if len(x) <= 40 and re.search(r"[^\W\d_]{3}", x) and not re.search(r"\d", x)]
 
 
 def lines_around(answer: str, text: str, params: dict[str, str]) -> dict[str, str]:
@@ -2318,11 +2445,34 @@ def out_of_place(around: dict[str, str], value: str, text: str, values: dict[str
     asked = set(re.findall(r"[^\W\d_]{3,}", _low(task)))
     for side, step in (("above", -1), ("under", 1)):
         label = _low(fill_in(around.get(side) or "", values))
+        if not at and not row and label in lines and set(re.findall(r"[^\W\d_]{3,}", label)) <= asked:
+            return True  # the answer stood under the name the task asks for; this is a cell in some table
         if not at or not label or any(0 <= i + step < len(lines) and lines[i + step] == label for i in at):
             continue
         if (label in lines and not row) or set(re.findall(r"[^\W\d_]{3,}", label)) <= asked:
             return True
     return False
+
+
+def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
+    """Where the answer's line stands when others look like it: so many lines under the nearest one that the page has only
+    once ("1986 World Series"). Good for the same task again, not for other values: 1987 may name the loser first."""
+    every: list[str] = []
+    if spec.get("kind") != "pattern" or not read_answer(spec, text, params, every_one=every)[0] or len({_low(x) for x in every}) < 2:
+        return None
+    lines = [_low(x) for x in _lines(text)]
+    own = _low(fill_in(spec["pre"] + spec["answer"] + spec["post"], params))
+    if lines.count(own) != 1:
+        return None
+    at = lines.index(own)
+    k = next((k for k in range(1, 6) if at >= k and lines.count(lines[at - k]) == 1), 0)
+    return [templatize(_lines(text)[at - k], params), k] if k else None
+
+
+def line_under(place: list, text: str, values: dict[str, str]) -> str:
+    lines = _lines(text)
+    at = [i for i, x in enumerate(lines) if _low(x) == _low(fill_in(place[0], values))]
+    return lines[at[0] + place[1]] if len(at) == 1 and at[0] + place[1] < len(lines) else ""
 
 
 _NOTES = re.compile(r"(?:\[\d+\])+$")  # footnote marks at the end of a line ("8,849 m[1][2]"): each page has its own
@@ -2347,14 +2497,27 @@ def _but_one_name(spec: dict[str, Any], lines: list[str], values: dict[str, str]
     return next(iter(got.items())) if len(got) == 1 else (None, "")
 
 
-def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "") -> tuple[str | None, str]:
+_FACT_START = r"(?:(?<![^\W_])|(?<=[a-z\d])(?=[A-Z]))"  # a new word, or the capital in "465gCalories"
+
+
+def inline_fact(spec: dict[str, Any], task: str, params: dict[str, str]) -> list[str] | None:
+    """The label right before a number in a longer line, and its unit, when the task asks for just that ("Calories:586cal
+    (29%)Carbohydrates:9g"). The facts around it differ from page to page."""
+    label = re.search(_FACT_START + r"([^\W\d_]+(?: [^\W\d_]+){0,2}):\s*$", spec.get("pre") or "")
+    number = re.fullmatch(r"\d[\d.,]*\s*([^\W\d_]{0,6}|%)", spec.get("answer") or "")
+    return [label.group(1), number.group(1)] if label and number and names_it(label.group(1), task, params) else None
+
+
+def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "",
+                every_one: list[str] | None = None) -> tuple[str | None, str]:
+    """The answer and its line. ``every_one`` is given what stands in each line of that shape."""
     if not spec:
         return None, ""
     old = {_low(x) for x in _lines(start_text)} if spec.get("fresh") else set()
     lines = [x for x in _lines(text) if _low(x) not in old]
-    if spec.get("above"):  # the lines right under the label the task asks for; two that differ say nothing
-        every, label = _lines(text), _low(fill_in(spec["above"], values))
-        lines = [b for a, b in zip(every, every[1:]) if _low(a) == label]
+    if spec.get("above") or spec.get("under"):  # the lines right under (or over) the label the task asks for; two that differ say nothing
+        every, label = _lines(text), _low(fill_in(spec.get("above") or spec["under"], values))
+        lines = [b if spec.get("above") else a for a, b in zip(every, every[1:]) if _low(a if spec.get("above") else b) == label]
         if len({_low(x) for x in lines}) != 1:
             return None, ""
     if spec.get("kind") == "pattern":
@@ -2364,7 +2527,14 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             for line in lines:
                 m = rx.match(line)
                 if m and m.group(1).strip():
+                    if every_one is not None:
+                        every_one += [x.group(1).strip() for x in map(rx.match, lines) if x and x.group(1).strip()]
                     return m.group(1).strip(), line
+        if spec.get("inline"):  # one fact in a run of them ("Serving:465gCalories:441cal (22%)Protein:24g"), said once
+            rx = re.compile(_FACT_START + re.escape(spec["inline"][0]) + r":\s*(\d[\d.,]*\s*" + re.escape(spec["inline"][1]) + r")(?![a-z\d])")
+            got = {m.group(1): line for line in lines for m in rx.finditer(line)}
+            if got:
+                return next(iter(got.items())) if len(got) == 1 else (None, "")
         if spec.get("note"):  # "Moons: 274 (Titan, Rhea)" learned, "Moons: 14 (Triton)" here
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=False, side="pre") + r"\s*(\d[\d.,]*)\s*\([^()]*\)$", re.I)
             got = {m.group(1): line for line in lines if (m := rx.match(line))}

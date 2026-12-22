@@ -523,14 +523,21 @@ class CompassStore:
     def action_skills_for_site(self, site: str, most: int = 12) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT body_json FROM action_skills WHERE site = ? ORDER BY uses DESC, saved_at DESC LIMIT ?", (site, most)
+                "SELECT body_json FROM action_skills WHERE site = ? ORDER BY failures > 1, uses DESC, saved_at DESC LIMIT ?", (site, most)
             ).fetchall()
         return [json.loads(r["body_json"]) for r in rows]
 
-    def mark_action_skill(self, skill_id: str, ok: bool) -> None:
-        col = "uses" if ok else "failures"
+    def action_skill_works(self, skill_id: str) -> bool:
+        """Has this route worked before, and not failed twice in a row since?"""
         with self._lock:
-            self._conn.execute(f"UPDATE action_skills SET {col} = {col} + 1 WHERE skill_id = ?", (skill_id,))
+            row = self._conn.execute("SELECT uses, failures FROM action_skills WHERE skill_id = ?", (skill_id,)).fetchone()
+        return bool(row) and row["uses"] > 0 and row["failures"] < 2
+
+    def mark_action_skill(self, skill_id: str, ok: bool) -> None:
+        """``failures`` counts those in a row: a route that worked since then is a working route."""
+        done = "uses = uses + 1, failures = 0" if ok else "failures = failures + 1"
+        with self._lock:
+            self._conn.execute(f"UPDATE action_skills SET {done} WHERE skill_id = ?", (skill_id,))
             self._conn.commit()
 
     def save_action_pointer(self, key: str, skill_id: str, spans: dict[str, list[int]]) -> None:

@@ -1,0 +1,12 @@
+all          n= 60 right= 55 wrong= 5 unsure= 0 mean= 24.55s med= 24.12s p90= 31.90s $1.4175 calls=409
+first visit  n= 11 right= 10 wrong= 1 unsure= 0 mean= 25.78s med= 25.11s p90= 31.54s $0.2630 calls=78
+repeats      n= 44 right= 40 wrong= 4 unsure= 0 mean= 24.30s med= 23.84s p90= 31.85s $1.0469 calls=296
+exact        n= 11 right= 11 wrong= 0 unsure= 0 mean= 25.87s med= 24.74s p90= 30.75s $0.2575 calls=80
+same shape   n= 11 right= 10 wrong= 1 unsure= 0 mean= 26.76s med= 25.31s p90= 31.92s $0.2522 calls=80
+reworded     n= 11 right= 10 wrong= 1 unsure= 0 mean= 24.39s med= 24.52s p90= 31.85s $0.2769 calls=71
+related      n=  5 right=  5 wrong= 0 unsure= 0 mean= 24.06s med= 24.25s p90= 25.92s $0.1076 calls=35
+  b4_mortgage_interest_01 wrong browser_use class=- failure=- at=None 'According to [MortgageCalculator.org](https://www.mortgagecalculator. | want 140134.51 | 
+  b4_mortgage_interest_03 wrong browser_use class=- failure=- at=None 'The **total interest paid is $240,299.08**, according to [MortgageCal | want 240299.08 | 
+  b4_mortgage_interest_05 wrong browser_use class=- failure=- at=None 'According to [MortgageCalculator.org](https://www.mortgagecalculator. | want 417616.16 | 
+  b5_box_volume_04 wrong browser_use class=- failure=- at=None 'The calculator reports **616.0000 cubic units** for length 22, width  | want 616 | 
+  b5_box_volume_05 wrong browser_use class=- failure=- at=None 'The box’s volume is **798 cubic units**.\n\nVolume = length × width × | want 798 | 
