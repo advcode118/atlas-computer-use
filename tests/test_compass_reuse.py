@@ -352,7 +352,7 @@ def test_a_way_round_for_one_value_does_not_push_out_the_route_that_works(tmp_pa
     ask = lambda k: eng.act(f"On {shop.url}/firms open the firm {k} and tell me the year it was founded", f"{shop.url}/firms", fallback=False)  # noqa: E731
     assert [ask(k).answer for k in ("ACME", "BOLT")] == ["1905", "1915"]
     first = eng.store.action_skills_for_site(site_of(shop.url))[0]["skill_id"]
-    actor.turns = [{"steps": [("click", ("link", "Cork & Sons (old name CORX)"), "")], "expect": "Founded in 1925", "answer": "1925", "params": {"firm": "CORX"}}]
+    actor.turns = [{"pick": 0}, {"steps": [("click", ("link", "Cork & Sons (old name CORX)"), "")], "expect": "Founded in 1925", "answer": "1925", "params": {"firm": "CORX"}}]
     odd = ask("CORX LTD")
     assert odd.answer == "1925" and odd.source == "action_repair"
     assert eng.store.action_skills_for_site(site_of(shop.url))[0]["skill_id"] == first
