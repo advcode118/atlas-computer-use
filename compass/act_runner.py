@@ -831,7 +831,7 @@ class ActionRunner:
                 if answer is not None and (reacted or how == "beside"):
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
-                    return tab, True, "", answer, line, cand
+                    return tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 break
@@ -1561,8 +1561,12 @@ class ActionRunner:
         if not more:  # it says that this is all; does the page?
             to = tab.next_part(found, "") if found and found["count"] == found["before"] + len(rows) and not several.picks(self._task, self._named) else None
             tab.told_more = True
-            return (f"a control {to['name']!r} follows the list. If the task wants what comes after it too, set `more` to it; if not, answer the same again"
-                    if to and not to.get("dead") else "")
+            if not to or to.get("dead"):
+                return ""
+            if not several.everything(self._task):
+                return (f"a control {to['name']!r} follows the list. If the task wants what comes after it too, set `more` to it; if not, "
+                        "answer the same again")
+            table["want"], more = 0, to["name"]
         if not found:
             return "the rest of this list cannot be read for you: give every row that is asked for, with `more` \"\""
         spec = {**{k: v for k, v in found.items() if k != "count"}, "more": more, "want": table["want"], "only": several.one_page(self._task)}
@@ -1576,6 +1580,10 @@ class ActionRunner:
 
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
         if data.get("table"):
+            text = _low(tab.state()[1])
+            lost = [v for r in data["table"]["rows"] for v in r if v and _low(v) not in text]
+            if cut := tab.recut(lost) if lost else {}:  # whole titles, known from the pictures
+                data["table"]["rows"] = [[cut.get(_low(v), v) for v in r] for r in data["table"]["rows"]]
             lines, why = several.lines_of(data["table"], str(data.get("evidence") or ""), tab.state()[1], whole_at, self._elsewhere_said(tab))
             why = why or self._to_the_end(tab, data["table"], lines)
             return not why, why
@@ -1586,6 +1594,10 @@ class ActionRunner:
         if not evidence:
             return False, "no evidence line given"
         _, text = tab.state()
+        if answer and _low(answer) not in _low(text) and (cut := tab.recut([answer]).get(_low(answer))):  # the page cuts it short
+            evidence = cut if _low(evidence) == _low(answer) else evidence
+            answer = data["answer"] = cut
+            data["evidence"] = evidence
         if not _shown(evidence, text, loose=False):
             return False, f"the line {evidence[:80]!r} is not on the page"
         lines = [x for x in text.split("\n") if _low(x)]
@@ -1642,6 +1654,9 @@ class ActionRunner:
             else:
                 known["cells"] = [[self._cell(tab, v, x, where, [], text) for v, x in zip(rows[0], lines[0])]] if all(rows[0]) else None
                 evidence = " | ".join(dict.fromkeys(filter(None, lines[0])))
+        elif (all_of_it := tab.uncut([answer]).get(answer)):
+            known = {**where(answer), "as_shown": answer}
+            answer = all_of_it
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
@@ -1666,6 +1681,7 @@ class ActionRunner:
 
     def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
                replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
+        out = {**out, "answer": out.get("as_shown") or out["answer"]}
         params = dict(base_values or {})
         params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
         secret: set[str] = set()

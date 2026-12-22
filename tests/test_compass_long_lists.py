@@ -93,8 +93,14 @@ def test_the_model_is_asked_once_whether_a_list_with_a_way_on_is_really_all(tmp_
     paged(page, "/l", rows[:5], rows[5:])
     actor = Actor([{"done": True, "table": said(rows[:5])}, {"done": True, "table": said(rows[:5], "Next")}])
     eng = _eng(tmp_path, actor)
-    r = _go(eng, shop, "/l-1", "list the name and price of all things")
+    r = _go(eng, shop, "/l-1", "list the things with their prices")
     assert (r.answer, r.model_calls) == (words(rows), 2) and "'Next' follows the list" in actor.seen[-1]
+    r = _go(eng, shop, "/l-1", "list the things with their prices")
+    assert (r.answer, r.model_calls) == (words(rows), 0)
+    eng.close()
+    actor = Actor([{"done": True, "table": said(rows[:5])}])  # a task that says "all" means the next page too
+    eng = _eng(tmp_path / "a", actor)
+    assert _go(eng, shop, "/l-1", "list the name and price of all things").answer == words(rows)
     eng.close()
     actor = Actor([{"done": True, "table": said(rows[:5])}] * 2)
     eng = _eng(tmp_path / "b", actor)
@@ -111,4 +117,27 @@ def test_an_agent_gives_the_first_rows_and_gets_them_all(tmp_path, shop, page): 
     assert out["ok"] and out["answer"] == words(rows), out
     again = acts.start(task, f"{shop.url}/l-1")
     assert again["ok"] and again["answer"] == words(rows) and len(again["metadata"]["data"]) == 23
+    eng.close()
+
+
+def test_whole_titles_that_the_page_cuts_short(tmp_path, shop, page):  # noqa: F811
+    names = [f"The long story of thing number {n}" for n in range(1, 13)]
+    card = lambda n: f"<li class=card><h3><a href=/x title='{n}'>{n[:18]} ...</a></h3><p class=price>$5.00</p></li>"  # noqa: E731
+    page("/cut-1", f"<ul class=grid>{''.join(map(card, names[:8]))}</ul><a href='/cut-2'>next</a>")
+    page("/cut-2", f"<ul class=grid>{''.join(map(card, names[8:]))}</ul>")
+    rows = [(n, "$5.00") for n in names]
+    eng = _eng(tmp_path, Actor([{"done": True, "table": said(rows[:5], "next")}]))
+    for calls in (1, 0):
+        r = _go(eng, shop, "/cut-1", "list the title and price of every story in it")
+        assert (r.answer, r.model_calls) == (words(rows), calls), r.reason
+    eng.close()
+
+
+@pytest.mark.parametrize("line", ["The long story of a thing", "The long story ..."])
+def test_one_title_that_the_page_cuts_short(tmp_path, shop, page, line):  # noqa: F811
+    page("/one", "<h1>Stories</h1><p><a href=/x title='The long story of a thing'>The long story ...</a></p><p>Other</p>")
+    eng = _eng(tmp_path, Actor([{"done": True, "answer": "The long story of a thing", "evidence": line}]))
+    for calls in (1, 0):
+        r = _go(eng, shop, "/one", "tell me the title of the first story")
+        assert (r.answer, r.model_calls) == ("The long story of a thing", calls), r.reason
     eng.close()

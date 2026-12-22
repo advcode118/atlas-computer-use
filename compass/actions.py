@@ -1941,6 +1941,13 @@ class Tab:
         except Exception:  # noqa: BLE001
             return {}
 
+    def recut(self, values: list[str]) -> dict[str, str]:
+        """How the page shows each of these texts, where it cuts them short and only a tooltip has the whole."""
+        try:
+            return self.on(lambda tab: tab.evaluate("(full) => {" + _PRELUDE + several.RECUT_JS + "}", values))
+        except Exception:  # noqa: BLE001
+            return {}
+
     def read_list(self, spec: dict) -> dict | None:
         try:
             return self.on(lambda tab: tab.evaluate("(spec) => {" + _PRELUDE + several.READ_LIST_JS + "}", spec))

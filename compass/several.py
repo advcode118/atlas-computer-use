@@ -16,7 +16,7 @@ APART = 14  # lines of page text that the values of one thing may span
 _NUMBERS = "one two three four five six seven eight nine ten eleven twelve".split()
 _PICKS = re.compile(
     r"\b(?:under|over|below|above|less|more|fewer|at least|at most|up to|between|only|except|without|not|which|whose|who|where|"
-    r"(?:that|with|in|on|from|by|before|after|since) (?!(?:its|their|this|page|order|the (?:first|top|list|page|results?|table|site|prices?|names?))\b)[a-z]+|"
+    r"(?:that|with|in|on|from|by|before|after|since) (?!(?:its|it|them|there|their|this|full|page|order|the (?:first|top|list|page|results?|table|site|prices?|names?))\b)[a-z]+|"
     r"(?!(?:first|latest|newest|interest|request|forest|test|rest|guest|digest|west)\b)\w{3,}est|best|worst|most|least|last|random)\b", re.I)
 _MANY = re.compile(rf"\b(?:all|each|every|list|(?:first|top|last|next|latest) (?:\d+|{'|'.join(_NUMBERS[2:])}))\b", re.I)
 
@@ -131,6 +131,10 @@ def decides(task: str, named: Iterable[str] = ()) -> bool:
     for v in sorted(named, key=len, reverse=True):
         words = re.sub(re.escape(v), " ", words, flags=re.I)
     return bool(_DECIDES.search(words))
+
+
+def everything(task: str) -> bool:
+    return bool(re.search(r"\b(?:all|every|each|whole|entire|complete)\b", re.sub(r"https?://\S+", " ", task), re.I))
 
 
 def one_page(task: str) -> bool:
@@ -266,6 +270,13 @@ NEXT_JS = "{" + _LIST + r"""
   if (dead(e) || e.parentElement && e.parentElement.children.length < 3 && dead(e.parentElement) || getComputedStyle(e).pointerEvents === 'none') return { dead: true };
   every('[data-compass-next]').forEach(x => x.removeAttribute('data-compass-next')); e.setAttribute('data-compass-next', '1');
   return { sel: '[data-compass-next="1"]', name: nameOf(e) || names(e)[0] || 'next', under: !!after.length }; }
+"""
+
+
+RECUT_JS = r"""
+  const out = {}; for (const e of document.body.querySelectorAll('*')) { if (e.children.length > 3 || !/(\.{3}|\u2026)\s*$/.test(e.textContent || '') || !vis(e)) continue;
+    const t = norm(e.innerText), all = whole(t, e); if (all && all !== t && full.some(v => low(v) === low(all))) out[low(all)] = t; }
+  return out;
 """
 
 
