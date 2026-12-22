@@ -3,7 +3,8 @@
     python benchmarks/actions_v1/dev/ghost.py <compass results dir> <tasks_vN.json> [families, comma separated]
 
 The first visit of each family does the steps its trace holds and saves the route. Every later task of the family then runs
-as usual. The router's answer is worked out from that task's own trace; any other model call ends the task as "model needed",
+as usual. The router's answer is what the task names (``ghost_values.json``, written by hand for sets 20 to 22), or else is
+worked out from that task's own trace; any other model call ends the task as "model needed",
 with the step that made it necessary. So this shows which repeats still need the model, and how long the others take, without
 spending anything. It proves nothing about first visits.
 """
@@ -21,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE.parents[1])]
+NAMED = json.loads((HERE / "dev" / "ghost_values.json").read_text(encoding="utf-8"))  # task id -> the values a router finds in it
 
 
 class Needed(Exception):
@@ -64,7 +66,7 @@ def values_between(task: str, other: str) -> list[str]:
     for tag, i, j, _k, _l in ops:
         while tag == "replace" and a[j - 1][:1].isupper() and a[j - 1][-1:].isalnum() and j < len(a) and a[j][:1].isupper():
             j += 1  # "General Rooms", where only the first word differs
-        got += [" ".join(a[i:j]).strip(",.;:")] if tag == "replace" else []
+        got += [" ".join(a[i:j]).strip(",.;:\"\u201c\u201d")] if tag == "replace" else []
     return got if got and len(got) == len(ops) else []
 
 
@@ -75,7 +77,8 @@ class Ghost:
         self.task, self.row, self.first, self.role = task, row, first, role
         self.steps = [s for s in trace["steps"] if s.get("ok") and s["verb"] != "read"] if first else []
         self.steps_seen = trace["steps"]
-        self.vals, self.asked = values_in(trace, task), 0
+        self.named = NAMED.get(row["id"])
+        self.vals, self.asked = self.named or values_in(trace, task), 0
 
     def __call__(self, meter, *, messages, tag, **kw):
         said = messages[0]["content"]
@@ -83,6 +86,11 @@ class Ghost:
             self.asked += 1
             if self.role == "related":  # another question: no saved route answers it
                 raise Needed("another question")
+            if self.named:
+                for r in json.loads(said)["routes"]:
+                    if all(re.fullmatch(r"v\d+", n) and int(n[1:]) < len(self.named) for n in r["params"]):
+                        return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": self.named[int(n[1:])]} for n in r["params"]],
+                                         "pieces": [], "whole": False}}
             if any("{" in str((x.get("target") or {}).get("name")) for x in self.steps_seen):
                 raise Needed("its trace does not say which values it used")
             for r in json.loads(said)["routes"]:
@@ -90,6 +98,15 @@ class Ghost:
                     order = sorted(r["params"], key=lambda n: next((i for i, x in enumerate(r["steps"]) if "{" + n in x), 99))
                     return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": v} for n, v in zip(order, self.vals)], "pieces": [], "whole": False}}
             raise Needed(f"no saved route takes {self.vals}")
+        if tag == "act_pick":  # what this task's own run clicked
+            names = [str((s.get("target") or {}).get("name") or "").lower() for s in self.steps_seen if s["verb"] == "click" and s.get("ok")]
+            for c in json.loads(said)["choices"]:
+                if any(len(n) > 3 and c["name"].lower().startswith(n[:60]) for n in names):
+                    return {"json": {"el": c["el"]}}
+            for c in json.loads(said)["choices"]:  # it may have read the list instead
+                if c["name"].lower() == json.loads(said)["thing"].lower():
+                    return {"json": {"el": c["el"]}}
+            raise Needed("cannot tell which one this task's run clicked")
         if not self.first:
             raise Needed("model needed")
         params = [{"name": f"v{i}", "value": v} for i, v in enumerate(self.vals)]
@@ -120,7 +137,9 @@ class Ghost:
         about = self.task.lower()
         for v in self.vals:
             about = about.replace(v.lower(), " ")
-        lines = sorted((x for x in lines if a.lower() in x.lower() and not x.startswith("[") and not x.startswith(("TASK", "URL", "TITLE", "- "))),
+        whole = re.compile(r"(?<!\w)" + re.escape(a) + r"(?!\w)", re.I)  # "USH", not the start of "Ushuaia"
+        lines = [x for x in lines if whole.search(x)] or lines
+        lines = sorted((x for x in lines if a.lower() in x.lower() and "?" not in x.replace(a, "") and not x.startswith("[") and not x.startswith(("TASK", "URL", "TITLE", "- "))),
                        # the line that says what the task asks for, as a model quotes it, not a bare cell of a table
                        key=lambda x: (-len({w[:5] for w in re.findall(r"[^\W\d_]{3,}", x.lower())} & {w[:5] for w in re.findall(
                            r"[^\W\d_]{3,}", about)}) if len(x) < 90 else 0, len(x), x))
@@ -145,7 +164,7 @@ def family(args: tuple) -> list[dict]:
             ghost = Ghost(re.sub(r"\s+", " ", t["task"]).strip(), row, trace, not learned, str(t.get("role")))
             if not learned:  # a value that no step uses ("the price of the {room}") shows only beside the next task of that shape
                 like = next((tasks[r["id"]]["task"] for r in rows if tasks[r["id"]].get("role") == "sibling"), "")
-                if like and not any(v in ghost.vals or any(v in g for g in ghost.vals) for v in values_between(t["task"], like)):
+                if like and not ghost.named and not any(v in ghost.vals or any(v in g for g in ghost.vals) for v in values_between(t["task"], like)):
                     ghost.vals = values_between(t["task"], like) or ghost.vals
             eng._call_llm = ghost
             t0, res, err = time.monotonic(), None, ""

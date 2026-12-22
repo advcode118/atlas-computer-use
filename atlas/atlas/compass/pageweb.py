@@ -14,6 +14,8 @@ import socket
 import threading
 import time
 from concurrent.futures import Future
+from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpcore
@@ -31,8 +33,13 @@ _CHALLENGE = re.compile(r"just a moment|verify you are human|checking your brows
 _SEARCHY = re.compile(r"search|query|graphql|filter|suggest|autocomplete|lookup|find|results|algolia|load-?more|paginat"
                       r"|admin-ajax|views/ajax|queries", re.I)
 # Visitor statistics. They are never sent, and dropping them is not worth stopping for.
-_STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|logs?|stats?|events?)"
-                         r"(?:[/.]|$)|/cdn-cgi/", re.I)
+_STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|sink|logs?|stats?|events?|hits?|counter)"
+                         r"(?:[/.]|$)|/cdn-cgi/|/log_?events?\b|/prebid|(?:publish|send|log|track|record|push|report|emit|batch)\w*events?\b|heat-?map|page-?views?\b|click-?(?:stream|track|log)|web-?vitals|csp-?report", re.I)
+
+
+# Paths that do something for the user. Even a step that only asks a question does not post there without a yes.
+_ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(?:ments?)?|purchases?|subscri\w*|newsletter|log-?in|sign-?(?:in|up)|register|accounts?|password|contact|comments?"
+                   r"|reviews?|messages?|votes?|likes?|follow|favou?rites?|bookmarks?|delete|remove|upload|donat\w*|book(?:ings?)?|reserv\w*|transfer|auth\w*|token)(?![a-z])", re.I)
 
 
 # Hosts that only serve adverts. Nothing a task asks for comes from them, and pages with them never come to rest.
@@ -133,6 +140,50 @@ class BrowserStuck(PageError):
     """A page froze and the browser's thread with it."""
 
 
+@dataclass(frozen=True)
+class BrowserChoice:
+    """Which browser opens the pages, and where it says it is.
+
+    ``name``: "" for Playwright's own Chromium (or, when that is not installed, the Chrome or Edge on this machine),
+    "chrome", "msedge", or the address of a browser that is already running with remote debugging ("http://127.0.0.1:9222",
+    "wss://..."): it gets separate private windows, never the tabs or sign-ins that are open there.
+    ``location``: latitude and longitude, given to pages that ask for it."""
+
+    name: str = ""
+    headless: bool = True
+    locale: str = "en-GB"
+    timezone: str = ""
+    location: tuple[float, float] | None = None
+
+    def __post_init__(self):
+        if self.name not in ("", "chrome", "msedge") and not re.match(r"(?:https?|wss?)://\S+$", self.name):
+            raise ValueError(f"browser {self.name!r}: give chrome, msedge, or the http or ws address of a running browser")
+        if self.location is not None and not (len(self.location) == 2 and abs(self.location[0]) <= 90 and abs(self.location[1]) <= 180):
+            raise ValueError("location is a latitude (-90 to 90) and a longitude (-180 to 180)")
+
+    def window(self) -> dict[str, Any]:
+        """What a new private window is opened with."""
+        out: dict[str, Any] = {"locale": self.locale}
+        if self.timezone:
+            out["timezone_id"] = self.timezone
+        if self.location is not None:
+            out.update(geolocation={"latitude": self.location[0], "longitude": self.location[1]}, permissions=["geolocation"])
+        return out
+
+    def start(self, pw):
+        if "://" in self.name:
+            return pw.chromium.connect_over_cdp(self.name, timeout=15_000)
+        why = None
+        for channel in ([self.name] if self.name else [None, "chrome", "msedge"]):
+            try:
+                return pw.chromium.launch(headless=self.headless, channel=channel)
+            except Exception as exc:  # noqa: BLE001 - try the next one, tell of the first below
+                why = why or exc
+        if "Executable doesn't exist" in str(why) or "is not found at" in str(why):
+            raise PageError(f"no {self.name or 'browser'} on this machine; run: playwright install {self.name or 'chromium'}") from None
+        raise why
+
+
 class BrowserThread:
     """One Chromium owned by one thread; other threads hand it work. A few are shared so pages open side by side."""
 
@@ -141,19 +192,23 @@ class BrowserThread:
     _pool_lock = threading.Lock()
 
     @classmethod
-    def shared(cls) -> BrowserThread:
-        """The least busy shared browser."""
+    def shared(cls, choice: BrowserChoice | None = None) -> BrowserThread:
+        """The least busy shared browser of that kind."""
+        choice = choice or BrowserChoice()
+        kind = (choice.name, choice.headless)
         with cls._pool_lock:
             cls._pool = [b for b in cls._pool if b._thread.is_alive()]
-            free = next((b for b in cls._pool if b.load == 0), None)
-            if free is None and len(cls._pool) < cls.SHARED:
-                free = cls()
+            same = [b for b in cls._pool if (b.choice.name, b.choice.headless) == kind]
+            free = next((b for b in same if b.load == 0), None)
+            if free is None and len(same) < cls.SHARED:
+                free = cls(choice)
                 cls._pool.append(free)
-            chosen = free or min(cls._pool, key=lambda b: b.load)
+            chosen = free or min(same, key=lambda b: b.load)
             chosen.load += 1  # given back when the work it was asked for is done
             return chosen
 
-    def __init__(self):
+    def __init__(self, choice: BrowserChoice | None = None):
+        self.choice = choice or BrowserChoice()
         self.load = 0
         self._jobs: queue.Queue = queue.Queue()
         self._warm_context = None
@@ -239,7 +294,7 @@ class BrowserThread:
                     if browser is None or not browser.is_connected():
                         self._warm_context = None
                         self._warm_anchor = None
-                        browser = pw.chromium.launch(headless=True)
+                        browser = self.choice.start(pw)
                     future.set_result(fn(browser))
                 except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
                     future.set_exception(exc)
@@ -290,7 +345,9 @@ class Web:
 
     def __init__(self, goal: str = "", *, commit_approved: bool = False, deadline: float | None = None,
                  cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=(), read_only: bool = False,
-                 fresh: bool = False, state: dict | None = None):
+                 fresh: bool = False, state: dict | None = None, choice: BrowserChoice | None = None):
+        self._choice = choice or BrowserChoice()
+        self.pictures = False  # load images and fonts too: only when a picture of the page is wanted
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
@@ -464,7 +521,7 @@ class Web:
                         hops=[str(h.url) for h in r.history])
 
     def _rendered(self, url: str, wait_for: str = "") -> Page:
-        thread = self._browser or BrowserThread.shared()
+        thread = self._browser or BrowserThread.shared(self._choice)
 
         def work(browser) -> Page:
             tab, own_context = _open_tab(browser, thread, self, refused=None)
@@ -529,7 +586,7 @@ def _yield_to_page(request) -> None:
 def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
-        if request.resource_type in ("image", "media", "font", "ping", "beacon"):
+        if request.resource_type in ("media", "ping", "beacon") or request.resource_type in ("image", "font") and not web.pictures:
             return route.abort()
         if _ADVERTS.search(urlsplit(request.url).hostname or "") and _other_site(request):
             return route.abort()
@@ -547,15 +604,20 @@ def _guard_for(web: Web, refused: list | None = None):
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.
-            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(urlsplit(request.url).path):
-                # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly.
-                if request.is_navigation_request() or not (_STATISTICS.search(urlsplit(request.url).path)
-                                                           or _other_site(request)):
+            path, step = urlsplit(request.url).path, getattr(web, "_step", "")
+            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(path) and not (
+                    step == "asks" and request.method.upper() == "POST" and not _ACTS.search(path) and not _other_site(request)):
+                # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly,
+                # and so is whatever it posts when the step only opened a link.
+                if (step or not web._acted) and _in_frame(request) and request.is_navigation_request() or step and _embedded(request):
+                    pass  # an advert's or a silent sign-in's own frame, or something else put into the page that talks to its own site
+                elif request.is_navigation_request() or not (_STATISTICS.search(path) or _other_site(request) or step == "looks"):
                     for log in (web.blocked, refused):
                         if log is not None:
                             log.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
         if request.is_navigation_request() and request.method.upper() == "GET":
+            _new_page_soon(web, request)
             headers = dict(request.headers)
             headers["cache-control"] = "no-cache"
             return route.continue_(headers=headers)
@@ -563,12 +625,50 @@ def _guard_for(web: Web, refused: list | None = None):
     return guard
 
 
+def _in_frame(request) -> bool:
+    try:
+        return request.frame.parent_frame is not None
+    except Exception:  # noqa: BLE001 - a popup has no page yet
+        return False
+
+
+def _embedded(request) -> bool:
+    try:
+        return request.frame.parent_frame is not None and registrable(urlsplit(request.frame.page.url).hostname or "") != registrable(urlsplit(request.url).hostname or "")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _new_page_soon(web: Web, request) -> None:
+    """Nothing was done yet on a page that is just being opened: what it posts by itself while it loads is part of opening it."""
+    try:
+        frame = request.frame
+        page = frame.page
+        if frame != page.main_frame:
+            return
+
+        def arrived(now):
+            if now == page.main_frame:
+                web._acted = web._read_only
+                page.remove_listener("framenavigated", arrived)
+                page.remove_listener("requestfailed", not_a_page)
+
+        def not_a_page(failed):  # a download, or no content: the page is still the one something was done on
+            if failed == request:
+                page.remove_listener("framenavigated", arrived)
+                page.remove_listener("requestfailed", not_a_page)
+        page.on("framenavigated", arrived)
+        page.on("requestfailed", not_a_page)
+    except Exception:  # noqa: BLE001 - a popup has no page yet
+        pass
+
+
 def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):
     """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
     if web._approved or getattr(web, "_fresh", False):
         context = browser.new_context(
-            user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600},
-            storage_state=getattr(web, "_state", None),
+            user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
+            storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
         )
         context.route("**/*", _guard_for(web, refused))
         if not web._approved:
@@ -625,10 +725,17 @@ class _Busy(set):
     """Requests under way. One that has been open for ``POLL_S`` is the page listening for news, not loading."""
 
     POLL_S = 3.0
+    NEXT_PAGE_S = 10.0
 
     def __init__(self):
         super().__init__()
         self.begun: dict[object, float] = {}
+        self.next_page: dict[object, float] = {}  # asked for, and the site has not answered yet
+
+    def leaving(self) -> bool:
+        """Is another page on its way in place of this one?"""
+        now = time.monotonic()
+        return any(now - t < self.NEXT_PAGE_S for t in list(self.next_page.values()))
 
     def add(self, request) -> None:
         super().add(request)
@@ -652,9 +759,17 @@ def _loading(tab) -> _Busy:
     def begun(request):
         if request.resource_type in ("xhr", "fetch"):
             busy.add(request)
+        elif request.resource_type == "document" and request.is_navigation_request() and not _in_frame(request):
+            busy.next_page.clear()
+            busy.next_page[request] = time.monotonic()
+
+    def ended(request):
+        busy.discard(request)
+        busy.next_page.pop(request, None)
     tab.on("request", begun)
-    tab.on("requestfinished", lambda request: busy.discard(request))
-    tab.on("requestfailed", lambda request: busy.discard(request))
+    tab.on("response", lambda response: busy.next_page.pop(response.request, None))
+    tab.on("requestfinished", ended)
+    tab.on("requestfailed", ended)
     return busy
 
 
@@ -725,12 +840,13 @@ class BrowserSession:
 
     def __init__(self, web: Web, url: str, settle: bool = True):
         self._web = web
-        self._thread = web._browser or BrowserThread.shared()
+        self._thread = web._browser or BrowserThread.shared(web._choice)
         self._asked = url
         self._closed = False
         self._stuck = False  # the page froze: nothing more is asked of it
         self._touched = False  # whether the program clicked or typed on the page now open
         self._status = 200
+        self.locked = False
         self._refusals: list[str] = []  # sends refused in this tab and not yet reported
         web._sessions.append(self)
 
@@ -741,7 +857,22 @@ class BrowserSession:
             try:
                 self._busy = _loading(self._tab)
                 self._tab.on("response", self._arrived)
-                self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
+                self._files: list = []  # downloads that the address itself started
+
+                def took(download):
+                    self._files.append(download)
+                self._tab.on("download", took)
+                try:
+                    self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
+                except Exception as exc:  # noqa: BLE001
+                    if "Download is starting" not in str(exc):
+                        raise
+                    self._response = None
+                    for _ in range(300):
+                        if self._files:
+                            break
+                        self._tab.wait_for_timeout(50)
+                self._tab.remove_listener("download", took)
                 if settle:  # callers that wait for the page their own way skip this
                     _settle(self._tab, self._busy)
                 return _snapshot(self._tab, url, self._response)
@@ -763,6 +894,7 @@ class BrowserSession:
         try:
             if response.request.is_navigation_request() and response.frame == self._tab.main_frame and not 300 <= response.status < 400:
                 self._status = response.status
+                self.locked = response.status == 401 and bool(response.headers.get("www-authenticate"))  # the browser's own sign-in box
         except Exception:  # noqa: BLE001 - the frame is gone
             pass
 

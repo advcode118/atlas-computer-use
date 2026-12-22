@@ -5,6 +5,9 @@ One file to read in the morning, newest section last. Money: Alex's cap for this
 ## Decisions for Alex
 
 - **Default model.** `gpt-6.2-sol` gave the same steps and answers as `gpt-6.1-sol` on the same prompts, at the same price, about 40% faster per call (router 1.9 s against 2.9 s, action turn 2.4 s against 4.2 s). Not changed here: both tools in the benchmark must use one model.
+- **A looser rule for "sending is off" (#365).** With sending off, Compass used to stop 52 of 252 ordinary lookups because a search box or a menu "might send". It now stops what really sends, and 5 are stopped. Please read that PR yourself: it is the one change that makes a safety rule less strict.
+- **Where agents' downloads go.** The local MCP server keeps files a task downloads in `~/.compass/downloads`. Before, they were deleted. Say so if you want that off by default.
+- **Old trace files** may hold a password that someone wrote inside an address (`https://name:password@host`). New runs never write it. Nothing was deleted.
 - **A ledger slip.** About $0.061 of early model-comparison calls ran without the ledger. They were entered by hand (tag `effort_ab_entered_by_hand`) and the script was fixed.
 
 ## 1. Reuse work, set 20 to set 21 (branch `t3/blind20-efficiency`)
@@ -58,3 +61,205 @@ Does not, ranked by how much people would miss it:
 8. **Deleting one saved route.**
 9. **A picture of the result page.**
 10. Answering a `prompt()`, text that only a picture's description or a tooltip gives, copy buttons, location.
+
+## 3. What was built from that list (all draft PRs, stacked in this order, none merged)
+
+| PR | What it adds | Gap closed |
+|---|---|---|
+| #331 | Reads and uses web components (open ones) | 1 |
+| #332 | Upload through styled buttons, `downloads=` folder, a PDF as the start address | 3, 4, 5 |
+| #333 | Dates in the box's own format, sliders, several choices, double and right click, `prompt()` | 6, part of 10 |
+| #334 | Lists and several facts as an answer, with `metadata["data"]`; lists replay with no model | 2 |
+| #335 | Chrome, Edge or a running browser, `--show`, language, time zone, location | 7, part of 10 |
+| #336 | All saved routes are looked at (it was the 12 most used); list them and forget them | 8 |
+| #337 | Facts from several pages compared, and repeated for other things with no model | new |
+| #338 | A picture or PDF of the page the answer came from | 9 |
+| #339 | The answer is known by the line that says it, not one that happens to hold it | track 1 |
+
+Not done from the list: text that only a picture's description or a tooltip gives, copy buttons, a sign-in box of the browser itself (HTTP 401).
+
+**Firefox and Safari: not worth it now.** Every page Compass was tried on works in Chromium, Chrome or Edge. The page scripts would need their own checks in each engine, and nobody's sign-ins would come along any more than they do now.
+
+### Found on the way
+
+| Found | Root cause | Whose | Result |
+|---|---|---|---|
+| A set 22 replay gave the old wrong answer (Pirates for the Mets) | the stack had branched one commit before that fix reached `main` | ours, process | `main` merged up through all ten branches; 0 wrong since |
+| "Travel" given as the row's name for Mystery | the name came from the page's sidebar, not the task | ours | names come from the task's words, with a test. Not rechecked with the paid model |
+| Lists learned nothing, silently | two page scripts used one variable name | ours | each script has its own scope, with a test |
+| `headless=False` did nothing | it was never passed on | ours | fixed in #335 |
+
+## 4. Repeats that still need the model
+
+The free replays said 37 of 94. Most were the replay's own fault: its stand-in router could not tell which value a reworded task names ("melting points" for Nickel). The values are now written down per task (`dev/ghost_values.json`), so what is left is real:
+
+| Family | Why | Whose | Result |
+|---|---|---|---|
+| Lighthouse town (set 22), 3 repeats | "choose Oregon, press Go": the Go button was taken for one that might have done something about that one lighthouse | ours | fixed, with a test; all 3 right with no model on the real site |
+| J D Wetherspoon (set 20) | two companies on the register have exactly that name | the task | left: the model has to choose |
+| ThinkPad T460S (set 20) | the link says "T460S Ultra Thin": the same shape as "iPhone 15 Pro" for iPhone 15 | ours, on purpose | left: a wrong product is worse than one model call |
+| "Related" tasks | another question about the same page | nobody's | fixed later in part, see #351 |
+
+Tried and dropped: going straight to the last fixed link of a route. It would have helped 5 of 629 saved replays, 5.5 s out of 1,919 s.
+
+Spend so far: **$4.68 of $5**. About $0.32 is left.
+
+## 5. Built between 02:30 and 05:00 (draft PRs, stacked on the ones above, none merged)
+
+| PR | What it does | Track |
+|---|---|---|
+| #340 | Reworded tasks: the words of a saved task are compared before a model is asked | 1 |
+| #341 | A slow download is waited for, and one that fails is reported | 1 |
+| #342 | Facts that only a picture's description or a tooltip gives | 2 |
+| #343 | One short question when one link is unclear, where it redid the whole task (25-48 s, now 5-7 s) | 1 |
+| #344 | The same for an agent: after its one click the saved route goes on (`resume`) | 1 |
+| #345 | A row whose label only contains the asked name (34-76 s, now 2.3 s) | 1 |
+| #346 | The browser's own sign-in box, from an address. The password is not saved, traced or shown to a model | 2 |
+| #347 | Lists that go on over pages, "load more" and scrolling | 2 |
+| #349 | Three kinds of answer taken from the wrong place on the page | 1 |
+| #351 | Another question about a page the route already reaches | 1 |
+| #350 | The cheapest, all under a limit, how many: chosen in code from the whole list | 2 |
+| #352 | Links whose words do not name the thing, by their address | 1 |
+| #353 | Answers in headings, quotes and brackets; part of a word is no proof | 1 |
+| #354 | One reading task for many things in one call (`act_each`, `--each`) | 2 |
+| #355 | An agent is told only what changed on the page it is on | 1 |
+| #348 | Stands alone, from `main`: a site's crawl delay counted from the request it saw | found on the way |
+
+### What the older sets say (the check against overfitting)
+
+Sets 11 to 19 were replayed for free on the live sites. They were retired long ago and nothing was tuned on them tonight before the first replay.
+
+| Repeats of sets 11-19 | Right with no model | Needed the model | Wrong |
+|---|---:|---:|---:|
+| #345 (636 repeats) | 461 | 169 | 6 |
+| #351 (624 repeats) | 476 | 148 | 0 |
+
+The six wrong were in three task families, and two of the three were already wrong on `main`. After #349 none are.
+
+Sets 20 to 22 on #353: 91 of 99 with no model, 0 wrong. All 61 "related" tasks of sets 11 to 22 on #351: 15 with no model, 46 with a short read or one turn, 0 wrong.
+
+**What this does not show.** Replays test repeats, not first visits, and once the failures of an old set have been read, that set is no longer blind. Any new claim needs a new blind set.
+
+### Found on the way
+
+| Found | Root cause | Whose | Result |
+|---|---|---|---|
+| "USH" accepted because the page said "Ushuaia" | the results had not loaded, and part of a word counted as proof | ours | refused, with a test |
+| "Atlas tests" red on #341 and #345 | two timing tests on a slow runner. One showed a real fault: a site's crawl delay was counted from when we asked for a page, up to a second before the site saw it | ours | #348 |
+| Repeats of some old families failing in the replay | the replay's stand-in quoted a line that holds the answer inside another word | test setup | fixed in `dev/ghost.py` |
+| A list read as "all under a limit" needed the model for the next limit | "£20" in the task was not seen as the limit 20 | ours | fixed, with a test |
+
+### Paid checks (all through the ledger)
+
+| Check | Cost | Result |
+|---|---:|---|
+| Long lists on four real sites | $0.0728 | 32, 26, 11 and 117 rows, all right. Repeats still asked the model; causes fixed, not paid for again |
+| Choosing from lists | $0.0415 | 4 of 4 right against the sites' HTML |
+| The README's `act_each` example | $0.0167 | 5 of 5 right, one paid visit |
+
+Tried and dropped: giving up sooner when a search lands on another page (about 1 s on 1 repeat in 70, and it would cut off slow redirects).
+
+## 6. Built between 05:00 and 10:00 (draft PRs, stacked on the ones above, none merged)
+
+From here on the main method was to drive real sites Compass had never seen, as an agent does, save the route and ask for other values. That costs nothing and finds what local pages do not.
+
+| PR | What it does | Track |
+|---|---|---|
+| #357 | A saved route carries over when the link, the result or the row looks different for the next thing. Also runs the CI tests in parallel (19 min, now 8) | 1 |
+| #358 | "Tomorrow" is worked out on every run. It was replayed as the old date | 1 |
+| #359 | Picks a day in a calendar that nothing can be typed into | 2 |
+| #360 | Drop-downs the page draws itself | 2 |
+| #361 | Date and time boxes made of parts, and other ways to write a time | 2 |
+| #362 | Messages that vanish, code boxes, star ratings, boxes that only hear keys | 2 |
+| #363 | Separate day, month and year boxes work for the next date too | 1 |
+| #364 | Late suggestions and a false "that element is stale" | 1 |
+| #365 | With sending off, stop only what sends: 52 of 252 lookups stopped, now 5 | 1 |
+| #366 | Cookie walls, sign-in offers, closed side panels, dates drawn by a component (GitHub) | 1 |
+| #367 | Both dates of a stay in one step, in any wording | 2 |
+| #368 | A search for one place serves the next (Prague saved, then Budapest and Rome with no model), and never the wrong one | 1 |
+| #369 | A site that answers late is waited for (Zoopla: 7 of 7 towns) | 1 |
+| #370 | Says when a site is down or limits requests, and does not hold it against the saved route | 1 |
+| #371 | Long and type-to-search lists 2 to 4 times faster | 1 |
+| #372 | Reads the row under the year (or other heading) the task asks for | 1 |
+| #373 | Looks a table up by row and column with no model | 2 |
+
+### Faults found on the way, with their cause
+
+| Found | Root cause | Whose | Result |
+|---|---|---|---|
+| **A 2027 question answered from the 2025 table** (GOV.UK bank holidays) | the heading over a table was never part of what an answer is known by, so the task's year was dropped | ours | #372. The date itself happened to be right; the evidence line was not |
+| **"Tomorrow" replayed as an old date** | the date was saved as typed | ours | #358 |
+| "Leeds" typed, a place in West Berkshire taken (Eventbrite) | suggestions for the last word were still showing | ours | #368 |
+| An outage pushed good routes to the back | any failed repeat counted against the route | ours | #370 |
+| Encyclopaedia Metallum repeats failing | Cloudflare error 1015, "You are being rate limited" | our test volume, not Compass | now named, and no model is paid to look at it |
+| An option clicked in a long list was gone | half-shown rows are drawn again when moved into view, and the click waited for the old one | ours | #371: 2 of 96 failed under load, now 0 of 204 |
+| Compound interest (set 20) needed the model again | #372 first took "Calculation for 6 years" for the name of a part of the page | ours, tonight | caught by the free replays, fixed in #372 with a test |
+| Lint failed on #366 | one commit was split by hand and three pieces landed in the wrong place | ours, process | repaired; not to be done that way again |
+| CI past its time limit | the suite had grown | test setup | #357 |
+
+### Real sites
+
+Saved once, then asked for other values with no model. Every answer below was read back from the page; the bank holidays were also compared with GOV.UK's own data feed.
+
+| Site | Saved for | Then right for | Time each |
+|---|---|---|---|
+| GOV.UK bank holidays | summer 2027, Scotland | 4 other holiday, year and nation mixes; 2 that the table does not have were not answered | 1.5 s |
+| GOV.UK minimum wage | 18 to 20, 2024-25 | 5 other ages and years; 1 that does not exist was not answered | 1.0 s |
+| Met Office sunset | York | Exeter, Aberdeen | 3.7 s |
+| Docker Hub pulls | nginx | redis, postgres, mysql, couchbase | 8 s |
+| Zoopla | Bristol | 7 towns | 4.5 s |
+| Goodreads rating | Dune | 5 books (one needed a second try) | about 5 s |
+| Hostelworld | Prague | Budapest, Rome; Lisbon with one click | not timed |
+
+Refuse this browser, or show a human check, and are left alone: eBay, Argos, Royal Mail, Tesco, IMDb, Stack Overflow, DuckDuckGo search, Skyscanner, Trip.com, Decathlon, Premier Inn, OpenTable, and the result pages of Booking.com and Trainline.
+
+### Free replays after these changes
+
+| On | Sets | With no model | Wrong |
+|---|---|---:|---:|
+| #366 | 13, 14, 17, 20-22 | 268 of 324 | 0 |
+| #367 | 11, 12, 16, 20-22 | 287 of 331 | 0 |
+| #368 | 13, 14, 17, 20-22 | 261 of 317 | 0 |
+| #369 | 11, 12, 16, 20-22 | 282 of 328 | 0 |
+| #371 | 13, 15, 20-22 | 213 of 254 | 0 |
+| #373 (the top) | 11-14, 16, 17, 20-22 | 463 of 556 | 0 |
+
+Whole test suite on #373: only the 2 known failures, which need Linux `strace`.
+
+Still open: the small calculator in set 12 (`s2_basic_calc`) sometimes shows nothing after Calculate, and the repeat then needs the model (2 of 9 tries at the end, and in earlier runs too). Cause not found yet.
+
+**What has not been checked.** Nothing built after about 05:00 has been run with the paid model on first visits. I tried four tasks at the end; the $5 cap stopped them, because every call first sets aside its worst case (about $0.07). That cost $0.034 and gave no answer. The blind set below is the check to do before a release.
+
+Tried and dropped: shorter footers for agents (2% fewer characters), and merging an option with the button inside it (it could break saved names).
+
+Spend in total: **$4.94 of $5**.
+
+## 7. Worth doing, but needs more money
+
+| What | Why | About |
+|---|---|---:|
+| A new blind set of 60 tasks, both tools | the only fair test of all of the above, first visits included. Needed before a release | $2 (sets 20 and 21 cost $2.01 and $1.77) |
+| An agent doing 20 tasks with and without Compass | what it saves inside Claude Code has never been measured | not costed; Claude use, not OpenAI |
+| `gpt-6.2-sol` against `gpt-6.1-sol` on 30 tasks | before changing the default | $0.50 (set 22, 30 tasks, cost $0.22 once) |
+
+## 8. After set 23 (22 December, daytime; branch `compass/after-set-23`)
+
+Blind set 23 ran once per tool ($1.82 of the $2 approved): 59 of 60 right, repeats 2.47x faster than Browser Use against a bar of 3x. See `benchmarks/actions_v1/RESULTS.md`. What the traces showed, and what was changed:
+
+| Found | Cause | Now |
+|---|---|---|
+| The wrong answer: seven plant families for one oak | a filter menu headed "Family" was read as a fact about the plant | things to choose from (filter links, boxes, buttons) are no fact |
+| Painting dates needed the model on every repeat | results come up within the page, and several lines say "Date made:" | the date is read in the card of the painting named; two cards that disagree say nothing |
+| Climate tables needed it for every other month | the table says "Jan", the task January | months and weekdays match their short forms |
+| Unit converter: started afresh for each unit | the box is called "furlong", the task says "furlongs" | the box is chosen by the unit named |
+| Dog groups | the page writes "Hound Group »" | signs at the ends no longer hide where an answer stands |
+| Due dates: a possible wrong answer, seen in a replay only | "28" stood in the result's address though nobody had set it | a number that only turns up in an address steers nothing |
+
+**These fixes have had no paid run.** In free replays of set 23, 34 of 44 repeats finish on saved steps; in the paid run 20 of 44 did.
+
+The first full test run on them failed six tests: the card rule also fired on pages about one thing, and offers under a box counted as results. Both were narrowed (`66fc93fd`).
+
+### Checks on `66fc93fd` (finished 12:45)
+
+- **Whole test suite: finished.** 1,821 passed, 1 skipped, and only the 2 known failures, which need Linux `strace` (`tests/test_offline_baseline.py`). `ruff check .` passes.
+- **Free replays, right with no model:** set 11: 62 of 72, 12: 81 of 95, 13: 70 of 86, 14: 63 of 78, 16: 50 of 59, 20: 37 of 39, 21: 30 of 36, 22: 22 of 24, 17: 42 of 57, 23: 34 of 49. In total 491 of 595, no wrong answer.

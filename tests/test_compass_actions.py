@@ -49,6 +49,8 @@ _EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
 def _els(msg: str) -> list[dict]:
     out = []
     for line in msg.split("\n"):
+        if days := re.match(r'\[(\d+)\]-\[(\d+)\] (\w+)s "([^"]*?)(\d+)([^"]*)", one by one', line):  # a row of days, written as one line
+            out += [{"i": i, "role": days[3], "name": f"{days[4]}{int(days[5]) + i - int(days[1])}{days[6]}", "near": ""} for i in range(int(days[1]), int(days[2]) + 1)]
         m = _EL.match(line)
         if m:
             near = re.search(r'near ("(?:[^"\\]|\\.)*")', m.group(4))
@@ -72,8 +74,8 @@ class Actor:
             self.reads.append(msg)
             read = self.turns.pop(0)["read"] if self.turns and "read" in self.turns[0] else {}
             time.sleep(read.get("sleep", 0))
-            read = read if "answer" in read else {}
-            return {"json": {"done": bool(read), "answer": read.get("answer", ""), "evidence": read.get("evidence", "")},
+            read = read if "answer" in read or "table" in read else {}
+            return {"json": {"done": bool(read), "answer": read.get("answer", ""), "evidence": read.get("evidence", ""), "table": read.get("table")},
                     "text": "", "usd": 0.0005, "attempts": 1}
         self.calls += 1
         self.seen.append(msg)
@@ -95,7 +97,7 @@ class Actor:
             steps.append({"verb": verb, "el": idx, "value": value})
         data = {"note": "", "steps": steps, "done": bool(turn.get("done")), "answer": turn.get("answer", ""),
                 "evidence": turn.get("evidence", ""), "expect": turn.get("expect", ""), "impossible": turn.get("impossible", ""),
-                "last": bool(turn.get("last")),
+                "last": bool(turn.get("last")), "table": turn.get("table"),
                 "params": [{"name": k, "value": v} for k, v in turn.get("params", {}).items()]}
         return {"json": data, "text": json.dumps(data), "usd": 0.001, "attempts": 1}
 
@@ -556,6 +558,9 @@ def test_blind_action_set_is_pinned():
     v22 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v22.json").read_text(encoding="utf-8"))
     digest22 = hashlib.sha256(json.dumps(v22["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest22 == "ef9cb4bedba0d644b39e202430a449f16b3274f0a454344057d5b675e1c59a96"
+    v23 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v23.json").read_text(encoding="utf-8"))
+    digest23 = hashlib.sha256(json.dumps(v23["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest23 == "dbdd28696984ceff91d3a517c2a5c46ac18c7ade314c504fc5011542f65c17f7"
     assert len(v17["blind"]) == 94
 
 

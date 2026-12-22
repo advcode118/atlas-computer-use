@@ -1,0 +1,15 @@
+# actions_v23 preregistration (22 December 2026)
+
+Measures the overnight work of 22 December (#331 to #374) and the new default model (#375). Everything built after set 21 has only been checked with replays and scripted pages until now; this is its first paid run on sites it has never seen.
+
+- **Code under test:** the `compass/` and `atlas/` trees at the commit that adds this file. No change to them between this commit and the result.
+- **Blind set (`tasks_v23.json`, 60 tasks, 11 families, 11 sites):** US climate tables, the National Gallery's collection, the American Kennel Club's breeds, a UK take-home pay calculator, a table of bicycle gear ratios, legislation.gov.uk, the Trefle plant index, a table of boiling points, a due date calculator with drop-downs, Tate's artists and a length converter. No earlier set, test or result in this repository uses these sites, and Compass has never been run on them. Pinned by SHA-256 in `tests/test_compass_actions.py`.
+- **Task shape, as in set 21:** per family 1 first visit, its exact repeat, one task of the same shape, one **reworded** and one **casual** task, each with a new value. 5 families end with a **related** question on the same site. 22 of the 44 repeats are worded differently from the first visit.
+- **Expected answers:** read with a scripted browser at freeze time. Neither tool was run on these pages.
+- **Sites left out while choosing:** those that blocked the scripted browser, limited its rate or showed a human check (PubChem, the Skyscraper Center, Bundlephobia, Plants of the World Online, Etymonline, Peakbagger, WorldFootball, Doogal, BoardGameGeek, Letterboxd, ConvertUnits, Climate-Data.org, Xeno-canto, HowLongToBeat, Racing Post, the National Trust, gcmap), those not working (fueleconomy.gov, datediff.net, Bridgemeister's list, Airport Codes search), and timeanddate.com, which an older harness in this repository used. Bot checks are never worked round.
+- **Known limits of this set:** some answers are facts a model may know, or can compute (gear ratios, lengths). That is the same for both tools.
+- **Arms, grader, exclusions, failure analysis:** as in `PREREGISTRATION.md`, one replicate per arm (Compass first, then Browser Use, nothing else running), 3 families at a time. The grader and runner are unchanged except for the model name. Both arms use `gpt-6.2-sol`, so times and costs are compared with Browser Use in this set, not with earlier sets.
+- **Spend:** at most $2 for both arms together (Alex, 22 December 2026). If the cap stops an arm early, only the tasks both arms finished are compared, and the result says so.
+- **Bars, unchanged since set 18:** at least 95% as many right as Browser Use; first visits at most 1.25x its mean time and at most 1.2x its cost; repeats at least 3x faster on mean time and at least 3x cheaper.
+- **Reported:** every wrong answer, mean and p90 time, first visits, repeats and related tasks apart, repeats that called the model.
+- **Commitment:** one run, published whichever way it goes. The set is then retired and may be used for tuning.

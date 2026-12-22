@@ -21,7 +21,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from atlas.compass import progrun
-from atlas.compass.pageweb import BrowserThread, Page, Web, registrable, squash
+from atlas.compass.pageweb import BrowserChoice, BrowserThread, Page, Web, registrable, squash
 from atlas.compass.pilot import digest, goal_urls
 from atlas.compass.progworker import plain
 from atlas.compass.skills import (
@@ -36,6 +36,7 @@ from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use
 from compass.quick import QUICK_SCHEMA, QUICK_SYSTEM, QuickAnswer, quick_answer
 from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, responses_call
 from compass.store import CompassStore, goal_key, hash_answer
+from compass.sessions import split_login
 from compass.verify import (
     PageEvidence,
     _iter_scalars,
@@ -890,7 +891,7 @@ class Compass:
         *,
         db_path: str | os.PathLike | None = None,
         store: CompassStore | None = None,
-        model: str = "gpt-6.1-sol",
+        model: str = "gpt-6.2-sol",
         effort: str = "medium",
         route_effort: str = "low",
         audit_effort: str = "low",
@@ -901,6 +902,7 @@ class Compass:
         ledger: SpendLedger | None = None,
         complete: Callable[..., dict[str, Any]] | None = None,
         headless: bool = True,
+        browser: str | BrowserChoice = "",
     ):
         self.store = store or CompassStore(db_path)
         self.model = model
@@ -913,7 +915,8 @@ class Compass:
         self.api_key = api_key
         self.ledger = ledger if ledger is not None else default_ledger()
         self._complete = complete or self._default_complete
-        self.headless = headless
+        self.browser = browser if isinstance(browser, BrowserChoice) else BrowserChoice(browser, headless=headless)
+        self.headless = self.browser.headless
         self._learners: list[threading.Thread] = []
 
     def _default_complete(self, **kwargs: Any) -> dict[str, Any]:
@@ -979,6 +982,9 @@ class Compass:
 
         task_clean = squash(task)
         url_clean = (start_url or "").strip()
+        if split_login(url_clean, task_clean)[2]:  # lookups fetch and save addresses as they are
+            return CompassResult(status="error", answer=None, source="unsure", elapsed_s=time.monotonic() - started, metadata=notes,
+                                 reason="a lookup cannot sign in: use act() for an address with a user name and password")
         if not url_clean:
             found_urls = goal_urls(task_clean)
             url_clean = found_urls[0] if found_urls else ""
@@ -1289,6 +1295,8 @@ class Compass:
         session: str = "",
         confirm: Callable[[dict[str, Any]], bool] | None = None,
         enable_vision: bool = False,
+        download_dir: str | os.PathLike | None = None,
+        picture: str | os.PathLike | None = None,
     ) -> CompassResult:
         """Do something on a site (click, type, choose), check every step, and remember the route.
 
@@ -1302,13 +1310,34 @@ class Compass:
         ``confirm``: called before each step that commits to something (buy, pay, post, send, delete, book) with what it
         is; only ``True`` lets it go ahead. Ordinary sends (signing in, adding to a cart) then need no approval. A saved
         route is asked about once, before it starts. ``commit_approved=True`` without ``confirm`` approves everything.
+
+        ``download_dir``: keep the files the run downloads in this folder; ``metadata["downloads"]`` then gives their paths.
+        Without it they are read and then deleted.
+
+        ``picture``: save the page that shows the answer to this file (.png, .jpg or .pdf); ``metadata["picture"]`` is its path.
         """
         from compass.act_runner import ActionRunner
 
-        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision).run(
+        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision, download_dir=download_dir,
+                            picture=picture).run(
             task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
             fallback_runner=fallback_runner, session=session, confirm=confirm,
         )
+
+    def act_each(self, task: str, things: Any, start_url: str = "", *, at_once: int = 3, saved_only: bool = False,
+                 total_s: float = 1800.0, session: str = "", **how: Any) -> list[CompassResult]:
+        """The same task for many things: ``act_each("... tell me the price of {product}", ["Kettle", "Toaster"], url)``.
+
+        The first one finds the way (or a saved route does); the others go it, ``at_once`` of them at a time (at most 5).
+        One result for each different thing, in order, with ``metadata["thing"]``. ``things`` are strings, or dicts when the
+        task has several gaps. It only reads: a step that would send, buy or change something is refused.
+
+        ``saved_only``: go by a saved route alone, with no model call. ``total_s``: things not begun by then come back as
+        ``skipped``. ``session``: a saved sign-in; then one at a time. Also ``max_time_s`` (for each), ``effort``, ``learn``.
+        """
+        from compass import each
+
+        return each.run(self, task, things, start_url, at_once=at_once, saved_only=saved_only, total_s=total_s, session=session, **how)
 
     def session(
         self,
@@ -1359,7 +1388,7 @@ class Compass:
     ) -> QuickAnswer:
         if commit_approved or _EXPLICIT_JSON_RE.search(task):
             return QuickAnswer(why="compute")
-        web = Web(effective_goal, deadline=deadline, cache=cache, read_only=True)
+        web = Web(effective_goal, choice=self.browser, deadline=deadline, cache=cache, read_only=True)
 
         def ask(messages: list[dict[str, str]], effort: str, end: float) -> dict[str, Any]:
             reply = self._call_llm(
@@ -1524,6 +1553,7 @@ class Compass:
             top_wait = candidates[0].get("wait_for") or {}
             prefetch_web = Web(
                 effective_goal,
+                choice=self.browser,
                 commit_approved=commit_approved,
                 deadline=deadline,
                 cache=cache,
@@ -1719,6 +1749,7 @@ class Compass:
     ) -> progrun.Run:
         web = Web(
             effective_goal,
+            choice=self.browser,
             commit_approved=commit_approved,
             deadline=deadline,
             cache=cache,
@@ -1731,6 +1762,7 @@ class Compass:
         if prefetch_urls:
             pf_web = Web(
                 effective_goal,
+                choice=self.browser,
                 commit_approved=commit_approved,
                 deadline=deadline,
                 cache=cache,
@@ -1760,7 +1792,7 @@ class Compass:
     def _first_look(self, effective_goal: str, urls: list[str], commit_approved: bool, deadline: float, cache: dict) -> list[Page]:
         if not urls:
             return []
-        web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=True)
+        web = Web(effective_goal, choice=self.browser, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=True)
         threads = [threading.Thread(target=_quiet, args=(web.get, u), daemon=True) for u in urls[:6]]
         for t in threads:
             t.start()
@@ -1903,7 +1935,7 @@ class Compass:
                 continue
 
             code = block.group(1)
-            web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
+            web = Web(effective_goal, choice=self.browser, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
             run = progrun.run(code, web, timeout_s=min(55.0, max(2.0, deadline - time.monotonic())))
             opened_all = _unique_pages([*opened_all, *web.opened])
             threading.Thread(target=web.close, daemon=True).start()
@@ -2076,7 +2108,7 @@ class Compass:
                 notes["learn_failure"] = text[:200]
                 return None
             code = block.group(1)
-            web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
+            web = Web(effective_goal, choice=self.browser, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
             run = progrun.run(code, web, timeout_s=min(30.0, max(2.0, deadline - time.monotonic())))
             threading.Thread(target=web.close, daemon=True).start()
             if run.needs_approval or web.refused:

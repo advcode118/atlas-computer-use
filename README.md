@@ -159,7 +159,7 @@ from compass import CompassAgent as Agent  # was: from browser_use import Agent
 async def main():
     agent = Agent(
         task="On https://pypi.org/, what is the latest version of requests?",
-        llm=ChatOpenAI(model="gpt-6.1-sol"),
+        llm=ChatOpenAI(model="gpt-6.2-sol"),
     )
     history = await agent.run()
     print(history.final_result())
@@ -172,6 +172,7 @@ asyncio.run(main())
 ```bash
 compass run "What is the latest version of requests?" --url https://pypi.org/
 compass act "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/
+compass act "Search for {tool} and tell me its price" --each "Claw Hammer" --each "Bolt Cutters" --url https://practicesoftwaretesting.com/  # after 1.2.0
 compass stats
 compass skills
 ```
@@ -196,6 +197,39 @@ print(r.metadata["trace"])  # every step: what it targeted, what the check saw, 
 - **Passwords are never stored.** A saved route keeps where a password goes, not the password: it must come from the task each time, or be read again from the page when the page itself shows it (demo accounts). Traces show `(secret)`, also where a site puts the password in an address.
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
 - **From an MCP client, with no API key:** your agent drives with `act_start`, `act_step` and `act_done`. Compass records and checks every step, and the next such task replays from `act_start` with no model at all. With `--enable-llm` there is also `compass_act`, where Compass's own model drives (it needs an OpenAI key).
+
+### Lists, many things at once, files and your own browser
+
+*New since 1.2.0: in this repository, not yet in the download above.*
+
+```python
+url = "https://books.toscrape.com/"
+
+# A list, or several facts, comes back as data. It reads on through every page of the list.
+r = compass.act("Open the Mystery category and list the title and price of all the books", url)
+r.metadata["data"]          # [{"title": "Sharp Objects", "price": "£47.82"}, ...]
+
+# Chosen from the whole list in code, so a repeat, or another limit, needs no model
+compass.act("Open the Mystery category and tell me how many of its books cost less than £20", url)
+
+# The same task for many things: the first finds the way, the others follow it side by side
+rows = compass.act_each("Open the {category} category and tell me the title of its first book", ["Travel", "Poetry", "Classics"], url)
+[(r.metadata["thing"], r.answer) for r in rows]
+```
+
+- **Lists:** by number or date it can pick the lowest, the highest, all under or over a limit, or count them. When it isn't certain what a column means (two currencies, `03/04/2024`), it says so and doesn't guess.
+- **Many things:** `act_each` only reads. It never sends or buys, whatever you approve.
+- **Several pages:** "which is cheaper, A or B" is noted page by page and shown with a line from each.
+- **Files:** `download_dir="..."` keeps what a task downloads. `picture="page.png"` saves the page that shows the answer.
+- **Browser:** `Compass(browser="chrome")` or `"msedge"` uses yours, and the address of a running one connects to it. `headless=False` shows it. `BrowserChoice` sets language, time zone and location.
+- **Sign-in box of the browser itself:** put it in the address (`https://name:password@host/`). It is sent to that site only, and never saved or shown to a model.
+- **Dates and stays:** calendars, separate day, month and year boxes, and check-in with check-out. "Tomorrow" is worked out on every run.
+- **Drop-downs the page draws itself,** long ones and ones that search as you type.
+- **Tables:** a saved lookup works for another row, another column, or the same row under another year's heading.
+- **A site that is down or limits requests** is named as that. The saved route isn't blamed for it.
+- **A wrong route:** `compass forget <id>` deletes it (`compass skills` lists them).
+
+Agents get the same: tables and `pick` in `act_done`, `act_each`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. While an agent stays on a page it is only told what changed on it.
 
 ### New tasks start from steps it already knows
 

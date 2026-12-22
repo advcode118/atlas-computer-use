@@ -75,7 +75,7 @@ def _price_entry(model: str) -> dict[str, float]:
     for prefix, entry in PRICES.items():
         if m.startswith(prefix):
             return entry
-    return PRICES["gpt-6.1-sol"]
+    return PRICES["gpt-6.2-sol"]
 
 
 def price_usd(
@@ -458,7 +458,7 @@ def responses_call(
 class BudgetedOpenAITransport(httpx.AsyncBaseTransport):
     """Wraps httpx.AsyncHTTPTransport to enforce SpendLedger & track exact usage on Browser Use calls."""
 
-    def __init__(self, ledger: SpendLedger | None = None, *, default_model: str = "gpt-6.1-sol", tag: str = "browser_use"):
+    def __init__(self, ledger: SpendLedger | None = None, *, default_model: str = "gpt-6.2-sol", tag: str = "browser_use"):
         self._inner = httpx.AsyncHTTPTransport()
         self._ledger = ledger
         self._default_model = default_model

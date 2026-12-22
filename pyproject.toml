@@ -11,6 +11,7 @@ dependencies = [
     "httpx[http2,brotli]>=0.28",
     "beautifulsoup4>=4.12",
     "lxml>=5",
+    "pypdf>=5",  # text of downloaded PDFs
     "pydantic>=2.0",
     "mcp>=2.0,<3.0",
     "uvicorn>=0.34,<1",
@@ -33,7 +34,7 @@ Source = "https://github.com/advcode118/atlas-computer-use"
 Issues = "https://github.com/advcode118/atlas-computer-use/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff==0.17.5"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "ruff==0.17.5"]
 browser_use = ["browser-use==1.0.6"]  # the version the old bench/ harness is pinned to; use [all] for Compass
 mcp = ["mcp>=2.0,<3.0"]  # already in the normal install; kept so older install commands still work
 all = ["browser-use==1.0.12", "openai>=1.60"]
