@@ -1,0 +1,240 @@
+{
+ "pairs": 60,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 60,
+   "right": 59,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 6.75,
+   "median_s": 5.58,
+   "p90_s": 12.38,
+   "usd": 0.4271
+  },
+  "browser_use": {
+   "n": 60,
+   "right": 56,
+   "wrong": 4,
+   "unsure": 0,
+   "mean_s": 15.05,
+   "median_s": 12.64,
+   "p90_s": 23.74,
+   "usd": 1.392
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 11,
+   "right": 11,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 9.71,
+   "median_s": 10.12,
+   "p90_s": 14.76,
+   "usd": 0.1378
+  },
+  "browser_use": {
+   "n": 11,
+   "right": 11,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.3,
+   "median_s": 14.4,
+   "p90_s": 23.25,
+   "usd": 0.249
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 44,
+   "right": 44,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 6.01,
+   "median_s": 5.09,
+   "p90_s": 9.93,
+   "usd": 0.2497
+  },
+  "browser_use": {
+   "n": 44,
+   "right": 41,
+   "wrong": 3,
+   "unsure": 0,
+   "mean_s": 14.84,
+   "median_s": 12.64,
+   "p90_s": 22.68,
+   "usd": 1.0026
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 5,
+   "right": 4,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 6.7,
+   "median_s": 6.64,
+   "p90_s": 8.37,
+   "usd": 0.0397
+  },
+  "browser_use": {
+   "n": 5,
+   "right": 4,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 16.32,
+   "median_s": 12.02,
+   "p90_s": 18.98,
+   "usd": 0.1405
+  }
+ },
+ "bars": {
+  "1_accuracy_within_5pct": true,
+  "2_first_visit_within_1.25x": true,
+  "2_first_visit_cost_within_1.2x": true,
+  "3_repeats_3x_faster": false,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_cost": 0.55,
+  "first_visit_speed": 1.58,
+  "repeat_speed": 2.47,
+  "repeat_cost": 4.02,
+  "total_cost": 3.26
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:d10_artist_died_04",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d10_artist_died_05",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d2_painting_year_02",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d2_painting_year_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d2_painting_year_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d2_painting_year_05",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d2_painting_year_06",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d3_dog_group_03",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d3_dog_group_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d3_dog_group_05",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d4_take_home_pay_06",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d9_due_date_04",
+   "at": 4,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:d9_due_date_05",
+   "at": 4,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:d7_plant_common_name_06",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Asteraceae Orchidaceae Fabaceae Rubiaceae Poaceae Lamiaceae Apocynaceae",
+   "want": "Fagaceae"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:d2_painting_year_05",
+   "grade": "wrong",
+   "answer": "J. M. W. Turner painted [*The Fighting Temeraire*](https://www.nationalgallery.org.uk/paintings/joseph-mallord-william-t",
+   "want": "1839",
+   "reason": ""
+  },
+  {
+   "row": "r0:d4_take_home_pay_05",
+   "grade": "wrong",
+   "answer": "Using [The Salary Calculator](https://www.thesalarycalculator.co.uk/salary.php) for the **2024/25 tax year**, a £28,600 ",
+   "want": "24111.60",
+   "reason": ""
+  },
+  {
+   "row": "r0:d4_take_home_pay_06",
+   "grade": "wrong",
+   "answer": "For a £36,800 salary in the 2024/25 tax year, [The Salary Calculator](https://www.thesalarycalculator.co.uk/salary.php) ",
+   "want": "1938.40",
+   "reason": ""
+  },
+  {
+   "row": "r0:d9_due_date_05",
+   "grade": "wrong",
+   "answer": "Your estimated due date is **Friday, 14 May 2027**. I entered 9 August 2026 as the first day of your last period and a 2",
+   "want": "14 May 2027",
+   "reason": ""
+  }
+ ]
+}
