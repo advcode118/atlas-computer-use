@@ -27,7 +27,8 @@ _COMMIT_PATTERNS = [
     # "Book the First" is a heading of a novel, not a booking.
     r"\b(?!(?-i:Book the (?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Last))"
     r"\s*(?:$|[.,;:)\"']|(?:and|or|to|for|of|in|is|has|heading|section|chapters?)\b))"
-    r"(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
+    # and "the author of the book it finds" is about a book.
+    r"(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bwhich )(?<!\beach )(?<!\bwhat )(?<!\bfirst )(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
     r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
     r"\b(?:permanently|irreversibly)\b.{0,30}\b(?:delete|erase|remove|destroy)\b",
     r"\b(?:delete|erase|remove|destroy)\b.{0,60}\b(?:permanently|forever|irreversibly)\b",
@@ -571,6 +572,19 @@ def _ui_control_imperative_commit_matches(text: str) -> list[re.Match[str]]:
     ]
 
 
+# "Where can I buy a kettle", "how long does it take to transfer money", "the refund policy if I cancel": what is asked for is what a
+# page says about the act. "What I want is for you to buy it" asks for the act, and "and", "then" or a comma starts a new request.
+_ASKED_ABOUT_RE = re.compile(
+    r"\b(?:where|how|when|who|which|what|what's)\b(?:(?!\b(?:and|then|but|so|want|need|like|please|task|job|goal|must|you)\b)[^.!?;:,\n])*"
+    r"\b(?:to|i|we|one|people|someone|can|could|may|might)\s*$", re.I)
+_LISTING_LABEL_RE = re.compile(r"buy\s+it\s+now\s+(?:only\s+)?(?:prices?|listings?|items?|offers?|options?|results?|filter|tab)\b", re.I)
+
+
+def _asked_about(text: str, start: int) -> bool:
+    return bool(_ASKED_ABOUT_RE.search(_clause_prefix(text, start)) or _LISTING_LABEL_RE.match(text, start)
+                and re.search(r"\b(?:the|a|an|any|all|only|cheapest|lowest|first|highest|each|every|its)\s+$", text[:start], re.I))
+
+
 def external_commit_intent(text: str | None) -> str | None:
     """Return the unnegated irreversible-commit phrase in *text*, or None.
 
@@ -600,7 +614,7 @@ def external_commit_intent(text: str | None) -> str | None:
                 continue
             if _search_form_submission(text, start):
                 continue
-            if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
+            if _asked_about(text, start) or _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
                 continue
             if not _negated(text, start):
                 return m.group(0).strip()

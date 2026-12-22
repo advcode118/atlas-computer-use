@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
+from atlas.compass.pageweb import BrowserChoice
 from compass.act_runner import LiveActionSession
 from compass.approvals import (
     ApprovalError,
@@ -66,8 +67,10 @@ __all__ = [
     "ApprovalPreview",
     "ApprovalToken",
     "ArmSummary",
+    "BrowserChoice",
     "CommitOutcome",
     "act",
+    "act_each",
     "attachment_metadata",
     "capture_commit_preview",
     "capture_visual_crop",
@@ -118,7 +121,7 @@ def run(
     start_url: str = "",
     *,
     db_path: str | os.PathLike | None = None,
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     effort: str = "medium",
     fallback: bool = True,
     learn: bool = True,
@@ -126,13 +129,14 @@ def run(
     max_time_s: float = 150.0,
     api_key: str | None = None,
     headless: bool = True,
+    browser: str | BrowserChoice = "",
 ) -> CompassResult:
     """Run a web task with Compass v1.
 
     Returns a verified answer read fresh from the live page with evidence, or falls
     back automatically to stock Browser Use (and learns a reusable skill for next time).
     """
-    eng = Compass(db_path=db_path, model=model, effort=effort, api_key=api_key, headless=headless)
+    eng = Compass(db_path=db_path, model=model, effort=effort, api_key=api_key, headless=headless, browser=browser)
     try:
         return eng.run(
             task,
@@ -151,27 +155,56 @@ def act(
     start_url: str = "",
     *,
     db_path: str | os.PathLike | None = None,
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     commit_approved: bool = False,
     fallback: bool = True,
     learn: bool = True,
     max_time_s: float = 180.0,
     api_key: str | None = None,
     headless: bool = True,
+    browser: str | BrowserChoice = "",
     session: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
     enable_vision: bool = False,
+    download_dir: str | os.PathLike | None = None,
+    picture: str | os.PathLike | None = None,
 ) -> CompassResult:
     """Do a task on a site: click, type, choose. Repeats replay the saved steps with no model call.
 
     Anything that sends data (submitting a form, adding to a server-side cart) needs ``commit_approved=True``.
     ``session`` names a sign-in saved with ``compass login``: the run starts signed in to the site.
     ``confirm`` is called before each step that buys, pays, posts, sends, deletes or books; only ``True`` lets it go on.
+    ``headless=False`` shows the browser while it works. ``browser`` is "chrome", "msedge", the address of a running browser, or a
+    ``BrowserChoice``, which also sets the language, time zone and location that pages see.
+    ``download_dir``: keep downloaded files there (their paths are in ``metadata["downloads"]``); else they are read and deleted.
+    ``picture``: save the page that shows the answer to this file (.png, .jpg or .pdf).
     """
-    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-                       session=session, confirm=confirm, enable_vision=enable_vision)
+                       session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir, picture=picture)
+    finally:
+        eng.close()
+
+
+def act_each(
+    task: str,
+    things: Any,
+    start_url: str = "",
+    *,
+    db_path: str | os.PathLike | None = None,
+    model: str = "gpt-6.2-sol",
+    api_key: str | None = None,
+    headless: bool = True,
+    browser: str | BrowserChoice = "",
+    **how: Any,
+) -> list[CompassResult]:
+    """The same reading task for many things, a few at a time: ``act_each("... the price of {product}", ["Kettle", "Toaster"], url)``.
+
+    See ``Compass.act_each``."""
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
+    try:
+        return eng.act_each(task, things, start_url, **how)
     finally:
         eng.close()
 
@@ -180,11 +213,12 @@ def session(
     start_url: str,
     *,
     db_path: str | os.PathLike | None = None,
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     commit_approved: bool = False,
     max_time_s: float = 600.0,
     api_key: str | None = None,
     headless: bool = True,
+    browser: str | BrowserChoice = "",
     session_name: str = "",
     expected_account: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
@@ -192,7 +226,7 @@ def session(
     enable_vision: bool = False,
 ) -> LiveActionSession:
     """Open a stateful multi-turn browser session (use as a context manager: ``with compass.session(url) as s:``)."""
-    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
     try:
         return LiveActionSession(
             eng,

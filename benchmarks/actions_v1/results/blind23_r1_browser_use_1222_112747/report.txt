@@ -1,0 +1,11 @@
+all          n= 60 right= 56 wrong= 4 unsure= 0 mean= 15.05s med= 12.64s p90= 23.74s $1.3920 calls=251
+first visit  n= 11 right= 11 wrong= 0 unsure= 0 mean= 15.30s med= 14.40s p90= 23.25s $0.2490 calls=45
+repeats      n= 44 right= 41 wrong= 3 unsure= 0 mean= 14.84s med= 12.64s p90= 22.68s $1.0026 calls=182
+exact        n= 11 right= 11 wrong= 0 unsure= 0 mean= 14.37s med= 12.61s p90= 20.04s $0.2357 calls=43
+same shape   n= 11 right= 11 wrong= 0 unsure= 0 mean= 16.22s med= 14.46s p90= 24.71s $0.2750 calls=49
+reworded     n= 11 right= 11 wrong= 0 unsure= 0 mean= 14.82s med= 12.57s p90= 23.74s $0.2495 calls=44
+related      n=  5 right=  4 wrong= 1 unsure= 0 mean= 16.32s med= 12.02s p90= 18.98s $0.1405 calls=24
+  d2_painting_year_05 wrong browser_use class=- failure=- at=None 'J. M. W. Turner painted [*The Fighting Temeraire*](https://www.nation | want 1839 | 
+  d4_take_home_pay_05 wrong browser_use class=- failure=- at=None 'Using [The Salary Calculator](https://www.thesalarycalculator.co.uk/s | want 24111.60 | 
+  d4_take_home_pay_06 wrong browser_use class=- failure=- at=None 'For a £36,800 salary in the 2024/25 tax year, [The Salary Calculator] | want 1938.40 | 
+  d9_due_date_05 wrong browser_use class=- failure=- at=None 'Your estimated due date is **Friday, 14 May 2027**. I entered 9 Augus | want 14 May 2027 | 

@@ -1,0 +1,9 @@
+all          n= 60 right= 59 wrong= 1 unsure= 0 mean=  6.75s med=  5.58s p90= 12.38s $0.4271 calls=74
+first visit  n= 11 right= 11 wrong= 0 unsure= 0 mean=  9.71s med= 10.12s p90= 14.76s $0.1378 calls=17
+repeats      n= 44 right= 44 wrong= 0 unsure= 0 mean=  6.01s med=  5.09s p90=  9.93s $0.2497 calls=51
+exact        n= 11 right= 11 wrong= 0 unsure= 0 mean=  3.96s med=  3.89s p90=  6.39s $0.0035 calls=1
+same shape   n= 11 right= 11 wrong= 0 unsure= 0 mean=  7.03s med=  7.08s p90= 12.53s $0.1003 calls=15
+reworded     n= 11 right= 11 wrong= 0 unsure= 0 mean=  6.41s med=  5.50s p90=  8.86s $0.0680 calls=17
+related      n=  5 right=  4 wrong= 1 unsure= 0 mean=  6.70s med=  6.64s p90=  8.37s $0.0397 calls=6
+failure classes: misunderstanding=1
+  d7_plant_common_name_06 wrong action_related_replay class=misunderstanding failure= at=None 'Asteraceae Orchidaceae Fabaceae Rubiaceae Poaceae Lamiaceae Apocynace | want Fagaceae | 

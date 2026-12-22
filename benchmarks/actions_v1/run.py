@@ -82,7 +82,7 @@ def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, c
                            planned=trace.get("planned_steps") or len(trace.get("steps") or []),
                            replay_failed=r.metadata.get("replay_failed"), route=r.metadata.get("route"))
             else:
-                b = run_browser_use_sync(task, url, model="gpt-6.1-sol", effort="medium", ledger=ledger, max_steps=30,
+                b = run_browser_use_sync(task, url, model="gpt-6.2-sol", effort="medium", ledger=ledger, max_steps=30,
                                          timeout_s=180, headless=True, tag="actions_v1_bu")
                 row.update(answer=b.answer, status="completed" if b.ok else "unsure", source=arm, s=round(b.elapsed_s, 2),
                            usd=round(b.usd, 5), calls=b.model_calls, reused=False, learned=False, reason=b.error,

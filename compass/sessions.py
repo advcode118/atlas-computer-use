@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from atlas.compass.pageweb import registrable
 from compass.actions import site_of
@@ -32,7 +32,32 @@ _ACCOUNT_BANNER = re.compile(
     r"(?:signed in as|logged in as|active account|account|user)\s*:\s*([A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+)?)",
     re.I,
 )
+_LOGIN_URL = re.compile(r"(?i)\b(https?)://([^\s/?#\"'<>]+)@([^\s/?#@\"'<>]+)")
 _KEYS = re.compile(r"token|auth|session|user|jwt", re.I)
+
+
+def split_login(url: str, task: str = "") -> tuple[str, str, dict[str, str] | None]:
+    """The address and the task without the ``name:password@`` an address may start with, and that sign-in for the browser.
+
+    It is for the address's own site only, and it is used for the run and then gone: never saved, traced or shown to a model."""
+    found = _LOGIN_URL.match(url) or _LOGIN_URL.search(task)
+    login = None
+    if found:
+        scheme, who, host = found.groups()
+        name, _, password = who.partition(":")
+        origin = urlsplit(f"{scheme}://{host}".lower())
+        port = {("http", ":80"): "", ("https", ":443"): ""}.get((origin.scheme, origin.netloc[len(origin.hostname or ""):]))
+        login = {"username": unquote(name), "password": unquote(password),
+                 "origin": f"{origin.scheme}://{origin.hostname if port == '' else origin.netloc}"}
+    clean = lambda text: _LOGIN_URL.sub(r"\1://\3", text)  # noqa: E731
+    return clean(url), clean(task), login
+
+
+def locked(tab) -> str:
+    """Why nothing can be done on a page behind the browser's own sign-in box."""
+    if getattr(tab.session._web, "basic", None):
+        return "the site did not accept the user name and password in the start address"
+    return "the site asks for a user name and password before it shows anything; the start address can hold them: https://name:password@site/"
 
 
 class SessionError(ValueError):

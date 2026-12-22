@@ -1,6 +1,6 @@
 # Compass actions: blind results
 
-Each set was pre-registered (tasks, expected answers, grader, bars) and pinned by SHA-256 before its first run, run once per arm (Compass first, then Browser Use 1.0.12 with the same model, `gpt-6.1-sol`), and published whichever way it went. A set is retired after its run; fixes are tested on the next set, never by rerunning one. Results per run are in `results/` (`rows.jsonl`, `report.txt`, one trace per Compass run in `traces/`), and `results/blind*_compare.json` holds the bars, replay check failures and every task Compass did not get right, regraded with the frozen grader in `run.py`.
+Each set was pre-registered (tasks, expected answers, grader, bars) and pinned by SHA-256 before its first run, run once per arm (Compass first, then Browser Use 1.0.12 with the same model, `gpt-6.1-sol` up to set 22 and `gpt-6.2-sol` in set 23), and published whichever way it went. A set is retired after its run; fixes are tested on the next set, never by rerunning one. Results per run are in `results/` (`rows.jsonl`, `report.txt`, one trace per Compass run in `traces/`), and `results/blind*_compare.json` holds the bars, replay check failures and every task Compass did not get right, regraded with the frozen grader in `run.py`.
 
 Bars: (1) at least as accurate as Browser Use, (2) first visit within 1.25x of its time, (3) repeats at least 3x faster, (4) cheaper overall and repeats at least 3x cheaper. Ratios are Browser Use over Compass (higher is better for Compass).
 
@@ -23,6 +23,35 @@ The main result for 1.2.0 is [set 19](#set-19-every-bar-passed-two-wrong-answers
 Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Browser Use 187 of 189 (2 unsure). Mean 14.6 s against 18.5 s, p90 24.8 s against 25.9 s, $1.74 against $2.57. First visits (48): 19.1 s against 19.0 s. Repeats (141): 13.1 s against 18.3 s; the 60 that ran on saved steps with no model call: 4.0 s against 17.4 s. On 14 tasks Compass gave up or handed over to Browser Use: 76.6 s against 16.9 s. The fixes made after set 9 have not been measured on a blind set.
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
+
+## Set 23: 59 of 60 right, repeats 2.5x faster, so it missed the speed bar
+
+[Preregistered](PREREGISTRATION_v23.md), 60 tasks on 11 new sites, run once per arm at commit `5718a8be` (`results/blind23_r1_*`, bars in `results/blind23_compare.json`). It measures the work done after set 21 and is the first set with `gpt-6.2-sol` for both tools. Nothing was left out.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded (60) | 59 / 1 / 0 | 56 / 4 / 0 |
+| Right / wrong / unsure, read by hand (60) | 59 / 1 / 0 | 60 / 0 / 0 |
+| First visit (11), mean / p90 | 9.7 s / 14.8 s, $0.138 | 15.3 s / 23.2 s, $0.249 |
+| Repeats (44), mean / p90 | 6.0 s / 9.9 s, $0.250 | 14.8 s / 22.7 s, $1.003 |
+| - exact (11) | 4.0 s | 14.4 s |
+| - same shape (11) | 7.0 s | 16.2 s |
+| - reworded (11) | 6.4 s | 14.8 s |
+| - casual (11) | 6.6 s | 14.0 s |
+| Related tasks (5), mean | 6.7 s | 16.3 s |
+| All, mean / p90 | 6.8 s / 12.4 s, $0.43 in total | 15.1 s / 23.7 s, $1.39 in total |
+
+| Bar | Result | |
+|---|---|---|
+| At least 95% as many right as Browser Use | 59 against 60 read by hand (56 as graded) | passed |
+| First visit at most 1.25x its time and 1.2x its cost | 0.63x its time, 0.55x its cost | passed |
+| Repeats at least 3x faster | **2.47x** | **missed** |
+| Repeats at least 3x cheaper | 4.0x | passed |
+
+- **Why the speed bar was missed.** Browser Use took 15 s a task here, against 24 to 25 s in sets 20 and 21. The model and the sites both changed, so this set cannot say which of them made it faster. Compass's repeats took 6.0 s, against 6.6 s in set 21. The 14 repeats that ran with no model took 3.2 s, 4.4x faster than Browser Use on the same tasks; the 30 that called the model took 7.3 s, 2.1x faster.
+- **The one wrong answer** was a related question: "search for Quercus robur and tell me the family listed for it" gave the seven families in the page's filter menu, from saved steps, because the menu has the heading "Family".
+- **All 44 repeats were right**, reworded and casual ones included.
+- **Browser Use's four wrong answers are the grader's**: its answers hold the right value but are longer than the frozen grader allows (200 characters for a number, 300 for a text). All four are right when read.
 
 ## Set 22: a check of look-alike rows, one wrong answer, so it failed
 

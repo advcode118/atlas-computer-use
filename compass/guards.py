@@ -29,20 +29,85 @@ _MESSAGE = re.compile(r"\b(?:message|comment|reply|post|tweet|chat|what's happen
 _REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges?|delete|destroy|unsubscribe|subscribe|transfers?|donate)/?$", re.I)
 _PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.I)
 
+# Web components keep their controls and words in shadow roots, which a plain search or innerText leaves out.
+DEEP_JS = r"""
+  const hostOf = e => { const r = e.getRootNode ? e.getRootNode() : null; return (r && r.host) || null; };
+  const closestDeep = (e, sel) => { for (let x = e; x; x = hostOf(x)) { const c = x.closest ? x.closest(sel) : null; if (c) return c; } return null; };
+  const rootsIn = top => { const out = []; const look = r => { for (const e of r.querySelectorAll('*')) if (e.shadowRoot) { out.push(e.shadowRoot); look(e.shadowRoot); } };
+    if (top.shadowRoot) { out.push(top.shadowRoot); look(top.shadowRoot); } look(top); return out; };
+  const allDeep = (top, sel) => [top, ...rootsIn(top)].flatMap(r => [...r.querySelectorAll(sel)]);
+  const drawn = c => c.getClientRects().length > 0 || (getComputedStyle(c).display === 'contents' && [...c.querySelectorAll('*')].some(x => x.getClientRects().length));
+  const rootText = r => [...r.childNodes].map(c => c.nodeType === 3 ? c.data.trim() : c.nodeType === 1 && !['STYLE', 'SCRIPT', 'SLOT'].includes(c.tagName) && drawn(c) ? c.innerText || '' : '')
+    .filter(t => t.trim()).join('\n');
+  // what is put into a component's slots from outside ("<x-button>Save</x-button>")
+  const slotText = e => [...e.querySelectorAll('slot')].flatMap(s => s.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.data : n.innerText || n.textContent || '').join(' ');
+  const textDeep = x => [x.innerText || x.textContent || '', slotText(x), ...rootsIn(x).map(rootText)].filter(t => t.trim()).join('\n');
+"""
+
 # What a control is and stands in: enough to tell what pressing it would do.
-STAKES_JS = r"""(e) => {
-  const txt = (x, n) => ((x && (x.innerText || x.textContent)) || '').replace(/\s+/g, ' ').trim().slice(0, n);
+STAKES_JS = "(e) => {" + DEEP_JS + r"""
+  const txt = (x, n) => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim().slice(0, n);
   const label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x, 200)) || x.title || '').trim();
-  const hit = e.closest('a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
-  const form = hit.form || hit.closest('form'), box = hit.closest('dialog,[role=dialog],[role=alertdialog]');
-  const go = form && form.querySelector('button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]');
+  const hit = closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
+  const form = hit.form || closestDeep(hit, 'form'), box = closestDeep(hit, 'dialog,[role=dialog],[role=alertdialog]');
+  const go = form && allDeep(form, 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]')[0];
   const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
   return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     submit: go ? label(go) : '', box: box ? txt(box, 400) : '', field: hit.getAttribute('aria-label') || hit.getAttribute('placeholder') || '',
-    card: !!(form && form.querySelector('[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]')),
+    card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
     text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form,
     button: hit.tagName === 'BUTTON' || hit.getAttribute('role') === 'button' || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)};
 }"""
+
+
+# What a step is for, where sending is not allowed: it "asks" for something the page then shows, it only "looks", or neither is
+# beyond doubt. Pages post for all three; only a search or a sum may, and a page's own notes of what was looked at are dropped.
+_ASKS = re.compile(r"^\W*(?:search|find(?! out more)|go\b|look ?up|calc|comput|convert|count|encod|decod|encrypt|decrypt|translat|check(?! ?(?:out|in)\b)|show|view|get(?! (?:started|a quote|quote|in touch|the app|access))\b|"
+                   r"see\b|display|filter|appl(?:y|ied) (?:the )?filter|sort|factor|revers|generat|solve|evaluat|compar|analy[sz]|test\b|validat|format|"
+                   r"such|recherch|chercher|busca|cerca\b|zoek|berechn|calcul|umrechn|c[oó]nvert)", re.I)
+_DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|join|subscribe|add|create|pay|buy|order|book|reserve|donate|continue|next|apply|reply|comment|upload|delete|remove|vote)\b", re.I)
+_ANSWERS = re.compile(r"^\W*(?:i )?(?:accept|agree|allow|reject|decline|deny|refuse|ok(?:ay)?|got it|only (?:necessary|essential)|(?:necessary|essential) only|continue without|save (?:my )?(?:choices|preferences|settings))\b", re.I)
+PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
+  const txt = x => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim(), label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x).slice(0, 200)) || x.title || '').trim();
+  const hit = closestDeep(e, 'a,button,[role=button],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
+  const form = hit.form || closestDeep(hit, 'form') || closestDeep(hit, '[role=form],[role=search],fieldset,section,article'), all = sel => form ? allDeep(form, sel) : [];
+  const about = x => [x.getAttribute('aria-label'), x.getAttribute('placeholder'), x.getAttribute('name'), x.id, x.labels && x.labels[0] && x.labels[0].innerText, x.type].filter(Boolean).join(' ');
+  const mine = /password|e-?mail|\bphone|\btel\b|first.?name|last.?name|full.?name|your name|surname|address(?!.*(?:ip|url|web))|card.?(?:number|no)|\bcvv|\bcvc\b|message|comment|\breview|feedback|question/i;
+  const boxes = all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select'), href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
+  return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
+    personal: [...boxes, ...(hit.matches('input,textarea,select') ? [hit] : [])].some(x => ['password', 'email', 'tel', 'file'].includes(x.type) || /^cc-/.test(x.autocomplete || '') || mine.test(about(x))),
+    search: hit.matches('input,textarea') && (hit.type === 'search' || hit.matches('[role=combobox],[role=searchbox],[aria-autocomplete=list],[aria-autocomplete=both]') || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
+    opens: /^(true|menu|listbox|tree|grid|dialog)$/.test(hit.getAttribute('aria-haspopup') || '') || hit.hasAttribute('aria-expanded') || hit.getAttribute('role') === 'tab' || hit.tagName === 'SUMMARY' ||
+      hit.tagName !== 'A' && /\bdates?\b|calendar|date-?picker|\barriv|\bdepart|check-?(in|out)\b/i.test([label(hit), hit.id, hit.getAttribute('name')].join(' ')),
+    long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(label).filter(Boolean).slice(0, 60),
+    suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
+    cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x);
+      const over = x.getAttribute('role') === 'dialog' || x.getAttribute('aria-modal') === 'true' || ['fixed', 'sticky'].includes(getComputedStyle(x).position);
+      if (t.length > 9000) return false; if (t.length > 1500 && !over) continue; if (/\bcookies?\b|\bconsent\b|\bgdpr\b/i.test(t)) return true; } return false; })(hit)};
+}"""
+
+
+def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
+    """"asks", "looks" or "": see above. ``notice``: the click only answers a cookie notice."""
+    name, buttons = str(about.get("name") or ""), [str(b) for b in about.get("buttons") or []]
+    if verb == "click" and (notice or about.get("cookies") and _ANSWERS.match(name)):
+        return "asks"
+    if verb == "click" and about.get("link"):
+        return "looks"
+    if verb == "click" and about.get("opens") and len(name) <= 160 and not (_COMMIT.match(name) or _DOES.search(name) or _ASKS.match(name) or re.search(r"\b(?:like|follow|favou?rite|react|wish-?list)", name, re.I)):
+        return "looks"  # a menu, a calendar, another tab of the page
+    if verb == "press" and re.fullmatch(r"(?:shift\+)?tab|escape|(?:arrow|page)(?:up|down|left|right)|home|end", value or "", re.I):
+        return "asks" if about.get("search") and not about.get("personal") else "looks"  # moves about, or puts a list away
+    if about.get("personal"):
+        return ""
+    asks, does = any(_ASKS.match(b) for b in buttons), any(_DOES.search(b) and not _ASKS.match(b) for b in buttons)
+    if verb == "click":
+        return "asks" if len(name) <= 80 and not _COMMIT.match(name) and (_ASKS.match(name) or about.get("suggested") and not _DOES.search(name) or asks and not does and not _DOES.search(name)) else ""
+    if verb == "press":
+        return "asks" if re.search(r"enter$", value or "Enter", re.I) and (about.get("search") or asks and not does) else ""
+    if verb in ("fill", "choose", "check", "uncheck"):
+        return "asks" if about.get("search") or asks or not does and not about.get("long") else ""
+    return ""
 
 
 def commits(verb: str, value: str, about: dict[str, Any]) -> str:

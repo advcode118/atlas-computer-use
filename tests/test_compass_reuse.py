@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.actions_v1 import fixture
 from compass.act_runner import ActionRunner
-from compass.actions import DISMISS, _path_matches, fill_in, names_in, names_it, part_of, templatize
+from compass.actions import DISMISS, _path_matches, _short_gaps, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
 from compass.pieces import _gaps, _renamed
 from tests.test_compass_actions import Actor, _asks, _each, _eng
 
@@ -352,7 +352,7 @@ def test_a_way_round_for_one_value_does_not_push_out_the_route_that_works(tmp_pa
     ask = lambda k: eng.act(f"On {shop.url}/firms open the firm {k} and tell me the year it was founded", f"{shop.url}/firms", fallback=False)  # noqa: E731
     assert [ask(k).answer for k in ("ACME", "BOLT")] == ["1905", "1915"]
     first = eng.store.action_skills_for_site(site_of(shop.url))[0]["skill_id"]
-    actor.turns = [{"steps": [("click", ("link", "Cork & Sons (old name CORX)"), "")], "expect": "Founded in 1925", "answer": "1925", "params": {"firm": "CORX"}}]
+    actor.turns = [{"pick": 0}, {"steps": [("click", ("link", "Cork & Sons (old name CORX)"), "")], "expect": "Founded in 1925", "answer": "1925", "params": {"firm": "CORX"}}]
     odd = ask("CORX LTD")
     assert odd.answer == "1925" and odd.source == "action_repair"
     assert eng.store.action_skills_for_site(site_of(shop.url))[0]["skill_id"] == first
@@ -438,3 +438,194 @@ def test_a_link_known_by_its_address_is_followed_from_a_closed_menu(tmp_path, sh
                            {"read": {"answer": "Near Threatened", "evidence": "IUCN status: Near Threatened"}}],
           "/sharks", "open the page of the {0} and tell me its IUCN status",
           [(["Tiger Shark"], "Near Threatened", 2), (["Lemon Shark"], "Vulnerable", 0), (["Nurse Shark"], "Endangered", 0)])
+
+
+def test_an_answer_is_known_by_the_line_that_says_it_and_not_by_one_that_happens_to_hold_it(tmp_path, shop, page):
+    page("/verbs", """<label>Verb <input id=v></label><button onclick="go()">Find</button><div id=o></div><script>
+      const all = {forgive: ['forgave', 'He touched lepers, forgave sinners.'], teach: ['taught', 'Subjects taught there include astronomy.'], steal: ['stole', 'Nobody stole it.']};
+      function go(){ const [p, say] = all[v.value]; o.innerHTML = `<h2>What is the past tense of ${v.value}?</h2><p>The past tense of ${v.value} is <b>${p}</b>.</p><p>${say}</p><p>More: ${p} away</p>`; }</script>""")
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Verb"), "forgive"), ("click", ("button", "Find"), "")], "last": True, "params": {"verb": "forgive"}},
+                           {"read": {"answer": "forgave", "evidence": "He touched lepers, forgave sinners."}}],
+          "/verbs", "look up the verb {0} and tell me its past tense", [(["forgive"], "forgave", 2), (["forgive"], "forgave", 0), (["teach"], "taught", 0), (["steal"], "stole", 0)])
+
+
+def test_which_line_tells_the_answer():
+    text = "The past tense of forgive is forgave.\nWhat is the present tense of forgave?\nHe forgave us.\nThe past participle of forgive is forgiven.\nprice list\nShe paid $5 there"
+    say = lambda a, e, task="its past tense for forgive", **p: telling_line(a, e, text, task, p or {"verb": "forgive"})  # noqa: E731
+    assert say("forgave", "He forgave us.") == "The past tense of forgive is forgave."
+    assert say("forgave", "The past tense of forgive is forgave.") == "The past tense of forgive is forgave."
+    assert say("$5", "She paid $5 there") == "She paid $5 there"  # nothing says it better
+    assert telling_line("forgave", "He forgave us.", text, "its past tense", {}) == "He forgave us."  # no line names what was asked about
+
+
+def test_the_go_button_beside_a_chosen_list_only_opens_the_rows(tmp_path, shop, page):
+    page("/lights", "<form action=/lights-in><select name=state aria-label=State><option>Pick<option value=or>Oregon<option value=wa>Washington"
+                    "</select><button>Go</button></form>")
+    row = lambda n, town: f"<p><a href='#'><b>{n}</b><br><span>{town}</span></a></p>"  # noqa: E731
+    page("/lights-in", "<div id=or hidden>" + row("Heceta Head", "Florence, OR") + row("Cape Blanco", "Port Orford, OR") + "</div><div id=wa hidden>"
+         + row("Lime Kiln", "Friday Harbor, WA") + "</div><script>document.getElementById(location.search.slice(7)).hidden=false</script>")
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "State"), "Oregon"), ("click", ("button", "Go"), "")], "last": True,
+                            "params": {"state": "Oregon", "light": "Heceta Head"}},
+                           {"read": {"answer": "Florence, OR", "evidence": "Florence, OR"}}, {"impossible": "not in the list"}],
+          "/lights", "choose {0} in the list of states, press Go and tell me the town of the {1} lighthouse",
+          [(["Oregon", "Heceta Head"], "Florence, OR", 2), (["Oregon", "Cape Blanco"], "Port Orford, OR", 0),
+           (["Washington", "Lime Kiln"], "Friday Harbor, WA", 0), (["Oregon", "Lime Kiln"], None, 1)])
+
+
+def test_a_button_that_does_something_is_not_a_go_button():
+    def acts(name, **more):
+        step = {"verb": "click", "target": {"role": "button", "name": name}, "after": {"url": "https://x.test/list"}, **more}
+        return "thing" in acting_params({"steps": [{"verb": "choose", "value": "{size}"}, step], "answer": {"kind": "literal", "beside": {"param": "thing"}}})
+    assert all(map(acts, ("Go", "Search", "Show results", "View all", "Apply filters", "GO »")))
+    assert not any(map(acts, ("Add", "Add to cart", "Go to checkout", "View cart", "Show interest", "Submit", "Search and book")))
+    assert not acts("Go", sends=True)
+
+
+class Picker(Router):
+    """A Router that also answers which of a few links is meant: the one whose name starts so ("" for none of them)."""
+
+    def __init__(self, turns, picks, routes=()):
+        super().__init__(turns, routes)
+        self.picks, self.choices = list(picks), []
+
+    def __call__(self, **kw):
+        if kw.get("tag") != "act_pick":
+            return super().__call__(**kw)
+        self.choices = json.loads(kw["messages"][-1]["content"])["choices"]
+        name, near = (*self.picks.pop(0).split(" @ "), "")[:2]
+        el = next((c["el"] for c in self.choices if name and c["name"].startswith(name) and near in c["near"]), -1)
+        return {"json": {"el": el}, "text": "", "usd": 0.001, "attempts": 1}
+
+
+def _laptops(page):
+    names = {"kb": "Logi Combo - Black (MK270)", "t4": "Lenovo T460S Ultra Thin 14 inch", "t5": "Lenovo T560 Laptop", "ph": "Fone 15 Pro", "px": "Fone 15 Pro Max"}
+    page("/lap", "".join(f"<h3><a href='/lap-{k}'>{n}</a></h3>" for k, n in names.items()))
+    for i, (k, n) in enumerate(names.items()):
+        page(f"/lap-{k}", f"<h2>{n}</h2><a href='/bag-{k}'>Add to bag</a>")
+        page(f"/bag-{k}", f"<h2>Your bag</h2><p>{n}</p><p>Grand total: ${31 + i}.00</p>")
+
+
+def test_one_question_when_a_name_is_not_certain_and_none_the_next_time(tmp_path, shop, page):
+    _laptops(page)
+    actor = Picker([{"steps": [("click", ("link", "Logi Combo - Black (MK270)"), "")], "params": {"product": "Logi Combo"}},
+                    {"steps": [("click", ("link", "Add to bag"), "")], "expect": "Grand total: {answer}", "answer": "$31.00"},
+                    {"impossible": "no such phone"}], ["Lenovo T460S", ""])
+    eng = _eng(tmp_path, actor)
+    ask = lambda n: eng.act(f"On {shop.url}/lap put the {n} in the bag and tell me the grand total", f"{shop.url}/lap", commit_approved=True, fallback=False)  # noqa: E731
+    for n, total, calls in (("Logi Combo", "$31.00", 2), ("Lenovo T460S", "$32.00", 1), ("Lenovo T460S", "$32.00", 0)):
+        r = ask(n)
+        assert r.answer == total and r.model_calls == calls, (n, r.answer, r.metadata)
+    assert {c["name"] for c in actor.choices} == {"Lenovo T460S Ultra Thin 14 inch", "Lenovo T560 Laptop"}  # only those that could be it
+    assert not ask("Fone 15").ok  # neither the Pro nor the Pro Max: nothing is clicked for it
+    eng.close()
+
+
+def test_two_of_one_name_are_told_apart_by_what_stands_beside_them(tmp_path, shop, page):
+    page("/firms", "".join(f"<div><h3><a href='/firm/{i}'>{n}</a></h3><p>{w}</p></div>" for i, n, w in (
+        (11, "ACME PLC", "Company 11, Leeds"), (22, "BOLT PLC", "Registration refused"), (23, "BOLT PLC", "Company 23, York"))))
+    for i, y in ((11, 1985), (22, 1931), (23, 1992)):
+        page(f"/firm/{i}", f"<h2>Company {i}</h2><p>Incorporated on {y}</p>")
+    actor = Picker([{"steps": [("click", ("link", "ACME PLC"), "")], "expect": "Incorporated on {answer}", "answer": "1985", "params": {"firm": "ACME PLC"}}],
+                   ["BOLT PLC @ York"])
+    eng = _eng(tmp_path, actor)
+    for n, y, calls in (("ACME PLC", "1985", 1), ("BOLT PLC", "1992", 1), ("BOLT PLC", "1992", 0)):
+        r = eng.act(f"On {shop.url}/firms open {n} and tell me the year it was incorporated", f"{shop.url}/firms", commit_approved=True, fallback=False)
+        assert r.answer == y and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_a_total_is_known_by_its_label_and_not_by_the_line_of_one_product(tmp_path, shop, page):
+    page("/pans", "<a href='/pan-a'>Wok</a> <a href='/pan-b'>Pot</a>")
+    for k, line, total in (("a", "Wok - Black (MK270)", "$33.00"), ("b", "Pot, steel, 3 litres", "$41.00")):
+        page(f"/pan-{k}", f"<table><tr><td>{line}</td><td>{total}</td></tr></table><p>Total products</p><p>{total}</p><p>Grand Total</p><p>{total}</p>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Wok"), "")], "last": True, "params": {"pan": "Wok"}},
+                           {"read": {"answer": "$33.00", "evidence": "Wok - Black (MK270) $33.00"}}],
+          "/pans", "open the {0} and tell me the grand total", [(["Wok"], "$33.00", 2), (["Pot"], "$41.00", 0)])
+
+
+def test_an_agent_clicks_the_one_link_and_the_saved_route_does_the_rest(tmp_path, shop, page):
+    from compass.act_agent import AgentActions
+    _laptops(page)
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    say, url = f"On {shop.url}/lap put the {{}} in the bag and tell me the grand total", f"{shop.url}/lap"
+
+    def click(got, name, **more):
+        el = next(int(x.split("]")[0].strip(" [")) for x in got["page"].split("\n") if x.strip().startswith("[") and f'"{name}' in x)
+        return acts.step(got["session_id"], [{"verb": "click", "el": el, "value": ""}], **more)
+    got = click(click(acts.start(say.format("Logi Combo"), url), "Logi Combo"), "Add to bag")
+    assert acts.done(got["session_id"], "$31.00", "Grand total: $31.00", [{"name": "product", "value": "Logi Combo"}])["learned"]
+    asked = acts.start(say.format("Lenovo T460S"), url)
+    assert asked["status"] == "driving" and "resume=true" in asked["hint"], asked
+    asked = acts.step(asked["session_id"], [])  # only looks
+    done = click(asked, "Lenovo T460S", resume=True)
+    assert done["status"] == "verified" and done["answer"] == "$32.00" and not acts._sessions, {k: v for k, v in done.items() if k != "page"}
+    again = acts.start(say.format("Lenovo T460S"), url)
+    assert again["status"] == "verified" and again["answer"] == "$32.00" and again["elapsed_s"] > 0.2
+    # clicked without resume: the client goes on by itself, and a late resume does nothing
+    other = click(acts.start(say.format("Fone 15"), url), "Fone 15 Pro")
+    late = click(other, "Add to bag", resume=True)
+    assert late["status"] == "driving" and "nothing to resume" in late["note"] and "Grand total: $34.00" in late["page"], late
+    acts.close(late["session_id"])
+    acts.eng.close()
+
+
+def test_a_row_is_known_by_a_label_that_only_holds_the_value(tmp_path, shop, page):
+    def row(y, won, lost, right=False):
+        cells = [f"<td class=team><strong>{won}</strong><br>[2 - 1 in Series Play]</td>", f"<td class=team>{lost}</td>"]
+        return f"<tr><td><a href='/s{y}'>{y} World Series</a><br>7 Game Series</td>{''.join(cells[::-1] if right else cells)}</tr>"
+    page("/cups-won", "<a href='/series'>World Series</a>")
+    page("/series", "<h1>Winners since 1903</h1><table><tr><td>Series<td>National League<td>American League</tr>" + row(1969, "New York Mets", "Orioles") + row(1979, "Pittsburgh Pirates", "Orioles")
+         + row(1986, "New York Mets", "Boston Red Sox") + row(1987, "Minnesota Twins", "St. Louis Cardinals", right=True) + "</table><p>Attendance of the 1994 season</p>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "World Series"), "")], "last": True, "params": {"year": "1986"}},
+                           {"read": {"answer": "New York Mets", "evidence": "7 Game Series New York Mets"}}, {"impossible": "no series that year"}],
+          "/cups-won", "open the World Series page and tell me which team won the {0} World Series",
+          [(["1986"], "New York Mets", 2), (["1979"], "Pittsburgh Pirates", 0), (["1987"], "Minnesota Twins", 0), (["1969"], "New York Mets", 0), (["1994"], None, 1)])
+
+
+@pytest.mark.parametrize("heads, calls", [(("National League", "American League"), 3), (("Winning team", "Losing team"), 0)])
+def test_one_of_several_cells_alike_is_learned_only_under_a_heading_that_is_asked_for(tmp_path, shop, page, heads, calls):
+    row = lambda y, a, b: f"<tr><td>{y} World Series</td><td>{a}</td><td>{b}</td></tr>"  # noqa: E731
+    page("/cups-won", "<a href='/series'>World Series</a>")
+    page("/series", f"<h1>Results</h1><table><tr><th>Series<th>{heads[0]}<th>{heads[1]}</tr>" + row(1986, "Mets", "Red Sox") + row(1987, "Twins", "Cardinals") + "</table>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "World Series"), "")], "last": True, "params": {"year": "1986"}},
+                           {"read": {"answer": "Mets", "evidence": "1986 World Series Mets Red Sox"}},
+                           {"steps": [("click", ("link", "World Series"), "")], "last": True, "params": {"year": "1987"}}, {"read": {"answer": "Twins", "evidence": "1987 World Series Twins Cardinals"}}],
+          "/cups-won", "open the World Series page and tell me the winning team of the {0} World Series", [(["1986"], "Mets", 2), (["1987"], "Twins", calls)])
+
+
+def test_a_count_in_the_margin_is_not_the_answer_for_another_thing(tmp_path, shop, page):  # noqa: F811
+    page("/pk", """<input id=q aria-label=Search><button onclick="go()">Find</button><div id=out></div><script>const card = (n, l) =>
+      `<li><h3><a href=/x>${n}</a></h3><ul><li>Name: ${n}</li><li>License: <code>${l}</code></li></ul></li>`;
+      const all = {jq: [['jq', 'MIT'], ['jql', 'MIT']], tmux: [['tmux', 'BSD'], ['tmuxp', 'MIT'], ['tmuxai', 'MIT']]};
+      function go(){ out.innerHTML = '<h4>Licenses</h4><p>MIT</p><p>2</p><ul>' + all[q.value].map(x => card(...x)).join('') + '</ul>'; }</script>""")
+    find = [("fill", ("textbox", "Search"), "jq"), ("click", ("button", "Find"), "")]
+    _asks(tmp_path, shop, [{"steps": find, "last": True, "params": {"name": "jq"}}, {"read": {"answer": "MIT", "evidence": "MIT"}},
+                           {"read": {"answer": "BSD", "evidence": "License: BSD"}}],
+          "/pk", "search for {0} and tell me the license of the package called exactly {0}", [(["jq"], "MIT", 2), (["tmux"], "BSD", 0)])
+
+
+def test_the_heading_before_a_name_in_some_code():
+    text = "409 CONFLICT\nThe request could not be completed due to a conflict with the state.\n.NET HTTP Status Enum HttpStatusCode.Conflict\nGo http.StatusConflict"
+    task, code = "open the page for the status code 409 and tell me the name of that status", ".NET HTTP Status Enum HttpStatusCode.Conflict"
+    assert telling_line("Conflict", code, text, task, {"code": "409"}) == "409 CONFLICT"
+    assert telling_line("Conflict", code, text.replace("409", "410"), task, {"code": "409"}) == code
+
+
+def test_a_line_that_was_there_before_the_typing_is_no_answer_for_other_values(tmp_path, shop, page):  # noqa: F811
+    page("/lcm", "<input aria-label=Numbers oninput=\"o.textContent='Typing'\"><p id=o>Ready</p><p>Example: the LCM of 24 and 36?</p>")
+    turn = lambda a, b: [{"steps": [("fill", ("textbox", "Numbers"), f"{a}, {b}")], "params": {"a": a, "b": b}},  # noqa: E731
+                         {"done": True, "answer": "36", "evidence": "Example: the LCM of 24 and 36?", "params": {"a": a, "b": b}}]
+    eng = _eng(tmp_path, Actor([*turn("12", "18"), {"steps": [], "impossible": "no result"}]))
+    ask = lambda a, b: eng.act(f"On {shop.url}/lcm work out the LCM of {a} and {b}", f"{shop.url}/lcm", fallback=False)  # noqa: E731
+    assert ask("12", "18").answer == "36"
+    assert ask("21", "35").answer is None
+    eng.close()
+
+
+@pytest.mark.parametrize("task, params, said", [
+    ("find jq and open the package called jq", {"p": "jq"}, "find {p} and open the package called {p}"),
+    ("choose IN in the list and look IN up", {"c": "IN"}, "choose IN in the list and look IN up"),
+    ("show 3 things on page 3", {"n": "3"}, "show 3 things on page 3"),
+])
+def test_a_two_letter_name_is_a_gap_each_time_it_is_said(task, params, said):
+    assert _short_gaps(task, params) == said

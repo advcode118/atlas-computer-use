@@ -17,6 +17,7 @@ from typing import Any, Protocol
 from urllib.parse import unquote, urlsplit
 
 from .memory_store import MemoryStore
+from .pageweb import BrowserChoice
 from .safety import external_commit_intent, validate_start_url
 
 VIEW_CAP = 6000
@@ -161,7 +162,9 @@ def new_session_id() -> str:
 class PlaywrightPort:
     """One Chromium, owned by one thread. Every call is queued onto that thread."""
 
-    def __init__(self) -> None:
+    def __init__(self, choice: BrowserChoice | None = None) -> None:
+        self._choice = choice or BrowserChoice()
+        self._window = {k: v for k, v in self._choice.window().items() if (k, v) != ("locale", BrowserChoice.locale)}
         self._jobs: queue.Queue = queue.Queue()
         self._thread = threading.Thread(target=self._loop, name="compass-connector-browser", daemon=True)
         self._thread.start()
@@ -170,16 +173,12 @@ class PlaywrightPort:
         from playwright.sync_api import sync_playwright
 
         with sync_playwright() as pw:
-            browser = None
-            for channel in (None, "chrome", "msedge"):  # bundled Chromium, else an installed browser
-                try:
-                    browser = pw.chromium.launch(headless=True, channel=channel)
-                    break
-                except Exception:  # noqa: BLE001 - try the next browser, report below
-                    continue
-            if browser is None:
+            try:
+                browser = self._choice.start(pw)
+            except Exception as exc:  # noqa: BLE001 - told to each caller
+                why = NO_BROWSER if not self._choice.name else str(exc)[:300]
                 while (item := self._jobs.get()) is not None:
-                    item[1].set_exception(RuntimeError(NO_BROWSER))
+                    item[1].set_exception(RuntimeError(why))
                 return
             pages: dict[str, Any] = {}
             touched: dict[str, float] = {}
@@ -206,7 +205,7 @@ class PlaywrightPort:
 
     def open(self, url: str) -> str:
         def run(browser, pages, touched):
-            context = browser.new_context()
+            context = browser.new_context(**self._window)
             page = context.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=20000)
             session_id = new_session_id()

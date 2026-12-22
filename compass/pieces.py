@@ -39,7 +39,8 @@ def _renamed(x: Any, names: dict[str, str]) -> Any:
 
 def pieces_of(route: dict[str, Any]) -> list[dict[str, Any]]:
     out, steps = [], []
-    for i, step in enumerate(route.get("steps") or []):
+    route = {**route, "steps": [s for s in route.get("steps") or [] if s.get("verb") != "keep"]}  # what one task noted is no other's
+    for i, step in enumerate(route["steps"]):
         steps.append(step)
         if "url" in (step.get("after") or {}) or step.get("sends") or i == len(route["steps"]) - 1:
             inputs = [n for n in _gaps(steps) if n in (route.get("params") or [])]

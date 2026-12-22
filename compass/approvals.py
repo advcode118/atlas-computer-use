@@ -16,13 +16,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-FORM_PREVIEW_JS = r"""(e) => {
+from .guards import DEEP_JS
+
+FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
   const hit = e && e.closest
-    ? (e.closest('a,button,[role=button],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e)
+    ? (closestDeep(e, 'a,button,[role=button],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e)
     : (document.activeElement || document.body);
-  const form = (hit && (hit.form || (hit.closest && hit.closest('form')))) || null;
-  const dialog = (hit && hit.closest && hit.closest('dialog[open],[role=dialog],[role=alertdialog]')) || null;
+  const form = (hit && (hit.form || closestDeep(hit, 'form'))) || null;
+  const dialog = (hit && closestDeep(hit, 'dialog[open],[role=dialog],[role=alertdialog]')) || null;
   const scope = form || dialog || document.body;
   const put = (key, value) => { let k = key; for (let n = 2; k in fields; n++) k = key + ' (' + n + ')'; fields[k] = value; };
   const said = v => { const t = norm(v); return t.length > 20000 ? t.slice(0, 20000) + ' (' + t.length + ' characters)' : t; };
@@ -32,7 +34,7 @@ FORM_PREVIEW_JS = r"""(e) => {
   const fields = {};
   const files = [];
   if (scope) {
-    const controls = [...scope.querySelectorAll('input,select,textarea')];
+    const controls = allDeep(scope, 'input,select,textarea');
     for (const c of controls) {
       const tag = c.tagName.toLowerCase();
       const ty = (c.getAttribute('type') || 'text').toLowerCase();
@@ -70,13 +72,13 @@ FORM_PREVIEW_JS = r"""(e) => {
       }
     }
     // a message is often written in a box that is no form field
-    for (const c of scope.querySelectorAll('[contenteditable=""],[contenteditable=true]')) {
+    for (const c of allDeep(scope, '[contenteditable=""],[contenteditable=true]')) {
       if (c.parentElement && c.parentElement.isContentEditable) continue;
       const text = said(c.innerText || '');
       if (text) put(norm(c.getAttribute('aria-label') || c.getAttribute('data-placeholder') || 'Text').slice(0, 60), text);
     }
   }
-  const summaryEl = scope && scope.querySelector('[data-commit-total],[data-order-total],[data-summary]');
+  const summaryEl = scope && allDeep(scope, '[data-commit-total],[data-order-total],[data-summary]')[0];
   if (summaryEl) {
     const summaryText = norm(summaryEl.innerText || summaryEl.textContent || '').slice(0, 160);
     if (summaryText) fields['_summary'] = summaryText;
@@ -91,7 +93,7 @@ FORM_PREVIEW_JS = r"""(e) => {
     page_account: pageAccount,
     fields,
     files,
-    dialog: dialog ? norm(dialog.innerText || dialog.textContent || '').slice(0, 300) : '',
+    dialog: dialog ? norm(textDeep(dialog)).slice(0, 300) : '',
   };
 }"""
 

@@ -6,15 +6,17 @@ saved exactly as when Compass's own model drives (``act_runner.ActionRunner``), 
 """
 from __future__ import annotations
 
+import difflib
 import re
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
-from compass import sessions
+from compass import sessions, several
 from compass.act_runner import ActionRunner, _describe, commit_steps
 from compass.actions import (
     Tab,
@@ -22,9 +24,11 @@ from compass.actions import (
     acting_params,
     same_place_asked,
     says_fixed,
-    challenge_on,
     is_external,
+    not_opened,
+    likeliest,
     render_observation,
+    turned_away,
     site_of,
     spans_for,
     task_words,
@@ -54,15 +58,37 @@ class _Session:
     tab: Tab
     trace: Trace
     obs: dict = field(default_factory=dict)
+    shown: str = ""  # the page as the client was last shown it
     recorded: list[dict] = field(default_factory=list)
     history: list[str] = field(default_factory=list)
     prefix: list[dict] = field(default_factory=list)
     values: dict = field(default_factory=dict)
     repairs: str = ""  # skill_id of the saved route this session carries on from
     why: str = ""  # why that route's check failed
+    rest: tuple[dict, str] | None = None  # the route and how it was found, when it can go on after the one step that failed
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
+
+
+def what_changed(before: str, now: str) -> str:
+    """The page as only what is new in it, or "" when the whole of it is as short or it is another page. Element numbers are part of
+    the lines, so one that is left out still has the number it had."""
+    old, new = before.split("\n"), now.split("\n")
+    if not before or old[0].partition("#")[0] != new[0].partition("#")[0]:
+        return ""
+    out = [*new[:2], ALL_BUT]
+    for tag, i, j, k, n in difflib.SequenceMatcher(None, old[2:], new[2:], autojunk=False).get_opcodes():
+        if tag != "equal":
+            i, j, k, n = i + 2, j + 2, k + 2, n + 2
+            out += [f"after: {new[k - 1][:100]}"] + [f"- {x}" for x in old[i:j]] + [f"+ {x}" for x in new[k:n]]
+    if len(out) == 3:
+        out.append("(nothing changed)")
+    text = "\n".join(out)
+    return text if len(text) < len(now) / 2 else ""
+
+
+ALL_BUT = "(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)"
 
 
 def _with_passwords(params: list[dict[str, str]], recorded: list[dict], task: str) -> list[dict[str, str]]:
@@ -79,9 +105,9 @@ def _with_passwords(params: list[dict[str, str]], recorded: list[dict], task: st
 
 
 class AgentActions:
-    def __init__(self, engine: "Compass", *, trace_dir: str | None = None):
+    def __init__(self, engine: "Compass", *, trace_dir: str | None = None, download_dir: str | None = None):
         self.eng = engine
-        self.runner = ActionRunner(engine, trace_dir=trace_dir)
+        self.runner = ActionRunner(engine, trace_dir=trace_dir, download_dir=download_dir)
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.Lock()
         self._yes = Yes()  # for saved routes, asked about before anything is open
@@ -91,13 +117,13 @@ class AgentActions:
     def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
               pieces: list[dict[str, Any]] | None = None, continue_session: str = "",
-              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "") -> dict[str, Any]:
+              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", picture: bool = False) -> dict[str, Any]:
         """Replay a saved route, continue an open stateful session, or open the page for the client to drive.
 
         What commits needs the user's yes to exactly that: from ``ask``, or ``approved``/``confirmed`` for what an earlier
         call stopped at and showed (see ``compass.approvals.Yes``)."""
         self._sweep()
-        task = squash(task)
+        url, task, basic = sessions.split_login((start_url or "").strip(), squash(task))
         if continue_session:
             s = self._get(continue_session)
             if s is None or not s.tab.is_alive():
@@ -108,6 +134,7 @@ class AgentActions:
                     "status": "session_lost",
                     "error": "browser session was lost or closed; call act_start without continue_session to start fresh",
                 }
+            s.shown = ""  # another task: it may be another reader, so the whole page
             cur_url, cur_text = s.tab.state()
             blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends)
             if blocked:
@@ -126,6 +153,7 @@ class AgentActions:
             s.values.clear()
             s.repairs = ""
             s.why = ""
+            s.rest = None
             s.started = time.monotonic()
             login_obj = getattr(s.web, "login", None)
             s.trace = Trace(
@@ -144,7 +172,6 @@ class AgentActions:
                 out["prior_turns"] = list(s.prior_turns[-6:])
                 out["hint"] = "Continuing in the same live browser session (filters, open tabs, and downloads remain active)."
             return out
-        url = (start_url or "").strip()
         if not url:
             import re
 
@@ -164,7 +191,9 @@ class AgentActions:
                 return {"ok": False, "status": "error", "error": str(exc)}
             site = login.key
         web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
-                  state=login.state if login else None)
+                  state=login.state if login else None, choice=self.eng.browser)
+        web.basic = basic
+        web.pictures = picture
         web.login = login
         web.yes = Yes()
         web.yes.turn(ask)
@@ -194,7 +223,7 @@ class AgentActions:
                         return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
                                 "error": "the saved route for this task commits to something", "note": "nothing was opened"}
                 return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
-            offered = pieces_for([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], url, may_send=allow_sends)
+            offered = pieces_for(likeliest([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], task, 40), url, may_send=allow_sends)
             if pieces:
                 joined = join(offered, [{"piece_id": p.get("piece_id"), "params": [{"name": k, "value": v} for k, v in (p.get("values") or {}).items()]}
                                         for p in pieces], task, url)
@@ -206,20 +235,23 @@ class AgentActions:
             trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url, private=login is not None)
             if login is not None:
                 trace.hide.extend(sessions.private_secrets(login))
-            tab = Tab(web, url)
+            tab = Tab(web, url, download_dir=self.runner.download_dir)
             if login is not None:
                 tab.account = login.account or login.name
             if gone := self._signed_out(tab, web, url):
                 return gone
+            if tab.locked():
+                web.close()
+                return {"ok": False, "status": "signed_out", "error": sessions.locked(tab)}
         except Exception as exc:  # noqa: BLE001
             web.close()
-            return {"ok": False, "status": "external" if is_external(exc) else "error", "error": str(exc)[:300]}
+            return {"ok": False, "status": "external" if is_external(exc) else "error", "error": not_opened(exc)}
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
         out = self._page(s, status="driving")
         routes = [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [],
                    "steps": [_describe(x) for x in r["steps"]][:14]}
-                  for r in self.eng.store.action_skills_for_site(site)
-                  if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)][:8]
+                  for r in likeliest([r for r in self.eng.store.action_skills_for_site(site)
+                                      if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)], task, 8)]
         if routes:
             out["saved_routes"] = routes
             out["hint"] = ("If one saved route does exactly this task with other values, call act_start again with its "
@@ -231,15 +263,17 @@ class AgentActions:
         return out
 
     def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False, *,
-             ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", hold: bool = False) -> dict[str, Any]:
-        """Do steps on the open page. ``hold``: at a commit, leave the page and its numbers as they are and give back the
+             ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", hold: bool = False, resume: bool = False) -> dict[str, Any]:
+        """Do steps on the open page. ``resume``: then let the saved route that stopped at this step do the rest. ``hold``: at a commit, leave the page and its numbers as they are and give back the
         steps not done yet, to be sent again with ``approved`` once the user has said yes."""
         s = self._get(session_id)
         if s is None or not s.tab.is_alive():
             if s is not None:
                 self._end(s, "session_lost")
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
-        self.runner._task = s.task
+        self.runner._task, self.runner._named = s.task, {}
+        if not steps:
+            s.shown = ""  # asks for the whole page
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
             return gone  # still signed out, or in the wrong account: do nothing there
@@ -265,22 +299,29 @@ class AgentActions:
                     "note": "the step would send data; ask the user, then start again with allow_sends=true"}
         if gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False):
             return gone
+        rest, s.rest = s.rest, None if steps else s.rest  # a look at the page changes nothing
+        if resume and rest and batch_ok and len(s.recorded) == 1 and s.recorded[0]["verb"] == "click" and s.recorded[0].get("target"):
+            return self._go_on(s, *rest)
         out = self._page(s, status="driving", ok=batch_ok)
         out["did"] = s.history[done_before:]
-        if challenge_on(s.obs.get("text") or "") and len(s.obs.get("els") or []) < 25:
-            out["note"] = "the site shows a human check; Compass does not get past those"
+        if resume:
+            out["note"] = "nothing to resume: carry on with act_step, then act_done"
         return out
 
     def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None,
-             *, keep_open: bool = False) -> dict[str, Any]:
+             *, table: dict[str, Any] | None = None, keep_open: bool = False) -> dict[str, Any]:
         s = self._get(session_id)
         if s is None or not s.tab.is_alive():
             if s is not None:
                 self._end(s, "session_lost")
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
-        data = {"answer": answer, "evidence": evidence, "params": _with_passwords(params or [], s.recorded, s.task)}
+        self.runner._task, self.runner._named = s.task, {}
+        data = several.tidy({"answer": answer, "evidence": evidence, "table": table,
+                             "params": _with_passwords(params or [], s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
+            if s.tab.strayed:
+                s.tab.strayed, why = False, f"{why}. The page now shows a later part of the list; go back to its start"
             out = self._page(s, status="driving", ok=False)
             out["error"] = f"not proven: {why}"
             return out
@@ -291,15 +332,11 @@ class AgentActions:
             replaces="" if (branch or not s.repairs) else s.repairs,
         )
         s.trace.outcome = "done"
-        if s.tab.downloads:
-            s.trace.downloads = list(s.tab.downloads)
+        files: dict[str, Any] = {}
+        s.tab.tell_files(files, s.trace)
         res = self._result(s, "verified", "action_agent_repair" if s.repairs else "action_agent", answer=out["answer"],
                            evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs))
-        if s.tab.downloads:
-            res["downloads"] = [
-                {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
-                for d in s.tab.downloads
-            ]
+        res.update(files)
         if keep_open:
             s.prior_turns.append({
                 "task": s.task,
@@ -348,20 +385,43 @@ class AgentActions:
         if login is not None:
             trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
-                and x["summary"] == skill["summary"]]
-        tab, ok, why, answer, line, skill = self.runner._replay(web, skill, values, trace, alts,
-                                                                by_position=how != "routed" or same_place_asked(skill, task, values),
-                                                                exact=how == "exact",
-                                                                account=(login.account or login.name) if login is not None else "")
+                and x["summary"] == skill["summary"] and how != "related"]
+        got = self.runner._replay(web, skill, values, trace, alts, by_position=how != "routed" or same_place_asked(skill, task, values),
+                                  exact=how == "exact", account=(login.account or login.name) if login is not None else "")
+        return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got)
+
+    def _go_on(self, s: _Session, skill: dict, how: str) -> dict[str, Any]:
+        """The client did the one step the saved route could not: the route does the others, on this page."""
+        at = len(s.prefix)
+        step = self.runner.picked_step(skill["steps"][at], s.recorded[0]["target"], s.values)
+        if not s.recorded[0]["target"].get("weak"):
+            s.tab.picked[at] = (self.runner._named_by(skill["steps"][at], s.values), step)
+        s.prefix.append(step)
+        s.recorded.clear()
+        s.trace.mode = "replay"
+        alts = [x for x in self.eng.store.action_skills_for_site(s.site) if x["skill_id"] != skill["skill_id"] and x["summary"] == skill["summary"] and how != "related"]
+        got = self.runner._replay(s.web, skill, s.values, s.trace, alts, by_position=how != "routed" or same_place_asked(skill, s.task, s.values),
+                                  exact=how == "exact", tab=s.tab, start=at + 1)
+        return self._replayed(s.task, s.url, s.site, s.key, s.commit_approved, s.web, s.trace, s.values, how, got, s)
+
+    def _replayed(self, task, url, site, key, allow_sends, web, trace, values, how, got, s: _Session | None = None) -> dict[str, Any]:
+        """The result of a replay, or the page where it stopped for the client to go on from (``s``: in the session it has)."""
+        store = self.eng.store
+        tab, ok, why, answer, line, skill = got
         if how == "pieces":
             trace.mode = "pieces"
         elif ok:
             store.mark_action_skill(skill["skill_id"], True)
-            if how != "exact":
+            if tab.picked and getattr(web, "login", None) is None:
+                self.runner._keep_picks(skill, tab.picked)
+            if how not in ("exact", "related"):
                 spans = spans_for(task, values)
                 if spans is not None:
                     store.save_action_pointer(key, skill["skill_id"], spans)
             trace.outcome = "done"
+            if s is not None:
+                with self._lock:
+                    self._sessions.pop(s.sid, None)
             s = _Session("", task, url, site, key, allow_sends, web, tab, trace)
             ev = [PageEvidence(url=self.runner._url(tab), title="", status=200, opened_with="replay", snippet=line[:240],
                                captured_at=time.time())]
@@ -369,7 +429,7 @@ class AgentActions:
                                skill_id=skill["skill_id"])
             self._shut(tab, web)
             return res
-        if how != "pieces":
+        if how != "pieces" and (how != "related" or why != "answer_missing"):
             store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone
@@ -379,16 +439,22 @@ class AgentActions:
                     "error": "a saved step sends data; ask the user, then start again with allow_sends=true"
                     if why == "approval" else f"the saved route failed: {why}"}
         # carry on from where the route stopped, as a repair
-        prefix = [dict(skill["steps"][i]) for i in range(len(skill["steps"]) if ok else trace.failed_at or 0)]
+        prefix = [dict(tab.picked[i][1] if i in tab.picked else skill["steps"][i]) for i in range(len(skill["steps"]) if ok else trace.failed_at or 0)]
         if why == "no_change" and trace.failed_at is not None:
             acted = dict(skill["steps"][trace.failed_at])
             acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
             prefix.append(acted)
         trace.mode = "repair"
-        s = self._open(task, url, site, key, allow_sends, web, tab, trace)
-        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), skill["skill_id"], why
+        s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
+        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how == "related" else skill["skill_id"], why
         out = self._page(s, status="driving")
-        out["hint"] = self.runner._repair_hint(skill, trace, why)
+        out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
+        at = trace.failed_at or 0
+        if how != "pieces" and why in ("target_missing", "target_ambiguous") and at < len(skill["steps"]) and self.runner._named_by(
+                skill["steps"][at], values) and not any(x.get("commits") for x in skill["steps"][at:]):
+            s.rest = (skill, how)
+            out["hint"] += (f"\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): "
+                            f"the saved route then does the other {len(skill['steps']) - at - 1} step(s) and reads the answer.")
         if how == "pieces" and ok:
             out["hint"] = f"The saved pieces did their {len(prefix)} step(s). Do what is left of the task from this page with act_step, then act_done."
         if trace.confirm:
@@ -424,9 +490,13 @@ class AgentActions:
     def _page(self, s: _Session, *, status: str, ok: bool = True) -> dict[str, Any]:
         s.obs = s.tab.observe()
         s.touched = time.monotonic()
-        return {"ok": ok, "status": status, "session_id": s.sid, "page": render_observation(s.obs),
-                "next": "act_step with element numbers from `page`, or act_done with the answer and the whole line of "
-                        "page text that proves it"}
+        before, s.shown = s.shown, render_observation(s.obs)
+        out = {"ok": ok, "status": status, "session_id": s.sid, "page": what_changed(before, s.shown) or s.shown,
+               "next": "act_step with element numbers from `page`, or act_done with the answer and the whole line of "
+                       "page text that proves it"}
+        if why := turned_away(s.obs, s.tab.status()):
+            out["note"] = why
+        return out
 
     def _get(self, sid: str) -> _Session | None:
         self._sweep()
@@ -476,9 +546,14 @@ class AgentActions:
         trace = s.trace.to_dict()
         self.runner._save_trace(trace)
         res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,
-                            skill_id=skill_id, reason=None, evidence=evidence, elapsed_s=time.monotonic() - s.started, model_calls=0, usd=0.0,
-                            metadata={"kind": "action", "trace": trace})
+                            skill_id=skill_id, reason=None, evidence=evidence, elapsed_s=max(time.monotonic() - s.started, trace.get("elapsed_s") or 0.0), model_calls=0, usd=0.0,
+                            metadata={"kind": "action", "trace": trace, **({"data": s.tab.table} if status == "verified" and
+                                                                                   s.tab is not None and s.tab.table is not None else {})})
         self.eng._record(s.site, res)
+        if status == "verified" and s.web.pictures:
+            folder = self.runner.download_dir
+            res.metadata.update(self.runner._photo(s.tab, Path(folder) / f"{re.sub(r'[^a-z0-9.-]', '_', s.site)}.png") if folder else
+                                {"picture_error": "this server keeps no files; start it with --downloads DIR"})
         out = res.to_dict()
         out["steps"] = [{k: x.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (x.get("target") or {}).get("name")}
                         for x in trace.get("steps") or []]

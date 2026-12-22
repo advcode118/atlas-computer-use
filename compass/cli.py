@@ -1,4 +1,4 @@
-"""Compass v1 command-line interface (`compass run`, `act`, `login`, `logout`, `sessions`, `stats`, `skills`)."""
+"""Compass v1 command-line interface (`compass run`, `act`, `login`, `logout`, `sessions`, `stats`, `skills`, `forget`)."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ import sys
 import time
 
 import compass
+from compass.browser_flags import add_browser_flags, browser_from
 from compass.store import CompassStore
 
 
@@ -70,7 +71,7 @@ def main(argv: list[str] | None = None) -> None:
     p_run.add_argument("task", help="Task / question to answer")
     p_run.add_argument("--url", "-u", default="", help="Starting URL")
     p_run.add_argument("--db", default=None, help="Path to local SQLite DB")
-    p_run.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
+    p_run.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
     p_run.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_run.add_argument("--no-learn", action="store_true", help="Do not save learned skills")
     p_run.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
@@ -80,8 +81,13 @@ def main(argv: list[str] | None = None) -> None:
     p_stats.add_argument("--json", action="store_true", dest="as_json", help="Print stats as JSON")
     p_stats.add_argument("--reset", action="store_true", help="Reset run telemetry counters (keeps learned skills)")
 
-    p_skills = sub.add_parser("skills", help="List learned parameterised site skills in local SQLite")
+    p_skills = sub.add_parser("skills", help="List what is saved: lookups from `run` and routes from `act`")
     p_skills.add_argument("--db", default=None, help="Path to local SQLite DB")
+
+    p_forget = sub.add_parser("forget", help="Delete a saved skill or route, or all of one site")
+    p_forget.add_argument("skill_id", nargs="?", default="", help="Its id, from `compass skills`")
+    p_forget.add_argument("--site", default="", help="Delete everything saved for this site instead")
+    p_forget.add_argument("--db", default=None, help="Path to local SQLite DB")
 
     p_act = sub.add_parser("act", help="Do a task on a site: click, type, choose. Repeats replay the saved steps")
     p_act.add_argument("task", help="What to do, with every value it needs")
@@ -90,10 +96,16 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--allow-sends", action="store_true", help="Let steps send data (sign in, submit a form, add to a cart). "
                        "You are asked before each step that buys, pays, posts, sends, deletes or books")
     p_act.add_argument("--yes", action="store_true", help="With --allow-sends: approve those too, without being asked")
+    p_act.add_argument("--downloads", default=None, metavar="DIR", help="Keep the files the task downloads in this folder (else they are read, then deleted)")
+    for p in (p_run, p_act):
+        add_browser_flags(p)
+    p_act.add_argument("--each", action="append", default=[], metavar="THING", help="Do the task for each of these (give it several times): the task "
+                       "has the thing as a gap, e.g. \"the price of {product}\". Only for tasks that read")
     p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
-    p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
+    p_act.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_act.add_argument("--no-learn", action="store_true", help="Do not save the route")
+    p_act.add_argument("--picture", default=None, metavar="FILE", help="Save the page that shows the answer to this .png, .jpg or .pdf file")
     p_act.add_argument("--vision", action="store_true", help="Attach bounded cropped images when pages expose <canvas>/visual regions")
     p_act.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
 
@@ -114,9 +126,25 @@ def main(argv: list[str] | None = None) -> None:
         _sessions(args)
         return
 
+    if args.cmd == "act" and args.each:
+        if args.allow_sends or args.downloads or args.picture or args.vision:
+            parser.error("--each only reads: not with --allow-sends, --downloads, --picture or --vision")
+        try:
+            rows = compass.act_each(args.task, args.each, args.url, db_path=args.db, model=args.model, browser=browser_from(parser, args),
+                                    session=args.session, learn=not args.no_learn)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.as_json:
+            print(json.dumps([r.to_dict() for r in rows], indent=2, ensure_ascii=False))
+        else:
+            for r in rows:
+                print(f"{r.metadata['thing']}\t{str(r.answer).replace(chr(10), '; ') if r.ok else f'({r.status}: {r.reason})'}")
+        print(f"\n{sum(r.ok for r in rows)} of {len(rows)} | {sum(r.model_calls for r in rows)} call(s) | ${sum(r.usd for r in rows):.5f}", file=sys.stderr)
+        sys.exit(0 if all(r.ok for r in rows) else 1)
+
     if args.cmd in ("run", "act"):
         more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,
-                "session": args.session, "enable_vision": args.vision} if args.cmd == "act" else {}
+                "session": args.session, "enable_vision": args.vision, "download_dir": args.downloads, "picture": args.picture} if args.cmd == "act" else {}
         res = getattr(compass, args.cmd)(
             args.task,
             args.url,
@@ -124,6 +152,7 @@ def main(argv: list[str] | None = None) -> None:
             model=args.model,
             fallback=not args.no_fallback,
             learn=not args.no_learn,
+            browser=browser_from(parser, args),
             **more,
         )
         if args.as_json:
@@ -155,8 +184,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "skills":
         store = CompassStore(args.db)
         try:
-            skills = store.all_skills()
-            if not skills:
+            skills, routes = store.all_skills(), store.all_action_skills()
+            if not skills and not routes:
                 print(f"No learned skills yet in {store.path}")
                 return
             for sk in skills:
@@ -165,8 +194,24 @@ def main(argv: list[str] | None = None) -> None:
                     f"- {sk['skill_id']}  [{sk['primary_site']}]  uses={sk['uses']} failures={sk['failures']}  "
                     f"params=({params})\n    {sk['summary']}"
                 )
+            for r in routes:
+                print(f"- {r['skill_id']}  [{r['site']}]  uses={r['uses']} failures={r['failures']}  "
+                      f"params=({', '.join(r.get('params') or []) or '(none)'}) steps={len(r['steps'])}\n    {r['summary']}")
         finally:
             store.close()
+        return
+
+    if args.cmd == "forget":
+        if bool(args.skill_id) == bool(args.site):
+            parser.error("forget: give one id (see `compass skills`), or --site")
+        store = CompassStore(args.db)
+        try:
+            gone = store.forget(args.skill_id, args.site)
+        finally:
+            store.close()
+        print(f"forgot {gone}" if gone else "nothing saved under that name")
+        if not gone:
+            sys.exit(1)
 
 
 if __name__ == "__main__":

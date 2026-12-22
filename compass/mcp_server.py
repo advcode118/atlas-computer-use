@@ -28,7 +28,9 @@ from pydantic import Field
 from atlas.compass.connector import Connector, PlaywrightPort
 from atlas.compass.connector_server import BearerGate, RateLimiter
 from atlas.compass.memory_store import MemoryStore
+from compass import several
 from compass.approvals import binding, question
+from compass.browser_flags import BrowserChoice, add_browser_flags, browser_from
 from compass.store import CompassStore, default_db_path
 
 
@@ -49,7 +51,7 @@ To DO something on a site (log in, search, filter, fill a form, add to a cart) u
    and saved pieces of them, which can do the first steps of a new task).
 2. act_step(session_id, steps) with element numbers from the page you were shown. Batch steps on one page.
 3. act_done(session_id, answer, evidence, params, keep_open=false): evidence is one whole line of page text that proves the
-   result; params are the values from the task that a similar task would change. Compass saves the route,
+   result; params are the values from the task that a similar task would change. A list, or several facts: use table. Compass saves the route,
    so the next such task replays with no model. Pass keep_open=true when a follow-up turn needs the same live tab,
    filters, or downloads, then continue with act_start(task, continue_session=session_id). Steps that send data stop unless allow_sends=true.
 Even then, a step that commits to something (buy, pay, post, send, delete, book) needs the user's own yes. Compass asks
@@ -61,14 +63,24 @@ one with `compass login <address>` in their own terminal; never ask them for a p
 
 ACT_STEPS_HELP = (
     "Up to 6 steps: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
-    "Verbs: click, fill (value replaces the text), choose (value = option label), check, uncheck, "
+    "Verbs: click (value = the text for a prompt() that its 'Dialog:' line asked for, else empty), double_click, right_click, "
+    "fill (value replaces the text; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), "
+    "choose (value = option label, in a select or anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, "
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
-    "switch_tab (value = tab number, el -1), close_tab (el -1), upload (value = a file path named in the task), "
+    "switch_tab (value = tab number, el -1), close_tab (el -1), upload (el = a file input or the button that opens the file box; value = a file path named in the task), "
+    "keep (el -1; notes a value of this page before you leave it, for a task that needs values from several pages: value = 'name = the value as the page shows it'; "
+    "give it to act_done in the table), "
     "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
     "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
     "A step that opens another page must be the last one."
+)
+
+TABLE_HELP = (
+    "Only when the task asks for more than one value: {names: [\"title\", \"price\"], rows: [[\"Kettle\", \"$31.00\"], ...]}. A list has one row for "
+    "each thing, in page order; several facts about one thing are one row, and evidence then holds the whole line of each fact, one per line. "
+    "Each value exactly as the page shows it, \"\" when the thing has none. " + several.LONG_HELP + " Both go beside names and rows in this object."
 )
 
 STEPS_HELP = (
@@ -167,6 +179,7 @@ class Asker:
         return out
 
 
+EACH_S = 50.0  # an MCP client waits about a minute for one call
 NO_SESSIONS = {"ok": False, "status": "error", "error": "this server is shared over HTTP and was not started with "
                "--allow-sessions, so it does not use anyone's saved sign-in"}
 
@@ -180,14 +193,17 @@ def build_mcp(
     store: CompassStore,
     *,
     enable_llm: bool = False,
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     allow_sessions: bool = True,
     trust_agent_confirm: bool = False,
+    download_dir: str | None = None,
+    browser: BrowserChoice | None = None,
 ):
     """Build the MCPServer exposing Compass v1 tools.
 
     What commits is put to the user by this server, through their client. ``trust_agent_confirm`` takes the client model's
-    word for their yes instead (``confirmed=true``), for clients that cannot ask."""
+    word for their yes instead (``confirmed=true``), for clients that cannot ask.
+    ``download_dir``: where files a task downloads are kept; without it they are read and deleted."""
     from mcp.server.mcpserver import MCPServer
 
     mcp = MCPServer("Compass", instructions=INSTRUCTIONS)
@@ -281,7 +297,7 @@ def build_mcp(
             from compass.act_agent import AgentActions
             from compass.engine import Compass
 
-            agent["a"] = AgentActions(Compass(store=store, model=model))
+            agent["a"] = AgentActions(Compass(store=store, model=model, browser=browser or ""), download_dir=download_dir)
         return agent["a"]
 
     @mcp.tool(structured_output=True)
@@ -301,13 +317,15 @@ def build_mcp(
         confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
         continue_session: Annotated[str, Field(description="Optional: session_id kept open by a prior act_done(keep_open=True) "
                                                            "to continue on the exact live page without restarting")] = "",
+        picture: Annotated[bool, Field(description="True when the user wants a picture of the page that shows the answer: the result's "
+                                                   "metadata.picture is the path of a .png in the downloads folder")] = False,
     ) -> dict[str, Any] | InputRequiredResult:
         """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
         if session and not allow_sessions:
             return dict(NO_SESSIONS)
         def go(_held, **yes):
             return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
-                         pieces=pieces, continue_session=continue_session, **yes)
+                         pieces=pieces, continue_session=continue_session, picture=picture, **yes)
         return asker.run(ctx, ["act_start", task, start_url, skill_id, values, session], go, confirmed=confirmed, task=task)
 
     @mcp.tool(structured_output=True)
@@ -316,28 +334,62 @@ def build_mcp(
         session_id: Annotated[str, Field(description="session_id from act_start")],
         steps: Annotated[list[dict[str, Any]], Field(description=ACT_STEPS_HELP)],
         confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
+        resume: Annotated[bool, Field(description="Only when the hint of act_start offers it: steps is the one click the saved route could not "
+                                                  "do, and the route then does the rest")] = False,
     ) -> dict[str, Any] | InputRequiredResult:
-        """Do steps on the open page; Compass records and checks each one and returns the page as it is now."""
+        """Do steps on the open page; Compass records and checks each one and returns the page as it is now, or only what changed on it."""
         def go(held, **yes):
-            return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), **yes)
+            return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), resume=resume, **yes)
         return asker.run(ctx, ["act_step", session_id, steps], go, confirmed=confirmed)
 
     @mcp.tool(structured_output=True)
     def act_done(
         session_id: Annotated[str, Field(description="session_id from act_start")],
-        answer: Annotated[str, Field(description="Only the value the task asks for, as the page shows it")],
-        evidence: Annotated[str, Field(description="One whole line copied from the page text that shows the answer")],
+        answer: Annotated[str, Field(description="Only the value the task asks for, as the page shows it (\"\" with a table)")] = "",
+        evidence: Annotated[str, Field(description="One whole line copied from the page text that shows the answer")] = "",
         params: Annotated[list[dict[str, str]], Field(description="[{name, value}] for every value from the task a "
                                                                   "similar task would change, snake_case names")] = [],  # noqa: B006
+        table: Annotated[dict[str, Any], Field(description=TABLE_HELP)] = {},  # noqa: B006
         keep_open: Annotated[bool, Field(description="True to keep the browser tab open for a follow-up act_start(continue_session=...)")] = False,
     ) -> dict[str, Any]:
         """Finish: the evidence must be on the page. Saves the route so the next such task replays with no model."""
-        return _safe(_acts().done, session_id, answer, evidence, params, keep_open=keep_open)
+        return _safe(_acts().done, session_id, answer, evidence, params, table=table, keep_open=keep_open)
 
     @mcp.tool(structured_output=True)
     def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> dict[str, Any]:
         """Give up on a session and close its browser."""
         return _safe(_acts().close, session_id)
+
+    @mcp.tool(structured_output=True)
+    def act_each(
+        task: Annotated[str, Field(description="The task with the thing as a gap, e.g. \"open the page of {product} and tell me its price\"")],
+        things: Annotated[list[Any], Field(description="One value for each run ([\"Kettle\", \"Toaster\"]), or an object with every gap's value")],
+        start_url: Annotated[str, Field(description="Address to start from")] = "",
+        session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass login`")] = "",
+    ) -> dict[str, Any]:
+        """The same reading task for many things in one call, by a saved route: do the first with act_start and act_done, then give all the
+        others here. It never sends or buys. Things listed under `left` were not begun: call again with those."""
+        if session and not allow_sessions:
+            return dict(NO_SESSIONS)
+
+        def go() -> dict[str, Any]:
+            got = _acts().eng.act_each(task, things, start_url, session=session, saved_only=True, total_s=EACH_S)
+            rows = [{"thing": r.metadata["thing"], "ok": r.ok, **({"answer": r.answer, "evidence": r.evidence[0].snippet if r.evidence else "",
+                                                                    **({"data": r.metadata["data"]} if r.metadata.get("data") else {})} if r.ok else {"error": r.reason})}
+                    for r in got if r.status != "skipped"]
+            left = [r.metadata["thing"] for r in got if r.status == "skipped"]
+            out = {"ok": bool(rows) and all(r["ok"] for r in rows) and not left, "rows": rows, "left": left}
+            if any(r.source == "no_route" for r in got):
+                out["hint"] = "No saved route does this yet. Do one of them with act_start and act_done (the task in exactly these words, the thing in params), then call act_each with the rest."
+            elif not all(r["ok"] for r in rows):
+                out["hint"] = "Do those that failed one by one with act_start."
+            return out
+        return _safe(go)
+
+    @mcp.tool(structured_output=True)
+    def act_forget(skill_id: Annotated[str, Field(description="skill_id of the saved route, from the act_start result that replayed it")]) -> dict[str, Any]:
+        """Delete a saved route whose replay gave a wrong result, so the task is done afresh and saved again."""
+        return {"ok": True, "forgotten": store.forget(skill_id)}
 
     @mcp.tool(structured_output=True)
     def compass_stats() -> dict[str, Any]:
@@ -353,7 +405,7 @@ def build_mcp(
             """Run Compass v1 (replay -> cold skill -> Browser Use fallback) and return verified live answer + evidence."""
             from compass.engine import Compass
 
-            eng = Compass(store=store, model=model)
+            eng = Compass(store=store, model=model, browser=browser or "")
             res = eng.run(task, start_url)
             return res.to_dict()
 
@@ -375,12 +427,12 @@ def build_mcp(
 
             if session and not allow_sessions:
                 return dict(NO_SESSIONS)
-            eng = Compass(store=store, model=model)
+            eng = Compass(store=store, model=model, browser=browser or "")
             ask = asker.now(ctx, task)
             trusted = trust_agent_confirm and confirmed
             res = eng.act(task, start_url, commit_approved=allow_sends and trusted, session=session,
                           confirm=(ask or (lambda about: False)) if allow_sends and not trusted else None,
-                          enable_vision=enable_vision)
+                          enable_vision=enable_vision, download_dir=download_dir)
             out = res.to_dict()
             if (res.metadata or {}).get("confirm") and ask is None:
                 out["note"] = SHOW_AND_REPEAT if trust_agent_confirm else (
@@ -403,9 +455,11 @@ def build_http_app(
     *,
     per_minute: int = 60,
     enable_llm: bool = False,
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     allow_sessions: bool = False,
     trust_agent_confirm: bool = False,
+    download_dir: str | None = None,
+    browser: BrowserChoice | None = None,
 ):
     """Build Starlette streamable-HTTP app with bearer auth & rate limiting (PR #205)."""
     from contextlib import asynccontextmanager
@@ -417,7 +471,7 @@ def build_http_app(
     if not token:
         raise ValueError("COMPASS_MCP_TOKEN (or --token) is required for HTTP mode")
     mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model, allow_sessions=allow_sessions,
-                    trust_agent_confirm=trust_agent_confirm)
+                    trust_agent_confirm=trust_agent_confirm, download_dir=download_dir, browser=browser)
     mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True)
     guarded = BearerGate(mcp_app, token, RateLimiter(per_minute))
 
@@ -451,13 +505,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--trust-agent-confirm", action="store_true",
                         help="Let the agent say that you approved a purchase, post or deletion (confirmed=true), instead of Compass "
                              "asking you. For apps that cannot show Compass's question")
-    parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.1-sol"))
+    parser.add_argument("--downloads", default=os.environ.get("COMPASS_DOWNLOADS", ""), metavar="DIR",
+                        help="Folder for the files a task downloads (default: ~/.compass/downloads; with --http they are read, then deleted)")
+    parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.2-sol"))
+    add_browser_flags(parser)
     args = parser.parse_args(argv)
+    browser = browser_from(parser, args)
 
     db_path = Path(args.db) if args.db else default_db_path()
     store = CompassStore(db_path)
     mem_store = MemoryStore(_default_mcp_memory_path(db_path))
-    pages = PlaywrightPort()
+    pages = PlaywrightPort(browser)
     connector = Connector(mem_store, pages)
 
     try:
@@ -473,11 +531,14 @@ def main(argv: list[str] | None = None) -> None:
                 model=args.model,
                 allow_sessions=args.allow_sessions,
                 trust_agent_confirm=args.trust_agent_confirm,
+                download_dir=args.downloads or None,
+                browser=browser,
             )
             uvicorn.run(app, host=args.host, port=args.port)
         else:
             mcp = build_mcp(connector, store, enable_llm=args.enable_llm, model=args.model,
-                            trust_agent_confirm=args.trust_agent_confirm)
+                            trust_agent_confirm=args.trust_agent_confirm, browser=browser,
+                            download_dir=args.downloads or str(default_db_path().parent / "downloads"))
             mcp.run()
     finally:
         pages.close_all()
