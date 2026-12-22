@@ -1510,7 +1510,7 @@ def test_a_place_in_a_list_proves_nothing_when_the_label_under_it_is_another(tmp
         actor.turns = [{"done": True, "answer": "Cardinal", "evidence": "Cardinal"}] if state == "Ohio" else []
         r = ask(state)
         assert r.answer not in ("Adena Pipe", "Bougainvillea"), (state, r.metadata)
-        assert state != "Ohio" or (r.ok and r.answer == "Cardinal" and r.model_calls), r.metadata
+        assert state != "Ohio" or (r.ok and r.answer == "Cardinal"), r.metadata  # over the label the task asks for
     eng.close()
 
 
