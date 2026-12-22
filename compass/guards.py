@@ -72,12 +72,13 @@ PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
   const hit = closestDeep(e, 'a,button,[role=button],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
   const form = hit.form || closestDeep(hit, 'form') || closestDeep(hit, '[role=form],[role=search],fieldset,section,article'), all = sel => form ? allDeep(form, sel) : [];
   const about = x => [x.getAttribute('aria-label'), x.getAttribute('placeholder'), x.getAttribute('name'), x.id, x.labels && x.labels[0] && x.labels[0].innerText, x.type].filter(Boolean).join(' ');
-  const mine = /password|e-?mail|\bphone|\btel\b|first.?name|last.?name|full.?name|your name|surname|address(?!.*(?:ip|url|web))|card.?(?:number|no)|cvv|cvc|message|comment|review|feedback|question/i;
+  const mine = /password|e-?mail|\bphone|\btel\b|first.?name|last.?name|full.?name|your name|surname|address(?!.*(?:ip|url|web))|card.?(?:number|no)|\bcvv|\bcvc\b|message|comment|\breview|feedback|question/i;
   const boxes = all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select'), href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
   return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     personal: [...boxes, ...(hit.matches('input,textarea,select') ? [hit] : [])].some(x => ['password', 'email', 'tel', 'file'].includes(x.type) || /^cc-/.test(x.autocomplete || '') || mine.test(about(x))),
     search: hit.matches('input,textarea') && (hit.type === 'search' || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
     long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(label).filter(Boolean).slice(0, 60),
+    suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
     cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x); if (t.length > 1500) return false; if (/\bcookies?\b|\bconsent\b|\bgdpr\b/i.test(t)) return true; } return false; })(hit)};
 }"""
 
@@ -93,7 +94,7 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
         return ""
     asks, does = any(_ASKS.match(b) for b in buttons), any(_DOES.search(b) and not _ASKS.match(b) for b in buttons)
     if verb == "click":
-        return "asks" if len(name) <= 60 and not _COMMIT.match(name) and (_ASKS.match(name) or asks and not does and not _DOES.search(name)) else ""
+        return "asks" if len(name) <= 80 and not _COMMIT.match(name) and (_ASKS.match(name) or about.get("suggested") and not _DOES.search(name) or asks and not does and not _DOES.search(name)) else ""
     if verb == "press":
         return "asks" if re.search(r"enter$", value or "Enter", re.I) and (about.get("search") or asks and not does) else ""
     if verb in ("fill", "choose", "check", "uncheck"):

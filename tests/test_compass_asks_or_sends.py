@@ -75,6 +75,7 @@ def test_a_page_opened_by_a_download_is_still_the_same_page(agent, shop):  # noq
 def test_the_purpose_of_a_step():
     form = ["Calculate", "Reset"]
     assert purpose("click", "", {"name": "Metric", "buttons": form}, False) == "asks" and purpose("click", "", {"name": "Metric", "buttons": [*form, "Save"]}, False) == ""
+    assert purpose("click", "", {"name": ".psd Adobe Photoshop Document", "suggested": True}, False) == "asks" and purpose("click", "", {"name": "Add Ada", "suggested": True}, False) == ""
     assert purpose("click", "", {"name": "Decline", "cookies": True}, False) == "asks" and purpose("click", "", {"name": "Decline"}, False) == ""
     assert purpose("click", "", {"name": "Search"}, False) == "asks" and purpose("click", "", {"name": "Log in"}, False) == ""
     assert purpose("click", "", {"name": "Search", "personal": True}, False) == "" and purpose("click", "", {"name": "Next", "link": True}, False) == "looks"
