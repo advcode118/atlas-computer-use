@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.guards import STAKES_JS, commits, commits_request, grave_question
+from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
@@ -59,7 +59,7 @@ _CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: th
 
 # ---- page scripts ------------------------------------------------------------------------------------------------
 
-_PRELUDE = r"""
+_PRELUDE = DEEP_JS + r"""
 const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],' +
   '[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],' +
   '[role=textbox],[role=searchbox],[contenteditable=""],[contenteditable=true],[onclick],[draggable=true],' +
@@ -80,16 +80,26 @@ const handled = e => !!(e.onclick || (e._vei && e._vei.onClick) || reactClick(e)
 // A consent wall often stands in a shadow root, where a plain search of the page does not look. Only what is on top counts.
 const walls = () => { const out = new Set(); for (const y of [innerHeight / 2, innerHeight - 40]) {
     const t = document.elementFromPoint(innerWidth / 2, y); if (t && t.shadowRoot) out.add(t.shadowRoot); } return [...out]; };
-const listed = () => [...walls().flatMap(w => [...w.querySelectorAll(INTERACTIVE)]), ...listedHere()];
-const listedHere = () => { const found = new Set(document.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
-  const plain = document.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
+let ROOTS = null;  // every open shadow root of the page, in page order
+const roots = () => ROOTS || (ROOTS = document.body ? rootsIn(document.body) : []);
+const every = sel => { const out = [...document.querySelectorAll(sel)]; for (const r of roots()) out.push(...r.querySelectorAll(sel)); return out; };
+const inside = sel => { let at = [document]; const hops = sel.split(' >>> ');  // "x-card:nth-child(2) >>> p.price"
+  hops.forEach((s, i) => { at = at.flatMap(r => [...r.querySelectorAll(s)]); if (i < hops.length - 1) at = at.map(e => e.shadowRoot).filter(Boolean); }); return at; };
+const pageText = () => { const wall = walls(); return [document.body ? document.body.innerText : '', ...roots().map(r => { const t = rootText(r);
+    return wall.includes(r) && /\b(?:cookies?|consent|gdpr|your privacy)\b/i.test(t) ? '' : t; })].filter(t => t.trim()).join('\n'); };
+const listed = () => { const wall = walls().flatMap(w => [...w.querySelectorAll(INTERACTIVE)]); if (!roots().length) return listedIn(document);
+  const all = new Set([document, ...roots()].flatMap(listedIn)); const out = [];  // in page order, each component's own where it stands
+  const walk = r => { for (const e of r.querySelectorAll('*')) { if (all.has(e)) out.push(e); if (e.shadowRoot) walk(e.shadowRoot); } };
+  walk(document); const first = new Set(wall); return [...wall, ...out.filter(e => !first.has(e))]; };
+const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
+  const plain = root.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
   for (const e of plain) { if (found.has(e) || !(handled(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
     if (e.closest(INTERACTIVE) || e.closest('label') || e.querySelector(INTERACTIVE)) continue;
-    if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title')) extra.add(e); }
+    if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
   for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button
-  return extra.size ? [...document.querySelectorAll('*')].filter(e => found.has(e) || extra.has(e)) : [...found]; };
+  return extra.size ? [...root.querySelectorAll('*')].filter(e => found.has(e) || extra.has(e)) : [...found]; };
 const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerCase(); const t = e.tagName.toLowerCase();
   if (t === 'a') return 'link'; if (t === 'button' || t === 'summary') return 'button'; if (t === 'select') return 'combobox';
   if (t === 'textarea') return 'textbox';
@@ -99,11 +109,11 @@ const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerC
   if (e.isContentEditable) return 'textbox'; if (t === 'img') return 'img'; return 'button'; };
 const labelOf = e => { let s = e.getAttribute('aria-label'); if (norm(s)) return s;
   const lb = e.getAttribute('aria-labelledby');
-  if (lb) { s = lb.split(/\s+/).map(id => { const x = document.getElementById(id); return x ? x.innerText : ''; }).join(' ');
+  if (lb) { s = lb.split(/\s+/).map(id => { const x = e.getRootNode().getElementById(id); return x ? x.innerText : ''; }).join(' ');
     if (norm(s)) return s; }
   const t = e.tagName.toLowerCase();
   if (['input', 'select', 'textarea'].includes(t)) {
-    if (e.id) { const l = document.querySelector('label[for="' + CSS.escape(e.id) + '"]');
+    if (e.id) { const l = e.getRootNode().querySelector('label[for="' + CSS.escape(e.id) + '"]');
       if (l) { const c = l.cloneNode(true); c.querySelectorAll('select,textarea,option,input').forEach(x => x.remove());
         if (norm(c.textContent)) return c.textContent; } }
     const pl = e.closest('label');
@@ -116,6 +126,7 @@ const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
     else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
   if (!norm(s) && !e.matches(INTERACTIVE)) { const l = e.querySelector('[aria-label]'); if (l) s = l.getAttribute('aria-label'); }  // a picture of a cup
   if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
+  if (!norm(s) && hostOf(e)) s = slotText(e) || (t === 'button' && (hostOf(e).getAttribute('aria-label') || hostOf(e).getAttribute('label'))) || '';
   if (!norm(s) && t === 'img') s = e.alt || '';
   if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
   return norm(s).slice(0, 80); };
@@ -125,10 +136,11 @@ const whole = (v, e) => { const cut = v.match(/^(.+?)\s*(?:\.{3}|\u2026)$/); if 
   return low(full).startsWith(low(cut[1])) ? full : null; };
 let LINE_COUNT = null;  // how often each line occurs on the page: a badge on every card ("Free shipping") names nothing
 const lineCount = () => { if (!LINE_COUNT) { LINE_COUNT = new Map();
-  for (const l of (document.body ? document.body.innerText : '').split('\n')) { const k = low(l); if (k) LINE_COUNT.set(k, (LINE_COUNT.get(k) || 0) + 1); } }
+  for (const l of pageText().split('\n')) { const k = low(l); if (k) LINE_COUNT.set(k, (LINE_COUNT.get(k) || 0) + 1); } }
   return LINE_COUNT; };
-const nearOf = (e, name) => { const own = low(name); let p = e.parentElement;
-  for (let k = 0; p && k < 6; k++, p = p.parentElement) { const txt = p.innerText || ''; if (txt.length > 700) return '';
+const above = e => e.parentElement || hostOf(e);  // out of a web component too
+const nearOf = (e, name) => { const own = low(name); let p = above(e);
+  for (let k = 0; p && k < 6; k++, p = above(p)) { const txt = p.shadowRoot ? textDeep(p) : p.innerText || ''; if (txt.length > 700) return '';
     const lines = txt.split('\n').map(norm).filter(x => x && low(x) !== own && x.length > 1);
     if (lines.length) { const once = lines.find(x => lineCount().get(low(x)) === 1); return (once || lines[0]).slice(0, 60); } }
   return ''; };
@@ -139,7 +151,7 @@ const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
   const href = t === 'a' && e.getAttribute('href'); if (href && href.length < 120 && !href.startsWith('javascript')) out.push('a[href="' + href.replace(/"/g, '\\"') + '"]');
   return out.slice(0, 4); };
 // What text boxes hold: the result of a converter or an encoder is often put into one, and no page text shows it.
-const boxes = () => [...document.querySelectorAll('textarea,input')].filter(e => norm(e.value) && e.getClientRects().length &&
+const boxes = () => every('textarea,input').filter(e => norm(e.value) && e.getClientRects().length &&
   (e.tagName === 'TEXTAREA' || ['text', 'search', 'number', 'tel', 'email', 'url', ''].includes((e.getAttribute('type') || '').toLowerCase())))
   .slice(0, 40).map(e => [nameOf(e) || nearOf(e, '') || e.id || '', norm(e.value).slice(0, 2000), e.readOnly || e.disabled]);
 const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
@@ -156,16 +168,16 @@ const same = (spec, e, loose) => { if (roleOf(e) !== spec.role) return false; co
     if (loose && !firm(spec, 'near', nr)) return false; }
   return true; };
 // Elements whose whole visible text is `name`, innermost only: for a control that looks like plain text.
-const plainAll = name => { const n = low(name); const hit = [...document.querySelectorAll('body *')].filter(e => vis(e) &&
+const plainAll = name => { const n = low(name); const hit = [...(document.body ? document.body.querySelectorAll('*') : []), ...roots().flatMap(r => [...r.querySelectorAll('*')])].filter(e => vis(e) &&
     !['SCRIPT', 'STYLE'].includes(e.tagName) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n);
   return hit.filter(e => !hit.some(x => x !== e && e.contains(x))); };
 // A list of choices says every unit or size there is: that names nothing.
 const isChoice = (e, v) => [...e.querySelectorAll('option')].some(o => low(o.text) === v);
-const says = (e, v) => (e.innerText || '').split('\n').some(l => low(l) === v) && !isChoice(e, v);
+const says = (e, v) => (e.shadowRoot ? textDeep(e) : e.innerText || '').split('\n').some(l => low(l) === v) && !isChoice(e, v);
 // Of the elements `kin`, those in the smallest block that has a line saying `value`: the button in the card of the
 // product the task names. Two separate blocks that say it: nothing, since either could be meant.
 const inBlock = (kin, value) => { const v = low(value); const home = new Map();
-  for (const e of kin) { let p = e.parentElement; while (p && p !== document.documentElement && !says(p, v)) p = p.parentElement;
+  for (const e of kin) { let p = above(e); while (p && p !== document.documentElement && !says(p, v)) p = above(p);
     if (p && p !== document.documentElement) home.set(e, p); }
   const blocks = [...new Set(home.values())]; const least = blocks.filter(b => !blocks.some(x => x !== b && b.contains(x)));
   return least.length === 1 ? kin.filter(e => home.get(e) === least[0]) : []; };
@@ -182,7 +194,7 @@ const findAll = (spec) => {
     for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
     return [[], 'none']; }  // never a button of another card
   if (spec.plain) { const all = plainAll(spec.name); const hit = all.filter(e => same(spec, e, false)); return [hit.length ? hit : all, 'text']; }
-  for (const c of spec.cands || []) { let els = []; try { els = [...document.querySelectorAll(c)].filter(vis); } catch (err) { continue; }
+  for (const c of spec.cands || []) { let els = []; try { els = every(c).filter(vis); } catch (err) { continue; }
     const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
   const all = listed().filter(vis);
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
@@ -230,14 +242,14 @@ const findAll = (spec) => {
       !/\d$/.test(L + (/^\d/.test(low(nameOf(e)).slice(L.length)) ? '' : 'x')));
     if (oneAddress(hit)) return [hit.slice(0, 1), 'lead']; }
   if (spec.menu) {  // in a part of the menu that this route does not open: the link says where it leads, if there is one such place
-    const here = location.href.split('#')[0]; hit = [...document.querySelectorAll('a[href]')].filter(e => !vis(e) && low(nameOf(e)) === low(spec.name) &&
+    const here = location.href.split('#')[0]; hit = every('a[href]').filter(e => !vis(e) && low(nameOf(e)) === low(spec.name) &&
       /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
     if (hit.length && new Set(hit.map(e => e.href)).size === 1) return [hit.slice(0, 1), 'menu']; }
   return [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
-  for (const root of [document, ...walls()]) root.querySelectorAll('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
+  every('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
   const els = []; const first = start || 0; let i = first; let pool = listed(); const most = %d;
   const has = (t, w) => (' ' + low(t).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ').includes(' ' + w + ' ');
   if (pool.length > most && (pool = pool.filter(vis)).length > most) {
@@ -245,7 +257,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     // what the task names (the rarer the word, the better), what is on the screen now, and the rest from the top.
     const at = new Map(pool.map((e, n) => [e, n])); const keep = new Set();
     const add = (es, room) => { for (const e of es) { if (keep.size >= most || room <= 0) break; if (!keep.has(e)) { keep.add(e); room--; } } };
-    const box = pool.filter(e => e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'));
+    const box = pool.filter(e => closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'));
     const opts = pool.filter(e => e.getAttribute('role') === 'option' || e.closest('[role=listbox]'));
     add(box, most);
     add(opts, 40);
@@ -270,7 +282,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
       o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
-    if (e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
+    if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
     const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
     const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && !e.checkValidity());
@@ -278,14 +290,14 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
       let msg = norm(e.validationMessage || '');
       const errId = e.getAttribute('aria-errormessage') || e.getAttribute('aria-describedby') || '';
       if (!msg && errId) {
-        const errEl = document.getElementById(errId.split(/\s+/)[0]);
+        const errEl = e.getRootNode().getElementById(errId.split(/\s+/)[0]);
         if (errEl) msg = norm(errEl.innerText || errEl.textContent || '');
       }
       o.invalid = (msg || 'invalid').slice(0, 120);
     }
     els.push(o); i++; }
-  const alerts = [...document.querySelectorAll('[role=alert],[aria-live=assertive]')].filter(vis)
-    .map(e => norm(e.innerText || e.textContent || '').slice(0, 160)).filter(Boolean).slice(0, 5);
+  const alerts = every('[role=alert],[aria-live=assertive]').filter(vis)
+    .map(e => norm(textDeep(e)).slice(0, 160)).filter(Boolean).slice(0, 5);
   const visuals = [];
   for (const root of [document]) {
     root.querySelectorAll('[data-compass-v]').forEach(e => e.removeAttribute('data-compass-v'));
@@ -322,7 +334,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     scroll_y: scrollY || pageYOffset || 0,
     dom_count: document.body ? document.body.getElementsByTagName('*').length : 0,
   };
-  const text = document.body ? document.body.innerText : '';
+  const text = pageText();
   const screen = [];  // what a scroll brought into view
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
     while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
@@ -333,10 +345,10 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
 # of its name needs no card to be found, so for it only a small block counts (a card that happens to be alone).
 BLOCK_JS = "(i) => {" + _PRELUDE + r"""
-  const e = document.querySelector('[data-compass-i="' + i + '"]'); if (!e) return [];
+  const e = every('[data-compass-i="' + i + '"]')[0]; if (!e) return [];
   const bare = Object.assign(specOf(e), {near: ''}); const alone = listed().filter(vis).filter(x => same(bare, x, false)).length < 2;
-  const out = new Set(); let p = e.parentElement;
-  for (let k = 0; p && p !== document.body && k < 8; k++, p = p.parentElement) { const t = p.innerText || ''; if (t.length > 1500 || (alone && t.split('\n').filter(norm).length > 12)) break;
+  const out = new Set(); let p = above(e);
+  for (let k = 0; p && p !== document.body && k < 8; k++, p = above(p)) { const t = p.shadowRoot ? textDeep(p) : p.innerText || ''; if (t.length > 1500 || (alone && t.split('\n').filter(norm).length > 12)) break;
     for (const l of t.split('\n')) { const x = norm(l); if (x.length > 2 && x.length <= 80 && !isChoice(p, low(x))) out.add(x); } }
   return [...out].slice(0, 40);
 }"""
@@ -374,7 +386,7 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
 }"""
 
 FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
-  const el = document.querySelector('[data-compass-i="' + i + '"]'); if (!el) return false;
+  const el = every('[data-compass-i="' + i + '"]')[0]; if (!el) return false;
   const nn = listed().filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
   if (nn.length < 2 || oneAddress(leads(nn))) return false;
   const to = e => (e.closest('a') || {}).href || '';
@@ -382,7 +394,7 @@ FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
 }"""
 
 # The box the cursor is in, if it still holds what was just typed: some boxes are drawn again, under another name.
-FOCUSED_JS = """(value) => { const e = document.activeElement, low = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+FOCUSED_JS = """(value) => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; const low = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
   return !!e && ['INPUT', 'TEXTAREA'].includes(e.tagName) && low(e.value) === low(value); }"""
 
 # Some pages name a thing of their own "Map" (a map widget); the browser driver can then hand no list or object back.
@@ -392,11 +404,11 @@ MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototyp
     if (!f.isConnected) document.documentElement.appendChild(f);
     window[k] = f.contentWindow[k]; mended = true; }
   f.remove(); return mended; }"""
-STATE_JS = "() => {" + _PRELUDE + " return [location.href, document.body ? document.body.innerText : '', boxes()]; }"
+STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes()]; }"
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
 SPEC_JS = "(i) => {" + _PRELUDE + r"""
-  const e = document.querySelector('[data-compass-i="' + i + '"]'); return e ? specOf(e) : null;
+  const e = every('[data-compass-i="' + i + '"]')[0]; return e ? specOf(e) : null;
 }"""
 
 # What a table or a list of facts calls a value: "Rarity" in <dt>Rarity</dt><dd>Exotic</dd>, or in a row of two cells.
@@ -427,7 +439,7 @@ _LABEL = r"""
 ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   const want = low(answer); if (!want) return null;
   const cands = [];
-  for (const e of document.body.querySelectorAll('*')) {
+  for (const e of [document.body, ...roots()].flatMap(r => [...r.querySelectorAll('*')])) {
     if (!vis(e) || e.children.length > 3) continue;
     const t = low(e.innerText), ti = low(e.getAttribute('title'));
     if (t === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']);
@@ -440,23 +452,25 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   const stable = c => c && !/\d|^(active|selected|hover|focus|open|show)$/i.test(c);  // a number in it is often an id
   const part = (e, nth) => { let x = e.tagName.toLowerCase();
     const cls = [...e.classList].filter(stable).slice(0, 2); if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
-    const p = e.parentElement;
+    const p = e.parentNode;
     if (nth && p && [...p.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...p.children].indexOf(e) + 1) + ')';
     return x; };
-  const one = sel => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (err) { return false; } return f.length === 1 && f[0] === el; };
+  const one = sel => { let f = []; try { f = inside(sel); } catch (err) { return false; } return f.length === 1 && f[0] === el; };
+  // the way to the component it stands in, from the page down
+  const way = e => { const out = []; for (; e; e = hostOf(e)) { const steps = []; for (let x = e; x && x !== document.body; x = x.parentElement) steps.unshift(part(x, true)); out.unshift(steps.join(' > ')); } return out.join(' >>> '); };
   const parts = [], seen = []; let e = el, root = '';
   while (e && e !== document.body && parts.length < 14) {
     if (e.id && stable(e.id)) { root = '#' + CSS.escape(e.id); break; }
     parts.unshift(part(e, true));
-    const kin = [...e.parentElement.children].filter(x => x.tagName === e.tagName && x.getClientRects().length);
+    const kin = [...e.parentNode.children].filter(x => x.tagName === e.tagName && x.getClientRects().length);
     seen.unshift([e.tagName.toLowerCase(), kin.indexOf(e)]); e = e.parentElement; }
-  const sel = (root ? [root] : []).concat(parts).join(' > ');
+  const sel = (hostOf(el) ? way(hostOf(el)) + ' >>> ' : '') + (root ? [root] : []).concat(parts).join(' > ');
   if (!one(sel)) return null;
   const out = { sel, attr }; const block = attr === 'text' && !pairOf(el) && !!blockOf(el) && wanted(word(blockOf(el)[0].innerText));
   const pair = attr === 'text' ? factOf(el, block) : null; const says_ = pair ? word(pair[0].innerText) : '';
   if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === want; if (block) out.block = true; }
   if (attr === 'text' && !out.label) { const lead = leadOf(el); if (lead && wanted(lead)) out.lead = lead; else if (inText(el) === 1) out.alone = true; }
-  if (seen.length && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
+  if (seen.length && !hostOf(el) && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
   // The same words in several places, and nothing that sets this one apart (a name beside it, a class or an id that no
@@ -471,7 +485,7 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
 
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
-  const get = sel => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
+  const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
   // a hidden element still has innerText: never read it
   const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
     if (spec.label) { const pair = factOf(e, spec.block); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
@@ -571,7 +585,7 @@ KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && 
 
 NEW_TAB_JS = "(e) => { const a = e.closest('a[target]'); return !!a && !!a.href && !['', '_self', '_top', '_parent'].includes(a.target); }"
 
-VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
+VALUE_JS = "(sel) => {" + DEEP_JS + """ const e = document.querySelector(sel) || allDeep(document, sel)[0]; if (!e) return null;
   if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
   if (e.type === 'checkbox' || e.type === 'radio') return [String(!!e.checked), ''];
   if (e.getAttribute('aria-checked') !== null) return [String(e.getAttribute('aria-checked') === 'true'), ''];
@@ -1338,7 +1352,7 @@ class Tab:
         if not got.get("ok") or got.get("n") != 1 or got.get("how") not in ("css", "name", "no-near"):
             return False
         self.on(lambda tab: self._in(tab, got["sel"]).evaluate(
-            "([s, i]) => document.querySelector(s).setAttribute('data-compass-i', i)", [got["sel"], str(idx)]))
+            "([s, i]) => {" + DEEP_JS + "allDeep(document, s)[0].setAttribute('data-compass-i', i); }", [got["sel"], str(idx)]))
         return True
 
     def count(self, sel: str) -> int:
@@ -1398,8 +1412,10 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end:
                 try:
-                    now_sig = tab.evaluate("() => [location.href, document.body ? document.body.innerText.length : 0, "
-                                           "document.body ? document.body.getElementsByTagName('*').length : 0, performance.timeOrigin]")
+                    now_sig = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                                           "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
+                                           "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
+                                           "performance.timeOrigin]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()

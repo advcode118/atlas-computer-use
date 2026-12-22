@@ -29,17 +29,32 @@ _MESSAGE = re.compile(r"\b(?:message|comment|reply|post|tweet|chat|what's happen
 _REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges?|delete|destroy|unsubscribe|subscribe|transfers?|donate)/?$", re.I)
 _PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.I)
 
+# Web components keep their controls and words in shadow roots, which a plain search or innerText leaves out.
+DEEP_JS = r"""
+  const hostOf = e => { const r = e.getRootNode ? e.getRootNode() : null; return (r && r.host) || null; };
+  const closestDeep = (e, sel) => { for (let x = e; x; x = hostOf(x)) { const c = x.closest ? x.closest(sel) : null; if (c) return c; } return null; };
+  const rootsIn = top => { const out = []; const look = r => { for (const e of r.querySelectorAll('*')) if (e.shadowRoot) { out.push(e.shadowRoot); look(e.shadowRoot); } };
+    if (top.shadowRoot) { out.push(top.shadowRoot); look(top.shadowRoot); } look(top); return out; };
+  const allDeep = (top, sel) => [top, ...rootsIn(top)].flatMap(r => [...r.querySelectorAll(sel)]);
+  const drawn = c => c.getClientRects().length > 0 || (getComputedStyle(c).display === 'contents' && [...c.querySelectorAll('*')].some(x => x.getClientRects().length));
+  const rootText = r => [...r.childNodes].map(c => c.nodeType === 3 ? c.data.trim() : c.nodeType === 1 && !['STYLE', 'SCRIPT', 'SLOT'].includes(c.tagName) && drawn(c) ? c.innerText || '' : '')
+    .filter(t => t.trim()).join('\n');
+  // what is put into a component's slots from outside ("<x-button>Save</x-button>")
+  const slotText = e => [...e.querySelectorAll('slot')].flatMap(s => s.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.data : n.innerText || n.textContent || '').join(' ');
+  const textDeep = x => [x.innerText || x.textContent || '', slotText(x), ...rootsIn(x).map(rootText)].filter(t => t.trim()).join('\n');
+"""
+
 # What a control is and stands in: enough to tell what pressing it would do.
-STAKES_JS = r"""(e) => {
-  const txt = (x, n) => ((x && (x.innerText || x.textContent)) || '').replace(/\s+/g, ' ').trim().slice(0, n);
+STAKES_JS = "(e) => {" + DEEP_JS + r"""
+  const txt = (x, n) => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim().slice(0, n);
   const label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x, 200)) || x.title || '').trim();
-  const hit = e.closest('a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
-  const form = hit.form || hit.closest('form'), box = hit.closest('dialog,[role=dialog],[role=alertdialog]');
-  const go = form && form.querySelector('button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]');
+  const hit = closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
+  const form = hit.form || closestDeep(hit, 'form'), box = closestDeep(hit, 'dialog,[role=dialog],[role=alertdialog]');
+  const go = form && allDeep(form, 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]')[0];
   const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
   return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     submit: go ? label(go) : '', box: box ? txt(box, 400) : '', field: hit.getAttribute('aria-label') || hit.getAttribute('placeholder') || '',
-    card: !!(form && form.querySelector('[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]')),
+    card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
     text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form,
     button: hit.tagName === 'BUTTON' || hit.getAttribute('role') === 'button' || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)};
 }"""
