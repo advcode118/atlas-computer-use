@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
+from typing import Callable
+from urllib.parse import quote_plus
 
 _MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
 _WORD = r"([^\W\d_]{3,9})\.?"
@@ -11,6 +13,107 @@ _WORD = r"([^\W\d_]{3,9})\.?"
 def _month(word: str) -> int:
     word = word.lower()
     return next((i for m, i in _MONTHS.items() if m == word or len(word) >= 3 and m.startswith(word) or word == "sept" and i == 9), 0)
+
+
+_WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
+_COUNT = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten".split())} | {"a": 1, "an": 1}
+_NAMED = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
+_WEEKDAY = "(?:" + "|".join(_WEEKDAYS) + ")"
+_NEAR = (r"(?:the )?day after tomorrow|(?:the )?day before yesterday|today|tonight|tomorrow|yesterday|in (?:\d{1,3}|" + "|".join(_COUNT) + r") (?:days?|weeks?)|"
+         r"(?:\d{1,3}|" + "|".join(_COUNT) + r") (?:days?|weeks?) (?:from (?:now|today)|ago)")
+_WRITTEN = (r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.]\d{1,2}[/.]\d{4}|\d{1,2}(?:st|nd|rd|th)?(?: of)? " + _NAMED + r"(?:,? \d{4})?(?!\w)|" + _NAMED + r" \d{1,2}(?:st|nd|rd|th)?(?:,? \d{4})?(?![\w:])")
+_IN_TASK = re.compile(rf"(?<![\w/.-])(?:({_NEAR}|{_WRITTEN})|(?:on|this|coming) ({_WEEKDAY}))(?!\w|['\u2019]s\b)", re.I)
+# Said of the day the task is done on. "next Friday" can be two days: what a route typed for it is good for that once.
+_MOVES = re.compile(rf"\b(?:{_NEAR}|(?:on|this|next|last|coming|past) (?:{_WEEKDAY}|week(?:end)?|month|year))\b", re.I)
+
+
+def today() -> date:
+    return date.today()
+
+
+def when(text: str) -> date | None:
+    """The day that a date in a task means, or None when that is not certain. Counted from today: "tomorrow", "in 3 days",
+    "Friday" (the next one), "14 March" (the next one)."""
+    said = re.sub(r"\s+", " ", str(text)).strip().lower()
+    now = today()
+    if m := re.fullmatch(r"(?:the )?(day after tomorrow|day before yesterday|today|tonight|tomorrow|yesterday)", said):
+        return now + timedelta({"day after tomorrow": 2, "tomorrow": 1, "yesterday": -1, "day before yesterday": -2}.get(m[1], 0))
+    if m := re.fullmatch(r"(?:in )?(\w+) (day|week)s?( from now| from today| ago)?", said):
+        count = int(m[1]) if m[1].isdigit() else _COUNT.get(m[1], -1)
+        if count >= 0 and (said.startswith("in ") or m[3]):
+            return now + timedelta(count * (7 if m[2] == "week" else 1) * (-1 if m[3] == " ago" else 1))
+        return None
+    if said in _WEEKDAYS:
+        return now + timedelta((_WEEKDAYS.index(said) - now.weekday() - 1) % 7 + 1)
+    if re.fullmatch(rf"\d{{1,2}}(?:st|nd|rd|th)?(?: of)? {_NAMED}|{_NAMED} \d{{1,2}}(?:st|nd|rd|th)?", said):
+        for year in range(now.year, now.year + 9):  # the next one; 29 February may be years away
+            try:
+                if (day := date.fromisoformat(_date(f"{said} {year}"))) >= now:
+                    return day
+            except ValueError:
+                continue
+        return None
+    try:
+        return date.fromisoformat(_date(said))
+    except ValueError:
+        return None
+
+
+def dates_in(task: str) -> list[str]:
+    """The dates a task names, as it writes them."""
+    task = re.sub(r"https?://\S+", lambda m: " " * len(m[0]), task)
+    return [d for m in _IN_TASK.finditer(task) if when(d := m[1] or m[2])]
+
+
+def moves(task: str) -> bool:
+    """Does the task name a day by how far it is from today?"""
+    return bool(_MOVES.search(re.sub(r"https?://\S+", " ", task)))
+
+
+def _said(fmt: str) -> Callable[[str], str]:
+    def give(text: str) -> str:
+        day = when(text)
+        if day is None:
+            return ""
+        out = fmt.replace("%-d", str(day.day)).replace("%-m", str(day.month))
+        for code, name in (("%B", _names("month", day)), ("%b", _names("month", day)[:3]), ("%A", _names("day", day)), ("%a", _names("day", day)[:3])):
+            out = out.replace(code, name)  # in English, whatever the language of this computer
+        return day.strftime(out)
+    return give
+
+
+def as_said(day: date) -> str:
+    return f"{_names('day', day)} {day.day} {_names('month', day)} {day.year} ({day.isoformat()})"
+
+
+def _names(kind: str, day: date) -> str:
+    return (list(_MONTHS)[day.month - 1] if kind == "month" else _WEEKDAYS[day.weekday()]).capitalize()
+
+
+# How a page may write a day. The longest are looked for first.
+DATE_FORMS: dict[str, Callable[[str], str]] = {
+    f"date{i}": _said(fmt) for i, fmt in enumerate((
+        "%A, %B %-d, %Y", "%A, %-d %B %Y", "%A %-d %B %Y", "%a, %b %-d, %Y", "%a, %-d %b %Y", "%a %-d %b %Y", "%B %-d, %Y", "%-d %B %Y", "%b %-d, %Y", "%-d %b %Y",
+        "%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%d/%m/%Y", "%m/%d/%Y", "%d.%m.%Y", "%d-%m-%Y", "%m-%d-%Y", "%-d/%-m/%Y", "%-m/%-d/%Y", "%-d.%-m.%Y"))}
+
+
+def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
+    """``text`` with each day that a date of the task means as a gap, in the form it has here: "23/12/2026" for "tomorrow"."""
+    for name, value in params.items():
+        if not (day := when(value)):
+            continue
+        for form, say in DATE_FORMS.items():
+            if day.day == day.month and form in _TWO_WAYS:
+                continue
+            for shown in dict.fromkeys((say(value), quote_plus(say(value)))) if url else (say(value),):
+                if shown in text:
+                    rx = re.compile(r"(\{[^{}]*\})|(?<!\w)" + re.escape(shown) + r"(?!\w)")
+                    text = rx.sub(lambda m, gap="{" + name + ":" + form + "}": m[1] or gap, text)  # noqa: B023
+    return text
+
+
+_TWO_WAYS = {f"date{i}" for i in (13, 14, 16, 17, 18, 19)}  # 05/05/2027 does not say which comes first
+A_DATE = re.compile(rf"\d{{4}}[-/]\d{{1,2}}[-/]\d{{1,2}}|\d{{1,2}}[-/.]\d{{1,2}}[-/.]\d{{2,4}}|(?<!\d)20\d{{6}}(?!\d)|\b\d{{1,2}} {_NAMED}\b|\b{_NAMED} \d{{1,2}}\b", re.I)
 
 
 def _date(text: str) -> str:
@@ -52,7 +155,7 @@ def as_field(kind: str, value: str) -> str:
     if not text:
         return text
     if kind == "date":
-        return _date(text)
+        return day.isoformat() if (day := when(text)) else _date(text)
     if kind == "time":
         return _time(text)
     if kind == "datetime-local":

@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import choose, sessions, several
+from compass.fields import A_DATE, as_said, dates_in, moves
+from compass import fields
 from compass.actions import (
     ALL_VERBS,
     DISMISS,
@@ -1230,7 +1232,7 @@ class ActionRunner:
             if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
                 trace.failure = "stuck"
                 break
-            msg = [f"TASK: {task}", f"START: {url}"]
+            msg = [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
             if hint:
                 msg.append(hint)
             if history:
@@ -1741,6 +1743,8 @@ class ActionRunner:
         if not table and "title" not in params and answer and answer in evidence and (
                 title := title_beside({"kind": "pattern", "pre": evidence.partition(answer)[0]}, task, {**(values or {}), **params})):
             params["title"] = title  # now, while the page can say in which row it stands
+        for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in params.values())):
+            params[f"date{n or ''}"] = said  # "tomorrow": what was typed for it is worked out again each time
         known: dict[str, Any] = {}
         if table and table.get("list"):  # read to its end already, and the page may have moved on
             tab.table, answer, evidence = several.as_data(table), several.in_words(table), table["line"]
@@ -1961,6 +1965,9 @@ class ActionRunner:
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or _low(v) not in _low(out.get("start_text"))))
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
+        if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
+                s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):
+            return False  # "next Friday" was typed as a date that is another one next week
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}

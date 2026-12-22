@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import as_field
+from compass.fields import DATE_FORMS, as_field, date_gaps
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
@@ -745,6 +745,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
+    **DATE_FORMS,
 }
 
 
@@ -817,7 +818,7 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
     out = str(text or "")
     if not url:
         pieces = re.split(f"({_URL_IN_TEXT.pattern})", out)
-        return "".join(p if _URL_IN_TEXT.fullmatch(p) else _templatize_plain(p, params) for p in pieces)
+        return "".join(p if _URL_IN_TEXT.fullmatch(p) else date_gaps(_templatize_plain(p, params), params) for p in pieces)
     out = _once(out)
     origin = _ORIGIN.match(out)
     head, rest = (origin.group(1), out[origin.end():]) if origin else ("", out)
@@ -839,7 +840,7 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
             if f and f in rest:  # also right after a sign that is written as a code (%27Varanus)
                 rx = _bounded(f).replace("(?<![A-Za-z0-9])", "(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))", 1)
                 rest = _outside_gaps(rest, lambda x, rx=rx, gap=gap: re.sub(rx, lambda _m: gap, x))
-    return head + rest
+    return head + date_gaps(rest, params, url=True)
 
 
 def _templatize_plain(out: str, params: dict[str, str]) -> str:
