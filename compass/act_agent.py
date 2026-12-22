@@ -62,6 +62,7 @@ class _Session:
     values: dict = field(default_factory=dict)
     repairs: str = ""  # skill_id of the saved route this session carries on from
     why: str = ""  # why that route's check failed
+    rest: tuple[dict, str] | None = None  # the route and how it was found, when it can go on after the one step that failed
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
@@ -128,6 +129,7 @@ class AgentActions:
             s.values.clear()
             s.repairs = ""
             s.why = ""
+            s.rest = None
             s.started = time.monotonic()
             login_obj = getattr(s.web, "login", None)
             s.trace = Trace(
@@ -234,8 +236,8 @@ class AgentActions:
         return out
 
     def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False, *,
-             ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", hold: bool = False) -> dict[str, Any]:
-        """Do steps on the open page. ``hold``: at a commit, leave the page and its numbers as they are and give back the
+             ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", hold: bool = False, resume: bool = False) -> dict[str, Any]:
+        """Do steps on the open page. ``resume``: then let the saved route that stopped at this step do the rest. ``hold``: at a commit, leave the page and its numbers as they are and give back the
         steps not done yet, to be sent again with ``approved`` once the user has said yes."""
         s = self._get(session_id)
         if s is None or not s.tab.is_alive():
@@ -268,8 +270,13 @@ class AgentActions:
                     "note": "the step would send data; ask the user, then start again with allow_sends=true"}
         if gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False):
             return gone
+        rest, s.rest = s.rest, None
+        if resume and rest and batch_ok and len(s.recorded) == 1 and s.recorded[0]["verb"] == "click" and s.recorded[0].get("target"):
+            return self._go_on(s, *rest)
         out = self._page(s, status="driving", ok=batch_ok)
         out["did"] = s.history[done_before:]
+        if resume:
+            out["note"] = "nothing to resume: carry on with act_step, then act_done"
         if challenge_on(s.obs.get("text") or "") and len(s.obs.get("els") or []) < 25:
             out["note"] = "the site shows a human check; Compass does not get past those"
         return out
@@ -350,19 +357,42 @@ class AgentActions:
             trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
                 and x["summary"] == skill["summary"]]
-        tab, ok, why, answer, line, skill = self.runner._replay(web, skill, values, trace, alts,
-                                                                by_position=how != "routed" or same_place_asked(skill, task, values),
-                                                                exact=how == "exact",
-                                                                account=(login.account or login.name) if login is not None else "")
+        got = self.runner._replay(web, skill, values, trace, alts, by_position=how != "routed" or same_place_asked(skill, task, values),
+                                  exact=how == "exact", account=(login.account or login.name) if login is not None else "")
+        return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got)
+
+    def _go_on(self, s: _Session, skill: dict, how: str) -> dict[str, Any]:
+        """The client did the one step the saved route could not: the route does the others, on this page."""
+        at = len(s.prefix)
+        step = self.runner.picked_step(skill["steps"][at], s.recorded[0]["target"], s.values)
+        if not s.recorded[0]["target"].get("weak"):
+            s.tab.picked[at] = (self.runner._named_by(skill["steps"][at], s.values), step)
+        s.prefix.append(step)
+        s.recorded.clear()
+        s.trace.mode = "replay"
+        alts = [x for x in self.eng.store.action_skills_for_site(s.site) if x["skill_id"] != skill["skill_id"] and x["summary"] == skill["summary"]]
+        got = self.runner._replay(s.web, skill, s.values, s.trace, alts, by_position=how != "routed" or same_place_asked(skill, s.task, s.values),
+                                  exact=how == "exact", tab=s.tab, start=at + 1)
+        return self._replayed(s.task, s.url, s.site, s.key, s.commit_approved, s.web, s.trace, s.values, how, got, s)
+
+    def _replayed(self, task, url, site, key, allow_sends, web, trace, values, how, got, s: _Session | None = None) -> dict[str, Any]:
+        """The result of a replay, or the page where it stopped for the client to go on from (``s``: in the session it has)."""
+        store = self.eng.store
+        tab, ok, why, answer, line, skill = got
         if how == "pieces":
             trace.mode = "pieces"
         elif ok:
             store.mark_action_skill(skill["skill_id"], True)
+            if tab.picked and getattr(web, "login", None) is None:
+                self.runner._keep_picks(skill, tab.picked)
             if how != "exact":
                 spans = spans_for(task, values)
                 if spans is not None:
                     store.save_action_pointer(key, skill["skill_id"], spans)
             trace.outcome = "done"
+            if s is not None:
+                with self._lock:
+                    self._sessions.pop(s.sid, None)
             s = _Session("", task, url, site, key, allow_sends, web, tab, trace)
             ev = [PageEvidence(url=self.runner._url(tab), title="", status=200, opened_with="replay", snippet=line[:240],
                                captured_at=time.time())]
@@ -380,16 +410,22 @@ class AgentActions:
                     "error": "a saved step sends data; ask the user, then start again with allow_sends=true"
                     if why == "approval" else f"the saved route failed: {why}"}
         # carry on from where the route stopped, as a repair
-        prefix = [dict(skill["steps"][i]) for i in range(len(skill["steps"]) if ok else trace.failed_at or 0)]
+        prefix = [dict(tab.picked[i][1] if i in tab.picked else skill["steps"][i]) for i in range(len(skill["steps"]) if ok else trace.failed_at or 0)]
         if why == "no_change" and trace.failed_at is not None:
             acted = dict(skill["steps"][trace.failed_at])
             acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
             prefix.append(acted)
         trace.mode = "repair"
-        s = self._open(task, url, site, key, allow_sends, web, tab, trace)
+        s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
         s.prefix, s.values, s.repairs, s.why = prefix, dict(values), skill["skill_id"], why
         out = self._page(s, status="driving")
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
+        at = trace.failed_at or 0
+        if how != "pieces" and why in ("target_missing", "target_ambiguous") and at < len(skill["steps"]) and self.runner._named_by(
+                skill["steps"][at], values) and not any(x.get("commits") for x in skill["steps"][at:]):
+            s.rest = (skill, how)
+            out["hint"] += (f"\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): "
+                            f"the saved route then does the other {len(skill['steps']) - at - 1} step(s) and reads the answer.")
         if how == "pieces" and ok:
             out["hint"] = f"The saved pieces did their {len(prefix)} step(s). Do what is left of the task from this page with act_step, then act_done."
         if trace.confirm:

@@ -693,25 +693,32 @@ class ActionRunner:
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None):
+                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0):
+        """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``."""
         alts = list(alts or [])
+        if tab is not None:
+            trace.failed_at, trace.failure, tab.brisk = None, "", True
         try:
             t0 = time.monotonic()
             on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
-            tab = self._open(web, fill_in(skill["start_url"], values), brisk=not on_page)
-            tab.brisk = True
-            if account:
-                tab.account = account
-            trace.open_s = round(time.monotonic() - t0, 2)
+            if tab is None:
+                tab = self._open(web, fill_in(skill["start_url"], values), brisk=not on_page)
+                tab.brisk = True
+                if account:
+                    tab.account = account
+                trace.open_s = round(time.monotonic() - t0, 2)
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
-        if skill["steps"] and skill["steps"][0]["verb"] != "goto":
+        if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
             tab.ready()
-        before = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
-        i = 0
+        if not start:
+            tab.stood = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
+        before, i = tab.stood, start
         landed: tuple[str, str] | None = None  # the page a link was followed to: as recorded, as it is
-        follow = False  # once a link chosen by a task value was followed, ids in addresses follow that value
+        if start and (led := (skill["steps"][start - 1].get("after") or {}).get("url")):
+            landed = (led, tab.url())
+        follow = start > 0  # once a link chosen by a task value was followed, ids in addresses follow that value
         while i < len(skill["steps"]):
             step = skill["steps"][i]
             # other saved routes that did exactly this so far and this step too, but saw something else come of it
@@ -852,6 +859,11 @@ class ActionRunner:
         target = self._spec(tab, el, el["i"])
         if target.get("weak"):
             return None
+        return self.picked_step(step, target, values)
+
+    @staticmethod
+    def picked_step(step: dict, target: dict, values: dict[str, str]) -> dict:
+        """A saved step on the element that was said to be the one meant."""
         return {**step, "target": {**target, "name": templatize(target.get("name") or "", values), "near": templatize(target.get("near") or "", values)}, "picked": True}
 
     def _keep_picks(self, skill: dict, picked: dict[int, tuple[str, dict]]) -> None:

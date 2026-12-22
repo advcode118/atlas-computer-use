@@ -541,3 +541,28 @@ def test_a_total_is_known_by_its_label_and_not_by_the_line_of_one_product(tmp_pa
     _asks(tmp_path, shop, [{"steps": [("click", ("link", "Wok"), "")], "last": True, "params": {"pan": "Wok"}},
                            {"read": {"answer": "$33.00", "evidence": "Wok - Black (MK270) $33.00"}}],
           "/pans", "open the {0} and tell me the grand total", [(["Wok"], "$33.00", 2), (["Pot"], "$41.00", 0)])
+
+
+def test_an_agent_clicks_the_one_link_and_the_saved_route_does_the_rest(tmp_path, shop, page):
+    from compass.act_agent import AgentActions
+    _laptops(page)
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    say, url = f"On {shop.url}/lap put the {{}} in the bag and tell me the grand total", f"{shop.url}/lap"
+
+    def click(got, name, **more):
+        el = next(int(x.split("]")[0].strip(" [")) for x in got["page"].split("\n") if x.strip().startswith("[") and f'"{name}' in x)
+        return acts.step(got["session_id"], [{"verb": "click", "el": el, "value": ""}], **more)
+    got = click(click(acts.start(say.format("Logi Combo"), url), "Logi Combo"), "Add to bag")
+    assert acts.done(got["session_id"], "$31.00", "Grand total: $31.00", [{"name": "product", "value": "Logi Combo"}])["learned"]
+    asked = acts.start(say.format("Lenovo T460S"), url)
+    assert asked["status"] == "driving" and "resume=true" in asked["hint"], asked
+    done = click(asked, "Lenovo T460S", resume=True)
+    assert done["status"] == "verified" and done["answer"] == "$32.00" and not acts._sessions, {k: v for k, v in done.items() if k != "page"}
+    again = acts.start(say.format("Lenovo T460S"), url)
+    assert again["status"] == "verified" and again["answer"] == "$32.00"
+    # clicked without resume: the client goes on by itself, and a late resume does nothing
+    other = click(acts.start(say.format("Fone 15"), url), "Fone 15 Pro")
+    late = click(other, "Add to bag", resume=True)
+    assert late["status"] == "driving" and "nothing to resume" in late["note"] and "Grand total: $34.00" in late["page"], late
+    acts.close(late["session_id"])
+    acts.eng.close()

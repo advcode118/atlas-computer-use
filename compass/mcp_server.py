@@ -332,10 +332,12 @@ def build_mcp(
         session_id: Annotated[str, Field(description="session_id from act_start")],
         steps: Annotated[list[dict[str, Any]], Field(description=ACT_STEPS_HELP)],
         confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
+        resume: Annotated[bool, Field(description="Only when the hint of act_start offers it: steps is the one click the saved route could not "
+                                                  "do, and the route then does the rest")] = False,
     ) -> dict[str, Any] | InputRequiredResult:
         """Do steps on the open page; Compass records and checks each one and returns the page as it is now."""
         def go(held, **yes):
-            return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), **yes)
+            return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), resume=resume, **yes)
         return asker.run(ctx, ["act_step", session_id, steps], go, confirmed=confirmed)
 
     @mcp.tool(structured_output=True)

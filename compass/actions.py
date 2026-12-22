@@ -1096,6 +1096,7 @@ class Tab:
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
         self.picked: dict[int, tuple[str, dict]] = {}  # step -> the value that names it, and the step on what the model said is meant
+        self.stood: list[str] = []  # what stood where the answer comes, before the first saved step
         self._coming: list[str] = []  # names of files that are still arriving
         self._lost: list[str] = []  # and of those that never did
         self.attachments: list[dict[str, Any]] = []
