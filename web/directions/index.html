@@ -14,12 +14,12 @@ button,a{font:inherit;color:inherit}button{cursor:pointer;border:0;background:no
 :focus-visible{outline:2px solid #ff773e;outline-offset:2px}
 .bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:6px 16px;overflow-x:auto}
 .bar button{min-height:44px;padding:0 14px;border-radius:6px;white-space:nowrap;font-weight:600}
-.bar button:hover{background:var(--line)}.bar [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bar button:hover{background:var(--line)}.bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .size{margin-left:auto;display:flex;gap:4px}
 .all{width:min(94%,1500px);margin:36px auto 70px}
 h1{font-size:clamp(30px,3.4vw,44px);line-height:1.08;letter-spacing:-.03em;margin:0 0 10px;text-wrap:balance}
 .all>p{max-width:720px;margin:0 0 34px;color:var(--soft);font-size:17px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:40px 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:40px 28px;align-items:start}
 .grid button{display:block;width:100%;padding:0;text-align:left}
 .grid img{display:block;width:100%;aspect-ratio:1440/900;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:8px}
 .grid button:hover img{border-color:var(--ink)}
