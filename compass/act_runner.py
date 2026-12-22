@@ -508,7 +508,10 @@ class ActionRunner:
                                        captured_at=time.time())]
                     return result("verified", f"action_{how}_replay", answer=answer, trace=trace, evidence=ev, reused=True,
                                   skill_id=skill["skill_id"])
-                if how != "related" or why != "answer_missing":  # that question was never the route's own
+                away = tab.refused() if tab is not None and why not in ("approval", "frozen") else ""
+                if away:  # nothing is wrong with the route: the site is not there, or not for this browser
+                    trace.failure, trace.outcome = "external", "human_check"
+                elif why != "external" and (how != "related" or why != "answer_missing"):  # that question was never the route's own
                     self.eng.store.mark_action_skill(skill["skill_id"], False)
                 notes["replay_failed"] = {"at": trace.failed_at, "why": why}
                 deadline += self._take_waited()
@@ -521,6 +524,11 @@ class ActionRunner:
                                                fallback_runner, meter, deadline, notes, result, learn)
                 if gone := ended():
                     return gone
+                if away and saved_only:
+                    return result("unsure", "replay_failed", trace=trace, reason=away)
+                if away:
+                    return self._after_failure({"why": away}, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
+                                               result, learn)
                 if saved_only:
                     return result("unsure", "replay_failed", trace=trace, reason=f"the saved route did not get to the answer ({why})")
                 # 2a. repair: the model carries on from the page as it is now
@@ -1218,7 +1226,7 @@ class ActionRunner:
                 else:
                     trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
                 break
-            if why := turned_away(obs):
+            if why := turned_away(obs, tab.status()):
                 trace.failure = "external"
                 trace.outcome = "human_check"
                 return {"ok": False, "why": why}

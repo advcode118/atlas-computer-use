@@ -494,7 +494,7 @@ class AgentActions:
         out = {"ok": ok, "status": status, "session_id": s.sid, "page": what_changed(before, s.shown) or s.shown,
                "next": "act_step with element numbers from `page`, or act_done with the answer and the whole line of "
                        "page text that proves it"}
-        if why := turned_away(s.obs):
+        if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
         return out
 

@@ -1311,6 +1311,10 @@ class Tab:
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
         self.settle(most_s=6.0, quiet_ms=300)
+        if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
+            with contextlib.suppress(Exception):
+                self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
+                self.settle(most_s=6.0, quiet_ms=300)
         try:
             self.start_text = self.state()[1]  # what the page said before any step: it proves nothing about them
         except Exception:  # noqa: BLE001
@@ -2485,6 +2489,13 @@ class Tab:
     def status(self) -> int:
         return getattr(self.session, "_status", 200)
 
+    def refused(self) -> str:
+        """Why the page now open is not the site's own (``turned_away``), for a run that has not looked at it."""
+        try:
+            return turned_away(self.observe(), self.status())
+        except Exception:  # noqa: BLE001 - a page that cannot be looked at says nothing
+            return ""
+
     def locked(self) -> bool:
         """The browser's own sign-in box stands before this page."""
         return getattr(self.session, "locked", False)
@@ -3625,8 +3636,9 @@ _TURNED_AWAY = re.compile(r"you don['\u2019]t have permission to access|you do n
                           r"\brequest (?:was )?blocked\b|^\W*(?:error )?(?:access (?:is )?denied|403 forbidden|403\b.{0,20}forbidden|forbidden)\W*$", re.I | re.M)
 
 
-def turned_away(obs: dict[str, Any]) -> str:
-    """Why this page is not the site's own: a human check, or the site refusing the browser. "" when it is."""
+def turned_away(obs: dict[str, Any], status: int = 200) -> str:
+    """Why this page is not the site's own: a human check, the site refusing the browser, or the site being out of order.
+    ``status``: what the site answered with. "" when it is."""
     text, els = obs.get("text") or "", obs.get("els") or []
     if str(obs.get("url") or "").startswith("chrome-error:"):
         return "the page could not be opened: the site is down, or refuses this browser. Use another source"
@@ -3636,6 +3648,11 @@ def turned_away(obs: dict[str, Any]) -> str:
         return "the site does not serve this browser here (it says: Access is temporarily restricted). Use another source"
     if len(text) < 1200 and len(els) < 8 and _TURNED_AWAY.search(text):
         return "the site refuses this browser (it says: " + next((x.strip() for x in text.split("\n") if _TURNED_AWAY.search(x)), "no access")[:120] + "). Use another source"
+    if status >= 429 and len(text) < 1500 and len(els) < 12:  # little more than the message: nothing to go on with
+        if status == 429 or re.search(r"\brate.limit|too many requests", text, re.I):
+            return "the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source"
+        if status >= 500:
+            return f"the site is out of order at the moment (it answered with error {status}). Try again later, or use another source"
     return ""
 
 

@@ -17,6 +17,7 @@ PRODUCTS = [
     ("p1", "Trail Backpack", 49.00), ("p2", "Steel Bottle", 18.50), ("p3", "Wool Socks", 12.00),
     ("p4", "Head Torch", 27.25), ("p5", "Rain Jacket", 89.90), ("p6", "Camp Mug", 9.75),
 ]
+TROUBLE: dict[str, list[int]] = {}  # path -> the errors its next requests are answered with
 EXTRA_PAGES = {
     # links with no address, made into buttons by a script (jQuery shops)
     "/sweets": ("Sweets", "<style>a.add{cursor:pointer}</style><div><h4>Nerds</h4><a class=add data-p=0.60>Add to basket</a></div>"
@@ -476,6 +477,9 @@ class ShopFixture:
                     return self._send(_page("Results", "<p>Total: 88</p>" if s["stalled"] > 1 else "<p>Loading the results</p>", user), sid)
                 if u.path == "/slow-page":
                     time.sleep(float(parse_qs(u.query).get("wait", ["2.5"])[0]))
+                if TROUBLE.get(u.path):  # the site is in trouble for so many requests
+                    status = TROUBLE[u.path].pop(0)
+                    return self._send(_page("Error", f"<h1>Error {status}</h1><p>Sorry about that.</p>", user), sid, status)
                 if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
                     title, body = EXTRA_PAGES[u.path]
                     return self._send(_page(title, body, user), sid)
