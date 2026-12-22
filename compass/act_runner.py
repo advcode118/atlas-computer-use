@@ -994,6 +994,8 @@ class ActionRunner:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
         spec = skill.get("answer") or {}
         if spec.get("kind") == "fact":
+            if not tab.is_about([str(v) for v in values.values()]):
+                return None, "", ""
             return next(((v, f"{n}: {v}", "label") for n in spec["names"] if (v := tab.read_fact(n))), (None, "", ""))
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):

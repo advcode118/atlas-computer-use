@@ -562,6 +562,14 @@ READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = n
     got.add(whole(norm(v.innerText), v)); }
   return got.size === 1 ? [...got][0] : null; }"""
 
+# The one value under a heading of a table with a single row of values ("Species | Personality" over "Cat | Snooty").
+UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
+  for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label)) continue; const r = e.parentElement, v = r.nextElementSibling;
+    if (!v || v.children.length !== r.children.length || r.children.length < 2 || [...r.children].some(x => x.tagName !== 'TH') || [...v.children].some(x => x.tagName !== 'TD')) continue;
+    const below = v.nextElementSibling; if (below && below.children.length === r.children.length && [...below.children].every(x => x.tagName === 'TD')) return null;  // which row?
+    const x = v.children[[...r.children].indexOf(e)]; if (vis(x) && norm(x.innerText)) got.add(whole(norm(x.innerText), x)); }
+  return got.size === 1 ? [...got][0] : null; }"""
+
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
 _BESIDE = _LABEL + r"""
@@ -2045,10 +2053,20 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    def is_about(self, values: list[str]) -> bool:
+        """Is the page about what the task names: does its title, heading or address say so, and its text all the names? What
+        stands in a box was only typed there."""
+        url, text = self.state()
+        named = [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values
+        head = "\n".join([url, *self.on(lambda tab: tab.evaluate("() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"))])
+        shown = head + "\n" + "\n".join(x for x in text.split("\n") if not x.startswith('Box "'))
+        return bool(named) and all(value_in(shown, {"v": v}) for v in named) and any(value_in(head, {"v": v}) for v in named)
+
     def read_fact(self, name: str) -> str | None:
         """What the page says beside or after this very name ("Family" for "family"), if it says one thing only."""
-        got = [self.read_label(name), self.read_label(name, True)]
+        got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
         got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I))]
+        got = [re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v) for v in got if v]  # footnotes
         got = {_low(v): v for v in got if v}
         return next(iter(got.values())) if len(got) == 1 and len(next(iter(got))) <= 120 else None
 
@@ -2400,14 +2418,19 @@ def acting_params(skill: dict) -> set[str]:
     """
     used: set[str] = set()
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
+    tied = False
     for st in skill.get("steps") or []:
         if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):
             used.clear()  # whatever the values chose so far, this goes to the same one thing every time
+            tied = True
+            continue
         t, t2 = st.get("target") or {}, st.get("target2") or {}
         for field_ in (st.get("value"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []), st.get("before"),
                        (st.get("after") or {}).get("url"), t2.get("name"), t2.get("near")):
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
+    if tied and not used:
+        return used  # the page of one thing: another name is not on it
     # A value can also pick the line or the card the answer is read from. That is enough only when nothing was clicked
     # without a value behind it: an unmarked "Add to cart" may have been about this very value.
     ans = skill.get("answer") or {}
@@ -3040,13 +3063,18 @@ def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | 
         if not ask:
             continue
         old, seen = piece[ask.end():].strip(), set()
+        over = ""  # "the price of the {item}": what leads over to the value stays
+        if k < len(parts) - 1:
+            old, over = " ".join(old.split()[:-2]), " ".join(["", *old.split()[-2:], ""])
+            if not old:
+                return None
         rx = ""
         for i, p in enumerate(parts):
             if i % 2:
                 rx += f"(?P={p[1:-1]})" if p in seen else f"(?P<{p[1:-1]}>.+?)"
                 seen.add(p)
             else:
-                rx += re.escape(p.casefold()) if i != k else re.escape(piece[:ask.end()]) + r" (?P<q__>.{2,80}?)" + (" " if k < len(parts) - 1 else "")
+                rx += re.escape(p.casefold()) if i != k else re.escape(piece[:ask.end()]) + r" (?P<q__>.{2,80}?)" + re.escape(over)
         try:
             m = re.match("^" + rx + r"[.?!]?$", low_task)
         except re.error:
@@ -3054,13 +3082,6 @@ def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | 
         new = m["q__"].strip() if m else ""
         if not new or new == old or any(re.search(r"[,;:]|\b(?:and|then|or)\b", x) or len(x.split()) > 9 for x in (old, new)):
             return None
-        if k < len(parts) - 1:  # "the price of the {item}": what leads over to the value stays
-            tail = 0
-            while tail < min(len(old.split()), len(new.split())) and old.split()[-1 - tail] == new.split()[-1 - tail]:
-                tail += 1
-            if not tail:
-                return None
-            new = " ".join(new.split()[:-tail])
         fact = re.sub(r"^(?:(?:the|its|their|his|her|a|an|what|which) )+", "", _ITS_PAGE.sub("", new))
         names = [fact, *(re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact),)]
         return m, [x for x in dict.fromkeys(names) if re.search(r"[^\W\d_]{2}", x) and len(x) <= 40]
