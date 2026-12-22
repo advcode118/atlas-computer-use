@@ -133,6 +133,7 @@ class AgentActions:
                     "status": "session_lost",
                     "error": "browser session was lost or closed; call act_start without continue_session to start fresh",
                 }
+            s.shown = ""  # another task: it may be another reader, so the whole page
             cur_url, cur_text = s.tab.state()
             blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends)
             if blocked:
