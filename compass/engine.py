@@ -21,7 +21,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from atlas.compass import progrun
-from atlas.compass.pageweb import BrowserThread, Page, Web, registrable, squash
+from atlas.compass.pageweb import BrowserChoice, BrowserThread, Page, Web, registrable, squash
 from atlas.compass.pilot import digest, goal_urls
 from atlas.compass.progworker import plain
 from atlas.compass.skills import (
@@ -901,6 +901,7 @@ class Compass:
         ledger: SpendLedger | None = None,
         complete: Callable[..., dict[str, Any]] | None = None,
         headless: bool = True,
+        browser: str | BrowserChoice = "",
     ):
         self.store = store or CompassStore(db_path)
         self.model = model
@@ -913,7 +914,8 @@ class Compass:
         self.api_key = api_key
         self.ledger = ledger if ledger is not None else default_ledger()
         self._complete = complete or self._default_complete
-        self.headless = headless
+        self.browser = browser if isinstance(browser, BrowserChoice) else BrowserChoice(browser, headless=headless)
+        self.headless = self.browser.headless
         self._learners: list[threading.Thread] = []
 
     def _default_complete(self, **kwargs: Any) -> dict[str, Any]:
@@ -1363,7 +1365,7 @@ class Compass:
     ) -> QuickAnswer:
         if commit_approved or _EXPLICIT_JSON_RE.search(task):
             return QuickAnswer(why="compute")
-        web = Web(effective_goal, deadline=deadline, cache=cache, read_only=True)
+        web = Web(effective_goal, choice=self.browser, deadline=deadline, cache=cache, read_only=True)
 
         def ask(messages: list[dict[str, str]], effort: str, end: float) -> dict[str, Any]:
             reply = self._call_llm(
@@ -1528,6 +1530,7 @@ class Compass:
             top_wait = candidates[0].get("wait_for") or {}
             prefetch_web = Web(
                 effective_goal,
+                choice=self.browser,
                 commit_approved=commit_approved,
                 deadline=deadline,
                 cache=cache,
@@ -1723,6 +1726,7 @@ class Compass:
     ) -> progrun.Run:
         web = Web(
             effective_goal,
+            choice=self.browser,
             commit_approved=commit_approved,
             deadline=deadline,
             cache=cache,
@@ -1735,6 +1739,7 @@ class Compass:
         if prefetch_urls:
             pf_web = Web(
                 effective_goal,
+                choice=self.browser,
                 commit_approved=commit_approved,
                 deadline=deadline,
                 cache=cache,
@@ -1764,7 +1769,7 @@ class Compass:
     def _first_look(self, effective_goal: str, urls: list[str], commit_approved: bool, deadline: float, cache: dict) -> list[Page]:
         if not urls:
             return []
-        web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=True)
+        web = Web(effective_goal, choice=self.browser, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=True)
         threads = [threading.Thread(target=_quiet, args=(web.get, u), daemon=True) for u in urls[:6]]
         for t in threads:
             t.start()
@@ -1907,7 +1912,7 @@ class Compass:
                 continue
 
             code = block.group(1)
-            web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
+            web = Web(effective_goal, choice=self.browser, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
             run = progrun.run(code, web, timeout_s=min(55.0, max(2.0, deadline - time.monotonic())))
             opened_all = _unique_pages([*opened_all, *web.opened])
             threading.Thread(target=web.close, daemon=True).start()
@@ -2080,7 +2085,7 @@ class Compass:
                 notes["learn_failure"] = text[:200]
                 return None
             code = block.group(1)
-            web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
+            web = Web(effective_goal, choice=self.browser, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
             run = progrun.run(code, web, timeout_s=min(30.0, max(2.0, deadline - time.monotonic())))
             threading.Thread(target=web.close, daemon=True).start()
             if run.needs_approval or web.refused:

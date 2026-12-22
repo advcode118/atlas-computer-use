@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
+from atlas.compass.pageweb import BrowserChoice
 from compass.act_runner import LiveActionSession
 from compass.approvals import (
     ApprovalError,
@@ -66,6 +67,7 @@ __all__ = [
     "ApprovalPreview",
     "ApprovalToken",
     "ArmSummary",
+    "BrowserChoice",
     "CommitOutcome",
     "act",
     "attachment_metadata",
@@ -126,13 +128,14 @@ def run(
     max_time_s: float = 150.0,
     api_key: str | None = None,
     headless: bool = True,
+    browser: str | BrowserChoice = "",
 ) -> CompassResult:
     """Run a web task with Compass v1.
 
     Returns a verified answer read fresh from the live page with evidence, or falls
     back automatically to stock Browser Use (and learns a reusable skill for next time).
     """
-    eng = Compass(db_path=db_path, model=model, effort=effort, api_key=api_key, headless=headless)
+    eng = Compass(db_path=db_path, model=model, effort=effort, api_key=api_key, headless=headless, browser=browser)
     try:
         return eng.run(
             task,
@@ -158,6 +161,7 @@ def act(
     max_time_s: float = 180.0,
     api_key: str | None = None,
     headless: bool = True,
+    browser: str | BrowserChoice = "",
     session: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
     enable_vision: bool = False,
@@ -168,9 +172,11 @@ def act(
     Anything that sends data (submitting a form, adding to a server-side cart) needs ``commit_approved=True``.
     ``session`` names a sign-in saved with ``compass login``: the run starts signed in to the site.
     ``confirm`` is called before each step that buys, pays, posts, sends, deletes or books; only ``True`` lets it go on.
+    ``headless=False`` shows the browser while it works. ``browser`` is "chrome", "msedge", the address of a running browser, or a
+    ``BrowserChoice``, which also sets the language, time zone and location that pages see.
     ``download_dir``: keep downloaded files there (their paths are in ``metadata["downloads"]``); else they are read and deleted.
     """
-    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
                        session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir)
@@ -187,6 +193,7 @@ def session(
     max_time_s: float = 600.0,
     api_key: str | None = None,
     headless: bool = True,
+    browser: str | BrowserChoice = "",
     session_name: str = "",
     expected_account: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
@@ -194,7 +201,7 @@ def session(
     enable_vision: bool = False,
 ) -> LiveActionSession:
     """Open a stateful multi-turn browser session (use as a context manager: ``with compass.session(url) as s:``)."""
-    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
     try:
         return LiveActionSession(
             eng,

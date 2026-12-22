@@ -164,7 +164,7 @@ class AgentActions:
                 return {"ok": False, "status": "error", "error": str(exc)}
             site = login.key
         web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
-                  state=login.state if login else None)
+                  state=login.state if login else None, choice=self.eng.browser)
         web.login = login
         web.yes = Yes()
         web.yes.turn(ask)

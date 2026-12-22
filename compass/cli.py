@@ -7,6 +7,7 @@ import sys
 import time
 
 import compass
+from compass.browser_flags import add_browser_flags, browser_from
 from compass.store import CompassStore
 
 
@@ -91,6 +92,8 @@ def main(argv: list[str] | None = None) -> None:
                        "You are asked before each step that buys, pays, posts, sends, deletes or books")
     p_act.add_argument("--yes", action="store_true", help="With --allow-sends: approve those too, without being asked")
     p_act.add_argument("--downloads", default=None, metavar="DIR", help="Keep the files the task downloads in this folder (else they are read, then deleted)")
+    for p in (p_run, p_act):
+        add_browser_flags(p)
     p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
     p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
@@ -125,6 +128,7 @@ def main(argv: list[str] | None = None) -> None:
             model=args.model,
             fallback=not args.no_fallback,
             learn=not args.no_learn,
+            browser=browser_from(parser, args),
             **more,
         )
         if args.as_json:

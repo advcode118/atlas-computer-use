@@ -29,6 +29,7 @@ from atlas.compass.connector import Connector, PlaywrightPort
 from atlas.compass.connector_server import BearerGate, RateLimiter
 from atlas.compass.memory_store import MemoryStore
 from compass.approvals import binding, question
+from compass.browser_flags import BrowserChoice, add_browser_flags, browser_from
 from compass.store import CompassStore, default_db_path
 
 
@@ -192,6 +193,7 @@ def build_mcp(
     allow_sessions: bool = True,
     trust_agent_confirm: bool = False,
     download_dir: str | None = None,
+    browser: BrowserChoice | None = None,
 ):
     """Build the MCPServer exposing Compass v1 tools.
 
@@ -291,7 +293,7 @@ def build_mcp(
             from compass.act_agent import AgentActions
             from compass.engine import Compass
 
-            agent["a"] = AgentActions(Compass(store=store, model=model), download_dir=download_dir)
+            agent["a"] = AgentActions(Compass(store=store, model=model, browser=browser or ""), download_dir=download_dir)
         return agent["a"]
 
     @mcp.tool(structured_output=True)
@@ -364,7 +366,7 @@ def build_mcp(
             """Run Compass v1 (replay -> cold skill -> Browser Use fallback) and return verified live answer + evidence."""
             from compass.engine import Compass
 
-            eng = Compass(store=store, model=model)
+            eng = Compass(store=store, model=model, browser=browser or "")
             res = eng.run(task, start_url)
             return res.to_dict()
 
@@ -386,7 +388,7 @@ def build_mcp(
 
             if session and not allow_sessions:
                 return dict(NO_SESSIONS)
-            eng = Compass(store=store, model=model)
+            eng = Compass(store=store, model=model, browser=browser or "")
             ask = asker.now(ctx, task)
             trusted = trust_agent_confirm and confirmed
             res = eng.act(task, start_url, commit_approved=allow_sends and trusted, session=session,
@@ -418,6 +420,7 @@ def build_http_app(
     allow_sessions: bool = False,
     trust_agent_confirm: bool = False,
     download_dir: str | None = None,
+    browser: BrowserChoice | None = None,
 ):
     """Build Starlette streamable-HTTP app with bearer auth & rate limiting (PR #205)."""
     from contextlib import asynccontextmanager
@@ -429,7 +432,7 @@ def build_http_app(
     if not token:
         raise ValueError("COMPASS_MCP_TOKEN (or --token) is required for HTTP mode")
     mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model, allow_sessions=allow_sessions,
-                    trust_agent_confirm=trust_agent_confirm, download_dir=download_dir)
+                    trust_agent_confirm=trust_agent_confirm, download_dir=download_dir, browser=browser)
     mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True)
     guarded = BearerGate(mcp_app, token, RateLimiter(per_minute))
 
@@ -466,12 +469,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--downloads", default=os.environ.get("COMPASS_DOWNLOADS", ""), metavar="DIR",
                         help="Folder for the files a task downloads (default: ~/.compass/downloads; with --http they are read, then deleted)")
     parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.1-sol"))
+    add_browser_flags(parser)
     args = parser.parse_args(argv)
+    browser = browser_from(parser, args)
 
     db_path = Path(args.db) if args.db else default_db_path()
     store = CompassStore(db_path)
     mem_store = MemoryStore(_default_mcp_memory_path(db_path))
-    pages = PlaywrightPort()
+    pages = PlaywrightPort(browser)
     connector = Connector(mem_store, pages)
 
     try:
@@ -488,11 +493,12 @@ def main(argv: list[str] | None = None) -> None:
                 allow_sessions=args.allow_sessions,
                 trust_agent_confirm=args.trust_agent_confirm,
                 download_dir=args.downloads or None,
+                browser=browser,
             )
             uvicorn.run(app, host=args.host, port=args.port)
         else:
             mcp = build_mcp(connector, store, enable_llm=args.enable_llm, model=args.model,
-                            trust_agent_confirm=args.trust_agent_confirm,
+                            trust_agent_confirm=args.trust_agent_confirm, browser=browser,
                             download_dir=args.downloads or str(default_db_path().parent / "downloads"))
             mcp.run()
     finally:

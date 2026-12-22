@@ -14,6 +14,8 @@ import socket
 import threading
 import time
 from concurrent.futures import Future
+from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpcore
@@ -133,6 +135,50 @@ class BrowserStuck(PageError):
     """A page froze and the browser's thread with it."""
 
 
+@dataclass(frozen=True)
+class BrowserChoice:
+    """Which browser opens the pages, and where it says it is.
+
+    ``name``: "" for Playwright's own Chromium (or, when that is not installed, the Chrome or Edge on this machine),
+    "chrome", "msedge", or the address of a browser that is already running with remote debugging ("http://127.0.0.1:9222",
+    "wss://..."): it gets separate private windows, never the tabs or sign-ins that are open there.
+    ``location``: latitude and longitude, given to pages that ask for it."""
+
+    name: str = ""
+    headless: bool = True
+    locale: str = "en-GB"
+    timezone: str = ""
+    location: tuple[float, float] | None = None
+
+    def __post_init__(self):
+        if self.name not in ("", "chrome", "msedge") and not re.match(r"(?:https?|wss?)://\S+$", self.name):
+            raise ValueError(f"browser {self.name!r}: give chrome, msedge, or the http or ws address of a running browser")
+        if self.location is not None and not (len(self.location) == 2 and abs(self.location[0]) <= 90 and abs(self.location[1]) <= 180):
+            raise ValueError("location is a latitude (-90 to 90) and a longitude (-180 to 180)")
+
+    def window(self) -> dict[str, Any]:
+        """What a new private window is opened with."""
+        out: dict[str, Any] = {"locale": self.locale}
+        if self.timezone:
+            out["timezone_id"] = self.timezone
+        if self.location is not None:
+            out.update(geolocation={"latitude": self.location[0], "longitude": self.location[1]}, permissions=["geolocation"])
+        return out
+
+    def start(self, pw):
+        if "://" in self.name:
+            return pw.chromium.connect_over_cdp(self.name, timeout=15_000)
+        why = None
+        for channel in ([self.name] if self.name else [None, "chrome", "msedge"]):
+            try:
+                return pw.chromium.launch(headless=self.headless, channel=channel)
+            except Exception as exc:  # noqa: BLE001 - try the next one, tell of the first below
+                why = why or exc
+        if "Executable doesn't exist" in str(why) or "is not found at" in str(why):
+            raise PageError(f"no {self.name or 'browser'} on this machine; run: playwright install {self.name or 'chromium'}") from None
+        raise why
+
+
 class BrowserThread:
     """One Chromium owned by one thread; other threads hand it work. A few are shared so pages open side by side."""
 
@@ -141,19 +187,23 @@ class BrowserThread:
     _pool_lock = threading.Lock()
 
     @classmethod
-    def shared(cls) -> BrowserThread:
-        """The least busy shared browser."""
+    def shared(cls, choice: BrowserChoice | None = None) -> BrowserThread:
+        """The least busy shared browser of that kind."""
+        choice = choice or BrowserChoice()
+        kind = (choice.name, choice.headless)
         with cls._pool_lock:
             cls._pool = [b for b in cls._pool if b._thread.is_alive()]
-            free = next((b for b in cls._pool if b.load == 0), None)
-            if free is None and len(cls._pool) < cls.SHARED:
-                free = cls()
+            same = [b for b in cls._pool if (b.choice.name, b.choice.headless) == kind]
+            free = next((b for b in same if b.load == 0), None)
+            if free is None and len(same) < cls.SHARED:
+                free = cls(choice)
                 cls._pool.append(free)
-            chosen = free or min(cls._pool, key=lambda b: b.load)
+            chosen = free or min(same, key=lambda b: b.load)
             chosen.load += 1  # given back when the work it was asked for is done
             return chosen
 
-    def __init__(self):
+    def __init__(self, choice: BrowserChoice | None = None):
+        self.choice = choice or BrowserChoice()
         self.load = 0
         self._jobs: queue.Queue = queue.Queue()
         self._warm_context = None
@@ -239,7 +289,7 @@ class BrowserThread:
                     if browser is None or not browser.is_connected():
                         self._warm_context = None
                         self._warm_anchor = None
-                        browser = pw.chromium.launch(headless=True)
+                        browser = self.choice.start(pw)
                     future.set_result(fn(browser))
                 except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
                     future.set_exception(exc)
@@ -290,7 +340,8 @@ class Web:
 
     def __init__(self, goal: str = "", *, commit_approved: bool = False, deadline: float | None = None,
                  cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=(), read_only: bool = False,
-                 fresh: bool = False, state: dict | None = None):
+                 fresh: bool = False, state: dict | None = None, choice: BrowserChoice | None = None):
+        self._choice = choice or BrowserChoice()
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
@@ -464,7 +515,7 @@ class Web:
                         hops=[str(h.url) for h in r.history])
 
     def _rendered(self, url: str, wait_for: str = "") -> Page:
-        thread = self._browser or BrowserThread.shared()
+        thread = self._browser or BrowserThread.shared(self._choice)
 
         def work(browser) -> Page:
             tab, own_context = _open_tab(browser, thread, self, refused=None)
@@ -567,7 +618,7 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
     """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
     if web._approved or getattr(web, "_fresh", False):
         context = browser.new_context(
-            user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600},
+            user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
             storage_state=getattr(web, "_state", None),
         )
         context.route("**/*", _guard_for(web, refused))
@@ -725,7 +776,7 @@ class BrowserSession:
 
     def __init__(self, web: Web, url: str, settle: bool = True):
         self._web = web
-        self._thread = web._browser or BrowserThread.shared()
+        self._thread = web._browser or BrowserThread.shared(web._choice)
         self._asked = url
         self._closed = False
         self._stuck = False  # the page froze: nothing more is asked of it

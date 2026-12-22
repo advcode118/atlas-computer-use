@@ -372,7 +372,7 @@ class ActionRunner:
 
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
-                  state=login.state if login else None)
+                  state=login.state if login else None, choice=self.eng.browser)
         self._waited = 0.0
         self._ahead, pool = None, ThreadPoolExecutor(1)
         ask = None
@@ -1834,6 +1834,7 @@ class LiveActionSession:
             deadline=self._deadline,
             fresh=True,
             state=self.login.state if self.login else None,
+            choice=self.eng.browser,
         )
         if confirm is not None:
             def _ask(about: dict) -> bool:
