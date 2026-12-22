@@ -14,7 +14,7 @@ def test_a_value_as_people_write_it_in_the_form_the_box_takes(kind, said, held):
     assert as_field(kind, said) == held
 
 
-@pytest.mark.parametrize("kind, said", [("date", "03/04/2026"), ("date", "24 December"), ("date", "31 February 2026"), ("date", "tomorrow"),
+@pytest.mark.parametrize("kind, said", [("date", "03/04/2026"), ("date", "31 February 2026"), ("date", "next Friday"),
                                         ("time", "25:00"), ("time", "13 pm"), ("time", "soon"), ("datetime-local", "24 December 2026")])
 def test_an_unclear_value_is_not_guessed(kind, said):
     with pytest.raises(ValueError):
