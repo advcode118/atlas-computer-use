@@ -259,13 +259,7 @@ Blind set 23 ran once per tool ($1.82 of the $2 approved): 59 of 60 right, repea
 
 The first full test run on them failed six tests: the card rule also fired on pages about one thing, and offers under a box counted as results. Both were narrowed (`66fc93fd`).
 
-### Checks on `66fc93fd` (12:43)
+### Checks on `66fc93fd` (finished 12:45)
 
 - **Whole test suite: finished.** 1,821 passed, 1 skipped, and only the 2 known failures, which need Linux `strace` (`tests/test_offline_baseline.py`). `ruff check .` passes.
-- **Free replays, right with no model:** set 11: 62 of 72, 12: 81 of 95, 13: 70 of 86, 14: 63 of 78, 16: 50 of 59, 20: 37 of 39, 21: 30 of 36, 22: 22 of 24. No wrong answer in any of them.
-- **Not finished yet: sets 17 and 23.** To run them, from the root of a checkout of this branch, with `atlas/` of the repository on `PYTHONPATH`:
-
-```
-PYTHONUTF8=1 python benchmarks/actions_v1/dev/ghost.py benchmarks/actions_v1/results/blind17_r1_compass_1219_121817 benchmarks/actions_v1/tasks_v17.json "" -v
-PYTHONUTF8=1 python benchmarks/actions_v1/dev/ghost.py benchmarks/actions_v1/results/blind23_r1_compass_1222_112502 benchmarks/actions_v1/tasks_v23.json "" -v
-```
+- **Free replays, right with no model:** set 11: 62 of 72, 12: 81 of 95, 13: 70 of 86, 14: 63 of 78, 16: 50 of 59, 20: 37 of 39, 21: 30 of 36, 22: 22 of 24, 17: 42 of 57, 23: 34 of 49. In total 491 of 595, no wrong answer.
