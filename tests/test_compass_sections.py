@@ -57,6 +57,14 @@ def test_a_section_is_only_kept_when_the_task_names_it():
     assert in_section(["H2", "{part}"], text, heads, {"part": "Mains"}) == "Pie\n$9" and in_section(["H2", "{part}"], text, heads, {"part": "Soups"}) is None
 
 
+def test_a_number_that_a_step_typed_is_no_section():
+    text, heads = "Total\n$9\nCalculation for 6 years\n$5\nPlans\n$1", [("H2", "Total"), ("H2", "Calculation for 6 years"), ("H2", "Plans")]
+    assert section_of("$5", text, heads, "what do I have after 6 years", {"years": "6"}, {"years"}) is None  # it is 9 the next time
+    assert section_of("$5", text, heads, "what do I have after 6 years", {}, set()) is None  # and no part of the page is for another number
+    more = [*heads, ("H2", "Calculation for 7 years")]
+    assert section_of("$5", text + "\nCalculation for 7 years\n$8", more, "what do I have after 6 years", {}, set()) == ["H2", "Calculation for 6 years"]
+
+
 def test_two_values_side_by_side():
     rx = template_regex("the date of {holiday} {year} in {land}", ["year"])
     assert rx.match("the date of new year's day 2028 in wales").groupdict() == {"holiday": "new year's day", "year": "2028", "land": "wales"}

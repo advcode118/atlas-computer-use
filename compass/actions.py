@@ -3474,7 +3474,8 @@ def section_of(line: str, text: str, heads: list, task: str, params: dict[str, s
     the route goes by: the "2027" over one of a dozen tables that each have a row "Summer bank holiday". [kind, heading]."""
     loose = {n: v for n, v in params.items() if n not in acting and not value_in(line, {n: v})}
     said = templatize(re.sub(r"https?://\S+", " ", task), params)
-    numbers = {x for x in re.findall(r"(?<![\w.,-])\d+(?![\w,-]|\.\d)", _PLACE.sub(" ", said)) if whole_at(x, line) < 0}
+    numbers = {x for x in re.findall(r"(?<![\w.,-])\d+(?![\w,-]|\.\d)", _PLACE.sub(" ", said)) if whole_at(x, line) < 0 and not any(
+        whole_at(x, str(v)) >= 0 for v in params.values())}
     lines, best = [_low(x) for x in _lines(text)], None
     for kind in dict.fromkeys(k for k, _ in heads):
         parts = _parts(text, heads, kind)
@@ -3482,7 +3483,8 @@ def section_of(line: str, text: str, heads: list, task: str, params: dict[str, s
             continue
         for a, b, head in parts:
             if _low(line) in lines[a + 1:b] and [_low(x) for _, _, x in parts].count(_low(head)) == 1 and (
-                    value_in(head, loose) or any(whole_at(x, head) >= 0 for x in numbers)) and (best is None or b - a < best[0]):
+                    value_in(head, loose) or any(whole_at(x, head) >= 0 for x in numbers) and
+                    any(_mask(x) == _mask(head) and _low(x) != _low(head) for _, _, x in parts)) and (best is None or b - a < best[0]):
                 best = (b - a, [kind, templatize(head, params)])
     return best and best[1]
 
