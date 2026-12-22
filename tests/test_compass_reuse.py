@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.actions_v1 import fixture
 from compass.act_runner import ActionRunner
-from compass.actions import DISMISS, _path_matches, fill_in, names_in, names_it, part_of, telling_line, templatize
+from compass.actions import DISMISS, _path_matches, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
 from compass.pieces import _gaps, _renamed
 from tests.test_compass_actions import Actor, _asks, _each, _eng
 
@@ -456,3 +456,26 @@ def test_which_line_tells_the_answer():
     assert say("forgave", "The past tense of forgive is forgave.") == "The past tense of forgive is forgave."
     assert say("$5", "She paid $5 there") == "She paid $5 there"  # nothing says it better
     assert telling_line("forgave", "He forgave us.", text, "its past tense", {}) == "He forgave us."  # no line names what was asked about
+
+
+def test_the_go_button_beside_a_chosen_list_only_opens_the_rows(tmp_path, shop, page):
+    page("/lights", "<form action=/lights-in><select name=state aria-label=State><option>Pick<option value=or>Oregon<option value=wa>Washington"
+                    "</select><button>Go</button></form>")
+    row = lambda n, town: f"<p><a href='#'><b>{n}</b><br><span>{town}</span></a></p>"  # noqa: E731
+    page("/lights-in", "<div id=or hidden>" + row("Heceta Head", "Florence, OR") + row("Cape Blanco", "Port Orford, OR") + "</div><div id=wa hidden>"
+         + row("Lime Kiln", "Friday Harbor, WA") + "</div><script>document.getElementById(location.search.slice(7)).hidden=false</script>")
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "State"), "Oregon"), ("click", ("button", "Go"), "")], "last": True,
+                            "params": {"state": "Oregon", "light": "Heceta Head"}},
+                           {"read": {"answer": "Florence, OR", "evidence": "Florence, OR"}}, {"impossible": "not in the list"}],
+          "/lights", "choose {0} in the list of states, press Go and tell me the town of the {1} lighthouse",
+          [(["Oregon", "Heceta Head"], "Florence, OR", 2), (["Oregon", "Cape Blanco"], "Port Orford, OR", 0),
+           (["Washington", "Lime Kiln"], "Friday Harbor, WA", 0), (["Oregon", "Lime Kiln"], None, 1)])
+
+
+def test_a_button_that_does_something_is_not_a_go_button():
+    def acts(name, **more):
+        step = {"verb": "click", "target": {"role": "button", "name": name}, "after": {"url": "https://x.test/list"}, **more}
+        return "thing" in acting_params({"steps": [{"verb": "choose", "value": "{size}"}, step], "answer": {"kind": "literal", "beside": {"param": "thing"}}})
+    assert all(map(acts, ("Go", "Search", "Show results", "View all", "Apply filters", "GO »")))
+    assert not any(map(acts, ("Add", "Add to cart", "Go to checkout", "View cart", "Show interest", "Submit", "Search and book")))
+    assert not acts("Go", sends=True)

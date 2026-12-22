@@ -2196,6 +2196,9 @@ def _one_thing(address: str, values: list[str]) -> bool:
     return bool(re.search(r"\d", path)) or any(w in path for w in words)
 
 
+_GO = re.compile(r"\W*(?:go|search|find|show|view|filter|apply(?: filters?)?|look ?up)(?: (?:results?|all|it|now|list))?\W*$", re.I)  # shows what was chosen
+
+
 def acting_params(skill: dict) -> set[str]:
     """The parameters that change what the route does: typed, chosen, named as a target, or part of an address.
 
@@ -2221,8 +2224,12 @@ def acting_params(skill: dict) -> set[str]:
             str((st.get("target") or {}).get("name") or "")) or rx.search(str(st.get("value") or ""))
         or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
         or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or ""))))]
-    # A link that only opened a page ("Drivers") did nothing about a value; its row on that page still has to say it.
-    opened = all(st.get("verb") == "click" and (st.get("target") or {}).get("role") == "link" and (st.get("after") or {}).get("url") for st in loose)
+    # A link that only opened a page ("Drivers") did nothing about a value; its row on that page still has to say it. Nor did
+    # the "Go" beside a list or a box that a value of the task went into.
+    opened = all(st.get("verb") == "click" and (st.get("after") or {}).get("url") and (
+        (st.get("target") or {}).get("role") == "link" or not (st.get("sends") or st.get("commits")) and i and _GO.match(
+            str((st.get("target") or {}).get("name") or "")) and steps[i - 1].get("verb") in ("fill", "choose") and rx.search(
+                str(steps[i - 1].get("value") or ""))) for i, st in enumerate(steps) if st in loose)
     named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | (
         set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "")) if not loose and x.get("kind") == "pattern" else set())
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]

@@ -3,7 +3,8 @@
     python benchmarks/actions_v1/dev/ghost.py <compass results dir> <tasks_vN.json> [families, comma separated]
 
 The first visit of each family does the steps its trace holds and saves the route. Every later task of the family then runs
-as usual. The router's answer is worked out from that task's own trace; any other model call ends the task as "model needed",
+as usual. The router's answer is what the task names (``ghost_values.json``, written by hand for sets 20 to 22), or else is
+worked out from that task's own trace; any other model call ends the task as "model needed",
 with the step that made it necessary. So this shows which repeats still need the model, and how long the others take, without
 spending anything. It proves nothing about first visits.
 """
@@ -21,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE.parents[1])]
+NAMED = json.loads((HERE / "dev" / "ghost_values.json").read_text(encoding="utf-8"))  # task id -> the values a router finds in it
 
 
 class Needed(Exception):
@@ -75,7 +77,8 @@ class Ghost:
         self.task, self.row, self.first, self.role = task, row, first, role
         self.steps = [s for s in trace["steps"] if s.get("ok") and s["verb"] != "read"] if first else []
         self.steps_seen = trace["steps"]
-        self.vals, self.asked = values_in(trace, task), 0
+        self.named = NAMED.get(row["id"])
+        self.vals, self.asked = self.named or values_in(trace, task), 0
 
     def __call__(self, meter, *, messages, tag, **kw):
         said = messages[0]["content"]
@@ -83,6 +86,11 @@ class Ghost:
             self.asked += 1
             if self.role == "related":  # another question: no saved route answers it
                 raise Needed("another question")
+            if self.named:
+                for r in json.loads(said)["routes"]:
+                    if all(re.fullmatch(r"v\d+", n) and int(n[1:]) < len(self.named) for n in r["params"]):
+                        return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": self.named[int(n[1:])]} for n in r["params"]],
+                                         "pieces": [], "whole": False}}
             if any("{" in str((x.get("target") or {}).get("name")) for x in self.steps_seen):
                 raise Needed("its trace does not say which values it used")
             for r in json.loads(said)["routes"]:
@@ -145,7 +153,7 @@ def family(args: tuple) -> list[dict]:
             ghost = Ghost(re.sub(r"\s+", " ", t["task"]).strip(), row, trace, not learned, str(t.get("role")))
             if not learned:  # a value that no step uses ("the price of the {room}") shows only beside the next task of that shape
                 like = next((tasks[r["id"]]["task"] for r in rows if tasks[r["id"]].get("role") == "sibling"), "")
-                if like and not any(v in ghost.vals or any(v in g for g in ghost.vals) for v in values_between(t["task"], like)):
+                if like and not ghost.named and not any(v in ghost.vals or any(v in g for g in ghost.vals) for v in values_between(t["task"], like)):
                     ghost.vals = values_between(t["task"], like) or ghost.vals
             eng._call_llm = ghost
             t0, res, err = time.monotonic(), None, ""
