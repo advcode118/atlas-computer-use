@@ -182,6 +182,13 @@ The new task may be worded in any other way: only what has to be done and what i
 
 If no route does the whole task, `pieces` may name saved pieces that do its FIRST steps, in order (sign in, search, open the item). The first starts on the start page, and each later one on the page the one before it ends on. Take a piece only if the new task needs exactly what it does. Give every input a value copied verbatim from the new task. Stop before the first thing no piece does; [] if none fit. `whole`: true only when the pieces do everything the task asks, so that only the result is left to read."""
 
+PICK_SYSTEM = """A saved browser route clicks the thing a task names. This time no name on the page matches it for certain. Say which of the numbered `choices` is that very thing.
+A name that only goes on with details of the same thing (size, colour, equipment, the seller's wording), or writes it another way (surname first, an abbreviation), is that thing. Another model, version, edition, person or company is not. Use what stands beside each (`near`) and the rest of the task to tell equal names apart.
+`el` is its number, or -1 when none is it or when two would fit equally well. Reply with JSON only."""
+
+PICK_SCHEMA: dict[str, Any] = {"type": "object", "additionalProperties": False, "required": ["el"], "properties": {"el": {"type": "integer"}}}
+PICKS = 100  # how many things a route remembers the link of
+
 ROUTE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -447,10 +454,13 @@ class ActionRunner:
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
                                                                  exact=how == "exact",
+                                                                 pick=functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
+                    if tab.picked and learn and login is None:
+                        self._keep_picks(skill, tab.picked)
                     if how == "routed" and learn and login is None:
                         self._also_said(skill, task, values)
                     if how != "exact" and learn:
@@ -476,7 +486,7 @@ class ActionRunner:
                     return gone
                 # 2a. repair: the model carries on from the page as it is now
                 if tab is not None:
-                    prefix = [dict(skill["steps"][i]) for i in range(trace.failed_at or 0)]
+                    prefix = [dict(tab.picked[i][1] if i in tab.picked else skill["steps"][i]) for i in range(trace.failed_at or 0)]
                     if why == "no_change" and trace.failed_at is not None:
                         # that step was done; it just led somewhere else. Keep it, with what it led to.
                         acted = dict(skill["steps"][trace.failed_at])
@@ -683,7 +693,7 @@ class ActionRunner:
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False, account: str = ""):
+                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None):
         alts = list(alts or [])
         try:
             t0 = time.monotonic()
@@ -707,6 +717,9 @@ class ActionRunner:
             # other saved routes that did exactly this so far and this step too, but saw something else come of it
             twins = [a for a in alts if len(a["steps"]) > i and all(same_step(x, y) for x, y in zip(a["steps"][: i + 1], skill["steps"][: i + 1]))]
             t0 = time.monotonic()
+            who = self._named_by(step, values)
+            if who and (known := (skill.get("picks") or {}).get(who, {}).get(str(i))):
+                step = {**step, "target": known, "picked": True}
             if step["verb"] == "keep":
                 ok = self._keep_again(tab, skill, step, values, by_position, exact)
                 trace.add(verb="keep", value=fill_in(step["value"], values), ok=ok, check="passed" if ok else "answer_missing",
@@ -723,9 +736,17 @@ class ActionRunner:
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "not in the way"}
                 else:
-                    ok, why, info = run_step(tab, step, values, check=True, branches=[a["steps"][i] for a in twins],
-                                             ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
-                                             cleared=bool(step.get("commits")))  # yes was said to these before the start
+                    do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
+                                           ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
+                                           cleared=bool(step.get("commits")))  # yes was said to these before the start
+                    ok, why, info = do(step)
+                    if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits") and (
+                            it := pick(tab, skill["steps"][i], values)):
+                        step = it
+                        ok, why, info = do(step)
+                        info["how"] = "asked which"
+                        if ok:
+                            tab.picked[i] = (who, step)
                 landed = info.pop("landed", None) or landed
             except NeedsApproval as exc:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
@@ -796,6 +817,50 @@ class ActionRunner:
                 break
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
+
+    @staticmethod
+    def _named_by(step: dict, values: dict[str, str]) -> str:
+        """The value of the task that says by name what this step clicks."""
+        t = step.get("target") or {}
+        gaps = re.findall(r"\{(\w+)\}", str(t.get("name") or "")) if step["verb"] == "click" and t.get("role") != "option" else []
+        return _low(values.get(gaps[0])) if len(gaps) == 1 else ""
+
+    def _which(self, tab: Tab, step: dict, values: dict[str, str], *, task: str, trace: Trace, meter, deadline: float) -> dict | None:
+        """The step again, on the element the model says is meant: one short question about the few that could be it, where
+        doing the rest of the route afresh takes several long ones. None when there is nothing to choose or no clear choice."""
+        t, value = step["target"], fill_in(re.search(r"\{\w+\}", step["target"]["name"])[0], values)
+        parts = lambda x: set(re.findall(r"[^\W_]{2,}|\d", _low(x)))  # noqa: E731
+        tab.words = task_words(task)
+        obs = tab.observe()
+        near = [(len(parts(e.get("name")) & parts(value)), e) for e in obs.get("els") or [] if e.get("role") == t.get("role")]
+        near = sorted((x for x in near if x[0]), key=lambda x: -x[0])[:25]
+        if not near:
+            return None
+        t0, el = time.monotonic(), None
+        try:
+            reply = self.eng._call_llm(meter, system=PICK_SYSTEM, max_out=300, effort="low", tag="act_pick", deadline=deadline, most_s=SHORT_S,
+                                       json_schema=PICK_SCHEMA, schema_name="pick", messages=[{"role": "user", "content": json.dumps(
+                                           {"task": task, "thing": value, "choices": [{"el": e["i"], "name": e["name"], "near": e.get("near") or ""} for _, e in near]},
+                                           ensure_ascii=False)}])
+            el = next((e for _, e in near if e["i"] == (reply.get("json") or {}).get("el")), None)
+        except Exception as exc:  # noqa: BLE001 - the longer way is still open
+            trace.turn(pick=True, error=str(exc)[:200])
+            return None
+        trace.turn(pick=True, s=round(time.monotonic() - t0, 2), of=len(near), note=str((el or {}).get("name") or "none of them")[:120])
+        if el is None:
+            return None
+        target = self._spec(tab, el, el["i"])
+        if target.get("weak"):
+            return None
+        return {**step, "target": {**target, "name": templatize(target.get("name") or "", values), "near": templatize(target.get("near") or "", values)}, "picked": True}
+
+    def _keep_picks(self, skill: dict, picked: dict[int, tuple[str, dict]]) -> None:
+        """What a thing is called on this page, for the next task that names it."""
+        picks = dict(skill.get("picks") or {})
+        for i, (who, step) in picked.items():
+            picks[who] = {**picks.pop(who, {}), str(i): step["target"]}
+        skill["picks"] = dict(list(picks.items())[-PICKS:])
+        self.eng.store.save_action_skill(skill)
 
     def _keep_again(self, tab: Tab, skill: dict, step: dict, values: dict, by_position: bool, exact: bool) -> bool:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
@@ -1736,7 +1801,11 @@ class ActionRunner:
             answer_spec["note"] = True  # what stands in the brackets is about this one answer
         if answer_spec["kind"] == "literal" and (around := lines_around(got["answer"], out.get("final_text") or "", params)):
             answer_spec["around"] = around
-        if answer_spec["kind"] == "literal":
+        beside = _GAP.sub(" ", str(answer_spec.get("pre") or "") + " " + str(answer_spec.get("post") or ""))
+        # "Logi Combo - Black (MK270) $33.00" names the thing, but in words that only this one has: no line for another
+        only_its = answer_spec["kind"] == "pattern" and not under and "{" in answer_spec["pre"] + answer_spec["post"] and bool(
+            words := re.findall(r"[^\W\d_]{3,}", beside)) and not any(asked_for(w, task, params) for w in words)
+        if answer_spec["kind"] == "literal" or only_its:
             # the task asks for what the line above the answer (or under it) says: the answer is what stands there, on
             # any page. Its place among the page's cells would be another row's when the page has more of them.
             for side, label in labels_of(got["answer"], out.get("final_text") or ""):

@@ -479,3 +479,65 @@ def test_a_button_that_does_something_is_not_a_go_button():
     assert all(map(acts, ("Go", "Search", "Show results", "View all", "Apply filters", "GO »")))
     assert not any(map(acts, ("Add", "Add to cart", "Go to checkout", "View cart", "Show interest", "Submit", "Search and book")))
     assert not acts("Go", sends=True)
+
+
+class Picker(Router):
+    """A Router that also answers which of a few links is meant: the one whose name starts so ("" for none of them)."""
+
+    def __init__(self, turns, picks, routes=()):
+        super().__init__(turns, routes)
+        self.picks, self.choices = list(picks), []
+
+    def __call__(self, **kw):
+        if kw.get("tag") != "act_pick":
+            return super().__call__(**kw)
+        self.choices = json.loads(kw["messages"][-1]["content"])["choices"]
+        name, near = (*self.picks.pop(0).split(" @ "), "")[:2]
+        el = next((c["el"] for c in self.choices if name and c["name"].startswith(name) and near in c["near"]), -1)
+        return {"json": {"el": el}, "text": "", "usd": 0.001, "attempts": 1}
+
+
+def _laptops(page):
+    names = {"kb": "Logi Combo - Black (MK270)", "t4": "Lenovo T460S Ultra Thin 14 inch", "t5": "Lenovo T560 Laptop", "ph": "Fone 15 Pro", "px": "Fone 15 Pro Max"}
+    page("/lap", "".join(f"<h3><a href='/lap-{k}'>{n}</a></h3>" for k, n in names.items()))
+    for i, (k, n) in enumerate(names.items()):
+        page(f"/lap-{k}", f"<h2>{n}</h2><a href='/bag-{k}'>Add to bag</a>")
+        page(f"/bag-{k}", f"<h2>Your bag</h2><p>{n}</p><p>Grand total: ${31 + i}.00</p>")
+
+
+def test_one_question_when_a_name_is_not_certain_and_none_the_next_time(tmp_path, shop, page):
+    _laptops(page)
+    actor = Picker([{"steps": [("click", ("link", "Logi Combo - Black (MK270)"), "")], "params": {"product": "Logi Combo"}},
+                    {"steps": [("click", ("link", "Add to bag"), "")], "expect": "Grand total: {answer}", "answer": "$31.00"},
+                    {"impossible": "no such phone"}], ["Lenovo T460S", ""])
+    eng = _eng(tmp_path, actor)
+    ask = lambda n: eng.act(f"On {shop.url}/lap put the {n} in the bag and tell me the grand total", f"{shop.url}/lap", commit_approved=True, fallback=False)  # noqa: E731
+    for n, total, calls in (("Logi Combo", "$31.00", 2), ("Lenovo T460S", "$32.00", 1), ("Lenovo T460S", "$32.00", 0)):
+        r = ask(n)
+        assert r.answer == total and r.model_calls == calls, (n, r.answer, r.metadata)
+    assert {c["name"] for c in actor.choices} == {"Lenovo T460S Ultra Thin 14 inch", "Lenovo T560 Laptop"}  # only those that could be it
+    assert not ask("Fone 15").ok  # neither the Pro nor the Pro Max: nothing is clicked for it
+    eng.close()
+
+
+def test_two_of_one_name_are_told_apart_by_what_stands_beside_them(tmp_path, shop, page):
+    page("/firms", "".join(f"<div><h3><a href='/firm/{i}'>{n}</a></h3><p>{w}</p></div>" for i, n, w in (
+        (11, "ACME PLC", "Company 11, Leeds"), (22, "BOLT PLC", "Registration refused"), (23, "BOLT PLC", "Company 23, York"))))
+    for i, y in ((11, 1985), (22, 1931), (23, 1992)):
+        page(f"/firm/{i}", f"<h2>Company {i}</h2><p>Incorporated on {y}</p>")
+    actor = Picker([{"steps": [("click", ("link", "ACME PLC"), "")], "expect": "Incorporated on {answer}", "answer": "1985", "params": {"firm": "ACME PLC"}}],
+                   ["BOLT PLC @ York"])
+    eng = _eng(tmp_path, actor)
+    for n, y, calls in (("ACME PLC", "1985", 1), ("BOLT PLC", "1992", 1), ("BOLT PLC", "1992", 0)):
+        r = eng.act(f"On {shop.url}/firms open {n} and tell me the year it was incorporated", f"{shop.url}/firms", commit_approved=True, fallback=False)
+        assert r.answer == y and r.model_calls == calls, (n, r.answer, r.metadata)
+    eng.close()
+
+
+def test_a_total_is_known_by_its_label_and_not_by_the_line_of_one_product(tmp_path, shop, page):
+    page("/pans", "<a href='/pan-a'>Wok</a> <a href='/pan-b'>Pot</a>")
+    for k, line, total in (("a", "Wok - Black (MK270)", "$33.00"), ("b", "Pot, steel, 3 litres", "$41.00")):
+        page(f"/pan-{k}", f"<table><tr><td>{line}</td><td>{total}</td></tr></table><p>Total products</p><p>{total}</p><p>Grand Total</p><p>{total}</p>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Wok"), "")], "last": True, "params": {"pan": "Wok"}},
+                           {"read": {"answer": "$33.00", "evidence": "Wok - Black (MK270) $33.00"}}],
+          "/pans", "open the {0} and tell me the grand total", [(["Wok"], "$33.00", 2), (["Pot"], "$41.00", 0)])

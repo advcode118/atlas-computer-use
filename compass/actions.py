@@ -1095,6 +1095,7 @@ class Tab:
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
+        self.picked: dict[int, tuple[str, dict]] = {}  # step -> the value that names it, and the step on what the model said is meant
         self._coming: list[str] = []  # names of files that are still arriving
         self._lost: list[str] = []  # and of those that never did
         self.attachments: list[dict[str, Any]] = []
@@ -2196,7 +2197,7 @@ def observed_change(before_url: str, before_text: str, after_url: str, after_tex
 def chosen_by_task(step: dict) -> bool:
     """Did a value from the task pick the element: by its name, or by the card it stands in?"""
     t = step.get("target") or {}
-    return any("{" in str(t.get(k) or "") for k in ("name", "near", "within"))
+    return bool(step.get("picked")) or any("{" in str(t.get(k) or "") for k in ("name", "near", "within"))
 
 
 def _mark_shown(mark: str, line: str) -> bool:

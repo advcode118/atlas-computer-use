@@ -98,6 +98,15 @@ class Ghost:
                     order = sorted(r["params"], key=lambda n: next((i for i, x in enumerate(r["steps"]) if "{" + n in x), 99))
                     return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": v} for n, v in zip(order, self.vals)], "pieces": [], "whole": False}}
             raise Needed(f"no saved route takes {self.vals}")
+        if tag == "act_pick":  # what this task's own run clicked
+            names = [str((s.get("target") or {}).get("name") or "").lower() for s in self.steps_seen if s["verb"] == "click" and s.get("ok")]
+            for c in json.loads(said)["choices"]:
+                if any(len(n) > 3 and c["name"].lower().startswith(n[:60]) for n in names):
+                    return {"json": {"el": c["el"]}}
+            for c in json.loads(said)["choices"]:  # it may have read the list instead
+                if c["name"].lower() == json.loads(said)["thing"].lower():
+                    return {"json": {"el": c["el"]}}
+            raise Needed("cannot tell which one this task's run clicked")
         if not self.first:
             raise Needed("model needed")
         params = [{"name": f"v{i}", "value": v} for i, v in enumerate(self.vals)]
