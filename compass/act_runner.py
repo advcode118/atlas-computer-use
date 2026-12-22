@@ -1834,9 +1834,12 @@ class ActionRunner:
             return False
         said = _low(out.get("evidence"))
         at = next((i for i, s in enumerate(steps) if s["verb"] in ("fill", "choose", "check", "press") and "{" in str(s.get("value") or "")), None)
-        if at is not None and not out.get("table") and said and not any(s.get("after") for s in steps[at:]) and said in {
-                _low(x) for x in str(out.get("start_text") or "").split("\n")} and "{" not in templatize(said, params):
-            return False  # the page did not answer what was typed, and the line was there before it: it is not about these values
+        if at is not None and not out.get("table") and said and not any(s.get("after") for s in steps[at:]) and "{" not in templatize(said, params):
+            lines = lambda text: {_low(x) for x in str(text or "").split("\n") if x.strip()}  # noqa: E731
+            typed_at = next((i for i, r in enumerate(out.get("recorded") or []) if r["verb"] in ("fill", "choose", "check", "press")), 0)
+            was = lines((out["recorded"][typed_at - 1].get("_text_after") if typed_at else "") or out.get("start_text"))
+            if said in was and (said.endswith("?") or was <= lines(out.get("final_text"))):
+                return False  # the page did not answer what was typed, and the line was there before it: it is not about these values
         steps = straight_there(steps, url)
         if out.get("table"):
             answer_spec = self._several(out, task, params)
