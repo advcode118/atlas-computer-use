@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> None:
     p_run.add_argument("task", help="Task / question to answer")
     p_run.add_argument("--url", "-u", default="", help="Starting URL")
     p_run.add_argument("--db", default=None, help="Path to local SQLite DB")
-    p_run.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
+    p_run.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
     p_run.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_run.add_argument("--no-learn", action="store_true", help="Do not save learned skills")
     p_run.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--each", action="append", default=[], metavar="THING", help="Do the task for each of these (give it several times): the task "
                        "has the thing as a gap, e.g. \"the price of {product}\". Only for tasks that read")
     p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
-    p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
+    p_act.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_act.add_argument("--no-learn", action="store_true", help="Do not save the route")
     p_act.add_argument("--picture", default=None, metavar="FILE", help="Save the page that shows the answer to this .png, .jpg or .pdf file")

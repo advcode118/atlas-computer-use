@@ -193,7 +193,7 @@ def build_mcp(
     store: CompassStore,
     *,
     enable_llm: bool = False,
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     allow_sessions: bool = True,
     trust_agent_confirm: bool = False,
     download_dir: str | None = None,
@@ -455,7 +455,7 @@ def build_http_app(
     *,
     per_minute: int = 60,
     enable_llm: bool = False,
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     allow_sessions: bool = False,
     trust_agent_confirm: bool = False,
     download_dir: str | None = None,
@@ -507,7 +507,7 @@ def main(argv: list[str] | None = None) -> None:
                              "asking you. For apps that cannot show Compass's question")
     parser.add_argument("--downloads", default=os.environ.get("COMPASS_DOWNLOADS", ""), metavar="DIR",
                         help="Folder for the files a task downloads (default: ~/.compass/downloads; with --http they are read, then deleted)")
-    parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.1-sol"))
+    parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.2-sol"))
     add_browser_flags(parser)
     args = parser.parse_args(argv)
     browser = browser_from(parser, args)

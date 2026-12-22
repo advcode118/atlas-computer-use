@@ -118,7 +118,7 @@ from compass import CompassAgent as Agent  # was: from browser_use import Agent
 async def main():
     agent = Agent(
         task="On https://pypi.org/, what is the latest version of requests?",
-        llm=ChatOpenAI(model="gpt-6.1-sol"),
+        llm=ChatOpenAI(model="gpt-6.2-sol"),
     )
     history = await agent.run()
     print(history.final_result())

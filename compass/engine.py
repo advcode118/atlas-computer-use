@@ -891,7 +891,7 @@ class Compass:
         *,
         db_path: str | os.PathLike | None = None,
         store: CompassStore | None = None,
-        model: str = "gpt-6.1-sol",
+        model: str = "gpt-6.2-sol",
         effort: str = "medium",
         route_effort: str = "low",
         audit_effort: str = "low",
