@@ -112,3 +112,35 @@ def test_the_box_says_that_it_opens_a_calendar(tmp_path, shop, page):  # noqa: F
     lines = [x for x in actor.seen[0].split("\n") if "opens a calendar" in x]
     assert len(lines) == 2 and '"Arrival"' in lines[0] and '"Choose dates"' in lines[1], actor.seen[0]
     eng.close()
+
+
+RANGE = """<h1>Rooms</h1><button id=when onclick='show()'>Dates</button><div id=cal hidden></div><p id=o></p><script>
+const names = __NAMES__; let at = new Date(__AT__), from = null; const lead = d => (d.getDay() + 6) % 7;
+const grid = d => { let h = '<b>' + names[d.getMonth()] + ' ' + d.getFullYear() + '</b><div style="display:grid;grid-template-columns:repeat(7,40px)">' + '<i></i>'.repeat(lead(d));
+  for (const x = new Date(d); x.getMonth() === d.getMonth(); x.setDate(x.getDate() + 1)) h += '<button data-t="' + x.getTime() + '">' + x.getDate() + '</button>'; return h + '</div>'; };
+const next = n => new Date(at.getFullYear(), at.getMonth() + n, 1);
+const draw = () => { cal.innerHTML = '<button aria-label="Previous month">\\u2039</button><button aria-label="Next month">\\u203a</button>' + grid(at) + grid(next(1)); };
+const show = () => { cal.hidden = false; draw(); }; const say = d => d.getDate() + ' ' + names[d.getMonth()] + ' ' + d.getFullYear();
+cal.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (!b.dataset.t) { at = next(b.innerText === '\\u203a' ? 1 : -1); return draw(); }
+  const d = new Date(+b.dataset.t); if (!from) { from = d; return; } cal.hidden = true; o.innerText = 'From ' + say(from) + ' to ' + say(d) + ': ' + Math.round((d - from) / 864e5) + ' nights'; from = null; });</script>"""
+
+
+@pytest.mark.parametrize("say, params, other", [
+    ("tell me how many nights a stay from {} to {} is", ["5 January 2027", "9 January 2027"], ["28 March 2027", "3 April 2027", "6 nights"]),
+    ("tell me how many nights a stay from 5 to 9 January 2027 is", [], None)])
+def test_both_days_of_a_stay(tmp_path, shop, page, on, say, params, other):  # noqa: F811
+    html = lambda y, m: RANGE.replace("__NAMES__", EN).replace("__AT__", f"{y}, {m - 1}, 1")  # noqa: E731
+    page("/stay", html(2026, 12))
+    line = "From 5 January 2027 to 9 January 2027: 4 nights"
+    eng = _eng(tmp_path, Actor([*clicks(("button", "Dates"), ("button", "Next month"), ("button", "5")), *clicks(("button", "9")),
+                                {"done": True, "answer": "4 nights", "evidence": line, "params": {}}]))
+    r = _go(eng, shop, "/stay", say.format(*params))
+    assert r.answer == "4 nights", (r.reason, r.metadata["trace"]["steps"])
+    on("2027-01-02")
+    page("/stay", html(2027, 1))  # next month the calendar opens on another page
+    r = _go(eng, shop, "/stay", say.format(*params))
+    assert (r.answer, r.model_calls) == ("4 nights", 0), (r.reason, r.metadata["trace"]["steps"])
+    if other:
+        r = _go(eng, shop, "/stay", say.format(*other[:2]))
+        assert (r.answer, r.model_calls) == (other[2], 0), (r.reason, r.metadata["trace"]["steps"])
+    eng.close()

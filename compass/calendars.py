@@ -92,11 +92,12 @@ AT_JS = "el => (" + CALENDAR_JS + ")([0, 0, 0, 'at', el])"  # what a person's cl
 
 def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:
     """The steps of a first visit, with each day of the task that was clicked in a calendar as one step: that day, for the
-    control that opened it. How often its pages were turned was right for this one day only."""
+    control that opened it. How often its pages were turned was right for this one day only, and "5" is the 5th of whichever month
+    shows. A day the task words another way ("from 5 to 9 January") is kept whole."""
     means = {day.isoformat(): said for said in params.values() if (day := when(said))}
     out: list[dict] = []
     for row in rows:
-        if row.get("day") not in means:
+        if not row.get("day"):
             out.append(row)
             continue
         kept = list(out)
@@ -107,7 +108,7 @@ def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:
         if not again and (opener.get("verb") != "click" or not opener.get("target") or (opener.get("after") or {}).get("url") or opener.get("day")):
             out.append(row)
             continue
-        out = [*kept, *([opener] if again else []), {**opener, "verb": "fill", "value": means[row["day"]], "after": {}, "calendar": "open" if again else "opens"}]
+        out = [*kept, *([opener] if again else []), {**opener, "verb": "fill", "value": means.get(row["day"], row["day"]), "after": {}, "calendar": "open" if again else "opens"}]
     return out
 
 

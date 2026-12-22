@@ -1745,11 +1745,11 @@ class ActionRunner:
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
-        if not table and "title" not in params and answer and answer in evidence and (
-                title := title_beside({"kind": "pattern", "pre": evidence.partition(answer)[0]}, task, {**(values or {}), **params})):
-            params["title"] = title  # now, while the page can say in which row it stands
         for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in params.values())):
             params[f"date{n or ''}"] = said  # "tomorrow": what was typed for it is worked out again each time
+        if not table and "title" not in params and answer and answer in evidence and (
+                title := title_beside({"kind": "pattern", "pre": templatize(evidence.partition(answer)[0], known_values := {**(values or {}), **params})}, task, known_values)):
+            params["title"] = title  # now, while the page can say in which row it stands
         known: dict[str, Any] = {}
         if table and table.get("list"):  # read to its end already, and the page may have moved on
             tab.table, answer, evidence = several.as_data(table), several.in_words(table), table["line"]
