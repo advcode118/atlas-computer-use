@@ -187,14 +187,15 @@ const inBlock = (kin, value) => { const v = low(value); const home = new Map();
   const blocks = [...new Set(home.values())]; const least = blocks.filter(b => !blocks.some(x => x !== b && b.contains(x)));
   return least.length === 1 ? kin.filter(e => home.get(e) === least[0]) : []; };
 // The links that lead where the route goes.
-const byAddress = spec => { const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
+const byAddress = (spec, shown = true) => { const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
     decodeURIComponent(x.pathname + x.search).toLowerCase().replace(/[\s_+-]+/g, '-').replace(/\/$/, ''); } catch (err) { return ''; } };
-  const to = key(spec.goes); return listed().filter(vis).filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to); };
+  const to = key(spec.goes); return (shown ? listed().filter(vis) : [...document.querySelectorAll('a[href]')]).filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to); };
 // links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
 const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
 const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
 const findAll = (spec) => {
-  if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address']; }
+  if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
+    const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu']; }  // only in a menu that is closed now
   if (spec.within) { const bare = Object.assign({}, spec, {near: ''}); const pool = spec.plain ? plainAll(spec.name) : listed().filter(vis);
     for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
     return [[], 'none']; }  // never a button of another card
@@ -2585,6 +2586,27 @@ def out_of_place(around: dict[str, str], value: str, text: str, values: dict[str
         if (label in lines and not row) or set(re.findall(r"[^\W\d_]{3,}", label)) <= asked:
             return True
     return False
+
+
+def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
+    """Where the answer's line stands when others look like it: so many lines under the nearest one that the page has only
+    once ("1986 World Series"). Good for the same task again, not for other values: 1987 may name the loser first."""
+    every: list[str] = []
+    if spec.get("kind") != "pattern" or not read_answer(spec, text, params, every_one=every)[0] or len({_low(x) for x in every}) < 2:
+        return None
+    lines = [_low(x) for x in _lines(text)]
+    own = _low(fill_in(spec["pre"] + spec["answer"] + spec["post"], params))
+    if lines.count(own) != 1:
+        return None
+    at = lines.index(own)
+    k = next((k for k in range(1, 6) if at >= k and lines.count(lines[at - k]) == 1), 0)
+    return [templatize(_lines(text)[at - k], params), k] if k else None
+
+
+def line_under(place: list, text: str, values: dict[str, str]) -> str:
+    lines = _lines(text)
+    at = [i for i, x in enumerate(lines) if _low(x) == _low(fill_in(place[0], values))]
+    return lines[at[0] + place[1]] if len(at) == 1 and at[0] + place[1] < len(lines) else ""
 
 
 _NOTES = re.compile(r"(?:\[\d+\])+$")  # footnote marks at the end of a line ("8,849 m[1][2]"): each page has its own
