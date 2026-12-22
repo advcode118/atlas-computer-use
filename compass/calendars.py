@@ -83,6 +83,8 @@ CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
     const inside = [...press, ...icons].filter(e => box.contains(e) && !/year|decade|slide/.test(says(e)));
     const to = (x, not) => inside.filter(e => x.test(says(e)) && !not.test(says(e)) && !/[\u00ab\u00bb]/.test(says(e)));
     let fit = on ? to(ahead, back) : to(back, ahead); if (!fit.length) fit = inside.filter(e => (on ? /\u00bb/ : /\u00ab/).test(says(e)));  // often a whole year
+    if (!fit.length) { const k = (key(months[on ? months.length - 1 : 0]) + (on ? 0 : -2) + 12) % 12 + 1;  // the arrow is called by the month it leads to
+      fit = inside.filter(e => { const t = low(e.getAttribute('aria-label') || e.getAttribute('title') || e.innerText), w = inWords.exec(t); return w && t.length <= 24 && names.get(w[1]) === k; }); }
     if (fit.length) { const e = on ? fit[fit.length - 1] : fit[0]; if (e.disabled || e.getAttribute('aria-disabled') === 'true') return {...out, end: true};
       e.setAttribute('data-compass-day', 'go'); out.go = true; return out; } }
   return out; })(); }"""

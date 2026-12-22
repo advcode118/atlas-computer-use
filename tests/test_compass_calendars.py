@@ -173,6 +173,19 @@ def test_a_calendar_that_is_open_already(tmp_path, shop, page, expanded):  # noq
     eng.close()
 
 
+def test_arrows_called_by_the_month_they_lead_to(tmp_path, shop, page):  # noqa: F811
+    html = RANGE.replace("__NAMES__", EN).replace("__AT__", "2026, 11, 1").replace("""'<button aria-label="Previous month">\\u2039</button><button aria-label="Next month">\\u203a</button>'""",
+        """'<button title="' + names[next(-1).getMonth()] + '"><svg width=9 height=9></svg></button><button data-n=1 title="' + names[next(2).getMonth()] + '"><svg width=9 height=9></svg></button>'""").replace(
+        "b.innerText === '\\u203a'", "b.dataset.n")
+    assert "names[next(2)" in html and "b.dataset.n" in html
+    page("/stay", html)
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("button", "Dates"), "28 March to 3 April 2027")], "expect": "From 28 March 2027 to 3 April 2027: {answer}", "answer": "6 nights", "params": {}}]))
+    for said, nights in (("28 March to 3 April 2027", "6 nights"), ("30 November to 2 December 2026", "2 nights")):
+        r = _go(eng, shop, "/stay", f"tell me how many nights a stay from {said} is")
+        assert r.answer == nights, (said, r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
 def test_a_box_for_one_day_takes_no_stay(tmp_path, shop, page):  # noqa: F811
     page("/stay", stay(BOX))
     actor = Actor([{"steps": [("fill", ("textbox", "Arrival"), "14 to 16 March 2027")]}, {"steps": [], "impossible": "only looking"}])
