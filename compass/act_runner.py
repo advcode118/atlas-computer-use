@@ -1512,6 +1512,8 @@ class ActionRunner:
                     if urlsplit(str(row.get("url_after")))[:3] != urlsplit(start_url)[:3] or not tab.still_there(ahead.get("el")):
                         break
                     start_url = row["url_after"]  # the page only wrote the choice into its own address
+            if recorded and recorded[-1]["verb"] == "fill" and batch_ok:
+                tab.settle(quiet_ms=600)  # what a box suggests comes a moment after the typing, and whoever typed last wants to see it
             return batch_ok, None
         finally:
             trace.record_phase("act", time.monotonic() - t_batch)
@@ -1715,7 +1717,7 @@ class ActionRunner:
                 return False, (f"{evidence[:80]!r} is only part of a longer line that was on the page before anything "
                                "was done (instructions or examples prove nothing); quote the whole line that shows the result")
         if answer and not (_low(answer) in _low(evidence) or len(answer.split()) > 6):
-            return False, "the answer is not in the evidence line"
+            return False, "the answer is not in the evidence line; for facts from several lines give `table`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
                 (answer and _low(answer) in _low(evidence) and whole_at(answer, evidence) < 0):

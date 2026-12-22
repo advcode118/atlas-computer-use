@@ -1414,9 +1414,17 @@ class Tab:
             new_nt = set(re.findall(r"[^\W\d_]{2,}", _low(new_near)))
             # Allow pure additive growth (e.g. a card adding "In cart"), but reject entity swaps
             # where an identifying word vanished and a different word took its place (e.g. "Alpha Seller" -> "Beta Seller").
-            if old_nt and new_nt and (old_nt - new_nt) and (new_nt - old_nt):
+            if old_nt and new_nt and (old_nt - new_nt) and (new_nt - old_nt) and not self._only_one(el, old_near):
                 return f"target context drifted from near {old_near[:60]!r} to {new_near[:60]!r}; re-observe before acting"
         return ""
+
+    def _only_one(self, el: dict[str, Any], near: str) -> bool:
+        """The one control of that name, and what stood beside it is still on the page: something else came in between, such
+        as the suggestions under a search box."""
+        try:
+            return len(self.probe({"role": el.get("role"), "name": el.get("name"), "near": "", "cands": []}).get("idx") or []) == 1 and _low(near) in _low(self.state()[1])
+        except Exception:  # noqa: BLE001
+            return False
 
     def _adopt(self) -> bool:
         """Move to the newest tab the page opened, if any."""

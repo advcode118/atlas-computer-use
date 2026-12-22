@@ -34,7 +34,7 @@ _SEARCHY = re.compile(r"search|query|graphql|filter|suggest|autocomplete|lookup|
                       r"|admin-ajax|views/ajax|queries", re.I)
 # Visitor statistics. They are never sent, and dropping them is not worth stopping for.
 _STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|logs?|stats?|events?)"
-                         r"(?:[/.]|$)|/cdn-cgi/", re.I)
+                         r"(?:[/.]|$)|/cdn-cgi/|heat-?map|page-?views?\b|click-?(?:stream|track|log)|web-?vitals|csp-?report", re.I)
 
 
 # Hosts that only serve adverts. Nothing a task asks for comes from them, and pages with them never come to rest.
