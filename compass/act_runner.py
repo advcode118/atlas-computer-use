@@ -1563,7 +1563,8 @@ class ActionRunner:
         t0 = time.monotonic()
         row: dict[str, Any] = {"verb": verb, "target": spec, "value": value}
         if verb == "goto":  # the page it leaves may have the link itself: another thing's address can then be read there
-            row["linked"] = bool(tab.resolve({"role": "link", "name": "", "goes": value, "goes_first": True, "numbered": True}).get("ok"))
+            with contextlib.suppress(Exception):
+                row["linked"] = bool(tab.resolve({"role": "link", "name": "", "goes": value, "goes_first": True, "numbered": True}).get("ok"))
         sel2 = ""
         if el2 is not None:
             row["target2"] = self._spec(tab, el2, el2["i"])

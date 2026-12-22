@@ -277,7 +277,8 @@ const findAll = (spec) => {
     // a suggestion: the name on a line of its own, then a description that is different for each thing
     hit = all.filter(e => roleOf(e) === spec.role && says(e, L)); if (hit.length === 1) return [hit, 'line'];
     if (spec.role === 'option' && (spec.sure || /^\S*\d\S*$/.test(L))) {  // a suggestion for a code, then what it stands for ("04609 Bar Harbor, ME")
-      hit = all.filter(e => roleOf(e) === 'option' && low(nameOf(e)).startsWith(L) && !/[a-z0-9]/.test(low(nameOf(e)).charAt(L.length)));
+      hit = all.filter(e => roleOf(e) === 'option' && low(nameOf(e)).startsWith(L) && !/[a-z0-9]/.test(low(nameOf(e)).charAt(L.length)) &&
+        (e.tagName !== 'A' || /\d/.test(L)));  // a link would be taken at its word: "Moth Trap" for "Moth"
       if (hit.length === 1) return [hit, 'lead']; }
     // the name in an element of its own, then words that belong to it ("<b>Garden Tiger</b> <i>Arctia caja</i>")
     hit = all.filter(e => e.tagName === 'A' && roleOf(e) === spec.role && low(nameOf(e)).startsWith(L) &&
