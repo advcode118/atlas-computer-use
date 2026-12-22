@@ -296,12 +296,11 @@ class AgentActions:
             replaces="" if (branch or not s.repairs) else s.repairs,
         )
         s.trace.outcome = "done"
-        if s.tab.downloads:
-            s.trace.downloads = list(s.tab.downloads)
+        files: dict[str, Any] = {}
+        s.tab.tell_files(files, s.trace)
         res = self._result(s, "verified", "action_agent_repair" if s.repairs else "action_agent", answer=out["answer"],
                            evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs))
-        if s.tab.downloads:
-            res["downloads"] = s.tab.files()
+        res.update(files)
         if keep_open:
             s.prior_turns.append({
                 "task": s.task,

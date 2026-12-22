@@ -37,7 +37,7 @@ from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.fields import as_field
-from compass.files import file_text, free_path
+from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
@@ -50,6 +50,7 @@ MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
 MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
+DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
 MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
@@ -1054,6 +1055,8 @@ class Tab:
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
+        self._coming: list[str] = []  # names of files that are still arriving
+        self._lost: list[str] = []  # and of those that never did
         self.attachments: list[dict[str, Any]] = []
         self.account: str = ""
         self.last_approval_digest: str = ""
@@ -1129,20 +1132,23 @@ class Tab:
 
     def _capture_download(self, dl: Any) -> None:
         """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
+        raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
+        self._coming.append(raw_name)
         try:
-            raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
             safe_name = re.sub(r"[^\w. ()+-]+", "_", Path(raw_name).name).strip("._ ")[-120:] or "download.bin"
             if self._download_dir is None:
                 self._download_dir = Path(tempfile.mkdtemp(prefix="compass_dl_"))
             dest = free_path(self._download_dir, safe_name)
             dl.save_as(str(dest))
-            data = dest.read_bytes()
-            text = file_text(data)
+            size = dest.stat().st_size
+            with dest.open("rb") as f:
+                digest = hashlib.file_digest(f, "sha256").hexdigest()
+            text = file_text(dest.read_bytes()) if size <= MOST_BYTES else ""
             self.downloads.append({
                 "filename": raw_name[:160],
                 "path": str(dest),
-                "size_bytes": len(data),
-                "sha256": hashlib.sha256(data).hexdigest()[:16],
+                "size_bytes": size,
+                "sha256": digest[:16],
                 "url": str(getattr(dl, "url", "") or "")[:300],
                 "lines": text.count("\n") + 1 if text else 0,
                 "truncated": len(text) > MAX_DOWNLOAD_PREVIEW_CHARS,
@@ -1150,12 +1156,32 @@ class Tab:
                 "text": text,
             })
         except Exception:  # noqa: BLE001 - never crash the browser loop on a download hook
-            pass
+            self._lost.append(raw_name)
+        finally:
+            self._coming.remove(raw_name)
+
+    def arrived(self, most_s: float = DOWNLOAD_S) -> bool:
+        """Wait for files that have begun to arrive, within the time the run has left."""
+        end = time.monotonic() + most_s
+        with contextlib.suppress(TimeoutError, PageError):  # out of time, or a page that no longer answers
+            while self._coming and self.session._web._left(end - time.monotonic()) > 0:
+                self.on(lambda tab: tab.wait_for_timeout(100))
+        return not self._coming
 
     def files(self) -> list[dict[str, Any]]:
         """The files this run downloaded, for the caller. ``path`` only when they are kept."""
+        self.arrived()
         keys = ("filename", "size_bytes", "sha256", "lines", "truncated", "url", "preview", *(() if self._owns_download_dir else ("path",)))
         return [{k: d.get(k) for k in keys} for d in self.downloads]
+
+    def tell_files(self, notes: dict[str, Any], trace: Trace | None = None) -> None:
+        """Put this run's files in its result, and the names of those that began to arrive and never got here."""
+        if got := self.files():
+            notes["downloads"] = got
+            if trace is not None:
+                trace.downloads = list(self.downloads)
+        if missing := [*self._lost, *self._coming]:
+            notes["downloads_missing"] = missing
 
     def picture(self, path: str | Path) -> str:
         """Save the whole page as it is now, as .png, .jpg or .pdf. A file that is there already is not written over."""
@@ -1185,6 +1211,8 @@ class Tab:
                 out.append("(this kind of file has no text to read)")
             elif most is not None and len(lines) > most:
                 out.append(f"({len(lines) - most} more lines, further down)")
+        out += [f"Download {json.dumps(x, ensure_ascii=False)} has not finished yet" for x in self._coming]
+        out += [f"Download {json.dumps(x, ensure_ascii=False)} failed" for x in self._lost[-3:]]
         return out
 
     def url(self) -> str:
@@ -1310,7 +1338,7 @@ class Tab:
             obs["words"] = self.words
             if self.dialogs:
                 obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
-            if self.downloads:
+            if self.downloads or self._coming or self._lost:
                 # its first lines come first: a long page is cut at the end, where the whole file stands
                 obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
                 obs["downloads"] = [
@@ -1739,6 +1767,8 @@ class Tab:
             self.on(lambda tab: tab.wait_for_timeout(100))
         while comes and len(self.downloads) == comes[0][0] and not self._pending and time.monotonic() < end and self.url() == comes[0][1]:
             self.on(lambda tab: tab.wait_for_timeout(50))  # so may a file
+        if self._coming:
+            self.arrived()
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
         why, what = "", ""

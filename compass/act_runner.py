@@ -341,10 +341,8 @@ class ActionRunner:
                 notes.update(self._photo(tab, self.picture))
             if status == "verified" and tab is not None and tab.table is not None:
                 notes["data"] = tab.table
-            if tab is not None and tab.downloads:
-                notes["downloads"] = tab.files()
-                if trace is not None:
-                    trace.downloads = list(tab.downloads)
+            if tab is not None:
+                tab.tell_files(notes, trace)
             if trace is not None:
                 notes["trace"] = trace.to_dict()
                 self._save_trace(notes["trace"])
@@ -2041,10 +2039,7 @@ class LiveActionSession:
                    evidence: list | None = None, learned: bool = False):
             if status == "verified" and self.tab.table is not None:
                 notes["data"] = self.tab.table
-            if self.tab.downloads:
-                notes["downloads"] = self.tab.files()
-                if trace is not None:
-                    trace.downloads = list(self.tab.downloads)
+            self.tab.tell_files(notes, trace)
             if trace is not None:
                 notes["trace"] = trace.to_dict()
                 self.runner._save_trace(notes["trace"])

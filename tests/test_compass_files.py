@@ -4,6 +4,7 @@ from __future__ import annotations
 import http.server
 import io
 import threading
+import time
 import zipfile
 import zlib
 
@@ -42,9 +43,14 @@ SHEET = office({"xl/workbook.xml": "<workbook/>", "xl/sharedStrings.xml": "<sst>
                                             '<row><c t="s"><v>1</v></c><c><v>815.5</v></c></row></sheetData></worksheet>'})
 
 
+class Pages(dict):
+    """path -> (type, bytes)"""
+
+
 @pytest.fixture
 def site():
-    pages: dict[str, tuple[str, bytes]] = {}
+    pages = Pages()
+    slow, cut = pages.slow, pages.cut = {}, set()  # seconds a file takes to arrive; files that break off
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -54,9 +60,12 @@ def site():
             kind, data = pages.get(self.path, ("", b""))
             self.send_response(200 if kind else 404)
             self.send_header("Content-Type", kind or "text/plain")
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Length", str(len(data) + (9 if self.path in cut else 0)))
             self.end_headers()
-            self.wfile.write(data)
+            self.wfile.write(data[:9])
+            self.wfile.flush()
+            time.sleep(slow.get(self.path, 0))
+            self.wfile.write(data[9:])
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -147,3 +156,30 @@ def test_a_file_goes_in_through_a_button_that_opens_the_file_box(tmp_path, site)
     eng.close()
     assert r.answer == "cat.png" and "no file box opened" in actor.seen[1]
     assert [a["why"] for a in asked] == ["disclose a local file"] * 2
+
+
+def test_a_file_that_takes_a_while_is_waited_for(tmp_path, site):
+    url = site["url"]
+    site["/slow"] = html("<a href='/r.csv' download>Report</a>")
+    site["/r.csv"] = ("text/csv", b"region,total\nNorth,815.50\n")
+    site.slow["/r.csv"] = 5
+    actor = Actor([{"steps": [("click", ("link", "Report"), "")], "expect": "File | North,{answer}", "answer": "815.50"}])
+    eng = _eng(tmp_path, actor)
+    for calls in (1, 0):
+        r = eng.act(f"On {url}/slow download the report and tell me the total for North", f"{url}/slow", commit_approved=True,
+                    fallback=False, download_dir=tmp_path / "keep")
+        assert r.answer == "815.50" and r.model_calls == calls and r.metadata["downloads"][0]["size_bytes"] == 26, r.metadata
+    eng.close()
+
+
+def test_a_file_that_breaks_off_is_named_and_not_passed_over(tmp_path, site):
+    url = site["url"]
+    site["/broken"] = html("<a href='/b.csv' download>Report</a>")
+    site["/b.csv"] = ("text/csv", b"region,total\nNorth,815.50\n")
+    site.cut.add("/b.csv")
+    actor = Actor([{"steps": [("click", ("link", "Report"), "")]}, {"impossible": "the file does not arrive"}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {url}/broken download the report and tell me the total for North", f"{url}/broken", commit_approved=True, fallback=False)
+    assert not r.ok and r.metadata["downloads_missing"] == ["b.csv"] and "downloads" not in r.metadata, r.metadata
+    assert 'Download "b.csv" failed' in actor.seen[-1], actor.seen[-1]
+    eng.close()
