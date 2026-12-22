@@ -17,7 +17,7 @@ _PICKS = re.compile(
     r"\b(?:under|over|below|above|less|more|fewer|at least|at most|up to|between|only|except|without|not|which|whose|who|where|"
     r"(?:that|with|in|on|from|by|before|after|since) (?!(?:its|their|this|page|order|the (?:first|top|list|page|results?|table|site|prices?|names?))\b)[a-z]+|"
     r"(?!(?:first|latest|newest|interest|request|forest|test|rest|guest|digest|west)\b)\w{3,}est|best|worst|most|least|last|random)\b", re.I)
-_MANY = re.compile(r"\b(?:all|each|every|list|both|names|titles|prices|items|results|rows|first|top|and)\b", re.I)
+_MANY = re.compile(rf"\b(?:all|each|every|list|(?:first|top|last|next|latest) (?:\d+|{'|'.join(_NUMBERS[2:])}))\b", re.I)
 
 SCHEMA: dict[str, Any] = {
     "type": "object", "additionalProperties": False, "required": ["names", "rows"],
@@ -32,7 +32,7 @@ HELP = (
 
 
 def asked(task: str) -> bool:
-    """May the task want several values? Such a reply takes longer to write."""
+    """May the task want a long list? Such a reply takes longer to write."""
     return bool(_MANY.search(re.sub(r"https?://\S+", " ", task)))
 
 

@@ -24,6 +24,23 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 22: a check of look-alike rows, one wrong answer, so it failed
+
+[Preregistered](PREREGISTRATION_v22.md), 30 tasks on 6 new sites, Compass only, run once at commit `11475725` (`results/blind22_r1_*`). Its one question was whether the fix after set 21 holds on other pages where every row looks alike. **It did not quite: 28 right, 1 wrong, 1 unsure.** The bar was no wrong answer. There is no Browser Use run beside it, so it says nothing about how the two compare.
+
+| | Right | Mean time | Cost |
+|---|---:|---:|---:|
+| First visit (6) | 6 | 15.7 s | $0.073 |
+| Exact repeat (6) | 5 | 2.5 s | $0 |
+| Same shape (6) | 6 | 9.2 s | $0.080 |
+| Reworded (6) | 6 | 6.7 s | $0.020 |
+| Casual (6) | 5 | 25.2 s | $0.049 |
+
+- **The wrong answer** was an exact repeat: "which team won the 1986 World Series" gave 1979's winner, from saved steps, with no warning. The saved line shape ("7 Game Series" and a team) fits a dozen rows. The rule from set 21, that such a line proves nothing by itself, was not applied to exact repeats. Fixed after the run: it now is, and the row is also known by the nearest line above it that the page has only once.
+- **The unsure one** (76 s) could not open the site, which stopped answering during the run and was still unreachable from this machine afterwards.
+- **Two reads of a result stalled for 20 s** each before being asked again. Of 551 such calls on record, 98% took under 6 s, so the limit for them is now 8 s.
+- One route clicked "Tiger" for the Nurse Shark, whose only link stood in a closed menu. Its check caught that, and the model finished the task in 34 s. The closed menu is now looked at.
+
 ## Set 21: after the reuse work, repeats 3.7x faster, three wrong answers
 
 [Preregistered](PREREGISTRATION_v21.md), 60 tasks on 11 new sites, run once per arm at commit `dbe422d1` (`results/blind21_r1_*`, bars in `results/blind21_compare.json`). It measures the work done after set 20, on sites that work had never seen. The 5 tasks on NutritionValue.org are left out by the preregistered rule: the site showed Compass a human check. **Browser Use got all 5 of them right.**
