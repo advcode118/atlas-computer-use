@@ -100,7 +100,7 @@ class AgentActions:
         What commits needs the user's yes to exactly that: from ``ask``, or ``approved``/``confirmed`` for what an earlier
         call stopped at and showed (see ``compass.approvals.Yes``)."""
         self._sweep()
-        task = squash(task)
+        url, task, basic = sessions.split_login((start_url or "").strip(), squash(task))
         if continue_session:
             s = self._get(continue_session)
             if s is None or not s.tab.is_alive():
@@ -148,7 +148,6 @@ class AgentActions:
                 out["prior_turns"] = list(s.prior_turns[-6:])
                 out["hint"] = "Continuing in the same live browser session (filters, open tabs, and downloads remain active)."
             return out
-        url = (start_url or "").strip()
         if not url:
             import re
 
@@ -169,6 +168,7 @@ class AgentActions:
             site = login.key
         web = Web(task + " " + url, commit_approved=allow_sends, deadline=time.monotonic() + SESSION_S, fresh=True,
                   state=login.state if login else None, choice=self.eng.browser)
+        web.basic = basic
         web.pictures = picture
         web.login = login
         web.yes = Yes()
@@ -216,6 +216,9 @@ class AgentActions:
                 tab.account = login.account or login.name
             if gone := self._signed_out(tab, web, url):
                 return gone
+            if tab.locked():
+                web.close()
+                return {"ok": False, "status": "signed_out", "error": sessions.locked(tab)}
         except Exception as exc:  # noqa: BLE001
             web.close()
             return {"ok": False, "status": "external" if is_external(exc) else "error", "error": str(exc)[:300]}

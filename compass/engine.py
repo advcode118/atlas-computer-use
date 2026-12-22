@@ -36,6 +36,7 @@ from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use
 from compass.quick import QUICK_SCHEMA, QUICK_SYSTEM, QuickAnswer, quick_answer
 from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, responses_call
 from compass.store import CompassStore, goal_key, hash_answer
+from compass.sessions import split_login
 from compass.verify import (
     PageEvidence,
     _iter_scalars,
@@ -981,6 +982,9 @@ class Compass:
 
         task_clean = squash(task)
         url_clean = (start_url or "").strip()
+        if split_login(url_clean, task_clean)[2]:  # lookups fetch and save addresses as they are
+            return CompassResult(status="error", answer=None, source="unsure", elapsed_s=time.monotonic() - started, metadata=notes,
+                                 reason="a lookup cannot sign in: use act() for an address with a user name and password")
         if not url_clean:
             found_urls = goal_urls(task_clean)
             url_clean = found_urls[0] if found_urls else ""

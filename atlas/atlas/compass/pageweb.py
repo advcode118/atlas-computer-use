@@ -620,7 +620,7 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
     if web._approved or getattr(web, "_fresh", False):
         context = browser.new_context(
             user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
-            storage_state=getattr(web, "_state", None),
+            storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
         )
         context.route("**/*", _guard_for(web, refused))
         if not web._approved:
@@ -783,6 +783,7 @@ class BrowserSession:
         self._stuck = False  # the page froze: nothing more is asked of it
         self._touched = False  # whether the program clicked or typed on the page now open
         self._status = 200
+        self.locked = False
         self._refusals: list[str] = []  # sends refused in this tab and not yet reported
         web._sessions.append(self)
 
@@ -830,6 +831,7 @@ class BrowserSession:
         try:
             if response.request.is_navigation_request() and response.frame == self._tab.main_frame and not 300 <= response.status < 400:
                 self._status = response.status
+                self.locked = response.status == 401 and bool(response.headers.get("www-authenticate"))  # the browser's own sign-in box
         except Exception:  # noqa: BLE001 - the frame is gone
             pass
 

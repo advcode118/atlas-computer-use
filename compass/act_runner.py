@@ -333,8 +333,7 @@ class ActionRunner:
         started = time.monotonic()
         deadline = started + max_time_s
         meter = _Meter()
-        task = squash(task)
-        url = (start_url or "").strip()
+        url, task, basic = sessions.split_login((start_url or "").strip(), squash(task))
         if not url:
             found = re.findall(r"https?://[^\s\"'<>`]+", task)
             url = found[0].rstrip(".,)") if found else ""
@@ -373,9 +372,9 @@ class ActionRunner:
             except sessions.SessionError as exc:
                 return result("error", "unsure", reason=str(exc))
             site, notes["session"] = login.key, session
-        if fallback and (login is not None or not commit_approved or confirm is not None):
+        if fallback and (login is not None or basic or not commit_approved or confirm is not None):
             # Browser Use would not be signed in, and nothing there stops it from sending or asks first
-            fallback, notes["no_fallback"] = False, ("signed-in runs stay in Compass" if login is not None else
+            fallback, notes["no_fallback"] = False, ("signed-in runs stay in Compass" if login is not None or basic else
                                                      "Browser Use cannot be kept from sending, so it only runs when all sends are approved")
 
         def ended():
@@ -394,6 +393,7 @@ class ActionRunner:
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
                   state=login.state if login else None, choice=self.eng.browser)
+        web.basic = basic
         web.pictures = bool(self.picture)
         self._waited = 0.0
         self._ahead, pool = None, ThreadPoolExecutor(1)
@@ -1108,6 +1108,9 @@ class ActionRunner:
                 trace.failure = "external"
                 trace.outcome = "human_check"
                 return {"ok": False, "why": "the site shows a human check"}
+            if tab.locked():
+                trace.failure, trace.outcome = "external", "signed_out"
+                return {"ok": False, "why": sessions.locked(tab)}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # two turns that only waited: wait for the page here, not with more model calls
                 def moved(most_s: float) -> bool:
@@ -2023,7 +2026,7 @@ class LiveActionSession:
         _ensure_warmed()
         self.eng = engine
         self._owns_engine = owns_engine
-        self.start_url = (start_url or "").strip()
+        self.start_url, _, basic = sessions.split_login((start_url or "").strip())
         if not self.start_url:
             raise ValueError("LiveActionSession requires a start_url")
         self.base_commit_approved = bool(commit_approved or confirm is not None)
@@ -2045,6 +2048,7 @@ class LiveActionSession:
             state=self.login.state if self.login else None,
             choice=self.eng.browser,
         )
+        self.web.basic = basic
         if confirm is not None:
             def _ask(about: dict) -> bool:
                 t0 = time.monotonic()
@@ -2114,7 +2118,7 @@ class LiveActionSession:
 
         started = time.monotonic()
         meter = _Meter()
-        task = squash(task)
+        task = sessions.split_login("", squash(task))[1]
         effective_confirm = confirm if confirm is not None else self.confirm
         effective_commit = self.base_commit_approved if commit_approved is None else bool(commit_approved or effective_confirm is not None)
         notes: dict[str, Any] = {"model": self.eng.model, "kind": "action_session", "turn_index": len(self.turns) + 1}

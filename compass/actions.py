@@ -1685,7 +1685,7 @@ class Tab:
 
         def open_link(to: str) -> None:  # the address behind a link that cannot be reached, under the same rules as any other
             s._web._allowed(to)
-            if getattr(s._web, "_state", None) and site_of(to) != site_of(self.start_url):
+            if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(to) != site_of(self.start_url):
                 raise PageError("signed in, only addresses on this site can be opened")
             s._tab.goto(to, wait_until="domcontentloaded", timeout=25000)
 
@@ -1745,7 +1745,7 @@ class Tab:
                     tab.keyboard.press(str(value or "Enter"))
             elif verb == "goto":
                 s._web._allowed(str(value))
-                if getattr(s._web, "_state", None) and site_of(str(value)) != site_of(self.start_url):
+                if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(str(value)) != site_of(self.start_url):
                     raise PageError("signed in, only addresses on this site can be opened")  # an address can carry data out
                 got = len(self.downloads)
                 try:
@@ -2028,6 +2028,10 @@ class Tab:
 
     def status(self) -> int:
         return getattr(self.session, "_status", 200)
+
+    def locked(self) -> bool:
+        """The browser's own sign-in box stands before this page."""
+        return getattr(self.session, "locked", False)
 
     def close(self) -> None:
         try:
