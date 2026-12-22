@@ -127,7 +127,8 @@ cal.addEventListener('click', e => { const b = e.target.closest('button'); if (!
 
 @pytest.mark.parametrize("say, params, other", [
     ("tell me how many nights a stay from {} to {} is", ["5 January 2027", "9 January 2027"], ["28 March 2027", "3 April 2027", "6 nights"]),
-    ("tell me how many nights a stay from 5 to 9 January 2027 is", [], None)])
+    ("tell me how many nights a stay from {} is", ["5 to 9 January 2027"], ["28 March to 3 April 2027", "6 nights"]),
+    ("tell me how many nights a stay from {} is", ["5 to 9 January 2027"], ["28 March 2027 to 3 April 2027", "6 nights"])])
 def test_both_days_of_a_stay(tmp_path, shop, page, on, say, params, other):  # noqa: F811
     html = lambda y, m: RANGE.replace("__NAMES__", EN).replace("__AT__", f"{y}, {m - 1}, 1")  # noqa: E731
     page("/stay", html(2026, 12))
@@ -141,6 +142,62 @@ def test_both_days_of_a_stay(tmp_path, shop, page, on, say, params, other):  # n
     r = _go(eng, shop, "/stay", say.format(*params))
     assert (r.answer, r.model_calls) == ("4 nights", 0), (r.reason, r.metadata["trace"]["steps"])
     if other:
-        r = _go(eng, shop, "/stay", say.format(*other[:2]))
-        assert (r.answer, r.model_calls) == (other[2], 0), (r.reason, r.metadata["trace"]["steps"])
+        r = _go(eng, shop, "/stay", say.format(*other[:-1]))
+        assert (r.answer, r.model_calls) == (other[-1], 0), (r.reason, r.metadata["trace"]["steps"])
     eng.close()
+
+
+@pytest.mark.parametrize("first, typed, others", [
+    ("5 to 9 January 2027", "5 January 2027 to 9 January 2027", {"28 March to 3 April 2027": "6 nights", "30 December to 2 January": "3 nights", "14 May 2027 to 16 May 2027": "2 nights"}),
+    ("5 January 2027 to 9 January 2027", "5 January 2027 to 9 January 2027", {"28 March 2027 to 3 April 2027": "6 nights", "tomorrow to 28 December": "5 nights", "14 to 16 May 2027": "2 nights"})])
+def test_a_stay_filled_in_one_go(tmp_path, shop, page, on, first, typed, others):  # noqa: F811
+    page("/stay", RANGE.replace("__NAMES__", EN).replace("__AT__", "2026, 11, 1"))
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("button", "Dates"), typed)], "last": True, "answer": "4 nights", "evidence": "From 5 January 2027 to 9 January 2027: 4 nights", "params": {}},
+                                {"done": True, "answer": "4 nights", "evidence": "From 5 January 2027 to 9 January 2027: 4 nights", "params": {}}]))
+    say = "tell me how many nights a stay from {} is"
+    r = _go(eng, shop, "/stay", say.format(first))
+    assert r.answer == "4 nights", (r.reason, r.metadata["trace"]["steps"])
+    for said, nights in others.items():
+        r = _go(eng, shop, "/stay", say.format(said))
+        assert (r.answer, r.model_calls) == (nights, 0), (said, r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+@pytest.mark.parametrize("expanded", ["", "true"])
+def test_a_calendar_that_is_open_already(tmp_path, shop, page, expanded):  # noqa: F811
+    page("/stay", RANGE.replace("__NAMES__", EN).replace("__AT__", "2026, 11, 1").replace("onclick='show()'", f"aria-expanded='{expanded}' onclick='cal.hidden = !cal.hidden'") + "<script>show()</script>")
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("button", "Dates"), "5 to 9 January 2027")], "expect": "From 5 January 2027 to 9 January 2027: {answer}", "answer": "4 nights", "params": {}}]))
+    for said, nights in (("5 to 9 January 2027", "4 nights"), ("28 March to 3 April 2027", "6 nights")):
+        r = _go(eng, shop, "/stay", f"tell me how many nights a stay from {said} is")
+        assert r.answer == nights, (r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_a_box_for_one_day_takes_no_stay(tmp_path, shop, page):  # noqa: F811
+    page("/stay", stay(BOX))
+    actor = Actor([{"steps": [("fill", ("textbox", "Arrival"), "14 to 16 March 2027")]}, {"steps": [], "impossible": "only looking"}])
+    eng = _eng(tmp_path, actor)
+    _go(eng, shop, "/stay", "tell me the price of a room from 14 to 16 March 2027")
+    assert "it took 2027-03-14, but not 2027-03-16 as the second day" in actor.seen[1], actor.seen[1]
+    eng.close()
+
+
+@pytest.mark.parametrize("said, days", [
+    ("14 to 16 March 2027", "2027-03-14 2027-03-16"), ("March 14-16, 2027", "2027-03-14 2027-03-16"), ("28 December to 3 January 2028", "2027-12-28 2028-01-03"),
+    ("2027-03-14 to 2027-03-16", "2027-03-14 2027-03-16"), ("tomorrow until Friday", "2026-12-23 2026-12-25"), ("28 Dec \u2013 3 Jan", "2026-12-28 2027-01-03"),
+    ("16 to 14 March 2027", ""), ("5 to 9", ""), ("2027-03-14", ""), ("14 March 2027", "")])
+def test_what_a_period_means(said, days):
+    assert " ".join(d.isoformat() for d in fields.span(said) or ()) == days
+
+
+def test_a_day_named_in_any_form():
+    assert fields.dated("Prices for Wed, 23 Dec 2026", "tomorrow") and not fields.dated("Prices for Wed, 23 Dec 2026", "Friday")
+    assert fields.dated("28/03/2027 - 03/04/2027", "28 March to 3 April 2027") and not fields.dated("28/03/2027 - 04/04/2027", "28 March to 3 April 2027")
+    assert fields.dated("doors 19:30", "7:30 pm") and not fields.dated("room 119:30", "7:30 pm") and not fields.dated("Oslo", "Oslo")
+
+
+def test_a_period_in_a_task():
+    assert fields.dates_in("a stay from 5 to 9 January 2027 in Bath") == ["5 to 9 January 2027"]
+    assert fields.dates_in("the days between 5 and 9 January") == ["5 and 9 January"]
+    assert fields.dates_in("rooms 5 and 9 January 2027") == ["9 January 2027"]  # two rooms, maybe
+    assert fields.date_gaps("/s?in=2027-03-14&out=2027-03-16", {"d": "14 to 16 March 2027"}, url=True) == "/s?in={d:from10}&out={d:to10}"

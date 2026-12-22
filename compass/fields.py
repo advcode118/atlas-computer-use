@@ -60,10 +60,51 @@ def when(text: str) -> date | None:
         return None
 
 
+_DAY, _TO = r"\d{1,2}(?:st|nd|rd|th)?", r"(?: ?[-\u2013\u2014] ?| (?:to|until|till|through|and) )"
+# Two days of which the first leaves out what the second says: "14 to 16 March 2027", "March 14-16", "28 December to 3 January 2028".
+_SHORT_SPAN = re.compile(rf"(?<![\w/.:-])(?:({_DAY})(?: of)?( {_NAMED})?({_TO})({_DAY})(?: of)? ({_NAMED})(,? \d{{4}})?|({_NAMED}) ({_DAY})({_TO})({_NAMED} )?({_DAY})(,? \d{{4}})?)(?![\w:/])", re.I)
+
+
+def span(text: str) -> tuple[date, date] | None:
+    """The first and the last day of a stay or a period written as one: "14 to 16 March 2027", "from 5 January until 9 January"."""
+    said = re.sub(r"^(?:from|between) ", "", re.sub(r"\s+", " ", str(text)).strip(), flags=re.I)
+    if m := _SHORT_SPAN.fullmatch(said):
+        named = lambda day, month, year: f"{re.sub('[a-z]', '', day.lower())} {month.strip(' .')}{' ' + year.strip(' ,') if year else ''}"  # noqa: E731
+        one, month1, two, month2, year = (m[1], m[2] or m[5], m[4], m[5], m[6]) if m[1] else (m[8], m[7], m[11], m[10] or m[7], m[12])
+        last = when(named(two, month2, year))
+        first = when(named(one, month1, str(last.year))) if last else None
+        if first and first > last and first.month != last.month:
+            first = when(named(one, month1, str(last.year - 1)))
+        return (first, last) if first and first < last else None
+    for m in re.finditer(r" (?:to|until|till|through|and) | ?[-\u2013\u2014] ?", said, re.I):
+        first, last = when(said[:m.start()]), when(said[m.end():])
+        if first and last:
+            return (first, last) if first < last else None
+    return None
+
+
+def _spans(task: str) -> list[re.Match]:
+    return [m for m in _SHORT_SPAN.finditer(task) if (m[6] or not (m[2] or m[10])) and span(m[0]) and (
+        " and " not in m[0].lower() or re.search(r"\bbetween (?:the )?$", task[:m.start()], re.I))]
+
+
 def dates_in(task: str) -> list[str]:
-    """The dates a task names, as it writes them."""
+    """The dates a task names, as it writes them; two of them as one when the first is not whole without the second."""
     task = re.sub(r"https?://\S+", lambda m: " " * len(m[0]), task)
-    return [d for m in _IN_TASK.finditer(task) if when(d := m[1] or m[2])]
+    whole = _spans(task)
+    for m in whole:
+        task = task[:m.start()] + " " * len(m[0]) + task[m.end():]
+    return [m[0] for m in whole] + [d for m in _IN_TASK.finditer(task) if when(d := m[1] or m[2])]
+
+
+def whole_days(task: str, values: dict[str, str]) -> dict[str, str]:
+    """``values``, where a route for two dates took "14" and "16 May 2027" from "14 to 16 May 2027": the first as the day it means."""
+    for m in _spans(task):
+        parts = re.split(_TO, m[0], maxsplit=1, flags=re.I)
+        names = [next((n for n, v in values.items() if str(v).lower() == p.lower()), None) for p in parts]
+        if len(parts) == 2 and None not in names and (days := span(m[0])):
+            values = {**values, **{n: f"{d.day} {_names('month', d)} {d.year}" for n, d in zip(names, days)}}
+    return values
 
 
 def moves(task: str) -> bool:
@@ -83,6 +124,10 @@ def _said(fmt: str) -> Callable[[str], str]:
     return give
 
 
+def _end(form: Callable[[str], str], n: int) -> Callable[[str], str]:
+    return lambda text: form(days[n].isoformat()) if (days := span(text)) else ""
+
+
 def as_said(day: date) -> str:
     return f"{_names('day', day)} {day.day} {_names('month', day)} {day.year} ({day.isoformat()})"
 
@@ -96,6 +141,10 @@ DATE_FORMS: dict[str, Callable[[str], str]] = {
     f"date{i}": _said(fmt) for i, fmt in enumerate((
         "%A, %B %-d, %Y", "%A, %-d %B %Y", "%A %-d %B %Y", "%a, %b %-d, %Y", "%a, %-d %b %Y", "%a %-d %b %Y", "%B %-d, %Y", "%-d %B %Y", "%b %-d, %Y", "%-d %b %Y",
         "%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%d/%m/%Y", "%m/%d/%Y", "%d.%m.%Y", "%d-%m-%Y", "%m-%d-%Y", "%-d/%-m/%Y", "%-m/%-d/%Y", "%-d.%-m.%Y"))}
+
+
+# The first and the last day of a period that the task writes as one.
+SPAN_FORMS: dict[str, Callable[[str], str]] = {f"{end}{form[4:]}": _end(say, n) for n, end in enumerate(("from", "to")) for form, say in DATE_FORMS.items()}
 
 
 _A_TIME = re.compile(r"(?<![\w:./-])(\d{1,2}(?:[:.]\d{2})?\s?[ap](?:m\b|\.m\.)|\d{1,2}:\d{2}|noon|midnight)(?![\w:])", re.I)
@@ -189,10 +238,12 @@ def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
     "19:00" for "7 pm"."""
     for name, value in params.items():
         numeral = _count(value) > 999
-        if not (day := when(value)) and not clock(value) and not numeral:
+        days = span(value)
+        if not (day := when(value)) and not days and not clock(value) and not numeral:
             continue
-        for form, say in (NUMBER_FORMS if numeral else DATE_FORMS if day else TIME_FORMS).items():
-            if day and day.day == day.month and form in _TWO_WAYS:
+        for form, say in (NUMBER_FORMS if numeral else DATE_FORMS if day else SPAN_FORMS if days else TIME_FORMS).items():
+            meant = day or days and days[form.startswith("to")]
+            if meant and meant.day == meant.month and "date" + re.sub(r"\D", "", form) in _TWO_WAYS:
                 continue
             for shown in dict.fromkeys((say(value), quote_plus(say(value)))) if url else (say(value),):
                 if shown and shown in text:
@@ -202,6 +253,25 @@ def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
 
 
 _TWO_WAYS = {f"date{i}" for i in (13, 14, 16, 17, 18, 19)}  # 05/05/2027 does not say which comes first
+def dated(text: str, value: str) -> bool:
+    """Does ``text`` name the day, the time or both days of a period that ``value`` means, in any form?"""
+    kinds = [DATE_FORMS] if when(value) else [{f: s for f, s in SPAN_FORMS.items() if f.startswith(end)} for end in ("from", "to")] if span(value) else [TIME_FORMS] if clock(value) else []
+    return bool(kinds) and all(any((x := say(value)) and re.search(rf"(?<!\w){re.escape(x)}(?!\w)", text, re.I) for say in forms.values()) for forms in kinds)
+
+
+def forms_of(params: dict[str, str]) -> dict[str, str]:
+    """For each day or time of a task that is written there as a page writes it, the gap that keeps to that form: on a page that
+    says "14 March 2027", another task's "tomorrow" has to be written out too."""
+    out = {}
+    for name, value in params.items():
+        day = when(value)
+        for form, say in (DATE_FORMS if day else TIME_FORMS if clock(value) else {}).items():
+            if say(value) == value and not (day and day.day == day.month and form in _TWO_WAYS):
+                out["{" + name + "}"] = "{" + name + ":" + form + "}"
+                break
+    return out
+
+
 A_DATE = re.compile(rf"\d{{4}}[-/]\d{{1,2}}[-/]\d{{1,2}}|\d{{1,2}}[-/.]\d{{1,2}}[-/.]\d{{2,4}}|(?<!\d)20\d{{6}}(?!\d)|\b\d{{1,2}} {_NAMED}\b|\b{_NAMED} \d{{1,2}}\b", re.I)
 
 

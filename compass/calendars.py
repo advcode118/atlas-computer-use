@@ -37,7 +37,7 @@ CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
   const full = () => { if (run.length >= 28) runs.push(run); };
   for (const c of cells) { const n = num(c); if (n === run.length + 1) run.push(c); else { full(); run = n === 1 ? [c] : []; } }
   full();
-  if (!y && last !== 'at') { runs.forEach(r => r[0].setAttribute('data-compass-was', '1')); return; }  // those that stand on the page anyway
+  if (!y && last !== 'at') { runs.forEach(r => r[0].setAttribute('data-compass-was', '1')); return runs.length; }  // those that stand on the page anyway
   const fresh = runs.filter(r => !r[0].hasAttribute('data-compass-was')); if (fresh.length && y) runs.splice(0, runs.length, ...fresh);
   else if (y) for (let box = document.querySelector('[data-compass-box]'); box && runs.length > 1; box = above(box)) {  // none opened: the nearest one
     const near = runs.filter(r => box.contains(r[0])); if (near.length) { runs.splice(0, runs.length, ...near); break; } }
@@ -116,15 +116,17 @@ def pick_day(frame: Any, loc: Any, day: date, wait: Callable[[int], None], opens
     """Opens the calendar of ``loc``, or takes the one that is open, and clicks ``day`` in it. Returns "" or why it could not."""
     look = lambda last=False: frame.evaluate(CALENDAR_JS, [day.year, day.month, day.day, last])  # noqa: E731
     find = lambda mark: frame.locator(f'[data-compass-day="{mark}"]').first  # noqa: E731
-    if opens:
-        frame.evaluate(CALENDAR_JS, [0, 0, 0, False])
+    shown = opens and frame.evaluate(CALENDAR_JS, [0, 0, 0, False])
     loc.evaluate("e => { document.querySelectorAll('[data-compass-box]').forEach(x => x.removeAttribute('data-compass-box')); e.setAttribute('data-compass-box', '1'); }")
-    if opens:
+    if opens and not (shown and loc.get_attribute("aria-expanded", timeout=1000) == "true"):
         loc.click(timeout=5000)
-    end = time.monotonic() + 3.0
-    while not (seen := look())["months"]:
+    end = time.monotonic() + (1.0 if shown else 3.0)
+    while not look()["months"]:
         if time.monotonic() > end:
-            return "no calendar opens there"
+            if not shown:
+                return "no calendar opens there"
+            loc.click(timeout=5000)  # it was open, and the click put it away
+            shown, end = 0, time.monotonic() + 3.0
         wait(100)
     wait(250)  # it may still be sliding in
     for _ in range(TURNS):

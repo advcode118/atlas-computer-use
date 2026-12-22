@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import choose, sessions, several
 from compass.calendars import with_days
-from compass.fields import A_DATE, as_said, dates_in, in_boxes, moves, times_in
+from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, moves, times_in
 from compass import fields
 from compass.actions import (
     ALL_VERBS,
@@ -447,6 +447,7 @@ class ActionRunner:
                 self._ahead = pool.submit(Tab, web, url)
             skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved, allow_model=not saved_only,
                                                   ahead=None if ask is not None else ahead)
+            values = fields.whole_days(task, values or {})
             route_s = time.monotonic() - t_route
             if saved_only and skill is None:
                 return result("unsure", "no_route", reason="no saved route does this task yet")
@@ -1069,7 +1070,7 @@ class ActionRunner:
         in_place = lambda v, row=False: v if v and (exact or not out_of_place(  # noqa: E731
             spec.get("around") or {}, v, text, values, str(skill.get("summary") or ""), row=row)) else None
         if not exact and any(
-                _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) and not (
+                _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or []):
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         if spec.get("kind") == "several":
@@ -1765,6 +1766,9 @@ class ActionRunner:
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
+        for name, value in list(params.items()):  # "9 January 2027" of "5 to 9 January 2027" is no value of its own
+            if name not in self._given and any(fields.span(d) and _low(value) in _low(d) and _low(value) != _low(d) for d in dates_in(task)):
+                del params[name]
         for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in params.values())):
             params[f"date{n or ''}"] = said  # "tomorrow": what was typed for it is worked out again each time
         for n, said in enumerate(t for t in times_in(task) if not any(_low(t) in _low(v) for v in params.values())):

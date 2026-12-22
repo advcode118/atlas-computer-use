@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, TIME_FORMS, as_field, date_gaps, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -394,7 +394,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
     if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
-      !/\d:\d\d/.test(o.name) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
+      !/\d:\d\d/.test(o.name) && !/^(tab|menuitem|option|link)$/.test(o.role) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
     if (parts.length) { const is = parts.map(p => p[1]), holds = parts.some(p => p[0].getAttribute('aria-valuenow'));
       o.parts = [is.includes('month') && 'date', is.includes('minute') && 'time'].filter(Boolean).join(' and '); if (holds) o.value = parts.map(p => norm(p[0].innerText)).join(' '); }
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
@@ -833,8 +833,13 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
-    **DATE_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
+    **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
 }
+
+
+def _days(text: Any) -> tuple:
+    """The day that ``text`` means, or the first and the last of a stay."""
+    return (day,) if (day := when(str(text))) else span(str(text)) or ()
 
 
 def part_of(typed: str, params: dict[str, str]) -> str:
@@ -1860,11 +1865,13 @@ class Tab:
                 loc.click(button="right", timeout=6000)
             elif verb == "fill" and self._of(loc, SLIDER_JS):
                 self._slide(loc, str(value))
-            elif verb == "fill" and (day := when(str(value))) and (calendar or self._of(loc, NO_TYPING_JS)):
+            elif verb == "fill" and (days := _days(value)) and (calendar or self._of(loc, NO_TYPING_JS)):
                 from compass.calendars import pick_day
                 self.day_in = sel
-                if why := pick_day(self._in(tab, sel), loc, day, tab.wait_for_timeout, calendar != "open"):
+                if why := pick_day(self._in(tab, sel), loc, days[0], tab.wait_for_timeout, calendar != "open"):
                     raise PageError(why)
+                if days[1:] and (why := pick_day(self._in(tab, sel), loc, days[1], tab.wait_for_timeout, False)):
+                    raise PageError(f"it took {days[0].isoformat()}, but not {days[1].isoformat()} as the second day: " + why.replace("opens", "is open"))
             elif verb == "fill" and (parts := self._of(loc, PARTS_JS)):
                 self._fill_parts(self._in(tab, sel), parts, str(value))
                 self.chose_in = sel
@@ -1919,6 +1926,8 @@ class Tab:
                             loc.click(timeout=3000)
             elif verb == "press":
                 if loc is not None:
+                    if re.fullmatch(r"enter", str(value or "Enter"), re.I) and "frame" not in str(sel) and loc.evaluate(WAY_OUT_JS, NOTICE_EL, timeout=1000):
+                        raise PageError("covered by a cookie notice: close that first")  # many pages do nothing until it is answered
                     loc.press(str(value or "Enter"), timeout=6000)
                 else:
                     tab.keyboard.press(str(value or "Enter"))
@@ -1926,8 +1935,6 @@ class Tab:
                 s._web._allowed(str(value))
                 if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(str(value)) != site_of(self.start_url):
                     raise PageError("signed in, only addresses on this site can be opened")  # an address can carry data out
-                    if re.fullmatch(r"enter", str(value or "Enter"), re.I) and "frame" not in str(sel) and loc.evaluate(WAY_OUT_JS, NOTICE_EL, timeout=1000):
-                        raise PageError("covered by a cookie notice: close that first")  # many pages do nothing until it is answered
                 got = len(self.downloads)
                 try:
                     tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
@@ -2517,7 +2524,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         if e.get("type") and e["type"] not in ("text", "submit", "button"):
             bits.append(f"type={e['type']}")
         if e.get("calendar"):
-            bits.append("(opens a calendar: fill it with the date)")
+            bits.append("(opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\")")
         if e.get("parts"):
             bits.append(f"(one box for the whole {e['parts']}: fill it with all of it)")
         if e.get("list"):
@@ -2775,6 +2782,7 @@ def same_target(a: dict, b: dict) -> bool:
         ta.get("name") == tb.get("name") or bool(set(ta.get("cands") or []) & set(tb.get("cands") or [])))
 
 
+COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a cookie notice over the page keeps one from
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
@@ -2782,7 +2790,6 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
-COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a cookie notice over the page keeps one from
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
@@ -2882,7 +2889,7 @@ COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a c
     if verb == "fill":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None
         if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not _own_marks(got_v[0], value) and not (
-                tab.day_in == sel and re.search(rf"(?<!\d)0?{when(value).day}(?!\d)|^$", got_v[0])):  # picked in a calendar: the box has its own form
+                tab.day_in == sel and any(re.search(rf"(?<!\d)0?{d.day}(?!\d)|^$", got_v[0]) for d in _days(value))):  # picked in a calendar: the box has its own form
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None  # a list the page draws shows its choice in its own way
@@ -3367,6 +3374,11 @@ def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str],
     start = templatize(start_url, params, url=True)
     if "{" in start and re.sub(r"\{(\w+)\}", lambda m: str(params.get(m[1], m[0])), start) == _once(start_url):
         summary = _URL_IN_TEXT.sub(lambda m: start + m[0][len(start_url):] if m[0].startswith(start_url) and not re.search(r"\w", m[0][len(start_url):]) else m[0], summary)
+    if exact := forms_of(params):
+        rx = re.compile("|".join(map(re.escape, exact)))
+        keep = lambda x: rx.sub(lambda m: exact[m[0]], x) if isinstance(x, str) else [keep(v) for v in x] if isinstance(x, list) else {k: keep(v) for k, v in x.items()} if isinstance(x, dict) else x  # noqa: E731
+        start, answer_spec = keep(start), keep(answer_spec)
+        steps = [{**keep(s), **({"value": s["value"]} if s.get("calendar") else {})} for s in steps]
     body = json.dumps([site, summary, steps], sort_keys=True)
     return {
         "skill_id": "act_" + hashlib.sha256(body.encode()).hexdigest()[:16],
@@ -3500,6 +3512,8 @@ _TURNED_AWAY = re.compile(r"you don['\u2019]t have permission to access|you do n
 def turned_away(obs: dict[str, Any]) -> str:
     """Why this page is not the site's own: a human check, or the site refusing the browser. "" when it is."""
     text, els = obs.get("text") or "", obs.get("els") or []
+    if str(obs.get("url") or "").startswith("chrome-error:"):
+        return "the page could not be opened: the site is down, or refuses this browser. Use another source"
     if challenge_on(text) and len(els) < 25:
         return "the site shows a human check; Compass does not get past those"
     if len(text) < 1200 and len(els) < 8 and _TURNED_AWAY.search(text):
@@ -3512,8 +3526,6 @@ def is_external(exc: BaseException) -> bool:
     return any(k in msg for k in ("does not resolve", "err_name_not_resolved", "err_connection", "net::", "timeout 25000ms",
                                    "status 5", "is not a public address"))
 
-    if str(obs.get("url") or "").startswith("chrome-error:"):
-        return "the page could not be opened: the site is down, or refuses this browser. Use another source"
 
 __all__ = [
     "ACT_VERBS", "NeedsApproval", "NeedsConfirm", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
