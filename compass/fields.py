@@ -97,16 +97,46 @@ DATE_FORMS: dict[str, Callable[[str], str]] = {
         "%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%d/%m/%Y", "%m/%d/%Y", "%d.%m.%Y", "%d-%m-%Y", "%m-%d-%Y", "%-d/%-m/%Y", "%-m/%-d/%Y", "%-d.%-m.%Y"))}
 
 
+_A_TIME = re.compile(r"(?<![\w:./-])(\d{1,2}(?:[:.]\d{2})?\s?[ap](?:m\b|\.m\.)|\d{1,2}:\d{2}|noon|midnight)(?![\w:])", re.I)
+
+
+def times_in(task: str) -> list[str]:
+    """The times of day a task names, as it writes them."""
+    return [t for t in _A_TIME.findall(re.sub(r"https?://\S+", " ", task)) if clock(t)]
+
+
+def clock(text: str) -> str:
+    """"7 pm" as "19:00", or "" when it is no time of day."""
+    try:
+        return _time(str(text))[:5]
+    except ValueError:
+        return ""
+
+
+def _told(form: Callable[[int, int], str]) -> Callable[[str], str]:
+    return lambda text: form(int(at[:2]), int(at[3:])) if (at := clock(text)) else ""
+
+
+_HALF = lambda h: "AM" if h < 12 else "PM"  # noqa: E731
+# How a page may write a time of day. The longest are looked for first.
+TIME_FORMS: dict[str, Callable[[str], str]] = {f"time{i}": _told(form) for i, form in enumerate((
+    lambda h, m: f"{h % 12 or 12:02d}:{m:02d} {_HALF(h)}", lambda h, m: f"{h % 12 or 12}:{m:02d} {_HALF(h)}", lambda h, m: f"{h % 12 or 12:02d}:{m:02d} {_HALF(h).lower()}",
+    lambda h, m: f"{h % 12 or 12}:{m:02d} {_HALF(h).lower()}", lambda h, m: f"{h % 12 or 12}:{m:02d}{_HALF(h)}", lambda h, m: f"{h % 12 or 12}:{m:02d}{_HALF(h).lower()}",
+    lambda h, m: "" if m else f"{h % 12 or 12} {_HALF(h)}", lambda h, m: "" if m else f"{h % 12 or 12} {_HALF(h).lower()}", lambda h, m: "" if m else f"{h % 12 or 12}{_HALF(h).lower()}",
+    lambda h, m: f"{h:02d}:{m:02d}", lambda h, m: f"{h}:{m:02d}", lambda h, m: f"{h:02d}.{m:02d}"))}
+
+
 def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
-    """``text`` with each day that a date of the task means as a gap, in the form it has here: "23/12/2026" for "tomorrow"."""
+    """``text`` with each day or time that one of the task means as a gap, in the form it has here: "23/12/2026" for "tomorrow",
+    "19:00" for "7 pm"."""
     for name, value in params.items():
-        if not (day := when(value)):
+        if not (day := when(value)) and not clock(value):
             continue
-        for form, say in DATE_FORMS.items():
-            if day.day == day.month and form in _TWO_WAYS:
+        for form, say in (DATE_FORMS if day else TIME_FORMS).items():
+            if day and day.day == day.month and form in _TWO_WAYS:
                 continue
             for shown in dict.fromkeys((say(value), quote_plus(say(value)))) if url else (say(value),):
-                if shown in text:
+                if shown and shown in text:
                     rx = re.compile(r"(\{[^{}]*\})|(?<!\w)" + re.escape(shown) + r"(?!\w)")
                     text = rx.sub(lambda m, gap="{" + name + ":" + form + "}": m[1] or gap, text)  # noqa: B023
     return text
@@ -137,6 +167,7 @@ def _date(text: str) -> str:
 
 
 def _time(text: str) -> str:
+    text = {"noon": "12:00", "midnight": "00:00"}.get(text.strip().lower(), text)
     m = re.fullmatch(r"(\d{1,2})(?:[:.h](\d{2}))?(?::(\d{2}))?\s*([ap])\.?m\.?|(\d{1,2})[:.h](\d{2})(?::(\d{2}))?", text.strip(), re.I)
     if m:
         hour, minute, half = int(m[1] or m[5]), int(m[2] or m[6] or 0), (m[4] or "").lower()

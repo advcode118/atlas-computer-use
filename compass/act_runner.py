@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import choose, sessions, several
 from compass.calendars import with_days
-from compass.fields import A_DATE, as_said, dates_in, moves
+from compass.fields import A_DATE, as_said, dates_in, moves, times_in
 from compass import fields
 from compass.actions import (
     ALL_VERBS,
@@ -1747,6 +1747,8 @@ class ActionRunner:
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
         for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in params.values())):
             params[f"date{n or ''}"] = said  # "tomorrow": what was typed for it is worked out again each time
+        for n, said in enumerate(t for t in times_in(task) if not any(_low(t) in _low(v) for v in params.values())):
+            params[f"time{n or ''}"] = said
         if not table and "title" not in params and answer and answer in evidence and (
                 title := title_beside({"kind": "pattern", "pre": templatize(evidence.partition(answer)[0], known_values := {**(values or {}), **params})}, task, known_values)):
             params["title"] = title  # now, while the page can say in which row it stands

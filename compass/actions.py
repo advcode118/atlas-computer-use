@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, as_field, date_gaps, when
+from compass.fields import DATE_FORMS, TIME_FORMS, as_field, date_gaps, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
@@ -125,7 +125,24 @@ const labelOf = e => { let s = e.getAttribute('aria-label'); if (norm(s)) return
     if (pl) { const c = pl.cloneNode(true); c.querySelectorAll('select,textarea,option,input').forEach(x => x.remove());
       if (norm(c.textContent)) return c.textContent; } }
   return ''; };
-const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
+// A date or a time drawn as one little box for each part of it: [part, what it is] in order, else nothing.
+const partsOf = e => { if (e.getAttribute('role') !== 'spinbutton' || e.tagName === 'INPUT') return []; let all = [];
+  for (let b = above(e), k = 0; b && k < 6 && all.length < 2; k++, b = above(b)) all = [...b.querySelectorAll('[role=spinbutton]')];
+  if (!all.includes(e)) return []; const mid = all.length / 2, sig = xs => xs.map(x => x.getAttribute('aria-valuemax')).join();
+  if (mid >= 2 && sig(all.slice(0, mid)) === sig(all.slice(mid))) all = all.indexOf(e) < mid ? all.slice(0, mid) : all.slice(mid);  // from and to
+  if (all.length < 2 || all.length > 7) return [];
+  const most = x => +x.getAttribute('aria-valuemax'), dated = all.some(x => most(x) === 31 || most(x) > 99), seen = new Set();
+  const kind = x => { const n = most(x), said = low(x.getAttribute('data-type')); const it = /^(month|day|year|hour|minute|second)$/.test(said) ? said : said === 'dayperiod' ? 'half' :
+      n === 1 ? 'half' : n === 59 ? (seen.has('minute') ? 'second' : 'minute') : n > 99 ? 'year' : n === 12 && dated && !seen.has('month') ? 'month' :
+      [11, 12, 23, 24].includes(n) ? 'hour' : n >= 28 && n <= 31 ? 'day' : ''; seen.add(it); return it; };
+  const out = all.map(x => [x, kind(x)]); return out.every(p => p[1]) && seen.size === out.length ? out : []; };
+const partsName = ps => { let s = '', box = null; for (let b = above(ps[0][0]), k = 0; b && !norm(s) && k < 6; k++, b = above(b)) if (ps.every(p => b.contains(p[0]))) { box = b; s = labelOf(b); }
+  const more = norm((ps[0][0].getAttribute('aria-label') || '').split(',').slice(1).join(' ')); let n = norm(s) || (ps.some(p => p[1] === 'day') ? 'Date' : 'Time');
+  if (more) return low(n).includes(low(more)) ? n : n + ', ' + more;  // "month, Start Date"
+  const near = box && norm(s) ? [...box.querySelectorAll('[role=spinbutton]')].filter(x => ps.every(p => p[0] !== x)) : [];
+  if (near.length === ps.length) n += ps[0][0].compareDocumentPosition(near[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? ', start' : ', end';
+  return n; };
+const nameOf = e => { const ps = partsOf(e); if (ps.length && ps[0][0] === e) return partsName(ps).slice(0, 80); const t = e.tagName.toLowerCase(); let s = labelOf(e);
   if (!norm(s) && ['input', 'textarea', 'select'].includes(t)) { const ty = (e.getAttribute('type') || '').toLowerCase();
     if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
     else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
@@ -195,7 +212,7 @@ const signs = () => { const out = [], seen = new Set(), body = document.body; if
   return out; };
 const shownNow = e => { const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.opacity !== '0'; };
 const LOWTEXT = says => lineCount().has(low(says));  // a line of the page says it already
-const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
+const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: partsOf(e).length ? '' : nearOf(e, name), tag: e.tagName.toLowerCase(),
   type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
 const maskd = s => low(s).replace(/\d+(?:[.,]\d+)*/g, '#');  // "$1,025" and "$885.95" are both a price
 const holds = (t, v) => { const a = low(t), b = low(v); for (let i = a.indexOf(b); i >= 0; i = a.indexOf(b, i + 1))
@@ -334,7 +351,8 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     add(pool, most);
     const top = new Set(box); pool = [...keep].sort((x, y) => (top.has(y) - top.has(x)) || at.get(x) - at.get(y)); }
   for (const e of pool) {
-    if (i - first >= most) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
+    if (i - first >= most) break; if (!vis(e)) continue; const parts = partsOf(e); if (parts.length && parts[0][0] !== e) continue;
+    const sp = specOf(e); const t = sp.tag;
     if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
     e.setAttribute('data-compass-i', String(i));
     const o = Object.assign({ i }, sp);
@@ -349,6 +367,8 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
     if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
       /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
+    if (parts.length) { const is = parts.map(p => p[1]), holds = parts.some(p => p[0].getAttribute('aria-valuenow'));
+      o.parts = [is.includes('month') && 'date', is.includes('minute') && 'time'].filter(Boolean).join(' and '); if (holds) o.value = parts.map(p => norm(p[0].innerText)).join(' '); }
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
     if (t !== 'select' && (sp.role === 'combobox' || e.getAttribute('aria-haspopup') === 'listbox') &&  // not a box to type in, as for a search
       (t !== 'input' && t !== 'textarea' || e.readOnly || e.getAttribute('inputmode') === 'none' || e.offsetWidth < 40 || +getComputedStyle(e).opacity === 0)) o.list = true;
@@ -679,6 +699,8 @@ CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple &&
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
+PARTS_JS = "e => {" + _PRELUDE + """every('[data-compass-part]').forEach(x => x.removeAttribute('data-compass-part'));
+  return partsOf(e).map(([x, is], n) => { x.setAttribute('data-compass-part', String(n)); const now = x.getAttribute('aria-valuenow'); return [is, now === null ? null : +now]; }); }"""
 SLIDER_JS = "e => e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT'"
 
 # Does a link open a new tab, and is it one to a file?
@@ -752,7 +774,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
-    **DATE_FORMS,
+    **DATE_FORMS, **TIME_FORMS,
 }
 
 
@@ -1723,6 +1745,7 @@ class Tab:
         s = self.session
         self._ask(verb, sel, value, cleared)
         self._say = str(value or "") if verb == "click" else ""
+        self.chose_in = ""
         if verb == "fill":
             self._entered.add(_low(value))
         s._web._acted = True
@@ -1756,6 +1779,9 @@ class Tab:
                 self.day_in = sel
                 if why := pick_day(self._in(tab, sel), loc, day, tab.wait_for_timeout, calendar != "open"):
                     raise PageError(why)
+            elif verb == "fill" and (parts := self._of(loc, PARTS_JS)):
+                self._fill_parts(self._in(tab, sel), parts, str(value))
+                self.chose_in = sel
             elif verb == "fill":
                 try:
                     typed = as_field(self._of(loc, "e => e.tagName === 'INPUT' ? e.type : ''"), str(value))
@@ -1918,6 +1944,41 @@ class Tab:
             if (was < want < at) or (at < want < was):
                 raise PageError(f"the slider goes from {was:g} to {at:g} and has no {want:g}")
         raise PageError(f"the slider only got to {at:g}")
+
+    @staticmethod
+    def _fill_parts(frame: Any, parts: list, value: str) -> None:
+        """Type a date or a time into a box that has a little box for each part of it."""
+        has = [part for part, _ in parts]
+        kind = ("datetime-local" if "hour" in has else "date" if "day" in has else "month") if "month" in has else "time"
+        try:
+            told = as_field(kind, value)
+        except ValueError as exc:
+            raise PageError(str(exc)) from None
+        m = re.fullmatch(r"(?:(\d{4})-(\d\d)(?:-(\d\d))?)?T?(?:(\d\d):(\d\d)(?::(\d\d))?)?", told)
+        if not m or not m[0]:
+            raise PageError(f"{value[:40]!r} is not the {'time' if kind == 'time' else 'date'} this box takes")
+        want = {k: int(v or 0) for k, v in zip(("year", "month", "day", "hour", "minute", "second"), m.groups())}
+        if "half" in has:
+            want.update(half=want["hour"] // 12, hour=want["hour"] % 12 or 12)
+        box = lambda n: frame.locator(f'[data-compass-part="{n}"]').first  # noqa: E731
+        now = lambda n: box(n).evaluate("e => [e.getAttribute('aria-valuenow'), e.innerText]", timeout=1500)  # noqa: E731
+        page = box(0).page
+        for n, part in enumerate(has):
+            box(n).click(timeout=4000)
+            if part == "half":
+                if now(n)[0] != str(want[part]):
+                    page.keyboard.type("ap"[want[part]])
+                if now(n)[0] not in (None, str(want[part])):  # it may go by letters of another language
+                    page.keyboard.press("ArrowUp")
+            else:
+                page.keyboard.type(f"{want[part]:0{4 if part == 'year' else 2}d}", delay=20)
+            page.wait_for_timeout(40)
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(80)
+        got = [now(n) for n in range(len(has))]
+        if any(have is not None and int(float(have)) != want[part] and not (part == "hour" and int(float(have)) % 12 == want[part] % 12)
+               for part, (have, _) in zip(has, got)):
+            raise PageError(f"the box now shows {' '.join(shown for _, shown in got)!r}")
 
     @staticmethod
     def _click(loc: Any, go: Callable[[str], None] | None = None) -> None:
@@ -2326,6 +2387,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             bits.append(f"type={e['type']}")
         if e.get("calendar"):
             bits.append("(opens a calendar: fill it with the date)")
+        if e.get("parts"):
+            bits.append(f"(one box for the whole {e['parts']}: fill it with all of it)")
         if e.get("list"):
             bits.append("(opens a list: choose from it)")
         if near and _low(near) != _low(name):
@@ -2685,7 +2748,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     if not check:
         return True, "", info
     if verb == "fill":
-        got_v = tab.value_of(sel)
+        got_v = tab.value_of(sel) if tab.chose_in != sel else None
         if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not (
                 tab.day_in == sel and re.search(rf"(?<!\d)0?{when(value).day}(?!\d)|^$", got_v[0])):  # picked in a calendar: the box has its own form
             return False, "value_mismatch", info
