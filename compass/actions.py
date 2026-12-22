@@ -2252,6 +2252,27 @@ class Tab:
         except Exception:  # noqa: BLE001
             return []
 
+    def stands(self, sel: str, verb: str, value: str) -> bool:
+        """Is what the step would set already so: the tab that is open, the radio button or the option that is chosen?"""
+        try:
+            if verb == "choose":
+                got = self.value_of(sel)
+                return bool(got) and "\n" not in got[0] and (same_option(got[0], value) or _low(got[1]) == _low(value))
+            return bool(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, """(e, verb) => { const b = e.control || e;
+              return b.matches('[role=tab][aria-selected=true],[role=radio][aria-checked=true],[role=menuitemradio][aria-checked=true],input[type=radio]:checked') ||
+              verb === 'check' && b.matches('input[type=checkbox]:checked,[role=checkbox][aria-checked=true],[role=switch][aria-checked=true]'); }""", verb)))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def sections(self) -> list[tuple[str, str]]:
+        """What heads the parts of the page, from top to bottom: headings, table captions, a row that is one wide cell."""
+        try:
+            return self.on(lambda tab: tab.evaluate("() => {" + _PRELUDE + """ return every('h1,h2,h3,h4,h5,h6,caption,legend,summary,[role=heading],tr > :only-child').filter(vis)
+              .filter(e => !e.matches('td,th') || e.colSpan > 1).map(e => [e.matches('td,th') ? 'ROW' : e.matches('[role=heading]') ? 'H' + (e.getAttribute('aria-level') || 2) : e.tagName, norm(e.innerText)])
+              .filter(x => x[1] && x[1].length <= 80).slice(0, 400); }"""))
+        except Exception:  # noqa: BLE001
+            return []
+
     def read_el(self, el: dict) -> str | None:
         got = self._read_el(el)
         return got.strip(" " + _QUOTES) if got and el.get("quoted") else got
@@ -2839,7 +2860,7 @@ def acting_params(skill: dict) -> set[str]:
             str((st.get("target") or {}).get("name") or "")) and steps[i - 1].get("verb") in ("fill", "choose") and rx.search(
                 str(steps[i - 1].get("value") or ""))) for i, st in enumerate(steps) if st in loose)
     named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | (
-        set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "")) if not loose and x.get("kind") == "pattern" else set())
+        set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "") + rx.findall((x.get("section") or ["", ""])[1])) if not loose and x.get("kind") == "pattern" else set())
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own
     used.update(x for p in ans.get("pick") or [] for x in rx.findall(p["value"]))  # "under {price}": the choice is made by it
@@ -2994,6 +3015,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
     if check and verb in ("click", "fill", "choose", "check", "uncheck", "press") and not got.get("to"):
         tab.ready()  # a link needs no script to work
+    stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
+    if stands:  # the open tab, the choice the page starts with: nothing has to change
+        info["stood"] = True
     try:
         tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
@@ -3030,7 +3054,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                                   quiet_s=2.0):
                 info["observed_after"] = observed_change(before_url, before_text, *tab.state())
                 return False, "no_change", info
-    elif step.get("after"):
+    elif step.get("after") and not stands:
         alts = [b for b in branches or [] if b.get("after")]
         hit: list[int] = []
         link = got.get("to") or "" if verb == "click" and chosen_by_task(step) and step["after"].get("url") else ""
@@ -3084,8 +3108,10 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
     number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
     out = []
-    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*\})", template)):
-        if piece == "{*}":
+    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*\}|\{\*:day\})", template)):
+        if piece == "{*:day}":
+            out.append(r"(?:mon|tues|wednes|thurs|fri|satur|sun)day")
+        elif piece == "{*}":
             out.append(r"[^\n]{1,60}?")
         elif i % 2 and fill_in(piece, values) != piece:
             out.append(r"\s*".join(re.escape(w) for w in fill_in(piece, values).split()))
@@ -3396,6 +3422,43 @@ def _but_one_name(spec: dict[str, Any], lines: list[str], values: dict[str, str]
 _FACT_START = r"(?:(?<![^\W_])|(?<=[a-z\d])(?=[A-Z]))"  # a new word, or the capital in "465gCalories"
 
 
+def _parts(text: str, heads: list, kind: str) -> list[tuple[int, int, str]]:
+    """The parts of the page that a heading of one kind begins: first line, the line after the last, and the heading."""
+    lines, at, found = [_low(x) for x in _lines(text)], 0, []
+    for k, said in heads:  # a heading may show as several lines ("Upcoming bank holidays" / "2027")
+        want = _low(said)
+        hit = next(((i, m) for i in range(at, len(lines)) if want.startswith(lines[i]) for m in range(1, 5) if " ".join(lines[i:i + m]) == want), None)
+        if hit:
+            at = sum(hit)
+            found.append((at - 1, k, said))
+    ends = lambda k: k == kind or k[0] == kind[0] == "H" and k[1:].isdigit() and k < kind  # an <h2> ends the part an <h3> began  # noqa: E731
+    return [(i, next((j for j, k2, _ in found[n + 1:] if ends(k2)), len(lines)), said) for n, (i, k, said) in enumerate(found) if k == kind]
+
+
+def section_of(line: str, text: str, heads: list, task: str, params: dict[str, str], acting: set[str]) -> list[str] | None:
+    """The part of the page the answer's line stands in, when its heading says something the task asks for and nothing else in
+    the route goes by: the "2027" over one of a dozen tables that each have a row "Summer bank holiday". [kind, heading]."""
+    loose = {n: v for n, v in params.items() if n not in acting and not value_in(line, {n: v})}
+    said = templatize(re.sub(r"https?://\S+", " ", task), params)
+    numbers = {x for x in re.findall(r"(?<![\w.,-])\d+(?![\w,-]|\.\d)", _PLACE.sub(" ", said)) if whole_at(x, line) < 0}
+    lines, best = [_low(x) for x in _lines(text)], None
+    for kind in dict.fromkeys(k for k, _ in heads):
+        parts = _parts(text, heads, kind)
+        if len({_low(x) for _, _, x in parts}) < 2:
+            continue
+        for a, b, head in parts:
+            if _low(line) in lines[a + 1:b] and [_low(x) for _, _, x in parts].count(_low(head)) == 1 and (
+                    value_in(head, loose) or any(whole_at(x, head) >= 0 for x in numbers)) and (best is None or b - a < best[0]):
+                best = (b - a, [kind, templatize(head, params)])
+    return best and best[1]
+
+
+def in_section(section: list[str], text: str, heads: list, values: dict[str, str]) -> str | None:
+    """The text of that part of the page, or None when the page has no such part, or two."""
+    got = [(a, b) for a, b, head in _parts(text, heads, section[0]) if _low(head) == _low(fill_in(section[1], values))]
+    return "\n".join(_lines(text)[got[0][0] + 1:got[0][1]]) if len(got) == 1 else None
+
+
 def said_in_heads(spec: dict[str, Any], heads: list, kind: str, values: dict[str, str]) -> list[str]:
     """What stands where the answer did in each heading of one kind. Before the thing's own name other words may stand
     ("Gustav Holst (1874-1934)", "Jean Sibelius (1865-1957)")."""
@@ -3516,6 +3579,7 @@ def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str],
         "secret_params": sorted(secret_params),
         "steps": steps,
         "answer": answer_spec,
+        "numbers": sorted(n for n, v in params.items() if n not in secret_params and re.fullmatch(r"\d[\d.,]*", str(v))),
     }
 
 
@@ -3547,18 +3611,20 @@ def _short_gaps(summary: str, params: dict[str, str], limits: set[str] | frozens
     return summary
 
 
-def template_regex(summary: str) -> re.Pattern | None:
-    """A saved task with its parameters as gaps, so a same-shaped task maps to it with no model call."""
+def template_regex(summary: str, numbers: list[str] | tuple = ()) -> re.Pattern | None:
+    """A saved task with its parameters as gaps, so a same-shaped task maps to it with no model call. ``numbers``: the gaps
+    that stand for one: "{holiday} {year}" has nothing else between its two to say where one ends."""
     parts = re.split(r"(\{[A-Za-z_][A-Za-z0-9_]{0,39}\})", summary)
     if len(parts) < 3:
         return None
     rx = ""
     seen: set[str] = set()
-    for p in parts:
+    for i, p in enumerate(parts):
         m = re.fullmatch(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})\}", p)
         if m:
             name = m.group(1)
-            rx += f"(?P={name})" if name in seen else f"(?P<{name}>.+?)"
+            beside = any(0 < j < len(parts) - 1 and parts[j].isspace() for j in (i - 1, i + 1))
+            rx += f"(?P={name})" if name in seen else f"(?P<{name}>" + (r"\d[\d.,]*" if beside and name in numbers else ".+?") + ")"
             seen.add(name)
         else:
             rx += re.escape(re.sub(r"\s+", " ", p).casefold())  # keep the spaces at its edges

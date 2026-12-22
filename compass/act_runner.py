@@ -74,7 +74,9 @@ from compass.actions import (
     out_of_place,
     place_under,
     read_answer,
+    in_section,
     said_in_heads,
+    section_of,
     render_observation,
     turned_away,
     route_skill,
@@ -630,7 +632,7 @@ class ActionRunner:
         low_task = _low(task)
         aligned = len(low_task) == len(task)
         for s, said in [(s, s["summary"]) for s in skills] + [(s, x) for s in skills for x in s.get("aliases") or []]:
-            rx = template_regex(said)
+            rx = template_regex(said, s.get("numbers") or [])
             m = rx.match(low_task) if rx else None
             if m and said != s["summary"] and any(len(str(v).split()) > ALIAS_WORDS for v in m.groupdict().values()):
                 continue  # a gap in a loose wording that swallowed half a sentence is no value
@@ -772,6 +774,7 @@ class ActionRunner:
         landed: tuple[str, str] | None = None  # the page a link was followed to: as recorded, as it is
         if start and (led := (skill["steps"][start - 1].get("after") or {}).get("url")):
             landed = (led, tab.url())
+        asis = not start
         follow = start > 0  # once a link chosen by a task value was followed, ids in addresses follow that value
         while i < len(skill["steps"]):
             step = skill["steps"][i]
@@ -809,6 +812,9 @@ class ActionRunner:
                         if ok:
                             tab.picked[i] = (who, step)
                 landed = info.pop("landed", None) or landed
+                asis = asis and ok and bool(info.get("stood"))
+                if asis and i == len(skill["steps"]) - 1:  # the page came as the steps leave it: what it showed from the start is the answer to them
+                    tab.start_text, tab.stood, before = "", [], []
             except NeedsApproval as exc:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
                 trace.confirm = getattr(exc, "about", None)
@@ -1076,13 +1082,26 @@ class ActionRunner:
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
-        fresh = lambda v: v if v and _low(v) not in old else None  # noqa: E731
-        in_place = lambda v, row=False: v if v and (exact or not out_of_place(  # noqa: E731
-            spec.get("around") or {}, v, text, values, str(skill.get("summary") or ""), row=row)) else None
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or []):
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
+        if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
+            text = in_section(spec["section"], text, tab.sections(), values)
+            if text is None:
+                return None, "", ""
+            spec, old = {**spec, "fresh": False}, set()
+            lines = [_low(x) for x in text.split("\n")]
+            got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+            return got if got[0] is not None and any(_low(got[0]) in x for x in lines) else (None, "", "")
+        return ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+
+    @staticmethod
+    def _read_in(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
+                 old: set[str]) -> tuple[str | None, str, str]:
+        fresh = lambda v: v if v and _low(v) not in old else None  # noqa: E731
+        in_place = lambda v, row=False: v if v and (exact or not out_of_place(  # noqa: E731
+            spec.get("around") or {}, v, text, values, str(skill.get("summary") or ""), row=row)) else None
         if spec.get("kind") == "several":
             rows_ = None
             if spec.get("cells"):
@@ -1819,7 +1838,7 @@ class ActionRunner:
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
-                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads()}
+                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "sections": tab.sections()}
 
     def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict], about: list[str], text: str) -> dict[str, Any] | None:
         """Where one value of a table came from: a page noted earlier, the page now, or the task's own words. ``about``: the other
@@ -2007,6 +2026,7 @@ class ActionRunner:
         elif out.get("verdict"):
             answer_spec = {"kind": "several", "names": []}  # the steps and the notes are saved; the verdict is the model's
         else:
+            out["acting"] = acting_params({"steps": steps, "start_url": templatize(url, params, url=True)})
             answer_spec, under = self._known_by(out, out, task, params)
             title = "" if fixed or under else title_beside(answer_spec, task, params)
             if title and "title" not in params:
@@ -2094,6 +2114,13 @@ class ActionRunner:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
             if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
+        if "acting" in out and (part := section_of(got["evidence"], out.get("final_text") or "", out.get("sections") or [], task, params, out["acting"])):
+            answer_spec["section"] = part
+            for k in ("beside", "place", "head", "newest"):
+                answer_spec.pop(k, None)
+        for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday": another date is another day of the week
+            if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec[k]):
+                answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
         return answer_spec, under
 
     def _several(self, out: dict, task: str, params: dict[str, str]) -> dict[str, Any]:
