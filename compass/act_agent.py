@@ -296,6 +296,8 @@ class AgentActions:
                              "params": _with_passwords(params or [], s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
+            if s.tab.strayed:
+                s.tab.strayed, why = False, f"{why}. The page now shows a later part of the list; go back to its start"
             out = self._page(s, status="driving", ok=False)
             out["error"] = f"not proven: {why}"
             return out

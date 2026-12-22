@@ -28,6 +28,7 @@ from pydantic import Field
 from atlas.compass.connector import Connector, PlaywrightPort
 from atlas.compass.connector_server import BearerGate, RateLimiter
 from atlas.compass.memory_store import MemoryStore
+from compass import several
 from compass.approvals import binding, question
 from compass.browser_flags import BrowserChoice, add_browser_flags, browser_from
 from compass.store import CompassStore, default_db_path
@@ -79,7 +80,7 @@ ACT_STEPS_HELP = (
 TABLE_HELP = (
     "Only when the task asks for more than one value: {names: [\"title\", \"price\"], rows: [[\"Kettle\", \"$31.00\"], ...]}. A list has one row for "
     "each thing, in page order; several facts about one thing are one row, and evidence then holds the whole line of each fact, one per line. "
-    "Each value exactly as the page shows it, \"\" when the thing has none."
+    "Each value exactly as the page shows it, \"\" when the thing has none. " + several.LONG_HELP + " Both go beside names and rows in this object."
 )
 
 STEPS_HELP = (

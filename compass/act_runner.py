@@ -809,6 +809,19 @@ class ActionRunner:
             tab.settle()  # a result that appears within the page may come from anywhere
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
+        if (spec.get("list") or {}).get("more"):
+            rows, off = tab.read_on(dict(spec["list"]), web._left(120.0)) if reacted and (exact or by_position) else ([], "")
+            trace.add(verb="read", ok=bool(rows), check=off or "passed", how="to the end")
+            if rows:
+                table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows}
+                tab.table = several.as_data(table)
+                return tab, True, "", several.in_words(table), " | ".join(rows[0]), skill
+            trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
+            if tab.strayed:  # in the middle of the list: whoever carries on starts afresh
+                tab.act("goto", "", fill_in(skill["start_url"], values))
+                tab.settle()
+                tab.strayed, trace.failed_at = False, 0
+            return tab, False, "answer_missing", None, "", skill
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         while True:
             text = tab.state()[1]
@@ -1094,6 +1107,9 @@ class ActionRunner:
             if deadline - time.monotonic() < 8:
                 trace.failure = "timeout"
                 break
+            if tab.strayed:  # a list could not be read to its end, and the page stands somewhere in the middle of it
+                trace.failure = "list_not_whole"
+                break
             try:
                 t_obs = time.monotonic()
                 obs = tab.observe()
@@ -1286,7 +1302,7 @@ class ActionRunner:
         for _ in range(2):
             text = tab.state()[1]
             got = self._look_once(tab, task, done, trace, meter, deadline)
-            if got or tab.state()[1] == text:
+            if got or tab.strayed or tab.state()[1] == text:
                 return got
         return None
 
@@ -1535,9 +1551,33 @@ class ActionRunner:
         trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
         return row
 
+    def _to_the_end(self, tab: Tab, table: dict, lines: list[list[str]]) -> str:
+        """Read the rest of a list whose first rows the model gave, into ``table``. Returns what is wrong, if anything is."""
+        rows, more = table["rows"], table.get("more")
+        if table.get("list") or len(rows) < 2 or not more and (
+                tab.told_more or tab.kept or not several.asked(self._task) or several.one_page(self._task) or several.says_how_many(self._task, len(rows))):
+            return ""
+        found = tab.learn_list(rows) if all(map(all, rows)) else None
+        if not more:  # it says that this is all; does the page?
+            to = tab.next_part(found, "") if found and found["count"] == found["before"] + len(rows) and not several.picks(self._task, self._named) else None
+            tab.told_more = True
+            return (f"a control {to['name']!r} follows the list. If the task wants what comes after it too, set `more` to it; if not, answer the same again"
+                    if to and not to.get("dead") else "")
+        if not found:
+            return "the rest of this list cannot be read for you: give every row that is asked for, with `more` \"\""
+        spec = {**{k: v for k, v in found.items() if k != "count"}, "more": more, "want": table["want"], "only": several.one_page(self._task)}
+        got, why = tab.read_on(spec, tab.web._left(120.0))
+        whole = lambda v, w: _low(v) == _low(w) or bool(cut := re.match(r"(.+?)\s*(?:\.{3}|\u2026)$", v)) and _low(w).startswith(_low(cut[1]))  # noqa: E731
+        if not why and not all(whole(v, w) for r, g in zip(rows, got) for v, w in zip(r, g)):
+            why = "the list read for you does not begin with the rows given"
+        if not why:
+            table.update(rows=got, list=spec, line=" | ".join(lines[0]))
+        return why
+
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
         if data.get("table"):
-            why = several.lines_of(data["table"], str(data.get("evidence") or ""), tab.state()[1], whole_at, self._elsewhere_said(tab))[1]
+            lines, why = several.lines_of(data["table"], str(data.get("evidence") or ""), tab.state()[1], whole_at, self._elsewhere_said(tab))
+            why = why or self._to_the_end(tab, data["table"], lines)
             return not why, why
         if self._verdict(tab, str(data.get("answer") or "")):
             return True, ""
@@ -1582,7 +1622,10 @@ class ActionRunner:
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
         known: dict[str, Any] = {}
-        if table:
+        if table and table.get("list"):  # read to its end already, and the page may have moved on
+            tab.table, answer, evidence = several.as_data(table), several.in_words(table), table["line"]
+            known = {"table": table, "beside": {}, "answer_el": None, "list": table["list"]}
+        elif table:
             rows = table["rows"]
             lines = several.lines_of(table, str(data.get("evidence") or ""), text, whole_at, self._elsewhere_said(tab))[0]
             whole = tab.uncut([v for r in rows for v in r])
@@ -1862,10 +1905,14 @@ class ActionRunner:
         if len(table["rows"]) == 1:
             return spec
         found, n = out.get("list"), len(table["rows"])
+        if (found or {}).get("more"):
+            return spec if several.picks(task, params) or found["want"] and not several.says_how_many(task, found["want"]) else {**spec, "list": found}
         said = several.says_how_many(task, n)
         # Not when the model chose among the things, or left some out: then only it can say which ones count next time.
         if not found or several.picks(task, params) or not (said or found["count"] == found["before"] + n):
             return spec
+        if not said:  # all that the page lists, however many those are next time
+            return {**spec, "list": {**{k: v for k, v in found.items() if k != "count"}, "more": "here", "want": 0, "only": True}}
         return {**spec, "list": {**found, "rows": n, "said": said}}
 
     @staticmethod

@@ -45,9 +45,9 @@ def test_a_list_is_given_as_rows_and_read_again_without_a_model(tmp_path, shop, 
     page("/kit", cards(("Pan", "$8.00"), ("Pot", "$14.50"), ("Wok", "$8.00"), extra="<p>New</p>"))
     r = _go(eng, shop, "/kit", say)
     assert r.answer == "Pan, $8.00\nPot, $14.50\nWok, $8.00" and r.model_calls == 0 and r.metadata["data"][2] == {"name": "Wok", "price": "$8.00"}
-    page("/kit", cards(("Iron", "$9.00"), ("Fan", "$12.00")))  # one fewer: is that all of them? The model looks
+    page("/kit", cards(("Iron", "$9.00"), ("Fan", "$12.00")))  # one fewer: still every product the page has
     r = _go(eng, shop, "/kit", say)
-    assert r.answer == "Iron, $9.00\nFan, $12.00" and r.model_calls == 1
+    assert r.answer == "Iron, $9.00\nFan, $12.00" and r.model_calls == 0
     eng.close()
 
 
@@ -81,9 +81,9 @@ def test_a_list_for_another_search_word(tmp_path, shop, page):
       function go(){ const w = q.value; h.textContent = 'Results for ' + w; t.innerHTML = '<tr><th>Name</th><th>Stock</th></tr>' + all[w].map(r => `<tr><td>${r[0]}</td><td>${r[1]} left</td></tr>`).join(''); }</script>""")
     rows = lambda *r: {"table": {"names": ["name", "stock"], "rows": [list(x) for x in r]}}  # noqa: E731
     actor = Actor([{"steps": [("fill", ("textbox", "Search"), "tea"), ("click", ("button", "Find"), "")], "last": True, "params": {"word": "tea"}},
-                   {"read": rows(("Assam", "4"), ("Sencha", "6"))}, {"read": rows(("Olive", "9"), ("Nut", "7"), ("Sesame", "8"))}])
+                   {"read": rows(("Assam", "4"), ("Sencha", "6"))}])  # a longer list for another word is no reason to ask
     eng = _eng(tmp_path, actor)
-    for word, want, calls in (("tea", "Assam, 4\nSencha, 6", 2), ("jam", "Fig, 3\nPlum, 5", 0), ("oil", "Olive, 9\nNut, 7\nSesame, 8", 1)):
+    for word, want, calls in (("tea", "Assam, 4\nSencha, 6", 2), ("jam", "Fig, 3\nPlum, 5", 0), ("oil", "Olive, 9\nNut, 7\nSesame, 8", 0)):
         r = _go(eng, shop, "/find", f"search for {word} and list each result with its stock")
         assert r.answer == want and r.model_calls == calls, (word, r.answer, r.metadata)
     eng.close()

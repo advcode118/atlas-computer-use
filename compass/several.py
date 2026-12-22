@@ -11,6 +11,7 @@ from typing import Any, Iterable
 from atlas.compass.pageweb import squash
 
 MOST = 60  # rows in one answer
+MOST_READ, MOST_PAGES = 2000, 100  # of a list that is read on by itself
 APART = 14  # lines of page text that the values of one thing may span
 _NUMBERS = "one two three four five six seven eight nine ten eleven twelve".split()
 _PICKS = re.compile(
@@ -20,15 +21,21 @@ _PICKS = re.compile(
 _MANY = re.compile(rf"\b(?:all|each|every|list|(?:first|top|last|next|latest) (?:\d+|{'|'.join(_NUMBERS[2:])}))\b", re.I)
 
 SCHEMA: dict[str, Any] = {
-    "type": "object", "additionalProperties": False, "required": ["names", "rows"],
+    "type": "object", "additionalProperties": False, "required": ["names", "rows", "more", "want"],
     "properties": {"names": {"type": "array", "items": {"type": "string"}},
-                   "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}},
+                   "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+                   "more": {"type": "string"}, "want": {"type": "integer"}},
 }
+LONG_HELP = (
+    "A long list that the task wants without a gap from its first thing on (all of it, or the first 25): write only the first 5 rows and set `more`, and the rest is "
+    "read for you. `more`: \"here\" when the page shows the rest, else the exact text or name of the control that leads to the rest (\"Next\", \"Load more\", or \"2\" "
+    "when there are only page numbers); \"\" when `rows` has everything, or when the task picks things out of the list. "
+    "`want`: with `more`, how many things the task asks for, 0 for all of them.")
 HELP = (
-    "- `table`: only when the task asks for more than one value; else names [] and rows []. `names`: what each value of a row is, in a word or two (\"title\", \"price\"). "
+    "- `table`: only when the task asks for more than one value; else names [], rows [], more \"\" and want 0. `names`: what each value of a row is, in a word or two (\"title\", \"price\"). "
     "`rows`: a list has one row for each thing, in page order, all that the task asks for and no others; several facts about one thing are one row. Each value "
     "exactly as the page shows it, \"\" when the thing has none. Then `answer` is \"\", and `evidence` is \"\" for a list, or for several facts about one thing "
-    "the whole line of each, one per line, in the order of `names`. Values noted with keep go in too: a comparison has one row for each thing compared.")
+    "the whole line of each, one per line, in the order of `names`. Values noted with keep go in too: a comparison has one row for each thing compared. " + LONG_HELP)
 
 
 def asked(task: str) -> bool:
@@ -54,6 +61,8 @@ def tidy(data: dict[str, Any]) -> dict[str, Any]:
     if rows:
         data["table"] = {"names": names, "rows": rows}
         data["answer"] = in_words(data["table"])
+        if more := squash(str(got.get("more") or ""))[:80]:
+            data["table"].update(more=more, want=max(0, int(got.get("want") or 0)))
     return data
 
 
@@ -122,6 +131,11 @@ def decides(task: str, named: Iterable[str] = ()) -> bool:
     for v in sorted(named, key=len, reverse=True):
         words = re.sub(re.escape(v), " ", words, flags=re.I)
     return bool(_DECIDES.search(words))
+
+
+def one_page(task: str) -> bool:
+    """Does the task itself keep to one page of the list?"""
+    return bool(re.search(r"\b(?:this|first|front|home|start|landing|main|same|current|the) ?page\b(?! \d)", re.sub(r"https?://\S+", " ", task), re.I))
 
 
 def says_how_many(task: str, n: int) -> bool:
@@ -206,18 +220,22 @@ LEARN_LIST_JS = "{" + _LIST + r"""
 """
 READ_LIST_JS = "{" + _LIST + r"""
   const box = spec.boxes.map(single).find(x => x); if (!box) return null;
-  const like = alike(box, spec.tag, spec.cls); const rows = [];
+  const like = alike(box, spec.tag, spec.cls); const rows = [], holes = [], full = [];
   if (like.slice(0, spec.before).some(k => !k.querySelector('th'))) return null;
-  for (let n = spec.before; n < Math.min(like.length, spec.before + spec.rows); n++) { const bl = block(like[n], like[n + 1]); const row = [];
+  for (let n = spec.before; n < Math.min(like.length, spec.before + (spec.rows || 1e9)); n++) { const bl = block(like[n], like[n + 1]); const row = []; let holed = false;
     for (const [kind, j, way, pre, post, number] of spec.facts) { const r = bl[j]; let e = null;
-      if (r && kind === 'c') { const f = [...r.querySelectorAll(way)].filter(seen); e = f.length === 1 ? f[0] : null; }
+      if (r && kind === 'c') { const f = [...r.querySelectorAll(way)].filter(seen); e = f.length === 1 ? f[0] : null; 
+        if (!f.length && !spec.rows) { row.push(''); holed = true; continue; } }  // it has none
       else if (r) { e = r; for (const s of way ? way.split('/') : []) { const [k, tag] = s.split(':'); e = e && e.children[+k]; if (!e || e.tagName !== tag) { e = null; break; } } }
       if (!e || !seen(e)) return { count: like.length, rows: null };
       let v = pre || post ? norm(e.innerText) : whole(norm(e.innerText), e); const t = low(v);
       if (!v || !t.startsWith(pre) || !t.endsWith(post) || t.length <= pre.length + post.length) return { count: like.length, rows: null };
       v = norm(v.slice(pre.length, v.length - post.length)); if (number && !/\d/.test(v)) return { count: like.length, rows: null };
       row.push(v); }
-    rows.push(row); }
+    (holed ? holes : full).push(bl); rows.push(row); }
+  // A thing without the fact has a line less than any that has it. As many lines: the fact is there in another form ("Sold out").
+  const tall = bl => bl.map(x => x.innerText).join('\n').split('\n').filter(norm).length;
+  if (holes.length && !(full.length && Math.max(...holes.map(tall)) < Math.min(...full.map(tall)))) return { count: like.length, rows: null };
   return { count: like.length, rows }; }
 """
 
@@ -227,6 +245,27 @@ UNCUT_JS = r"""
   for (const v of cut) { const got = new Set(all.filter(e => low(e.innerText) === low(v)).map(e => whole(norm(e.innerText), e)).filter(x => x));
     if (got.size === 1) out[v] = [...got][0]; }
   return out;
+"""
+
+
+# The control that shows the next part of a list: the one with the saved name (or the number of the next page), or with no
+# name anything so called, that stands nearest after the list, else nearest before it. Dead: this is the last page.
+NEXT_JS = "{" + _LIST + r"""
+  const box = spec.boxes.map(single).find(x => x); if (!box) return null;
+  const like = alike(box, spec.tag, spec.cls), last = like[like.length - 1] || box, first = like[spec.before] || box;
+  const usual = /^(?:next(?: page| results)?|(?:load|show|view|see) more(?: (?:results|products|items|posts))?|more results|older posts)\W*$/i;
+  const number = /^\d+$/.test(name), want = number ? String(page) : maskd(name);
+  const names = e => [nameOf(e), norm(e.innerText), norm(e.getAttribute('title'))].filter(Boolean);
+  const fits = e => names(e).some(n => !name ? usual.test(n) : number ? n === want || new RegExp('^(?:go to )?page ' + want + '$', 'i').test(n) : maskd(n) === want || want.length > 3 && maskd(n).startsWith(want + ' '));
+  const all = [...new Set([...listed(), ...document.querySelectorAll('button,a,[role=button]')])].filter(e => vis(e) && !like.some(k => k.contains(e)));
+  let hit = all.filter(fits); if (!hit.length && !number) hit = all.filter(e => e.matches('a[rel~=next]'));
+  if (!hit.length) return null;
+  const after = hit.filter(e => last.compareDocumentPosition(e) & 4), before = hit.filter(e => e.compareDocumentPosition(first) & 4);
+  const e = after.length ? after[0] : spec.under || !name ? null : before[before.length - 1]; if (!e) return null;  // once under the list, always there
+  const dead = x => x.disabled || x.getAttribute('aria-disabled') === 'true' || [...x.classList].some(c => /(?:^|[-_])(?:disabled|inactive)$/i.test(c));
+  if (dead(e) || e.parentElement && e.parentElement.children.length < 3 && dead(e.parentElement) || getComputedStyle(e).pointerEvents === 'none') return { dead: true };
+  every('[data-compass-next]').forEach(x => x.removeAttribute('data-compass-next')); e.setAttribute('data-compass-next', '1');
+  return { sel: '[data-compass-next="1"]', name: nameOf(e) || names(e)[0] || 'next', under: !!after.length }; }
 """
 
 

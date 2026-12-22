@@ -1104,6 +1104,8 @@ class Tab:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
         self.table: Any = None  # the last answer when it was more than one value: a dict, or one for each thing of a list
+        self.told_more = False  # whether the model was asked if the list goes on
+        self.strayed = False  # a list was read on: the page is no longer where the steps led
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
@@ -1944,6 +1946,91 @@ class Tab:
             return self.on(lambda tab: tab.evaluate("(spec) => {" + _PRELUDE + several.READ_LIST_JS + "}", spec))
         except Exception:  # noqa: BLE001
             return None
+
+    def next_part(self, spec: dict, name: str, page: int = 2) -> dict | None:
+        """The control that shows the next part of the list, by its name or, with none, by what such controls are called."""
+        return self.on(lambda tab: tab.evaluate("([spec, name, page]) => {" + _PRELUDE + several.NEXT_JS + "}", [spec, name, page]))
+
+    def read_on(self, spec: dict, most_s: float) -> tuple[list[list[str]], str]:
+        """Every row of a list that goes on after the page or below it, or what kept it from being read to its end.
+
+        ``spec``: the list, with ``more`` (the control that leads on, or "here"), ``want`` (how many things, 0 for all), ``only``
+        (never leave this page) and, once learned, ``size`` (the rows on a full page). A list with a gap is worse than none:
+        when it is not certain that the next part came, or that there is none, nothing is returned."""
+        end = time.monotonic() + most_s
+        first = {k: v for k, v in spec.items() if k != "rows"}
+        want, name = spec["want"], "" if _low(spec["more"]) == "here" else spec["more"]
+
+        def now(was: list | None = None, at: str = "") -> list | None:
+            """The rows the page shows once they differ from ``was`` and have come to rest; ``was`` if another address than ``at`` has the same."""
+            t0 = time.monotonic()
+            stop, last, since = min(end, t0 + 12.0), None, 0.0
+            while time.monotonic() < stop:
+                rows = (self.read_list(first) or {}).get("rows")
+                if rows and rows == was and time.monotonic() - t0 > 2.0 and not self.loading() and self.url() != at:
+                    return rows
+                if not rows or rows == was:
+                    last = None
+                elif rows != last:
+                    last, since = rows, time.monotonic()
+                elif time.monotonic() - since > 0.3 and not self.loading() or time.monotonic() - since > 2.0:
+                    return rows
+                self.on(lambda t: t.wait_for_timeout(100))
+            return None
+
+        def leads_on() -> dict | None:
+            to = self.next_part(first, name, page + 1)
+            if to is None:  # the page may still be drawing it
+                self.on(lambda t: t.wait_for_timeout(600))
+                to = self.next_part(first, name, page + 1)
+            return to if to and not to.get("dead") else None
+
+        shown = now()
+        if not shown:
+            return [], "the list was not found on the page, or not every thing in it shows the same facts"
+        rows, page, size, same = list(shown), 1, len(shown), False
+        while not (want and len(rows) >= want or spec.get("only")):
+            if len(rows) > several.MOST_READ or page > several.MOST_PAGES or time.monotonic() > end:
+                return [], f"the list goes on after {len(rows)} rows on {page} pages"
+            to = leads_on()
+            if to is None:
+                if name and page == 1 and size >= spec.get("size", 0):
+                    return [], f"there is no control {name!r} by the list"
+                grown = self._grown(first, shown) if not name else None
+                if not grown:
+                    break
+                shown, rows, page = grown, list(grown), page + 1
+                continue
+            name, first["under"] = name or to["name"], to["under"]
+            self.strayed, at = True, self.url()
+            self.act("click", to["sel"])
+            got = now(shown, at)
+            if not got or got == shown and same:
+                return [], f"part {page + 1} of the list did not come"
+            if got == shown:  # "Next" on a list's bare address may lead to its page 1: once more from there
+                same = True
+                continue
+            if got[:len(shown)] == shown:  # added below
+                rows = list(got)
+            elif got[:2] == shown[-2:] or got == rows[:len(got)]:
+                return [], "the parts of the list overlap"
+            else:
+                rows += got
+            shown, page = got, page + 1
+        self.strayed = False
+        spec.update(size=size, more=name or "here", under=first.get("under", False))
+        return rows[:want] if want else rows, ""
+
+    def _grown(self, spec: dict, shown: list) -> list | None:
+        """The rows after a scroll to the end of the page, if that brought more."""
+        self.on(lambda t: t.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)"))
+        end, busy = time.monotonic() + 8.0, time.monotonic() + 0.8
+        while time.monotonic() < end and (time.monotonic() < busy or self.loading()):
+            rows = (self.read_list(spec) or {}).get("rows") or []
+            if len(rows) > len(shown) and rows[:len(shown)] == shown:
+                return rows
+            self.on(lambda t: t.wait_for_timeout(100))
+        return None
 
     def read_label(self, label: str, block: bool = False) -> str | None:
         try:
