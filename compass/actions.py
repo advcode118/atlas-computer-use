@@ -682,6 +682,29 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
       if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;
 }"""
+# A cell known by what heads its row and its column: [cell, row's words, column's words] for every table, spans counted.
+_CELLS = r"""
+  const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
+  const cells = () => { const out = [];
+    for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) {
+      const rows = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 400), grid = rows.map(() => []);
+      rows.forEach((r, y) => { let x = 0; for (const c of r.querySelectorAll('td,th,[role=cell],[role=gridcell],[role=columnheader],[role=rowheader]')) {
+        if (c.closest('tr,[role=row]') !== r) continue; while (grid[y][x]) x++;
+        const w = Math.min(c.colSpan || 1, 60), h = Math.min(c.rowSpan || 1, rows.length - y);
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) grid[y + j][x + i] = c; x += w; } });
+      const head = c => c && c.matches('th,[role=columnheader],[role=rowheader]');
+      const heads = rows.map((r, y) => y === 0 || !!r.closest('thead') || grid[y].length > 1 && grid[y].every(head));
+      grid.forEach((row, y) => { if (heads[y]) return; row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
+        const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
+        const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
+        out.push([c, left, over]); }); }); }
+    return out; };
+"""
+CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
+  for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && left.has(plain(values[r])) && over.has(plain(values[c]))) return {row: r, col: c};
+  return null; }"""
+READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => left.has(plain(row)) && over.has(plain(col)) && vis(c)).map(([c]) => norm(c.innerText)));
+  return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
 # A checkbox or radio that cannot take a click itself because its own label draws something over it.
@@ -2252,6 +2275,17 @@ class Tab:
         except Exception:  # noqa: BLE001
             return []
 
+    def cross(self, answer: str, values: dict[str, str]) -> dict | None:
+        """The two values that name the answer's row and its column in a table, when no other table says something else."""
+        try:
+            got = self.on(lambda tab: tab.evaluate(CROSS_JS, [answer, values])) if len(values) > 1 else None
+            return got if got and _low(self.read_cross(values[got["row"]], values[got["col"]])) == _low(answer) else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def read_cross(self, row: str, col: str) -> str | None:
+        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col]))
+
     def stands(self, sel: str, verb: str, value: str) -> bool:
         """Is what the step would set already so: the tab that is open, the radio button or the option that is chosen?"""
         try:
@@ -2859,7 +2893,7 @@ def acting_params(skill: dict) -> set[str]:
         (st.get("target") or {}).get("role") == "link" or not (st.get("sends") or st.get("commits")) and i and _GO.match(
             str((st.get("target") or {}).get("name") or "")) and steps[i - 1].get("verb") in ("fill", "choose") and rx.search(
                 str(steps[i - 1].get("value") or ""))) for i, st in enumerate(steps) if st in loose)
-    named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | (
+    named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | set((x.get("cross") or {}).values() if opened else ()) | (
         set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "") + rx.findall((x.get("section") or ["", ""])[1])) if not loose and x.get("kind") == "pattern" else set())
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own

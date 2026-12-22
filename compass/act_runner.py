@@ -1122,6 +1122,10 @@ class ActionRunner:
             table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows_}
             tab.table = several.as_data(table)
             return several.in_words(table), line, "table"
+        if cross := spec.get("cross"):  # "18 to 20" over the column, "April 2025" before the row
+            row, col = (str(values.get(cross[k]) or "") for k in ("row", "col"))
+            got = tab.read_cross(row, col) if row and col else None
+            return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
         answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
         el = fill_in(spec.get("el") or {}, values)
@@ -1779,7 +1783,7 @@ class ActionRunner:
     def _where(tab: Tab, answer: str, task: str, params: dict[str, str]) -> dict[str, Any]:
         """Where on the page ``answer`` stands: its element, and the way to it from each value of the task."""
         if not answer or len(answer) > 200:
-            return {"beside": {}, "answer_el": None}
+            return {"beside": {}, "answer_el": None, "cross": None}
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
         ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
         el = tab.answer_el(answer, words)
@@ -1788,7 +1792,7 @@ class ActionRunner:
                 el["quoted"] = True
                 break
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el}
+                "answer_el": el, "cross": tab.cross(answer, params)}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -2114,6 +2118,9 @@ class ActionRunner:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
             if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
+        if got.get("cross") and not under and set(got["cross"].values()) <= set(params):
+            answer_spec["cross"] = got["cross"]
+            return answer_spec, under
         own_card = answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))
         if "acting" in out and not own_card and (part := section_of(got["evidence"], out.get("final_text") or "", out.get("sections") or [], task, params, out["acting"])):
             answer_spec["section"] = part
