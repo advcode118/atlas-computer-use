@@ -51,7 +51,7 @@ Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser
 - **Why the speed bar was missed.** Browser Use took 15 s a task here, against 24 to 25 s in sets 20 and 21. The model and the sites both changed, so this set cannot say which of them made it faster. Compass's repeats took 6.0 s, against 6.6 s in set 21. The 14 repeats that ran with no model took 3.2 s, 4.4x faster than Browser Use on the same tasks; the 30 that called the model took 7.3 s, 2.1x faster.
 - **The one wrong answer** was a related question: "search for Quercus robur and tell me the family listed for it" gave the seven families in the page's filter menu, from saved steps, because the menu has the heading "Family".
 - **All 44 repeats were right**, reworded and casual ones included.
-- **Browser Use's four wrong answers are the grader's**: its answers hold the right value but are longer than the frozen grader allows for a number, or say the year in bold between other numbers. All four are right when read.
+- **Browser Use's four wrong answers are the grader's**: its answers hold the right value but are longer than the frozen grader allows (200 characters for a number, 300 for a text). All four are right when read.
 
 ## Set 22: a check of look-alike rows, one wrong answer, so it failed
 
