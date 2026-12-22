@@ -1,4 +1,4 @@
-"""Compass v1 command-line interface (`compass run`, `act`, `login`, `logout`, `sessions`, `stats`, `skills`)."""
+"""Compass v1 command-line interface (`compass run`, `act`, `login`, `logout`, `sessions`, `stats`, `skills`, `forget`)."""
 from __future__ import annotations
 
 import argparse
@@ -81,8 +81,13 @@ def main(argv: list[str] | None = None) -> None:
     p_stats.add_argument("--json", action="store_true", dest="as_json", help="Print stats as JSON")
     p_stats.add_argument("--reset", action="store_true", help="Reset run telemetry counters (keeps learned skills)")
 
-    p_skills = sub.add_parser("skills", help="List learned parameterised site skills in local SQLite")
+    p_skills = sub.add_parser("skills", help="List what is saved: lookups from `run` and routes from `act`")
     p_skills.add_argument("--db", default=None, help="Path to local SQLite DB")
+
+    p_forget = sub.add_parser("forget", help="Delete a saved skill or route, or all of one site")
+    p_forget.add_argument("skill_id", nargs="?", default="", help="Its id, from `compass skills`")
+    p_forget.add_argument("--site", default="", help="Delete everything saved for this site instead")
+    p_forget.add_argument("--db", default=None, help="Path to local SQLite DB")
 
     p_act = sub.add_parser("act", help="Do a task on a site: click, type, choose. Repeats replay the saved steps")
     p_act.add_argument("task", help="What to do, with every value it needs")
@@ -160,8 +165,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "skills":
         store = CompassStore(args.db)
         try:
-            skills = store.all_skills()
-            if not skills:
+            skills, routes = store.all_skills(), store.all_action_skills()
+            if not skills and not routes:
                 print(f"No learned skills yet in {store.path}")
                 return
             for sk in skills:
@@ -170,8 +175,24 @@ def main(argv: list[str] | None = None) -> None:
                     f"- {sk['skill_id']}  [{sk['primary_site']}]  uses={sk['uses']} failures={sk['failures']}  "
                     f"params=({params})\n    {sk['summary']}"
                 )
+            for r in routes:
+                print(f"- {r['skill_id']}  [{r['site']}]  uses={r['uses']} failures={r['failures']}  "
+                      f"params=({', '.join(r.get('params') or []) or '(none)'}) steps={len(r['steps'])}\n    {r['summary']}")
         finally:
             store.close()
+        return
+
+    if args.cmd == "forget":
+        if bool(args.skill_id) == bool(args.site):
+            parser.error("forget: give one id (see `compass skills`), or --site")
+        store = CompassStore(args.db)
+        try:
+            gone = store.forget(args.skill_id, args.site)
+        finally:
+            store.close()
+        print(f"forgot {gone}" if gone else "nothing saved under that name")
+        if not gone:
+            sys.exit(1)
 
 
 if __name__ == "__main__":

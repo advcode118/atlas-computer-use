@@ -34,6 +34,7 @@ from compass.actions import (
     names_in,
     names_it,
     part_of,
+    likeliest,
     lines_around,
     lone_letter,
     pinned,
@@ -575,14 +576,14 @@ class ActionRunner:
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
         # one small model call to map a reworded task onto a saved route, or its first part onto pieces of saved routes
-        skills = [s for s in skills if s["steps"] and says_fixed(s, task)]  # reading the start page takes the model no longer than this
-        pieces = pieces_for([s for s in saved if s["steps"]], url, may_send=may_send)
+        skills = likeliest([s for s in skills if s["steps"] and says_fixed(s, task)], task, 8)  # reading the start page takes the model no longer than this
+        pieces = pieces_for(likeliest([s for s in saved if s["steps"]], task, 40), url, may_send=may_send)
         if not skills and not pieces:
             return None, {}, ""
         if ahead:
             ahead()
         listing = [{"skill_id": s["skill_id"], "task": s["summary"], "params": s.get("params") or [],
-                    "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills[:8]]
+                    "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
                                        deadline=deadline, most_s=TURN_S, json_schema=ROUTE_SCHEMA, schema_name="route",

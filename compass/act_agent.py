@@ -24,6 +24,7 @@ from compass.actions import (
     says_fixed,
     challenge_on,
     is_external,
+    likeliest,
     render_observation,
     site_of,
     spans_for,
@@ -194,7 +195,7 @@ class AgentActions:
                         return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
                                 "error": "the saved route for this task commits to something", "note": "nothing was opened"}
                 return self._replay(task, url, site, key, allow_sends, web, skill, vals, how)
-            offered = pieces_for([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], url, may_send=allow_sends)
+            offered = pieces_for(likeliest([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], task, 40), url, may_send=allow_sends)
             if pieces:
                 joined = join(offered, [{"piece_id": p.get("piece_id"), "params": [{"name": k, "value": v} for k, v in (p.get("values") or {}).items()]}
                                         for p in pieces], task, url)
@@ -218,8 +219,8 @@ class AgentActions:
         out = self._page(s, status="driving")
         routes = [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [],
                    "steps": [_describe(x) for x in r["steps"]][:14]}
-                  for r in self.eng.store.action_skills_for_site(site)
-                  if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)][:8]
+                  for r in likeliest([r for r in self.eng.store.action_skills_for_site(site)
+                                      if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)], task, 8)]
         if routes:
             out["saved_routes"] = routes
             out["hint"] = ("If one saved route does exactly this task with other values, call act_start again with its "

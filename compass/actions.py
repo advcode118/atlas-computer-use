@@ -2210,6 +2210,17 @@ def acting_params(skill: dict) -> set[str]:
     return used
 
 
+def likeliest(routes: list[dict], task: str, most: int) -> list[dict]:
+    """The saved routes whose task shares the most words with this one, for a model to choose from. Alike: the more used first."""
+    def words(x: str) -> set[str]:
+        return {w[:5] for w in re.findall(r"[^\W\d_]{3,}", re.sub(r"\{[^{}]*\}", " ", _URL_IN_TEXT.sub(" ", _low(x))))}
+    mine = words(task)
+
+    def alike(route: dict) -> float:
+        return max(len(mine & w) / (len(w) or 1) ** 0.5 for w in (words(x) for x in [route["summary"], *(route.get("aliases") or [])]))
+    return sorted(routes, key=alike, reverse=True)[:most]
+
+
 _PLACE_WORDS = re.compile(r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|next|previous|other|top|bottom|left|"
                           r"right|most|least|cheapest|dearest|highest|lowest|newest|latest|oldest|best|worst|not|without|\d[\d.,]*\w*)\b")
 

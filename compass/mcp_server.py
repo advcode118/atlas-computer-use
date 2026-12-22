@@ -353,6 +353,11 @@ def build_mcp(
         return _safe(_acts().close, session_id)
 
     @mcp.tool(structured_output=True)
+    def act_forget(skill_id: Annotated[str, Field(description="skill_id of the saved route, from the act_start result that replayed it")]) -> dict[str, Any]:
+        """Delete a saved route whose replay gave a wrong result, so the task is done afresh and saved again."""
+        return {"ok": True, "forgotten": store.forget(skill_id)}
+
+    @mcp.tool(structured_output=True)
     def compass_stats() -> dict[str, Any]:
         """Skills saved and replayed through this MCP server (`mcp`), plus Python/CLI engine stats."""
         return {"ok": True, "mcp": connector.store.counts(), **store.stats()}

@@ -520,12 +520,32 @@ class CompassStore:
             row = self._conn.execute("SELECT body_json FROM action_skills WHERE skill_id = ?", (skill_id,)).fetchone()
         return json.loads(row["body_json"]) if row else None
 
-    def action_skills_for_site(self, site: str, most: int = 12) -> list[dict[str, Any]]:
+    def action_skills_for_site(self, site: str, most: int = 500) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT body_json FROM action_skills WHERE site = ? ORDER BY failures > 1, uses DESC, saved_at DESC LIMIT ?", (site, most)
             ).fetchall()
         return [json.loads(r["body_json"]) for r in rows]
+
+    def all_action_skills(self) -> list[dict[str, Any]]:
+        """Every saved route with how often it was used, the newest first."""
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM action_skills ORDER BY site, saved_at DESC").fetchall()
+        return [{**json.loads(r["body_json"]), "uses": r["uses"], "failures": r["failures"], "saved_at": r["saved_at"]} for r in rows]
+
+    def forget(self, skill_id: str = "", site: str = "") -> int:
+        """Delete one saved skill or route, or all of a site's, with the tasks that led to them. Says how many."""
+        gone = 0
+        with self._lock:
+            for table, pointers, where in (("skills", "exact_pointers", "primary_site"), ("action_skills", "action_pointers", "site")):
+                ids = [r["skill_id"] for r in self._conn.execute(
+                    f"SELECT skill_id FROM {table} WHERE {'skill_id' if skill_id else where} = ?", (skill_id or site,)).fetchall()]
+                for one in ids:
+                    self._conn.execute(f"DELETE FROM {pointers} WHERE skill_id = ?", (one,))
+                    self._conn.execute(f"DELETE FROM {table} WHERE skill_id = ?", (one,))
+                gone += len(ids)
+            self._conn.commit()
+        return gone
 
     def action_skill_works(self, skill_id: str) -> bool:
         """Has this route worked before, and not failed twice in a row since?"""
