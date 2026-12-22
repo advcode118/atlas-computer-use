@@ -741,7 +741,22 @@ class BrowserSession:
             try:
                 self._busy = _loading(self._tab)
                 self._tab.on("response", self._arrived)
-                self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
+                self._files: list = []  # downloads that the address itself started
+
+                def took(download):
+                    self._files.append(download)
+                self._tab.on("download", took)
+                try:
+                    self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
+                except Exception as exc:  # noqa: BLE001
+                    if "Download is starting" not in str(exc):
+                        raise
+                    self._response = None
+                    for _ in range(300):
+                        if self._files:
+                            break
+                        self._tab.wait_for_timeout(50)
+                self._tab.remove_listener("download", took)
                 if settle:  # callers that wait for the page their own way skip this
                     _settle(self._tab, self._busy)
                 return _snapshot(self._tab, url, self._response)

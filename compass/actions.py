@@ -36,6 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
+from compass.files import file_text, free_path
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
@@ -47,7 +48,7 @@ MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
 MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
-MAX_DOWNLOAD_PREVIEW_BYTES = 16_384
+FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
 MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
@@ -1047,6 +1048,8 @@ class Tab:
 
         def listen(_b):
             self._watch(self.session._tab)
+            for dl in self.session._files:  # the start address is itself a file
+                self._capture_download(dl)
             ctx = self.session._own_context or self.session._tab.context
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
@@ -1100,49 +1103,43 @@ class Tab:
         """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
         try:
             raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
-            safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(raw_name).name).strip("._") or "download.bin"
+            safe_name = re.sub(r"[^\w. ()+-]+", "_", Path(raw_name).name).strip("._ ")[-120:] or "download.bin"
             if self._download_dir is None:
                 self._download_dir = Path(tempfile.mkdtemp(prefix="compass_dl_"))
-            dest = self._download_dir / f"{len(self.downloads) + 1}_{safe_name}"
+            dest = free_path(self._download_dir, safe_name)
             dl.save_as(str(dest))
             data = dest.read_bytes()
-            digest = hashlib.sha256(data).hexdigest()[:16]
-            preview = ""
-            line_count = 0
-            truncated = len(data) > MAX_DOWNLOAD_PREVIEW_BYTES
-            if data and b"\x00" not in data[:4096]:
-                try:
-                    decoded = data[:MAX_DOWNLOAD_PREVIEW_BYTES].decode("utf-8")
-                    lines = [ln.strip() for ln in decoded.replace("\r\n", "\n").split("\n") if ln.strip()]
-                    line_count = len(lines)
-                    full_joined = "\n".join(lines)
-                    if len(full_joined) > MAX_DOWNLOAD_PREVIEW_CHARS:
-                        truncated = True
-                    preview = full_joined[:MAX_DOWNLOAD_PREVIEW_CHARS]
-                except UnicodeDecodeError:
-                    preview = ""
+            text = file_text(data)
             self.downloads.append({
                 "filename": raw_name[:160],
                 "path": str(dest),
                 "size_bytes": len(data),
-                "sha256": digest,
+                "sha256": hashlib.sha256(data).hexdigest()[:16],
                 "url": str(getattr(dl, "url", "") or "")[:300],
-                "lines": line_count,
-                "truncated": truncated,
-                "preview": preview,
+                "lines": text.count("\n") + 1 if text else 0,
+                "truncated": len(text) > MAX_DOWNLOAD_PREVIEW_CHARS,
+                "preview": text[:MAX_DOWNLOAD_PREVIEW_CHARS],
+                "text": text,
             })
         except Exception:  # noqa: BLE001 - never crash the browser loop on a download hook
             pass
 
-    def _download_lines(self) -> list[str]:
+    def files(self) -> list[dict[str, Any]]:
+        """The files this run downloaded, for the caller. ``path`` only when they are kept."""
+        keys = ("filename", "size_bytes", "sha256", "lines", "truncated", "url", "preview", *(() if self._owns_download_dir else ("path",)))
+        return [{k: d.get(k) for k in keys} for d in self.downloads]
+
+    def _download_lines(self, most: int | None = None) -> list[str]:
+        """The files of this run as lines of the page: the name, then what it says (``most``: only its first lines)."""
         out: list[str] = []
         for d in self.downloads[-5:]:
-            head = f'Download {json.dumps(d["filename"], ensure_ascii=False)} ({d["size_bytes"]} bytes, sha256={d["sha256"]})'
-            if d.get("preview"):
-                compact = " | ".join(ln for ln in d["preview"].split("\n")[:6])
-                out.append(f"{head}: {compact[:600]}")
-            else:
-                out.append(head)
+            out += [f'Download {json.dumps(d["filename"], ensure_ascii=False)}', f'File size: {d["size_bytes"]} bytes']
+            lines = str(d.get("text") or "").split("\n") if d.get("text") else []
+            out += [FILE_LINE + x for x in lines[:most]]
+            if not lines:
+                out.append("(this kind of file has no text to read)")
+            elif most is not None and len(lines) > most:
+                out.append(f"({len(lines) - most} more lines, further down)")
         return out
 
     def url(self) -> str:
@@ -1269,7 +1266,8 @@ class Tab:
             if self.dialogs:
                 obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
             if self.downloads:
-                obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(self._download_lines())
+                # its first lines come first: a long page is cut at the end, where the whole file stands
+                obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
                 obs["downloads"] = [
                     {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                     for d in self.downloads[-5:]
@@ -1415,7 +1413,7 @@ class Tab:
                     now_sig = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin]; }")
+                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
@@ -1426,7 +1424,8 @@ class Tab:
                 still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
                 was = self._was  # another view of the same document, with most of the text gone: the new one is on its way
                 bare = was and now_sig and now_sig[3] == was[3] and now_sig[0].partition("#")[0] != was[0].partition("#")[0] and now_sig[1] < was[1] / 3
-                if (now_sig is None or now_sig[1] < 20 or bare and still < 1.2 and not brisk) and still < 2.5 and t - begun < 3.0:
+                empty = now_sig and now_sig[1] < 20 and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))  # a few words and a link may be all
+                if (now_sig is None or empty or bare and still < 1.2 and not brisk) and still < 2.5 and t - begun < 3.0:
                     pass  # as when the page is blank
                 elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
                     pass
@@ -1595,7 +1594,15 @@ class Tab:
                 s._web._allowed(str(value))
                 if getattr(s._web, "_state", None) and site_of(str(value)) != site_of(self.start_url):
                     raise PageError("signed in, only addresses on this site can be opened")  # an address can carry data out
-                tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
+                got = len(self.downloads)
+                try:
+                    tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
+                except Exception as exc:  # noqa: BLE001
+                    if "Download is starting" not in str(exc):
+                        raise
+                    end = time.monotonic() + 15.0  # the address is a file (a PDF, a spreadsheet)
+                    while len(self.downloads) == got and time.monotonic() < end:
+                        tab.wait_for_timeout(100)
             elif verb == "hover":
                 loc.hover(timeout=6000)
             elif verb == "scroll":
@@ -1625,7 +1632,17 @@ class Tab:
                 page.bring_to_front()
                 s._tab, s._busy = page, _loading(page)
             elif verb == "upload":
-                loc.set_input_files(str(value), timeout=6000)
+                if self._of(loc, "e => e.tagName === 'INPUT' && e.type === 'file'"):
+                    loc.set_input_files(str(value), timeout=6000)
+                else:  # a styled button: the real file box is hidden and opens when the button is clicked
+                    try:
+                        with tab.expect_file_chooser(timeout=3000) as box:
+                            self._click(loc)
+                    except PageError:
+                        raise
+                    except Exception:  # noqa: BLE001
+                        raise PageError("no file box opened: this is not a button that takes a file") from None
+                    box.value.set_files(str(value), timeout=6000)
                 self.attachments.append(attachment_metadata(value))
             elif verb == "drag":
                 loc.drag_to(self._in(tab, sel2).locator(sel2).first, timeout=6000)
@@ -1965,7 +1982,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
 def _after_marks(before_text: str, after_text: str) -> list[str]:
     """Up to three short lines the step made appear: the evidence that it did something."""
     old = {_low(x) for x in _lines(before_text)}
-    fresh = [x for x in _lines(after_text) if _low(x) not in old and 2 < len(x) <= 80]
+    fresh = [x for x in _lines(after_text) if _low(x) not in old and 2 < len(x) <= 80 and not x.startswith("File ")]  # a file changes
     fresh.sort(key=_mark_rank)
     return fresh[:3]
 

@@ -90,6 +90,7 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--allow-sends", action="store_true", help="Let steps send data (sign in, submit a form, add to a cart). "
                        "You are asked before each step that buys, pays, posts, sends, deletes or books")
     p_act.add_argument("--yes", action="store_true", help="With --allow-sends: approve those too, without being asked")
+    p_act.add_argument("--downloads", default=None, metavar="DIR", help="Keep the files the task downloads in this folder (else they are read, then deleted)")
     p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
     p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.cmd in ("run", "act"):
         more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,
-                "session": args.session, "enable_vision": args.vision} if args.cmd == "act" else {}
+                "session": args.session, "enable_vision": args.vision, "download_dir": args.downloads} if args.cmd == "act" else {}
         res = getattr(compass, args.cmd)(
             args.task,
             args.url,

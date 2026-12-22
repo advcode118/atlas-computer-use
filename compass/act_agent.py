@@ -79,9 +79,9 @@ def _with_passwords(params: list[dict[str, str]], recorded: list[dict], task: st
 
 
 class AgentActions:
-    def __init__(self, engine: "Compass", *, trace_dir: str | None = None):
+    def __init__(self, engine: "Compass", *, trace_dir: str | None = None, download_dir: str | None = None):
         self.eng = engine
-        self.runner = ActionRunner(engine, trace_dir=trace_dir)
+        self.runner = ActionRunner(engine, trace_dir=trace_dir, download_dir=download_dir)
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.Lock()
         self._yes = Yes()  # for saved routes, asked about before anything is open
@@ -206,7 +206,7 @@ class AgentActions:
             trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url, private=login is not None)
             if login is not None:
                 trace.hide.extend(sessions.private_secrets(login))
-            tab = Tab(web, url)
+            tab = Tab(web, url, download_dir=self.runner.download_dir)
             if login is not None:
                 tab.account = login.account or login.name
             if gone := self._signed_out(tab, web, url):
@@ -296,10 +296,7 @@ class AgentActions:
         res = self._result(s, "verified", "action_agent_repair" if s.repairs else "action_agent", answer=out["answer"],
                            evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs))
         if s.tab.downloads:
-            res["downloads"] = [
-                {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
-                for d in s.tab.downloads
-            ]
+            res["downloads"] = s.tab.files()
         if keep_open:
             s.prior_turns.append({
                 "task": s.task,

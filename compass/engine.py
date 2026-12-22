@@ -1289,6 +1289,7 @@ class Compass:
         session: str = "",
         confirm: Callable[[dict[str, Any]], bool] | None = None,
         enable_vision: bool = False,
+        download_dir: str | os.PathLike | None = None,
     ) -> CompassResult:
         """Do something on a site (click, type, choose), check every step, and remember the route.
 
@@ -1302,10 +1303,13 @@ class Compass:
         ``confirm``: called before each step that commits to something (buy, pay, post, send, delete, book) with what it
         is; only ``True`` lets it go ahead. Ordinary sends (signing in, adding to a cart) then need no approval. A saved
         route is asked about once, before it starts. ``commit_approved=True`` without ``confirm`` approves everything.
+
+        ``download_dir``: keep the files the run downloads in this folder; ``metadata["downloads"]`` then gives their paths.
+        Without it they are read and then deleted.
         """
         from compass.act_runner import ActionRunner
 
-        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision).run(
+        return ActionRunner(self, effort=effort, trace_dir=trace_dir, enable_vision=enable_vision, download_dir=download_dir).run(
             task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
             fallback_runner=fallback_runner, session=session, confirm=confirm,
         )

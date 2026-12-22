@@ -87,7 +87,7 @@ if TYPE_CHECKING:
 
 ACT_SYSTEM = """You operate a web browser to complete the user's task on a live site. Each turn you see the page as it is now: numbered elements and the visible text. Reply with JSON only.
 
-- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
+- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
 - `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds.
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
@@ -284,8 +284,10 @@ def commit_steps(skill: dict, values: dict, url: str) -> dict[str, Any] | None:
 
 class ActionRunner:
     def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12,
-                 trace_dir: str | os.PathLike | None = None, enable_vision: bool = False):
+                 trace_dir: str | os.PathLike | None = None, enable_vision: bool = False,
+                 download_dir: str | os.PathLike | None = None):
         self.eng = engine
+        self.download_dir = download_dir
         self._task = ""
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
@@ -318,11 +320,7 @@ class ActionRunner:
         def result(status: str, source: str, *, answer: Any = None, reason: str = "", trace: Trace | None = None,
                    evidence: list | None = None, reused: bool = False, learned: bool = False, skill_id: str | None = None):
             if tab is not None and tab.downloads:
-                dls = [
-                    {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines", "url", "preview")}
-                    for d in tab.downloads
-                ]
-                notes["downloads"] = dls
+                notes["downloads"] = tab.files()
                 if trace is not None:
                     trace.downloads = list(tab.downloads)
             if trace is not None:
@@ -633,7 +631,7 @@ class ActionRunner:
             if tab.start_url == url:
                 return tab
             tab.close()
-        return Tab(web, url, brisk=brisk)
+        return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
     def _from_pieces(self, web: Web, joined: dict, task: str, url: str, trace: Trace, meter, deadline: float, *,
                      account: str = ""):
@@ -1844,13 +1842,7 @@ class LiveActionSession:
         def result(status: str, source: str, *, answer: Any = None, reason: str = "", trace: Trace | None = None,
                    evidence: list | None = None, learned: bool = False):
             if self.tab.downloads:
-                keys = ("filename", "size_bytes", "sha256", "lines", "truncated", "url", "preview")
-                if not self.tab._owns_download_dir:
-                    keys = (*keys, "path")
-                notes["downloads"] = [
-                    {k: d.get(k) for k in keys}
-                    for d in self.tab.downloads
-                ]
+                notes["downloads"] = self.tab.files()
                 if trace is not None:
                     trace.downloads = list(self.tab.downloads)
             if trace is not None:

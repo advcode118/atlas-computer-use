@@ -161,17 +161,19 @@ def act(
     session: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
     enable_vision: bool = False,
+    download_dir: str | os.PathLike | None = None,
 ) -> CompassResult:
     """Do a task on a site: click, type, choose. Repeats replay the saved steps with no model call.
 
     Anything that sends data (submitting a form, adding to a server-side cart) needs ``commit_approved=True``.
     ``session`` names a sign-in saved with ``compass login``: the run starts signed in to the site.
     ``confirm`` is called before each step that buys, pays, posts, sends, deletes or books; only ``True`` lets it go on.
+    ``download_dir``: keep downloaded files there (their paths are in ``metadata["downloads"]``); else they are read and deleted.
     """
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-                       session=session, confirm=confirm, enable_vision=enable_vision)
+                       session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir)
     finally:
         eng.close()
 

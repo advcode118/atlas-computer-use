@@ -64,7 +64,7 @@ ACT_STEPS_HELP = (
     "Verbs: click, fill (value replaces the text), choose (value = option label), check, uncheck, "
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
-    "switch_tab (value = tab number, el -1), close_tab (el -1), upload (value = a file path named in the task), "
+    "switch_tab (value = tab number, el -1), close_tab (el -1), upload (el = a file input or the button that opens the file box; value = a file path named in the task), "
     "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
     "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
@@ -183,11 +183,13 @@ def build_mcp(
     model: str = "gpt-6.1-sol",
     allow_sessions: bool = True,
     trust_agent_confirm: bool = False,
+    download_dir: str | None = None,
 ):
     """Build the MCPServer exposing Compass v1 tools.
 
     What commits is put to the user by this server, through their client. ``trust_agent_confirm`` takes the client model's
-    word for their yes instead (``confirmed=true``), for clients that cannot ask."""
+    word for their yes instead (``confirmed=true``), for clients that cannot ask.
+    ``download_dir``: where files a task downloads are kept; without it they are read and deleted."""
     from mcp.server.mcpserver import MCPServer
 
     mcp = MCPServer("Compass", instructions=INSTRUCTIONS)
@@ -281,7 +283,7 @@ def build_mcp(
             from compass.act_agent import AgentActions
             from compass.engine import Compass
 
-            agent["a"] = AgentActions(Compass(store=store, model=model))
+            agent["a"] = AgentActions(Compass(store=store, model=model), download_dir=download_dir)
         return agent["a"]
 
     @mcp.tool(structured_output=True)
@@ -380,7 +382,7 @@ def build_mcp(
             trusted = trust_agent_confirm and confirmed
             res = eng.act(task, start_url, commit_approved=allow_sends and trusted, session=session,
                           confirm=(ask or (lambda about: False)) if allow_sends and not trusted else None,
-                          enable_vision=enable_vision)
+                          enable_vision=enable_vision, download_dir=download_dir)
             out = res.to_dict()
             if (res.metadata or {}).get("confirm") and ask is None:
                 out["note"] = SHOW_AND_REPEAT if trust_agent_confirm else (
@@ -406,6 +408,7 @@ def build_http_app(
     model: str = "gpt-6.1-sol",
     allow_sessions: bool = False,
     trust_agent_confirm: bool = False,
+    download_dir: str | None = None,
 ):
     """Build Starlette streamable-HTTP app with bearer auth & rate limiting (PR #205)."""
     from contextlib import asynccontextmanager
@@ -417,7 +420,7 @@ def build_http_app(
     if not token:
         raise ValueError("COMPASS_MCP_TOKEN (or --token) is required for HTTP mode")
     mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model, allow_sessions=allow_sessions,
-                    trust_agent_confirm=trust_agent_confirm)
+                    trust_agent_confirm=trust_agent_confirm, download_dir=download_dir)
     mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True)
     guarded = BearerGate(mcp_app, token, RateLimiter(per_minute))
 
@@ -451,6 +454,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--trust-agent-confirm", action="store_true",
                         help="Let the agent say that you approved a purchase, post or deletion (confirmed=true), instead of Compass "
                              "asking you. For apps that cannot show Compass's question")
+    parser.add_argument("--downloads", default=os.environ.get("COMPASS_DOWNLOADS", ""), metavar="DIR",
+                        help="Folder for the files a task downloads (default: ~/.compass/downloads; with --http they are read, then deleted)")
     parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.1-sol"))
     args = parser.parse_args(argv)
 
@@ -473,11 +478,13 @@ def main(argv: list[str] | None = None) -> None:
                 model=args.model,
                 allow_sessions=args.allow_sessions,
                 trust_agent_confirm=args.trust_agent_confirm,
+                download_dir=args.downloads or None,
             )
             uvicorn.run(app, host=args.host, port=args.port)
         else:
             mcp = build_mcp(connector, store, enable_llm=args.enable_llm, model=args.model,
-                            trust_agent_confirm=args.trust_agent_confirm)
+                            trust_agent_confirm=args.trust_agent_confirm,
+                            download_dir=args.downloads or str(default_db_path().parent / "downloads"))
             mcp.run()
     finally:
         pages.close_all()
