@@ -388,7 +388,7 @@ def responses_call(
                     OPENAI_RESPONSES_URL,
                     content=raw_body,
                     headers=headers,
-                    timeout=timeout,
+                    timeout=timeout if attempt == 0 else max(timeout, 20.0),  # a short limit is for a stalled call, not for a slow day
                 )
             except httpx.HTTPError as exc:
                 last_exc = exc
