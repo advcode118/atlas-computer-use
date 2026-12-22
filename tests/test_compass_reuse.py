@@ -600,7 +600,7 @@ def test_a_count_in_the_margin_is_not_the_answer_for_another_thing(tmp_path, sho
     find = [("fill", ("textbox", "Search"), "jq"), ("click", ("button", "Find"), "")]
     _asks(tmp_path, shop, [{"steps": find, "last": True, "params": {"name": "jq"}}, {"read": {"answer": "MIT", "evidence": "MIT"}},
                            {"read": {"answer": "BSD", "evidence": "License: BSD"}}],
-          "/pk", "search for {0} and tell me the license of the package called exactly {0}", [(["jq"], "MIT", 2), (["tmux"], "BSD", 1)])
+          "/pk", "search for {0} and tell me the license of the package called exactly {0}", [(["jq"], "MIT", 2), (["tmux"], "BSD", 0)])
 
 
 def test_the_heading_before_a_name_in_some_code():
