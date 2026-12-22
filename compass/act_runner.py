@@ -72,7 +72,10 @@ from compass.actions import (
     open_fields,
     open_words,
     out_of_place,
+    also_called,
+    card_under,
     place_under,
+    read_card,
     read_answer,
     in_section,
     said_in_heads,
@@ -1083,7 +1086,7 @@ class ActionRunner:
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         if not exact and any(
-                _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) and not dated(text, str(values.get(n) or "")) and not (
+                _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or []):
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
@@ -1137,6 +1140,10 @@ class ActionRunner:
             said = said_in_heads(spec, tab.heads(), kind, values)
             if len(said) == count:
                 return said[nth], said[nth], "heading"
+        if spec.get("card") and (answer is None or alike):
+            got, said = read_card(spec, spec["card"], text, values)
+            if got:
+                return got, said, "beside"
         if spec.get("newest"):  # an older one by the same name further down is no answer
             return (*top, "line") if (top := on_top(spec, text, values)) and (exact or by_position) else (None, "", "")
         if spec.get("kind") == "pattern" and answer is not None:
@@ -1154,7 +1161,7 @@ class ActionRunner:
             there += [tab.read_beside(str(values.get(way["param"]) or ""), way)] if way else []
             if exact and spec.get("place"):
                 there.append(read_answer({**spec, "fresh": False}, line_under(spec["place"], text, values), values)[0])
-            if way and way.get("name") and there[-1] and not exact:
+            if way and (way.get("name") or only and spec.get("row")) and there[-1] and not exact:
                 return there[-1], there[-1], "beside"  # in the row labelled with the value, whatever comes first in its line
             for said in filter(None, there):
                 got = next((x for x in every or [answer] if _low(x) == _low(said)), None)
@@ -1873,6 +1880,7 @@ class ActionRunner:
         placed: set[str] = set()  # values that were typed, chosen or clicked by name so far
         typed = False  # has a value from the task been typed yet
         typed_in: dict[str, str] = {}  # box name -> the value that went into it
+        units: dict[str, str] = {}  # "furlong" -> the gap for the box of that name, when the task says "furlongs"
         entered: list[str] = []  # the values typed on the page the route is on now
         typed_secrets = {str(r.get("value") or "") for r in out.get("recorded") or []
                          if (r.get("target") or {}).get("type") == "password"} - {""}
@@ -1948,6 +1956,10 @@ class ActionRunner:
                     return False  # a step we could not pin to one element would replay unreliably
                 target["name"] = templatize(target.get("name") or "", words)
                 target["near"] = templatize(target.get("near") or "", words)
+                if box and (unit := [n for n, v in words.items() if fill_in("{" + n + ":one}", {n: _low(v)}) == _low(target["name"]) != ""]) and len(unit) == 1:
+                    target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, {"unit": target["name"]})]
+                    units[target["name"]] = "{" + unit[0] + ":one}"
+                    target["name"], target["near"] = units[target["name"]], ""
                 if not box:
                     target["name"] = short_in_name(target["name"], words, task)
                     if row["verb"] == "click" and "{" not in target["name"] and target["name"]:
@@ -1992,6 +2004,8 @@ class ActionRunner:
                 beside.update(w.strip() for k in ("name", "near") for w in re.split(r"\{[^{}]*\}|,| [-\u2013] ", str(target.get(k) or "")) if len(re.findall(r"[^\W\d_]", w)) > 2)
             for where in (step, step["after"]):
                 for k in ("before", "url"):
+                    for unit, gap in units.items() if isinstance(where.get(k), str) else ():
+                        where[k] = re.sub(r"(?<==)" + re.escape(unit) + r"(?=&|$)", lambda _m, gap=gap: gap, where[k], flags=re.I)
                     if isinstance(where.get(k), str):
                         where[k] = open_words(open_fields(where[k], fields), beside)
             if row["verb"] == "fill" and v_name and len(value) > 2:
@@ -2001,6 +2015,8 @@ class ActionRunner:
                         r"\d", re.sub(r"\{[^{}]*\}", "", step["after"]["url"])):
                     step["typed"] = entered  # the search box decides which page this leads to, by its number
                 entered = []
+            elif entered and step["after"].get("appear") and row["verb"] in ("click", "press") and not chosen_by_task(step):
+                step["entered"], entered = entered, []  # the results within the page name what was typed
             if set(step["after"]) == {"gone"} and typed and "{" not in json.dumps(step["after"]["gone"]):
                 step["after"]["any"] = True  # which lines go depends on the value typed before
             typed = typed or "{" in str(step["value"])
@@ -2095,6 +2111,8 @@ class ActionRunner:
                     break
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
+        if card := card_under(answer_spec, out.get("final_text") or "", params):
+            answer_spec["card"] = card
         if _NEWEST.search(task) and (top := on_top(answer_spec, out.get("final_text") or "", params)) and _low(top[0]) == _low(got["answer"]):
             answer_spec["newest"] = True
         if answer_spec["kind"] == "pattern" and (fact := inline_fact(answer_spec, task, params)):
@@ -2121,7 +2139,7 @@ class ActionRunner:
         if got.get("cross") and not under and set(got["cross"].values()) <= set(params):
             answer_spec["cross"] = got["cross"]
             return answer_spec, under
-        own_card = answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))
+        own_card = answer_spec.get("card") or answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))
         if "acting" in out and not own_card and (part := section_of(got["evidence"], out.get("final_text") or "", out.get("sections") or [], task, params, out["acting"])):
             answer_spec["section"] = part
             for k in ("beside", "place", "head", "newest"):

@@ -255,6 +255,10 @@ const same = (spec, e, loose) => { if (roleOf(e) !== spec.role) return false; co
   if (spec.near) { const nr = nearOf(e, n); if (loose ? maskd(nr) !== maskd(spec.near) : low(nr) !== low(spec.near)) return false;
     if (loose && !firm(spec, 'near', nr)) return false; }
   return true; };
+// A month or a day of the week as a table may write it: "Jan" for January, "Tuesday" for Tue.
+const alsoCalled = v => { const n = low(v).replace(/\.$/, ''), all = ['january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const it = all.find(x => x === n || x.slice(0, 3) === n || x === 'september' && n === 'sept'); return it ? [...new Set([v, it, it.slice(0, 3), ...(it === 'september' ? ['sept'] : [])])] : [v]; };
 // Elements whose whole visible text is `name`, innermost only: for a control that looks like plain text.
 const plainAll = name => { const n = low(name); const hit = [...(document.body ? document.body.querySelectorAll('*') : []), ...roots().flatMap(r => [...r.querySelectorAll('*')])].filter(e => vis(e) &&
     !['SCRIPT', 'STYLE'].includes(e.tagName) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n);
@@ -544,6 +548,10 @@ _LABEL = r"""
       const t = word(c[0].innerText); if (t) return t.length <= 40 && /\p{L}{3}/u.test(t) && !/\d/.test(t) ? [c[0], e] : null; }
     return null; };
   const factOf = (e, block) => block ? blockOf(e) : pairOf(e);
+  // Things to choose from ("Family: Asteraceae Fabaceae ..." in a filter): what one can pick here is no fact about anything.
+  const choices = e => { const picks = [...e.querySelectorAll('a,button,select,input,[role=option],[role=checkbox],[role=radio]')].filter(x => x.tagName !== 'A' ||
+      x.hasAttribute('aria-pressed') || x.hasAttribute('aria-selected') || x.search && x.origin === location.origin && x.pathname === location.pathname);
+    return picks.length > 1; };
   // The name right before it in running text: "Order: <a>Boletales</a> - Family: <a>Boletaceae</a>".
   const leadOf = e => { for (let k = 0; e && e !== document.body && k < 3; k++, e = e.parentElement) {
       let p = e.previousSibling; while (p && !(p.nodeType === 3 ? norm(p.data) : p.nodeType === 1 && norm(p.textContent))) p = p.previousSibling;
@@ -562,7 +570,7 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   for (const e of [document.body, ...roots()].flatMap(r => [...r.querySelectorAll('*')])) {
     if (!vis(e) || e.children.length > 3) continue;
     const t = low(e.innerText), ti = low(e.getAttribute('title'));
-    if (t === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']);
+    if (t === want || t.replace(/^[^\p{L}\p{N}]+ | [^\p{L}\p{N}]+$/gu, '') === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']);
     else if (['INPUT', 'TEXTAREA'].includes(e.tagName) && e.type !== 'password' && low(e.value) === want) cands.push([e, 'value']); }
   if (!cands.length) return null;
   // "Burst" is a tag at the top and also the "Class" the task asks for: the one under that name is the answer
@@ -629,11 +637,11 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
 READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
   if (block) { for (const e of document.querySelectorAll('body *')) { const v = e.nextElementSibling;
       if (!v || e.parentElement.children.length !== 2 || e.parentElement.children[0] !== e || (e.textContent || '').length > 80 ||
-          !vis(e) || !vis(v) || word(e.innerText) !== low(label)) continue;
+          !vis(e) || !vis(v) || word(e.innerText) !== low(label) || choices(v)) continue;
       got.add(whole(norm(v.innerText), v)); }
     return got.size === 1 ? [...got][0] : null; }
   for (const e of document.querySelectorAll('dt,th,td')) { if (!vis(e) || word(e.innerText) !== low(label)) continue;
-    const v = e.nextElementSibling; if (!v || !vis(v)) continue; const pair = pairOf(v); if (!pair || pair[0] !== e) continue;
+    const v = e.nextElementSibling; if (!v || !vis(v)) continue; const pair = pairOf(v); if (!pair || pair[0] !== e || choices(v)) continue;
     if (v.tagName === 'DD' && v.nextElementSibling && v.nextElementSibling.tagName === 'DD') return null;  // more than one value
     got.add(whole(norm(v.innerText), v)); }
   return got.size === 1 ? [...got][0] : null; }"""
@@ -653,7 +661,8 @@ _BESIDE = _LABEL + r"""
   const written = test => { const out = []; for (const r of [document.body, ...roots()]) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
       while (w.nextNode() && out.length < 60) { const t = norm(w.currentNode.data), e = w.currentNode.parentElement;
         if (t && t.length <= 60 && e && !['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) && test(t) && vis(e)) out.push([t, e]); } } return out; };
-  const labels = (v, name) => name ? written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]) : plainAll(v);
+  const labels = (v, name) => { if (name) return written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]);
+    return [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
@@ -685,6 +694,7 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
 # A cell known by what heads its row and its column: [cell, row's words, column's words] for every table, spans counted.
 _CELLS = r"""
   const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
+  const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
   const cells = () => { const out = [];
     for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) {
       const rows = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 400), grid = rows.map(() => []);
@@ -701,9 +711,9 @@ _CELLS = r"""
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
-  for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && left.has(plain(values[r])) && over.has(plain(values[c]))) return {row: r, col: c};
+  for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && has(left, values[r]) && has(over, values[c])) return {row: r, col: c};
   return null; }"""
-READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => left.has(plain(row)) && over.has(plain(col)) && vis(c)).map(([c]) => norm(c.innerText)));
+READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
@@ -864,6 +874,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
     "digits": lambda v: (re.fullmatch(r"[^\W\d_]{1,5}[-\u2010\u2011 ]?(\d+)", v.strip()) or ("", ""))[1],  # a code; never "5.5 years"
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
+    "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
@@ -908,6 +919,16 @@ def _outside_gaps(text: str, fn: Callable[[str], str]) -> str:
 def _bounded(v: str) -> str:
     """``v`` as a whole piece: "user" in "?username=user" is only the second one."""
     return (r"(?<![A-Za-z0-9])" if v[:1].isalnum() else "") + re.escape(v) + (r"(?![A-Za-z0-9])" if v[-1:].isalnum() else "")
+
+
+_CALENDAR = ("january february march april may june july august september october november december "
+             "monday tuesday wednesday thursday friday saturday sunday").split()
+
+
+def also_called(value: str) -> list[str]:
+    """A month or a day of the week as a table may write it: "Jan" for January, "Tuesday" for Tue."""
+    it = next((x for x in _CALENDAR if _low(value) in (x, x[:3], "sept" if x == "september" else x)), "")
+    return [value, it, it[:3], *(["sept"] if it == "september" else [])] if it else [value]
 
 
 def value_in(text: str, params: dict[str, str]) -> bool:
@@ -2816,7 +2837,9 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     if (step.get("target") or {}).get("role") == "option" and chosen_by_task(step) and before_text is not None:
         return {_low(x) for x in _lines(text)} != old  # taking a suggestion closes the list, whatever it said
     if appear:
-        return any(_mark_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
+        new = [x for x in _lines(text) if _low(x) not in old]
+        return any(_mark_shown(x, line) for x in appear for line in new) or before_text is not None and any(
+            value_in(line, {n: str(values.get(n) or "")}) for n in step.get("entered") or [] if values.get(n) for line in new if not line.startswith('Box "'))
     if after.get("any") and before_text is not None:  # what goes depends on the value typed before: something must change
         return {_low(x) for x in _lines(text)} != old
     if gone:
@@ -2876,6 +2899,11 @@ def acting_params(skill: dict) -> set[str]:
                        (st.get("after") or {}).get("url"), t2.get("name"), t2.get("near")):
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
+    # a number nobody typed or chose, in the address after values that were: a setting left as it was ("28 days")
+    said = " ".join(str(x or "") for st in skill.get("steps") or [] for t in (st.get("target") or {}, st.get("target2") or {}) for x in (
+        st.get("value"), st.get("leads"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []))) + str(skill.get("start_url") or "")
+    set_ = any(st.get("verb") in ("fill", "choose") and rx.search(str(st.get("value") or "")) for st in skill.get("steps") or [])
+    used -= {n for n in skill.get("numbers") or [] if set_ and n not in rx.findall(said)}
     if tied and not used:
         return used  # the page of one thing: another name is not on it
     # A value can also pick the line or the card the answer is read from. That is enough only when nothing was clicked
@@ -3409,6 +3437,35 @@ def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list
     at = lines.index(own)
     k = next((k for k in range(1, 6) if at >= k and lines.count(lines[at - k]) == 1), 0)
     return [templatize(_lines(text)[at - k], params), k] if k else None
+
+
+def card_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
+    """How many lines under a name from the task the answer's line stands ("Whistlejacket", "Artist: George Stubbs",
+    "Date made: About 1762"), where every place with that name that has such a line says the same."""
+    if spec.get("kind") != "pattern" or _PLACE.search(spec["pre"] + spec["post"]):
+        return None
+    own = _low(spec["pre"] + spec["answer"] + spec["post"])
+    lines = [_low(x) for x in _lines(text)]
+    for k in range(1, 5):
+        for name, value in params.items():
+            if re.search(r"[^\W\d_]{3}", value) and any(x == _low(value) and lines[i + k:i + k + 1] == [own] for i, x in enumerate(lines)) and \
+                    _low(read_card(spec, ["{" + name + "}", k], text, params)[0]) == _low(spec["answer"]):
+                return ["{" + name + "}", k]
+    return None
+
+
+_YEAR = re.compile(r"(?<!\d)[12]\d{3}(?!\d)")
+
+
+def read_card(spec: dict[str, Any], card: list, text: str, values: dict[str, str]) -> tuple[str | None, str]:
+    lines, name = _lines(text), _low(fill_in(card[0], values))
+    got = {}
+    for i, x in enumerate(lines[:-card[1]]):
+        if _low(x) == name and not any(_low(y) == name for y in lines[i + 1:i + card[1]]):
+            answer, line = read_answer({**spec, "fresh": False}, lines[i + card[1]], values)
+            if answer and (not _YEAR.fullmatch(spec.get("answer") or "") or _YEAR.search(answer)):  # "1889-1946"; "1919-22" is when a picture was made
+                got[_low(answer)] = answer, line
+    return next(iter(got.values())) if len(got) == 1 else (None, "")
 
 
 def line_under(place: list, text: str, values: dict[str, str]) -> str:
