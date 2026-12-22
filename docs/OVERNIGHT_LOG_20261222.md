@@ -58,3 +58,45 @@ Does not, ranked by how much people would miss it:
 8. **Deleting one saved route.**
 9. **A picture of the result page.**
 10. Answering a `prompt()`, text that only a picture's description or a tooltip gives, copy buttons, location.
+
+## 3. What was built from that list (all draft PRs, stacked in this order, none merged)
+
+| PR | What it adds | Gap closed |
+|---|---|---|
+| #331 | Reads and uses web components (open ones) | 1 |
+| #332 | Upload through styled buttons, `downloads=` folder, a PDF as the start address | 3, 4, 5 |
+| #333 | Dates in the box's own format, sliders, several choices, double and right click, `prompt()` | 6, part of 10 |
+| #334 | Lists and several facts as an answer, with `metadata["data"]`; lists replay with no model | 2 |
+| #335 | Chrome, Edge or a running browser, `--show`, language, time zone, location | 7, part of 10 |
+| #336 | All saved routes are looked at (it was the 12 most used); list them and forget them | 8 |
+| #337 | Facts from several pages compared, and repeated for other things with no model | new |
+| #338 | A picture or PDF of the page the answer came from | 9 |
+| #339 | The answer is known by the line that says it, not one that happens to hold it | track 1 |
+
+Not done from the list: text that only a picture's description or a tooltip gives, copy buttons, a sign-in box of the browser itself (HTTP 401).
+
+**Firefox and Safari: not worth it now.** Every page Compass was tried on works in Chromium, Chrome or Edge. The page scripts would need their own checks in each engine, and nobody's sign-ins would come along any more than they do now.
+
+### Found on the way
+
+| Found | Root cause | Whose | Result |
+|---|---|---|---|
+| A set 22 replay gave the old wrong answer (Pirates for the Mets) | the stack had branched one commit before that fix reached `main` | ours, process | `main` merged up through all ten branches; 0 wrong since |
+| "Travel" given as the row's name for Mystery | the name came from the page's sidebar, not the task | ours | names come from the task's words, with a test. Not rechecked with the paid model |
+| Lists learned nothing, silently | two page scripts used one variable name | ours | each script has its own scope, with a test |
+| `headless=False` did nothing | it was never passed on | ours | fixed in #335 |
+
+## 4. Repeats that still need the model
+
+The free replays said 37 of 94. Most were the replay's own fault: its stand-in router could not tell which value a reworded task names ("melting points" for Nickel). The values are now written down per task (`dev/ghost_values.json`), so what is left is real:
+
+| Family | Why | Whose | Result |
+|---|---|---|---|
+| Lighthouse town (set 22), 3 repeats | "choose Oregon, press Go": the Go button was taken for one that might have done something about that one lighthouse | ours | fixed, with a test; all 3 right with no model on the real site |
+| J D Wetherspoon (set 20) | two companies on the register have exactly that name | the task | left: the model has to choose |
+| ThinkPad T460S (set 20) | the link says "T460S Ultra Thin": the same shape as "iPhone 15 Pro" for iPhone 15 | ours, on purpose | left: a wrong product is worse than one model call |
+| "Related" tasks | another question about the same page | nobody's | left: only a model can read a new fact |
+
+Tried and dropped: going straight to the last fixed link of a route. It would have helped 5 of 629 saved replays, 5.5 s out of 1,919 s.
+
+Spend so far: **$4.68 of $5**. About $0.32 is left.
