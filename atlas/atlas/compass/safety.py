@@ -572,6 +572,19 @@ def _ui_control_imperative_commit_matches(text: str) -> list[re.Match[str]]:
     ]
 
 
+# "Where can I buy a kettle", "how long does it take to transfer money", "the refund policy if I cancel": what is asked for is what a
+# page says about the act. "What I want is for you to buy it" asks for the act, and "and", "then" or a comma starts a new request.
+_ASKED_ABOUT_RE = re.compile(
+    r"\b(?:where|how|when|who|which|what|what's)\b(?:(?!\b(?:and|then|but|so|want|need|like|please|task|job|goal|must|you)\b)[^.!?;:,\n])*"
+    r"\b(?:to|i|we|one|people|someone|can|could|may|might)\s*$", re.I)
+_LISTING_LABEL_RE = re.compile(r"buy\s+it\s+now\s+(?:only\s+)?(?:prices?|listings?|items?|offers?|options?|results?|filter|tab)\b", re.I)
+
+
+def _asked_about(text: str, start: int) -> bool:
+    return bool(_ASKED_ABOUT_RE.search(_clause_prefix(text, start)) or _LISTING_LABEL_RE.match(text, start)
+                and re.search(r"\b(?:the|a|an|any|all|only|cheapest|lowest|first|highest|each|every|its)\s+$", text[:start], re.I))
+
+
 def external_commit_intent(text: str | None) -> str | None:
     """Return the unnegated irreversible-commit phrase in *text*, or None.
 
@@ -601,7 +614,7 @@ def external_commit_intent(text: str | None) -> str | None:
                 continue
             if _search_form_submission(text, start):
                 continue
-            if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
+            if _asked_about(text, start) or _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
                 continue
             if not _negated(text, start):
                 return m.group(0).strip()

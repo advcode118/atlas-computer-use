@@ -84,6 +84,10 @@ def test_the_purpose_of_a_step():
 
 
 @pytest.mark.parametrize("task, asks", [("search for Foreigner and tell me the author of the book it finds", False), ("tell me the year of the book The Murder on the Links", False),
-                                        ("book it for Friday", True), ("find a table and book it", True), ("please book the room", True), ("book a flight to Rome", True)])
+                                        ("find where I can buy a Dyson V15 and tell me the price", False), ("where to buy a Navigo pass", False), ("how do I delete my account according to the help page", False),
+                                        ("what is the refund policy if I cancel an order", False), ("how long does it take to transfer money to Spain", False),
+                                        ("tell me the cheapest buy it now price", False), ("buy it now", True), ("buy it now for the lowest price", True), ("find where I can buy a kettle and buy it", True),
+                                        ("what I want is for you to buy a kettle", True), ("find the cheapest one, buy it", True), ("look up how to cancel my order and cancel my order", True),
+                                        ("what I need you to do is to delete my account", True), ("when you can, book a table", True), ("book it for Friday", True), ("find a table and book it", True), ("please book the room", True), ("book a flight to Rome", True)])
 def test_a_book_is_not_a_booking(task, asks):
     assert bool(external_commit_intent(task)) is asks

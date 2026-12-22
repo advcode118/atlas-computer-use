@@ -378,7 +378,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
     if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
-      /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
+      !/\d:\d\d/.test(o.name) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
     if (parts.length) { const is = parts.map(p => p[1]), holds = parts.some(p => p[0].getAttribute('aria-valuenow'));
       o.parts = [is.includes('month') && 'date', is.includes('minute') && 'time'].filter(Boolean).join(' and '); if (holds) o.value = parts.map(p => norm(p[0].innerText)).join(' '); }
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;

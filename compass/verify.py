@@ -17,7 +17,7 @@ from urllib.parse import unquote, urlsplit
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import Page, squash
-from atlas.compass.safety import external_commit_intent
+from atlas.compass.safety import _asked_about, external_commit_intent
 from compass.store import hash_answer
 
 _BLOCKED_URL_HOST = re.compile(
@@ -157,7 +157,7 @@ def check_safe_request(task: str, start_url: str = "", *, commit_approved: bool 
         return f"APPROVAL_REQUIRED: {why}"
     text = task or ""
     for m in _EXTRA_COMMIT_PATTERNS.finditer(text):
-        if _COST_QUESTION_PREFIX.search(text[: m.start()]):
+        if _COST_QUESTION_PREFIX.search(text[: m.start()]) or _asked_about(text, m.start()):
             continue
         return f"APPROVAL_REQUIRED: task appears to request an irreversible action ({m.group(0)})"
     return ""
