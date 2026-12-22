@@ -2906,7 +2906,15 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                     return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
             return banner and not tab.resolve(spec).get("ok")
-        if not tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=2.0):
+        # Enter in a box that offers as one types does nothing until its offers are in: once more, then
+        again = verb == "press" and re.fullmatch(r"enter", str(value or "Enter"), re.I) and (step.get("target") or {}).get("role") == "combobox" and not (
+            step.get("commits") or step.get("sends")) and prev and prev["verb"] == "fill"
+        came = tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=1.0 if again else 2.0)
+        if not came and again and tab.focused(str(fill_in(prev.get("value") or "", values))):
+            tab.act(verb, sel, value, sel2)
+            info["again"] = True
+            came = tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=2.0)
+        if not came:
             info["observed_after"] = observed_change(before_url, before_text, *tab.state())
             return False, "no_change", info
         if hit and hit[-1] >= 0:

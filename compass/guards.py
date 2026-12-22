@@ -76,7 +76,7 @@ PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
   const boxes = all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select'), href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
   return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     personal: [...boxes, ...(hit.matches('input,textarea,select') ? [hit] : [])].some(x => ['password', 'email', 'tel', 'file'].includes(x.type) || /^cc-/.test(x.autocomplete || '') || mine.test(about(x))),
-    search: hit.matches('input,textarea') && (hit.type === 'search' || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
+    search: hit.matches('input,textarea') && (hit.type === 'search' || hit.matches('[role=combobox],[role=searchbox],[aria-autocomplete=list],[aria-autocomplete=both]') || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
     long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(label).filter(Boolean).slice(0, 60),
     suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
     cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x); if (t.length > 1500) return false; if (/\bcookies?\b|\bconsent\b|\bgdpr\b/i.test(t)) return true; } return false; })(hit)};

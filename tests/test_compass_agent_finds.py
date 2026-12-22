@@ -113,3 +113,22 @@ def test_a_thing_named_only_in_the_address(tmp_path, shop, page):  # noqa: F811
     for who, stars in (("ada/engine", "310 stars"), ("bob/kettle", "42 stars")):
         r = eng.act(f"On {shop.url}/{who}/about tell me how many stars it has", f"{shop.url}/{who}/about", fallback=False)
         assert r.ok and r.answer == stars and actor.calls == 1, (who, r.answer, r.reason, actor.calls)
+
+
+# Enter takes the first offer, and does nothing while there is none. The offers take longer each time the page is opened.
+OFFERS = """<h1>Ways</h1><label>From <input id=q role=combobox aria-autocomplete=list></label><ul id=s></ul><p id=o></p><script>
+const wait = %d; q.oninput = () => { s.innerHTML = ''; setTimeout(() => { s.innerHTML = '<li role=option>' + q.value + ', England</li>'; }, wait); };
+q.onkeydown = e => { if (e.key == 'Enter' && s.children.length) { o.innerText = 'Starting in ' + q.value + ', England: ' + q.value.length * 7 + ' miles'; } };</script>"""
+
+
+def test_enter_before_the_offers_are_in(tmp_path, shop, page):  # noqa: F811
+    page("/ways", OFFERS % 0)
+    box = ("combobox", "From")
+    actor = Actor([{"steps": [("fill", box, "Leeds"), ("press", box, "Enter")], "params": {"town": "Leeds"}},
+                   {"done": True, "answer": "35 miles", "evidence": "Starting in Leeds, England: 35 miles", "params": {"town": "Leeds"}}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda t: (f"On {shop.url}/ways tell me how far it is from {t}", f"{shop.url}/ways")  # noqa: E731
+    assert eng.act(*ask("Leeds"), fallback=False).answer == "35 miles"
+    page("/ways", OFFERS % 700)
+    r = eng.act(*ask("Oxford"), fallback=False)
+    assert r.ok and r.answer == "42 miles" and actor.calls == 2, (r.answer, r.reason, r.metadata.get("replay_failed"))

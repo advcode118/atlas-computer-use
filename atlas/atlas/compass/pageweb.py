@@ -609,8 +609,8 @@ def _guard_for(web: Web, refused: list | None = None):
                     step == "asks" and request.method.upper() == "POST" and not _ACTS.search(path) and not _other_site(request)):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly,
                 # and so is whatever it posts when the step only opened a link.
-                if step == "looks" and _in_frame(request) or step and _embedded(request):
-                    pass  # an advert's own frame, or something else put into the page that talks to its own site
+                if (step or not web._acted) and _in_frame(request) and request.is_navigation_request() or step and _embedded(request):
+                    pass  # an advert's or a silent sign-in's own frame, or something else put into the page that talks to its own site
                 elif request.is_navigation_request() or not (_STATISTICS.search(path) or _other_site(request) or step == "looks"):
                     for log in (web.blocked, refused):
                         if log is not None:

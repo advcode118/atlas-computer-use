@@ -66,6 +66,22 @@ def test_what_a_page_posts_by_itself(agent, shop):  # noqa: F811
     assert not any(w["path"] == "/seen" for w in shop.writes)
 
 
+def test_a_box_that_offers_as_one_types(agent):
+    html = POSTS + "<section><label>From <input %s oninput=\"go('/keep', 'Typed')\"></label><button>Add a stop</button></section>"
+    for kind, ok in (("role=combobox aria-autocomplete=list", True), ("", False)):
+        a, s = agent("/way", html % kind)
+        r = a.step(s["session_id"], [{"verb": "fill", "el": at(s, "From"), "value": "Leeds"}])
+        assert (r["status"] == "driving") is ok, r
+
+
+def test_a_hidden_frame_that_posts_a_form_while_the_page_loads(agent, shop, page):  # noqa: F811
+    page("/silent", "<form id=f method=post action=/id-token><input name=t value=1></form><script>setTimeout(() => f.submit(), 300)</script>")
+    a, s = agent("/map", "<h1>Map</h1><a href=/two>Directions</a><iframe src=/silent hidden></iframe>")
+    page("/two", "<h1>Second</h1>")
+    r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Directions"), "value": ""}])
+    assert r["status"] == "driving" and "Second" in r["page"] and not any(w["path"] == "/id-token" for w in shop.writes), r
+
+
 def test_a_page_opened_by_a_download_is_still_the_same_page(agent, shop):  # noqa: F811
     a, s = agent("/dl", POSTS + "<a href=/none>Nothing</a><button onclick=\"history.pushState({}, '', '/dl?x=1'); go('/quiet', 'It is')\">Next one</button>")
     r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Next one"), "value": ""}])
