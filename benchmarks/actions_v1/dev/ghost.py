@@ -137,7 +137,9 @@ class Ghost:
         about = self.task.lower()
         for v in self.vals:
             about = about.replace(v.lower(), " ")
-        lines = sorted((x for x in lines if a.lower() in x.lower() and not x.startswith("[") and not x.startswith(("TASK", "URL", "TITLE", "- "))),
+        whole = re.compile(r"(?<!\w)" + re.escape(a) + r"(?!\w)", re.I)  # "USH", not the start of "Ushuaia"
+        lines = [x for x in lines if whole.search(x)] or lines
+        lines = sorted((x for x in lines if a.lower() in x.lower() and "?" not in x.replace(a, "") and not x.startswith("[") and not x.startswith(("TASK", "URL", "TITLE", "- "))),
                        # the line that says what the task asks for, as a model quotes it, not a bare cell of a table
                        key=lambda x: (-len({w[:5] for w in re.findall(r"[^\W\d_]{3,}", x.lower())} & {w[:5] for w in re.findall(
                            r"[^\W\d_]{3,}", about)}) if len(x) < 90 else 0, len(x), x))
