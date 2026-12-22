@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.actions_v1 import fixture
 from compass.act_runner import ActionRunner
-from compass.actions import DISMISS, _path_matches, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
+from compass.actions import DISMISS, _path_matches, _short_gaps, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
 from compass.pieces import _gaps, _renamed
 from tests.test_compass_actions import Actor, _asks, _each, _eng
 
@@ -590,3 +590,42 @@ def test_one_of_several_cells_alike_is_learned_only_under_a_heading_that_is_aske
                            {"read": {"answer": "Mets", "evidence": "1986 World Series Mets Red Sox"}},
                            {"steps": [("click", ("link", "World Series"), "")], "last": True, "params": {"year": "1987"}}, {"read": {"answer": "Twins", "evidence": "1987 World Series Twins Cardinals"}}],
           "/cups-won", "open the World Series page and tell me the winning team of the {0} World Series", [(["1986"], "Mets", 2), (["1987"], "Twins", calls)])
+
+
+def test_a_count_in_the_margin_is_not_the_answer_for_another_thing(tmp_path, shop, page):  # noqa: F811
+    page("/pk", """<input id=q aria-label=Search><button onclick="go()">Find</button><div id=out></div><script>const card = (n, l) =>
+      `<li><h3><a href=/x>${n}</a></h3><ul><li>Name: ${n}</li><li>License: <code>${l}</code></li></ul></li>`;
+      const all = {jq: [['jq', 'MIT'], ['jql', 'MIT']], tmux: [['tmux', 'BSD'], ['tmuxp', 'MIT'], ['tmuxai', 'MIT']]};
+      function go(){ out.innerHTML = '<h4>Licenses</h4><p>MIT</p><p>2</p><ul>' + all[q.value].map(x => card(...x)).join('') + '</ul>'; }</script>""")
+    find = [("fill", ("textbox", "Search"), "jq"), ("click", ("button", "Find"), "")]
+    _asks(tmp_path, shop, [{"steps": find, "last": True, "params": {"name": "jq"}}, {"read": {"answer": "MIT", "evidence": "MIT"}},
+                           {"read": {"answer": "BSD", "evidence": "License: BSD"}}],
+          "/pk", "search for {0} and tell me the license of the package called exactly {0}", [(["jq"], "MIT", 2), (["tmux"], "BSD", 1)])
+
+
+def test_the_heading_before_a_name_in_some_code():
+    text = "409 CONFLICT\nThe request could not be completed due to a conflict with the state.\n.NET HTTP Status Enum HttpStatusCode.Conflict\nGo http.StatusConflict"
+    task, code = "open the page for the status code 409 and tell me the name of that status", ".NET HTTP Status Enum HttpStatusCode.Conflict"
+    assert telling_line("Conflict", code, text, task, {"code": "409"}) == "409 CONFLICT"
+    assert telling_line("Conflict", code, text.replace("409", "410"), task, {"code": "409"}) == code
+
+
+def test_a_page_that_did_not_answer_what_was_typed_teaches_nothing(tmp_path, shop, page):  # noqa: F811
+    page("/lcm", "<input aria-label=Numbers><p>Example: the LCM of 24 and 36?</p><p>Ask away</p>")
+    turn = lambda a, b: [{"steps": [("fill", ("textbox", "Numbers"), f"{a}, {b}")], "params": {"a": a, "b": b}},  # noqa: E731
+                         {"done": True, "answer": "36", "evidence": "Example: the LCM of 24 and 36?", "params": {"a": a, "b": b}}]
+    eng = _eng(tmp_path, Actor([*turn("12", "18"), {"steps": [], "impossible": "no result"}]))
+    ask = lambda a, b: eng.act(f"On {shop.url}/lcm work out the LCM of {a} and {b}", f"{shop.url}/lcm", fallback=False)  # noqa: E731
+    first = ask("12", "18")
+    assert first.answer == "36" and not first.learned
+    assert ask("21", "35").answer is None
+    eng.close()
+
+
+@pytest.mark.parametrize("task, params, said", [
+    ("find jq and open the package called jq", {"p": "jq"}, "find {p} and open the package called {p}"),
+    ("choose IN in the list and look IN up", {"c": "IN"}, "choose IN in the list and look IN up"),
+    ("show 3 things on page 3", {"n": "3"}, "show 3 things on page 3"),
+])
+def test_a_two_letter_name_is_a_gap_each_time_it_is_said(task, params, said):
+    assert _short_gaps(task, params) == said

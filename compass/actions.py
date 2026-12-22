@@ -2758,7 +2758,16 @@ def telling_line(answer: str, evidence: str, text: str, task: str, params: dict[
         return "{" in rest, sum(asked_for(w, task, params) for w in words)
     if len(answer) < 2 or whole_at(answer, evidence) < 0 or _low(answer) == _low(evidence):
         return evidence
+    def glued(line: str) -> bool:
+        """Part of a name in some code ("HttpStatusCode.Conflict"), which writes it in its own way."""
+        i = whole_at(answer, line)
+        return bool(re.search(r"\w[.:_/$-]?$", line[:i])) or bool(re.match(r"[.:_/$-]?\w", line[i + len(answer):]))
     named, asked = says(evidence)
+    if re.search(r"[^\W\d_]{3}", answer) and glued(evidence):  # better the heading that has just the task's value and the answer
+        own = [x for x in dict.fromkeys(_lines(text)) if whole_at(answer, x) >= 0 and not glued(x) and says(x)[0] and
+               not re.search(r"\w", re.sub(r"\{[^{}]*\}", "", templatize(_low(x).replace(_low(answer), " ", 1), params)))]
+        if own:
+            return own[0]
     if named or asked:
         return evidence
     old = {_low(x) for x in _lines(start_text)}
@@ -2969,14 +2978,20 @@ def typed_gaps(value: str, params: dict[str, str]) -> str:
     return out
 
 
+_SMALL = frozenset("am an as at be by do go he hi if in is it me my no of oh ok on or so to up us we de la le et en un el du es".split())
+
+
 def _short_gaps(summary: str, params: dict[str, str]) -> str:
-    """A value of one or two characters ("page 3") becomes a gap where the task has it exactly once, outside addresses."""
+    """A value of one or two characters ("page 3") becomes a gap where the task has it exactly once, outside addresses.
+
+    Two letters that are no small word ("jq") mean the same thing each time."""
     for name, value in params.items():
         v = str(value)
         if not 0 < len(v) < 3 or "{" + name + "}" in summary:
             continue
         rx = re.compile(r"(\{[^{}]*\}|" + _URL_IN_TEXT.pattern + r")|" + r"(?<![\w.,$£€-])" + re.escape(v) + r"(?![\w%]|[.,]\d)")
-        if sum(1 for m in rx.finditer(summary) if not m.group(1)) == 1:
+        times = sum(1 for m in rx.finditer(summary) if not m.group(1))
+        if times == 1 or times and re.fullmatch(r"[^\W_]*[^\W\d_][^\W_]*", v) and len(v) == 2 and v.lower() not in _SMALL:
             summary = rx.sub(lambda m: m.group(1) or "{" + name + "}", summary)
     return summary
 

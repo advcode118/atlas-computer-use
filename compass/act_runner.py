@@ -1020,6 +1020,9 @@ class ActionRunner:
             only = bool(way) and way["param"] not in acting | gaps(spec.get("pre"), spec.get("post"))
             alike = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
             if not alike and (exact or not (only or spec.get("row"))):
+                own = _low(tab.read_beside(str(values.get(way["param"]) or ""), way)) if way and not exact else ""
+                if own and own not in _low(line) and _low(answer) not in own:
+                    return None, "", ""  # the card of what the task names says something else than this line does
                 return answer, line, "line"
             # a table row known only by the data in it, or a line like others: the answer must also stand where it
             # stood, there or in the row that says what the task names
@@ -1829,6 +1832,11 @@ class ActionRunner:
             steps.append(step)
         if not steps and (base_values or out.get("prefix")):
             return False
+        said = _low(out.get("evidence"))
+        at = next((i for i, s in enumerate(steps) if s["verb"] in ("fill", "choose", "check", "press") and "{" in str(s.get("value") or "")), None)
+        if at is not None and not out.get("table") and said and not any(s.get("after") for s in steps[at:]) and said in {
+                _low(x) for x in str(out.get("start_text") or "").split("\n")} and "{" not in templatize(said, params):
+            return False  # the page did not answer what was typed, and the line was there before it: it is not about these values
         steps = straight_there(steps, url)
         if out.get("table"):
             answer_spec = self._several(out, task, params)
