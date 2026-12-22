@@ -195,3 +195,10 @@ def test_a_sign_in_offer_over_a_box_is_put_away(tmp_path, shop, page):  # noqa: 
         r = eng.act(f"On {shop.url}/deals tell me how many quiet rooms {place} has", f"{shop.url}/deals", fallback=False)
         assert r.ok and r.answer == "12 rooms" and actor.calls == 1, (r.answer, r.reason, actor.calls, r.metadata["trace"]["steps"])
     eng.close()
+
+
+@pytest.mark.parametrize("said, tells", [("Page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://x.example/\nCall log:", "refuses this browser"),
+                                         ("net::ERR_NAME_NOT_RESOLVED at https://x.example/", "no site at that address"), ("net::ERR_CERT_DATE_INVALID", "certificate"), ("Timeout 25000ms", "Timeout 25000ms")])
+def test_why_a_site_did_not_open(said, tells):
+    from compass.actions import not_opened
+    assert tells in not_opened(RuntimeError(said)) and "Call log" not in not_opened(RuntimeError(said))

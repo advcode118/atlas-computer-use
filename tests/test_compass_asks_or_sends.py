@@ -96,6 +96,7 @@ def test_the_purpose_of_a_step():
     assert purpose("click", "", {"name": "Decline", "cookies": True}, False) == "asks" and purpose("click", "", {"name": "Decline"}, False) == ""
     assert purpose("click", "", {"name": "Search"}, False) == "asks" and purpose("click", "", {"name": "Log in"}, False) == ""
     assert purpose("click", "", {"name": "Search", "personal": True}, False) == "" and purpose("click", "", {"name": "Next", "link": True}, False) == "looks"
+    assert purpose("click", "", {"name": "Date and time of departure", "opens": True, "personal": True}, False) == "looks" and purpose("click", "", {"name": "Like", "opens": True}, False) == ""
     assert purpose("press", "Escape", {}, False) == purpose("press", "ArrowDown", {"personal": True, "search": True}, False) == "looks" and purpose("press", "ArrowDown", {"search": True}, False) == "asks"
     assert purpose("press", "Enter", {"search": True}, False) == "asks" and purpose("press", "Enter", {"buttons": ["Send"]}, False) == ""
     assert purpose("fill", "", {"buttons": ["Save"]}, False) == "" and purpose("fill", "", {"long": True}, False) == ""

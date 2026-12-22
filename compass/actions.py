@@ -58,7 +58,7 @@ STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
-_CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|press (?:&|and) hold|"
+_CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|complete the verification|press (?:&|and) hold|"
                         r"checking your browser|security verification|just a moment", re.I)
 
 # ---- page scripts ------------------------------------------------------------------------------------------------
@@ -398,7 +398,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
     if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
-      !/\d:\d\d/.test(o.name) && !/^(tab|menuitem|option|link|checkbox|radio|switch)$/.test(o.role) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
+      (!/\d:\d\d/.test(o.name) || /\bdate (and|&) time\b/i.test(o.name)) && !/^(tab|menuitem|option|link|checkbox|radio|switch)$/.test(o.role) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
     if (parts.length) { const is = parts.map(p => p[1]), holds = parts.some(p => p[0].getAttribute('aria-valuenow'));
       o.parts = [is.includes('month') && 'date', is.includes('minute') && 'time'].filter(Boolean).join(' and '); if (holds) o.value = parts.map(p => norm(p[0].innerText)).join(' '); }
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
@@ -2517,6 +2517,34 @@ def _plain(s: Any) -> str:
     return re.sub(r"[\W_]+", "", unquote(str(s or ""))).casefold()
 
 
+_WEEKDAY = re.compile(r"\b(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b\.?|\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|montag|dienstag|mittwoch|donnerstag|freitag|"
+                      r"samstag|sonntag|lunes|martes|mi[e\u00e9]rcoles|jueves|viernes|s[a\u00e1]bado|domingo|luned[i\u00ec]|marted[i\u00ec]|mercoled[i\u00ec]|gioved[i\u00ec]|venerd[i\u00ec]|sabato|domenica|"
+                      r"maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)\b", re.I)
+
+
+def _next_day(a: dict, b: dict) -> bool:
+    """Is ``b`` the control after ``a`` in a row that only counts on: "Mon 4 May", "Tue 5 May"?"""
+    plain = lambda e: {k: v for k, v in e.items() if k in ("role", "type", "checked", "disabled", "in_dialog", "frame", "expanded")}  # noqa: E731
+    if b["i"] != a["i"] + 1 or plain(a) != plain(b) or any(e.get(k) for e in (a, b) for k in ("href", "options", "calendar", "invalid", "list", "parts")) or (a.get("value") or "") != (b.get("value") or ""):
+        return False
+    x, y = (re.findall(r"\d+|\D+", _WEEKDAY.sub("", str(e.get("name") or ""))) for e in (a, b))
+    apart = [(p, q) for p, q in zip(x, y) if p != q]
+    return len(x) == len(y) and len(apart) == 1 and apart[0][0].isdigit() and apart[0][1].isdigit() and int(apart[0][1]) == int(apart[0][0]) + 1
+
+
+def _rows_of_days(els: list[dict]) -> dict[int, int]:
+    """Where a row of at least 7 such controls starts in ``els``, and how many it has: one line says all of them."""
+    rows, at = {}, 0
+    while at < len(els):
+        end = at
+        while end + 1 < len(els) and _next_day(els[end], els[end + 1]):
+            end += 1
+        if end - at >= 6:
+            rows[at] = end - at + 1
+        at = end + 1
+    return rows
+
+
 def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
     neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
@@ -2551,7 +2579,10 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
     el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
     used_el = len(el_lines[0]) + 1
     omitted = 0
+    days, told = _rows_of_days(els), 0
     for idx_pos, e in enumerate(els):
+        if idx_pos < told:
+            continue
         name, near, href = e.get("name") or "", e.get("near") or "", e.get("href") or ""
         if here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", href):
             href = href[here.end():]
@@ -2561,6 +2592,11 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             if _plain(name) == _plain(href.rstrip("/").rpartition("/")[2]):
                 href = ""
         bits = [f"[{e['i']}] {e['role']}", says(name)]
+        if row := days.get(idx_pos):
+            told, last = idx_pos + row, els[idx_pos + row - 1]
+            some = els[idx_pos + row // 2]
+            bits = [f"[{e['i']}]-[{last['i']}] {e['role']}s", f"{says(name)}, one by one up to {says(last.get('name') or '')} (so [{some['i']}] is {says(some.get('name') or '')})"]
+            near = ""
         if e.get("type") and e["type"] not in ("text", "submit", "button"):
             bits.append(f"type={e['type']}")
         if e.get("calendar"):
@@ -3563,6 +3599,18 @@ def turned_away(obs: dict[str, Any]) -> str:
     return ""
 
 
+def not_opened(exc: BaseException) -> str:
+    """Why an address could not be opened, for someone who does not know the browser's codes."""
+    code = re.search(r"net::(ERR_\w+)", str(exc))
+    if not code:
+        return str(exc)[:300]
+    if code[1] in ("ERR_NAME_NOT_RESOLVED", "ERR_ADDRESS_UNREACHABLE", "ERR_INTERNET_DISCONNECTED"):
+        return f"there is no site at that address, or no internet connection ({code[1]})"
+    if code[1].startswith("ERR_CERT"):
+        return f"the site's certificate is not valid, so it was not opened ({code[1]})"
+    return f"the site closed the connection: it is down, or refuses this browser ({code[1]}). Use another source"
+
+
 def is_external(exc: BaseException) -> bool:
     msg = str(exc).lower()
     return any(k in msg for k in ("does not resolve", "err_name_not_resolved", "err_connection", "net::", "timeout 25000ms",
@@ -3571,6 +3619,6 @@ def is_external(exc: BaseException) -> bool:
 
 __all__ = [
     "ACT_VERBS", "NeedsApproval", "NeedsConfirm", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
-    "make_answer_spec", "open_fields", "open_words",
+    "make_answer_spec", "not_opened", "open_fields", "open_words",
     "read_answer", "render_observation", "route_skill", "run_step", "site_of", "spans_for", "template_regex", "templatize",
 ]

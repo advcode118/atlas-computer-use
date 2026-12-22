@@ -77,6 +77,8 @@ PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
   return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     personal: [...boxes, ...(hit.matches('input,textarea,select') ? [hit] : [])].some(x => ['password', 'email', 'tel', 'file'].includes(x.type) || /^cc-/.test(x.autocomplete || '') || mine.test(about(x))),
     search: hit.matches('input,textarea') && (hit.type === 'search' || hit.matches('[role=combobox],[role=searchbox],[aria-autocomplete=list],[aria-autocomplete=both]') || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
+    opens: /^(true|menu|listbox|tree|grid|dialog)$/.test(hit.getAttribute('aria-haspopup') || '') || hit.hasAttribute('aria-expanded') || hit.getAttribute('role') === 'tab' || hit.tagName === 'SUMMARY' ||
+      hit.tagName !== 'A' && /\bdates?\b|calendar|date-?picker|\barriv|\bdepart|check-?(in|out)\b/i.test([label(hit), hit.id, hit.getAttribute('name')].join(' ')),
     long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(label).filter(Boolean).slice(0, 60),
     suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
     cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x);
@@ -92,6 +94,8 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
         return "asks"
     if verb == "click" and about.get("link"):
         return "looks"
+    if verb == "click" and about.get("opens") and len(name) <= 160 and not (_COMMIT.match(name) or _DOES.search(name) or _ASKS.match(name) or re.search(r"\b(?:like|follow|favou?rite|react|wish-?list)", name, re.I)):
+        return "looks"  # a menu, a calendar, another tab of the page
     if verb == "press" and re.fullmatch(r"(?:shift\+)?tab|escape|(?:arrow|page)(?:up|down|left|right)|home|end", value or "", re.I):
         return "asks" if about.get("search") and not about.get("personal") else "looks"  # moves about, or puts a list away
     if about.get("personal"):

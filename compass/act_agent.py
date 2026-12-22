@@ -25,6 +25,7 @@ from compass.actions import (
     same_place_asked,
     says_fixed,
     is_external,
+    not_opened,
     likeliest,
     render_observation,
     turned_away,
@@ -244,7 +245,7 @@ class AgentActions:
                 return {"ok": False, "status": "signed_out", "error": sessions.locked(tab)}
         except Exception as exc:  # noqa: BLE001
             web.close()
-            return {"ok": False, "status": "external" if is_external(exc) else "error", "error": str(exc)[:300]}
+            return {"ok": False, "status": "external" if is_external(exc) else "error", "error": not_opened(exc)}
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
         out = self._page(s, status="driving")
         routes = [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [],

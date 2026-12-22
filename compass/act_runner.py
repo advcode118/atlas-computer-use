@@ -68,6 +68,7 @@ from compass.actions import (
     make_answer_spec,
     on_top,
     observed_change,
+    not_opened,
     open_fields,
     open_words,
     out_of_place,
@@ -571,7 +572,7 @@ class ActionRunner:
                 notes["open_error"] = str(exc)[:300]
                 trace.turn(turn=-1, error=str(exc)[:200])
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
-                                              reason=f"could not open the start page: {str(exc)[:200]}")
+                                              reason=f"could not open the start page: {not_opened(exc)}")
             if gone := ended():
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline)

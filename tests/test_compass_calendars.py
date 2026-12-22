@@ -203,6 +203,18 @@ def test_what_a_period_means(said, days):
     assert " ".join(d.isoformat() for d in fields.span(said) or ()) == days
 
 
+def test_the_days_of_an_open_calendar_are_one_line():
+    from compass.actions import render_observation
+    day = lambda i, name, **k: {"i": i, "role": "button", "name": name, "near": str(i), **k}  # noqa: E731
+    week = ["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"]
+    els = [day(0, "Next")] + [day(n, f"{week[n % 7]} {n} May 2027") for n in range(1, 32)] + [day(31 + n, f"{n}", disabled=n < 9) for n in range(1, 31)]
+    seen = render_observation({"url": "https://x.example/", "title": "", "els": els, "text": ""})
+    assert '[1]-[31] buttons "Sat 1 May 2027", one by one up to "Mon 31 May 2027" (so [16] is "Sun 16 May 2027")' in seen
+    assert '[32]-[39] buttons "1", one by one up to "8" (so [36] is "5") disabled' in seen and '[40]-[61] buttons "9"' in seen and seen.count("\n") < 9
+    priced = render_observation({"url": "https://x.example/", "title": "", "els": [day(n, f"{n} May, {40 + n % 3} pounds") for n in range(1, 20)], "text": ""})
+    assert "one by one" not in priced and '"7 May, 41 pounds"' in priced  # what it costs is not left out
+
+
 def test_a_day_named_in_any_form():
     assert fields.dated("Prices for Wed, 23 Dec 2026", "tomorrow") and not fields.dated("Prices for Wed, 23 Dec 2026", "Friday")
     assert fields.dated("28/03/2027 - 03/04/2027", "28 March to 3 April 2027") and not fields.dated("28/03/2027 - 04/04/2027", "28 March to 3 April 2027")

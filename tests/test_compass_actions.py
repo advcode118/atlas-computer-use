@@ -49,6 +49,8 @@ _EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
 def _els(msg: str) -> list[dict]:
     out = []
     for line in msg.split("\n"):
+        if days := re.match(r'\[(\d+)\]-\[(\d+)\] (\w+)s "([^"]*?)(\d+)([^"]*)", one by one', line):  # a row of days, written as one line
+            out += [{"i": i, "role": days[3], "name": f"{days[4]}{int(days[5]) + i - int(days[1])}{days[6]}", "near": ""} for i in range(int(days[1]), int(days[2]) + 1)]
         m = _EL.match(line)
         if m:
             near = re.search(r'near ("(?:[^"\\]|\\.)*")', m.group(4))
