@@ -2555,6 +2555,25 @@ def names_it(label: str, task: str, params: dict[str, str]) -> bool:
     return bool(words) and 2 * sum(any(w[:5] == x[:5] for x in asked) for w in words) >= len(words) + (len(words) > 1)
 
 
+def telling_line(answer: str, evidence: str, text: str, task: str, params: dict[str, str], start_text: str = "") -> str:
+    """The line to know the answer by. The proof may be any line that holds it ("He forgave sinners"); when another one says
+    what the task asks about what it names ("The past tense of forgive is forgave."), a page about something else has that one too."""
+    def says(line: str) -> tuple[bool, int]:
+        i = whole_at(answer, line)
+        rest = templatize(line[:i], params) + " \n " + templatize(line[i + len(answer):], params)
+        words = {w[:5] for w in re.findall(r"[^\W\d_]{4,}", _low(re.sub(r"\{[^{}]*\}", " ", rest)))}
+        return "{" in rest, sum(asked_for(w, task, params) for w in words)
+    if len(answer) < 2 or whole_at(answer, evidence) < 0 or _low(answer) == _low(evidence):
+        return evidence
+    named, asked = says(evidence)
+    if named or asked:
+        return evidence
+    old = {_low(x) for x in _lines(start_text)}
+    lines = [x for x in dict.fromkeys(_lines(text)) if len(x) <= 200 and "?" not in x and _low(x) not in old and whole_at(answer, x) >= 0]
+    best = max(lines, key=lambda x: (says(x)[1], -len(x)), default="")
+    return best if best and says(best)[0] and says(best)[1] else evidence
+
+
 def line_below(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
     """The label and the line under it, when the proof the model gave runs over both ("AphiaID" / "137102 (urn:...)")."""
     answer, evidence, lines = _low(answer), _low(evidence), _lines(text)

@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.actions_v1 import fixture
 from compass.act_runner import ActionRunner
-from compass.actions import DISMISS, _path_matches, fill_in, names_in, names_it, part_of, templatize
+from compass.actions import DISMISS, _path_matches, fill_in, names_in, names_it, part_of, telling_line, templatize
 from compass.pieces import _gaps, _renamed
 from tests.test_compass_actions import Actor, _asks, _each, _eng
 
@@ -438,3 +438,21 @@ def test_a_link_known_by_its_address_is_followed_from_a_closed_menu(tmp_path, sh
                            {"read": {"answer": "Near Threatened", "evidence": "IUCN status: Near Threatened"}}],
           "/sharks", "open the page of the {0} and tell me its IUCN status",
           [(["Tiger Shark"], "Near Threatened", 2), (["Lemon Shark"], "Vulnerable", 0), (["Nurse Shark"], "Endangered", 0)])
+
+
+def test_an_answer_is_known_by_the_line_that_says_it_and_not_by_one_that_happens_to_hold_it(tmp_path, shop, page):
+    page("/verbs", """<label>Verb <input id=v></label><button onclick="go()">Find</button><div id=o></div><script>
+      const all = {forgive: ['forgave', 'He touched lepers, forgave sinners.'], teach: ['taught', 'Subjects taught there include astronomy.'], steal: ['stole', 'Nobody stole it.']};
+      function go(){ const [p, say] = all[v.value]; o.innerHTML = `<h2>What is the past tense of ${v.value}?</h2><p>The past tense of ${v.value} is <b>${p}</b>.</p><p>${say}</p><p>More: ${p} away</p>`; }</script>""")
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Verb"), "forgive"), ("click", ("button", "Find"), "")], "last": True, "params": {"verb": "forgive"}},
+                           {"read": {"answer": "forgave", "evidence": "He touched lepers, forgave sinners."}}],
+          "/verbs", "look up the verb {0} and tell me its past tense", [(["forgive"], "forgave", 2), (["forgive"], "forgave", 0), (["teach"], "taught", 0), (["steal"], "stole", 0)])
+
+
+def test_which_line_tells_the_answer():
+    text = "The past tense of forgive is forgave.\nWhat is the present tense of forgave?\nHe forgave us.\nThe past participle of forgive is forgiven.\nprice list\nShe paid $5 there"
+    say = lambda a, e, task="its past tense for forgive", **p: telling_line(a, e, text, task, p or {"verb": "forgive"})  # noqa: E731
+    assert say("forgave", "He forgave us.") == "The past tense of forgive is forgave."
+    assert say("forgave", "The past tense of forgive is forgave.") == "The past tense of forgive is forgave."
+    assert say("$5", "She paid $5 there") == "She paid $5 there"  # nothing says it better
+    assert telling_line("forgave", "He forgave us.", text, "its past tense", {}) == "He forgave us."  # no line names what was asked about

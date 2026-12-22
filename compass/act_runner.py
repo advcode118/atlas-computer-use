@@ -70,6 +70,7 @@ from compass.actions import (
     site_of,
     spans_for,
     task_words,
+    telling_line,
     template_regex,
     short_in_name,
     templatize,
@@ -1721,6 +1722,7 @@ class ActionRunner:
     @staticmethod
     def _known_by(got: dict, out: dict, task: str, params: dict[str, str]) -> tuple[dict[str, Any], tuple | None]:
         """What the answer ``got`` can be known by when the page is read again, and the line under which it stood."""
+        got = {**got, "evidence": telling_line(got["answer"], got["evidence"], out.get("final_text") or "", task, params, out.get("start_text") or "")}
         under = line_below(got["answer"], got["evidence"], out.get("final_text") or "")
         if under and not asked_for(under[0], task, params):
             under = None
