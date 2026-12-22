@@ -416,3 +416,25 @@ def test_an_address_that_goes_on_after_the_name_may_describe_another_thing():
     assert not same("/item/O33883/the-becket-casket-casket-unknown/")
     assert not same("/person/O33883/the-heneage-jewel-locket/") and not same("/item/O33883/more/the-heneage-jewel-locket/")
     assert not _path_matches(learned, "https://x.test/item/O33883/the-heneage-jewel-locket/", {"thing": "Heneage Jewel"})  # not chosen by name
+
+
+def test_a_repeat_does_not_take_the_first_of_several_lines_of_one_shape(tmp_path, shop, page):
+    """Set 22: "7 Game Series {answer}" fitted a dozen rows, and the exact repeat gave the winner of another year."""
+    row = lambda year, won, lost: f"<tr><td>{year} World Series<br>7 Game Series</td><td>{won}<br>[2 - 1 in Series Play]</td><td>4</td><td>{lost}</td></tr>"  # noqa: E731
+    page("/series", "<table>" + row(1979, "Pittsburgh Pirates", "Baltimore Orioles") + row(1986, "New York Mets", "Boston Red Sox")
+         + row(1987, "Minnesota Twins", "St. Louis Cardinals") + "</table>")
+    _asks(tmp_path, shop, [{"done": True, "answer": "New York Mets", "evidence": "7 Game Series New York Mets", "params": {"year": "1986"}},
+                           {"done": True, "answer": "Minnesota Twins", "evidence": "7 Game Series Minnesota Twins"}],
+          "/series", "tell me which team won the {0} World Series", [(["1986"], "New York Mets", 1), (["1986"], "New York Mets", 0), (["1987"], "Minnesota Twins", 1)])
+
+
+def test_a_link_known_by_its_address_is_followed_from_a_closed_menu(tmp_path, shop, page):
+    """Set 22: the tile that said "Tiger" was found by /tiger-shark/. For the next shark only the closed menu had such a link."""
+    page("/sharks", """<nav style="display:none"><a href="/tiger-shark">Tiger Shark</a><a href="/nurse-shark">Nurse Shark</a></nav>
+        <a href="/tiger-shark">Tiger</a> <a href="/lemon-shark">Lemon</a>""")
+    for n, s in (("tiger", "Near Threatened"), ("lemon", "Vulnerable"), ("nurse", "Endangered")):
+        page(f"/{n}-shark", f"<h2>{n.title()} Shark</h2><p>IUCN status: {s}</p>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Tiger"), "")], "last": True, "params": {"shark": "Tiger Shark"}},
+                           {"read": {"answer": "Near Threatened", "evidence": "IUCN status: Near Threatened"}}],
+          "/sharks", "open the page of the {0} and tell me its IUCN status",
+          [(["Tiger Shark"], "Near Threatened", 2), (["Lemon Shark"], "Vulnerable", 0), (["Nurse Shark"], "Endangered", 0)])

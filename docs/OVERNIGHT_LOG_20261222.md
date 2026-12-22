@@ -27,6 +27,19 @@ Set 21, sites this work had never seen: repeats 3.7x faster than Browser Use (se
 
 Tried and dropped: matching a product by its name followed by another word ("ThinkPad T460S Ultra Thin"): the same rule would take the "iPhone 15 Pro" for the iPhone 15.
 
+### Set 22, the 30-task check (01:30)
+
+Free replays of sets 20, 18 and 17 first: 0 wrong in 165 repeats. Then the check itself: **28 right, 1 wrong, 1 unsure, $0.22. It fails its own bar (no wrong answer).**
+
+| Miss | Whose | Root cause | Result |
+|---|---|---|---|
+| 1979's winner given for 1986, on an exact repeat | ours | last night's rule for look-alike lines left out exact repeats | fixed, with a test |
+| Unsure after 76 s | the site | baseball-almanac.com stopped answering | nothing to fix |
+| 34 s for the Nurse Shark (right) | ours | its only link was in a closed menu | fixed, with a test |
+| Two 20 s waits (right) | the model service, and our limit | a call stalled; we asked again only after 20 s | limit 8 s for short calls |
+
+Spend so far: **$4.55 of $5**. About $0.45 is left.
+
 ## 2. What browsers and other tools can do that Compass cannot
 
 Measured with 45 small local pages, one skill each, through Compass's own page driver with no model.
