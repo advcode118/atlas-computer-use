@@ -584,7 +584,10 @@ KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && 
   const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return !document.querySelector('dialog[open],[aria-modal=true]') && !(t && t.closest('[role=dialog],[role=alertdialog],[role=listbox]')); }"""
 
-NEW_TAB_JS = "(e) => { const a = e.closest('a[target]'); return !!a && !!a.href && !['', '_self', '_top', '_parent'].includes(a.target); }"
+# Does a link open a new tab, and is it one to a file?
+LEADS_JS = """(e) => { const a = e.closest('a[href]'); if (!a) return [false, false];
+  return [!!a.href && !['', '_self', '_top', '_parent'].includes(a.target), a.hasAttribute('download') ||
+    /\\.(?:pdf|csv|tsv|xlsx?|docx?|zip|ics)$/i.test(a.pathname || '')]; }"""
 
 VALUE_JS = "(sel) => {" + DEEP_JS + """ const e = document.querySelector(sel) || allDeep(document, sel)[0]; if (!e) return null;
   if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
@@ -1549,6 +1552,7 @@ class Tab:
         s._web._acted = True
         s._touched = True
         opens: list[bool] = []
+        comes: list[tuple[int, str]] = []  # the link is to a file: how many there were, and the page it stands on
 
         def open_link(to: str) -> None:  # the address behind a link that cannot be reached, under the same rules as any other
             s._web._allowed(to)
@@ -1559,8 +1563,11 @@ class Tab:
         def work(tab):
             loc = self._in(tab, sel).locator(sel).first if sel else None
             if verb == "click":
-                if self._of(loc, NEW_TAB_JS):
+                new_tab, file = self._of(loc, LEADS_JS)
+                if new_tab:
                     opens.append(True)
+                if file:
+                    comes.append((len(self.downloads), tab.url))
                 self._click(loc.locator("xpath=ancestor::label[1]") if self._of(loc, COVERED_JS) else loc, open_link)
             elif verb == "fill":
                 loc.fill(str(value), timeout=6000)
@@ -1670,6 +1677,8 @@ class Tab:
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
             self.on(lambda tab: tab.wait_for_timeout(100))
+        while comes and len(self.downloads) == comes[0][0] and not self._pending and time.monotonic() < end and self.url() == comes[0][1]:
+            self.on(lambda tab: tab.wait_for_timeout(50))  # so may a file
         if self._adopt():  # the step opened a tab: carry on there
             self.settle()
         why, what = "", ""
