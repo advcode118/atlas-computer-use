@@ -6,7 +6,7 @@ block, so a title is never put beside another thing's price, and only while the 
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 
 from atlas.compass.pageweb import squash
 
