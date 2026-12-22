@@ -34,12 +34,17 @@ def test_the_date_is_read_in_the_card_of_the_painting(tmp_path, shop, page):  # 
 def test_a_card_says_one_thing_or_nothing():
     spec = {"kind": "pattern", "pre": "1879-", "post": "", "answer": "1961"}
     text = "Results\nVanessa Bell\n1879-1961\nThe Letter\nVanessa Bell\nabout art"
-    card = card_under(spec, text, {"artist": "Vanessa Bell"})
-    assert card == ["{artist}", 1]
+    card = card_under(spec, text, {"artist": "Vanessa Bell"}, {"artist"})
+    assert card == ["{artist}", 1, []]
+    assert card_under(spec, text, {"artist": "Vanessa Bell"}, set()) is None  # not searched for: the page may be about her alone
     other = "Paul Nash\n1889-1946\nBlue House\nPaul Nash\n1919-22\nBehind the Inn"
     assert read_card(spec, card, other, {"artist": "Paul Nash"})[0] == "1946"  # 1919-22 is when a picture was made
     assert read_card(spec, card, other + "\nPaul Nash\n1901-1977", {"artist": "Paul Nash"})[0] is None
     assert read_card(spec, card, other, {"artist": "Naum Gabo"})[0] is None
+    ship = {"kind": "pattern", "pre": "Launched in ", "post": "", "answer": "1901"}
+    card = card_under(ship, "Alba\nThis ship\nLaunched in 1901\nBree\nThis ship\nLaunched in 1902", {"ship": "Alba"}, set())
+    assert card == ["{ship}", 2, ["this ship"]]
+    assert read_card(ship, card, "Cora\nHer sister\nLaunched in 1950", {"ship": "Cora"})[0] is None  # that line is about another one
 
 
 TREES = {"Quercus robur": ("Fagaceae", "Pedunculate oak"), "Taxus baccata": ("Taxaceae", "Yew")}

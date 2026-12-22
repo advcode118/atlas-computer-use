@@ -2052,6 +2052,8 @@ class ActionRunner:
             if title and "title" not in params:
                 return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},
                                    base_values=base_values, replaces=replaces)
+        for st in steps if not answer_spec.get("card") else ():
+            st.pop("entered", None)  # "Leeds" in the offers under a box is no result yet
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or _low(v) not in _low(out.get("start_text"))))
@@ -2111,7 +2113,10 @@ class ActionRunner:
                     break
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
-        if card := card_under(answer_spec, out.get("final_text") or "", params):
+        typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]
+        opened = any(r.get("verb") == "click" and value_in(str((r.get("target") or {}).get("name") or ""), params) for r in out.get("recorded") or [])
+        if card := card_under(answer_spec, out.get("final_text") or "", params, set() if opened else {
+                n for n, v in params.items() if any(_low(r.get("value")) == _low(v) for r in typed_in)}):
             answer_spec["card"] = card
         if _NEWEST.search(task) and (top := on_top(answer_spec, out.get("final_text") or "", params)) and _low(top[0]) == _low(got["answer"]):
             answer_spec["newest"] = True

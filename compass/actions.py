@@ -3439,18 +3439,29 @@ def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list
     return [templatize(_lines(text)[at - k], params), k] if k else None
 
 
-def card_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
-    """How many lines under a name from the task the answer's line stands ("Whistlejacket", "Artist: George Stubbs",
-    "Date made: About 1762"), where every place with that name that has such a line says the same."""
+def _said_of(line: str) -> str:
+    """What a line in a card is about: its label ("artist" for "Artist: George Stubbs"), or all of it."""
+    return _low(line.partition(":")[0] if re.match(r"[^\W\d_][^:]{1,30}: ?\S", line) else line)
+
+
+def card_under(spec: dict[str, Any], text: str, params: dict[str, str], searched: set[str]) -> list | None:
+    """Where in the card of a name from the task the answer's line stands ("Whistlejacket", "Artist: George Stubbs", "Date
+    made: About 1762"): the name, how many lines under it, and what the lines between are about. Only in a list of cards:
+    other lines look like the answer's, or the name was ``searched`` for. A page about one thing has other rules."""
     if spec.get("kind") != "pattern" or _PLACE.search(spec["pre"] + spec["post"]):
         return None
+    every: list[str] = []
+    read_answer(spec, text, params, every_one=every)
+    if len({_low(x) for x in every}) < 2:
+        params = {n: v for n, v in params.items() if n in searched}
     own = _low(spec["pre"] + spec["answer"] + spec["post"])
     lines = [_low(x) for x in _lines(text)]
     for k in range(1, 5):
         for name, value in params.items():
-            if re.search(r"[^\W\d_]{3}", value) and any(x == _low(value) and lines[i + k:i + k + 1] == [own] for i, x in enumerate(lines)) and \
-                    _low(read_card(spec, ["{" + name + "}", k], text, params)[0]) == _low(spec["answer"]):
-                return ["{" + name + "}", k]
+            at = [i for i, x in enumerate(lines) if x == _low(value) and lines[i + k:i + k + 1] == [own]] if re.search(r"[^\W\d_]{3}", value) else []
+            card = ["{" + name + "}", k, [_said_of(x) for x in _lines(text)[at[0] + 1:at[0] + k]]] if at else None
+            if card and _low(read_card(spec, card, text, params)[0]) == _low(spec["answer"]):
+                return card
     return None
 
 
@@ -3461,7 +3472,7 @@ def read_card(spec: dict[str, Any], card: list, text: str, values: dict[str, str
     lines, name = _lines(text), _low(fill_in(card[0], values))
     got = {}
     for i, x in enumerate(lines[:-card[1]]):
-        if _low(x) == name and not any(_low(y) == name for y in lines[i + 1:i + card[1]]):
+        if _low(x) == name and [_said_of(y) for y in lines[i + 1:i + card[1]]] == card[2]:
             answer, line = read_answer({**spec, "fresh": False}, lines[i + card[1]], values)
             if answer and (not _YEAR.fullmatch(spec.get("answer") or "") or _YEAR.search(answer)):  # "1889-1946"; "1919-22" is when a picture was made
                 got[_low(answer)] = answer, line
