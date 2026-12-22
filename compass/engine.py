@@ -1324,6 +1324,21 @@ class Compass:
             fallback_runner=fallback_runner, session=session, confirm=confirm,
         )
 
+    def act_each(self, task: str, things: Any, start_url: str = "", *, at_once: int = 3, saved_only: bool = False,
+                 total_s: float = 1800.0, session: str = "", **how: Any) -> list[CompassResult]:
+        """The same task for many things: ``act_each("... tell me the price of {product}", ["Kettle", "Toaster"], url)``.
+
+        The first one finds the way (or a saved route does); the others go it, ``at_once`` of them at a time (at most 5).
+        One result for each different thing, in order, with ``metadata["thing"]``. ``things`` are strings, or dicts when the
+        task has several gaps. It only reads: a step that would send, buy or change something is refused.
+
+        ``saved_only``: go by a saved route alone, with no model call. ``total_s``: things not begun by then come back as
+        ``skipped``. ``session``: a saved sign-in; then one at a time. Also ``max_time_s`` (for each), ``effort``, ``learn``.
+        """
+        from compass import each
+
+        return each.run(self, task, things, start_url, at_once=at_once, saved_only=saved_only, total_s=total_s, session=session, **how)
+
     def session(
         self,
         start_url: str,

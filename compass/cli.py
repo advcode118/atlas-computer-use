@@ -99,6 +99,8 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--downloads", default=None, metavar="DIR", help="Keep the files the task downloads in this folder (else they are read, then deleted)")
     for p in (p_run, p_act):
         add_browser_flags(p)
+    p_act.add_argument("--each", action="append", default=[], metavar="THING", help="Do the task for each of these (give it several times): the task "
+                       "has the thing as a gap, e.g. \"the price of {product}\". Only for tasks that read")
     p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
     p_act.add_argument("--model", default="gpt-6.1-sol", help="OpenAI model (default: gpt-6.1-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
@@ -123,6 +125,22 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd in ("login", "logout", "sessions"):
         _sessions(args)
         return
+
+    if args.cmd == "act" and args.each:
+        if args.allow_sends or args.downloads or args.picture or args.vision:
+            parser.error("--each only reads: not with --allow-sends, --downloads, --picture or --vision")
+        try:
+            rows = compass.act_each(args.task, args.each, args.url, db_path=args.db, model=args.model, browser=browser_from(parser, args),
+                                    session=args.session, learn=not args.no_learn)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.as_json:
+            print(json.dumps([r.to_dict() for r in rows], indent=2, ensure_ascii=False))
+        else:
+            for r in rows:
+                print(f"{r.metadata['thing']}\t{str(r.answer).replace(chr(10), '; ') if r.ok else f'({r.status}: {r.reason})'}")
+        print(f"\n{sum(r.ok for r in rows)} of {len(rows)} | {sum(r.model_calls for r in rows)} call(s) | ${sum(r.usd for r in rows):.5f}", file=sys.stderr)
+        sys.exit(0 if all(r.ok for r in rows) else 1)
 
     if args.cmd in ("run", "act"):
         more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,

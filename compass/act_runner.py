@@ -318,6 +318,7 @@ class ActionRunner:
         self.picture = picture_path(picture) if picture else None
         self.download_dir = download_dir
         self._task = ""
+        self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
@@ -331,10 +332,13 @@ class ActionRunner:
 
     def run(self, task: str, start_url: str, *, commit_approved: bool, fallback: bool, learn: bool, max_time_s: float,
             fallback_runner: Callable[..., FallbackOutcome] | None, session: str = "",
-            confirm: Callable[[dict], bool] | None = None) -> "CompassResult":
+            confirm: Callable[[dict], bool] | None = None, given: dict[str, str] | None = None, saved_only: bool = False) -> "CompassResult":
+        """``given``: values of the task that are known to change from one task to the next. ``saved_only``: go by a saved route
+        or not at all; no model is called."""
         from compass.engine import CompassResult, _ensure_warmed, _Meter
 
         _ensure_warmed()
+        self._given = dict(given or {})
         started = time.monotonic()
         deadline = started + max_time_s
         meter = _Meter()
@@ -419,9 +423,11 @@ class ActionRunner:
             t_route = time.monotonic()
             def ahead() -> None:  # the page is needed whatever the model says: open it meanwhile
                 self._ahead = pool.submit(Tab, web, url)
-            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved,
+            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved, allow_model=not saved_only,
                                                   ahead=None if ask is not None else ahead)
             route_s = time.monotonic() - t_route
+            if saved_only and skill is None:
+                return result("unsure", "no_route", reason="no saved route does this task yet")
             if skill is not None and how == "pieces":
                 trace = Trace(mode="pieces", task_hash=key[:12], site=site, start_url=url,
                               planned_steps=len(skill["steps"]), private=login is not None)
@@ -459,7 +465,7 @@ class ActionRunner:
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
                                                                  exact=how == "exact",
-                                                                 pick=functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
+                                                                 pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
@@ -490,6 +496,8 @@ class ActionRunner:
                                                fallback_runner, meter, deadline, notes, result, learn)
                 if gone := ended():
                     return gone
+                if saved_only:
+                    return result("unsure", "replay_failed", trace=trace, reason=f"the saved route did not get to the answer ({why})")
                 # 2a. repair: the model carries on from the page as it is now
                 if tab is not None:
                     prefix = [dict(tab.picked[i][1] if i in tab.picked else skill["steps"][i]) for i in range(trace.failed_at or 0)]
@@ -1687,6 +1695,7 @@ class ActionRunner:
         url, text = tab.state()
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
+        params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))

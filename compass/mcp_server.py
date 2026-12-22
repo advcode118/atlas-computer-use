@@ -179,6 +179,7 @@ class Asker:
         return out
 
 
+EACH_S = 50.0  # an MCP client waits about a minute for one call
 NO_SESSIONS = {"ok": False, "status": "error", "error": "this server is shared over HTTP and was not started with "
                "--allow-sessions, so it does not use anyone's saved sign-in"}
 
@@ -358,6 +359,32 @@ def build_mcp(
     def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> dict[str, Any]:
         """Give up on a session and close its browser."""
         return _safe(_acts().close, session_id)
+
+    @mcp.tool(structured_output=True)
+    def act_each(
+        task: Annotated[str, Field(description="The task with the thing as a gap, e.g. \"open the page of {product} and tell me its price\"")],
+        things: Annotated[list[Any], Field(description="One value for each run ([\"Kettle\", \"Toaster\"]), or an object with every gap's value")],
+        start_url: Annotated[str, Field(description="Address to start from")] = "",
+        session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass login`")] = "",
+    ) -> dict[str, Any]:
+        """The same reading task for many things in one call, by a saved route: do the first with act_start and act_done, then give all the
+        others here. It never sends or buys. Things listed under `left` were not begun: call again with those."""
+        if session and not allow_sessions:
+            return dict(NO_SESSIONS)
+
+        def go() -> dict[str, Any]:
+            got = _acts().eng.act_each(task, things, start_url, session=session, saved_only=True, total_s=EACH_S)
+            rows = [{"thing": r.metadata["thing"], "ok": r.ok, **({"answer": r.answer, "evidence": r.evidence[0].snippet if r.evidence else "",
+                                                                    **({"data": r.metadata["data"]} if r.metadata.get("data") else {})} if r.ok else {"error": r.reason})}
+                    for r in got if r.status != "skipped"]
+            left = [r.metadata["thing"] for r in got if r.status == "skipped"]
+            out = {"ok": bool(rows) and all(r["ok"] for r in rows) and not left, "rows": rows, "left": left}
+            if any(r.source == "no_route" for r in got):
+                out["hint"] = "No saved route does this yet. Do one of them with act_start and act_done (the task in exactly these words, the thing in params), then call act_each with the rest."
+            elif not all(r["ok"] for r in rows):
+                out["hint"] = "Do those that failed one by one with act_start."
+            return out
+        return _safe(go)
 
     @mcp.tool(structured_output=True)
     def act_forget(skill_id: Annotated[str, Field(description="skill_id of the saved route, from the act_start result that replayed it")]) -> dict[str, Any]:

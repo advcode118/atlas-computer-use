@@ -70,6 +70,7 @@ __all__ = [
     "BrowserChoice",
     "CommitOutcome",
     "act",
+    "act_each",
     "attachment_metadata",
     "capture_commit_preview",
     "capture_visual_crop",
@@ -182,6 +183,28 @@ def act(
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
                        session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir, picture=picture)
+    finally:
+        eng.close()
+
+
+def act_each(
+    task: str,
+    things: Any,
+    start_url: str = "",
+    *,
+    db_path: str | os.PathLike | None = None,
+    model: str = "gpt-6.1-sol",
+    api_key: str | None = None,
+    headless: bool = True,
+    browser: str | BrowserChoice = "",
+    **how: Any,
+) -> list[CompassResult]:
+    """The same reading task for many things, a few at a time: ``act_each("... the price of {product}", ["Kettle", "Toaster"], url)``.
+
+    See ``Compass.act_each``."""
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
+    try:
+        return eng.act_each(task, things, start_url, **how)
     finally:
         eng.close()
 
