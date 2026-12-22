@@ -185,11 +185,11 @@ def test_parallel_sibling_finishing_after_the_extended_deadline_is_late():
             a_done.set()
             return receipt(spec, "A")
         a_done.wait(5)
-        time.sleep(1.2)  # past the base 0.5 s plus A's 0.3 s credit
+        time.sleep(3.0)  # past the base 2 s plus A's 0.3 s credit, with time for a busy machine to start the threads
         return receipt(spec, "B")
 
     result = triage("read a.test and b.test", complete=planner([_parallel_plan(), {"actions": [STOP]}]),
-                    max_turns=2, solve_step=solve, max_time_s=0.5, hard_max_time_s=10.0, progress_credit_s=0.3)
+                    max_turns=2, solve_step=solve, max_time_s=2.0, hard_max_time_s=10.0, progress_credit_s=0.3)
     assert result.status == "timeout"
     assert [r["task_id"] for r in result.receipts] == ["ra"]
     assert [r["task_id"] for r in result.late_receipts] == ["rb"]

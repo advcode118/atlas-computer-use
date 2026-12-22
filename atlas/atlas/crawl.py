@@ -201,6 +201,20 @@ def _notify_navigation_started(callback, url: str) -> None:
         callback(url, time.monotonic())
 
 
+def _notify_navigation_sent(callback, url: str, response) -> None:
+    """The browser may send a page's request well after it was asked to (a second, on a busy machine).
+    A site's crawl delay counts from the request it saw, not from when we asked."""
+    if callback is None or response is None:
+        return
+    try:
+        timing = response.request.timing
+        ago = time.time() - (timing["startTime"] + max(0.0, timing.get("requestStart", 0.0))) / 1000
+    except Exception:
+        return
+    if timing["startTime"] > 0 and 0 <= ago < 120:
+        callback(url, time.monotonic() - ago)
+
+
 def choose_next_page(digest: dict) -> str | None:
     """At most one likely next-page href from a digest's generic pagination hints.
 
@@ -553,6 +567,7 @@ def visit(page, rec: Recorder, url: str, settle_ms: int = 4000, deadline: float 
     try:
         _notify_navigation_started(navigation_started, url)
         resp = page.goto(url, wait_until="domcontentloaded", timeout=max(1, _timeout_ms(30000, deadline)))
+        _notify_navigation_sent(navigation_started, url, resp)
     except Exception:
         # Chromium may raise "Download is starting" for a Content-Disposition navigation. The document response
         # has already been observed by Recorder; keep its metadata instead of treating the download as a page.
@@ -725,7 +740,8 @@ def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
         if reload_needed:
             try:
                 _notify_navigation_started(navigation_started, source_url)
-                page.goto(digest["url"], wait_until="domcontentloaded", timeout=max(1, cap(30000)))
+                sent = page.goto(digest["url"], wait_until="domcontentloaded", timeout=max(1, cap(30000)))
+                _notify_navigation_sent(navigation_started, source_url, sent)
             finally:
                 finish_navigation(source_url)
         rec.drain()
