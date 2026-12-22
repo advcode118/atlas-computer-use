@@ -223,6 +223,10 @@ rows = compass.act_each("Open the {category} category and tell me the title of i
 - **Files:** `download_dir="..."` keeps what a task downloads. `picture="page.png"` saves the page that shows the answer.
 - **Browser:** `Compass(browser="chrome")` or `"msedge"` uses yours, and the address of a running one connects to it. `headless=False` shows it. `BrowserChoice` sets language, time zone and location.
 - **Sign-in box of the browser itself:** put it in the address (`https://name:password@host/`). It is sent to that site only, and never saved or shown to a model.
+- **Dates and stays:** calendars, separate day, month and year boxes, and check-in with check-out. "Tomorrow" is worked out on every run.
+- **Drop-downs the page draws itself,** long ones and ones that search as you type.
+- **Tables:** a saved lookup works for another row, another column, or the same row under another year's heading.
+- **A site that is down or limits requests** is named as that. The saved route isn't blamed for it.
 - **A wrong route:** `compass forget <id>` deletes it (`compass skills` lists them).
 
 Agents get the same: tables and `pick` in `act_done`, `act_each`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. While an agent stays on a page it is only told what changed on it.
