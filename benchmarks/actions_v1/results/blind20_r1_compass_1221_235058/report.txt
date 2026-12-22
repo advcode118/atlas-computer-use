@@ -1,0 +1,15 @@
+all          n= 59 right= 52 wrong= 2 unsure= 5 mean= 11.85s med= 10.07s p90= 23.31s $0.6734 calls=112
+first visit  n= 11 right= 10 wrong= 0 unsure= 1 mean= 14.54s med= 12.16s p90= 24.00s $0.1913 calls=28
+repeats      n= 44 right= 38 wrong= 2 unsure= 4 mean= 10.93s med=  8.98s p90= 21.82s $0.3978 calls=70
+exact        n= 11 right= 10 wrong= 0 unsure= 1 mean=  6.34s med=  3.22s p90= 13.75s $0.0387 calls=5
+same shape   n= 11 right=  9 wrong= 1 unsure= 1 mean=  9.81s med= 10.74s p90= 20.72s $0.0826 calls=14
+reworded     n= 11 right=  9 wrong= 1 unsure= 1 mean= 12.36s med= 14.09s p90= 19.55s $0.0990 calls=24
+related      n=  4 right=  4 wrong= 0 unsure= 0 mean= 14.59s med= 13.99s p90= 20.53s $0.0844 calls=14
+failure classes: first_step=5, misunderstanding=2
+  a3_phone_battery_01 unsure unsure class=first_step failure=gave_up at=None None | want 4080 | stopped after sending data: impossible: GSMArena is blocked by a Turnstile human verificat
+  a3_phone_battery_02 unsure unsure class=first_step failure=gave_up at=None None | want 4080 | stopped after sending data: impossible: A human verification check blocks access to GSMAre
+  a3_phone_battery_03 unsure unsure class=first_step failure=gave_up at=None None | want 3700 | stopped after sending data: impossible: GSMArena is blocked by a human verification check.
+  a3_phone_battery_04 unsure unsure class=first_step failure=gave_up at=None None | want 3800 | stopped after sending data: impossible: A human verification check blocks access to GSMAre
+  a3_phone_battery_05 unsure unsure class=first_step failure=gave_up at=None None | want 4000 | stopped after sending data: impossible: GSMArena is blocked by a Turnstile human verificat
+  a8_compound_interest_03 wrong action_template_replay class=misunderstanding failure= at=None '$1,080.11' | want 2048.49 | 
+  a11_book_author_04 wrong action_repair class=misunderstanding failure=answer_missing at=2 'Michel Bulgakòv' | want Michel Bulgak | 

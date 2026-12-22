@@ -1,0 +1,22 @@
+all          n= 59 right= 44 wrong=12 unsure= 3 mean= 25.18s med= 24.33s p90= 38.40s $1.3430 calls=415
+first visit  n= 11 right=  9 wrong= 2 unsure= 0 mean= 23.91s med= 21.09s p90= 42.37s $0.2576 calls=78
+repeats      n= 44 right= 33 wrong= 9 unsure= 2 mean= 25.88s med= 24.97s p90= 37.01s $1.0299 calls=316
+exact        n= 11 right=  8 wrong= 3 unsure= 0 mean= 24.86s med= 25.20s p90= 38.40s $0.2667 calls=80
+same shape   n= 11 right=  8 wrong= 2 unsure= 1 mean= 26.72s med= 25.38s p90= 37.01s $0.2525 calls=80
+reworded     n= 11 right=  9 wrong= 1 unsure= 1 mean= 27.04s med= 24.74s p90= 35.00s $0.2518 calls=84
+related      n=  4 right=  2 wrong= 1 unsure= 1 mean= 20.90s med= 21.29s p90= 31.52s $0.0555 calls=21
+  a1_book_genre_02 wrong browser_use class=- failure=- at=None '[Celsius 233](https://danube-web.shop/books/8) is listed in the **sci | want scifi | 
+  a4_company_date_03 unsure browser_use class=- failure=- at=None 'I couldn’t verify the incorporation date because the Companies House  | want 27 November 1947 | 
+  a4_company_date_04 unsure browser_use class=- failure=- at=None 'I couldn’t verify the incorporation date because the Companies House  | want 25 March 1983 | 
+  a4_company_date_06 unsure browser_use class=- failure=- at=None 'I couldn’t verify TESCO PLC’s company number because the Companies Ho | want 00445790 | 
+  a5_dialling_code_05 wrong browser_use class=- failure=- at=None 'Iceland’s international dialling code is **+354**. Dial **+354** foll | want 354 | 
+  a6_uboat_launched_01 wrong browser_use class=- failure=- at=None 'U-96 was launched on **1 August 1940**, according to its [uboat.net p | want 1 Aug 1940 | 
+  a6_uboat_launched_02 wrong browser_use class=- failure=- at=None 'The WWII submarine **U-96 was launched on 1 August 1940**, according  | want 1 Aug 1940 | 
+  a6_uboat_launched_03 wrong browser_use class=- failure=- at=None 'U-552 was launched on **14 September 1940**, according to its [uboat. | want 14 Sep 1940 | 
+  a6_uboat_launched_05 wrong browser_use class=- failure=- at=None 'The WWII German submarine **U-47 was launched on 29 October 1938**, a | want 29 Oct 1938 | 
+  a6_uboat_launched_06 wrong browser_use class=- failure=- at=None 'U-47 was commissioned on **17 December 1938**, according to [uboat.ne | want 17 Dec 1938 | 
+  a8_compound_interest_01 wrong browser_use class=- failure=- at=None 'The total interest earned is **$2,165.94**, according to [The Calcula | want 2165.94 | 
+  a8_compound_interest_02 wrong browser_use class=- failure=- at=None 'The total interest earned is **$2,165.94**, according to [The Calcula | want 2165.94 | 
+  a8_compound_interest_03 wrong browser_use class=- failure=- at=None 'The total interest earned is **$2,048.49**, giving a final balance of | want 2048.49 | 
+  a8_compound_interest_05 wrong browser_use class=- failure=- at=None 'You’d earn **7,358.78 in total interest**, giving you a final balance | want 7358.78 | 
+  a11_book_author_04 wrong browser_use class=- failure=- at=None 'The shop lists **Michel Bulgakòv** as the author of *The Master of Ma | want Michel Bulgak | 

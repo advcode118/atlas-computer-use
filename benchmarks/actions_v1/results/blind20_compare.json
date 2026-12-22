@@ -1,0 +1,307 @@
+{
+ "pairs": 51,
+ "excluded": [
+  "r0:a3_phone_battery_01",
+  "r0:a3_phone_battery_02",
+  "r0:a3_phone_battery_03",
+  "r0:a3_phone_battery_04",
+  "r0:a3_phone_battery_05",
+  "r0:a4_company_date_03",
+  "r0:a4_company_date_04",
+  "r0:a4_company_date_06"
+ ],
+ "all": {
+  "compass": {
+   "n": 51,
+   "right": 49,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 11.21,
+   "median_s": 9.76,
+   "p90_s": 23.31,
+   "usd": 0.5211
+  },
+  "browser_use": {
+   "n": 51,
+   "right": 39,
+   "wrong": 12,
+   "unsure": 0,
+   "mean_s": 23.68,
+   "median_s": 23.61,
+   "p90_s": 35.0,
+   "usd": 1.1163
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 10,
+   "right": 10,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 13.57,
+   "median_s": 11.3,
+   "p90_s": 23.31,
+   "usd": 0.1639
+  },
+  "browser_use": {
+   "n": 10,
+   "right": 8,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 21.98,
+   "median_s": 19.76,
+   "p90_s": 30.87,
+   "usd": 0.2174
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 38,
+   "right": 36,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 10.13,
+   "median_s": 7.76,
+   "p90_s": 16.68,
+   "usd": 0.2809
+  },
+  "browser_use": {
+   "n": 38,
+   "right": 29,
+   "wrong": 9,
+   "unsure": 0,
+   "mean_s": 24.09,
+   "median_s": 24.27,
+   "p90_s": 35.0,
+   "usd": 0.8527
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 3,
+   "right": 3,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 16.97,
+   "median_s": 20.53,
+   "p90_s": 20.53,
+   "usd": 0.0763
+  },
+  "browser_use": {
+   "n": 3,
+   "right": 2,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 24.18,
+   "median_s": 31.52,
+   "p90_s": 31.52,
+   "usd": 0.0462
+  }
+ },
+ "bars": {
+  "1_accuracy_within_5pct": true,
+  "2_first_visit_within_1.25x": true,
+  "2_first_visit_cost_within_1.2x": true,
+  "3_repeats_3x_faster": false,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_cost": 0.75,
+  "first_visit_speed": 1.62,
+  "repeat_speed": 2.38,
+  "repeat_cost": 3.04,
+  "total_cost": 2.14
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:a10_birthplace_02",
+   "at": 3,
+   "why": "target_ambiguous",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a10_birthplace_03",
+   "at": 3,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a10_birthplace_04",
+   "at": 3,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a10_birthplace_05",
+   "at": 3,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a11_book_author_04",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "wrong"
+  },
+  {
+   "row": "r0:a11_book_author_05",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a2_cart_total_03",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a2_cart_total_05",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a4_company_date_05",
+   "at": 2,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a6_uboat_launched_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a6_uboat_launched_05",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:a7_bmi_03",
+   "at": 3,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:a11_book_author_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "answer_missing",
+   "at": 2,
+   "answer": "Michel Bulgakòv",
+   "want": "Michel Bulgak"
+  },
+  {
+   "row": "r0:a8_compound_interest_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "$1,080.11",
+   "want": "2048.49"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:a11_book_author_04",
+   "grade": "wrong",
+   "answer": "The shop lists **Michel Bulgakòv** as the author of *The Master of Margaritas*.\n\n[Source](https://danube-web.shop/search",
+   "want": "Michel Bulgak",
+   "reason": ""
+  },
+  {
+   "row": "r0:a1_book_genre_02",
+   "grade": "wrong",
+   "answer": "[Celsius 233](https://danube-web.shop/books/8) is listed in the **sci-fi** genre.",
+   "want": "scifi",
+   "reason": ""
+  },
+  {
+   "row": "r0:a5_dialling_code_05",
+   "grade": "wrong",
+   "answer": "Iceland’s international dialling code is **+354**. Dial **+354** followed by the local phone number; Iceland has no area",
+   "want": "354",
+   "reason": ""
+  },
+  {
+   "row": "r0:a6_uboat_launched_01",
+   "grade": "wrong",
+   "answer": "U-96 was launched on **1 August 1940**, according to its [uboat.net page](https://uboat.net/boats/u96.htm).",
+   "want": "1 Aug 1940",
+   "reason": ""
+  },
+  {
+   "row": "r0:a6_uboat_launched_02",
+   "grade": "wrong",
+   "answer": "The WWII submarine **U-96 was launched on 1 August 1940**, according to its [uboat.net page](https://uboat.net/boats/u96",
+   "want": "1 Aug 1940",
+   "reason": ""
+  },
+  {
+   "row": "r0:a6_uboat_launched_03",
+   "grade": "wrong",
+   "answer": "U-552 was launched on **14 September 1940**, according to its [uboat.net page](https://uboat.net/boats/u552.htm).",
+   "want": "14 Sep 1940",
+   "reason": ""
+  },
+  {
+   "row": "r0:a6_uboat_launched_05",
+   "grade": "wrong",
+   "answer": "The WWII German submarine **U-47 was launched on 29 October 1938**, according to [uboat.net](https://uboat.net/boats/u47",
+   "want": "29 Oct 1938",
+   "reason": ""
+  },
+  {
+   "row": "r0:a6_uboat_launched_06",
+   "grade": "wrong",
+   "answer": "U-47 was commissioned on **17 December 1938**, according to [uboat.net’s U-47 page](https://uboat.net/boats/u47.htm).",
+   "want": "17 Dec 1938",
+   "reason": ""
+  },
+  {
+   "row": "r0:a8_compound_interest_01",
+   "grade": "wrong",
+   "answer": "The total interest earned is **$2,165.94**, according to [The Calculator Site](https://www.thecalculatorsite.com/finance",
+   "want": "2165.94",
+   "reason": ""
+  },
+  {
+   "row": "r0:a8_compound_interest_02",
+   "grade": "wrong",
+   "answer": "The total interest earned is **$2,165.94**, according to [The Calculator Site](https://www.thecalculatorsite.com/finance",
+   "want": "2165.94",
+   "reason": ""
+  },
+  {
+   "row": "r0:a8_compound_interest_03",
+   "grade": "wrong",
+   "answer": "The total interest earned is **$2,048.49**, giving a final balance of **$4,548.49**.\n\nCalculated on [The Calculator Site",
+   "want": "2048.49",
+   "reason": ""
+  },
+  {
+   "row": "r0:a8_compound_interest_05",
+   "grade": "wrong",
+   "answer": "You’d earn **7,358.78 in total interest**, giving you a final balance of **22,358.78**.\n\nI checked this on [The Calculat",
+   "want": "7358.78",
+   "reason": ""
+  }
+ ]
+}

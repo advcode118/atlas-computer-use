@@ -24,6 +24,31 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 20: a baseline, repeats 2.4x faster
+
+[Preregistered](PREREGISTRATION_v20.md), 59 pairs on 10 new sites, run once per arm on `main` as it stood at `8af1de6c` (`results/blind20_r1_*`, bars in `results/blind20_compare.json`). It was run to find what is slow, before fixing it. Half of its repeats are worded differently from the first visit (set 19: 7 of 63), which is closer to real use and harder.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 52 / 2 / 5 | 44 / 12 / 3 |
+| Right / wrong / unsure, read by hand | 53 / 1 / 5 | 56 / 0 / 3 |
+| First visit (11), mean / p90 | 14.5 s / 24.0 s, $0.191 | 23.9 s / 42.4 s, $0.258 |
+| Repeats (44), mean / p90 | 10.9 s / 21.8 s, $0.398 | 25.9 s / 37.0 s, $1.030 |
+| - exact (11) | 6.3 s | 24.9 s |
+| - same shape (11) | 9.8 s | 26.7 s |
+| - reworded (11) | 12.4 s | 27.0 s |
+| - casual (11) | 15.2 s | 24.9 s |
+| Related tasks (4), mean | 14.6 s | 20.9 s |
+| All, mean / p90 | 11.9 s / 23.3 s, $0.67 in total | 25.2 s / 38.4 s, $1.34 in total |
+
+**The bar "repeats at least 3x faster" failed** (2.4x). Repeats were 2.6x cheaper over all 59 pairs, and 3.04x cheaper by the preregistered rule, which leaves out the 8 pairs where a site refused one tool.
+
+- **The frozen grader marked 13 right answers as wrong, 12 of them Browser Use's.** It does not know that "1 August 1940" is "1 Aug 1940", that "$2,165.94" is 2165.94, or that "sci-fi" is "scifi". One expected answer was also typed wrongly at freeze time ("Michel Bulgak" for "Michel Bulgakòv", which both tools gave). The rows are published as graded; the second line of the table is a reading by hand.
+- **One Compass answer was really wrong:** the compound interest of year 6 for a sum over 10 years, from saved steps, with no warning. The answer had been learned by its place in a table instead of by the label above it.
+- **Compass could not do GSMArena at all** (5 unsure): the site showed it a human check. Browser Use got through on all five. Compass does not work round such checks.
+- Browser Use's 3 unsure answers are Companies House returning "502 Bad Gateway" to it.
+- **Repeats.** 15 of the 44 needed no model call: 3.7 s. The other 29 took most of the time, for reasons that have little to do with the sites: links not found again because the text beside them had changed, blank pages shown to the model between two views, waits for tracking requests, and a model call to match each new wording.
+
 ## Set 19: every bar passed, two wrong answers on repeats
 
 [Preregistered](PREREGISTRATION_v19.md), 90 pairs on 21 new sites, run once per arm at commit `eadeacad` (`results/blind19_r1_*`, bars in `results/blind19_compare.json`). Nothing is excluded: 21 first visits, 63 repeats and 6 related tasks. The bars are those of set 18, which were relaxed before that set was built: accuracy within 5% instead of "at least as many right and no more wrong", and a limit on first-visit cost instead of "cheaper in total".
