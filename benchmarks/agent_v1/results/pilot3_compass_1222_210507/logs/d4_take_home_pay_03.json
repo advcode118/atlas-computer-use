@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate yearly take-home pay for salary 41250 in tax year 2023 / 24",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "values": {
+    "salary": "41250",
+    "tax_year": "2023 / 24"
+   },
+   "look": "Take Home",
+   "allow_sends": true
+  },
+  "s": 3.29,
+  "chars": 189,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"£ 32,646.00\",\"evidence\":\"£ 32,646.00\",\"url\":\"https://www.thesalarycalculator.co.uk/salary.php\",\"by\":\"saved route\",\"skill_id\":\"act_5fadd04b93d63c4e\"}"
+ }
+]

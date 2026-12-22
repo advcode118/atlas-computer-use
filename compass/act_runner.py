@@ -49,6 +49,7 @@ from compass.actions import (
     pinned,
     value_in,
     Trace,
+    _bounded,
     _low,
     _mask,
     _one_thing,
@@ -752,8 +753,9 @@ class ActionRunner:
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0):
-        """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``."""
+                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = ""):
+        """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
+        ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values."""
         alts = list(alts or [])
         if tab is not None:
             trace.failed_at, trace.failure, tab.brisk = None, "", True
@@ -761,7 +763,7 @@ class ActionRunner:
             t0 = time.monotonic()
             on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
             if tab is None:
-                tab = self._open(web, fill_in(skill["start_url"], values), brisk=not on_page)
+                tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
                 tab.brisk = True
                 if account:
                     tab.account = account
@@ -771,6 +773,11 @@ class ActionRunner:
             return None, False, trace.failure, None, "", skill
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
             tab.ready()
+        if begin:
+            told = _low(" ".join(tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", tab.url()))
+            if not all(re.search(_bounded(_low(v)), told) for v in values.values()):
+                trace.failed_at, trace.failure = 0, "off_route"
+                return tab, False, "off_route", None, "", skill
         if not start:
             tab.stood = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
         before, i = tab.stood, start
@@ -1955,7 +1962,7 @@ class ActionRunner:
                 if target.get("weak"):
                     return False  # a step we could not pin to one element would replay unreliably
                 target["name"] = templatize(target.get("name") or "", words)
-                target["near"] = templatize(target.get("near") or "", words)
+                target["near"] = units.get(target.get("near") or "") or templatize(target.get("near") or "", words)
                 if box and (unit := [n for n, v in words.items() if fill_in("{" + n + ":one}", {n: _low(v)}) == _low(target["name"]) != ""]) and len(unit) == 1:
                     target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, {"unit": target["name"]})]
                     units[target["name"]] = "{" + unit[0] + ":one}"

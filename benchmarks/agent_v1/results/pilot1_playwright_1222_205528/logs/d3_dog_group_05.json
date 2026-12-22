@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.akc.org/dog-breeds/maltese/"
+  },
+  "s": 0.81,
+  "chars": 400,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.akc.org/dog-breeds/maltese/');\n```\n### Page\n- Page URL: https://www.akc.org/dog-breeds/maltese/\n- Page Title: Maltese Dog Breed Information\n- Console: 0 errors, 3 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-22T20-55-47-886Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-22T20-55-47-122Z.log#L1-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Toy Group",
+   "maxResults": 2
+  },
+  "s": 0.12,
+  "chars": 780,
+  "text": "### Result\nFound 1 match for \"Toy Group\":\n\n- generic [active] [ref=f38e1]:\n  - generic [ref=f38e154]:\n    - generic [ref=f38e163]:\n      - generic [ref=f38e164]:\n        - generic [ref=f38e165]:\n          - heading \"Maltese\" [level=1] [ref=f38e168]\n          - paragraph [ref=f38e169]: gentle / playful / charming\n          - generic [ref=f38e170]:\n            - link \"Toy Group »\" [ref=f38e171] [cursor=pointer]:\n              - /url: https://www.akc.org/dog-breeds/toy/\n            - img [ref=f38e173] [cursor=pointer]\n        - generic [ref=f38e178]:\n### Page\n- Page URL: https://www.akc.org/dog-breeds/maltese/\n- Page Title: Maltese Dog Breed Information\n- Console: 0 errors, 9 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-22T20-55-47-122Z.log#L6"
+ }
+]

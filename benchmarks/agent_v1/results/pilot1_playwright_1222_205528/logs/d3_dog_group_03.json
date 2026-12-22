@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.akc.org/dog-breeds/samoyed/"
+  },
+  "s": 0.94,
+  "chars": 400,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.akc.org/dog-breeds/samoyed/');\n```\n### Page\n- Page URL: https://www.akc.org/dog-breeds/samoyed/\n- Page Title: Samoyed Dog Breed Information\n- Console: 0 errors, 3 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-22T20-55-43-448Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-22T20-55-42-514Z.log#L1-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Working Group",
+   "maxResults": 2
+  },
+  "s": 0.16,
+  "chars": 794,
+  "text": "### Result\nFound 1 match for \"Working Group\":\n\n- generic [active] [ref=f19e1]:\n  - generic [ref=f19e154]:\n    - generic [ref=f19e163]:\n      - generic [ref=f19e164]:\n        - generic [ref=f19e165]:\n          - heading \"Samoyed\" [level=1] [ref=f19e168]\n          - paragraph [ref=f19e169]: gentle / friendly / adaptable\n          - generic [ref=f19e170]:\n            - link \"Working Group »\" [ref=f19e171] [cursor=pointer]:\n              - /url: https://www.akc.org/dog-breeds/working/\n            - img [ref=f19e173] [cursor=pointer]\n        - generic [ref=f19e178]:\n### Page\n- Page URL: https://www.akc.org/dog-breeds/samoyed/\n- Page Title: Samoyed Dog Breed Information\n- Console: 0 errors, 9 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-22T20-55-42-514Z.log#L6"
+ }
+]

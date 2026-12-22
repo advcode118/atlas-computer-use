@@ -1,0 +1,54 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Dangerous Dogs Act of 1991 and tell its chapter number",
+   "start_url": "https://www.legislation.gov.uk/",
+   "values": {
+    "title": "Dangerous Dogs Act",
+    "year": "1991"
+   },
+   "look": "Dangerous Dogs Act",
+   "allow_sends": true
+  },
+  "s": 1.51,
+  "chars": 4110,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e027a1d3ff24a347\"}\nURL: https://www.legislation.gov.uk/\nTITLE: Legislation.gov.uk\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] link \"Skip to navigation\"\n[2] button \"Yes, these cookies are OK\" near \"Yes, these cookies are OKFind out more or set individual coo\"\n[3] link \"Find out more or set individual cookie preferences\" href=/cookiepolicy\n[4] button \"No, I want to reject all cookies\" near \"Yes, these cookies are OKFind out more or set individual coo\"\n[5] link \"Tell us what you think\" href=https://www.smartsurvey.co.uk/t/GQYC6E/\n[6] button \"XClose\" near \"What do you think about finding legislation by subject or to\"\n[7] link \"legislation.gov.uk\" href=/\n[8] link \"https://www.nationalarchives.gov.uk\" href=https://www.nationalarchives.gov.uk\n[9] link \"Cymraeg\" href=/cy/\n[10] link \"Home\" href=/\n[11] link \"Explore our collections\" href=/explore\n[12] link \"Research tools\"\n[13] link \"Help and guidance\" href=/help\n[16] textbox \"Title: (or keywords in the title)\" near \"Title:\"\n[17] textbox \"Year:\"\n[18] textbox \"Number:\"\n[19] combobox \"Type:\" value=\"All UK Legislation (excluding originating from the EU)\" options=[\"All UK Legislation (excluding originating from the EU)\", \"--------------------------------------------\", \"All Legislation (including originating from EU)\", \"--------------------------------------------\", \"All Legislation originating from the EU that is amended by the UK\", \"--------------------------------------------\", \"All Primary Legislation\", \"UK Public General Acts\", \"UK Local Acts\", \"UK Private and Personal Acts\", \"Acts of the Scottish Parliament\", \"Acts of Senedd Cymru\"] (52 in all)\n[20] button \"Search\"\n[22] button \"Pause\" near \"United Kingdom\"\n[29] img \"legislation.gov.uk homepage call-to-action widget\" near \"What legislation do we hold and how can you use it?\"\n[34] link \"UK Public General Act (1)\" near \"UK Public General Act (1)UK Statutory Instruments (2)\" href=new/ukpga\n[48] link \"Our editorial practice and timescales for incorporating changes\" href=/understanding-legislation#editorialpractice\n[53] link \"Statutory Instrument Practice\" href=/help#sip\n[58] link \"Contact us\"\nPAGE TEXT:\nPicture \"Legislation originating from the EU\": legislation.gov.uk homepage call-to-action widget\nSkip to main content\nSkip to navigation\nCookies on Legislation.gov.uk\nThe cookies on legislation.gov.uk do two things: they remember any settings you've chosen so you don't have to choose them on every page, and they help us understand how people browse our website, so we can make improvements and fix problems. We need your consent to use some of these cookies.\nYes, these cookies are OKFind out more or set individual cookie preferencesNo, I want to reject all cookies\nWhat do you think about finding legislation by subject or topic? Please take our short survey to help us improve.\nSearch Legislation\nTitle:\nYear:\nNumber:\nType:\nAll UK Legislation (excluding originating from the EU)\n--------------------------------------------\nAll Legislation (including originating from EU)\n--------------------------------------------\nAll Legislation originating from the EU that is amended by the UK\n--------------------------------------------\nAll Primary Legislation\n    UK Public General Acts\n    UK Local Acts\n    UK Private and Personal Acts\n    Acts of the Scottish Parliament\n    Acts of Senedd Cymru\n    \n…(further down)\nChurch Measures\nActs of the Northern Ireland Assembly\nActs of the Old Scottish Parliament\nActs of the English Parliament\nActs of the Old Irish Parliament\nActs of the Parliament of Great Britain\nLocal Acts of the Parliament of Great Britain\nPrivate and Personal Acts of the Parliament of Great Britain\nNorthern Ireland Orders in Council\nMeasures of the Northern Ireland Assembly\nActs of the Northern Ireland Parliament\n--------------------------------------------\nAll Secondary Legislation\n…(more text below)\n(No line says \"Dangerous Dogs Act\".)\n(41 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e027a1d3ff24a347",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 16,
+     "value": "Dangerous Dogs Act"
+    },
+    {
+     "verb": "fill",
+     "el": 17,
+     "value": "1991"
+    },
+    {
+     "verb": "click",
+     "el": 20
+    }
+   ]
+  },
+  "s": 1.63,
+  "chars": 5185,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e027a1d3ff24a347\",\"did\":[\"- fill textbox \\\"Title: (or keywords in the title)\\\" = \\\"Dangerous Dogs Act\\\" -> ok\",\"- fill textbox \\\"Year:\\\" = \\\"1991\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://www.legislation.gov.uk/primary+secondary/1991?title=Dangerous%20Dogs%20Act\"]}\nURL: https://www.legislation.gov.uk/primary+secondary/1991?title=Dangerous%20Dogs%20Act\nTITLE: Legislation.gov.uk\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] link \"Skip to navigation\"\n[2] button \"Yes, these cookies are OK\" near \"Yes, these cookies are OKFind out more or set individual coo\"\n[3] link \"Find out more or set individual cookie preferences\" href=/cookiepolicy\n[4] button \"No, I want to reject all cookies\" near \"Yes, these cookies are OKFind out more or set individual coo\"\n[5] link \"Tell us what you think\" href=https://www.smartsurvey.co.uk/t/GQYC6E/\n[6] button \"XClose\" near \"What do you think about finding legislation by subject or to\"\n[7] link \"legislation.gov.uk\" href=/\n[8] link \"https://www.nationalarchives.gov.uk\" href=https://www.nationalarchives.gov.uk\n[9] link \"Cymraeg\" href=/cy/primary+secondary/1991?title=Dangerous%20Dogs%20Act\n[10] link \"Home\" href=/\n[11] link \"Explore our collections\" href=/explore\n[12] link \"Research tools\"\n[16] textbox \"Title: (or keywords in the title)\" near \"Title:\"\n[17] textbox \"Year:\"\n[18] textbox \"Number:\"\n[19] combobox \"Type:\" value=\"All UK Legislation (excluding originating from the EU)\" options=[\"All UK Legislation (excluding originating from the EU)\", \"--------------------------------------------\", \"All Legislation (including originating from EU)\", \"--------------------------------------------\", \"All Legislation originating from the EU that is amended by the UK\", \"--------------------------------------------\", \"All Primary Legislation\", \"UK Public General Acts\", \"UK Local Acts\", \"UK Private and Personal Acts\", \"Acts of the Scottish Parliament\", \"Acts of Senedd Cymru\"] (52 in all)\n[20] button \"Search\"\n[23] link \"UK Public General Acts (1)\" href=/search?type=ukpga&year=1991&title=Dangerous%20Dogs%20Act\n[28] link \"Dangerous Dogs Act 1991\" near \"Dangerous Dogs Act 1991 1991 c. 65 UK Public General Acts\" href=/ukpga/1991/65/contents\n[29] link \"1991 c. 65\" near \"Dangerous Dogs Act 1991 1991 c. 65 UK Public General Acts\" href=/ukpga/1991/65/contents\n[30] link \"The Dangerous Dogs Act 1991 (Commencement and Appointed Day) Order 1991\" near \"The Dangerous Dogs Act 1991 (Commencement and Appointed Day)\" href=/uksi/1991/1742/contents\n[31] link \"1991 No. 1742 (C. 48)\" near \"The Dangerous Dogs Act 1991 (Commencement and Appointed Day)\" href=/uksi/1991/1742/contents\n[40] link \"Contact us\"\nPAGE TEXT:\nSkip to main content\nSkip to navigation\nCookies on Legislation.gov.uk\nThe cookies on legislation.gov.uk do two things: they remember any settings you've chosen so you don't have to choose them on every page, and they help us understand how people browse our website, so we can make improvements and fix problems. We need your consent to use some of these cookies.\nYes, these cookies are OKFind out more or set individual cookie preferencesNo, I want to reject all cookies\nWhat do you think about finding legislation by subject or topic? Please take our short survey to help us improve.\nSearch Legislation\nTitle:\nYear:\nNumber:\nType:\nAll UK Legislation (excluding originating from the EU)\n--------------------------------------------\nAll Legislation (including originating from EU)\n--------------------------------------------\nAll Legislation originating from the EU that is amended by the UK\n--------------------------------------------\nAll Primary Legislation\n    UK Public General Acts\n    UK Local Acts\n    UK Private and Personal Acts\n    Acts of the Scottish Parliament\n    Acts of Senedd Cymru\n    Acts of the National Assembly for Wales\n    Measures of the National Assembly for Wales\n    Churc\n…(further down)\nActs of the Northern Ireland Assembly\nActs of the Old Scottish Parliament\nActs of the English Parliament\nActs of the Old Irish Parliament\nActs of the Parliament of Great Britain\nLocal Acts of the Parliament of Great Britain\nPrivate and Personal Acts of the Parliament of Great Britain\nNorthern Ireland Orders in Council\nMeasures of the Northern Ireland Assembly\nActs of the Northern Ireland Parliament\n--------------------------------------------\nAll Secondary Legislation\n…(further down)\nSearch Results\nYour title search for Dangerous Dogs Act in the English language of Primary and Secondary Legislation from 1991 has returned 2 results.\nThis is results page\n1\n…(further down)\nAny type\nUK Public General Acts (1)\nUK Statutory Instruments (1)\nLegislation by Year\n…(further down)\nAny year\n1991 (2)\nSort ascending by\nTitle Years and Numbers\n…(further down)\nLegislation type\nDangerous Dogs Act 1991 1991 c. 65 UK Public General Acts\nThe Dangerous Dogs Act 1991 (Commencement and Appointed Day) Order 1991 1991 No. 1742 (C. 48) UK Statutory Instruments\nThis is results page\n1\n…(more text below)\n(24 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e027a1d3ff24a347",
+   "answer": "65",
+   "evidence": "Dangerous Dogs Act 1991 1991 c. 65 UK Public General Acts"
+  },
+  "s": 0.13,
+  "chars": 231,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"65\",\"evidence\":\"Dangerous Dogs Act 1991 1991 c. 65 UK Public General Acts\",\"url\":\"https://www.legislation.gov.uk/primary+secondary/1991?title=Dangerous%20Dogs%20Act\",\"by\":\"you\",\"saved\":true}"
+ }
+]

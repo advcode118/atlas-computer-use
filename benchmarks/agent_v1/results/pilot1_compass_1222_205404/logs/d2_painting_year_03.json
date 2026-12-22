@@ -1,0 +1,24 @@
+[
+ {
+  "tool": "find_skill",
+  "args": {
+   "site": "www.nationalgallery.org.uk",
+   "intent": "search painting and find year made"
+  },
+  "s": 0.0,
+  "chars": 313,
+  "text": "{\n  \"ok\": true,\n  \"skills\": [\n    {\n      \"skill_id\": \"c264f970435b4afcb0c8afe04f98e843\",\n      \"version\": 1,\n      \"name\": \"Painting date\",\n      \"site\": \"www.nationalgallery.org.uk\",\n      \"intent\": \"find painting year by title\",\n      \"inputs\": [\n        \"painting_slug\"\n      ],\n      \"score\": 0.0\n    }\n  ]\n}"
+ },
+ {
+  "tool": "run_skill",
+  "args": {
+   "skill_id": "c264f970435b4afcb0c8afe04f98e843",
+   "inputs": {
+    "painting_slug": "john-constable-the-hay-wain"
+   }
+  },
+  "s": 1.25,
+  "chars": 557,
+  "text": "{\n  \"ok\": true,\n  \"status\": \"answer\",\n  \"answer\": \"1821\",\n  \"skill_id\": \"c264f970435b4afcb0c8afe04f98e843\",\n  \"version\": 1,\n  \"trace_id\": \"0c2f338088cc4e408d986f4f157eb2d1\",\n  \"evidence\": {\n    \"url\": \"https://www.nationalgallery.org.uk/paintings/john-constable-the-hay-wain\",\n    \"excerpt\": \"search text Painting summary From the Catalogue John Constable, 'The Hay Wain', 1821 The Hay Wain John Constable About the work Overview In-depth Audio description Overview The view is of the millpond at Flatford on the River Stour. Flatfor\"\n  },\n  \"stale\": true\n}"
+ }
+]

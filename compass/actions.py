@@ -505,6 +505,13 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
   if (!pick && hit.length > 1 && ((spec.firm || {}).name || []).length) hit = leads(hit);
   if (!pick && hit.length && ((spec.firm || {}).name || []).length && hit.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) &&
       new Set(hit.map(e => e.href.split('#')[0])).size === 1) pick = hit[0];  // a picture and a name that lead to one place
+  // the same submit button several times in one form ("Convert Me" after every few boxes): the form is sent the same by each
+  if (!pick && hit.length > 1 && hit.every(e => e.form && e.form === hit[0].form && e.type === 'submit' && !e.onclick &&
+      ['name', 'value', 'formaction', 'formmethod'].every(k => e.getAttribute(k) === hit[0].getAttribute(k)))) pick = hit[0];
+  // buttons that are the same to the letter, one after each box: the one that comes next after the box just filled in
+  const at = document.activeElement;
+  if ((!pick || spec.box_varies) && hit.length > 1 && at && ['INPUT', 'TEXTAREA', 'SELECT'].includes(at.tagName) && at.form && at.value && hit.every(e => e.form === at.form && ['INPUT', 'BUTTON'].includes(e.tagName) &&
+      e.outerHTML.replace(/ data-compass-\w+="[^"]*"/g, '') === hit[0].outerHTML.replace(/ data-compass-\w+="[^"]*"/g, ''))) pick = hit.find(e => at.compareDocumentPosition(e) & 4) || null;
   if (pick) pick.setAttribute('data-compass-t', mark);
   return { n: hit.length, how, ok: !!pick, to: pick ? (pick.closest('a[href]') || {}).href || '' : '' };
 }"""
@@ -843,7 +850,7 @@ def same_option(a: Any, b: Any) -> bool:
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
                      r"^continue with(?:out)? \b.*\bcookies\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
-                     r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^do not consent\b", re.I)  # closing a banner: no choice of the task's
+                     r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^(?:do not|don['\u2019]t) (?:consent|accept)\b", re.I)  # closing a banner: no choice of the task's
 
 
 _PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
@@ -2586,7 +2593,7 @@ class Tab:
             self._download_dir = None
 
 
-def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None) -> str:
+def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
     """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
     the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
     characters of menu come first."""
@@ -2611,16 +2618,16 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     for hits in said.values():
         for i in set(hits):
             worth[i] = worth.get(i, 0.0) + 1 / len(set(hits))
-    room = MORE_CHARS
+    room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
     at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
     if at:  # from the first to the last line known to be on the screen
-        part = MORE_CHARS // 2
+        part = more // 2
         for i in range(min(at), max(at) + 1):
             if part <= 0:
                 break
             part = add(i, part)
-        room -= MORE_CHARS // 2 - part
+        room -= more // 2 - part
     for i in sorted(worth, key=lambda n: (-worth[n], n)):
         for k in (i, i + 1, i - 1, i + 2):
             if room > 0:
@@ -2666,7 +2673,7 @@ def _rows_of_days(els: list[dict]) -> dict[int, int]:
     return rows
 
 
-def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS) -> str:
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
     neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
     Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
@@ -2692,7 +2699,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             )
         )
     text = obs.get("text") or ""
-    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) + (
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more) + (
         "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
     head_len = sum(len(x) + 1 for x in head) + 40
     min_text_room = min(len(text_body), max(1000, max_total // 2))
@@ -3023,6 +3030,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 goes if chosen or not spec.get("name") else goes.partition("?")[0]):
             # a card whose words run on ("Betta splendensSiamese Fighting Fish"): only its address names the thing
             spec["goes"], spec["goes_first"] = fill_in(goes, values), not chosen
+        if prev and prev["verb"] in ("fill", "choose") and "{" in str((prev.get("target") or {}).get("name") or ""):
+            spec["box_varies"] = True  # another value, another box: where the button stood among its like says nothing
         if step.get("leads"):
             spec["goes"], spec["goes_first"] = fill_in(step["leads"], values), True
             spec["numbered"] = True

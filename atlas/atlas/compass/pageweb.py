@@ -45,7 +45,7 @@ _ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(
 # Hosts that only serve adverts. Nothing a task asks for comes from them, and pages with them never come to rest.
 _ADVERTS = re.compile(r"(?:^|\.)(?:doubleclick\.net|googlesyndication\.com|adnxs\.com|amazon-adsystem\.com|criteo\.(?:com|net)"
                       r"|rubiconproject\.com|pubmatic\.com|openx\.net|casalemedia\.com|adsrvr\.org|3lift\.com|bidswitch\.net"
-                      r"|smartadserver\.com|taboola\.com|outbrain\.com|sharethrough\.com|indexww\.com)$", re.I)
+                      r"|smartadserver\.com|taboola\.com|outbrain\.com|sharethrough\.com|connatix\.com|indexww\.com)$", re.I)
 
 
 def public_addresses(host: str, port: int = 443, private_ok: bool = False) -> list[str]:

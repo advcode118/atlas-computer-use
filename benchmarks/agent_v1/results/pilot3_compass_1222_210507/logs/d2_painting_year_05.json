@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find when The Fighting Temeraire was painted",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/joseph-mallord-william-turner-the-fighting-temeraire",
+   "values": {
+    "painting": "The Fighting Temeraire"
+   },
+   "look": "Date made | 1839"
+  },
+  "s": 0.0,
+  "chars": 361,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_c729f66964cc961f\",\"task\":\"Find the year {painting} was made\",\"params\":[\"painting\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the year The Fighting Temeraire was made",
+   "skill_id": "act_c729f66964cc961f",
+   "values": {
+    "painting": "The Fighting Temeraire"
+   }
+  },
+  "s": 0.0,
+  "chars": 76,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"an action task needs a start address\"}"
+ }
+]

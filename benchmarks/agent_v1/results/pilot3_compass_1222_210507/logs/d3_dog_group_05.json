@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the AKC group of Maltese",
+   "start_url": "https://www.akc.org/dog-breeds/maltese/",
+   "values": {
+    "breed": "Maltese"
+   },
+   "look": "Toy Group"
+  },
+  "s": 0.0,
+  "chars": 399,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_1a9b72cb10bb4825\",\"task\":\"Open the breed page of {breed} and tell me which breed group it belongs to\",\"params\":[\"breed\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open the breed page of Maltese and tell me which breed group it belongs to",
+   "skill_id": "act_1a9b72cb10bb4825",
+   "values": {
+    "breed": "Maltese"
+   },
+   "start_url": "https://www.akc.org/dog-breeds/maltese/"
+  },
+  "s": 4.04,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"TOY GROUP »\",\"evidence\":\"TOY GROUP »\",\"url\":\"https://www.akc.org/dog-breeds/Maltese/\",\"by\":\"saved route\",\"skill_id\":\"act_1a9b72cb10bb4825\"}"
+ }
+]

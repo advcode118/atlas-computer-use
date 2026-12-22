@@ -1,0 +1,34 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate annual take-home on £28600 for 2024 / 25",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "values": {
+    "salary": "28600",
+    "year": "2024 / 25"
+   },
+   "allow_sends": true,
+   "look": "Take Home"
+  },
+  "s": 0.0,
+  "chars": 410,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_5fadd04b93d63c4e\",\"task\":\"Calculate yearly take-home pay for salary {salary} in tax year {tax_year}\",\"params\":[\"salary\",\"tax_year\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate yearly take-home pay for salary £28600 in tax year 2024 / 25",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "skill_id": "act_5fadd04b93d63c4e",
+   "values": {
+    "salary": "28600",
+    "tax_year": "2024 / 25"
+   },
+   "allow_sends": true
+  },
+  "s": 3.47,
+  "chars": 189,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"£ 24,111.60\",\"evidence\":\"£ 24,111.60\",\"url\":\"https://www.thesalarycalculator.co.uk/salary.php\",\"by\":\"saved route\",\"skill_id\":\"act_5fadd04b93d63c4e\"}"
+ }
+]
