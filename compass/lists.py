@@ -127,7 +127,18 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
         if stake := stakes(option):
             why = f"choosing that would {stake}: open the list and click it"
         else:
-            option.click(timeout=4000)
+            for go in range(3):  # a list that draws only the rows in view draws them again when this one is moved into view
+                option.evaluate("e => e.scrollIntoView({block: 'nearest'})")
+                wait(40)
+                again = _called(look(), value)
+                if len(again) == 1:
+                    option = frame.locator(f'[data-compass-opt="{again[0]}"]').first
+                try:
+                    option.click(timeout=1300 if go < 2 else 4000)
+                    break
+                except Exception:  # noqa: BLE001
+                    if go == 2 or len(_called(look(), value)) != 1:
+                        raise
             wait(120)
             return ""
     try:
