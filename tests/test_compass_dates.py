@@ -29,6 +29,11 @@ def test_which_day_is_meant(on, said, day):
     assert (d and d.isoformat() if (d := fields.when(said)) else None) == day
 
 
+def test_a_date_box_takes_the_words(on):
+    assert fields.as_field("date", "tomorrow") == "2026-12-23"
+    assert fields.as_field("datetime-local", "tomorrow at 2:30 pm") == "2026-12-23T14:30"
+
+
 def test_the_dates_a_task_names(on):
     task = "On https://x.example/2026-01-01 find trains on Friday, back in 3 days or 14 March 2027, and read today's news about Black Friday"
     assert fields.dates_in(task) == ["Friday", "in 3 days", "14 March 2027"]
