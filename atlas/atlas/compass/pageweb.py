@@ -33,8 +33,13 @@ _CHALLENGE = re.compile(r"just a moment|verify you are human|checking your brows
 _SEARCHY = re.compile(r"search|query|graphql|filter|suggest|autocomplete|lookup|find|results|algolia|load-?more|paginat"
                       r"|admin-ajax|views/ajax|queries", re.I)
 # Visitor statistics. They are never sent, and dropping them is not worth stopping for.
-_STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|logs?|stats?|events?)"
-                         r"(?:[/.]|$)|/cdn-cgi/|heat-?map|page-?views?\b|click-?(?:stream|track|log)|web-?vitals|csp-?report", re.I)
+_STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|logs?|stats?|events?|hits?|counter)"
+                         r"(?:[/.]|$)|/cdn-cgi/|/log_?events?\b|/prebid|(?:publish|send|log|track|record|push|report|emit|batch)\w*events?\b|heat-?map|page-?views?\b|click-?(?:stream|track|log)|web-?vitals|csp-?report", re.I)
+
+
+# Paths that do something for the user. Even a step that only asks a question does not post there without a yes.
+_ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(?:ments?)?|purchases?|subscri\w*|newsletter|log-?in|sign-?(?:in|up)|register|accounts?|password|contact|comments?"
+                   r"|reviews?|messages?|votes?|likes?|follow|favou?rites?|bookmarks?|delete|remove|upload|donat\w*|book(?:ings?)?|reserv\w*|transfer|auth\w*|token)(?![a-z])", re.I)
 
 
 # Hosts that only serve adverts. Nothing a task asks for comes from them, and pages with them never come to rest.
@@ -599,20 +604,63 @@ def _guard_for(web: Web, refused: list | None = None):
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.
-            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(urlsplit(request.url).path):
-                # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly.
-                if request.is_navigation_request() or not (_STATISTICS.search(urlsplit(request.url).path)
-                                                           or _other_site(request)):
+            path, step = urlsplit(request.url).path, getattr(web, "_step", "")
+            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(path) and not (
+                    step == "asks" and request.method.upper() == "POST" and not _ACTS.search(path) and not _other_site(request)):
+                # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly,
+                # and so is whatever it posts when the step only opened a link.
+                if step == "looks" and _in_frame(request) or step and _embedded(request):
+                    pass  # an advert's own frame, or something else put into the page that talks to its own site
+                elif request.is_navigation_request() or not (_STATISTICS.search(path) or _other_site(request) or step == "looks"):
                     for log in (web.blocked, refused):
                         if log is not None:
                             log.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
         if request.is_navigation_request() and request.method.upper() == "GET":
+            _new_page_soon(web, request)
             headers = dict(request.headers)
             headers["cache-control"] = "no-cache"
             return route.continue_(headers=headers)
         return route.continue_()
     return guard
+
+
+def _in_frame(request) -> bool:
+    try:
+        return request.frame.parent_frame is not None
+    except Exception:  # noqa: BLE001 - a popup has no page yet
+        return False
+
+
+def _embedded(request) -> bool:
+    try:
+        return request.frame.parent_frame is not None and registrable(urlsplit(request.frame.page.url).hostname or "") != registrable(urlsplit(request.url).hostname or "")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _new_page_soon(web: Web, request) -> None:
+    """Nothing was done yet on a page that is just being opened: what it posts by itself while it loads is part of opening it."""
+    try:
+        frame = request.frame
+        page = frame.page
+        if frame != page.main_frame:
+            return
+
+        def arrived(now):
+            if now == page.main_frame:
+                web._acted = web._read_only
+                page.remove_listener("framenavigated", arrived)
+                page.remove_listener("requestfailed", not_a_page)
+
+        def not_a_page(failed):  # a download, or no content: the page is still the one something was done on
+            if failed == request:
+                page.remove_listener("framenavigated", arrived)
+                page.remove_listener("requestfailed", not_a_page)
+        page.on("framenavigated", arrived)
+        page.on("requestfailed", not_a_page)
+    except Exception:  # noqa: BLE001 - a popup has no page yet
+        pass
 
 
 def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):

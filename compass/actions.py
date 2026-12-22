@@ -39,7 +39,7 @@ from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata,
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, TIME_FORMS, as_field, date_gaps, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
+from compass.guards import DEEP_JS, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
@@ -1784,6 +1784,23 @@ class Tab:
         self.last_approval_digest = token.binding_digest
         self.cleared = True
 
+    def _purpose(self, verb: str, sel: str, value: str) -> str:
+        """What the page may post for this step when sending was not allowed: see ``compass.guards.purpose``."""
+        web = self.session._web
+        if web._approved or self.committed or getattr(web, "_state", None) or getattr(web, "basic", None):
+            return ""  # allowed, asked about, or in someone's account, where a setting may save itself
+        if verb in ("goto", "scroll", "hover", "back", "wait", "switch_tab", "close_tab"):
+            return "looks"
+        if verb not in ("click", "press", "fill", "choose", "check", "uncheck") or not sel and verb != "press":
+            return ""
+        try:
+            about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, PURPOSE_JS) if sel else tab.evaluate(f"() => ({PURPOSE_JS})(document.activeElement || document.body)"))
+        except Gone:
+            raise
+        except Exception:  # noqa: BLE001 - when in doubt, sending needs a yes
+            return ""
+        return purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
+
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
@@ -1792,7 +1809,7 @@ class Tab:
         self.chose_in = ""
         if verb == "fill":
             self._entered.add(_low(value))
-        s._web._acted = True
+        s._web._acted, s._web._step = True, self._purpose(verb, sel, value)
         s._touched = True
         opens: list[bool] = []
         comes: list[tuple[int, str]] = []  # the link is to a file: how many there were, and the page it stands on

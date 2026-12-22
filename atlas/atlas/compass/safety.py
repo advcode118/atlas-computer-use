@@ -27,7 +27,8 @@ _COMMIT_PATTERNS = [
     # "Book the First" is a heading of a novel, not a booking.
     r"\b(?!(?-i:Book the (?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Last))"
     r"\s*(?:$|[.,;:)\"']|(?:and|or|to|for|of|in|is|has|heading|section|chapters?)\b))"
-    r"(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
+    # and "the author of the book it finds" is about a book.
+    r"(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bwhich )(?<!\beach )(?<!\bwhat )(?<!\bfirst )(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
     r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
     r"\b(?:permanently|irreversibly)\b.{0,30}\b(?:delete|erase|remove|destroy)\b",
     r"\b(?:delete|erase|remove|destroy)\b.{0,60}\b(?:permanently|forever|irreversibly)\b",

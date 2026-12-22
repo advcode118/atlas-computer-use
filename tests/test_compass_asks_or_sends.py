@@ -1,0 +1,88 @@
+"""With sending not allowed: a sum, a search and a cookie notice may post, a log is dropped, and anything that sends still stops."""
+from __future__ import annotations
+
+import pytest
+
+from atlas.compass.safety import external_commit_intent
+from compass.act_agent import AgentActions
+from compass.guards import purpose
+from tests.test_compass_actions import Actor, _eng
+from tests.test_compass_several import page, shop  # noqa: F401
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+
+# Every button posts to the address in its form and shows what came back, or that nothing did.
+POSTS = """<script>const go = (path, out) => fetch(path, {method: 'POST', body: 'x'}).then(() => out + ' done').catch(() => out + ' stopped').then(t => { o.innerText = t; });</script><p id=o>nothing yet</p>"""
+FORM = POSTS + "<form onsubmit=\"event.preventDefault(); go('%s', 'It is')\"><label>%s <input name=x></label><button>%s</button></form>"
+
+
+@pytest.fixture
+def agent(tmp_path, shop, page):  # noqa: F811
+    a = AgentActions(_eng(tmp_path, Actor([])))
+    yield lambda path, html: (page(path, html), a, a.start(f"On {shop.url}{path} work it out and tell me what it says", f"{shop.url}{path}"))[1:]
+
+
+def at(shown, name):
+    return next(int(x[1:x.index("]")]) for x in shown["page"].split("\n") if x.startswith("[") and f'"{name}"' in x)
+
+
+def press(agent, path, html, box, button):
+    a, s = agent(path, html)
+    steps = [{"verb": "fill", "el": at(s, box), "value": "7"}] if box else []
+    return a.step(s["session_id"], [*steps, {"verb": "click", "el": at(s, button), "value": ""}])
+
+
+@pytest.mark.parametrize("path, box, button", [("/sum", "Height", "Calculate"), ("/enc2", "Text", "Encode"), ("/f", "Species", "Find it"), ("/t", "Word", "Translate")])
+def test_what_only_asks_may_post(agent, path, box, button):
+    r = press(agent, "/page" + path, FORM % ("/answer" + path, box, button), box, button)
+    assert "It is done" in str(r), r
+
+
+@pytest.mark.parametrize("path, box, button", [("/cart", "How many", "Calculate"), ("/x", "How many", "Submit"), ("/x", "How many", "Save"), ("/x", "E-mail", "Get it"), ("/x", "Your message", "Check"),
+                                               ("/x", "How many", "Get started"), ("/x", "How many", "Check out"), ("/x", "How many", "Add to cart")])
+def test_what_sends_still_stops(agent, path, box, button):
+    r = press(agent, "/page", FORM % (path, box, button), box, button)
+    assert r["status"] == "approval_required" and "It is done" not in str(r), r
+
+
+def test_a_form_that_posts_a_page(agent, shop):  # noqa: F811
+    a, s = agent("/bmi", "<form method=post action=/bmi-result><label>Weight <input name=w></label><button>Calculate</button></form>")
+    a.step(s["session_id"], [{"verb": "fill", "el": at(s, "Weight"), "value": "70"}, {"verb": "click", "el": at(s, "Calculate"), "value": ""}])
+    assert any(w["path"] == "/bmi-result" for w in shop.writes)
+    a, s = agent("/ask", "<form method=post action=/ask-us><label>Weight <input name=w></label><button>Submit</button></form>")
+    r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Submit"), "value": ""}])
+    assert r["status"] == "approval_required" and not any(w["path"] == "/ask-us" for w in shop.writes)
+
+
+def test_what_a_page_posts_by_itself(agent, shop):  # noqa: F811
+    log = "<script>fetch('/%s', {method: 'POST', body: 'x'}).catch(() => 0)</script>"
+    a, s = agent("/one", POSTS + "<a href=/two onclick=\"navigator.sendBeacon('/seen', 'x')\">Two</a><div>We use cookies.<button onclick=\"go('/consent', 'Notice')\">Decline</button></div>")
+    r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Decline"), "value": ""}])
+    assert "Notice done" in str(r), r
+    agent("/two", "<h1>Second</h1>" + log % "widgets")
+    a, s = agent("/one", POSTS + "<a href=/two onclick=\"navigator.sendBeacon('/seen', 'x')\">Two</a>")
+    r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Two"), "value": ""}])
+    assert r["status"] != "approval_required" and "Second" in r["page"], r
+    assert not any(w["path"] == "/seen" for w in shop.writes)
+
+
+def test_a_page_opened_by_a_download_is_still_the_same_page(agent, shop):  # noqa: F811
+    a, s = agent("/dl", POSTS + "<a href=/none>Nothing</a><button onclick=\"history.pushState({}, '', '/dl?x=1'); go('/quiet', 'It is')\">Next one</button>")
+    r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Next one"), "value": ""}])
+    assert r["status"] == "approval_required" and not any(w["path"] == "/quiet" for w in shop.writes), r
+
+
+def test_the_purpose_of_a_step():
+    form = ["Calculate", "Reset"]
+    assert purpose("click", "", {"name": "Metric", "buttons": form}, False) == "asks" and purpose("click", "", {"name": "Metric", "buttons": [*form, "Save"]}, False) == ""
+    assert purpose("click", "", {"name": "Decline", "cookies": True}, False) == "asks" and purpose("click", "", {"name": "Decline"}, False) == ""
+    assert purpose("click", "", {"name": "Search"}, False) == "asks" and purpose("click", "", {"name": "Log in"}, False) == ""
+    assert purpose("click", "", {"name": "Search", "personal": True}, False) == "" and purpose("click", "", {"name": "Next", "link": True}, False) == "looks"
+    assert purpose("press", "Enter", {"search": True}, False) == "asks" and purpose("press", "Enter", {"buttons": ["Send"]}, False) == ""
+    assert purpose("fill", "", {"buttons": ["Save"]}, False) == "" and purpose("fill", "", {"long": True}, False) == ""
+
+
+@pytest.mark.parametrize("task, asks", [("search for Foreigner and tell me the author of the book it finds", False), ("tell me the year of the book The Murder on the Links", False),
+                                        ("book it for Friday", True), ("find a table and book it", True), ("please book the room", True), ("book a flight to Rome", True)])
+def test_a_book_is_not_a_booking(task, asks):
+    assert bool(external_commit_intent(task)) is asks
