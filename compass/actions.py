@@ -350,6 +350,8 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
       /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
+    if (t !== 'select' && (sp.role === 'combobox' || e.getAttribute('aria-haspopup') === 'listbox') &&  // not a box to type in, as for a search
+      (t !== 'input' && t !== 'textarea' || e.readOnly || e.getAttribute('inputmode') === 'none' || e.offsetWidth < 40 || +getComputedStyle(e).opacity === 0)) o.list = true;
     const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
     const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && !e.checkValidity());
     if (ariaInvalid || nativeInvalid) {
@@ -1163,6 +1165,7 @@ class Tab:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
+        self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
         self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
@@ -1763,6 +1766,12 @@ class Tab:
                     loc.dispatch_event("keyup", timeout=1000)
                 except Exception:  # noqa: BLE001
                     pass
+            elif verb == "choose" and self._of(loc, "e => e.tagName !== 'SELECT'"):
+                from compass.lists import pick_option
+                if why := pick_option(self._in(tab, sel), loc, str(value), tab.wait_for_timeout,
+                                      lambda option: commits("click", "", self._of(option, STAKES_JS))):
+                    raise PageError(why)
+                self.chose_in = sel
             elif verb == "choose":
                 kept, texts = self._of(loc, CHOICES_JS)
                 if kept:
@@ -2317,6 +2326,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             bits.append(f"type={e['type']}")
         if e.get("calendar"):
             bits.append("(opens a calendar: fill it with the date)")
+        if e.get("list"):
+            bits.append("(opens a list: choose from it)")
         if near and _low(near) != _low(name):
             bits.append(f"near {says(near)}")
         if "value" in e and e["value"] != "":
@@ -2679,7 +2690,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 tab.day_in == sel and re.search(rf"(?<!\d)0?{when(value).day}(?!\d)|^$", got_v[0])):  # picked in a calendar: the box has its own form
             return False, "value_mismatch", info
     elif verb == "choose":
-        got_v = tab.value_of(sel)
+        got_v = tab.value_of(sel) if tab.chose_in != sel else None  # a list the page draws shows its choice in its own way
         if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value)
                                          for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
             return False, "value_mismatch", info
