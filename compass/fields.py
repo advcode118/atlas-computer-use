@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from itertools import permutations
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import quote_plus
 
 _MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
