@@ -5,6 +5,8 @@ One file to read in the morning, newest section last. Money: Alex's cap for this
 ## Decisions for Alex
 
 - **Default model.** `gpt-6.2-sol` gave the same steps and answers as `gpt-6.1-sol` on the same prompts, at the same price, about 40% faster per call (router 1.9 s against 2.9 s, action turn 2.4 s against 4.2 s). Not changed here: both tools in the benchmark must use one model.
+- **Where agents' downloads go.** The local MCP server keeps files a task downloads in `~/.compass/downloads`. Before, they were deleted. Say so if you want that off by default.
+- **Old trace files** may hold a password that someone wrote inside an address (`https://name:password@host`). New runs never write it. Nothing was deleted.
 - **A ledger slip.** About $0.061 of early model-comparison calls ran without the ledger. They were entered by hand (tag `effort_ab_entered_by_hand`) and the script was fixed.
 
 ## 1. Reuse work, set 20 to set 21 (branch `t3/blind20-efficiency`)
@@ -95,8 +97,71 @@ The free replays said 37 of 94. Most were the replay's own fault: its stand-in r
 | Lighthouse town (set 22), 3 repeats | "choose Oregon, press Go": the Go button was taken for one that might have done something about that one lighthouse | ours | fixed, with a test; all 3 right with no model on the real site |
 | J D Wetherspoon (set 20) | two companies on the register have exactly that name | the task | left: the model has to choose |
 | ThinkPad T460S (set 20) | the link says "T460S Ultra Thin": the same shape as "iPhone 15 Pro" for iPhone 15 | ours, on purpose | left: a wrong product is worse than one model call |
-| "Related" tasks | another question about the same page | nobody's | left: only a model can read a new fact |
+| "Related" tasks | another question about the same page | nobody's | fixed later in part, see #351 |
 
 Tried and dropped: going straight to the last fixed link of a route. It would have helped 5 of 629 saved replays, 5.5 s out of 1,919 s.
 
 Spend so far: **$4.68 of $5**. About $0.32 is left.
+
+## 5. Built between 02:30 and 05:00 (draft PRs, stacked on the ones above, none merged)
+
+| PR | What it does | Track |
+|---|---|---|
+| #340 | Reworded tasks: the words of a saved task are compared before a model is asked | 1 |
+| #341 | A slow download is waited for, and one that fails is reported | 1 |
+| #342 | Facts that only a picture's description or a tooltip gives | 2 |
+| #343 | One short question when one link is unclear, where it redid the whole task (25-48 s, now 5-7 s) | 1 |
+| #344 | The same for an agent: after its one click the saved route goes on (`resume`) | 1 |
+| #345 | A row whose label only contains the asked name (34-76 s, now 2.3 s) | 1 |
+| #346 | The browser's own sign-in box, from an address. The password is not saved, traced or shown to a model | 2 |
+| #347 | Lists that go on over pages, "load more" and scrolling | 2 |
+| #349 | Three kinds of answer taken from the wrong place on the page | 1 |
+| #351 | Another question about a page the route already reaches | 1 |
+| #350 | The cheapest, all under a limit, how many: chosen in code from the whole list | 2 |
+| #352 | Links whose words do not name the thing, by their address | 1 |
+| `compass/read-again` | Answers in headings, quotes and brackets; part of a word is no proof | 1 |
+| `compass/for-each` | One reading task for many things in one call (`act_each`, `--each`) | 2 |
+| `compass/only-changes` | An agent is told only what changed on the page it is on | 1 |
+| #348 | Stands alone, from `main`: a site's crawl delay counted from the request it saw | found on the way |
+
+### What the older sets say (the check against overfitting)
+
+Sets 11 to 19 were replayed for free on the live sites. They were retired long ago and nothing was tuned on them tonight before the first replay.
+
+| Repeats of sets 11-19 | Right with no model | Needed the model | Wrong |
+|---|---:|---:|---:|
+| #345 (636 repeats) | 461 | 169 | 6 |
+| #351 (624 repeats) | 476 | 148 | 0 |
+
+The six wrong were in three task families, and two of the three were already wrong on `main`. After #349 none are.
+
+Sets 20 to 22 on `compass/read-again`: 91 of 99 with no model, 0 wrong. All 61 "related" tasks of sets 11 to 22 on #351: 15 with no model, 46 with a short read or one turn, 0 wrong.
+
+**What this does not show.** Replays test repeats, not first visits, and once the failures of an old set have been read, that set is no longer blind. Any new claim needs a new blind set.
+
+### Found on the way
+
+| Found | Root cause | Whose | Result |
+|---|---|---|---|
+| "USH" accepted because the page said "Ushuaia" | the results had not loaded, and part of a word counted as proof | ours | refused, with a test |
+| "Atlas tests" red on #341 and #345 | two timing tests on a slow runner. One showed a real fault: a site's crawl delay was counted from when we asked for a page, up to a second before the site saw it | ours | #348 |
+| Repeats of some old families failing in the replay | the replay's stand-in quoted a line that holds the answer inside another word | test setup | fixed in `dev/ghost.py` |
+| A list read as "all under a limit" needed the model for the next limit | "£20" in the task was not seen as the limit 20 | ours | fixed, with a test |
+
+### Paid checks (all through the ledger)
+
+| Check | Cost | Result |
+|---|---:|---|
+| Long lists on four real sites | $0.0728 | 32, 26, 11 and 117 rows, all right. Repeats still asked the model; causes fixed, not paid for again |
+| Choosing from lists | $0.0415 | 4 of 4 right against the sites' HTML |
+| The README's `act_each` example | $0.0167 | 5 of 5 right, one paid visit |
+
+Tried and dropped: giving up sooner when a search lands on another page (about 1 s on 1 repeat in 70, and it would cut off slow redirects).
+
+## 6. Worth doing, but needs more money
+
+| What | Why | About |
+|---|---|---:|
+| A new blind set of 60 tasks, both tools | the only fair test of all of the above, first visits included. Needed before a release | $6 |
+| An agent doing 20 tasks with and without Compass | what it saves inside Claude Code has never been measured | $5 to $10 of Claude use |
+| `gpt-6.2-sol` against `gpt-6.1-sol` on 30 tasks | before changing the default | $1.50 |
