@@ -22,6 +22,7 @@ from compass.actions import (
     DISMISS,
     NO_TARGET,
     Gone,
+    cuts_a_word,
     drop_text,
     Tab,
     title_beside,
@@ -1038,16 +1039,16 @@ class ActionRunner:
         el = fill_in(spec.get("el") or {}, values)
         gaps = lambda *xs: set(re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
         acting = acting_params({**skill, "answer": {}})
+        alike = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
+        if spec.get("head") and (answer is None or alike):  # several lines begin like the heading ("425 Too Early"), or it has another first name
+            kind, nth, count = spec["head"]
+            said = said_in_heads(spec, tab.heads(), kind, values)
+            if len(said) == count:
+                return said[nth], said[nth], "heading"
         if spec.get("kind") == "pattern" and answer is not None:
             way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
             # the value steers no step, it only names the card the answer is in: each card has such a line
             only = bool(way) and way["param"] not in acting | gaps(spec.get("pre"), spec.get("post"))
-            alike = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
-            if alike and spec.get("head"):  # several lines begin like the heading ("425 Too Early"): the heading says it
-                kind, nth, count = spec["head"]
-                said = said_in_heads(spec, tab.heads(), kind, values)
-                if len(said) == count:
-                    return said[nth], said[nth], "heading"
             if not alike and (exact or not (only or spec.get("row"))):
                 own = _low(tab.read_beside(str(values.get(way["param"]) or ""), way)) if way and not exact else ""
                 if own and own not in _low(line) and _low(answer) not in own:
@@ -1662,6 +1663,8 @@ class ActionRunner:
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
                 (answer and _low(answer) in _low(evidence) and whole_at(answer, evidence) < 0):
             return False, "that is only part of a number on the page; give the whole number"
+        if answer and cuts_a_word(answer, evidence):
+            return False, f"{answer[:40]!r} is only part of a longer word in that line; quote the line where it stands by itself (it may still be loading)"
         return True, ""
 
     @staticmethod

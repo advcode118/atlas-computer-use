@@ -2718,6 +2718,18 @@ def whole_at(part: str, line: str) -> int:
     return -1
 
 
+def cuts_a_word(part: str, line: str) -> bool:
+    """Does ``part`` stand in ``line`` only as a piece of a longer word ("USH" in "Ushuaia")? Words that a page runs together
+    ("CountryFrance") are whole ones."""
+    part, line = squash(part), squash(line)
+    spots = [m.start() for m in re.finditer(re.escape(part), line, re.I)] if re.search(r"[A-Za-z]", part) else []
+
+    def cut(left: str, right: str) -> bool:
+        return bool(re.fullmatch(r"[A-Za-z]{2}", left + right)) and not (left.islower() and right.isupper())
+    return bool(spots) and all(cut(line[max(0, i - 1):i], line[i:i + 1]) or cut(line[i + len(part) - 1:i + len(part)], line[i + len(part):i + len(part) + 1])
+                               for i in spots)
+
+
 def without_unit(answer: str, evidence: str) -> str:
     """"297" for "297 mm" when the line has the number and the unit apart ("297 x 420 mm"), else the answer as it is."""
     m = re.fullmatch(r"(\d[\d.,]*)\s*([^\W\d_][^\d]{0,14})", squash(answer))
@@ -2949,9 +2961,15 @@ _FACT_START = r"(?:(?<![^\W_])|(?<=[a-z\d])(?=[A-Z]))"  # a new word, or the cap
 
 
 def said_in_heads(spec: dict[str, Any], heads: list, kind: str, values: dict[str, str]) -> list[str]:
-    """What stands where the answer did in each heading of one kind."""
+    """What stands where the answer did in each heading of one kind. Before the thing's own name other words may stand
+    ("Gustav Holst (1874-1934)", "Jean Sibelius (1865-1957)")."""
     every: list[str] = []
-    read_answer({**spec, "fresh": False}, "\n".join(x for k, x in heads if k == kind), values, every_one=every)
+    lines, pre = [x for k, x in heads if k == kind], spec["pre"]
+    if m := re.match(r"((?:[^\W\d_][^\W\d_.'\u2019-]*\.? ){1,3})(\{(\w+)\})", pre):
+        name = _low(values.get(m[3]))
+        lines = [x[at.start():] if (at := re.search(r"(?<!\w)" + re.escape(name), _low(x))) and len(_low(x)) == len(x) and not re.search(r"\d", x[:at.start()]) else x for x in lines]
+        pre = pre[m.end(1):]
+    read_answer({**spec, "pre": pre, "fresh": False}, "\n".join(lines), values, every_one=every)
     return every
 
 
