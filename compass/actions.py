@@ -262,24 +262,38 @@ const findAll = (spec) => {
       hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)) === inv);
       if (hit.length === 1) return [hit, 'inverted'];
     } }
+  // "Mannock, Edward Corringham" for "Mannock, Edward", when no other of that name is there
+  if (spec.last_first) { const n = low(spec.name) + ' '; hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)).startsWith(n) && /^[\p{L}.'’ -]+$/u.test(low(nameOf(e)).slice(n.length)));
+    if (hit.length === 1 || oneAddress(hit)) return [hit.slice(0, 1), 'lead']; }
   if (spec.lead) {  // a card named by the task value, then text that may grow ("Out of stock"): the value leads, the next
     // word agrees and the learned rest follows in order
     const L = low(spec.lead), toks = s => maskd(s).split(' ').filter(Boolean);
     const want = low(spec.name).startsWith(L) ? toks(low(spec.name).slice(L.length)) : null;
-    if (want) { hit = all.filter(e => { if (roleOf(e) !== spec.role) return false; const ln = low(nameOf(e));
+    if (want && want.length) { hit = all.filter(e => { if (roleOf(e) !== spec.role) return false; const ln = low(nameOf(e));
       if (!ln.startsWith(L) || /[a-z0-9]/.test(ln.charAt(L.length))) return false;
       const have = toks(ln.slice(L.length)); if (want.length && have[0] !== want[0]) return false;
       let j = 0; for (const t of have) if (j < want.length && t === want[j]) j++; return j === want.length; });
       if (hit.length) return [hit, 'lead']; }
     // a suggestion: the name on a line of its own, then a description that is different for each thing
     hit = all.filter(e => roleOf(e) === spec.role && says(e, L)); if (hit.length === 1) return [hit, 'line'];
-    if (spec.role === 'option' && /^\S*\d\S*$/.test(L)) {  // a suggestion for a code, then what it stands for ("04609 Bar Harbor, ME")
+    if (spec.role === 'option' && (spec.sure || /^\S*\d\S*$/.test(L))) {  // a suggestion for a code, then what it stands for ("04609 Bar Harbor, ME")
       hit = all.filter(e => roleOf(e) === 'option' && low(nameOf(e)).startsWith(L) && !/[a-z0-9]/.test(low(nameOf(e)).charAt(L.length)));
       if (hit.length === 1) return [hit, 'lead']; }
     // the name in an element of its own, then words that belong to it ("<b>Garden Tiger</b> <i>Arctia caja</i>")
     hit = all.filter(e => e.tagName === 'A' && roleOf(e) === spec.role && low(nameOf(e)).startsWith(L) &&
       [...e.querySelectorAll('*')].some(x => low(x.innerText) === L));
     if (hit.length && (spec.first_named || new Set(hit.map(e => e.href)).size === 1)) return [hit.slice(0, 1), 'lead']; }
+  if (spec.code) {  // the code in the row that names the thing, when its address has that code
+    const v = low(((spec.firm || {}).near || [])[0] || ''); const cell = e => { const row = e.closest('tr,li,[role=row]');
+      return !!row && !!v && [...row.querySelectorAll('*')].some(x => x !== e && low(x.innerText) === v); };
+    hit = all.filter(e => e.tagName === 'A' && /^\S*\d\S*$/.test(norm(nameOf(e))) && low(decodeURIComponent(e.href)).includes(low(nameOf(e))) && cell(e));
+    if (oneAddress(hit)) return [hit.slice(0, 1), 'code']; }
+  // the value between a short code and a number of its own ("W Tungsten#74", "Os Osmium#76")
+  if (((spec.firm || {}).name || []).length === 1 && ['link', 'option'].includes(spec.role)) { const cut = t => maskd(t).split(/[^\p{L}\p{N}#]+/u).filter(Boolean); const v = cut(spec.firm.name[0]);
+    const rest = t => { const w = cut(t.replace(/#/g, ' ')), i = w.findIndex((x, n) => v.every((y, k) => w[n + k] === y)); return i < 0 ? null : [w.slice(0, i), w.slice(i + v.length)]; };
+    const was = rest(spec.name); if (was && was[0].length === 1 && was[0][0].length < 4 && was[1].length && was[1].every(x => x === '#')) {
+      hit = all.filter(e => { const now = roleOf(e) === spec.role && rest(nameOf(e)); return now && now[0].length === 1 && now[0][0].length < 4 && now[1].join() === was[1].join(); });
+      if (oneAddress(hit)) return [hit.slice(0, 1), 'code']; } }
   if (spec.goes) {  // other words around the value ("409 Conflict", "425 Too Early"), but the link leads where the route goes
     hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address']; }
   // the name, then figures or details of it ("Dell Chromebook 11 3120 (11.6\", ...)"), when one place alone is called so. Not
@@ -2565,7 +2579,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
-        if verb == "click" and spec.get("role") == "link" and not spec.get("within") and _PLACE.search(goes if chosen else goes.partition("?")[0]):
+        spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
+        spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
+        # a picture has no words to go by: its whole address says what it is
+        if verb == "click" and spec.get("role") == "link" and not spec.get("within") and _PLACE.search(
+                goes if chosen or not spec.get("name") else goes.partition("?")[0]):
             # a card whose words run on ("Betta splendensSiamese Fighting Fish"): only its address names the thing
             spec["goes"], spec["goes_first"] = fill_in(goes, values), not chosen
         if step.get("leads"):
@@ -2684,10 +2702,10 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
 # ---- what a saved route looks like -------------------------------------------------------------------------------------
 
 def _ctx_rx(text: str) -> str:
-    """Literal context, except that runs of digits may differ (a count, a date) and spaces may vary."""
+    """Literal context, except that numbers may differ (a count, a date, "3.6 - 4" and "2.7 - 2.8") and spaces may vary."""
     out = []
-    for part in re.split(r"(\d+)", squash(text)):
-        out.append(r"\d+" if part.isdigit() else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
+    for part in re.split(r"(\d+(?:[.,]\d+)*)", squash(text)):
+        out.append(r"\d+(?:[.,]\d+)*" if part[:1].isdigit() else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
     return "".join(out)
 
 
@@ -2755,6 +2773,25 @@ def pinned(address: str, start_url: str) -> bool:
     return bool(m) and not any(n in re.findall(r"\d+", start_url) for n in re.findall(r"\d+", _PLACE.sub("", m.group(0))))
 
 
+def numbered_page(went: str, start_url: str, params: dict[str, str]) -> str:
+    """An address the model went to by itself that names the thing beside a number of the site's own
+    ("/card/blue-eyes-white-dragon-7485"). The page it came from has the link, so another thing's number can be read there."""
+    to = templatize(went, params, url=True)
+    if "?" in to or "#" in to or not any(len(str(params.get(n) or "")) > 3 for n in re.findall(r"\{(\w+)(?::\w+)?\}", to)):
+        return ""
+    rest = _own_number(to)
+    return rest if pinned(to, start_url) and "~0~" in rest else ""
+
+
+_OWN_NUMBER = re.compile(r"(\{\w+(?::\w+)?\})|(?<=/)\d+(?=[/_.-])|(?<=[-_.])\d+(?=$|[/.])")
+
+
+def _own_number(address: str) -> str:
+    host = _ORIGIN.match(address)
+    at = host.end() if host else 0
+    return address[:at] + _OWN_NUMBER.sub(lambda m: m.group(1) or "~0~", address[at:])
+
+
 def numbered_link(target: dict, went: str, start_url: str, params: dict[str, str]) -> str:
     """Where a link leads whose own words do not say what the task names ("Ga", "Read more"), when its address does, beside a
     number ("/element/31/gallium"). Another thing's link then has its own number: the page says which. Else ""."""
@@ -2763,7 +2800,7 @@ def numbered_link(target: dict, went: str, start_url: str, params: dict[str, str
     to = templatize(went, params, url=True)
     if not pinned(to, start_url) or "?" in to:
         return ""
-    return re.sub(r"(\{\w+(?::\w+)?\})|(?<=/)\d+(?=[/_.-])|(?<=[-_.])\d+(?=$|[/.])", lambda m: m.group(1) or "~0~", to)
+    return _own_number(to)
 
 
 _QUOTES = "\"'\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb"
@@ -3104,7 +3141,7 @@ def _short_gaps(summary: str, params: dict[str, str], limits: set[str] | frozens
         v = str(value)
         if not 0 < len(v) < 3 or "{" + name + "}" in summary:
             continue
-        rx = re.compile(r"(\{[^{}]*\}|" + _URL_IN_TEXT.pattern + r")|" + (r"(?<![\w.,-])" if name in limits else r"(?<![\w.,$£€-])") + re.escape(v) + r"(?![\w%]|[.,]\d)")
+        rx = re.compile(r"(\{[^{}]*\}|" + _URL_IN_TEXT.pattern + r")|" + (r"(?<![\w.,-])" if name in limits else r"(?<![\w.,$£€-])") + re.escape(v) + r"(?!\w|[.,]\d)")
         times = sum(1 for m in rx.finditer(summary) if not m.group(1))
         if times == 1 or times and re.fullmatch(r"[^\W_]*[^\W\d_][^\W_]*", v) and len(v) == 2 and v.lower() not in _SMALL:
             summary = rx.sub(lambda m: m.group(1) or "{" + name + "}", summary)

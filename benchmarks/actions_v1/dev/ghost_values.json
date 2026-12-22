@@ -82,5 +82,8 @@
   "c5_article_author_05": ["React Hooks: Best Practices and Common Pitfalls"],
   "c6_series_winner_01": ["1986"],
   "c6_series_winner_04": ["1979"],
-  "c6_series_winner_05": ["1988"]
+  "c6_series_winner_05": ["1988"],
+  "v13_book_year_01": ["Hercule Poirot"],
+  "v13_book_year_03": ["Hercule Poirot", "The Murder of Roger Ackroyd"],
+  "v13_book_year_04": ["Discworld", "Mort"]
 }

@@ -13,6 +13,7 @@ import re
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
@@ -36,6 +37,7 @@ from compass.actions import (
     names_in,
     names_it,
     numbered_link,
+    numbered_page,
     other_question,
     part_of,
     likeliest,
@@ -223,6 +225,12 @@ NO_PROGRESS_LIMIT = 3  # repeating the exact same failing or no-op step this man
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
 ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longest value they may match
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
+
+
+def in_full(text: str, name: str) -> bool:
+    """Does a line of the page give this person's name with more given names in it ("Edward Corringham Mannock")?"""
+    first, _, last = squash(name).rpartition(" ")
+    return bool(first) and bool(re.search(rf"(?<!\w){re.escape(first)}(?: [^\W\d_][\w.'\u2019-]*){{1,3}} {re.escape(last)}(?!\w)", text, re.I))
 
 
 def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
@@ -803,6 +811,10 @@ class ActionRunner:
                 trace.steps[-1].update(ok=True, check="passed", how="another page, the same words")
                 trace.sent = list(tab.sent)
                 return tab, True, "", *got, skill
+            if not ok and why == "no_change" and (hit := self._from_results(tab, skill["steps"], i, values)):
+                i, step, ok = i + (hit is skill["steps"][min(i + 1, len(skill["steps"]) - 1)]), hit, True
+                trace.steps[-1].update(ok=True, check="passed", how="a list of results")
+                trace.add(verb="click", target=hit["target"], ok=True, check="passed", how="the result of that name", url=self._url(tab))
             if not ok:
                 trace.failed_at, trace.failure = i, why
                 trace.sent = list(tab.sent)
@@ -928,6 +940,29 @@ class ActionRunner:
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 return False
 
+    def _from_results(self, tab: Tab, steps: list[dict], i: int, values: dict[str, str]) -> dict | None:
+        """The search opened the thing's own page when the route was saved, and lists what it found this time. If one of those
+        is called exactly what was searched for, that is the page: opens it, and gives the step that did. That may be the next
+        saved one, when the list has the link that the page in between had."""
+        step, box = steps[i], steps[i - 1] if i else {}
+        gap = re.fullmatch(r"\{(\w+)\}", str(box.get("value") or ""))
+        if step["verb"] not in ("click", "press") or box.get("verb") != "fill" or not gap or chosen_by_task(step) or not (
+                step.get("after") or {}).get("url") or step.get("commits"):
+            return None
+        said, now = str(values.get(gap.group(1)) or ""), self._url(tab)
+        if len(said) < 3 or _low(said) not in _low(unquote_plus(urlsplit(now).query)):
+            return None  # not the results for it
+        hit = {"verb": "click", "target": {"role": "link", "name": gap.group(0), "lead": gap.group(0), "near": "", "cands": []},
+               "value": "", "after": {"url": step["after"]["url"]}}
+        then = steps[i + 1] if i + 1 < len(steps) else {}
+        for st in [hit, *([then] if then.get("verb") == "click" and gap.group(0) in str((then.get("target") or {}).get("name") or "") else [])]:
+            with contextlib.suppress(Exception):
+                if run_step(tab, st, values, check=True)[0]:
+                    return st
+            if self._url(tab) != now:
+                break  # it went somewhere else: this page is not the list any more
+        return None
+
     def _elsewhere(self, tab: Tab, skill: dict, step: dict, values: dict, exact: bool) -> tuple[str, str] | None:
         """The last step led to another page than when it was saved (/result/normal, now /result/overweight), and what
         the answer was known by stands there too: words of its own, not a place. Never after a step that commits to something."""
@@ -1020,7 +1055,8 @@ class ActionRunner:
         in_place = lambda v, row=False: v if v and (exact or not out_of_place(  # noqa: E731
             spec.get("around") or {}, v, text, values, str(skill.get("summary") or ""), row=row)) else None
         if not exact and any(
-                _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) for n in spec.get("named") or []):
+                _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) and not (
+                    "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or []):
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         if spec.get("kind") == "several":
             rows_ = None
@@ -1526,6 +1562,8 @@ class ActionRunner:
             trace.hide.append(value)
         t0 = time.monotonic()
         row: dict[str, Any] = {"verb": verb, "target": spec, "value": value}
+        if verb == "goto":  # the page it leaves may have the link itself: another thing's address can then be read there
+            row["linked"] = bool(tab.resolve({"role": "link", "name": "", "goes": value, "goes_first": True, "numbered": True}).get("ok"))
         sel2 = ""
         if el2 is not None:
             row["target2"] = self._spec(tab, el2, el2["i"])
@@ -1699,6 +1737,9 @@ class ActionRunner:
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
+        if not table and "title" not in params and answer and answer in evidence and (
+                title := title_beside({"kind": "pattern", "pre": evidence.partition(answer)[0]}, task, {**(values or {}), **params})):
+            params["title"] = title  # now, while the page can say in which row it stands
         known: dict[str, Any] = {}
         if table and table.get("list"):  # read to its end already, and the page may have moved on
             tab.table, answer, evidence = several.as_data(table), several.in_words(table), table["line"]
@@ -1834,7 +1875,7 @@ class ActionRunner:
                 target["near"] = templatize(target.get("near") or "", words)
                 if not box:
                     target["name"] = short_in_name(target["name"], words, task)
-                    if row["verb"] == "click" and "{" not in target["name"]:
+                    if row["verb"] == "click" and "{" not in target["name"] and target["name"]:
                         target["name"] = self._other_form(target["name"], words, (out.get("recorded") or [])[at + 1:])
                     letter = lone_letter(target["name"], task) if row["verb"] == "click" and not fixed and "letter" not in params else ""
                     if letter:
@@ -1849,10 +1890,13 @@ class ActionRunner:
                 target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
                 if "{" not in target["name"]:
                     target.pop("first_named", None)
-                lead = re.match(r"(?:(?:the|an?)\s+)?\{\w+\}(?=\s+\S)", target["name"], re.I)
+                lead = re.match(r"(?:(?:the|an?)\s+|[.#@])?\{\w+\}(?=\s+\S)", target["name"], re.I)
                 if lead:
                     target["lead"] = lead.group(0)  # the task value starts a longer name (a whole product card)
-            leads = numbered_link(target, (row.get("after") or {}).get("url") or "", url, params) if row["verb"] == "click" and target else ""
+            leads = numbered_link(target, (row.get("after") or {}).get("url") or "", url, params) if row["verb"] == "click" and target else \
+                numbered_page(value, url, params) if row["verb"] == "goto" and row.get("linked") else ""
+            if leads and row["verb"] == "goto":  # the same as a click on that link
+                row, target, value = {**row, "verb": "click"}, {"role": "link", "name": "", "near": "", "cands": []}, ""
             # an address the model wrote, or one behind a link that the task's words did not choose
             own = row["verb"] == "goto" or row["verb"] == "click" and not typed and not leads and not chosen_by_task({"target": target})
             step = {
@@ -1883,6 +1927,9 @@ class ActionRunner:
             own = json.dumps([step["value"], (target or {}).get("name")])
             if target and "{" not in own and set(re.findall(r"\{(\w+)(?::\w+)?\}", target.get("near") or "")) - placed:
                 target["by_near"] = True  # only the text beside it says which one is meant
+                if target.get("role") == "link" and re.fullmatch(r"\S*\d\S*", target["name"]) and _low(target["near"]).startswith(_low(target["name"]) + " ") and \
+                        value_in(unquote_plus((row.get("after") or {}).get("url") or ""), {"code": target["name"]}):
+                    target["code"] = True  # "INV-0042", in the row of what the task names: another row has a code of its own
             placed |= set(re.findall(r"\{(\w+)(?::\w+)?\}", own))
             if row["verb"] == "goto" and _one_thing(value, list(params.values())):
                 step["one_thing"] = True
@@ -1950,7 +1997,8 @@ class ActionRunner:
         # "Logi Combo - Black (MK270) $33.00" names the thing, but in words that only this one has: no line for another
         only_its = answer_spec["kind"] == "pattern" and not under and "{" in answer_spec["pre"] + answer_spec["post"] and bool(
             words := re.findall(r"[^\W\d_]{3,}", beside)) and not any(asked_for(w, task, params) for w in words)
-        if answer_spec["kind"] == "literal" or only_its:
+        own = str((answer_spec.get("el") or {}).get("lead") or "")  # its own label, on the same line ("License: MIT")
+        if (answer_spec["kind"] == "literal" or only_its) and not (own and names_it(own, task, params)):
             # the task asks for what the line above the answer (or under it) says: the answer is what stands there, on
             # any page. Its place among the page's cells would be another row's when the page has more of them.
             for side, label in labels_of(got["answer"], out.get("final_text") or ""):

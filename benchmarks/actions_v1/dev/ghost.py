@@ -66,7 +66,7 @@ def values_between(task: str, other: str) -> list[str]:
     for tag, i, j, _k, _l in ops:
         while tag == "replace" and a[j - 1][:1].isupper() and a[j - 1][-1:].isalnum() and j < len(a) and a[j][:1].isupper():
             j += 1  # "General Rooms", where only the first word differs
-        got += [" ".join(a[i:j]).strip(",.;:")] if tag == "replace" else []
+        got += [" ".join(a[i:j]).strip(",.;:\"\u201c\u201d")] if tag == "replace" else []
     return got if got and len(got) == len(ops) else []
 
 
