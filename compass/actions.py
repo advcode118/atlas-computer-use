@@ -1919,6 +1919,8 @@ class Tab:
                             loc.click(timeout=3000)
             elif verb == "press":
                 if loc is not None:
+                    if re.fullmatch(r"enter", str(value or "Enter"), re.I) and "frame" not in str(sel) and loc.evaluate(WAY_OUT_JS, NOTICE_EL, timeout=1000):
+                        raise PageError("covered by a cookie notice: close that first")  # many pages do nothing until it is answered
                     loc.press(str(value or "Enter"), timeout=6000)
                 else:
                     tab.keyboard.press(str(value or "Enter"))
@@ -1926,8 +1928,6 @@ class Tab:
                 s._web._allowed(str(value))
                 if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(str(value)) != site_of(self.start_url):
                     raise PageError("signed in, only addresses on this site can be opened")  # an address can carry data out
-                    if re.fullmatch(r"enter", str(value or "Enter"), re.I) and "frame" not in str(sel) and loc.evaluate(WAY_OUT_JS, NOTICE_EL, timeout=1000):
-                        raise PageError("covered by a cookie notice: close that first")  # many pages do nothing until it is answered
                 got = len(self.downloads)
                 try:
                     tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
@@ -2778,11 +2778,13 @@ def same_target(a: dict, b: dict) -> bool:
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
+COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a cookie notice over the page keeps one from
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
-COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a cookie notice over the page keeps one from
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
@@ -3500,6 +3502,8 @@ _TURNED_AWAY = re.compile(r"you don['\u2019]t have permission to access|you do n
 def turned_away(obs: dict[str, Any]) -> str:
     """Why this page is not the site's own: a human check, or the site refusing the browser. "" when it is."""
     text, els = obs.get("text") or "", obs.get("els") or []
+    if str(obs.get("url") or "").startswith("chrome-error:"):
+        return "the page could not be opened: the site is down, or refuses this browser. Use another source"
     if challenge_on(text) and len(els) < 25:
         return "the site shows a human check; Compass does not get past those"
     if len(text) < 1200 and len(els) < 8 and _TURNED_AWAY.search(text):
@@ -3512,8 +3516,6 @@ def is_external(exc: BaseException) -> bool:
     return any(k in msg for k in ("does not resolve", "err_name_not_resolved", "err_connection", "net::", "timeout 25000ms",
                                    "status 5", "is not a public address"))
 
-    if str(obs.get("url") or "").startswith("chrome-error:"):
-        return "the page could not be opened: the site is down, or refuses this browser. Use another source"
 
 __all__ = [
     "ACT_VERBS", "NeedsApproval", "NeedsConfirm", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
