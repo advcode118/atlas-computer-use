@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up J D WETHERSPOON PLC and report its date of incorporation",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/company/01709784",
+   "values": {
+    "company": "J D WETHERSPOON PLC"
+   },
+   "look": "Incorporated on",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 402,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_3cb6db94fa57e442\",\"task\":\"Search for {company}, open its company page and find its incorporation date\",\"params\":[\"company\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for J D WETHERSPOON PLC, open its company page and find its incorporation date",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "skill_id": "act_3cb6db94fa57e442",
+   "values": {
+    "company": "J D WETHERSPOON PLC"
+   },
+   "allow_sends": true,
+   "look": "Incorporated on"
+  },
+  "s": 3.01,
+  "chars": 4690,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8cc1ef2c1de46441\",\"hint\":\"A saved route for a task like this already did 2 step(s) on this page:\\n  1. fill textbox \\\"Enter company name, number or officer name\\\" = \\\"J D WETHERSPOON PLC\\\"\\n  2. click button \\\"Search\\\"\\nIts next step (click link \\\"{company}\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): the saved route then does the other 0 step(s) and reads the answer.\"}\nURL: https://find-and-update.company-information.service.gov.uk/search?q=J+D+WETHERSPOON+PLC\nTITLE: All search results - Find and update company information - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"GOV.UK\" href=https://www.gov.uk/\n[4] link \"Find and update company information\" href=/\n[5] link \"Companies House does not check the accuracy of the information filed (link opens\" href=https://www.gov.uk/guidance/searching-the-companies-house-register\n[6] link \"Sign in / Register\" href=/signin\n[7] textbox \"Search\" type=search\n[8] button \"Search\"\n[9] link \"Advanced company search Link opens in new window\" href=/advanced-search\n[10] link \"Search for companies or officers All\"\n[11] link \"Search for companies Companies\" href=/search/companies?q=J%20D%20WETHERSPOON%20PLC\n[12] link \"Search for Officers\" href=/search/officers?q=J%20D%20WETHERSPOON%20PLC\n[13] link \"Search for disqualified officers Disqualifications\" href=/search/disqualified-officers?q=J%20D%20WETHERSPOON%20PLC\n[14] link \"J D WETHERSPOON PLC\" near \"J.D. WETHERSPOON ORGANISATION LIMITED\" href=/company/01709784\n[15] link \"J D WETHERSPOON PLC\" near \"NF004114 - Closed on 16 May 2012\" href=/company/NF004114\n[16] link \"J D WETHERSPOON PROPERTY HOLDINGS LTD\" href=/company/07601724\n[17] link \"J D WETHERSPOON (SCOT) LIMITED\" href=/company/SC397519\n[18] link \"J D WETHERSPOON QUEST LIMITED\" href=/company/03198039\n[21] link \"WETHERSPOON & PARTNER LIMITED\" near \"07844297 - Dissolved on 25 June 2013\" href=/company/07844297\n[22] link \"WETHERSPOON & PARTNER LIMITED\" near \"07101114 - Dissolved on 26 July 2011\" href=/company/07101114\n[23] link \"Slm PLC\" href=/officers/IQsGyubjOtbHEAj6gDnC6pLqz-0/appointments\nPAGE TEXT:\nCookies on Companies House services\nWe use some essential cookies to make our services work.\nWe'd also like to use analytics cookies so we can understand how you use our services and to make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nSkip to main content\nFind and update company information\nCompanies House does not check the accuracy of the information filed\n(link opens a new window)\nSign in / Register\nSearch\nAdvanced company search\nLink opens in new window\nSearch results\nSearch for companies or officers \nAll\n selected\nSearch for companies\nCompanies\nSearch for \nOfficers\nSearch for disqualified officers\nDisqualifications\nAll results\nJ D WETHERSPOON PLC\nMatching previous names:\nJ.D. WETHERSPOON ORGANISATION LIMITED\n01709784 - Incorporated on 25 March 1983\nWetherspoon House, Reeds Crescent, Watford, Hertfordshire, WD24 4QL\nJ D WETHERSPOON PLC\nNF004114 - Closed on 16 May 2012\nMurray House, Murray Street, Belfast, BT1 6DN\nJ D WETHERSPOON PROPERTY HOLDINGS LTD\n07601724 - Incorporated on 12 April 2011\nC/O J D Wetherspoon Plc Wetherspoon House, Reeds Crescent, Watford, Hertfordshire, WD24 4QL\nJ D WETHERSPOON (SCOT) LIMITED\nSC397519 - Incorporated on 11 Apri\n…(further down)\nTlt Llp, Cadworks, 41 West Campbell Street, Glasgow, Scotland, G2 6SE\nJ D WETHERSPOON QUEST LIMITED\n03198039 - Dissolved on 29 March 2011\nWetherspoon House Central Park, Reeds Crescent, Watford, Hertfordshire, WD24 4QL\nINFO LARK LTD\nMatching previous names:\nWETHERSPOONS TECH SERVICES LTD\n15325556 - Incorporated on 4 December 2023\nNewsham House 13 Cambridge Terrace, Barnard Castle, England, DL12 8DA\n…(further down)\nMatching previous names:\nWETHERSPOONS LTD\n15480858 - Dissolved on 9 December 2025\nWetherspoons, Bridge Street, Abergele, United Kingdom, LL22 7HA\nWETHERSPOON & PARTNER LIMITED\n07844297 - Dissolved on 25 June 2013\nSuite 4 77 Beak Street, Soho, London, London, England, W1F 9DB\nWETHERSPOON & PARTNER LIMITED\n07101114 - Dissolved on 26 July 2011\nSuite 4 77 Beak Street, Soho, London, England, W1F 9DB\n…(more text below)\n(32 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8cc1ef2c1de46441",
+   "answer": "25 March 1983",
+   "evidence": "01709784 - Incorporated on 25 March 1983"
+  },
+  "s": 0.11,
+  "chars": 230,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"25 March 1983\",\"evidence\":\"01709784 - Incorporated on 25 March 1983\",\"url\":\"https://find-and-update.company-information.service.gov.uk/search?q=J+D+WETHERSPOON+PLC\",\"by\":\"you\",\"saved\":true}"
+ }
+]

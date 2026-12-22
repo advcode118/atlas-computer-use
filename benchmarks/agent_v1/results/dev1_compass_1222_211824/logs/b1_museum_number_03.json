@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Heneage Jewel, open the object's page and find its accession number",
+   "start_url": "https://collections.vam.ac.uk/",
+   "values": {
+    "object": "Heneage Jewel"
+   },
+   "look": "Museum number | Accession number",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 397,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_6368adb5d561b13e\",\"task\":\"Search for {object}, open the object page and read its accession number\",\"params\":[\"object\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Heneage Jewel, open the object page and read its accession number",
+   "start_url": "https://collections.vam.ac.uk/",
+   "skill_id": "act_6368adb5d561b13e",
+   "values": {
+    "object": "Heneage Jewel"
+   },
+   "allow_sends": true
+  },
+  "s": 1.58,
+  "chars": 222,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"M.81-1935\",\"evidence\":\"M.81-1935\",\"url\":\"https://collections.vam.ac.uk/item/O33883/the-heneage-jewel-locket-hilliard-nicholas/\",\"by\":\"saved route\",\"skill_id\":\"act_6368adb5d561b13e\"}"
+ }
+]

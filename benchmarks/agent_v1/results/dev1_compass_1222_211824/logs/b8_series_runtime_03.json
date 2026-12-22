@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search The Wire and find average runtime",
+   "start_url": "https://thetvdb.com/series/the-wire",
+   "values": {
+    "series": "The Wire"
+   },
+   "look": "Average Runtime",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 381,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_440dfab74ddf1053\",\"task\":\"Find {series} and report its average runtime in minutes\",\"params\":[\"series\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find The Wire and report its average runtime in minutes",
+   "start_url": "https://thetvdb.com/",
+   "values": {
+    "series": "The Wire"
+   },
+   "skill_id": "act_440dfab74ddf1053",
+   "allow_sends": true
+  },
+  "s": 3.17,
+  "chars": 174,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"60 minutes\",\"evidence\":\"60 minutes\",\"url\":\"https://thetvdb.com/series/the-wire\",\"by\":\"saved route\",\"skill_id\":\"act_440dfab74ddf1053\"}"
+ }
+]

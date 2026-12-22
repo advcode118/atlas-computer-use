@@ -1319,6 +1319,7 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
         self.committed = ""  # what the last step committed to, as its control says
@@ -1385,8 +1386,9 @@ class Tab:
         return s._run(work, limit=limit or CALL_S)
 
     def _watch(self, page: Any) -> None:
-        def finished(request):
+        def answered(response):  # not when the reply is read to its end: some pages never do that
             try:
+                request = response.request
                 counter = _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)  # visitor statistics
                 if (request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch")
                         and not (counter and request.resource_type != "document")):
@@ -1412,7 +1414,7 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
-        page.on("requestfinished", finished)
+        page.on("response", answered)
         page.on("dialog", dialog)
         page.on("download", download)
 
@@ -1936,7 +1938,9 @@ class Tab:
     def _purpose(self, verb: str, sel: str, value: str) -> str:
         """What the page may post for this step when sending was not allowed: see ``compass.guards.purpose``."""
         web = self.session._web
-        if web._approved or self.committed or getattr(web, "_state", None) or getattr(web, "basic", None):
+        self.only_asks = False
+        account = self.committed or getattr(web, "_state", None) or getattr(web, "basic", None)
+        if account or web._approved and verb not in ("click", "press"):
             return ""  # allowed, asked about, or in someone's account, where a setting may save itself
         if verb in ("goto", "scroll", "hover", "back", "wait", "switch_tab", "close_tab"):
             return "looks"
@@ -1948,7 +1952,9 @@ class Tab:
             raise
         except Exception:  # noqa: BLE001 - when in doubt, sending needs a yes
             return ""
-        return purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
+        what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
+        self.only_asks = what == "asks"  # "Calculate" and "Search": what they post is a question, and may be posted again
+        return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""

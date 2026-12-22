@@ -7,7 +7,7 @@ import re
 import pytest
 
 from compass import told
-from compass.act_agent import AgentActions, fitted, own_page, same_kind, says
+from compass.act_agent import AgentActions, fitted, leads_there, own_page, same_kind, says
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -40,6 +40,11 @@ def test_named_values_find_the_route_in_other_words_and_at_the_things_own_addres
     learn(acts, shop)
     out = acts.start("Find the breed group of the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
     assert out["status"] == "verified" and out["answer"] == "Working Group" and out["reused"], out
+    # words that may mean the same: answered, with the question it is the answer to
+    like = acts.start("Say in which group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
+    assert like["status"] == "verified" and like["answers"] == "Open the page of the breed Samoyed and tell me which breed group it belongs to" and "new" in like["note"], like
+    second = acts.start("Say in which second group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
+    assert second["status"] == "choose", second  # "second" is another question
     # another question about the same kind of thing is offered, never answered
     other = acts.start("Find the height of the Shih Tzu", f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"})
     assert other["status"] == "choose" and "{breed}" in other["saved_routes"][0]["task"] and "session_id" not in other, other
@@ -68,12 +73,15 @@ def test_words_that_change_the_question_are_never_dropped():
         assert says(other, v) != base, other
     assert fitted(["salary", "tax_year"], {"tax year": "2024", "salary": "1"}) == {"salary": "1", "tax_year": "2024"}
     assert fitted(["title", "year"], {"act": "Theft Act", "year": "1968"}) == {"title": "Theft Act", "year": "1968"}
+    assert fitted(["amount"], {"amount": "5", "how": "monthly"}, "interest on compounded monthly") == {"amount": "5"} and fitted(["amount"], {"amount": "5", "how": "weekly"}, "compounded monthly") is None
     assert fitted(["title", "year"], {"act": "Theft Act 1968"}) is None and fitted(["from", "to"], {"a": "Rome", "b": "Oslo"}) is None
 
 
 def test_addresses_of_one_kind():
     assert same_kind("https://x.org/breeds/{breed:slug}/", "https://x.org/breeds/samoyed")
     assert not same_kind("https://x.org/breeds/{breed:slug}/", "https://x.org/cats/samoyed") and not same_kind("https://x.org/breeds/", "https://x.org/breeds/")
+    assert leads_there({"start_url": "https://x.org/find"}, "https://x.org/search?q=Shih+Tzu", {"breed": "Shih Tzu"})
+    assert leads_there({"start_url": "https://x.org/tools/bmi"}, "https://x.org/", {}) and not leads_there({"start_url": "https://x.org/tools/bmi"}, "https://x.org/tools/bmr", {"kg": "82"})
     assert own_page({"start_url": "https://x.org/art/jan-van-eyck-{painting:slug}"}) and not own_page({"start_url": "https://x.org/breeds/{breed:slug}"})
 
 
@@ -107,3 +115,20 @@ def test_the_button_after_the_box_among_many_that_are_the_same(tmp_path, shop, p
     assert acts.done(one["session_id"], "4620", "In feet: 4620")["learned"]
     out = acts.start("Convert 2 chains to feet", f"{shop.url}/units", values={"amount": "2", "unit": "chains"})
     assert out["status"] == "verified" and out["answer"] == "132", out
+
+
+def test_a_number_with_its_unit_is_read_for_other_numbers_and_a_calculate_button_only_asks(tmp_path, shop, page):  # noqa: F811
+    page("/vol", "<title>Volume</title><h1>Box volume</h1><form><input aria-label=Length name=a><input aria-label=Width name=b><button type=button id=go>Calculate</button></form><div id=out></div>"
+                 "<script>go.onclick = async () => { await fetch('/calc', {method: 'POST', body: 'x'}).catch(() => 0); out.innerHTML = '<p>Results:</p><p>' + (a.value * b.value).toFixed(2) + ' cubic units.</p>'; };"
+                 "const [a, b] = document.querySelectorAll('input');</script>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Find the box volume for length 12 and width 25", f"{shop.url}/vol", values={"length": "12", "width": "25"}, allow_sends=True)
+    acts.step(one["session_id"], [{"verb": "fill", "el": number(one["page"], "Length"), "value": "12"}, {"verb": "fill", "el": number(one["page"], "Width"), "value": "25"},
+                                  {"verb": "click", "el": number(one["page"], "Calculate"), "value": ""}])
+    assert acts.done(one["session_id"], "300.00 cubic units", "300.00 cubic units.")["learned"]
+    step = acts.eng.store.all_action_skills()[0]["steps"][-1]
+    assert step["sends"] and step["asks"], step
+    same = acts.start("Find the box volume for length 14 and width 30", f"{shop.url}/vol", values={"length": "14", "width": "30"}, allow_sends=True)
+    assert same["status"] == "verified" and same["answer"] == "420.00 cubic units", same
+    like = acts.start("Work out what volume a box has whose length is 11 and width 40", f"{shop.url}/vol", values={"length": "11", "width": "40"}, allow_sends=True)
+    assert like["status"] == "verified" and like["answer"] == "440.00 cubic units", like

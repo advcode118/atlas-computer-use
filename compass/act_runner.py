@@ -1085,6 +1085,9 @@ class ActionRunner:
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
         spec = skill.get("answer") or {}
+        if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
+            got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
+            return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
         if spec.get("kind") == "fact":
             if not tab.is_about([str(v) for v in values.values()]):
                 return None, "", ""
@@ -1674,7 +1677,7 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       _text_after=after_text, sends=tab.sent[sent_before:],
+                       _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
@@ -2042,6 +2045,8 @@ class ActionRunner:
                 step["value"], step["value_from_page"] = "", from_page
             if row.get("sends"):
                 step["sends"] = True
+                if row.get("asks") and not row.get("commits"):
+                    step["asks"] = True
             if row.get("commits"):
                 step["commits"] = row["commits"]
             steps.append(step)
@@ -2118,6 +2123,12 @@ class ActionRunner:
                                                                       start_text=out.get("start_text") or "")[0]) == _low(got["answer"]):
                     answer_spec = known
                     break
+        counted = re.fullmatch(r"(\d[\d.,]*)( [^\W\d_][^\d{}]{1,30})", squash(got["answer"]))
+        if answer_spec["kind"] == "literal" and counted and answer_spec.get("fresh") and not answer_spec.get("around") and squash(
+                answer_spec["line"]).rstrip(" .") == squash(got["answer"]).rstrip(" ."):
+            known = {**answer_spec, "kind": "pattern", "pre": "", "post": squash(answer_spec["line"])[len(counted[1]):], "answer": counted[1]}
+            if read_answer(known, out.get("final_text") or "", params, start_text=out.get("start_text") or "")[0] == counted[1]:
+                return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]

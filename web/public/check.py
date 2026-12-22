@@ -13,6 +13,7 @@
 It doesn't change your agent's settings, and it uses a temporary database, so it saves no routes.
 """
 import asyncio
+import json
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,7 @@ from playwright.sync_api import sync_playwright
 
 WHEEL = "https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl"
 PAGE = "https://lib.rs/crates/serde"
-NEEDED = {"find_skill", "run_skill", "save_skill", "session_open", "page_read", "page_act", "act_start", "act_step", "act_done"}
+NEEDED = {"act_start", "act_step", "act_done", "act_close"}
 
 
 def find_browser() -> tuple[str, str]:
@@ -66,12 +67,17 @@ async def check_server() -> str:
             if missing := NEEDED - tools:
                 return f"the server started but these tools are missing: {sorted(missing)}"
             print(f"Server: started, {len(tools)} tools ({', '.join(sorted(tools))})", flush=True)
-            result = (await session.call_tool("session_open", {"url": PAGE})).structured_content or {}
-            if not (result.get("ok") and result.get("text")):
+            said = (await session.call_tool("act_start", {"task": "Tell me the latest version", "start_url": PAGE})).content[0].text
+            try:
+                result, end = json.JSONDecoder().raw_decode(said)
+            except ValueError:
+                result, end = {}, 0
+            page = result.get("observation") or result.get("page") or said[end:].strip()  # part of the result, or after it
+            if not (result.get("session_id") and "serde" in str(page)):
                 return (f"the server works but couldn't open {PAGE}. Check the internet connection, then try again."
-                        f"\n\nDetails: {str(result)[:600]}")
-            print(f"Lookup: opened {PAGE} and read {len(result['text'])} characters", flush=True)
-            await session.call_tool("page_act", {"session_id": result["session_id"], "action": "close"})
+                        f"\n\nDetails: {said[:600]}")
+            print(f"Page: opened {PAGE} and read {len(str(page))} characters", flush=True)
+            await session.call_tool("act_close", {"session_id": result["session_id"]})
     return ""
 
 

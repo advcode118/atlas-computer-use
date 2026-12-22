@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest paid for home worth 450000, down payment 90000, interest rate 4.5 percent, term 25 years",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "values": {
+    "home": "450000",
+    "down": "90000",
+    "rate": "4.5",
+    "term": "25"
+   },
+   "look": "Total Interest",
+   "allow_sends": true
+  },
+  "s": 6.94,
+  "chars": 176,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$240,299.08\",\"evidence\":\"$240,299.08\",\"url\":\"https://www.mortgagecalculator.org/\",\"by\":\"saved route\",\"skill_id\":\"act_f32a702a6f8392ad\"}"
+ }
+]

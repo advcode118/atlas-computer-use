@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open Our Properties, view the rooms of the hotel and tell me the price per night of the Executive Rooms",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "values": {
+    "section": "Our Properties",
+    "room": "Executive Rooms"
+   },
+   "look": "Our Properties | Executive Rooms"
+  },
+  "s": 1.7,
+  "chars": 190,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$2,250.00 / Per Night\",\"evidence\":\"$2,250.00 / Per Night\",\"url\":\"https://qloapps.coderslab.pl/\",\"by\":\"saved route\",\"skill_id\":\"act_7be143082233a24d\"}"
+ }
+]

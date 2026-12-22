@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open Chicken Fried Rice recipe and find calories per serving",
+   "start_url": "https://www.recipetineats.com/chicken-fried-rice/",
+   "values": {
+    "recipe": "Chicken Fried Rice"
+   },
+   "look": "Calories"
+  },
+  "s": 0.01,
+  "chars": 399,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_e1ec96130f00c991\",\"task\":\"Search RecipeTin Eats for {recipe}, open it and find calories per serving\",\"params\":[\"recipe\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search RecipeTin Eats for Chicken Fried Rice, open it and find calories per serving",
+   "start_url": "https://www.recipetineats.com/",
+   "skill_id": "act_e1ec96130f00c991",
+   "values": {
+    "recipe": "Chicken Fried Rice"
+   },
+   "allow_sends": true
+  },
+  "s": 5.09,
+  "chars": 414,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"441cal\",\"evidence\":\"Calories:441cal (22%)Carbohydrates:36g (12%)Protein:21g (42%)Fat:23g (35%)Saturated Fat:6g (38%)Cholesterol:126mg (42%)Sodium:1167mg (51%)Potassium:501mg (14%)Fiber:3g (13%)Sugar:4g (4%)Vitamin A:3043IU (61%)Vitamin C:15mg (18%)Calcium:52mg\",\"url\":\"https://www.recipetineats.com/chicken-fried-rice/\",\"by\":\"saved route\",\"skill_id\":\"act_e1ec96130f00c991\"}"
+ }
+]

@@ -1,0 +1,90 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open geometry calculators then rectangular prism volume calculator and find volume for length 12.5 width 4 height 6",
+   "start_url": "https://www.calcunation.com/",
+   "values": {
+    "length": "12.5",
+    "width": "4",
+    "height": "6"
+   },
+   "look": "Geometry | Volume",
+   "allow_sends": true
+  },
+  "s": 3.51,
+  "chars": 1895,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4baeb95fbac504b8\"}\nURL: https://www.calcunation.com/\nTITLE: CalcuNation.com - Online Calculators\nELEMENTS (use the number in `el`):\n[0] link \"CalcuNation\" href=https://www.calcunation.com\n[1] link \"GEOMETRY\" href=/calculator/geometry-menu.php\n[2] link \"ALGEBRA\" href=/calculator/algebra-menu.php\n[3] link \"BUSINESS\" href=/calculator/finance-menu.php\n[4] link \"SCIENCE\" href=/calculator/science-menu.php\n[5] link \"HEALTH\" href=/calculator/health-menu.php\n[6] link \"FRACTIONS\" href=/calculator/fraction-menu.php\n[7] link \"home\" href=https://www.calcunation.com\n[8] img \"Math is so much easier when you have hundreds of online calculators to help\"\n[9] link \"Fraction Calculator\" near \"Grade Curve Calculator\" href=/calculator/fraction-calculator.php\n[10] link \"Grade Curve Calculator\" href=/calculator/bell-curve-grade.php\n[11] link \"Weighted Grade Calculator\" href=/calculator/semester-gpa.php\n[12] link \"Y=MX+B Calculator\" href=/calculator/slope-intercept.php\n[13] link \"LCM Calculator\" href=/calculator/lcm-calculator.php\n[14] link \"Miscellaneous Calculators\" href=/calculator/miscellaneous-menu.php\n[15] link \"Terms and Conditions\" href=/terms.php\n[16] link \"Privacy Policy\" href=/privacy.php\nPAGE TEXT:\nPicture \"Online Calculators and Math Help\": Math is so much easier when you have hundreds of online calculators to help\nCalcuNation\nGEOMETRY\nALGEBRA\nBUSINESS\nSCIENCE\nHEALTH\nFRACTIONS\nhome\nOnline Calculators and Math Help\nCalcuNation is a website dedicated to being the best resource for online calcul\n…\nLINES THAT SAY \"Geometry | Volume\":\nPicture \"Online Calculators and Math Help\": Math is so much easier when you have hundreds of online calculators to help\nCalcuNation\nGEOMETRY\nALGEBRA\nBUSINESS\n(0 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4baeb95fbac504b8",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 1
+    }
+   ]
+  },
+  "s": 1.49,
+  "chars": 4401,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4baeb95fbac504b8\",\"did\":[\"- click link \\\"GEOMETRY\\\" -> ok; now at https://www.calcunation.com/calculator/geometry-menu.php\"]}\nURL: https://www.calcunation.com/calculator/geometry-menu.php\nTITLE: Geometry Calculators\nELEMENTS (use the number in `el`):\n[0] link \"CalcuNation\" href=https://www.calcunation.com\n[1] link \"GEOMETRY\" href=/calculator/geometry-menu.php\n[2] link \"ALGEBRA\" href=/calculator/algebra-menu.php\n[3] link \"BUSINESS\" href=/calculator/finance-menu.php\n[4] link \"SCIENCE\" href=/calculator/science-menu.php\n[5] link \"HEALTH\" href=/calculator/health-menu.php\n[6] link \"FRACTIONS\" href=/calculator/fraction-menu.php\n[7] link \"home\" near \"home / geometry menu\" href=https://www.calcunation.com\n[8] link \"geometry menu\" near \"home / geometry menu\" href=/calculator/geometry-menu.php\n[9] link \"Circle Area Calculator\" href=circle-area.php\n[10] link \"Circle Circumference Calculator\" href=circle-circumference.php\n[11] link \"Cone Area Calculator\" href=cone-surface-area.php\n[12] link \"Cone Volume Calculator\" href=cone-volume.php\n[13] link \"Cube Area Calculator\" href=cube-surface-area.php\n[14] link \"Cylinder Area Calculator\" href=cylinder-surface-area.php\n[15] link \"Cylinder Volume Calculator\" href=cylinder-volume.php\n[16] link \"Degrees to Percent Calculator\" href=degrees-to-percent.php\n[17] link \"Degrees to Radians Calculator\" href=degrees-to-radians.php\n[18] link \"Prism Area Calculator\" href=rectangle-surface-area.php\n[19] link \"Hypotenuse Calculator\" href=pythagorean-theorem.php\n[20] link \"Square Pyramid Area Calculator\" href=square-pyramid-surface-area.php\n[21] link \"Radians to Degrees Conversion\" href=radians-to-degrees.php\n[22] link \"Rectangular Prism Volume Calculator\" href=rectangular-prism-volume.php\n[23] link \"Percent of Slope Calculator\" href=slope-percent.php\n[24] link \"Slope Percent to Degrees\" href=slope-percent-conversion.php\n[25] link \"Sphere Volume Calculator\" href=sphere-volume.php\n[26] link \"Triangle Area Calculator\" href=triangle-area.php\n[27] link \"Triangle Perimeter Calculator\" href=triangle-perimeter.php\n[28] link \"Triangle Pyramid Surface Area Calculator\" href=triangular-pyramid-surface-area.php\n[32] link \"CalcuNation on Facebook\" near \"Related Calculators\" href=https://www.facebook.com/calcunation\nPAGE TEXT:\nCalcuNation\nGEOMETRY\nALGEBRA\nBUSINESS\nSCIENCE\nHEALTH\nFRACTIONS\nhome / geometry menu\nGeometry Calculators\nFind a useful geometry calculator to help with problems for area, volume and dimensions.\nCircle Area Calculator\nCircle Circumference Calculator\nCone Area Calculator\nCone Volume Calculator\nCube Area Calculator\nCylinder Area Calculator\nCylinder Volume Calculator\nDegrees to Percent Calculator\nDegrees to Radians Calculator\nPrism Area Calculator\nHypotenuse Calculator\nSquare Pyramid Area Calculator\nRadians to Degrees Conversion\nRectangular Prism Volume Calculator\nPercent of Slope Calculator\nSlope Percent to Degrees\nSphere Volume Calculator\nTriangle Area Calculator\nTriangle Perimeter Calculator\nTriangle Pyramid Surface Area Calculator\nOnline Geometry Calculators\nGeometry is a branch of mathematics that pertains the the location and attributes of a point, line, shape or solid. Geometry is used to find volume, area, and other properties of shapes. Because of these properties, it is a very practical mathematical tool for use in industries such as farming, construction, engineering, and even astronomy.\nWhat you may not be aware of is how geometry crosses over from science to art. Many arch\n…(further down)\nA Brief History of Geometry\nBecause of the practicality of determining volumes and areas, geometry was highly adopted by early cultures. One of the earliest pioneers of geometry was Euclid. Euclidean geometry. Euclid's work in the 3rd century B.C. was followed and utilized for centuries. In addition to Euclid, Archimedes added to the study of geometry by developing new techniques for calculating area and volume. And, if you've every studied geometry, I'm sure you've heard of Pythagoras and the Pythagorean Theorem that explains the calculation of the hypotenuse of a right-triangle.\nRelated Calculators\nCopyright Selwyn Marketing, LLC © 2022. All Rights Reserved\nTerms and Conditions - Privacy Policy\n…(more text below)\n(5 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4baeb95fbac504b8",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 22
+    }
+   ]
+  },
+  "s": 1.22,
+  "chars": 2422,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4baeb95fbac504b8\",\"did\":[\"- click link \\\"Rectangular Prism Volume Calculator\\\" -> ok; now at https://www.calcunation.com/calculator/rectangular-prism-volume.php\"]}\nURL: https://www.calcunation.com/calculator/rectangular-prism-volume.php\nTITLE: Rectangular Prism Volume Calculator\nELEMENTS (use the number in `el`):\n[0] link \"CalcuNation\" href=https://www.calcunation.com\n[1] link \"GEOMETRY\" href=/calculator/geometry-menu.php\n[2] link \"ALGEBRA\" href=/calculator/algebra-menu.php\n[3] link \"BUSINESS\" href=/calculator/finance-menu.php\n[4] link \"SCIENCE\" href=/calculator/science-menu.php\n[5] link \"HEALTH\" href=/calculator/health-menu.php\n[6] link \"FRACTIONS\" href=/calculator/fraction-menu.php\n[7] link \"home\" near \"home / geometry menu / rectangular prism volume calculator\" href=https://www.calcunation.com\n[8] link \"geometry menu\" near \"home / geometry menu / rectangular prism volume calculator\" href=/calculator/geometry-menu.php\n[9] link \"rectangular prism volume calculator\" near \"home / geometry menu / rectangular prism volume calculator\" href=/calculator/rectangular-prism-volume.php\n[10] textbox \"length1\" near \"Length:\"\n[11] textbox \"length2\" near \"Length:\"\n[12] textbox \"length3\" near \"Length:\"\n[13] button \"Calculate Volume\" near \"Length:\" value=\"Calculate Volume\"\n[14] link \"CalcuNation on Facebook\" near \"Related Calculators\" href=https://www.facebook.com/calcunation\n[15] link \"Terms and Conditions\" href=/terms.php\nPAGE TEXT:\nCalcuNation\nGEOMETRY\nALGEBRA\nBUSINESS\nSCIENCE\nHEALTH\nFRACTIONS\nhome / geometry menu / rectangular prism volume calculator\nRectangular Prism Volume Calculator\nFind the volume of a rectangular prism with this Rectangular Prism Volume Calculator.\nLength: \nWidth: \nHeight: \nFill in side lengths of the rectangular prism to find the volume.\nHow do you find the volume of a rectangular prism?\nTo find the volume, use this rectangular prism volume formula:\nVolume = Length x Width x Height\nExample: The volume of a rectangular prism with length of 3 inches,\nwidth of 4 inches, and height of 5 inches:\nVolume = 3 x 4 x 5\nCalculated out this gives a volume of 60 Cubic Inches.\nRelated Calculators\nCopyright Selwyn Marketing, LLC © 2022. All Rights Reserved\nTerms and Conditions - Privacy Policy\n(1 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4baeb95fbac504b8",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "12.5"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "4"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "6"
+    },
+    {
+     "verb": "click",
+     "el": 13
+    }
+   ]
+  },
+  "s": 2.74,
+  "chars": 703,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4baeb95fbac504b8\",\"did\":[\"- fill textbox \\\"length1\\\" = \\\"12.5\\\" -> ok\",\"- fill textbox \\\"length2\\\" = \\\"4\\\" -> ok\",\"- fill textbox \\\"length3\\\" = \\\"6\\\" -> ok\",\"- click button \\\"Calculate Volume\\\" -> ok\"]}\nURL: https://www.calcunation.com/calculator/rectangular-prism-volume.php\nTITLE: Rectangular Prism Volume Calculator\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\nafter: Find the volume of a rectangular prism with this Rectangular Prism Volume Calculator.\n+ Results:\n+ The volume of a rectangular prism with length of 12.5 a width of 4\n+ and a height of 6 is:\n+ 300.0000 cubic units."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4baeb95fbac504b8",
+   "answer": "300.0000 cubic units",
+   "evidence": "300.0000 cubic units."
+  },
+  "s": 0.11,
+  "chars": 198,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"300.0000 cubic units\",\"evidence\":\"300.0000 cubic units.\",\"url\":\"https://www.calcunation.com/calculator/rectangular-prism-volume.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

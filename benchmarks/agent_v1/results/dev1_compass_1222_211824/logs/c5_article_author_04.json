@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Introduction to Machine Learning for Developers in the feed and report its author's user name",
+   "start_url": "https://demo.realworld.show/",
+   "values": {
+    "title": "Introduction to Machine Learning for Developers"
+   },
+   "look": "Introduction to Machine Learning for Developers"
+  },
+  "s": 0.01,
+  "chars": 526,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_b12356d773864c72\",\"task\":\"Find {title} in the global feed and tell me the user name of its author\",\"params\":[\"title\"]},{\"skill_id\":\"act_a1cf30fd05b5598d\",\"task\":\"Find {title} in the global feed and tell me its author's username\",\"params\":[\"title\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Introduction to Machine Learning for Developers in the global feed and tell me the user name of its author",
+   "start_url": "https://demo.realworld.show/",
+   "values": {
+    "title": "Introduction to Machine Learning for Developers"
+   },
+   "skill_id": "act_b12356d773864c72"
+  },
+  "s": 1.41,
+  "chars": 220,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"sarahchen\",\"evidence\":\"sarahchen\",\"url\":\"https://demo.realworld.show/article/introduction-to-machine-learning-for-developers\",\"by\":\"saved route\",\"skill_id\":\"act_b12356d773864c72\"}"
+ }
+]

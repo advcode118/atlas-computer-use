@@ -131,7 +131,8 @@ def brief(res: dict[str, Any]) -> dict[str, Any]:
     if "elapsed_s" not in res or "evidence" not in res:
         return res
     ev, meta = (res.get("evidence") or [{}])[0], res.get("metadata") or {}
-    out = {"ok": res.get("ok", res.get("status") == "verified"), "status": res.get("status"), "answer": res.get("answer")}
+    out = {"ok": res.get("ok", res.get("status") == "verified"), "status": res.get("status"), "answer": res.get("answer"),
+           **({"answers": res["answers"]} if res.get("answers") else {})}
     if meta.get("data") is not None:
         out["data"] = meta["data"]
     out.update({"evidence": ev.get("snippet"), "url": ev.get("url"), "by": "saved route" if res.get("reused") and "replay" in str(res.get("source")) else "you"})

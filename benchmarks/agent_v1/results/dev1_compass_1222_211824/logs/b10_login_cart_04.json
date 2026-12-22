@@ -1,0 +1,36 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Sign in as admin@admin.com with password admin123, add Dior J'adore to cart and report cart total",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "values": {
+    "email": "admin@admin.com",
+    "password": "admin123",
+    "product": "Dior J'adore"
+   },
+   "look": "Total",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 434,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_c8729abd0424450f\",\"task\":\"Log in with {email} and password {password}, add {product} to cart and report cart total\",\"params\":[\"email\",\"password\",\"product\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Log in with admin@admin.com and password admin123, add Dior J'adore to cart and report cart total",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "values": {
+    "email": "admin@admin.com",
+    "password": "admin123",
+    "product": "Dior J'adore"
+   },
+   "skill_id": "act_c8729abd0424450f",
+   "allow_sends": true
+  },
+  "s": 2.88,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$89.99\",\"evidence\":\"Total $89.99\",\"url\":\"https://qa-practice.razvanvancea.ro/auth_ecommerce.html\",\"by\":\"saved route\",\"skill_id\":\"act_c8729abd0424450f\"}"
+ }
+]

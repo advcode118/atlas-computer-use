@@ -1,0 +1,676 @@
+{
+ "blind": [
+  {
+   "id": "a1_book_genre_01",
+   "family": "a1_book_genre",
+   "role": "learn",
+   "start_url": "https://danube-web.shop/",
+   "task": "On https://danube-web.shop/ open the book Celsius 233 and tell me its genre",
+   "expected": "scifi"
+  },
+  {
+   "id": "a1_book_genre_03",
+   "family": "a1_book_genre",
+   "role": "sibling",
+   "start_url": "https://danube-web.shop/",
+   "task": "On https://danube-web.shop/ open the book The Polar Turtle and tell me its genre",
+   "expected": "fantasy"
+  },
+  {
+   "id": "a1_book_genre_04",
+   "family": "a1_book_genre",
+   "role": "reworded",
+   "start_url": "https://danube-web.shop/",
+   "task": "Go to https://danube-web.shop/, find the book The Grand Grotsby and report which genre it is listed under",
+   "expected": "novel"
+  },
+  {
+   "id": "a2_cart_total_01",
+   "family": "a2_cart_total",
+   "role": "learn",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "On https://practice-react.sdetunicorns.com/shop-grid-standard add the Logitech Wireless Keyboard and Mouse Combo to the cart, open the cart and tell me the grand total",
+   "expected": "$33.00"
+  },
+  {
+   "id": "a2_cart_total_03",
+   "family": "a2_cart_total",
+   "role": "sibling",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "On https://practice-react.sdetunicorns.com/shop-grid-standard add the Dell Chromebook 11 3120 to the cart, open the cart and tell me the grand total",
+   "expected": "$700.00"
+  },
+  {
+   "id": "a2_cart_total_04",
+   "family": "a2_cart_total",
+   "role": "reworded",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "task": "Go to https://practice-react.sdetunicorns.com/shop-grid-standard, put the Lenovo ThinkPad T460S in the shopping cart and report the grand total the cart page shows",
+   "expected": "$338.00"
+  },
+  {
+   "id": "a3_phone_battery_01",
+   "family": "a3_phone_battery",
+   "role": "learn",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "On https://www.gsmarena.com/ find the phone Google Pixel 5 and tell me its battery capacity in mAh",
+   "expected": "4080"
+  },
+  {
+   "id": "a3_phone_battery_03",
+   "family": "a3_phone_battery",
+   "role": "sibling",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "On https://www.gsmarena.com/ find the phone OnePlus 6T and tell me its battery capacity in mAh",
+   "expected": "3700"
+  },
+  {
+   "id": "a3_phone_battery_04",
+   "family": "a3_phone_battery",
+   "role": "reworded",
+   "start_url": "https://www.gsmarena.com/",
+   "task": "Go to https://www.gsmarena.com/, look up the Nokia 7 plus and report how many mAh its battery has",
+   "expected": "3800"
+  },
+  {
+   "id": "a4_company_date_01",
+   "family": "a4_company_date",
+   "role": "learn",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "On https://find-and-update.company-information.service.gov.uk/ search for the company GREGGS PLC, open its page and tell me the date it was incorporated on",
+   "expected": "29 December 1951"
+  },
+  {
+   "id": "a4_company_date_03",
+   "family": "a4_company_date",
+   "role": "sibling",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "On https://find-and-update.company-information.service.gov.uk/ search for the company TESCO PLC, open its page and tell me the date it was incorporated on",
+   "expected": "27 November 1947"
+  },
+  {
+   "id": "a4_company_date_04",
+   "family": "a4_company_date",
+   "role": "reworded",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "task": "Go to https://find-and-update.company-information.service.gov.uk/, look up J D WETHERSPOON PLC and report its date of incorporation",
+   "expected": "25 March 1983"
+  },
+  {
+   "id": "a5_dialling_code_01",
+   "family": "a5_dialling_code",
+   "role": "learn",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "On https://en.wikivoyage.org/wiki/Main_Page open the page of Estonia and tell me its country code for phone calls",
+   "expected": "372"
+  },
+  {
+   "id": "a5_dialling_code_03",
+   "family": "a5_dialling_code",
+   "role": "sibling",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "On https://en.wikivoyage.org/wiki/Main_Page open the page of Uruguay and tell me its country code for phone calls",
+   "expected": "598"
+  },
+  {
+   "id": "a5_dialling_code_04",
+   "family": "a5_dialling_code",
+   "role": "reworded",
+   "start_url": "https://en.wikivoyage.org/wiki/Main_Page",
+   "task": "Go to https://en.wikivoyage.org/wiki/Main_Page, find the travel guide for Nepal and report the telephone country code it lists",
+   "expected": "977"
+  },
+  {
+   "id": "a6_uboat_launched_01",
+   "family": "a6_uboat_launched",
+   "role": "learn",
+   "start_url": "https://uboat.net/boats/",
+   "task": "On https://uboat.net/boats/ find the page of the WWII submarine U-96 and tell me the date it was launched",
+   "expected": "1 Aug 1940"
+  },
+  {
+   "id": "a6_uboat_launched_03",
+   "family": "a6_uboat_launched",
+   "role": "sibling",
+   "start_url": "https://uboat.net/boats/",
+   "task": "On https://uboat.net/boats/ find the page of the WWII submarine U-552 and tell me the date it was launched",
+   "expected": "14 Sep 1940"
+  },
+  {
+   "id": "a6_uboat_launched_04",
+   "family": "a6_uboat_launched",
+   "role": "reworded",
+   "start_url": "https://uboat.net/boats/",
+   "task": "Go to https://uboat.net/boats/, look up U-505 from the Second World War and report its launch date",
+   "expected": "24 May 1941"
+  },
+  {
+   "id": "a7_bmi_01",
+   "family": "a7_bmi",
+   "role": "learn",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "On https://www.bmi-calculator.net/ work out the BMI, in metric units, for a height of 178 cm and a weight of 82 kg and tell me the BMI",
+   "expected": "25.9"
+  },
+  {
+   "id": "a7_bmi_03",
+   "family": "a7_bmi",
+   "role": "sibling",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "On https://www.bmi-calculator.net/ work out the BMI, in metric units, for a height of 165 cm and a weight of 54 kg and tell me the BMI",
+   "expected": "19.8"
+  },
+  {
+   "id": "a7_bmi_04",
+   "family": "a7_bmi",
+   "role": "reworded",
+   "start_url": "https://www.bmi-calculator.net/",
+   "task": "Go to https://www.bmi-calculator.net/, use the metric BMI calculator with 190 cm and 101 kg and report the BMI",
+   "expected": "28.0"
+  },
+  {
+   "id": "a8_compound_interest_01",
+   "family": "a8_compound_interest",
+   "role": "learn",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "On https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php calculate compound interest on an initial 8000 at a yearly rate of 4 percent for 6 years, compounded monthly with no regular deposits, and tell me the total interest earned",
+   "expected": "2165.94"
+  },
+  {
+   "id": "a8_compound_interest_03",
+   "family": "a8_compound_interest",
+   "role": "sibling",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "On https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php calculate compound interest on an initial 2500 at a yearly rate of 6 percent for 10 years, compounded monthly with no regular deposits, and tell me the total interest earned",
+   "expected": "2048.49"
+  },
+  {
+   "id": "a8_compound_interest_04",
+   "family": "a8_compound_interest",
+   "role": "reworded",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "task": "Go to https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php, enter 12000 as the starting amount at 3.5 percent a year for 4 years, monthly compounding, nothing added, and report the total interest earned",
+   "expected": "1800.47"
+  },
+  {
+   "id": "a9_recipe_prep_01",
+   "family": "a9_recipe_prep",
+   "role": "learn",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "On https://www.bbcgoodfood.com/ search for the recipe Lemon drizzle cake, open it and tell me the preparation time in minutes",
+   "expected": "15"
+  },
+  {
+   "id": "a9_recipe_prep_03",
+   "family": "a9_recipe_prep",
+   "role": "sibling",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "On https://www.bbcgoodfood.com/ search for the recipe Classic Victoria sandwich recipe, open it and tell me the preparation time in minutes",
+   "expected": "40"
+  },
+  {
+   "id": "a9_recipe_prep_04",
+   "family": "a9_recipe_prep",
+   "role": "reworded",
+   "start_url": "https://www.bbcgoodfood.com/",
+   "task": "Go to https://www.bbcgoodfood.com/, look up the recipe called Classic Italian lasagne and report its prep time in minutes",
+   "expected": "40"
+  },
+  {
+   "id": "a10_birthplace_01",
+   "family": "a10_birthplace",
+   "role": "learn",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "On https://www.transfermarkt.com/ search for the footballer Harry Kane, open the profile and tell me his place of birth",
+   "expected": "London"
+  },
+  {
+   "id": "a10_birthplace_03",
+   "family": "a10_birthplace",
+   "role": "sibling",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "On https://www.transfermarkt.com/ search for the footballer Kevin De Bruyne, open the profile and tell me his place of birth",
+   "expected": "Drongen"
+  },
+  {
+   "id": "a10_birthplace_04",
+   "family": "a10_birthplace",
+   "role": "reworded",
+   "start_url": "https://www.transfermarkt.com/",
+   "task": "Go to https://www.transfermarkt.com/, look up Virgil van Dijk and report the place of birth on the profile",
+   "expected": "Breda"
+  },
+  {
+   "id": "a11_book_author_01",
+   "family": "a11_book_author",
+   "role": "learn",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "On https://danube-web.shop/search?string= type Foreigner into the search box, press the search button and tell me the author of the book it finds",
+   "expected": "Alberto Camuso"
+  },
+  {
+   "id": "a11_book_author_03",
+   "family": "a11_book_author",
+   "role": "sibling",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "On https://danube-web.shop/search?string= type Pickled into the search box, press the search button and tell me the author of the book it finds",
+   "expected": "Ant One"
+  },
+  {
+   "id": "a11_book_author_04",
+   "family": "a11_book_author",
+   "role": "reworded",
+   "start_url": "https://danube-web.shop/search?string=",
+   "task": "Go to https://danube-web.shop/search?string=, search the shop for Margaritas and report who wrote the book",
+   "expected": "Michel Bulgak"
+  },
+  {
+   "id": "b1_museum_number_01",
+   "family": "b1_museum_number",
+   "role": "learn",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "On https://collections.vam.ac.uk/ search for the Burghley Nef, open the object's page and tell me its accession number",
+   "expected": "M.60-1959"
+  },
+  {
+   "id": "b1_museum_number_03",
+   "family": "b1_museum_number",
+   "role": "sibling",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "On https://collections.vam.ac.uk/ search for the Heneage Jewel, open the object's page and tell me its accession number",
+   "expected": "M.81-1935"
+  },
+  {
+   "id": "b1_museum_number_04",
+   "family": "b1_museum_number",
+   "role": "reworded",
+   "start_url": "https://collections.vam.ac.uk/",
+   "task": "Go to https://collections.vam.ac.uk/, look up the Becket Casket and report the accession number the museum gives it",
+   "expected": "M.66-1997"
+  },
+  {
+   "id": "b2_recipe_calories_01",
+   "family": "b2_recipe_calories",
+   "role": "learn",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "On https://www.recipetineats.com/ search for the recipe Beef Stroganoff, open it and tell me the calories per serving",
+   "expected": "586"
+  },
+  {
+   "id": "b2_recipe_calories_03",
+   "family": "b2_recipe_calories",
+   "role": "sibling",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "On https://www.recipetineats.com/ search for the recipe Chicken Fried Rice, open it and tell me the calories per serving",
+   "expected": "441"
+  },
+  {
+   "id": "b2_recipe_calories_04",
+   "family": "b2_recipe_calories",
+   "role": "reworded",
+   "start_url": "https://www.recipetineats.com/",
+   "task": "Go to https://www.recipetineats.com/, find the recipe for Chicken Pad Thai and report how many calories one serving has",
+   "expected": "650"
+  },
+  {
+   "id": "b3_plant_family_01",
+   "family": "b3_plant_family",
+   "role": "learn",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "On https://www.rhs.org.uk/plants/search-form search for the plant Digitalis purpurea 'Pam's Choice', open its page and tell me the botanical family it belongs to",
+   "expected": "Plantaginaceae"
+  },
+  {
+   "id": "b3_plant_family_03",
+   "family": "b3_plant_family",
+   "role": "sibling",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "On https://www.rhs.org.uk/plants/search-form search for the plant Lavandula angustifolia 'Hidcote', open its page and tell me the botanical family it belongs to",
+   "expected": "Lamiaceae"
+  },
+  {
+   "id": "b3_plant_family_04",
+   "family": "b3_plant_family",
+   "role": "reworded",
+   "start_url": "https://www.rhs.org.uk/plants/search-form",
+   "task": "Go to https://www.rhs.org.uk/plants/search-form, look up Hydrangea paniculata 'Limelight' and report which plant family its page lists",
+   "expected": "Hydrangeaceae"
+  },
+  {
+   "id": "b4_mortgage_interest_01",
+   "family": "b4_mortgage_interest",
+   "role": "learn",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "On https://www.mortgagecalculator.org/ work out a mortgage for a home worth 300000 with a down payment of 60000, an interest rate of 5 percent and a term of 20 years, and tell me the total interest paid",
+   "expected": "140134.51"
+  },
+  {
+   "id": "b4_mortgage_interest_03",
+   "family": "b4_mortgage_interest",
+   "role": "sibling",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "On https://www.mortgagecalculator.org/ work out a mortgage for a home worth 450000 with a down payment of 90000, an interest rate of 4.5 percent and a term of 25 years, and tell me the total interest paid",
+   "expected": "240299.08"
+  },
+  {
+   "id": "b4_mortgage_interest_04",
+   "family": "b4_mortgage_interest",
+   "role": "reworded",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "task": "Go to https://www.mortgagecalculator.org/, enter a home value of 250000, 50000 down, 6 percent interest and 15 years, calculate it and report the total interest paid",
+   "expected": "103788.46"
+  },
+  {
+   "id": "b5_box_volume_01",
+   "family": "b5_box_volume",
+   "role": "learn",
+   "start_url": "https://www.calcunation.com/",
+   "task": "On https://www.calcunation.com/ open the geometry calculators, then the rectangular prism volume calculator, and tell me the volume for a length of 12.5, a width of 4 and a height of 6",
+   "expected": "300"
+  },
+  {
+   "id": "b5_box_volume_03",
+   "family": "b5_box_volume",
+   "role": "sibling",
+   "start_url": "https://www.calcunation.com/",
+   "task": "On https://www.calcunation.com/ open the geometry calculators, then the rectangular prism volume calculator, and tell me the volume for a length of 15, a width of 8 and a height of 3.5",
+   "expected": "420"
+  },
+  {
+   "id": "b5_box_volume_04",
+   "family": "b5_box_volume",
+   "role": "reworded",
+   "start_url": "https://www.calcunation.com/",
+   "task": "Go to https://www.calcunation.com/, find the calculator for the volume of a rectangular prism under geometry, enter length 22, width 7, height 4 and report the result",
+   "expected": "616"
+  },
+  {
+   "id": "b6_past_tense_01",
+   "family": "b6_past_tense",
+   "role": "learn",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "On https://www.wordhippo.com/ open the past tense tool, enter the verb forgive and tell me its past tense",
+   "expected": "forgave"
+  },
+  {
+   "id": "b6_past_tense_03",
+   "family": "b6_past_tense",
+   "role": "sibling",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "On https://www.wordhippo.com/ open the past tense tool, enter the verb teach and tell me its past tense",
+   "expected": "taught"
+  },
+  {
+   "id": "b6_past_tense_04",
+   "family": "b6_past_tense",
+   "role": "reworded",
+   "start_url": "https://www.wordhippo.com/",
+   "task": "Go to https://www.wordhippo.com/, use its past tense finder for the verb freeze and report the simple past it gives",
+   "expected": "froze"
+  },
+  {
+   "id": "b7_planet_period_01",
+   "family": "b7_planet_period",
+   "role": "learn",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "On https://exoplanet.eu/catalog/ search the catalogue for the planet TRAPPIST-1 e and tell me its orbital period in days",
+   "expected": "6.101013"
+  },
+  {
+   "id": "b7_planet_period_03",
+   "family": "b7_planet_period",
+   "role": "sibling",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "On https://exoplanet.eu/catalog/ search the catalogue for the planet Kepler-186 f and tell me its orbital period in days",
+   "expected": "129.9441"
+  },
+  {
+   "id": "b7_planet_period_04",
+   "family": "b7_planet_period",
+   "role": "reworded",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "task": "Go to https://exoplanet.eu/catalog/, look up Proxima Centauri b and report the period of its orbit in days",
+   "expected": "11.1881"
+  },
+  {
+   "id": "b8_series_runtime_01",
+   "family": "b8_series_runtime",
+   "role": "learn",
+   "start_url": "https://thetvdb.com/",
+   "task": "On https://thetvdb.com/ search for the TV series Breaking Bad, open its page and tell me its average runtime in minutes",
+   "expected": "48"
+  },
+  {
+   "id": "b8_series_runtime_03",
+   "family": "b8_series_runtime",
+   "role": "sibling",
+   "start_url": "https://thetvdb.com/",
+   "task": "On https://thetvdb.com/ search for the TV series The Wire, open its page and tell me its average runtime in minutes",
+   "expected": "60"
+  },
+  {
+   "id": "b8_series_runtime_04",
+   "family": "b8_series_runtime",
+   "role": "reworded",
+   "start_url": "https://thetvdb.com/",
+   "task": "Go to https://thetvdb.com/, look up the show Twin Peaks and report the average runtime listed",
+   "expected": "53"
+  },
+  {
+   "id": "b9_food_calories_01",
+   "family": "b9_food_calories",
+   "role": "learn",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "On https://www.nutritionvalue.org/ search for the food Lentils, raw, open the entry with exactly that name and tell me the calories for the portion size it shows",
+   "expected": "676"
+  },
+  {
+   "id": "b9_food_calories_03",
+   "family": "b9_food_calories",
+   "role": "sibling",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "On https://www.nutritionvalue.org/ search for the food Avocado, raw, open the entry with exactly that name and tell me the calories for the portion size it shows",
+   "expected": "24"
+  },
+  {
+   "id": "b9_food_calories_04",
+   "family": "b9_food_calories",
+   "role": "reworded",
+   "start_url": "https://www.nutritionvalue.org/",
+   "task": "Go to https://www.nutritionvalue.org/, find the food listed as Almonds, unsalted and report how many calories the portion on its page has",
+   "expected": "7"
+  },
+  {
+   "id": "b10_login_cart_01",
+   "family": "b10_login_cart",
+   "role": "learn",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "On https://qa-practice.razvanvancea.ro/auth_ecommerce.html log in with the email admin@admin.com and the password admin123, add the Red Lipstick to the cart and tell me the total of the cart",
+   "expected": "12.99"
+  },
+  {
+   "id": "b10_login_cart_03",
+   "family": "b10_login_cart",
+   "role": "sibling",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "On https://qa-practice.razvanvancea.ro/auth_ecommerce.html log in with the email admin@admin.com and the password admin123, add the Powder Canister to the cart and tell me the total of the cart",
+   "expected": "14.99"
+  },
+  {
+   "id": "b10_login_cart_04",
+   "family": "b10_login_cart",
+   "role": "reworded",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "task": "Go to https://qa-practice.razvanvancea.ro/auth_ecommerce.html, sign in as admin@admin.com with password admin123, put the Dior J'adore in the shopping cart and report the cart total",
+   "expected": "89.99"
+  },
+  {
+   "id": "b11_room_price_01",
+   "family": "b11_room_price",
+   "role": "learn",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "On https://qloapps.coderslab.pl/ open Our Properties, view the rooms of the hotel and tell me the price per night of the General Rooms",
+   "expected": "1250"
+  },
+  {
+   "id": "b11_room_price_03",
+   "family": "b11_room_price",
+   "role": "sibling",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "On https://qloapps.coderslab.pl/ open Our Properties, view the rooms of the hotel and tell me the price per night of the Executive Rooms",
+   "expected": "2250"
+  },
+  {
+   "id": "b11_room_price_04",
+   "family": "b11_room_price",
+   "role": "reworded",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "task": "Go to https://qloapps.coderslab.pl/, go to the hotel's list of rooms and report what the Luxury Rooms cost per night",
+   "expected": "2750"
+  },
+  {
+   "id": "c1_lighthouse_town_01",
+   "family": "c1_lighthouse_town",
+   "role": "learn",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "On https://www.lighthousefriends.com/ choose Oregon in the list of states, press Go and tell me the town the page gives for the Heceta Head lighthouse",
+   "expected": "Florence"
+  },
+  {
+   "id": "c1_lighthouse_town_03",
+   "family": "c1_lighthouse_town",
+   "role": "sibling",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "On https://www.lighthousefriends.com/ choose Oregon in the list of states, press Go and tell me the town the page gives for the Cape Blanco lighthouse",
+   "expected": "Port Orford"
+  },
+  {
+   "id": "c1_lighthouse_town_04",
+   "family": "c1_lighthouse_town",
+   "role": "reworded",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "Go to https://www.lighthousefriends.com/, open the list of Oregon lighthouses and report which town Tillamook Rock is listed under",
+   "expected": "Cannon Beach"
+  },
+  {
+   "id": "c2_melting_point_01",
+   "family": "c2_melting_point",
+   "role": "learn",
+   "start_url": "https://material-properties.org/",
+   "task": "On https://material-properties.org/ open the melting points of the elements and tell me the melting point of Aluminium in kelvin",
+   "expected": "933.5"
+  },
+  {
+   "id": "c2_melting_point_03",
+   "family": "c2_melting_point",
+   "role": "sibling",
+   "start_url": "https://material-properties.org/",
+   "task": "On https://material-properties.org/ open the melting points of the elements and tell me the melting point of Titanium in kelvin",
+   "expected": "1941"
+  },
+  {
+   "id": "c2_melting_point_04",
+   "family": "c2_melting_point",
+   "role": "reworded",
+   "start_url": "https://material-properties.org/",
+   "task": "Go to https://material-properties.org/, find the table of melting points of chemical elements and report the value for Nickel in kelvin",
+   "expected": "1728"
+  },
+  {
+   "id": "c3_table_flavor_01",
+   "family": "c3_table_flavor",
+   "role": "learn",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "On https://kitchen.applitools.com/ open the Table ingredient and tell me the flavor listed for Lemon",
+   "expected": "Bitter"
+  },
+  {
+   "id": "c3_table_flavor_03",
+   "family": "c3_table_flavor",
+   "role": "sibling",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "On https://kitchen.applitools.com/ open the Table ingredient and tell me the flavor listed for Banana",
+   "expected": "Sweet"
+  },
+  {
+   "id": "c3_table_flavor_04",
+   "family": "c3_table_flavor",
+   "role": "reworded",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "Go to https://kitchen.applitools.com/, open Table and report which flavor Onion has in it",
+   "expected": "Bitter"
+  },
+  {
+   "id": "c4_shark_status_01",
+   "family": "c4_shark_status",
+   "role": "learn",
+   "start_url": "https://www.sharksider.com/",
+   "task": "On https://www.sharksider.com/ open the page of the Tiger Shark and tell me its IUCN status",
+   "expected": "Near Threatened"
+  },
+  {
+   "id": "c4_shark_status_03",
+   "family": "c4_shark_status",
+   "role": "sibling",
+   "start_url": "https://www.sharksider.com/",
+   "task": "On https://www.sharksider.com/ open the page of the Lemon Shark and tell me its IUCN status",
+   "expected": "Vulnerable"
+  },
+  {
+   "id": "c4_shark_status_04",
+   "family": "c4_shark_status",
+   "role": "reworded",
+   "start_url": "https://www.sharksider.com/",
+   "task": "Go to https://www.sharksider.com/, look up the Goblin Shark and report the IUCN status its page lists",
+   "expected": "Least Concern"
+  },
+  {
+   "id": "c5_article_author_01",
+   "family": "c5_article_author",
+   "role": "learn",
+   "start_url": "https://demo.realworld.show/",
+   "task": "On https://demo.realworld.show/ find the article How to Learn JavaScript Efficiently in the global feed and tell me the user name of its author",
+   "expected": "johndoe"
+  },
+  {
+   "id": "c5_article_author_03",
+   "family": "c5_article_author",
+   "role": "sibling",
+   "start_url": "https://demo.realworld.show/",
+   "task": "On https://demo.realworld.show/ find the article Building Scalable APIs with Node.js in the global feed and tell me the user name of its author",
+   "expected": "mikewilson"
+  },
+  {
+   "id": "c5_article_author_04",
+   "family": "c5_article_author",
+   "role": "reworded",
+   "start_url": "https://demo.realworld.show/",
+   "task": "Go to https://demo.realworld.show/, look in the feed for Introduction to Machine Learning for Developers and report the user name of who wrote it",
+   "expected": "sarahchen"
+  },
+  {
+   "id": "c6_series_winner_01",
+   "family": "c6_series_winner",
+   "role": "learn",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "On https://www.baseball-almanac.com/ open the World Series page and tell me which team won the 1986 World Series",
+   "expected": "New York Mets"
+  },
+  {
+   "id": "c6_series_winner_03",
+   "family": "c6_series_winner",
+   "role": "sibling",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "On https://www.baseball-almanac.com/ open the World Series page and tell me which team won the 1987 World Series",
+   "expected": "Minnesota Twins"
+  },
+  {
+   "id": "c6_series_winner_04",
+   "family": "c6_series_winner",
+   "role": "reworded",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "Go to https://www.baseball-almanac.com/, open the list of World Series and report the winner of 1979",
+   "expected": "Pittsburgh Pirates"
+  }
+ ]
+}

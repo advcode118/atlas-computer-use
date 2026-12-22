@@ -13,13 +13,14 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions, several, told
 from compass.act_runner import ActionRunner, _describe, commit_steps
 from compass.actions import (
+    _PLACE_WORDS,
     Tab,
     Trace,
     acting_params,
@@ -93,7 +94,7 @@ def what_changed(before: str, now: str) -> str:
 # words of a task that say nothing of what it asks for
 _PLAINLY = frozenset("the and for with from that this its tell what which into page open site website search find look report give gives then there called "
                      "named are you out how get show return determine identify using use given listed shown value result answer please want know need calculate compute work "
-                     "convert enter provide check belongs yearly annual annually see read according does will would can could should has have had was were been when where who whose".split())
+                     "convert enter provide check belongs see read according does will would can could should has have had was were been when where who whose".split())
 
 
 def says(task: str, values: dict[str, str]) -> frozenset[str]:
@@ -119,8 +120,29 @@ def own_page(skill: dict) -> bool:
     return any("{" in p and re.search(r"[^\W\d_]{2}", re.sub(r"\{[^{}]*\}", "", p)) for p in urlsplit(skill.get("start_url") or "").path.split("/"))
 
 
-def fitted(params: list[str], values: dict[str, str]) -> dict[str, str] | None:
-    """The client's values under the names a saved route has for them: by name, and what is left when only one way is open."""
+def which(task: str, values: dict[str, str]) -> set[str]:
+    """The words of a task that say which one of several is meant ("second", "cheapest", "not", a number)."""
+    rest = re.sub(r"\bannual(?:ly)?\b", "yearly", re.sub(r"https?://\S+|\{[^{}]*\}", " ", task).casefold())
+    for v in sorted((str(v).casefold() for v in values.values()), key=len, reverse=True):
+        rest = rest.replace(v, " ")
+    return set(_PLACE_WORDS.findall(rest)) | set(re.findall(r"\b(?!(?:inter|for|requ|gu|t|w|r|n|v|p|ch|harv|cont|prot|manif|inv|arr|sugg|dig|cr|hon|mod)est\b)\w+est\b|\b(?:minimum|maximum|average|mean|total|per|monthly|yearly|weekly|daily|\w+n't)\b", rest))
+
+
+def leads_there(skill: dict, url: str, values: dict[str, str]) -> bool:
+    """May a route that starts on a page of its own be followed when the client would have begun at ``url``? Yes for an address that is
+    about the very thing ("/search?q=Kettle", "/kettle/"), and one above or below the start."""
+    saved = skill.get("start_url") or ""
+    if "{" in urlsplit(saved).path + urlsplit(saved).query or site_of(saved) != site_of(url):
+        return False
+    a, b = urlsplit(saved).path.strip("/").lower(), urlsplit(url).path.strip("/").lower()
+    plain = lambda t: re.sub(r"[\W_]+", " ", unquote_plus(t)).casefold()  # noqa: E731
+    return not a or not b or f"{a}/".startswith(f"{b}/") or f"{b}/".startswith(f"{a}/") or any(
+        len(v) > 3 and plain(v).strip() in plain(url) for v in values.values())
+
+
+def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[str, str] | None:
+    """The client's values under the names a saved route has for them: by name, and what is left when only one way is open.
+    ``said``: the route's own words; a value that is one of them is part of what the route does."""
     plain = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
     left, out = dict(values), {}
     for p in params:
@@ -128,6 +150,7 @@ def fitted(params: list[str], values: dict[str, str]) -> dict[str, str] | None:
             (n for n in left if len(plain(n)) > 3 and (plain(n) in plain(p) or plain(p) in plain(n) and len(plain(p)) > 3)), None)
         if hit:
             out[p] = left.pop(hit)
+    left = {n: v for n, v in left.items() if not re.search(rf"(?<![^\W_]){re.escape(str(v).casefold())}(?![^\W_])", said.casefold())}
     rest = [p for p in params if p not in out]
     if len(rest) == 1 and len(left) == 1:
         out[rest[0]] = left.popitem()[1]
@@ -258,8 +281,17 @@ class AgentActions:
             web.confirm = web.yes  # ordinary sends go; what commits needs its own yes from the user
         try:
             skill, vals, how = self._route(task, url, site, key, "" if skill_id == "new" else skill_id, values)
-            if skill is None and skill_id in ("", "new") and given:
-                skill, vals, how, near = self._by_values(task, url, site, given)
+            if (skill is None or how == "related") and skill_id in ("", "new") and given:
+                other = (skill, vals, how)
+                skill, vals, how, near, guess = self._by_values(task, url, site, given)
+                if skill is None and other[0]:
+                    skill, vals, how = other
+                if skill is None and guess and not skill_id and not pieces:
+                    out = self._replay(task, url, site, key, allow_sends, web, *guess, "likely")
+                    if out["status"] == "verified":
+                        out["answers"] = fill_in(guess[0]["summary"], guess[1])
+                        out["note"] = "This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\"new\""
+                    return out
                 if skill is None and near and not skill_id and not pieces:
                     web.close()
                     return {"ok": True, "status": "choose", "saved_routes": near, "hint": "Nothing is open yet. If one of these does exactly this task with "
@@ -455,23 +487,30 @@ class AgentActions:
         mine = says(task, vals)
         return any(mine == says(x, vals) for x in [skill["summary"], *(skill.get("aliases") or [])])
 
-    def _by_values(self, task: str, url: str, site: str, given: dict[str, str]) -> tuple[dict | None, dict[str, str], str, list[dict[str, Any]]]:
+    def _by_values(self, task: str, url: str, site: str, given: dict[str, str]) -> tuple[dict | None, dict[str, str], str, list[dict[str, Any]], tuple[dict, dict] | None]:
         """The saved route for a task whose values the client has named, whatever words it is in: the one that asks for the same
-        with gaps for just these values. Else those that may be meant, for the client to choose from."""
+        with gaps for just these values. Else those that may be meant, for the client to choose from, and the one of them that can
+        be followed at once, since the client is told which question it answers."""
         near: list[tuple[float, dict]] = []
+        fit: list[tuple[dict, dict]] = []
         for r in self.eng.store.action_skills_for_site(site):
             if not (r.get("steps") or r.get("params")) or not set(r.get("params") or []) <= acting_params(r) or not says_fixed(r, task):
                 continue
-            vals = fitted(r.get("params") or [], given)
+            vals = fitted(r.get("params") or [], given, re.sub(r"\{[^{}]*\}", " ", r["summary"]))
+            here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
             mine = says(task, vals or given)
             wordings = [says(x, vals or given) for x in [r["summary"], *(r.get("aliases") or [])]]
-            if vals and mine in wordings and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url)):
-                return r, vals, "template", []
+            if vals and mine in wordings and here:
+                return r, vals, "template", [], None
             alike = max(len(mine & w) / (min(len(mine), len(w)) or 1) for w in wordings)
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
                 near.append((alike + (vals is not None), r))
+                if vals and alike >= 0.5 and here:
+                    fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
-        return None, {}, "", [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or []} for _, r in near[:6]]
+        guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and not any(
+            x.get("sends") and not x.get("asks") or x.get("commits") for x in fit[0][0]["steps"]) else None
+        return None, {}, "", [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or []} for _, r in near[:6]], guess
 
     def _replay(self, task, url, site, key, allow_sends, web, skill, values, how) -> dict[str, Any]:
         store = self.eng.store
@@ -513,7 +552,7 @@ class AgentActions:
                 self.runner._keep_picks(skill, tab.picked)
             if how in ("routed", "template"):
                 self.runner._also_said(skill, task, values)
-            if how not in ("exact", "related"):
+            if how not in ("exact", "related", "likely"):
                 spans = spans_for(task, values)
                 if spans is not None:
                     store.save_action_pointer(key, skill["skill_id"], spans)

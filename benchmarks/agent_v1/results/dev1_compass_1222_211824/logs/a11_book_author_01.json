@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Type Foreigner into the search box, press the search button and tell me the author of the book it finds",
+   "start_url": "https://danube-web.shop/search?string=",
+   "values": {
+    "book": "Foreigner"
+   },
+   "allow_sends": true,
+   "look": "Foreigner | author"
+  },
+  "s": 2.43,
+  "chars": 1267,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5de9e9b18b2ccbb1\"}\nURL: https://danube-web.shop/search?string=\nTITLE: Danube WebShop\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"SEARCH\" href=/\n[1] textbox \"searchbar\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"3:43pm 23/06/2002\"\n[3] button \"LOG IN\" near \"SIGN UP\"\n[4] button \"SIGN UP\" near \"LOG IN\"\n[5] button \"\" near \"LOG IN\"\n[6] button \"Fiction Crime & Thrillers Novels & Stories Erotic Novels Sci-Fi Fantasy Horror\" near \"Novels & Stories\"\n[7] button \"Non-Fiction History Psychology Philosophy Cooking Economics Mathematics Business\" near \"Novels & Stories\"\n[8] button \"Fiction Crime & Thrillers Documentaries TV Sci-Fi Fantasy Horror Cartoons\" near \"Documentaries\"\nPAGE TEXT:\nSPECIAL OFFER: 20% OFF BOOKS WITH WORDS IN THEM!!! LIMITED TIME ONLY!\nSEARCH\n3:43pm 23/06/2002\nLOG IN\nSIGN UP\nTop sellers\nHaben oder haben\nFric Eromm\n★★★★☆\n$9.95\nParry Hotter\nJ/K Rowlin'\n★★★☆☆\n$9.95\nLaughterhouse-Five\nTruk Tugennov\n★★★☆☆\n$9.95\nTo Mock a Killingbird\nLarper Hee\n★★☆☆☆\n$9.95\n1498\nGorge \n…\nLINES THAT SAY \"Foreigner | author\":\n★★★★☆\n$9.95\nThe Foreigner\nAlberto Camuso\n★★★★☆\n(0 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5de9e9b18b2ccbb1",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 1,
+     "value": "Foreigner"
+    },
+    {
+     "verb": "click",
+     "el": 2
+    }
+   ]
+  },
+  "s": 1.84,
+  "chars": 1324,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5de9e9b18b2ccbb1\",\"did\":[\"- fill textbox \\\"searchbar\\\" = \\\"Foreigner\\\" -> ok\",\"- click button \\\"SEARCH\\\" -> ok; now at https://danube-web.shop/search?string=Foreigner\"]}\nURL: https://danube-web.shop/search?string=Foreigner\nTITLE: Danube WebShop\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"SEARCH\" href=/\n[1] textbox \"searchbar\" near \"SEARCH\" value=\"Foreigner\"\n[2] button \"SEARCH\" near \"3:43pm 23/06/2002\"\n[3] button \"LOG IN\" near \"SIGN UP\"\n[4] button \"SIGN UP\" near \"LOG IN\"\n[5] button \"\" near \"LOG IN\"\n[6] button \"Fiction Crime & Thrillers Novels & Stories Erotic Novels Sci-Fi Fantasy Horror\" near \"Novels & Stories\"\n[7] button \"Non-Fiction History Psychology Philosophy Cooking Economics Mathematics Business\" near \"Novels & Stories\"\n[8] button \"Fiction Crime & Thrillers Documentaries TV Sci-Fi Fantasy Horror Cartoons\" near \"Documentaries\"\nPAGE TEXT:\nSPECIAL OFFER: 20% OFF BOOKS WITH WORDS IN THEM!!! LIMITED TIME ONLY!\nSEARCH\n3:43pm 23/06/2002\nLOG IN\nSIGN UP\nTop sellers\nThe Foreigner\nAlberto Camuso\n★★★★☆\n$9.95\nBooks\nFiction\nCrime & Thrillers\nNovels & Stories\nErotic Novels\nSci-Fi\nFantasy\nHorror\nNon-Fiction\nHistory\nPsychology\nPhilosophy\nCooking\nEconomics\nMathematics\nBusiness\nFinance\nDVDs\nFiction\nCrime & Thrillers\nDocumentaries\nTV\nSci-Fi\nFantasy\nHorror\nCartoons"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5de9e9b18b2ccbb1",
+   "answer": "Alberto Camuso",
+   "evidence": "Alberto Camuso"
+  },
+  "s": 0.08,
+  "chars": 165,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Alberto Camuso\",\"evidence\":\"Alberto Camuso\",\"url\":\"https://danube-web.shop/search?string=Foreigner\",\"by\":\"you\",\"saved\":true}"
+ }
+]
