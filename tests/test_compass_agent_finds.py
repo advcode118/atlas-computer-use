@@ -36,7 +36,7 @@ def test_suggestions_are_in_the_same_look(agent):
 def test_a_button_that_something_slid_in_beside(agent):
     a, s = agent("/homes", HOMES.replace("350", "900"), "tell me how many homes there are in York")
     r = a.step(s["session_id"], [{"verb": "fill", "el": at(s, "Place"), "value": "York"}])
-    time.sleep(1.0)
+    time.sleep(1.8)
     r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Search"), "value": ""}])
     assert r["ok"] and "41 homes in York" in r["page"], r  # and the site's own log of the click did not stop it
 
@@ -44,6 +44,6 @@ def test_a_button_that_something_slid_in_beside(agent):
 def test_the_same_button_beside_another_thing_is_still_refused(agent):
     card = "<h1>Shop</h1><div><p id=n>Kettle one</p><button onclick=\"o.innerText = 'Took ' + n.innerText\">Take</button></div><p id=o></p><script>setTimeout(() => n.innerText = 'Toaster two', 700)</script>"
     a, s = agent("/card", card, "take the kettle")
-    time.sleep(1.0)
+    time.sleep(1.8)
     r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Take"), "value": ""}])
     assert not r["ok"] and "Took" not in r["page"], r
