@@ -729,6 +729,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
+    "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
 }
 
 
@@ -818,9 +819,11 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
             forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
+            forms += [(x.replace(" ", "/"), "{" + name + ":path}") for x in (v, v.lower())]
         for f, gap in forms:
-            if f and f in rest:
-                rest = _outside_gaps(rest, lambda x, f=f, gap=gap: re.sub(_bounded(f), lambda _m: gap, x))
+            if f and f in rest:  # also right after a sign that is written as a code (%27Varanus)
+                rx = _bounded(f).replace("(?<![A-Za-z0-9])", "(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))", 1)
+                rest = _outside_gaps(rest, lambda x, rx=rx, gap=gap: re.sub(rx, lambda _m: gap, x))
     return head + rest
 
 
@@ -896,6 +899,10 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
         return True
     dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
     want, have = dashed(want), dashed(have)
+    if ids_follow and "{" in recorded and all(str(v).isascii() for v in values.values()):
+        native = lambda x: re.sub(r"[^\x00-\x7f]+", "~", _ids(x))  # noqa: E731 - /kanji/321-bamboo-\u7af9: its number and its own sign
+        if native(want) == native(have):
+            return True
     if want == have or (ids_follow and (_ids(want) == _ids(have) or _names_same(recorded, want, have))):
         return True
     # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
@@ -2370,7 +2377,9 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
         if _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task):
             return True
         # A search with one hit opens it, and its address holds that thing's number. Another one's is right only if the
-        # page has a line that says exactly what was searched for.
+        # address says what was searched for in the same place, or the page has a line that says exactly that.
+        if step.get("typed") and all("{" + n in after["url"].partition("?")[0] for n in step["typed"]) and _path_matches(after["url"], url, values, ids_follow=True):
+            return True
         said = {_low(x) for x in _lines(text)} if step.get("typed") else set()
         return bool(said) and all(_low(values.get(n)) in said for n in step["typed"]) and \
             _path_matches(after["url"], url, values, ids_follow=True)

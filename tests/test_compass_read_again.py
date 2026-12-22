@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from compass.actions import cuts_a_word
+from compass.actions import _path_matches, check_after, cuts_a_word, templatize
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import _go, page, shop  # noqa: F401
 
@@ -76,3 +76,18 @@ def test_an_answer_that_is_still_loading_is_not_seen_in_another_word(tmp_path, s
     r = _go(eng, shop, "/all", "tell me the airport code of Ushuaia")
     assert r.answer == "USH" and "longer word" in actor.seen[1], r.reason
     eng.close()
+
+
+def test_a_name_split_over_folders_and_a_sign_beside_the_name():
+    was = templatize("https://x.org/Varanus/komodoensis?p=%28%27Varanus+komodoensis%27%29", {"v": "Varanus komodoensis"}, url=True)
+    assert was == "https://x.org/{v:path}?p=%28%27{v}%27%29"
+    was = was.replace("https://x.org", "")
+    assert _path_matches(was, "https://x.org/Naja/naja?p=%28%27Naja+naja%27%29", {"v": "Naja naja"})
+    assert not _path_matches(was, "https://x.org/Naja/naja?p=%28%27Naja+naja%27%29", {"v": "Naja atra"})
+    sign = "/kanji/321-{v}-%E7%AB%B9"
+    assert _path_matches(sign, "https://x.org/kanji/1091-horse-%E9%A6%AC", {"v": "horse"}, ids_follow=True)
+    assert not _path_matches(sign, "https://x.org/kanji/1091-cow-%E9%A6%AC", {"v": "horse"}, ids_follow=True)
+    assert not _path_matches("/wiki/{v}", "https://x.org/wiki/%E5%A4%A7%E9%98%AA", {"v": "\u6771\u4eac"}, ids_follow=True)  # Osaka for Tokyo
+    step = {"verb": "click", "typed": ["v"], "after": {"url": sign}}
+    assert check_after(step, "https://x.org/kanji/1091-horse-%E9%A6%AC", "Meaning: a horse", {"v": "horse"})
+    assert not check_after(step, "https://x.org/kanji/1091-cow-%E9%A6%AC", "Meaning: a cow", {"v": "horse"})
