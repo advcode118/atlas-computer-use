@@ -241,3 +241,31 @@ Spend in total: **$4.94 of $5**.
 | A new blind set of 60 tasks, both tools | the only fair test of all of the above, first visits included. Needed before a release | $2 (sets 20 and 21 cost $2.01 and $1.77) |
 | An agent doing 20 tasks with and without Compass | what it saves inside Claude Code has never been measured | not costed; Claude use, not OpenAI |
 | `gpt-6.2-sol` against `gpt-6.1-sol` on 30 tasks | before changing the default | $0.50 (set 22, 30 tasks, cost $0.22 once) |
+
+## 8. After set 23 (22 December, daytime; branch `compass/after-set-23`)
+
+Blind set 23 ran once per tool ($1.82 of the $2 approved): 59 of 60 right, repeats 2.47x faster than Browser Use against a bar of 3x. See `benchmarks/actions_v1/RESULTS.md`. What the traces showed, and what was changed:
+
+| Found | Cause | Now |
+|---|---|---|
+| The wrong answer: seven plant families for one oak | a filter menu headed "Family" was read as a fact about the plant | things to choose from (filter links, boxes, buttons) are no fact |
+| Painting dates needed the model on every repeat | results come up within the page, and several lines say "Date made:" | the date is read in the card of the painting named; two cards that disagree say nothing |
+| Climate tables needed it for every other month | the table says "Jan", the task January | months and weekdays match their short forms |
+| Unit converter: started afresh for each unit | the box is called "furlong", the task says "furlongs" | the box is chosen by the unit named |
+| Dog groups | the page writes "Hound Group »" | signs at the ends no longer hide where an answer stands |
+| Due dates: a possible wrong answer, seen in a replay only | "28" stood in the result's address though nobody had set it | a number that only turns up in an address steers nothing |
+
+**These fixes have had no paid run.** In free replays of set 23, 34 of 44 repeats finish on saved steps; in the paid run 20 of 44 did.
+
+The first full test run on them failed six tests: the card rule also fired on pages about one thing, and offers under a box counted as results. Both were narrowed (`66fc93fd`).
+
+### Checks on `66fc93fd` (12:43)
+
+- **Whole test suite: finished.** 1,821 passed, 1 skipped, and only the 2 known failures, which need Linux `strace` (`tests/test_offline_baseline.py`). `ruff check .` passes.
+- **Free replays, right with no model:** set 11: 62 of 72, 12: 81 of 95, 13: 70 of 86, 14: 63 of 78, 16: 50 of 59, 20: 37 of 39, 21: 30 of 36, 22: 22 of 24. No wrong answer in any of them.
+- **Not finished yet: sets 17 and 23.** To run them, from the root of a checkout of this branch, with `atlas/` of the repository on `PYTHONPATH`:
+
+```
+PYTHONUTF8=1 python benchmarks/actions_v1/dev/ghost.py benchmarks/actions_v1/results/blind17_r1_compass_1219_121817 benchmarks/actions_v1/tasks_v17.json "" -v
+PYTHONUTF8=1 python benchmarks/actions_v1/dev/ghost.py benchmarks/actions_v1/results/blind23_r1_compass_1222_112502 benchmarks/actions_v1/tasks_v23.json "" -v
+```
