@@ -162,7 +162,7 @@ def as_field(kind: str, value: str) -> str:
         m = re.fullmatch(r"(.+?)(?:T|,? at |, | )(\d{1,2}(?:[:.h]\d{2}){0,2}\s*(?:[ap]\.?m\.?)?)", text, re.I)
         if not m:
             raise ValueError(f"{text!r} needs a date and a time; write it as YYYY-MM-DDTHH:MM")
-        return f"{_date(m[1])}T{_time(m[2])}"
+        return f"{day.isoformat() if (day := when(m[1])) else _date(m[1])}T{_time(m[2])}"
     if kind == "month":
         if m := re.fullmatch(_WORD + r",? (\d{4})", text):
             if _month(m[1]):
