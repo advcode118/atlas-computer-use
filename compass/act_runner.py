@@ -33,6 +33,7 @@ from compass.actions import (
     line_below,
     names_in,
     names_it,
+    numbered_link,
     other_question,
     part_of,
     likeliest,
@@ -1827,8 +1828,9 @@ class ActionRunner:
                 lead = re.match(r"(?:(?:the|an?)\s+)?\{\w+\}(?=\s+\S)", target["name"], re.I)
                 if lead:
                     target["lead"] = lead.group(0)  # the task value starts a longer name (a whole product card)
+            leads = numbered_link(target, (row.get("after") or {}).get("url") or "", url, params) if row["verb"] == "click" and target else ""
             # an address the model wrote, or one behind a link that the task's words did not choose
-            own = row["verb"] == "goto" or row["verb"] == "click" and not typed and not chosen_by_task({"target": target})
+            own = row["verb"] == "goto" or row["verb"] == "click" and not typed and not leads and not chosen_by_task({"target": target})
             step = {
                 "verb": row["verb"],
                 "target": target,
@@ -1836,6 +1838,7 @@ class ActionRunner:
                 "value": ("{" + v_name + "}") if v_name else part if part else address(value, True) if row["verb"] == "goto" else typed_gaps(value, params),
                 "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, answers))
                           for k, v in (row.get("after") or {}).items()},
+                **({"leads": leads} if leads else {}),
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}

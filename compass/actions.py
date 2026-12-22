@@ -225,13 +225,18 @@ const inBlock = (kin, value) => { const v = low(value); const home = new Map();
 // The links that lead where the route goes.
 const byAddress = (spec, shown = true) => { const key = u => { try { const x = new URL(u, location.href); return x.host !== location.host ? '' :
     decodeURIComponent(x.pathname + x.search).toLowerCase().replace(/[\s_+-]+/g, '-').replace(/\/$/, ''); } catch (err) { return ''; } };
-  const to = key(spec.goes); return (shown ? listed().filter(vis) : [...document.querySelectorAll('a[href]')]).filter(e => e.tagName === 'A' && e.getAttribute('href') && to && key(e.href) === to); };
+  const to = key(spec.goes), hit = (shown ? listed().filter(vis) : [...document.querySelectorAll('a[href]')]).filter(e => e.tagName === 'A' && e.getAttribute('href') && to);
+  if (!to.includes('~0~')) return hit.filter(e => key(e.href) === to);
+  // the thing's own number is in the address ("/element/~0~/gallium"): whichever this page gives, if it is one alone
+  const rx = new RegExp('^' + to.split('~0~').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\d+') + '$'); const own = hit.filter(e => rx.test(key(e.href)));
+  return new Set(own.map(e => key(e.href))).size === 1 ? own : []; };
 // links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
 const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
 const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
 const findAll = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
-    const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu']; }  // only in a menu that is closed now
+    const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
+    if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
   if (spec.within) { const bare = Object.assign({}, spec, {near: ''}); const pool = spec.plain ? plainAll(spec.name) : listed().filter(vis);
     for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
     return [[], 'none']; }  // never a button of another card
@@ -2333,7 +2338,7 @@ def observed_change(before_url: str, before_text: str, after_url: str, after_tex
 def chosen_by_task(step: dict) -> bool:
     """Did a value from the task pick the element: by its name, or by the card it stands in?"""
     t = step.get("target") or {}
-    return bool(step.get("picked")) or any("{" in str(t.get(k) or "") for k in ("name", "near", "within"))
+    return bool(step.get("picked") or step.get("leads")) or any("{" in str(t.get(k) or "") for k in ("name", "near", "within"))
 
 
 def _mark_shown(mark: str, line: str) -> bool:
@@ -2425,7 +2430,7 @@ def acting_params(skill: dict) -> set[str]:
             tied = True
             continue
         t, t2 = st.get("target") or {}, st.get("target2") or {}
-        for field_ in (st.get("value"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []), st.get("before"),
+        for field_ in (st.get("value"), st.get("leads"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []), st.get("before"),
                        (st.get("after") or {}).get("url"), t2.get("name"), t2.get("near")):
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
@@ -2543,6 +2548,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if verb == "click" and spec.get("role") == "link" and not spec.get("within") and _PLACE.search(goes if chosen else goes.partition("?")[0]):
             # a card whose words run on ("Betta splendensSiamese Fighting Fish"): only its address names the thing
             spec["goes"], spec["goes_first"] = fill_in(goes, values), not chosen
+        if step.get("leads"):
+            spec["goes"], spec["goes_first"] = fill_in(step["leads"], values), True
+            spec["numbered"] = True
         if verb == "choose" and "{" in str(step.get("value") or ""):
             spec["option"] = fill_in(step["value"], values)
         start = changed = time.monotonic()
@@ -2713,6 +2721,17 @@ def pinned(address: str, start_url: str) -> bool:
     whatever the word says, so the address is good for this one thing only."""
     m = _PINNED.search(_path_key(address))
     return bool(m) and not any(n in re.findall(r"\d+", start_url) for n in re.findall(r"\d+", _PLACE.sub("", m.group(0))))
+
+
+def numbered_link(target: dict, went: str, start_url: str, params: dict[str, str]) -> str:
+    """Where a link leads whose own words do not say what the task names ("Ga", "Read more"), when its address does, beside a
+    number ("/element/31/gallium"). Another thing's link then has its own number: the page says which. Else ""."""
+    if target.get("role") != "link" or chosen_by_task({"target": target}):
+        return ""
+    to = templatize(went, params, url=True)
+    if not pinned(to, start_url) or "?" in to:
+        return ""
+    return re.sub(r"(\{\w+(?::\w+)?\})|(?<=/)\d+(?=[/_.-])|(?<=[-_.])\d+(?=$|[/.])", lambda m: m.group(1) or "~0~", to)
 
 
 def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
