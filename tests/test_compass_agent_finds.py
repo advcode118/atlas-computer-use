@@ -8,6 +8,7 @@ import pytest
 from compass.act_agent import AgentActions
 from compass.act_runner import _as_said
 from tests.test_compass_actions import Actor, _eng
+from tests.test_compass_reuse import Picker
 from tests.test_compass_several import page, shop  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -144,6 +145,44 @@ def test_enter_under_a_cookie_wall(tmp_path, shop, page):  # noqa: F811
     for what in ("kettle", "bicycle"):
         r = eng.act(f"On {shop.url}/tube search for {what} and tell me the first video", f"{shop.url}/tube", fallback=False)
         assert r.ok and r.answer == "folding a " + what and actor.calls == 1, (r.answer, r.reason, actor.calls)
+
+
+TOWNS = """<h1>Towns</h1><input id=q role=combobox aria-label=Where autocomplete=off><ul role=listbox id=l></ul><button onclick="go()">Search</button><script>
+const all = [['Prague','Czech Republic',19],['Budapest','Hungary',27],['Vienna','Austria',31],['Vienna','Virginia, USA',88]]; let on = null;
+q.oninput = () => { l.innerHTML = ''; all.filter(a => q.value && a[0].startsWith(q.value)).forEach(a => { const li = document.createElement('li'); li.setAttribute('role', 'option'); __NAME__
+  li.onclick = () => { on = a; q.value = a[0] + ', ' + a[1]; l.innerHTML = ''; }; l.append(li); }); };
+const go = () => { location.href = on ? '/found?q=' + encodeURIComponent(on[0] + ', ' + on[1]) + '&country=' + encodeURIComponent(on[1]) + '&city=' + on[0] + '&kind=city&id=' + on[2] : '/found?q=' + q.value; };</script>"""
+
+
+@pytest.mark.parametrize("how, first", [("li.setAttribute('aria-label', a[0]); li.innerHTML = '<b>' + a[0] + '</b><br>' + a[1];", "Prague"),
+                                         ("li.innerHTML = '<b>' + a[0] + '</b>, ' + a[1];", "Prague, Czech Republic")])
+def test_what_a_suggestion_adds_may_differ_in_the_address(tmp_path, shop, page, how, first):  # noqa: F811
+    page("/towns", TOWNS.replace("__NAME__", how))
+    page("/found", "<p id=o></p><script>const p = new URLSearchParams(location.search); o.innerText = 'Showing ' + (p.get('id') || 0) + ' places in ' + p.get('q');</script>")
+    actor = Picker([{"steps": [("fill", ("combobox", "Where"), "Prague")]}, {"steps": [("click", ("option", first), ""), ("click", ("button", "Search"), "")], "last": True, "params": {"town": "Prague"}},
+                   {"done": True, "answer": "19", "evidence": "Showing 19 places in Prague, Czech Republic", "params": {"town": "Prague"}}], [])
+    eng = _eng(tmp_path, actor)
+    for town, n in (("Prague", "19"), ("Budapest", "27")):
+        r = eng.act(f"On {shop.url}/towns tell me how many places there are in {town}", f"{shop.url}/towns", fallback=False)
+        assert r.ok and r.answer == n, (town, r.answer, r.reason, r.metadata["trace"]["steps"])
+    assert r.model_calls == 0
+    actor.picks += ["Vienna, Austria" if "," in first else "Vienna @ Austria"]
+    for calls in (1, 0):  # two places are called so: one short question, once
+        r = eng.act(f"On {shop.url}/towns tell me how many places there are in Vienna", f"{shop.url}/towns", fallback=False)
+        assert (r.ok, r.answer, r.model_calls) == (True, "31", calls), (r.answer, r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_places_of_the_same_name_can_be_told_apart(tmp_path, shop, page):  # noqa: F811
+    page("/trip", """<h1>Trip</h1><input role=combobox aria-label=Where><button>Pick a colour</button><ul role=listbox><li role=option aria-label=Vienna><button><b>Vienna</b><br>Austria</button></li>
+<li role=option aria-label=Vienna><button><b>Vienna</b><br>Virginia, USA</button></li><li role=option>Vienna Woods</li></ul>""")
+    actor = Actor([{"steps": [("fill", ("button", "Pick a colour"), "red")]}, {"steps": [], "impossible": "only looking"}])
+    eng = _eng(tmp_path, actor)
+    eng.act("tell me the first place", f"{shop.url}/trip", fallback=False)
+    seen = [x.partition("] ")[2] for x in actor.seen[0].split("\n") if "option " in x]
+    assert seen[:2] == ['option "Vienna" near "Austria"', 'option "Vienna" near "Virginia, USA"'], seen
+    assert "nothing can be typed into it" in actor.seen[1]
+    eng.close()
 
 
 def test_a_sign_in_offer_over_a_box_is_put_away(tmp_path, shop, page):  # noqa: F811

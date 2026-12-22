@@ -556,10 +556,11 @@ def test_an_agent_clicks_the_one_link_and_the_saved_route_does_the_rest(tmp_path
     assert acts.done(got["session_id"], "$31.00", "Grand total: $31.00", [{"name": "product", "value": "Logi Combo"}])["learned"]
     asked = acts.start(say.format("Lenovo T460S"), url)
     assert asked["status"] == "driving" and "resume=true" in asked["hint"], asked
+    asked = acts.step(asked["session_id"], [])  # only looks
     done = click(asked, "Lenovo T460S", resume=True)
     assert done["status"] == "verified" and done["answer"] == "$32.00" and not acts._sessions, {k: v for k, v in done.items() if k != "page"}
     again = acts.start(say.format("Lenovo T460S"), url)
-    assert again["status"] == "verified" and again["answer"] == "$32.00"
+    assert again["status"] == "verified" and again["answer"] == "$32.00" and again["elapsed_s"] > 0.2
     # clicked without resume: the client goes on by itself, and a late resume does nothing
     other = click(acts.start(say.format("Fone 15"), url), "Fone 15 Pro")
     late = click(other, "Add to bag", resume=True)

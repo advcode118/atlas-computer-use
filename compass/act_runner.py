@@ -69,6 +69,7 @@ from compass.actions import (
     on_top,
     observed_change,
     open_fields,
+    open_words,
     out_of_place,
     place_under,
     read_answer,
@@ -898,7 +899,7 @@ class ActionRunner:
     def _named_by(step: dict, values: dict[str, str]) -> str:
         """The value of the task that says by name what this step clicks."""
         t = step.get("target") or {}
-        gaps = re.findall(r"\{(\w+)\}", str(t.get("name") or "")) if step["verb"] == "click" and t.get("role") != "option" else []
+        gaps = re.findall(r"\{(\w+)\}", str(t.get("name") or "")) if step["verb"] == "click" else []
         return _low(values.get(gaps[0])) if len(gaps) == 1 else ""
 
     def _which(self, tab: Tab, step: dict, values: dict[str, str], *, task: str, trace: Trace, meter, deadline: float) -> dict | None:
@@ -1831,6 +1832,7 @@ class ActionRunner:
         used: set[str] = set()
         steps: list[dict] = []
         fields: set[str] = set()  # form fields the task's values went into
+        beside: set[str] = set()  # what a suggestion said of the thing the task names: "Czech Republic" of Prague
         answers = [v for row in out["table"]["rows"] for v in row] if out.get("table") else [out["answer"]]
         placed: set[str] = set()  # values that were typed, chosen or clicked by name so far
         typed = False  # has a value from the task been typed yet
@@ -1928,6 +1930,8 @@ class ActionRunner:
                 if "{" not in target["name"]:
                     target.pop("first_named", None)
                 lead = re.match(r"(?:(?:the|an?)\s+|[.#@])?\{\w+\}(?=\s+\S)", target["name"], re.I)
+                if target.get("role") == "option" and (own := re.match(r"\{\w+\}(?=\s?[,(\u2013-])", target["name"])):
+                    target["starts"] = own.group(0)  # "Prague, Czech Republic": the next one is in another country
                 if lead:
                     target["lead"] = lead.group(0)  # the task value starts a longer name (a whole product card)
             leads = numbered_link(target, (row.get("after") or {}).get("url") or "", url, params) if row["verb"] == "click" and target else \
@@ -1948,10 +1952,12 @@ class ActionRunner:
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
+            if row["verb"] == "click" and target and target.get("role") == "option" and "{" in str(target.get("name") or ""):
+                beside.update(w.strip() for k in ("name", "near") for w in re.split(r"\{[^{}]*\}|,| [-\u2013] ", str(target.get(k) or "")) if len(re.findall(r"[^\W\d_]", w)) > 2)
             for where in (step, step["after"]):
                 for k in ("before", "url"):
                     if isinstance(where.get(k), str):
-                        where[k] = open_fields(where[k], fields)
+                        where[k] = open_words(open_fields(where[k], fields), beside)
             if row["verb"] == "fill" and v_name and len(value) > 2:
                 entered.append(v_name)
             if step["after"].get("url"):
@@ -1996,6 +2002,8 @@ class ActionRunner:
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or _low(v) not in _low(out.get("start_text"))))
+        if answer_spec["kind"] == "pattern" and beside:
+            answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (

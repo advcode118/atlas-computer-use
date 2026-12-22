@@ -298,7 +298,7 @@ class AgentActions:
                     "note": "the step would send data; ask the user, then start again with allow_sends=true"}
         if gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False):
             return gone
-        rest, s.rest = s.rest, None
+        rest, s.rest = s.rest, None if steps else s.rest  # a look at the page changes nothing
         if resume and rest and batch_ok and len(s.recorded) == 1 and s.recorded[0]["verb"] == "click" and s.recorded[0].get("target"):
             return self._go_on(s, *rest)
         out = self._page(s, status="driving", ok=batch_ok)
@@ -545,7 +545,7 @@ class AgentActions:
         trace = s.trace.to_dict()
         self.runner._save_trace(trace)
         res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,
-                            skill_id=skill_id, reason=None, evidence=evidence, elapsed_s=time.monotonic() - s.started, model_calls=0, usd=0.0,
+                            skill_id=skill_id, reason=None, evidence=evidence, elapsed_s=max(time.monotonic() - s.started, trace.get("elapsed_s") or 0.0), model_calls=0, usd=0.0,
                             metadata={"kind": "action", "trace": trace, **({"data": s.tab.table} if status == "verified" and
                                                                                    s.tab is not None and s.tab.table is not None else {})})
         self.eng._record(s.site, res)

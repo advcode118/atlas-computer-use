@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -58,7 +58,7 @@ STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
-_CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a robot|captcha|"
+_CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|press (?:&|and) hold|"
                         r"checking your browser|security verification|just a moment", re.I)
 
 # ---- page scripts ------------------------------------------------------------------------------------------------
@@ -191,6 +191,8 @@ const lineCount = () => { if (!LINE_COUNT) { LINE_COUNT = new Map();
   return LINE_COUNT; };
 const above = e => e.parentElement || hostOf(e);  // out of a web component too
 const nearOf = (e, name) => { const own = low(name); let p = above(e);
+  if (e.getAttribute('role') === 'option' && e.hasAttribute('aria-label')) {  // "Vienna", and in it "Austria" or "Virginia, USA"
+    const more = (e.innerText || '').split('\n').map(norm).filter(x => x.length > 1 && !own.includes(low(x))); if (more.length) return more.join(' ').slice(0, 60); }
   for (let k = 0; p && k < 6; k++, p = above(p)) { const txt = p.shadowRoot ? textDeep(p) : p.innerText || ''; if (txt.length > 700) return '';
     const lines = txt.split('\n').map(norm).filter(x => x && low(x) !== own && x.length > 1);
     if (lines.length) { const once = lines.find(x => lineCount().get(low(x)) === 1); return (once || lines[0]).slice(0, 60); } }
@@ -344,6 +346,8 @@ const findAll = (spec) => {
     hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address']; }
   // the name, then figures or details of it ("Dell Chromebook 11 3120 (11.6\", ...)"), when one place alone is called so. Not
   // the name, then another word: a "Moth Trap" is no moth and an "iPhone 15 Pro" is not the iPhone 15.
+  if (spec.starts) { const S = low(spec.starts); hit = all.filter(e => roleOf(e) === 'option' && low(nameOf(e)).startsWith(S) && /^\s?[,(\u2013-]|^$/.test(low(nameOf(e)).slice(S.length)));
+    if (hit.length) return [hit, 'starts']; }
   if (spec.lead && spec.role === 'link') { const L = low(spec.lead);
     hit = all.filter(e => e.tagName === 'A' && low(nameOf(e)).startsWith(L) && /^\s*[-\u2013,:(\/|\d]/.test(low(nameOf(e)).slice(L.length)) &&
       !/\d$/.test(L + (/^\d/.test(low(nameOf(e)).slice(L.length)) ? '' : 'x')));
@@ -394,7 +398,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
     if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
-      !/\d:\d\d/.test(o.name) && !/^(tab|menuitem|option|link)$/.test(o.role) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
+      !/\d:\d\d/.test(o.name) && !/^(tab|menuitem|option|link|checkbox|radio|switch)$/.test(o.role) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
     if (parts.length) { const is = parts.map(p => p[1]), holds = parts.some(p => p[0].getAttribute('aria-valuenow'));
       o.parts = [is.includes('month') && 'date', is.includes('minute') && 'time'].filter(Boolean).join(' and '); if (holds) o.value = parts.map(p => norm(p[0].innerText)).join(' '); }
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
@@ -910,6 +914,8 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
     """
     out = str(text or "")
     if not url:
+        if period := period_gap(out, params):
+            return period
         pieces = re.split(f"({_URL_IN_TEXT.pattern})", out)
         return "".join(p if _URL_IN_TEXT.fullmatch(p) else date_gaps(_templatize_plain(p, params), params) for p in pieces)
     out = _once(out)
@@ -999,11 +1005,18 @@ def _names_same(recorded: str, want: str, have: str) -> bool:
     return len(name) > 5 and _low(h[-1]).startswith(name + "-")
 
 
+_DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to)\d+\}")
+
+
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
     """``ids_follow``: the step's target was chosen by a task value (a product link), so numbers in the address it
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
     want = _decoded(fill_in(recorded, values))
     have = _decoded(_path_key(current_url))
+    if ids_follow and any(_low(fill_in(gap, values)) not in have for gap in _DAY_GAP.findall(recorded)):
+        return False  # a day is no number that comes with the thing
+    if "{*}" in want:
+        want = _taken(want, have)
     if want == have:
         return True
     dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
@@ -1030,6 +1043,28 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
         want_q = {x for x in want_q if x.partition("=")[0] in keys or _ids(x.partition("=")[2]) != "#"}
         want_q, have_q = {_ids(x) for x in want_q}, {_ids(x) for x in have_q}
     return want_q <= have_q
+
+
+def _taken(want: str, have: str) -> str:
+    """``want`` with what stands in ``have`` where it takes anything (``{*}``), if the rest of that part agrees."""
+    even = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731
+    fits = lambda w, h: re.fullmatch(".+".join(re.escape(even(x)) for x in w.split("{*}")), even(h), re.I)  # noqa: E731
+    (wp, sep, wq), (hp, _, hq) = want.partition("?"), have.partition("?")
+    ws, hs, theirs = wp.split("/"), hp.split("/"), hq.split("&")
+    if len(ws) == len(hs):
+        ws = [h if "{*}" in w and fits(w, h) else w for w, h in zip(ws, hs)]
+    return "/".join(ws) + sep + "&".join(next((h for h in theirs if "{*}" in w and fits(w, h)), w) for w in wq.split("&"))
+
+
+def open_words(url: str, words: set[str]) -> str:
+    """Let what a suggestion said of the thing it names ("Czech Republic" beside "Prague") be another thing's, in an address
+    or in the line of the answer."""
+    forms = sorted({f for w in words for f in (w, quote(w), quote_plus(w), _slug(w), w.replace(" ", "_"))}, key=len, reverse=True)
+    if not forms:
+        return url
+    rx = re.compile(r"(\{[^{}]*\})|(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))(?:" + "|".join(map(re.escape, forms)) + r")(?![A-Za-z0-9=])", re.I)
+    out = rx.sub(lambda m: m[1] or "{*}", url)
+    return out if re.search(r"\{\w|[^\W\d_]{3}", out.replace("{*}", "")) else url  # something has to hold it
 
 
 def open_fields(url: str, fields: set[str]) -> str:
@@ -1886,7 +1921,12 @@ class Tab:
                 keys = contextlib.suppress(Exception)  # fill types no keys: pages that wait for one would not notice
                 with keys:
                     loc.dispatch_event("keydown", timeout=1000)
-                loc.fill(typed, timeout=6000)
+                try:
+                    loc.fill(typed, timeout=6000)
+                except Exception as exc:
+                    if "Element is not an <input>" not in str(exc):
+                        raise
+                    raise PageError("nothing can be typed into it: choose from it, or click it and look for a box") from None
                 with keys:
                     loc.dispatch_event("keyup", timeout=1000)
                 if typed and len(typed) < 80 and loc.count() and self._of(loc, REFUSED_JS, typed):  # a mask that goes by the keys
@@ -2959,8 +2999,10 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
     number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
     out = []
-    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\})", template)):
-        if i % 2 and fill_in(piece, values) != piece:
+    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*\})", template)):
+        if piece == "{*}":
+            out.append(r"[^\n]{1,60}?")
+        elif i % 2 and fill_in(piece, values) != piece:
             out.append(r"\s*".join(re.escape(w) for w in fill_in(piece, values).split()))
         elif vary and _AGE.search(piece):
             said = [_ctx_rx(x) for x in _AGE.split(piece)]
@@ -3529,6 +3571,6 @@ def is_external(exc: BaseException) -> bool:
 
 __all__ = [
     "ACT_VERBS", "NeedsApproval", "NeedsConfirm", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
-    "make_answer_spec", "open_fields",
+    "make_answer_spec", "open_fields", "open_words",
     "read_answer", "render_observation", "route_skill", "run_step", "site_of", "spans_for", "template_regex", "templatize",
 ]

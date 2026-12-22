@@ -209,6 +209,12 @@ def test_a_day_named_in_any_form():
     assert fields.dated("doors 19:30", "7:30 pm") and not fields.dated("room 119:30", "7:30 pm") and not fields.dated("Oslo", "Oslo")
 
 
+def test_a_period_typed_in_other_words():
+    from compass.actions import templatize
+    assert templatize("5 to 9 May 2027", {"d": "5 and 9 May 2027"}) == "{d}" and templatize("5 to 9 May 2027", {"a": "5 May 2027", "b": "9 May 2027"}) == "{a} to {b}"
+    assert templatize("from 5 May 2027 on", {"a": "5 May 2027"}) == "from {a} on"
+
+
 def test_a_period_in_a_task():
     assert fields.dates_in("a stay from 5 to 9 January 2027 in Bath") == ["5 to 9 January 2027"]
     assert fields.dates_in("the days between 5 and 9 January") == ["5 and 9 January"]

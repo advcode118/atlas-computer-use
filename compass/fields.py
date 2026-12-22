@@ -252,6 +252,16 @@ def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
     return text
 
 
+def period_gap(text: str, params: dict[str, str]) -> str:
+    """The gap for a period typed in other words than the task's: "5 to 9 May" for "between 5 and 9 May". "" when it is none."""
+    if len(text) > 60 or not (days := span(text)):
+        return ""
+    if whole := next((n for n, v in params.items() if span(v) == days), None):
+        return "{" + whole + "}"
+    ends = [next((n for n, v in params.items() if when(v) == d), None) for d in days]
+    return "" if None in ends else "{" + ends[0] + "} to {" + ends[1] + "}"
+
+
 _TWO_WAYS = {f"date{i}" for i in (13, 14, 16, 17, 18, 19)}  # 05/05/2027 does not say which comes first
 def dated(text: str, value: str) -> bool:
     """Does ``text`` name the day, the time or both days of a period that ``value`` means, in any form?"""
