@@ -240,7 +240,7 @@ class AgentActions:
             if s is not None:
                 self._end(s, "session_lost")
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
-        self.runner._task = s.task
+        self.runner._task, self.runner._named = s.task, {}
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
             return gone  # still signed out, or in the wrong account: do nothing there
@@ -279,6 +279,7 @@ class AgentActions:
             if s is not None:
                 self._end(s, "session_lost")
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
+        self.runner._task, self.runner._named = s.task, {}
         data = several.tidy({"answer": answer, "evidence": evidence, "table": table,
                              "params": _with_passwords(params or [], s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)

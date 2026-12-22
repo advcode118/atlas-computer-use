@@ -53,6 +53,24 @@ def test_a_price_that_changed_is_read_afresh_and_one_that_went_is_noticed(tmp_pa
     eng.close()
 
 
+def test_two_things_at_one_price_keep_their_own(tmp_path, shop, monkeypatch):
+    def at(name, price):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/p/{name.lower()}", (name, f"<h1>{name}</h1><p>Price: {price}</p><a href=/all>All products</a>"))
+    at("Kettle", "$9.00")
+    at("Toaster", "$9.00")
+    turns = _compare("Kettle", "Toaster")
+    turns[1]["steps"][0] = ("keep", None, "price of Kettle = $9.00")
+    turns[3]["table"]["rows"] = [["Kettle", "$9.00"], ["Toaster", "$9.00"]]
+    eng = _eng(tmp_path, Actor([*turns, {"read": {"table": {"names": ["product", "price"], "rows": [["Kettle", "$8.00"], ["Toaster", "$7.00"]]}}}]))
+    say = "compare the prices of Kettle and Toaster"
+    assert _go(eng, shop, say).ok
+    at("Kettle", "$8.00")
+    at("Toaster", "$7.00")
+    r = _go(eng, shop, say)
+    assert r.answer == "Kettle, $8.00\nToaster, $7.00", r.metadata  # the last one was not noted, so the model may be needed; never $8.00 twice
+    eng.close()
+
+
 def test_which_of_two_is_decided_afresh_from_the_values_noted(tmp_path, shop, monkeypatch):
     turns = _compare("Kettle", "Toaster")
     turns[2:] = [{"steps": [("click", ("link", "Toaster"), "")]}, {"steps": [("keep", None, "price of Toaster = $44.50")], "last": True},

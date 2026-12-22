@@ -1491,13 +1491,14 @@ class ActionRunner:
             tab.table, answer = several.as_data(shown), several.in_words(shown)
             known = {"table": table, "beside": {}, "answer_el": None}
             if tab.kept:
-                known["cells"] = [[self._cell(tab, v, x, where) for v, x in zip(r, ls)] for r, ls in zip(rows, lines)]
+                cells = [[self._cell(tab, v, x, where, r if len(rows) > 1 else [n], text) for n, v, x in zip(table["names"], r, ls)] for r, ls in zip(rows, lines)]
+                known["cells"] = None if any(c is None for r in cells for c in r) else cells
                 evidence = " | ".join(dict.fromkeys(k["line"] for k in tab.kept))
             elif len(rows) > 1:
                 known["list"] = tab.learn_list(rows) if all(map(all, rows)) else None
                 evidence = " | ".join(lines[0]) if lines else ""
             else:
-                known["cells"] = [[self._cell(tab, v, x, where) for v, x in zip(rows[0], lines[0])]] if all(rows[0]) else None
+                known["cells"] = [[self._cell(tab, v, x, where, [], text) for v, x in zip(rows[0], lines[0])]] if all(rows[0]) else None
                 evidence = " | ".join(dict.fromkeys(filter(None, lines[0])))
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
@@ -1506,11 +1507,17 @@ class ActionRunner:
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent)}
 
-    def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict]) -> dict[str, Any]:
-        """Where one value of a table came from: a page noted earlier, the page now, or the task's own words."""
-        at = next((i for i, k in enumerate(tab.kept) if _low(k["answer"]) == _low(value)), None)
-        if at is not None or not value:
-            return {"kept": at}
+    def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict], about: list[str], text: str) -> dict[str, Any] | None:
+        """Where one value of a table came from: a page noted earlier, the page now, or the task's own words. ``about``: the other
+        words of its row. None when it could be more than one of these (two things at one price): a repeat has to tell them apart."""
+        if not value:
+            return {"kept": None}
+        same = [i for i, k in enumerate(tab.kept) if _low(k["answer"]) == _low(value)]
+        its = [i for i in same if any(w and _low(w) != _low(value) and _low(w) in _low(tab.kept[i]["name"]) for w in about)]
+        if len(its) == 1 or len(same) == 1 and not any(whole_at(value, x) >= 0 for x in text.split("\n")):
+            return {"kept": (its or same)[0]}
+        if same:
+            return None
         return {"text": value} if several.from_task(value, self._task) else {"answer": value, "evidence": line, **where(value)}
 
     # ---- saving what worked -----------------------------------------------------------------------------------------------
