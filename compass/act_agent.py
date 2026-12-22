@@ -6,6 +6,7 @@ saved exactly as when Compass's own model drives (``act_runner.ActionRunner``), 
 """
 from __future__ import annotations
 
+import difflib
 import re
 import secrets
 import threading
@@ -56,6 +57,7 @@ class _Session:
     tab: Tab
     trace: Trace
     obs: dict = field(default_factory=dict)
+    shown: str = ""  # the page as the client was last shown it
     recorded: list[dict] = field(default_factory=list)
     history: list[str] = field(default_factory=list)
     prefix: list[dict] = field(default_factory=list)
@@ -66,6 +68,26 @@ class _Session:
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
+
+
+def what_changed(before: str, now: str) -> str:
+    """The page as only what is new in it, or "" when the whole of it is as short or it is another page. Element numbers are part of
+    the lines, so one that is left out still has the number it had."""
+    old, new = before.split("\n"), now.split("\n")
+    if not before or old[0].partition("#")[0] != new[0].partition("#")[0]:
+        return ""
+    out = [*new[:2], ALL_BUT]
+    for tag, i, j, k, n in difflib.SequenceMatcher(None, old[2:], new[2:], autojunk=False).get_opcodes():
+        if tag != "equal":
+            i, j, k, n = i + 2, j + 2, k + 2, n + 2
+            out += [f"after: {new[k - 1][:100]}"] + [f"- {x}" for x in old[i:j]] + [f"+ {x}" for x in new[k:n]]
+    if len(out) == 3:
+        out.append("(nothing changed)")
+    text = "\n".join(out)
+    return text if len(text) < len(now) / 2 else ""
+
+
+ALL_BUT = "(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)"
 
 
 def _with_passwords(params: list[dict[str, str]], recorded: list[dict], task: str) -> list[dict[str, str]]:
@@ -248,6 +270,8 @@ class AgentActions:
                 self._end(s, "session_lost")
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         self.runner._task, self.runner._named = s.task, {}
+        if not steps:
+            s.shown = ""  # asks for the whole page
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
             return gone  # still signed out, or in the wrong account: do nothing there
@@ -466,7 +490,8 @@ class AgentActions:
     def _page(self, s: _Session, *, status: str, ok: bool = True) -> dict[str, Any]:
         s.obs = s.tab.observe()
         s.touched = time.monotonic()
-        return {"ok": ok, "status": status, "session_id": s.sid, "page": render_observation(s.obs),
+        before, s.shown = s.shown, render_observation(s.obs)
+        return {"ok": ok, "status": status, "session_id": s.sid, "page": what_changed(before, s.shown) or s.shown,
                 "next": "act_step with element numbers from `page`, or act_done with the answer and the whole line of "
                         "page text that proves it"}
 

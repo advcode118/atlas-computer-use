@@ -337,7 +337,7 @@ def build_mcp(
         resume: Annotated[bool, Field(description="Only when the hint of act_start offers it: steps is the one click the saved route could not "
                                                   "do, and the route then does the rest")] = False,
     ) -> dict[str, Any] | InputRequiredResult:
-        """Do steps on the open page; Compass records and checks each one and returns the page as it is now."""
+        """Do steps on the open page; Compass records and checks each one and returns the page as it is now, or only what changed on it."""
         def go(held, **yes):
             return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), resume=resume, **yes)
         return asker.run(ctx, ["act_step", session_id, steps], go, confirmed=confirmed)
