@@ -162,6 +162,6 @@ Tried and dropped: giving up sooner when a search lands on another page (about 1
 
 | What | Why | About |
 |---|---|---:|
-| A new blind set of 60 tasks, both tools | the only fair test of all of the above, first visits included. Needed before a release | $6 |
-| An agent doing 20 tasks with and without Compass | what it saves inside Claude Code has never been measured | $5 to $10 of Claude use |
-| `gpt-6.2-sol` against `gpt-6.1-sol` on 30 tasks | before changing the default | $1.50 |
+| A new blind set of 60 tasks, both tools | the only fair test of all of the above, first visits included. Needed before a release | $2 (sets 20 and 21 cost $2.01 and $1.77) |
+| An agent doing 20 tasks with and without Compass | what it saves inside Claude Code has never been measured | not costed; Claude use, not OpenAI |
+| `gpt-6.2-sol` against `gpt-6.1-sol` on 30 tasks | before changing the default | $0.50 (set 22, 30 tasks, cost $0.22 once) |
