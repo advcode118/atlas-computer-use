@@ -1,0 +1,485 @@
+{
+ "version": 23,
+ "blind": [
+  {
+   "id": "d1_climate_table_01",
+   "family": "d1_climate_table",
+   "role": "learn",
+   "start_url": "https://www.usclimatedata.com/",
+   "task": "On https://www.usclimatedata.com/ open the climate page for the state of Vermont and tell me the average high temperature in January, in ºF",
+   "expected": "29"
+  },
+  {
+   "id": "d1_climate_table_02",
+   "family": "d1_climate_table",
+   "role": "exact",
+   "start_url": "https://www.usclimatedata.com/",
+   "task": "On https://www.usclimatedata.com/ open the climate page for the state of Vermont and tell me the average high temperature in January, in ºF",
+   "expected": "29"
+  },
+  {
+   "id": "d1_climate_table_03",
+   "family": "d1_climate_table",
+   "role": "sibling",
+   "start_url": "https://www.usclimatedata.com/",
+   "task": "On https://www.usclimatedata.com/ open the climate page for the state of Arizona and tell me the average high temperature in March, in ºF",
+   "expected": "78"
+  },
+  {
+   "id": "d1_climate_table_04",
+   "family": "d1_climate_table",
+   "role": "reworded",
+   "start_url": "https://www.usclimatedata.com/",
+   "task": "Go to https://www.usclimatedata.com/, find Kansas and report the average high in Fahrenheit for October",
+   "expected": "69"
+  },
+  {
+   "id": "d1_climate_table_05",
+   "family": "d1_climate_table",
+   "role": "casual",
+   "start_url": "https://www.usclimatedata.com/",
+   "task": "how warm does it get in Oregon in August? average high in fahrenheit, from the state's page on https://www.usclimatedata.com/",
+   "expected": "84"
+  },
+  {
+   "id": "d1_climate_table_06",
+   "family": "d1_climate_table",
+   "role": "related",
+   "start_url": "https://www.usclimatedata.com/",
+   "task": "On https://www.usclimatedata.com/ open the climate page for the state of Vermont and tell me the average precipitation in May, in inches",
+   "expected": "3.76"
+  },
+  {
+   "id": "d2_painting_year_01",
+   "family": "d2_painting_year",
+   "role": "learn",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/explore-the-collection",
+   "task": "On https://www.nationalgallery.org.uk/paintings/explore-the-collection search for the painting The Arnolfini Portrait and tell me the year it was made",
+   "expected": "1434"
+  },
+  {
+   "id": "d2_painting_year_02",
+   "family": "d2_painting_year",
+   "role": "exact",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/explore-the-collection",
+   "task": "On https://www.nationalgallery.org.uk/paintings/explore-the-collection search for the painting The Arnolfini Portrait and tell me the year it was made",
+   "expected": "1434"
+  },
+  {
+   "id": "d2_painting_year_03",
+   "family": "d2_painting_year",
+   "role": "sibling",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/explore-the-collection",
+   "task": "On https://www.nationalgallery.org.uk/paintings/explore-the-collection search for the painting The Hay Wain and tell me the year it was made",
+   "expected": "1821"
+  },
+  {
+   "id": "d2_painting_year_04",
+   "family": "d2_painting_year",
+   "role": "reworded",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/explore-the-collection",
+   "task": "Go to https://www.nationalgallery.org.uk/paintings/explore-the-collection, look up Whistlejacket and report the date the gallery gives for it",
+   "expected": "1762"
+  },
+  {
+   "id": "d2_painting_year_05",
+   "family": "d2_painting_year",
+   "role": "casual",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/explore-the-collection",
+   "task": "when was The Fighting Temeraire painted? the National Gallery's collection has it: https://www.nationalgallery.org.uk/paintings/explore-the-collection",
+   "expected": "1839"
+  },
+  {
+   "id": "d2_painting_year_06",
+   "family": "d2_painting_year",
+   "role": "related",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/explore-the-collection",
+   "task": "On https://www.nationalgallery.org.uk/paintings/explore-the-collection search for the painting Whistlejacket and tell me the artist",
+   "expected": "George Stubbs"
+  },
+  {
+   "id": "d3_dog_group_01",
+   "family": "d3_dog_group",
+   "role": "learn",
+   "start_url": "https://www.akc.org/dog-breeds/",
+   "task": "On https://www.akc.org/dog-breeds/ open the page of the breed Whippet and tell me which breed group it belongs to",
+   "expected": "Hound"
+  },
+  {
+   "id": "d3_dog_group_02",
+   "family": "d3_dog_group",
+   "role": "exact",
+   "start_url": "https://www.akc.org/dog-breeds/",
+   "task": "On https://www.akc.org/dog-breeds/ open the page of the breed Whippet and tell me which breed group it belongs to",
+   "expected": "Hound"
+  },
+  {
+   "id": "d3_dog_group_03",
+   "family": "d3_dog_group",
+   "role": "sibling",
+   "start_url": "https://www.akc.org/dog-breeds/",
+   "task": "On https://www.akc.org/dog-breeds/ open the page of the breed Samoyed and tell me which breed group it belongs to",
+   "expected": "Working"
+  },
+  {
+   "id": "d3_dog_group_04",
+   "family": "d3_dog_group",
+   "role": "reworded",
+   "start_url": "https://www.akc.org/dog-breeds/",
+   "task": "Go to https://www.akc.org/dog-breeds/, find the Dalmatian and report the group the kennel club puts it in",
+   "expected": "Non-Sporting"
+  },
+  {
+   "id": "d3_dog_group_05",
+   "family": "d3_dog_group",
+   "role": "casual",
+   "start_url": "https://www.akc.org/dog-breeds/",
+   "task": "what group is the Maltese in? look at its page on https://www.akc.org/dog-breeds/",
+   "expected": "Toy"
+  },
+  {
+   "id": "d4_take_home_pay_01",
+   "family": "d4_take_home_pay",
+   "role": "learn",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "task": "On https://www.thesalarycalculator.co.uk/salary.php work out the take-home pay for a salary of 37500 in the tax year 2024 / 25 and tell me the yearly take-home pay",
+   "expected": "30519.60"
+  },
+  {
+   "id": "d4_take_home_pay_02",
+   "family": "d4_take_home_pay",
+   "role": "exact",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "task": "On https://www.thesalarycalculator.co.uk/salary.php work out the take-home pay for a salary of 37500 in the tax year 2024 / 25 and tell me the yearly take-home pay",
+   "expected": "30519.60"
+  },
+  {
+   "id": "d4_take_home_pay_03",
+   "family": "d4_take_home_pay",
+   "role": "sibling",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "task": "On https://www.thesalarycalculator.co.uk/salary.php work out the take-home pay for a salary of 41250 in the tax year 2023 / 24 and tell me the yearly take-home pay",
+   "expected": "32646.00"
+  },
+  {
+   "id": "d4_take_home_pay_04",
+   "family": "d4_take_home_pay",
+   "role": "reworded",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "task": "Go to https://www.thesalarycalculator.co.uk/salary.php, enter a yearly salary of 63400 for 2025 / 26 and report the yearly take home",
+   "expected": "47329.40"
+  },
+  {
+   "id": "d4_take_home_pay_05",
+   "family": "d4_take_home_pay",
+   "role": "casual",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "task": "if I earn £28600 a year, what do I take home over the year? use the 2024 / 25 tax year on https://www.thesalarycalculator.co.uk/salary.php",
+   "expected": "24111.60"
+  },
+  {
+   "id": "d4_take_home_pay_06",
+   "family": "d4_take_home_pay",
+   "role": "related",
+   "start_url": "https://www.thesalarycalculator.co.uk/salary.php",
+   "task": "On https://www.thesalarycalculator.co.uk/salary.php work out the take-home pay for a salary of 36800 in the tax year 2024 / 25 and tell me the yearly National Insurance",
+   "expected": "1938.40"
+  },
+  {
+   "id": "d5_gear_ratio_01",
+   "family": "d5_gear_ratio",
+   "role": "learn",
+   "start_url": "https://www.bikecalc.com/tables/gear-ratios.html",
+   "task": "On https://www.bikecalc.com/tables/gear-ratios.html read the table of similar gear ratios and tell me the gear ratio for a chainring with 50 teeth and a sprocket with 17 teeth",
+   "expected": "2.94"
+  },
+  {
+   "id": "d5_gear_ratio_02",
+   "family": "d5_gear_ratio",
+   "role": "exact",
+   "start_url": "https://www.bikecalc.com/tables/gear-ratios.html",
+   "task": "On https://www.bikecalc.com/tables/gear-ratios.html read the table of similar gear ratios and tell me the gear ratio for a chainring with 50 teeth and a sprocket with 17 teeth",
+   "expected": "2.94"
+  },
+  {
+   "id": "d5_gear_ratio_03",
+   "family": "d5_gear_ratio",
+   "role": "sibling",
+   "start_url": "https://www.bikecalc.com/tables/gear-ratios.html",
+   "task": "On https://www.bikecalc.com/tables/gear-ratios.html read the table of similar gear ratios and tell me the gear ratio for a chainring with 46 teeth and a sprocket with 15 teeth",
+   "expected": "3.07"
+  },
+  {
+   "id": "d5_gear_ratio_04",
+   "family": "d5_gear_ratio",
+   "role": "reworded",
+   "start_url": "https://www.bikecalc.com/tables/gear-ratios.html",
+   "task": "Go to https://www.bikecalc.com/tables/gear-ratios.html and report the ratio the table gives for 53 chainring teeth and 19 sprocket teeth",
+   "expected": "2.79"
+  },
+  {
+   "id": "d5_gear_ratio_05",
+   "family": "d5_gear_ratio",
+   "role": "casual",
+   "start_url": "https://www.bikecalc.com/tables/gear-ratios.html",
+   "task": "what's the gear ratio of a 49/18? there's a table at https://www.bikecalc.com/tables/gear-ratios.html",
+   "expected": "2.72"
+  },
+  {
+   "id": "d6_act_chapter_01",
+   "family": "d6_act_chapter",
+   "role": "learn",
+   "start_url": "https://www.legislation.gov.uk/",
+   "task": "On https://www.legislation.gov.uk/ search for the Theft Act of the year 1968 and tell me its chapter number",
+   "expected": "60"
+  },
+  {
+   "id": "d6_act_chapter_02",
+   "family": "d6_act_chapter",
+   "role": "exact",
+   "start_url": "https://www.legislation.gov.uk/",
+   "task": "On https://www.legislation.gov.uk/ search for the Theft Act of the year 1968 and tell me its chapter number",
+   "expected": "60"
+  },
+  {
+   "id": "d6_act_chapter_03",
+   "family": "d6_act_chapter",
+   "role": "sibling",
+   "start_url": "https://www.legislation.gov.uk/",
+   "task": "On https://www.legislation.gov.uk/ search for the Dangerous Dogs Act of the year 1991 and tell me its chapter number",
+   "expected": "65"
+  },
+  {
+   "id": "d6_act_chapter_04",
+   "family": "d6_act_chapter",
+   "role": "reworded",
+   "start_url": "https://www.legislation.gov.uk/",
+   "task": "Go to https://www.legislation.gov.uk/, look up the Protection of Badgers Act from 1992 and report which chapter it is",
+   "expected": "51"
+  },
+  {
+   "id": "d6_act_chapter_05",
+   "family": "d6_act_chapter",
+   "role": "casual",
+   "start_url": "https://www.legislation.gov.uk/",
+   "task": "which chapter number does the Weights and Measures Act 1985 have? it's on https://www.legislation.gov.uk/",
+   "expected": "72"
+  },
+  {
+   "id": "d7_plant_common_name_01",
+   "family": "d7_plant_common_name",
+   "role": "learn",
+   "start_url": "https://trefle.io/explore/species",
+   "task": "On https://trefle.io/explore/species search for Digitalis purpurea and tell me the common name listed for it",
+   "expected": "Foxglove"
+  },
+  {
+   "id": "d7_plant_common_name_02",
+   "family": "d7_plant_common_name",
+   "role": "exact",
+   "start_url": "https://trefle.io/explore/species",
+   "task": "On https://trefle.io/explore/species search for Digitalis purpurea and tell me the common name listed for it",
+   "expected": "Foxglove"
+  },
+  {
+   "id": "d7_plant_common_name_03",
+   "family": "d7_plant_common_name",
+   "role": "sibling",
+   "start_url": "https://trefle.io/explore/species",
+   "task": "On https://trefle.io/explore/species search for Achillea millefolium and tell me the common name listed for it",
+   "expected": "Milfoil"
+  },
+  {
+   "id": "d7_plant_common_name_04",
+   "family": "d7_plant_common_name",
+   "role": "reworded",
+   "start_url": "https://trefle.io/explore/species",
+   "task": "Go to https://trefle.io/explore/species, look up Taxus baccata and report the common name shown with it",
+   "expected": "Yew"
+  },
+  {
+   "id": "d7_plant_common_name_05",
+   "family": "d7_plant_common_name",
+   "role": "casual",
+   "start_url": "https://trefle.io/explore/species",
+   "task": "what do people normally call Bellis perennis? find it on https://trefle.io/explore/species",
+   "expected": "Daisy"
+  },
+  {
+   "id": "d7_plant_common_name_06",
+   "family": "d7_plant_common_name",
+   "role": "related",
+   "start_url": "https://trefle.io/explore/species",
+   "task": "On https://trefle.io/explore/species search for Quercus robur and tell me the family listed for it",
+   "expected": "Fagaceae"
+  },
+  {
+   "id": "d8_boiling_point_01",
+   "family": "d8_boiling_point",
+   "role": "learn",
+   "start_url": "https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html",
+   "task": "On https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html read the table and tell me the boiling point of water in °C at an altitude of 3000 ft",
+   "expected": "96.8"
+  },
+  {
+   "id": "d8_boiling_point_02",
+   "family": "d8_boiling_point",
+   "role": "exact",
+   "start_url": "https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html",
+   "task": "On https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html read the table and tell me the boiling point of water in °C at an altitude of 3000 ft",
+   "expected": "96.8"
+  },
+  {
+   "id": "d8_boiling_point_03",
+   "family": "d8_boiling_point",
+   "role": "sibling",
+   "start_url": "https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html",
+   "task": "On https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html read the table and tell me the boiling point of water in °C at an altitude of 5000 ft",
+   "expected": "94.7"
+  },
+  {
+   "id": "d8_boiling_point_04",
+   "family": "d8_boiling_point",
+   "role": "reworded",
+   "start_url": "https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html",
+   "task": "Go to https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html and report the temperature in Celsius at which water boils 6500 feet up",
+   "expected": "93.1"
+  },
+  {
+   "id": "d8_boiling_point_05",
+   "family": "d8_boiling_point",
+   "role": "casual",
+   "start_url": "https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html",
+   "task": "at 1500 ft what temperature does water boil at, in celsius? see https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html",
+   "expected": "98.4"
+  },
+  {
+   "id": "d8_boiling_point_06",
+   "family": "d8_boiling_point",
+   "role": "related",
+   "start_url": "https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html",
+   "task": "On https://www.engineeringtoolbox.com/boiling-points-water-altitude-d_1344.html read the table and tell me the boiling point of water in °F at an altitude of 4000 ft",
+   "expected": "204.3"
+  },
+  {
+   "id": "d9_due_date_01",
+   "family": "d9_due_date",
+   "role": "learn",
+   "start_url": "https://www.pregnancybirthbaby.org.au/due-date-calculator",
+   "task": "On https://www.pregnancybirthbaby.org.au/due-date-calculator work out the due date for a last period that started on 4 August 2026 with an average cycle of 28 days, and tell me the date",
+   "expected": "11 May 2027"
+  },
+  {
+   "id": "d9_due_date_02",
+   "family": "d9_due_date",
+   "role": "exact",
+   "start_url": "https://www.pregnancybirthbaby.org.au/due-date-calculator",
+   "task": "On https://www.pregnancybirthbaby.org.au/due-date-calculator work out the due date for a last period that started on 4 August 2026 with an average cycle of 28 days, and tell me the date",
+   "expected": "11 May 2027"
+  },
+  {
+   "id": "d9_due_date_03",
+   "family": "d9_due_date",
+   "role": "sibling",
+   "start_url": "https://www.pregnancybirthbaby.org.au/due-date-calculator",
+   "task": "On https://www.pregnancybirthbaby.org.au/due-date-calculator work out the due date for a last period that started on 12 August 2026 with an average cycle of 31 days, and tell me the date",
+   "expected": "22 May 2027"
+  },
+  {
+   "id": "d9_due_date_04",
+   "family": "d9_due_date",
+   "role": "reworded",
+   "start_url": "https://www.pregnancybirthbaby.org.au/due-date-calculator",
+   "task": "Go to https://www.pregnancybirthbaby.org.au/due-date-calculator, enter 18 August 2026 as the first day of the last period and a cycle of 29 days, and report the estimated due date",
+   "expected": "26 May 2027"
+  },
+  {
+   "id": "d9_due_date_05",
+   "family": "d9_due_date",
+   "role": "casual",
+   "start_url": "https://www.pregnancybirthbaby.org.au/due-date-calculator",
+   "task": "my last period started 9 August 2026 and my cycle is about 26 days, when is the baby due? use https://www.pregnancybirthbaby.org.au/due-date-calculator",
+   "expected": "14 May 2027"
+  },
+  {
+   "id": "d10_artist_died_01",
+   "family": "d10_artist_died",
+   "role": "learn",
+   "start_url": "https://www.tate.org.uk/art/artists",
+   "task": "On https://www.tate.org.uk/art/artists search for the artist Naum Gabo and tell me the year they died",
+   "expected": "1977"
+  },
+  {
+   "id": "d10_artist_died_02",
+   "family": "d10_artist_died",
+   "role": "exact",
+   "start_url": "https://www.tate.org.uk/art/artists",
+   "task": "On https://www.tate.org.uk/art/artists search for the artist Naum Gabo and tell me the year they died",
+   "expected": "1977"
+  },
+  {
+   "id": "d10_artist_died_03",
+   "family": "d10_artist_died",
+   "role": "sibling",
+   "start_url": "https://www.tate.org.uk/art/artists",
+   "task": "On https://www.tate.org.uk/art/artists search for the artist Vanessa Bell and tell me the year they died",
+   "expected": "1961"
+  },
+  {
+   "id": "d10_artist_died_04",
+   "family": "d10_artist_died",
+   "role": "reworded",
+   "start_url": "https://www.tate.org.uk/art/artists",
+   "task": "Go to https://www.tate.org.uk/art/artists, find Paul Nash and report the year of death Tate gives",
+   "expected": "1946"
+  },
+  {
+   "id": "d10_artist_died_05",
+   "family": "d10_artist_died",
+   "role": "casual",
+   "start_url": "https://www.tate.org.uk/art/artists",
+   "task": "what year did Barbara Hepworth die, according to Tate? https://www.tate.org.uk/art/artists",
+   "expected": "1975"
+  },
+  {
+   "id": "d11_old_lengths_01",
+   "family": "d11_old_lengths",
+   "role": "learn",
+   "start_url": "https://www.convert-me.com/en/convert/length/",
+   "task": "On https://www.convert-me.com/en/convert/length/ convert 7 furlongs and tell me the result in feet",
+   "expected": "4620"
+  },
+  {
+   "id": "d11_old_lengths_02",
+   "family": "d11_old_lengths",
+   "role": "exact",
+   "start_url": "https://www.convert-me.com/en/convert/length/",
+   "task": "On https://www.convert-me.com/en/convert/length/ convert 7 furlongs and tell me the result in feet",
+   "expected": "4620"
+  },
+  {
+   "id": "d11_old_lengths_03",
+   "family": "d11_old_lengths",
+   "role": "sibling",
+   "start_url": "https://www.convert-me.com/en/convert/length/",
+   "task": "On https://www.convert-me.com/en/convert/length/ convert 23 chains and tell me the result in feet",
+   "expected": "1518"
+  },
+  {
+   "id": "d11_old_lengths_04",
+   "family": "d11_old_lengths",
+   "role": "reworded",
+   "start_url": "https://www.convert-me.com/en/convert/length/",
+   "task": "Go to https://www.convert-me.com/en/convert/length/, enter 14 rods and report how many feet that makes",
+   "expected": "231"
+  },
+  {
+   "id": "d11_old_lengths_05",
+   "family": "d11_old_lengths",
+   "role": "casual",
+   "start_url": "https://www.convert-me.com/en/convert/length/",
+   "task": "how many feet are 9 leagues? there's a converter at https://www.convert-me.com/en/convert/length/",
+   "expected": "142560"
+  }
+ ]
+}
