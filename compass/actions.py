@@ -100,7 +100,23 @@ const inside = sel => { let at = [document]; const hops = sel.split(' >>> ');  /
 // What a step brought up for a moment and then went ("Saved as draft 4417"), and what a copy button copied: see WATCH_JS.
 const passing = () => { const seen = window.__compassSeen; if (!seen) return []; const now = low(document.body ? document.body.innerText : '');
   return [...[...seen.said].filter(([e, [t, firm]]) => !now.includes(low(t)) && (firm || !e.isConnected)).map(p => p[1][0]).slice(-3), ...(seen.copied ? ['Copied: ' + seen.copied] : [])]; };
-const pageText = () => { const wall = walls(); return [document.body ? document.body.innerText : '', ...passing(), ...roots().map(r => { const t = rootText(r);
+// A small component that only says something ("4 days ago" on GitHub) is missing from the page's own text. It is put where it stands,
+// after the words before it, with the full date it is short for. One whose place is not certain goes to the end, like the others.
+const PLACED = new Set();
+const inPlace = text => { let from = 0; PLACED.clear(); if (!roots().length) return text;
+  const seen = n => { const p = n.parentElement; return /\S/.test(n.data) && p && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(p.tagName) && !(p.shadowRoot && !n.assignedSlot) && p.getClientRects().length > 0; };
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, n => seen(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+  const rx = (s, end) => (end ? norm(s).slice(-40) : norm(s).slice(0, 40)).trim().split(' ').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  for (const r of roots()) { const h = r.host; if (h.getRootNode() !== document || norm(h.innerText) || !h.getClientRects().length) continue;
+    let s = norm(rootText(r)); if (!s || s.length > 120 || r.querySelector(INTERACTIVE)) continue;
+    w.currentNode = h; const p = w.previousNode(), q = p && w.previousNode(); let last = h; while (last.lastChild) last = last.lastChild; w.currentNode = last; const n = w.nextNode(); if (!p) continue;
+    const hit = new RegExp((q ? rx(q.data, true) + '\\s*' : '') + rx(p.data, true) + (n ? '(?=\\s*' + rx(n.data, false) + ')' : ''), 'i').exec(text.slice(from)); if (!hit) continue;
+    const tip = norm(h.getAttribute('title')); if (/\d{4}/.test(tip) && !/\d{4}/.test(s)) s += ' (' + tip + ')';
+    const g = document.createRange(); g.selectNodeContents(p); const a = g.getBoundingClientRect(), b = h.getBoundingClientRect();
+    const at = from + hit.index + hit[0].length, put = (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2 ? ' ' : '\n') + s;
+    text = text.slice(0, at) + put + text.slice(at); from = at + put.length; PLACED.add(r); }
+  return text; };
+const pageText = () => { const wall = walls(); return [document.body ? inPlace(document.body.innerText) : '', ...passing(), ...roots().filter(r => !PLACED.has(r)).map(r => { const t = rootText(r);
     return wall.includes(r) && /\b(?:cookies?|consent|gdpr|your privacy)\b/i.test(t) ? '' : t; })].filter(t => t.trim()).join('\n'); };
 const listed = () => { const wall = walls().flatMap(w => [...w.querySelectorAll(INTERACTIVE)]); if (!roots().length) return listedIn(document);
   const all = new Set([document, ...roots()].flatMap(listedIn)); const out = [];  // in page order, each component's own where it stands
@@ -207,7 +223,7 @@ const signs = () => { const out = [], seen = new Set(), body = document.body; if
     return first.slice(0, 80); };
   for (const e of every('[role=img],img[alt],svg,[title]:not(iframe),[aria-label]:not(iframe):not(a):not(button):not(input):not(select):not(textarea):not([role]),time[datetime]').slice(0, 1500)) {
     if (out.length >= 150) break;
-    if (e.matches(INTERACTIVE) && !e.matches('img')) continue;
+    if (e.matches(INTERACTIVE) && !e.matches('img') || PLACED.has(e.shadowRoot)) continue;
     const text = e.tagName === 'IMG' || e.tagName === 'svg' ? '' : words(e), time = e.tagName === 'TIME';
     if (/[\p{L}\p{N}]/u.test(text) && !(time || e.tagName === 'ABBR')) continue;  // it says something itself
     const own = e.tagName === 'svg' ? [...e.children].find(c => c.tagName === 'title') : null;
@@ -2908,6 +2924,10 @@ def _ctx_rx(text: str) -> str:
     return "".join(out)
 
 
+# "4 days ago" beside the answer is "3 weeks ago" or "yesterday" the next time.
+_AGE = re.compile(r"\b(?:(?:about |over |almost )?(?:\d+|an?) ?(?:s|m|h|d|w|mo|y|sec|min|hr|second|minute|hour|day|week|month|year)s? ago|just now|yesterday|last (?:week|month|year))\b", re.I)
+
+
 def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str) -> str:
     """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
     number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
@@ -2915,6 +2935,9 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\})", template)):
         if i % 2 and fill_in(piece, values) != piece:
             out.append(r"\s*".join(re.escape(w) for w in fill_in(piece, values).split()))
+        elif vary and _AGE.search(piece):
+            said = [_ctx_rx(x) for x in _AGE.split(piece)]
+            out.append((r"\s*" if piece[:1].isspace() else "") + (r"\s*(?:" + _AGE.pattern + r"|(?:on )?[a-z]{3} \d{1,2}(?:, \d{4})?)\s*").join(said) + (r"\s*" if piece[-1:].isspace() else ""))
         elif vary:
             out.append((r"\s*" if piece[:1].isspace() else "") + _ctx_rx(piece) + (r"\s*" if piece[-1:].isspace() else ""))
         else:
@@ -3180,6 +3203,20 @@ def line_under(place: list, text: str, values: dict[str, str]) -> str:
     return lines[at[0] + place[1]] if len(at) == 1 and at[0] + place[1] < len(lines) else ""
 
 
+_NEWEST = re.compile(r"\b(?:latest|newest|most recent)\b", re.I)
+
+
+def on_top(spec: dict[str, Any], text: str, values: dict[str, str]) -> tuple[str, str] | None:
+    """"The latest" of several lines alike is the first of them ("ada released this ..."). Not when a line that says the same of
+    another name comes before it: that one is the latest."""
+    if spec.get("kind") != "pattern":
+        return None
+    words = re.findall(r"[^\W\d_]{2,}", _PLACE.sub(" ", _AGE.sub(" ", spec["pre"])))[-2:]
+    alike = [x for x in _lines(text) if re.search(r"\b" + r"\W+".join(words) + r"\b", x, re.I)] if len(words) == 2 else []
+    got, line = read_answer(spec, alike[0], values) if alike else (None, "")
+    return (got, line) if got else None
+
+
 _NOTES = re.compile(r"(?:\[\d+\])+$")  # footnote marks at the end of a line ("8,849 m[1][2]"): each page has its own
 
 
@@ -3306,11 +3343,15 @@ def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str],
                 answer_spec: dict[str, Any], secret_params: set[str]) -> dict[str, Any]:
     limits = {n for p in answer_spec.get("pick") or [] for n in params if "{" + n + "}" == p["value"]}
     summary = _short_gaps(templatize(squash(task), params), params, limits)
+    # "On https://github.com/vuejs/core/releases ...": the address says which project, so another one's fits this route too
+    start = templatize(start_url, params, url=True)
+    if "{" in start and re.sub(r"\{(\w+)\}", lambda m: str(params.get(m[1], m[0])), start) == _once(start_url):
+        summary = _URL_IN_TEXT.sub(lambda m: start + m[0][len(start_url):] if m[0].startswith(start_url) and not re.search(r"\w", m[0][len(start_url):]) else m[0], summary)
     body = json.dumps([site, summary, steps], sort_keys=True)
     return {
         "skill_id": "act_" + hashlib.sha256(body.encode()).hexdigest()[:16],
         "site": site,
-        "start_url": templatize(start_url, params, url=True),
+        "start_url": start,
         "summary": summary,
         "params": sorted(params),
         "secret_params": sorted(secret_params),

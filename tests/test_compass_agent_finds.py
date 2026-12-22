@@ -79,3 +79,37 @@ def test_no_model_is_paid_to_read_a_refusal(tmp_path, shop, page):  # noqa: F811
     actor = Actor([])
     r = _eng(tmp_path, actor).act(f"On {shop.url}/no tell me the price of a kettle", f"{shop.url}/no", fallback=False)
     assert not r.ok and actor.calls == 0 and "refuses" in str(r.reason), r
+
+
+RELEASES = """<h1>Releases</h1><script>customElements.define('relative-time', class extends HTMLElement { connectedCallback() {
+ this.attachShadow({mode: 'open'}).innerHTML = '<span>' + this.getAttribute('says') + '</span>'; } });</script>%s"""
+RELEASE = "<div><h2>%s</h2><p>robot released this <relative-time says='%s' title='%s'>fallback</relative-time> <b>%s</b></p></div>"
+
+
+def test_a_date_drawn_by_a_component_stands_in_its_line(tmp_path, shop, page):  # noqa: F811
+    def show(*rows):
+        page("/rel", RELEASES % "".join(RELEASE % (v, ago, at, "commit") for v, ago, at in rows))
+    old = ("v1.0", "3 weeks ago", "Dec 1, 2026, 19:43 GMT+0")
+    show(("v1.1", "4 days ago", "Dec 18, 2026, 00:10 GMT+0"), old)
+    actor = Actor([{"done": True, "answer": "Dec 18, 2026", "evidence": "robot released this 4 days ago (Dec 18, 2026, 00:10 GMT+0) commit"}])
+    eng = _eng(tmp_path, actor)
+    ask = (f"On {shop.url}/rel tell me the date of the latest release", f"{shop.url}/rel")
+    r = eng.act(*ask, fallback=False)
+    assert r.ok and r.answer == "Dec 18, 2026" and actor.calls == 1, (r, r.reason)
+    show(("v1.2", "yesterday", "Jan 7, 2027, 10:00 GMT+0"), ("v1.1", "3 weeks ago", "Dec 18, 2026, 00:10 GMT+0"), old)
+    r = eng.act(*ask, fallback=False)
+    assert r.ok and r.answer == "Jan 7, 2027" and actor.calls == 1, (r.answer, r.reason, actor.calls)
+    page("/rel", (RELEASES % (RELEASE % ("v1.3", "just now", "Feb 2, 2027, 09:00 GMT+0", "commit"))).replace("robot", "ada") +
+         RELEASE % ("v1.2", "last month", "Jan 7, 2027, 10:00 GMT+0", "commit"))
+    r = eng.act(*ask, fallback=False)
+    assert not r.ok and actor.calls == 2, (r.answer, r.reason)  # the newest is ada's: the older line by robot is no answer
+
+
+def test_a_thing_named_only_in_the_address(tmp_path, shop, page):  # noqa: F811
+    for who, stars in (("ada/engine", "310 stars"), ("bob/kettle", "42 stars")):
+        page(f"/{who}/about", f"<h1>{who}</h1><p>Rated {stars} so far</p>")
+    actor = Actor([{"done": True, "answer": "310 stars", "evidence": "Rated 310 stars so far", "params": {"repo": "ada/engine"}}])
+    eng = _eng(tmp_path, actor)
+    for who, stars in (("ada/engine", "310 stars"), ("bob/kettle", "42 stars")):
+        r = eng.act(f"On {shop.url}/{who}/about tell me how many stars it has", f"{shop.url}/{who}/about", fallback=False)
+        assert r.ok and r.answer == stars and actor.calls == 1, (who, r.answer, r.reason, actor.calls)

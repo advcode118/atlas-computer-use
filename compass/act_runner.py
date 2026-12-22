@@ -63,7 +63,9 @@ from compass.actions import (
     fill_in,
     is_external,
     line_under,
+    _NEWEST,
     make_answer_spec,
+    on_top,
     observed_change,
     open_fields,
     out_of_place,
@@ -1100,6 +1102,8 @@ class ActionRunner:
             said = said_in_heads(spec, tab.heads(), kind, values)
             if len(said) == count:
                 return said[nth], said[nth], "heading"
+        if spec.get("newest"):  # an older one by the same name further down is no answer
+            return (*top, "line") if (top := on_top(spec, text, values)) and (exact or by_position) else (None, "", "")
         if spec.get("kind") == "pattern" and answer is not None:
             way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
             # the value steers no step, it only names the card the answer is in: each card has such a line
@@ -2041,6 +2045,8 @@ class ActionRunner:
                     break
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
+        if _NEWEST.search(task) and (top := on_top(answer_spec, out.get("final_text") or "", params)) and _low(top[0]) == _low(got["answer"]):
+            answer_spec["newest"] = True
         if answer_spec["kind"] == "pattern" and (fact := inline_fact(answer_spec, task, params)):
             answer_spec["inline"] = fact
         elif answer_spec["kind"] == "pattern" and in_a_pair(answer_spec, task, params):
