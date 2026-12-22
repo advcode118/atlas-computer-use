@@ -41,7 +41,8 @@ def words_of(step: dict, task: str) -> list[str]:
     elif step["verb"] == "click" and t.get("name"):
         name = t["name"]
         m = difflib.SequenceMatcher(None, task.lower(), name.lower(), autojunk=False).find_longest_match()
-        got = task[m.a:m.a + m.size].strip(" .,:;?!'\"")
+        got = re.sub(r"^(?:the|an?) ", "", task[m.a:m.a + m.size].strip(" .,:;?!'\""), flags=re.I)
+        name = re.sub(r"^(?:the|an?) ", "", name, flags=re.I)
         if len(got) > 2 and (name.lower().startswith(got.lower()) or len(got) > 0.6 * len(name)) and re.search(
                 r"(?<!\w)" + re.escape(got) + r"(?!\w)", task) and got.lower() not in ("search", "add to cart", "open", "calculate", "the"):
             out.append(got)
@@ -53,6 +54,18 @@ def values_in(trace: dict, task: str) -> list[str]:
     for s in trace["steps"]:
         out += [w for w in words_of(s, task) if w not in out and s.get("ok") and (s["verb"] == "fill" or not any(w.lower() in o.lower() for o in out))]
     return out
+
+
+def values_between(task: str, other: str) -> list[str]:
+    """What differs between two tasks of one shape, in the first one: the values a model would name."""
+    a, b = task.split(), other.split()
+    ops = [o for o in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if o[0] != "equal"]
+    got = []
+    for tag, i, j, _k, _l in ops:
+        while tag == "replace" and a[j - 1][:1].isupper() and a[j - 1][-1:].isalnum() and j < len(a) and a[j][:1].isupper():
+            j += 1  # "General Rooms", where only the first word differs
+        got += [" ".join(a[i:j]).strip(",.;:")] if tag == "replace" else []
+    return got if got and len(got) == len(ops) else []
 
 
 class Ghost:
@@ -130,6 +143,10 @@ def family(args: tuple) -> list[dict]:
             if not learned and not str(row.get("source")).startswith("action_cold"):
                 continue
             ghost = Ghost(re.sub(r"\s+", " ", t["task"]).strip(), row, trace, not learned, str(t.get("role")))
+            if not learned:  # a value that no step uses ("the price of the {room}") shows only beside the next task of that shape
+                like = next((tasks[r["id"]]["task"] for r in rows if tasks[r["id"]].get("role") == "sibling"), "")
+                if like and not any(v in ghost.vals or any(v in g for g in ghost.vals) for v in values_between(t["task"], like)):
+                    ghost.vals = values_between(t["task"], like) or ghost.vals
             eng._call_llm = ghost
             t0, res, err = time.monotonic(), None, ""
             try:

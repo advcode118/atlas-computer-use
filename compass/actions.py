@@ -54,8 +54,8 @@ STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
-_CHALLENGE = re.compile(r"(?:verify|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a robot|captcha|"
-                        r"checking your browser|just a moment", re.I)
+_CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a robot|captcha|"
+                        r"checking your browser|security verification|just a moment", re.I)
 
 # ---- page scripts ------------------------------------------------------------------------------------------------
 
@@ -780,6 +780,18 @@ def _ids(s: str) -> str:
     return re.sub(r"[a-z0-9]*\d[a-z0-9]*", "#", s)
 
 
+def _names_same(recorded: str, want: str, have: str) -> bool:
+    """/item/O73113/the-{object}-salt-cellar-unknown and /item/O33883/the-heneage-jewel-locket-hilliard: the same kind of
+    address, whose last part starts with the name asked for and then describes that one thing."""
+    r, w, h = (x.partition("?")[0].strip("/").split("/") for x in (recorded, want, have))
+    if len(r) < 2 or not len(r) == len(w) == len(h) or [_ids(x) for x in w[:-1]] != [_ids(x) for x in h[:-1]] or "{" in "".join(r[:-1]):
+        return False
+    gap = re.match(r"(?:(?:the|an?)-)?\{\w+(?::\w+)?\}(?=-)", r[-1])
+    rest = re.sub(r"[\s_-]+", "-", r[-1][gap.end():]) if gap else ""
+    name = _low(w[-1])[:-len(rest)] if rest and _low(w[-1]).endswith(_low(rest)) else ""
+    return len(name) > 5 and _low(h[-1]).startswith(name + "-")
+
+
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
     """``ids_follow``: the step's target was chosen by a task value (a product link), so numbers in the address it
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
@@ -789,7 +801,7 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
         return True
     dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
     want, have = dashed(want), dashed(have)
-    if want == have or (ids_follow and _ids(want) == _ids(have)):
+    if want == have or (ids_follow and (_ids(want) == _ids(have) or _names_same(recorded, want, have))):
         return True
     # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
     wp, _, wq = want.partition("?")
@@ -2463,7 +2475,20 @@ def _but_one_name(spec: dict[str, Any], lines: list[str], values: dict[str, str]
     return next(iter(got.items())) if len(got) == 1 else (None, "")
 
 
-def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "") -> tuple[str | None, str]:
+_FACT_START = r"(?:(?<![^\W_])|(?<=[a-z\d])(?=[A-Z]))"  # a new word, or the capital in "465gCalories"
+
+
+def inline_fact(spec: dict[str, Any], task: str, params: dict[str, str]) -> list[str] | None:
+    """The label right before a number in a longer line, and its unit, when the task asks for just that ("Calories:586cal
+    (29%)Carbohydrates:9g"). The facts around it differ from page to page."""
+    label = re.search(_FACT_START + r"([^\W\d_]+(?: [^\W\d_]+){0,2}):\s*$", spec.get("pre") or "")
+    number = re.fullmatch(r"\d[\d.,]*\s*([^\W\d_]{0,6}|%)", spec.get("answer") or "")
+    return [label.group(1), number.group(1)] if label and number and names_it(label.group(1), task, params) else None
+
+
+def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "",
+                every_one: list[str] | None = None) -> tuple[str | None, str]:
+    """The answer and its line. ``every_one`` is given what stands in each line of that shape."""
     if not spec:
         return None, ""
     old = {_low(x) for x in _lines(start_text)} if spec.get("fresh") else set()
@@ -2480,7 +2505,14 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             for line in lines:
                 m = rx.match(line)
                 if m and m.group(1).strip():
+                    if every_one is not None:
+                        every_one += [x.group(1).strip() for x in map(rx.match, lines) if x and x.group(1).strip()]
                     return m.group(1).strip(), line
+        if spec.get("inline"):  # one fact in a run of them ("Serving:465gCalories:441cal (22%)Protein:24g"), said once
+            rx = re.compile(_FACT_START + re.escape(spec["inline"][0]) + r":\s*(\d[\d.,]*\s*" + re.escape(spec["inline"][1]) + r")(?![a-z\d])")
+            got = {m.group(1): line for line in lines for m in rx.finditer(line)}
+            if got:
+                return next(iter(got.items())) if len(got) == 1 else (None, "")
         if spec.get("note"):  # "Moons: 274 (Titan, Rhea)" learned, "Moons: 14 (Triton)" here
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=False, side="pre") + r"\s*(\d[\d.,]*)\s*\([^()]*\)$", re.I)
             got = {m.group(1): line for line in lines if (m := rx.match(line))}

@@ -28,6 +28,7 @@ from compass.actions import (
     typed_gaps,
     acting_params,
     asked_for,
+    inline_fact,
     labels_of,
     line_below,
     names_in,
@@ -854,20 +855,26 @@ class ActionRunner:
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not value_in(text, {n: str(values.get(n) or "")}) for n in spec.get("named") or []):
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
-        answer, line = read_answer(spec, text, values, start_text=tab.start_text)
+        every: list[str] = []
+        answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
         el = fill_in(spec.get("el") or {}, values)
-        if spec.get("kind") == "pattern" and answer is not None:
-            if exact or not spec.get("row"):
-                return answer, line, "line"
-            # a table row known only by the data in it: the answer must also stand where it stood, there or in the row
-            # that says what the task names
-            if el and _low(tab.read_el(el)) == _low(answer):
-                return answer, line, "line"
-            way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
-            same = way and _low(tab.read_beside(str(values.get(way["param"]) or ""), way)) == _low(answer)
-            return (answer, line, "beside") if same else (None, "", "")
         gaps = lambda *xs: set(re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
         acting = acting_params({**skill, "answer": {}})
+        if spec.get("kind") == "pattern" and answer is not None:
+            way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
+            # the value steers no step, it only names the card the answer is in: each card has such a line
+            only = bool(way) and way["param"] not in acting | gaps(spec.get("pre"), spec.get("post"))
+            if exact or not (only or spec.get("row") or len({_low(x) for x in every}) > 1):
+                return answer, line, "line"
+            # a table row known only by the data in it, or a line like others: the answer must also stand where it
+            # stood, there or in the row that says what the task names
+            there = [] if only else [tab.read_el(el)] if el else []
+            there += [tab.read_beside(str(values.get(way["param"]) or ""), way)] if way else []
+            for said in filter(None, there):
+                got = next((x for x in every or [answer] if _low(x) == _low(said)), None)
+                if got:
+                    return got, said, "beside"
+            return None, "", ""
         # values that only name the answer's row: what stands in its place on another page may belong to another name
         rows = set() if exact else gaps(spec.get("pre"), spec.get("post"), spec.get("line")) - acting - gaps(
             (spec.get("el") or {}).get("label"))
@@ -1481,7 +1488,7 @@ class ActionRunner:
                 target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
                 if "{" not in target["name"]:
                     target.pop("first_named", None)
-                lead = re.match(r"\{\w+\}(?=\s+\S)", target["name"])
+                lead = re.match(r"(?:(?:the|an?)\s+)?\{\w+\}(?=\s+\S)", target["name"], re.I)
                 if lead:
                     target["lead"] = lead.group(0)  # the task value starts a longer name (a whole product card)
             # an address the model wrote, or one behind a link that the task's words did not choose
@@ -1552,6 +1559,8 @@ class ActionRunner:
                                                                       start_text=out.get("start_text") or "")[0]) == _low(out["answer"]):
                     answer_spec = known
                     break
+        if answer_spec["kind"] == "pattern" and (fact := inline_fact(answer_spec, task, params)):
+            answer_spec["inline"] = fact
         title = "" if fixed or under else title_beside(answer_spec, task, params)
         if title and "title" not in params:
             return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},

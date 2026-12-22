@@ -327,7 +327,8 @@ def test_a_route_that_works_for_the_rest_stays_when_one_value_needs_a_way_round(
 
 def test_a_human_check_is_known_by_what_it_asks():
     from compass.actions import challenge_on
-    for said in ("Let's confirm you are human", "Verify you are human", "Please prove that you’re not a robot", "Make sure you're a human"):
+    for said in ("Let's confirm you are human", "Verify you are human", "Please prove that you’re not a robot", "Make sure you're a human", "Performing security verification",
+                 "the website verifies you are not a bot"):
         assert challenge_on(said), said
     for said in ("You are human after all", "Confirm your booking", "The robots are coming"):
         assert not challenge_on(said), said
@@ -358,3 +359,60 @@ def test_a_way_round_for_one_value_does_not_push_out_the_route_that_works(tmp_pa
     last = ask("DUNE")
     assert last.answer == "1935" and last.model_calls == 0
     eng.close()
+
+
+def _rooms(order, names=("General", "Executive", "Luxury", "Delux")):
+    prices = {"General": "1,250", "Executive": "2,250", "Luxury": "2,750", "Delux": "1,750"}
+    return "".join(f"<div class=room><h3>{n} Rooms</h3><p>Two beds and a view.</p><div><span class=cost>${prices[n]}.00</span> /Per Night</div></div>" for n in order if n in names)
+
+
+def test_a_price_is_read_from_the_card_of_what_the_task_names_not_from_the_first_one(tmp_path, shop, page):
+    page("/hotel", "<a href='/rooms'>View rooms</a>")
+    page("/rooms", _rooms(("General", "Delux", "Executive", "Luxury")))
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "View rooms"), "")], "last": True, "params": {"room": "General Rooms"}},
+                           {"read": {"answer": "$1,250.00", "evidence": "$1,250.00 /Per Night"}}, {"impossible": "no such room"}],
+          "/hotel", "view the rooms and tell me the price per night of the {0}",
+          [(["General Rooms"], "$1,250.00", 2), (["Executive Rooms"], "$2,250.00", 0), (["Luxury Rooms"], "$2,750.00", 0), (["Family Rooms"], None, 1)])
+
+
+def test_a_line_that_several_things_have_is_no_proof(tmp_path, shop, page):
+    page("/ships", "<a href='/ship-a'>Alba</a> <a href='/ship-b'>Bree</a> <a href='/ship-c'>Cora</a>")
+    row = lambda what, y: f"<p>{what}</p><p>Launched in {y}</p>"  # noqa: E731
+    page("/ship-a", "<h2>Alba</h2>" + row("This ship", 1901))
+    page("/ship-b", "<h2>Bree</h2>" + row("This ship", 1902) + row("Her sister", 1950))
+    page("/ship-c", "<h2>Cora</h2><section>" + row("Her sister", 1950) + row("This ship", 1903) + "</section>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Alba"), "")], "expect": "Launched in 1901", "answer": "1901", "params": {"ship": "Alba"}},
+                           {"read": {"answer": "1902", "evidence": "Launched in 1902"}}, {"read": {"answer": "1903", "evidence": "Launched in 1903"}}],
+          "/ships", "open {0} and tell me the year this ship was launched",
+          [(["Alba"], "1901", 1), (["Bree"], "1902", 1), (["Cora"], "1903", 1)])
+
+
+def test_a_card_that_starts_with_an_article_is_found_for_another_thing(tmp_path, shop, page):
+    card = lambda n, more, to: f"<a href='{to}'><div>{n}</div><div>{more}</div></a> "  # noqa: E731
+    page("/museum", card("The Burghley Nef", "Unknown 1527-1528 South Kensington", "/m-nef") + card("The Heneage Jewel", "Hilliard, Nicholas ca. 1600", "/m-jewel")
+         + card("The Heneage Jewel Box", "Unknown 1900", "/m-box"))
+    for to, n in (("nef", "M.60-1959"), ("jewel", "M.81-1935"), ("box", "X.1")):
+        page(f"/m-{to}", f"<h2>{to}</h2><p>Accession number {n}</p>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "The Burghley Nef Unknown 1527-1528 South Kensington"), "")], "last": True, "params": {"object": "Burghley Nef"}},
+                           {"read": {"answer": "M.60-1959", "evidence": "Accession number M.60-1959"}}],
+          "/museum", "open the {0} and tell me its accession number", [(["Burghley Nef"], "M.60-1959", 2), (["Heneage Jewel"], "M.81-1935", 0)])
+
+
+def test_a_fact_in_a_run_on_line_is_known_by_its_own_label(tmp_path, shop, page):
+    page("/recipes", "<a href='/r-1'>Stew</a> <a href='/r-2'>Rice</a> <a href='/r-3'>Soup</a>")
+    page("/r-1", "<h2>Stew</h2><p>Serving:243gCalories:586cal (29%)Carbohydrates:9g (3%)Protein:39g (78%)Iron:4mg (22%)</p>")
+    page("/r-2", "<h2>Rice</h2><p>Serving:465gCalories:441cal (22%)Carbohydrates:52g (17%)Protein:24g (48%)</p>")
+    page("/r-3", "<h2>Soup</h2><p>Calories:90cal (4%)Fat:2g</p><p>With bread Calories:210cal (9%)Fat:3g</p>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Stew"), "")], "last": True, "params": {"recipe": "Stew"}},
+                           {"read": {"answer": "586cal", "evidence": "Calories:586cal (29%)"}}, {"impossible": "which of the two?"}],
+          "/recipes", "open {0} and tell me the calories per serving", [(["Stew"], "586cal", 2), (["Rice"], "441cal", 0), (["Soup"], None, 1)])
+
+
+def test_an_address_that_goes_on_after_the_name_may_describe_another_thing():
+    from compass.actions import _path_matches
+    learned = "/item/O73113/the-{thing:slug}-salt-cellar-unknown"
+    same = lambda to, v="Heneage Jewel": _path_matches(learned, "https://x.test" + to, {"thing": v}, ids_follow=True)  # noqa: E731
+    assert same("/item/O33883/the-heneage-jewel-locket-hilliard-nicholas/")
+    assert not same("/item/O33883/the-becket-casket-casket-unknown/")
+    assert not same("/person/O33883/the-heneage-jewel-locket/") and not same("/item/O33883/more/the-heneage-jewel-locket/")
+    assert not _path_matches(learned, "https://x.test/item/O33883/the-heneage-jewel-locket/", {"thing": "Heneage Jewel"})  # not chosen by name

@@ -1,0 +1,245 @@
+{
+ "version": 22,
+ "blind": [
+  {
+   "id": "c1_lighthouse_town_01",
+   "family": "c1_lighthouse_town",
+   "role": "learn",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "On https://www.lighthousefriends.com/ choose Oregon in the list of states, press Go and tell me the town the page gives for the Heceta Head lighthouse",
+   "expected": "Florence"
+  },
+  {
+   "id": "c1_lighthouse_town_02",
+   "family": "c1_lighthouse_town",
+   "role": "exact",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "On https://www.lighthousefriends.com/ choose Oregon in the list of states, press Go and tell me the town the page gives for the Heceta Head lighthouse",
+   "expected": "Florence"
+  },
+  {
+   "id": "c1_lighthouse_town_03",
+   "family": "c1_lighthouse_town",
+   "role": "sibling",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "On https://www.lighthousefriends.com/ choose Oregon in the list of states, press Go and tell me the town the page gives for the Cape Blanco lighthouse",
+   "expected": "Port Orford"
+  },
+  {
+   "id": "c1_lighthouse_town_04",
+   "family": "c1_lighthouse_town",
+   "role": "reworded",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "Go to https://www.lighthousefriends.com/, open the list of Oregon lighthouses and report which town Tillamook Rock is listed under",
+   "expected": "Cannon Beach"
+  },
+  {
+   "id": "c1_lighthouse_town_05",
+   "family": "c1_lighthouse_town",
+   "role": "casual",
+   "start_url": "https://www.lighthousefriends.com/",
+   "task": "which town is the Umpqua River lighthouse in? it's in the Oregon list on https://www.lighthousefriends.com/",
+   "expected": "Winchester Bay"
+  },
+  {
+   "id": "c2_melting_point_01",
+   "family": "c2_melting_point",
+   "role": "learn",
+   "start_url": "https://material-properties.org/",
+   "task": "On https://material-properties.org/ open the melting points of the elements and tell me the melting point of Aluminium in kelvin",
+   "expected": "933.5"
+  },
+  {
+   "id": "c2_melting_point_02",
+   "family": "c2_melting_point",
+   "role": "exact",
+   "start_url": "https://material-properties.org/",
+   "task": "On https://material-properties.org/ open the melting points of the elements and tell me the melting point of Aluminium in kelvin",
+   "expected": "933.5"
+  },
+  {
+   "id": "c2_melting_point_03",
+   "family": "c2_melting_point",
+   "role": "sibling",
+   "start_url": "https://material-properties.org/",
+   "task": "On https://material-properties.org/ open the melting points of the elements and tell me the melting point of Titanium in kelvin",
+   "expected": "1941"
+  },
+  {
+   "id": "c2_melting_point_04",
+   "family": "c2_melting_point",
+   "role": "reworded",
+   "start_url": "https://material-properties.org/",
+   "task": "Go to https://material-properties.org/, find the table of melting points of chemical elements and report the value for Nickel in kelvin",
+   "expected": "1728"
+  },
+  {
+   "id": "c2_melting_point_05",
+   "family": "c2_melting_point",
+   "role": "casual",
+   "start_url": "https://material-properties.org/",
+   "task": "at how many kelvin does Tin melt? there is a table of element melting points on https://material-properties.org/",
+   "expected": "505.1"
+  },
+  {
+   "id": "c3_table_flavor_01",
+   "family": "c3_table_flavor",
+   "role": "learn",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "On https://kitchen.applitools.com/ open the Table ingredient and tell me the flavor listed for Lemon",
+   "expected": "Bitter"
+  },
+  {
+   "id": "c3_table_flavor_02",
+   "family": "c3_table_flavor",
+   "role": "exact",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "On https://kitchen.applitools.com/ open the Table ingredient and tell me the flavor listed for Lemon",
+   "expected": "Bitter"
+  },
+  {
+   "id": "c3_table_flavor_03",
+   "family": "c3_table_flavor",
+   "role": "sibling",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "On https://kitchen.applitools.com/ open the Table ingredient and tell me the flavor listed for Banana",
+   "expected": "Sweet"
+  },
+  {
+   "id": "c3_table_flavor_04",
+   "family": "c3_table_flavor",
+   "role": "reworded",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "Go to https://kitchen.applitools.com/, open Table and report which flavor Onion has in it",
+   "expected": "Bitter"
+  },
+  {
+   "id": "c3_table_flavor_05",
+   "family": "c3_table_flavor",
+   "role": "casual",
+   "start_url": "https://kitchen.applitools.com/",
+   "task": "what flavor does the table on https://kitchen.applitools.com/ give for Carrots?",
+   "expected": "Sweet"
+  },
+  {
+   "id": "c4_shark_status_01",
+   "family": "c4_shark_status",
+   "role": "learn",
+   "start_url": "https://www.sharksider.com/",
+   "task": "On https://www.sharksider.com/ open the page of the Tiger Shark and tell me its IUCN status",
+   "expected": "Near Threatened"
+  },
+  {
+   "id": "c4_shark_status_02",
+   "family": "c4_shark_status",
+   "role": "exact",
+   "start_url": "https://www.sharksider.com/",
+   "task": "On https://www.sharksider.com/ open the page of the Tiger Shark and tell me its IUCN status",
+   "expected": "Near Threatened"
+  },
+  {
+   "id": "c4_shark_status_03",
+   "family": "c4_shark_status",
+   "role": "sibling",
+   "start_url": "https://www.sharksider.com/",
+   "task": "On https://www.sharksider.com/ open the page of the Lemon Shark and tell me its IUCN status",
+   "expected": "Vulnerable"
+  },
+  {
+   "id": "c4_shark_status_04",
+   "family": "c4_shark_status",
+   "role": "reworded",
+   "start_url": "https://www.sharksider.com/",
+   "task": "Go to https://www.sharksider.com/, look up the Goblin Shark and report the IUCN status its page lists",
+   "expected": "Least Concern"
+  },
+  {
+   "id": "c4_shark_status_05",
+   "family": "c4_shark_status",
+   "role": "casual",
+   "start_url": "https://www.sharksider.com/",
+   "task": "how endangered is the Nurse Shark? I want the IUCN status from its page on https://www.sharksider.com/",
+   "expected": "Vulnerable"
+  },
+  {
+   "id": "c5_article_author_01",
+   "family": "c5_article_author",
+   "role": "learn",
+   "start_url": "https://demo.realworld.show/",
+   "task": "On https://demo.realworld.show/ find the article How to Learn JavaScript Efficiently in the global feed and tell me the user name of its author",
+   "expected": "johndoe"
+  },
+  {
+   "id": "c5_article_author_02",
+   "family": "c5_article_author",
+   "role": "exact",
+   "start_url": "https://demo.realworld.show/",
+   "task": "On https://demo.realworld.show/ find the article How to Learn JavaScript Efficiently in the global feed and tell me the user name of its author",
+   "expected": "johndoe"
+  },
+  {
+   "id": "c5_article_author_03",
+   "family": "c5_article_author",
+   "role": "sibling",
+   "start_url": "https://demo.realworld.show/",
+   "task": "On https://demo.realworld.show/ find the article Building Scalable APIs with Node.js in the global feed and tell me the user name of its author",
+   "expected": "mikewilson"
+  },
+  {
+   "id": "c5_article_author_04",
+   "family": "c5_article_author",
+   "role": "reworded",
+   "start_url": "https://demo.realworld.show/",
+   "task": "Go to https://demo.realworld.show/, look in the feed for Introduction to Machine Learning for Developers and report the user name of who wrote it",
+   "expected": "sarahchen"
+  },
+  {
+   "id": "c5_article_author_05",
+   "family": "c5_article_author",
+   "role": "casual",
+   "start_url": "https://demo.realworld.show/",
+   "task": "who wrote React Hooks: Best Practices and Common Pitfalls? it's in the feed on https://demo.realworld.show/, I need the user name",
+   "expected": "janesmith"
+  },
+  {
+   "id": "c6_series_winner_01",
+   "family": "c6_series_winner",
+   "role": "learn",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "On https://www.baseball-almanac.com/ open the World Series page and tell me which team won the 1986 World Series",
+   "expected": "New York Mets"
+  },
+  {
+   "id": "c6_series_winner_02",
+   "family": "c6_series_winner",
+   "role": "exact",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "On https://www.baseball-almanac.com/ open the World Series page and tell me which team won the 1986 World Series",
+   "expected": "New York Mets"
+  },
+  {
+   "id": "c6_series_winner_03",
+   "family": "c6_series_winner",
+   "role": "sibling",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "On https://www.baseball-almanac.com/ open the World Series page and tell me which team won the 1987 World Series",
+   "expected": "Minnesota Twins"
+  },
+  {
+   "id": "c6_series_winner_04",
+   "family": "c6_series_winner",
+   "role": "reworded",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "Go to https://www.baseball-almanac.com/, open the list of World Series and report the winner of 1979",
+   "expected": "Pittsburgh Pirates"
+  },
+  {
+   "id": "c6_series_winner_05",
+   "family": "c6_series_winner",
+   "role": "casual",
+   "start_url": "https://www.baseball-almanac.com/",
+   "task": "who won the World Series in 1988? look it up on https://www.baseball-almanac.com/",
+   "expected": "Los Angeles Dodgers"
+  }
+ ]
+}
