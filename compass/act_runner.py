@@ -53,10 +53,12 @@ from compass.actions import (
     expected_line,
     fill_in,
     is_external,
+    line_under,
     make_answer_spec,
     observed_change,
     open_fields,
     out_of_place,
+    place_under,
     read_answer,
     render_observation,
     route_skill,
@@ -155,6 +157,7 @@ READ_SCHEMA: dict[str, Any] = {
     "properties": {"done": {"type": "boolean"}, "answer": {"type": "string"}, "evidence": {"type": "string"}},
 }
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
+SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
 READ_CHARS = 8000  # of the page's text
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
@@ -580,7 +583,7 @@ class ActionRunner:
                     "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills[:8]]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
-                                       deadline=deadline, most_s=TURN_S, json_schema=ROUTE_SCHEMA, schema_name="route",
+                                       deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
                                        messages=[{"role": "user", "content": json.dumps({
                                            "new_task": task, "start_url": url, "routes": listing, "pieces": list_pieces(pieces)})}])
         except (TimeoutError, BudgetExceeded):
@@ -864,12 +867,15 @@ class ActionRunner:
             way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
             # the value steers no step, it only names the card the answer is in: each card has such a line
             only = bool(way) and way["param"] not in acting | gaps(spec.get("pre"), spec.get("post"))
-            if exact or not (only or spec.get("row") or len({_low(x) for x in every}) > 1):
+            several = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
+            if not several and (exact or not (only or spec.get("row"))):
                 return answer, line, "line"
             # a table row known only by the data in it, or a line like others: the answer must also stand where it
             # stood, there or in the row that says what the task names
-            there = [] if only else [tab.read_el(el)] if el else []
+            there = [tab.read_el(el)] if el and (exact or not only) else []
             there += [tab.read_beside(str(values.get(way["param"]) or ""), way)] if way else []
+            if exact and spec.get("place"):
+                there.append(read_answer({**spec, "fresh": False}, line_under(spec["place"], text, values), values)[0])
             for said in filter(None, there):
                 got = next((x for x in every or [answer] if _low(x) == _low(said)), None)
                 if got:
@@ -1144,7 +1150,7 @@ class ActionRunner:
         t0 = time.monotonic()
         try:
             reply = self.eng._call_llm(meter, system=READ_SYSTEM, max_out=1200, effort=self.effort, tag="act_read",
-                                       deadline=deadline, most_s=TURN_S, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
+                                       deadline=deadline, most_s=SHORT_S, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
                                        messages=[{"role": "user", "content": f"TASK: {task}\n\n{done}\n\nURL: {url}\nPAGE TEXT:\n"
                                                                              f"{excerpt(text, tab.words, READ_CHARS)}{cut}"}])
         except BudgetExceeded:
@@ -1559,6 +1565,8 @@ class ActionRunner:
                                                                       start_text=out.get("start_text") or "")[0]) == _low(out["answer"]):
                     answer_spec = known
                     break
+        if place := place_under(answer_spec, out.get("final_text") or "", params):
+            answer_spec["place"] = place
         if answer_spec["kind"] == "pattern" and (fact := inline_fact(answer_spec, task, params)):
             answer_spec["inline"] = fact
         title = "" if fixed or under else title_beside(answer_spec, task, params)
