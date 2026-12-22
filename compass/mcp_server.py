@@ -49,7 +49,7 @@ To DO something on a site (log in, search, filter, fill a form, add to a cart) u
    and saved pieces of them, which can do the first steps of a new task).
 2. act_step(session_id, steps) with element numbers from the page you were shown. Batch steps on one page.
 3. act_done(session_id, answer, evidence, params, keep_open=false): evidence is one whole line of page text that proves the
-   result; params are the values from the task that a similar task would change. Compass saves the route,
+   result; params are the values from the task that a similar task would change. A list, or several facts: use table. Compass saves the route,
    so the next such task replays with no model. Pass keep_open=true when a follow-up turn needs the same live tab,
    filters, or downloads, then continue with act_start(task, continue_session=session_id). Steps that send data stop unless allow_sends=true.
 Even then, a step that commits to something (buy, pay, post, send, delete, book) needs the user's own yes. Compass asks
@@ -71,6 +71,12 @@ ACT_STEPS_HELP = (
     "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
     "A step that opens another page must be the last one."
+)
+
+TABLE_HELP = (
+    "Only when the task asks for more than one value: {names: [\"title\", \"price\"], rows: [[\"Kettle\", \"$31.00\"], ...]}. A list has one row for "
+    "each thing, in page order; several facts about one thing are one row, and evidence then holds the whole line of each fact, one per line. "
+    "Each value exactly as the page shows it, \"\" when the thing has none."
 )
 
 STEPS_HELP = (
@@ -329,14 +335,15 @@ def build_mcp(
     @mcp.tool(structured_output=True)
     def act_done(
         session_id: Annotated[str, Field(description="session_id from act_start")],
-        answer: Annotated[str, Field(description="Only the value the task asks for, as the page shows it")],
-        evidence: Annotated[str, Field(description="One whole line copied from the page text that shows the answer")],
+        answer: Annotated[str, Field(description="Only the value the task asks for, as the page shows it (\"\" with a table)")] = "",
+        evidence: Annotated[str, Field(description="One whole line copied from the page text that shows the answer")] = "",
         params: Annotated[list[dict[str, str]], Field(description="[{name, value}] for every value from the task a "
                                                                   "similar task would change, snake_case names")] = [],  # noqa: B006
+        table: Annotated[dict[str, Any], Field(description=TABLE_HELP)] = {},  # noqa: B006
         keep_open: Annotated[bool, Field(description="True to keep the browser tab open for a follow-up act_start(continue_session=...)")] = False,
     ) -> dict[str, Any]:
         """Finish: the evidence must be on the page. Saves the route so the next such task replays with no model."""
-        return _safe(_acts().done, session_id, answer, evidence, params, keep_open=keep_open)
+        return _safe(_acts().done, session_id, answer, evidence, params, table=table, keep_open=keep_open)
 
     @mcp.tool(structured_output=True)
     def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> dict[str, Any]:

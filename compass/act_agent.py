@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
-from compass import sessions
+from compass import sessions, several
 from compass.act_runner import ActionRunner, _describe, commit_steps
 from compass.actions import (
     Tab,
@@ -272,13 +272,14 @@ class AgentActions:
         return out
 
     def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None,
-             *, keep_open: bool = False) -> dict[str, Any]:
+             *, table: dict[str, Any] | None = None, keep_open: bool = False) -> dict[str, Any]:
         s = self._get(session_id)
         if s is None or not s.tab.is_alive():
             if s is not None:
                 self._end(s, "session_lost")
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
-        data = {"answer": answer, "evidence": evidence, "params": _with_passwords(params or [], s.recorded, s.task)}
+        data = several.tidy({"answer": answer, "evidence": evidence, "table": table,
+                             "params": _with_passwords(params or [], s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
             out = self._page(s, status="driving", ok=False)
@@ -474,7 +475,8 @@ class AgentActions:
         self.runner._save_trace(trace)
         res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,
                             skill_id=skill_id, reason=None, evidence=evidence, elapsed_s=time.monotonic() - s.started, model_calls=0, usd=0.0,
-                            metadata={"kind": "action", "trace": trace})
+                            metadata={"kind": "action", "trace": trace, **({"data": s.tab.table} if status == "verified" and
+                                                                                   s.tab is not None and s.tab.table is not None else {})})
         self.eng._record(s.site, res)
         out = res.to_dict()
         out["steps"] = [{k: x.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (x.get("target") or {}).get("name")}

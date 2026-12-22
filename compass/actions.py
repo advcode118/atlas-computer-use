@@ -38,6 +38,7 @@ from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.fields import as_field
 from compass.files import file_text, free_path
+from compass import several
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
@@ -1047,6 +1048,7 @@ class Tab:
         if self.confirm is not None:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
+        self.table: Any = None  # the last answer when it was more than one value: a dict, or one for each thing of a list
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
         self.attachments: list[dict[str, Any]] = []
@@ -1814,6 +1816,27 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    def learn_list(self, rows: list[list[str]]) -> dict | None:
+        """The repeating block on the page that ``rows`` were read from, and the way to each value in it."""
+        try:
+            return self.on(lambda tab: tab.evaluate("(rows) => {" + _PRELUDE + several.LEARN_LIST_JS + "}", rows))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def uncut(self, values: list[str]) -> dict[str, str]:
+        """The whole of each text that the page cuts short with dots, where a tooltip has it."""
+        cut = [v for v in dict.fromkeys(values) if re.search(r"(?:\.{3}|\u2026)$", v)]
+        try:
+            return self.on(lambda tab: tab.evaluate("(cut) => {" + _PRELUDE + several.UNCUT_JS + "}", cut)) if cut else {}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def read_list(self, spec: dict) -> dict | None:
+        try:
+            return self.on(lambda tab: tab.evaluate("(spec) => {" + _PRELUDE + several.READ_LIST_JS + "}", spec))
+        except Exception:  # noqa: BLE001
+            return None
+
     def read_label(self, label: str, block: bool = False) -> str | None:
         try:
             return self.on(lambda tab: tab.evaluate(READ_LABEL_JS, [label, block]))
@@ -2179,12 +2202,11 @@ def acting_params(skill: dict) -> set[str]:
         or rx.search(str((st.get("after") or {}).get("url") or ""))  # the search box's button: /search?q={product}
         or (st.get("verb") == "press" and i and steps[i - 1].get("verb") == "fill" and rx.search(str(steps[i - 1].get("value") or ""))))]
     # A link that only opened a page ("Drivers") did nothing about a value; its row on that page still has to say it.
-    if ans.get("beside") and all(st.get("verb") == "click" and (st.get("target") or {}).get("role") == "link"
-                                 and (st.get("after") or {}).get("url") for st in loose):
-        used.add(ans["beside"]["param"])
-    if not loose:
-        if ans.get("kind") == "pattern":
-            used.update(rx.findall(ans.get("pre") or "") + rx.findall(ans.get("post") or ""))
+    opened = all(st.get("verb") == "click" and (st.get("target") or {}).get("role") == "link" and (st.get("after") or {}).get("url") for st in loose)
+    named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | (
+        set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "")) if not loose and x.get("kind") == "pattern" else set())
+        for x in ans.get("facts") or [ans]]
+    used.update(set.intersection(*named))  # of several facts, each has to be that value's own
     return used
 
 

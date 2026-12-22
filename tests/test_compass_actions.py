@@ -72,8 +72,8 @@ class Actor:
             self.reads.append(msg)
             read = self.turns.pop(0)["read"] if self.turns and "read" in self.turns[0] else {}
             time.sleep(read.get("sleep", 0))
-            read = read if "answer" in read else {}
-            return {"json": {"done": bool(read), "answer": read.get("answer", ""), "evidence": read.get("evidence", "")},
+            read = read if "answer" in read or "table" in read else {}
+            return {"json": {"done": bool(read), "answer": read.get("answer", ""), "evidence": read.get("evidence", ""), "table": read.get("table")},
                     "text": "", "usd": 0.0005, "attempts": 1}
         self.calls += 1
         self.seen.append(msg)
@@ -95,7 +95,7 @@ class Actor:
             steps.append({"verb": verb, "el": idx, "value": value})
         data = {"note": "", "steps": steps, "done": bool(turn.get("done")), "answer": turn.get("answer", ""),
                 "evidence": turn.get("evidence", ""), "expect": turn.get("expect", ""), "impossible": turn.get("impossible", ""),
-                "last": bool(turn.get("last")),
+                "last": bool(turn.get("last")), "table": turn.get("table"),
                 "params": [{"name": k, "value": v} for k, v in turn.get("params", {}).items()]}
         return {"json": data, "text": json.dumps(data), "usd": 0.001, "attempts": 1}
 
