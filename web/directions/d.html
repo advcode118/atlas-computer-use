@@ -1,0 +1,61 @@
+<header class="top"><div class="in">
+  <a class="mark" href="#main"><img width="36" height="36" src="compass.svg" alt="">Compass</a>
+  <nav id="nav" aria-label="Main"><a href="#results">Results</a><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#workflow">Integrations</a><a href="#install">Install</a><a href="#questions">FAQ</a></nav>
+  <a class="button primary" href="#install">Install</a>
+  <button class="menu" type="button" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></button>
+</div></header>
+<main id="main">
+<section class="proof" aria-label="Every run"><div class="in">
+  <div class="claim"><h1>Compass remembers how a website works, so asking again takes {{again_s}} seconds instead of {{again_bu}}.</h1>
+  <p>It saves the steps your AI agent takes and replays them on the live page. Each dot is one real task, on {{sites}} websites we hadn't tuned it for.</p></div>
+  <div class="pick" role="group" aria-label="Which runs"><button type="button" data-again="1" aria-pressed="true">Repeats</button><button type="button" data-again="0" aria-pressed="false">First runs</button></div>
+  <div class="plot"><svg id="plot" role="img" aria-label="Time taken by every task. Compass repeats average {{again_s}} seconds, Browser Use {{again_bu}} seconds."></svg><p id="tip" role="status"></p></div>
+</div></section>
+<section class="tally"><div class="in">
+  <div><b>{{again_usd}}</b><p>for 100 repeats. Browser Use: {{again_usd_bu}}.</p></div>
+  <div><b>{{saved_n}} of {{n_again}}</b><p>repeats needed no model at all, and took {{saved_s}}s on average.</p></div>
+  <div><b>{{right}} of {{n_all}}</b><p>answers right. Browser Use: {{right_bu}}. Both misses were on one site.</p></div>
+</div></section>
+<section id="results"><div class="in">
+  <div class="bench-head"><h2>Tasks and lookups, side by side</h2><div class="legend"><span>Compass</span><span>Browser Use</span></div></div>
+  {{boards}}{{more}}
+</div></section>
+<section id="demo"><div class="in">
+  <div class="demo-head"><div><h2>Watch one of them</h2><p class="lede">Adding a Pixel 4 to a cart. Compass had done it once before, for a Samsung.</p></div>{{switch}}</div>
+  <div id="film" class="demo-anchor">{{race}}{{single}}</div>{{runs}}
+</div></section>
+{{how}}{{workflow}}{{install}}{{limits}}{{questions}}
+</main>
+{{foot_short}}
+<script>{
+const rows = {{dots}};
+const svg = document.querySelector('#plot'), tip = document.querySelector('#tip'), buttons = [...document.querySelectorAll('.pick button')];
+const NS = 'http://www.w3.org/2000/svg', MAX = 30;
+let again = 1;
+const add = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; svg.append(n); return n; };
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const draw = () => {
+  const w = svg.clientWidth, small = w < 620, lane = small ? 178 : 176, h = lane * 2 + 44, r = small ? 3.7 : 7.5;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.style.height = `${h}px`; svg.replaceChildren();
+  const x = (s) => 8 + (w - 16) * Math.min(s, MAX) / MAX;
+  for (let s = 0; s <= MAX; s += 5) { add('line', { x1: x(s), x2: x(s), y1: 0, y2: lane * 2 + 8, class: 'grid' }); add('text', { x: x(s), y: h - 8, class: 'tick', 'text-anchor': s ? s === MAX ? 'end' : 'middle' : 'start' }, s === MAX ? `${s}s` : s ? s : '0s'); }
+  const list = rows.filter((d) => d[1] === again);
+  [['Compass', 2, 4, 'us'], ['Browser Use', 3, 5, 'bu']].forEach(([name, at, ok, cls], i) => {
+    const mid = lane * i + lane / 2 + 18, placed = [];
+    for (const d of [...list].sort((a, b) => a[at] - b[at])) {
+      const cx = x(d[at]); let k = 0, cy = mid;
+      while (placed.some((p) => (p[0] - cx) ** 2 + (p[1] - cy) ** 2 < (2 * r + 1) ** 2)) { k += 1; cy = mid + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (r * .9); }
+      placed.push([cx, cy]);
+      const dot = add('circle', { cx, cy, r, class: `${cls}${d[ok] ? '' : ' miss'}` });
+      dot.onpointerenter = () => { tip.textContent = `${d[0]}: Compass ${d[2].toFixed(1)}s, Browser Use ${d[3].toFixed(1)}s${d[ok] ? '' : '. Wrong answer'}`; };
+    }
+    const m = mean(list.map((d) => d[at]));
+    add('line', { x1: x(m), x2: x(m), y1: lane * i + 34, y2: lane * (i + 1) + 2, class: `mean ${cls}` });
+    const right = x(m) + 230 > w;
+    add('text', { x: right ? w - 2 : x(m) + 8, y: lane * i + 26, class: `lab ${cls}`, 'text-anchor': right ? 'end' : 'start' }, `${name}, ${m.toFixed(1)}s average`);
+  });
+  tip.textContent = again ? 'Hollow dots are wrong answers.' : 'The first time on a site, Compass still needs the model.';
+};
+for (const b of buttons) b.onclick = () => { again = +b.dataset.again; for (const o of buttons) o.setAttribute('aria-pressed', o === b); draw(); };
+const ro = new ResizeObserver(draw); ro.observe(svg.parentElement);
+}</script>

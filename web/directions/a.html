@@ -1,0 +1,37 @@
+<header class="top"><div class="in">
+  <a class="mark" href="#main"><img width="36" height="36" src="compass.svg" alt="">Compass</a>
+  <nav id="nav" aria-label="Main"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#results">Benchmarks</a><a href="#install">Install</a><a href="#questions">FAQ</a></nav>
+  <a class="github button" href="{{repo}}"><img src="github.svg" width="18" height="18" alt="">GitHub<svg aria-hidden="true"><use href="#external"/></svg></a>
+  <button class="menu" type="button" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></button>
+</div></header>
+<main id="main">
+<section class="hero" aria-label="Compass"><div class="in">
+  {{planet}}
+  <div class="pitch">
+    <h1>Give your AI a browser that remembers.</h1>
+    <p>Compass saves the steps your AI takes on a website, then runs them again on the live page. The model only steps in when something changes.</p>
+    <div class="go"><p>Paste this into your agent</p>{{prompt}}</div>
+    <p class="fits"><img src="claude.svg" alt=""><img src="antigravity.svg" alt=""><img src="openai.svg" alt=""><img src="vscode.svg" alt=""><img src="cursor.svg" alt=""><img src="python.svg" alt=""><a href="#manual">Claude Code, Antigravity, Codex and nine more</a></p>
+  </div>
+</div></section>
+<section id="demo"><div class="in">
+  <div class="demo-head"><div><h2>The second time takes {{demo_again}} seconds</h2>
+  <p class="lede">Both add a Pixel 4 to the cart and read the subtotal. Compass reuses steps it saved from a Samsung run. Browser Use starts from scratch.</p></div>{{switch}}</div>
+  <div id="film" class="demo-anchor">{{race}}{{single}}</div>
+  {{runs}}
+</div></section>
+{{how}}
+<section id="results"><div class="in">
+  <div class="bench-head"><h2>{{faster}} times faster on repeats, over {{n_again}} tasks</h2><div class="legend"><span>Compass</span><span>Browser Use</span></div></div>
+  <p class="lede">Same jobs and same model, on websites we hadn't tuned for. Compass got {{wrong}} of {{n_all}} tasks wrong; Browser Use got none wrong.</p>
+  {{boards}}{{more}}
+</div></section>
+<section class="install" id="install"><div class="in" id="manual">
+  <h2>Set it up yourself</h2><p class="lede">Prefer not to paste the message? Pick your app.</p>
+  {{board}}
+</div></section>
+<section id="questions"><div class="in ask"><div><h2>Good to know</h2>
+  <ul class="off"><li><b>One-off jobs:</b> the first run can cost more. It pays off when you repeat.</li><li><b>Your open tabs:</b> Compass uses its own clean browser.</li><li><b>Odd controls:</b> it can miss unusual buttons.</li><li><b>Bot checks:</b> it doesn't try to get past them.</li></ul></div>
+  <div>{{faq}}</div></div></section>
+</main>
+{{foot_short}}

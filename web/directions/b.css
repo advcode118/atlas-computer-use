@@ -1,0 +1,45 @@
+/* B. Split screen: the first thing you see is the race itself, one colour a side. */
+:root { --paper: #0c0d10; --on-course: #170a02; --course-text: #ff9967; --good: #8ff0a8; --soft: #bfc2c8 }
+.glyph { width: 32px; height: 32px; color: var(--course) }
+.top { border: 0 } .top .in { width: 94%; max-width: 1640px }
+.split .race-stage[hidden] { display: block }
+.demo-anchor:has(>.stage[hidden]) { display: none }
+main>section.split { padding: 0; border: 0 }
+.line { width: min(94%, 1640px); margin: 14px auto 26px; display: flex; align-items: end; justify-content: space-between; gap: 40px }
+.line h1 { font-size: clamp(34px, 4.3vw, 70px); margin: 0; flex: 1; max-width: 12.5em }
+.line p { font-size: 17px; max-width: 330px }
+.line .button { flex: none }
+.split .race-grid { gap: 0 }
+.split .race-card { border: 0; border-radius: 0; background: var(--first); color: #10161f; padding: clamp(18px, 3vw, 48px); box-shadow: none !important }
+.split .race-card.us { background: var(--course); color: var(--on-course) }
+.split .race-bar { background: none; border: 0; padding: 0 0 20px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0 20px }
+.split .race-who i,.split .race-tag { display: none }
+.split .race-card :is(b,em,span,.race-meta,.race-step) { color: inherit }
+.split .race-who b { font-size: clamp(22px, 2vw, 32px); letter-spacing: -.035em; font-weight: 600 }
+.split .race-who em { display: none }
+.split .race-meta { grid-column: 1; margin: 0; font-size: 16px }
+.split .race-bar .race-clock { grid-column: 2; grid-row: 1/3; font-size: clamp(62px, 9vw, 150px); line-height: .8; font-weight: 560; letter-spacing: -.065em; min-width: 2.3em; color: inherit }
+.split .race-screen { border-radius: 10px; box-shadow: 0 18px 50px #0004 }
+.split .race-foot { background: none; border: 0; padding: 18px 0 0; font-size: 18px }
+.split .race-step { font-weight: 560 }
+.split .race-done,.split .race-think { display: none }
+.split .race-controls { margin: 0; border: 0; border-radius: 0; background: #000; justify-content: center; padding: 20px }
+.split .race-btn { background: var(--ink); border-color: var(--ink); color: #000; box-shadow: none }
+.split .race-summary { font-size: 17px }
+#end { display: none }
+#uses,#results,#limits { background: #14161a }
+#how,.install,#questions { background: var(--paper) }
+.say .cmd { background: var(--course); border: 0; color: var(--on-course); padding: 18px }
+.say .cmd pre { color: inherit; font-size: 16px; font-weight: 600 }
+.say .copy { background: var(--on-course); color: #fff; border: 0; padding: 9px 18px }
+.say .copy:hover { background: #000 }
+@media (min-width: 1001px) { .split .race-screen { width: min(100%, 74vh) } }
+@media (max-width: 1000px) { .line { display: block } .line p { margin: 12px 0 18px; max-width: 520px } }
+@media (max-width: 1000px) and (min-width: 480px) { .split .race-grid { grid-template-columns: 1fr 1fr } }
+@media (max-width: 740px) {
+  .split .race-card { padding: 16px 5.5% 18px }
+  .split .race-bar { padding-bottom: 12px }
+  .split .race-bar .race-clock { font-size: 58px }
+  .split .race-foot { padding-top: 10px; font-size: 16px }
+  .split .race-meta { font-size: 14px; white-space: normal }
+}

@@ -1,0 +1,2 @@
+Overpass, Libre Franklin and Archivo are used under the SIL Open Font License 1.1 (https://openfontlicense.org), from Google Fonts.
+map.svg is drawn by make_map.py.

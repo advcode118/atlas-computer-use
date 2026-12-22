@@ -1,0 +1,25 @@
+<header class="top"><div class="in">
+  <a class="mark" href="#main"><img width="36" height="36" src="compass.svg" alt="">Compass</a>
+  <nav id="nav" aria-label="Main"><a href="#demo">Demo</a><a href="#uses">Use cases</a><a href="#workflow">Integrations</a><a href="#results">Benchmarks</a><a href="#install">Install</a><a href="#questions">FAQ</a></nav>
+  <a class="github button" href="{{repo}}"><img src="github.svg" width="18" height="18" alt="">GitHub</a>
+  <button class="menu" type="button" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></button>
+</div></header>
+<main id="main">
+<section class="field" aria-label="Compass">
+  {{map}}
+  <div class="card"><h1>Your AI finds the way once.</h1>
+    <p>The first time, it wanders. Compass keeps the good steps, and next time goes straight there.</p>
+    <p class="keys"><span class="k1">First run, {{first_s}}s</span><span class="k2">After that, {{again_s}}s</span></p>
+    <div class="actions"><a class="button primary" href="#install">Install Compass</a><a class="button watch" href="#film">Watch it run</a></div>
+  </div>
+</section>
+<div class="course">
+<section id="demo"><div class="in">
+  <div class="demo-head"><div><h2>Same shop, different phone</h2>
+  <p class="lede">Compass learned these steps buying a Samsung. Here it repeats them for a Pixel 4, next to Browser Use starting from scratch.</p></div>{{switch}}</div>
+  <div id="film" class="demo-anchor">{{race}}{{single}}</div>{{runs}}
+</div></section>
+{{how}}{{uses}}{{workflow}}{{results}}{{install}}{{limits}}{{questions}}
+</div>
+</main>
+{{foot_short}}

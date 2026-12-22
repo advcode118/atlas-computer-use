@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compass site: five directions</title>
+<meta name="claude:search" content="Five alternative designs for the Compass website beside the current one. Each is a full working page that opens in a viewer at desktop or phone width, with a note on what changes and what it costs. A design shotgun or comparison board.">
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111214);--ink:light-dark(#111214,#f4f4f4);--soft:light-dark(#54575d,#b3b6bc);--line:light-dark(#d5d7db,#34363b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;min-height:100vh;overflow-x:clip}
+button,a{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid #ff773e;outline-offset:2px}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:6px 16px;overflow-x:auto}
+.bar button{min-height:44px;padding:0 14px;border-radius:6px;white-space:nowrap;font-weight:600}
+.bar button:hover{background:var(--line)}.bar [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.size{margin-left:auto;display:flex;gap:4px}
+.all{width:min(94%,1500px);margin:36px auto 70px}
+h1{font-size:clamp(30px,3.4vw,44px);line-height:1.08;letter-spacing:-.03em;margin:0 0 10px;text-wrap:balance}
+.all>p{max-width:720px;margin:0 0 34px;color:var(--soft);font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:40px 28px}
+.grid button{display:block;width:100%;padding:0;text-align:left}
+.grid img{display:block;width:100%;aspect-ratio:1440/900;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:8px}
+.grid button:hover img{border-color:var(--ink)}
+h2{font-size:21px;letter-spacing:-.02em;margin:14px 0 4px}
+.grid p{margin:0;color:var(--soft)}.grid p+p{margin-top:6px}.grid b{color:var(--ink);font-weight:600}
+.view{flex:1;display:grid;grid-template-rows:auto 1fr;background:light-dark(#e9eaed,#000)}
+.view p{margin:0;padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--line);font-size:15px;color:var(--soft)}
+iframe{display:block;width:100%;height:calc(100vh - 104px);min-height:560px;border:0;margin:auto;background:#fff}
+.phone iframe{width:min(390px,100%);height:min(844px,calc(100vh - 124px));margin:10px auto}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="Designs"><span id="tabs" style="display:contents"></span><span class="size" id="size"><button type="button" data-size="">Desktop</button><button type="button" data-size="phone">Phone</button></span></nav>
+<main class="all" id="all"><h1>Five directions for the Compass site</h1>
+<p>Every one is a full working page with the site's real copy, recordings and benchmark numbers. They run from closest to today to furthest from it. Click one to open it.</p>
+<div class="grid" id="grid"></div></main>
+<section class="view" id="view" hidden><p id="note"></p><iframe id="frame" title="Design"></iframe></section>
+<script>{
+const list = [
+ ['now', 'Today', 'The live design, for comparison.', ''],
+ ['a', 'A. Same look, shorter', 'Keeps the globe, the black and the orange. The install message moves into the first screen, and the page is about a third shorter.', 'Drops the use case and integration sections. Smallest change to ship.'],
+ ['b', 'B. Split screen', 'The race is the first thing you see: Compass on orange, Browser Use on blue, on one clock.', 'Loses the globe. The first screen depends on two videos loading.'],
+ ['c', 'C. The map', 'An orienteering map. The dashed line is the first run, wandering. The solid line is the saved steps, and it carries on down the page.', 'A new light identity with purple in place of orange, so the logo, icon and link preview would change too.'],
+ ['d', 'D. The evidence', 'All 69 repeat tasks on one chart, including the two wrong answers. Hover for each task.', 'The most open about results, but a drier first impression.'],
+ ['e', 'E. One colour', 'Orange edge to edge, a huge headline and one thing to do: copy the message.', 'The loudest. Leaves out use cases, integrations and how it works.'],
+];
+const $ = (s) => document.querySelector(s), tabs = $('#tabs'), root = document.documentElement;
+const button = (text, go) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.dataset.go = go; b.onclick = () => { location.hash = go; show(); }; return b; };
+tabs.append(button('All', 'all'));
+for (const [id, name, what, cost] of list) {
+  const tab = button(id === 'now' ? 'Today' : id.toUpperCase(), id); tab.title = name; tabs.append(tab);
+  const card = button('', id), img = document.createElement('img'), h = document.createElement('h2'), p = document.createElement('p');
+  img.src = `shot-${id}.jpg`; img.alt = ''; img.loading = 'lazy'; h.textContent = name; p.textContent = what; card.append(img, h, p);
+  if (cost) { const q = document.createElement('p'), b = document.createElement('b'); b.textContent = 'Trade-off: '; q.append(b, cost); card.append(q); }
+  $('#grid').append(card);
+}
+let size = '';
+const show = () => {
+  const id = location.hash.slice(1), one = list.find((x) => x[0] === id);
+  $('#all').hidden = !!one; $('#view').hidden = $('#size').hidden = !one;
+  for (const b of tabs.children) b.setAttribute('aria-pressed', b.dataset.go === (one ? id : 'all'));
+  for (const b of $('#size').children) b.setAttribute('aria-pressed', b.dataset.size === size);
+  $('#view').className = `view ${size}`;
+  if (one) { $('#note').textContent = `${one[1]}: ${one[2]}`; if ($('#frame').getAttribute('src') !== `${id}.html`) $('#frame').src = `${id}.html`; }
+  else $('#frame').removeAttribute('src');
+};
+for (const b of $('#size').children) b.onclick = () => { size = b.dataset.size; show(); };
+addEventListener('hashchange', show);
+addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const ids = ['all', ...list.map((x) => x[0])]; const i = Math.max(0, ids.indexOf(location.hash.slice(1))); location.hash = ids[(i + d + ids.length) % ids.length]; });
+show();
+}</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<header class="top"><div class="in">
+  <a class="mark" href="#main"><img width="36" height="36" src="compass.svg" alt="">Compass</a>
+  <nav id="nav" aria-label="Main"><a href="#demo">Demo</a><a href="#results">Numbers</a><a href="#manual">Set up by hand</a><a href="#questions">FAQ</a></nav>
+  <a class="github button" href="{{repo}}"><img src="github.svg" width="18" height="18" alt="">GitHub</a>
+  <button class="menu" type="button" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></button>
+</div></header>
+<main id="main">
+<section class="shout" id="install"><div class="in">
+  <h1>Give your AI a browser that remembers.</h1>
+  <div class="one"><p>It learns a website once, then repeats the job in seconds. Paste this into Claude Code, Codex or Antigravity:</p>{{prompt}}<p class="small">Free, open source and runs on your computer. <a href="#manual">Set it up by hand</a></p></div>
+</div></section>
+<section id="demo"><div class="in">
+  <div class="demo-head"><div><h2>{{demo_again}} seconds, then {{demo_bu}}</h2><p class="lede">The same task on the same clock. Compass is repeating steps it saved from another phone.</p></div>{{switch}}</div>
+  <div id="film" class="demo-anchor">{{race}}{{single}}</div>{{runs}}
+</div></section>
+<section id="results"><div class="in facts3">
+  <p><b>{{faster}}&times; faster</b><span>on {{n_again}} repeat tasks against Browser Use, with the same model.</span></p>
+  <p><b>{{cheaper}}% cheaper</b><span>on those repeats. Most needed no model at all.</span></p>
+  <p><b>{{wrong}} wrong of {{n_all}}</b><span>and it didn't notice. Browser Use got none wrong. We've since changed how it checks, but haven't measured it.</span></p>
+  {{more}}
+</div></section>
+<section class="plain"><div class="in">
+  <h2>It asks before it buys, posts or deletes.</h2><p>Leave it off for one-off jobs, for anything that needs your open Chrome tabs, and on sites that block bots.</p>
+</div></section>
+<section id="manual"><div class="in"><h2>Set it up by hand</h2>{{board}}</div></section>
+<section id="questions"><div class="in ask"><h2>Questions</h2><div>{{faq}}</div></div></section>
+</main>
+{{foot_short}}

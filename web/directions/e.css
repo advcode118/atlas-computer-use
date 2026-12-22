@@ -1,0 +1,27 @@
+/* E. One colour, one job: Compass orange from edge to edge, very large type, and one thing to do. */
+@font-face { font-family: Archivo; src: url(archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap }
+:root { color-scheme: light; --paper: #ff773e; --ink: #160700; --soft: #3a1503; --hair: #16070055; --panel: #ff8c5b; --course: #160700; --course-text: #160700; --on-course: #ff773e; --first: #fff1e8; --good: #0b3d1c; font-family: Archivo, Arial, sans-serif }
+::selection { background: #160700; color: #ff773e }
+:focus-visible { outline-color: #160700 }
+.glyph { width: 34px; height: 34px } .mark { font-weight: 800; font-stretch: 110%; letter-spacing: -.04em }
+.top,main>section { border: 0 } .top .in { width: 92%; max-width: 1640px } nav { color: var(--ink); font-weight: 600 } nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 5px }
+.button { background: none; border: 2px solid var(--ink); border-radius: 0 } .button:hover { background: var(--ink); color: var(--paper); border-color: var(--ink) } .github img { filter: brightness(0) } .github:hover img { filter: brightness(0) invert(1) }
+.primary { background: var(--ink); color: var(--paper); box-shadow: none } .primary:hover { background: #3a1503 }
+h1,h2 { font-weight: 850; font-stretch: 118%; letter-spacing: -.045em } h3 { font-weight: 750 } p { letter-spacing: 0 }
+main>section.shout { padding-block: clamp(10px, 3vw, 44px) 60px; min-height: calc(100vh - 74px); display: grid; align-items: stretch }
+.shout .in { width: min(92%, 1640px); display: grid; align-content: space-between; gap: 40px }
+.shout h1 { font-size: min(11.4vw, 25vh, 215px); line-height: .84; margin: 0; letter-spacing: -.06em; text-wrap: wrap }
+.one { width: min(760px, 100%); justify-self: end } .one p { font-size: 20px; line-height: 1.4; color: var(--ink) }
+.cmd { background: var(--ink); border: 0; border-radius: 0; padding: 18px; align-items: center } .cmd pre,.cmd code { color: #ffe9dc } .copy { background: var(--paper); border: 0; border-radius: 0; color: var(--ink); font-weight: 700; padding: 10px 18px } .copy:hover { background: #fff }
+.one .cmd { margin-block: 18px } .one pre { font-size: 16px } .one .small { font-size: 16px } p a,.panels a { color: var(--ink) }
+main>section#demo { background: #160700; --paper: #160700; --ink: #fff4ee; --soft: #e6c9ba; --hair: #4a2a1b; --panel: #220d03; --course: #ff773e; --course-text: #ff9c6e; --on-course: #160700; --first: #d9c2b5; color: var(--ink) }
+#demo .button { border-color: var(--course) } #demo .primary:hover { background: #ff9467; color: #160700 }
+.race-card,.stage,.race-controls,.mode-switch,.mode-switch button,.board,.tabs button,.track .bar { border-radius: 0 }
+main>section#results,main>section#demo+section { background: var(--paper) }
+.facts3>p { display: grid; grid-template-columns: 2.1fr 1fr; gap: 40px; align-items: end; border-bottom: 3px solid var(--ink); padding-block: 22px; margin: 0 } .facts3 b { font-size: clamp(42px, 6.6vw, 108px); line-height: .9; font-weight: 850; font-stretch: 110%; letter-spacing: -.055em; color: var(--ink) } .facts3 span { font-size: 19px; line-height: 1.4; color: var(--ink) }
+.more summary { color: var(--ink); font-weight: 700 } .cap,.note { color: var(--soft) }
+main>section.plain { background: #160700 } .plain h2 { font-size: clamp(36px, 6vw, 92px); line-height: .94; color: #ff773e; max-width: 11em } .plain p { color: #ffe9dc; font-size: 20px; max-width: 640px }
+.board { border: 3px solid var(--ink); background: none } .tabs { border-right: 3px solid var(--ink) } .tabs button { color: var(--ink) } .tabs button:hover { color: var(--ink); background: #ffffff33 } .tabs [aria-selected=true],.os [aria-pressed=true] { background: var(--ink); color: var(--paper) }
+details { border-bottom-width: 2px; border-color: var(--ink) } summary { font-weight: 650 } summary::after { color: var(--ink) }
+footer { background: #160700; --ink: #fff4ee; --soft: #e6c9ba; --hair: #4a2a1b; color: var(--ink) } footer .glyph { color: #ff773e }
+@media (max-width: 740px) { nav { background: var(--ink); color: var(--paper) } nav a:hover { color: #fff } .shout h1 { font-size: 13.1vw; line-height: .9 } main>section.shout { min-height: 0; padding-bottom: 40px } .facts3>p { grid-template-columns: 1fr; gap: 10px } .facts3 b { font-size: 11.2vw } .tabs { border: 0; border-bottom: 3px solid var(--ink) } .one .copy { align-self: stretch; text-align: center; min-height: 48px } }

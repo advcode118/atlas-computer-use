@@ -1,0 +1,31 @@
+/* A. Same look, shorter: the install line and the demo do the work; one text size up; three sections folded away. */
+:root { --on-course: #140b05; --course-text: #ff9967; --good: #8ff0a8; --soft: #c2c2c6 }
+.hero .in { min-height: clamp(560px, 45vw, 680px) }
+@media (min-width: 741px) { .planet { left: 84%; width: 82% } }
+h1 { max-width: 9.6em; font-size: min(5.6vw, 82px); margin: 0 0 22px }
+.pitch { padding: 60px 0; width: min(54%, 660px) }
+.pitch p { max-width: 560px }
+.go { margin-top: 34px }
+.go>p { font-size: 15px; color: var(--ink); font-weight: 540 }
+.go .cmd { margin-top: 10px; border-color: #a34e29; background: #150e0aee; padding: 14px; align-items: center; border-radius: 14px }
+.go pre { font-size: 15px }
+.go .copy { background: var(--course); border-color: var(--course); color: #140b05; font-weight: 600; font-size: 15px; padding: 11px 20px; border-radius: 9px }
+.go .copy:hover { background: #ff9467 }
+.pitch .fits { display: flex; align-items: center; gap: 12px; margin-top: 20px; font-size: 15px; flex-wrap: wrap }
+.fits img { width: 19px; height: 19px; filter: brightness(0) invert(1); opacity: .8 }
+.fits a { color: var(--soft) }
+.off { list-style: none; padding: 0; margin-top: 26px; display: grid; gap: 14px; color: var(--soft); max-width: 400px }
+.off b { color: var(--ink); font-weight: 560 }
+.subject h3+p,.use-card p,.stop p { font-size: 17px }
+#how { background: #101113 }
+#how+#results { background: var(--paper) }
+#install { background: #101113 }
+@media (max-width: 740px) {
+  .pitch { width: 100%; padding-top: 24px; min-width: 0 }
+  h1 { font-size: min(11vw, 68px); margin-inline: auto }
+  .go { text-align: left }
+  .go .cmd { align-items: stretch }
+  .go .copy { align-self: stretch; text-align: center; min-height: 46px }
+  .pitch .fits { justify-content: center }
+  .planet { width: min(105vw, 540px); margin: -4% 0 -9% }
+}
