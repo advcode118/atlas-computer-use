@@ -610,14 +610,13 @@ def test_the_heading_before_a_name_in_some_code():
     assert telling_line("Conflict", code, text.replace("409", "410"), task, {"code": "409"}) == code
 
 
-def test_a_page_that_did_not_answer_what_was_typed_teaches_nothing(tmp_path, shop, page):  # noqa: F811
-    page("/lcm", "<input aria-label=Numbers><p>Example: the LCM of 24 and 36?</p><p>Ask away</p>")
+def test_a_line_that_was_there_before_the_typing_is_no_answer_for_other_values(tmp_path, shop, page):  # noqa: F811
+    page("/lcm", "<input aria-label=Numbers oninput=\"o.textContent='Typing'\"><p id=o>Ready</p><p>Example: the LCM of 24 and 36?</p>")
     turn = lambda a, b: [{"steps": [("fill", ("textbox", "Numbers"), f"{a}, {b}")], "params": {"a": a, "b": b}},  # noqa: E731
                          {"done": True, "answer": "36", "evidence": "Example: the LCM of 24 and 36?", "params": {"a": a, "b": b}}]
     eng = _eng(tmp_path, Actor([*turn("12", "18"), {"steps": [], "impossible": "no result"}]))
     ask = lambda a, b: eng.act(f"On {shop.url}/lcm work out the LCM of {a} and {b}", f"{shop.url}/lcm", fallback=False)  # noqa: E731
-    first = ask("12", "18")
-    assert first.answer == "36" and not first.learned
+    assert ask("12", "18").answer == "36"
     assert ask("21", "35").answer is None
     eng.close()
 
