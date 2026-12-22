@@ -565,8 +565,14 @@ READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = n
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
 _BESIDE = _LABEL + r"""
-  const labels = v => plainAll(v); const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
-  const read = (v, b) => { const got = new Set(); for (const l of labels(v)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
+  // ``name``: the value is only part of what is written there ("{} World Series" for 1986)
+  const written = test => { const out = []; for (const r of [document.body, ...roots()]) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+      while (w.nextNode() && out.length < 60) { const t = norm(w.currentNode.data), e = w.currentNode.parentElement;
+        if (t && t.length <= 60 && e && !['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) && test(t) && vis(e)) out.push([t, e]); } } return out; };
+  const labels = (v, name) => name ? written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]) : plainAll(v);
+  const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
+  const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
+  const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
@@ -574,8 +580,9 @@ _BESIDE = _LABEL + r"""
     return got.size === 1 ? [...got][0] : null; };
 """
 BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
-  const ans = plainAll(answer);
-  for (const l of labels(value)) { let A = l, k = 0;
+  const ans = plainAll(answer); const exact = labels(value);
+  const part = exact.length || norm(value).length < 2 ? [] : written(t => low(t) !== low(value) && holds(t, value) && !holds(t, answer)).filter(([t]) => /\p{L}{3}/u.test(low(t).replace(low(value), '')));
+  for (const [t, l] of [...exact.map(e => ['', e]), ...part]) { let A = l, k = 0;
     while (A && A !== document.body && k < 8) { A = A.parentElement; k++; if (!A || (A.innerText || '').length > 1500) break;
       const here = ans.filter(x => A.contains(x)); if (!here.length) continue; if (here.length > 1) break;
       const parts = []; for (let e = here[0]; e !== A; e = e.parentElement) { let x = e.tagName.toLowerCase();
@@ -583,7 +590,12 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
         if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
         parts.unshift(x); }
-      const b = { up: k, rel: parts.join(' > ') }; if (low(read(value, b)) === low(answer)) return b; break; } }
+      const b = { up: k, rel: parts.join(' > ') }; if (t) { b.name = nameWith(t, value);
+        // which of the row's cells: the only one that looks so (the winner in bold), else the one under a heading that is asked for
+        const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
+        if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
+          const top = row && [...row.closest('table').rows].find(x => x.children.length === row.children.length); b.head = top && top !== row ? norm(top.children[n].innerText).slice(0, 60) : ''; } }
+      if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;
 }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"

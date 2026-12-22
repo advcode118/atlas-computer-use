@@ -566,3 +566,27 @@ def test_an_agent_clicks_the_one_link_and_the_saved_route_does_the_rest(tmp_path
     assert late["status"] == "driving" and "nothing to resume" in late["note"] and "Grand total: $34.00" in late["page"], late
     acts.close(late["session_id"])
     acts.eng.close()
+
+
+def test_a_row_is_known_by_a_label_that_only_holds_the_value(tmp_path, shop, page):
+    def row(y, won, lost, right=False):
+        cells = [f"<td class=team><strong>{won}</strong><br>[2 - 1 in Series Play]</td>", f"<td class=team>{lost}</td>"]
+        return f"<tr><td><a href='/s{y}'>{y} World Series</a><br>7 Game Series</td>{''.join(cells[::-1] if right else cells)}</tr>"
+    page("/cups-won", "<a href='/series'>World Series</a>")
+    page("/series", "<h1>Winners since 1903</h1><table><tr><td>Series<td>National League<td>American League</tr>" + row(1969, "New York Mets", "Orioles") + row(1979, "Pittsburgh Pirates", "Orioles")
+         + row(1986, "New York Mets", "Boston Red Sox") + row(1987, "Minnesota Twins", "St. Louis Cardinals", right=True) + "</table><p>Attendance of the 1994 season</p>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "World Series"), "")], "last": True, "params": {"year": "1986"}},
+                           {"read": {"answer": "New York Mets", "evidence": "7 Game Series New York Mets"}}, {"impossible": "no series that year"}],
+          "/cups-won", "open the World Series page and tell me which team won the {0} World Series",
+          [(["1986"], "New York Mets", 2), (["1979"], "Pittsburgh Pirates", 0), (["1987"], "Minnesota Twins", 0), (["1969"], "New York Mets", 0), (["1994"], None, 1)])
+
+
+@pytest.mark.parametrize("heads, calls", [(("National League", "American League"), 3), (("Winning team", "Losing team"), 0)])
+def test_one_of_several_cells_alike_is_learned_only_under_a_heading_that_is_asked_for(tmp_path, shop, page, heads, calls):
+    row = lambda y, a, b: f"<tr><td>{y} World Series</td><td>{a}</td><td>{b}</td></tr>"  # noqa: E731
+    page("/cups-won", "<a href='/series'>World Series</a>")
+    page("/series", f"<h1>Results</h1><table><tr><th>Series<th>{heads[0]}<th>{heads[1]}</tr>" + row(1986, "Mets", "Red Sox") + row(1987, "Twins", "Cardinals") + "</table>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "World Series"), "")], "last": True, "params": {"year": "1986"}},
+                           {"read": {"answer": "Mets", "evidence": "1986 World Series Mets Red Sox"}},
+                           {"steps": [("click", ("link", "World Series"), "")], "last": True, "params": {"year": "1987"}}, {"read": {"answer": "Twins", "evidence": "1987 World Series Twins Cardinals"}}],
+          "/cups-won", "open the World Series page and tell me the winning team of the {0} World Series", [(["1986"], "Mets", 2), (["1987"], "Twins", calls)])

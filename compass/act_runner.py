@@ -1014,6 +1014,8 @@ class ActionRunner:
             there += [tab.read_beside(str(values.get(way["param"]) or ""), way)] if way else []
             if exact and spec.get("place"):
                 there.append(read_answer({**spec, "fresh": False}, line_under(spec["place"], text, values), values)[0])
+            if way and way.get("name") and there[-1] and not exact:
+                return there[-1], there[-1], "beside"  # in the row labelled with the value, whatever comes first in its line
             for said in filter(None, there):
                 got = next((x for x in every or [answer] if _low(x) == _low(said)), None)
                 if got:
@@ -1564,7 +1566,8 @@ class ActionRunner:
         if not answer or len(answer) > 200:
             return {"beside": {}, "answer_el": None}
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
-        return {"beside": {n: way for n, v in params.items() if _low(v) not in _low(answer) for way in [tab.beside(answer, v)] if way},
+        ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
+        return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
                 "answer_el": tab.answer_el(answer, words)}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
