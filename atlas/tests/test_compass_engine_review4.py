@@ -165,15 +165,15 @@ def test_parallel_sibling_finishing_inside_earned_credit_counts():
             a_done.set()
             return receipt(spec, "A")
         a_done.wait(5)
-        time.sleep(0.8)  # finishes after the 0.5 s base deadline but inside A's 2 s credit
+        time.sleep(2.6)  # finishes after the 2 s base deadline but inside A's 4 s credit
         return receipt(spec, "B")
 
     result = triage("read a.test and b.test", complete=planner([_parallel_plan(), {"actions": [STOP]}]),
-                    max_turns=2, solve_step=solve, max_time_s=0.5, hard_max_time_s=10.0, progress_credit_s=2.0)
+                    max_turns=2, solve_step=solve, max_time_s=2.0, hard_max_time_s=20.0, progress_credit_s=4.0)
     assert result.status == "completed", result.reason
     assert result.result == {"a": "A", "b": "B"}
     assert not result.late_receipts
-    assert result.metadata["time_budget"]["progress_credit_s"] == pytest.approx(2.0)
+    assert result.metadata["time_budget"]["progress_credit_s"] == pytest.approx(4.0)
 
 
 def test_parallel_sibling_finishing_after_the_extended_deadline_is_late():
@@ -185,11 +185,11 @@ def test_parallel_sibling_finishing_after_the_extended_deadline_is_late():
             a_done.set()
             return receipt(spec, "A")
         a_done.wait(5)
-        time.sleep(1.2)  # past the base 0.5 s plus A's 0.3 s credit
+        time.sleep(3.0)  # past the base 2 s plus A's 0.3 s credit, with time for a busy machine to start the threads
         return receipt(spec, "B")
 
     result = triage("read a.test and b.test", complete=planner([_parallel_plan(), {"actions": [STOP]}]),
-                    max_turns=2, solve_step=solve, max_time_s=0.5, hard_max_time_s=10.0, progress_credit_s=0.3)
+                    max_turns=2, solve_step=solve, max_time_s=2.0, hard_max_time_s=10.0, progress_credit_s=0.3)
     assert result.status == "timeout"
     assert [r["task_id"] for r in result.receipts] == ["ra"]
     assert [r["task_id"] for r in result.late_receipts] == ["rb"]
