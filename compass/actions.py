@@ -1987,9 +1987,10 @@ class Tab:
         loc.page.keyboard.type(code, delay=15)
         if loc.count() and not loc.evaluate(put, code):
             step = loc.evaluate("e => e.maxLength")
+            box = loc
             for i in range(0, len(code), step):
-                box = loc if not i else box.locator(f"xpath=following::input[@maxlength='{step}'][1]")
                 box.fill(code[i:i + step], timeout=2000)
+                box = box.locator(f"xpath=following::input[@maxlength='{step}'][1]")
             if not loc.evaluate(put, code):
                 raise PageError("the boxes did not take the whole code")
 
