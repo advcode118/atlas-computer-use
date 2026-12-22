@@ -6,6 +6,7 @@ import time
 import pytest
 
 from compass.act_agent import AgentActions
+from compass.act_runner import _as_said
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -55,3 +56,26 @@ def test_a_closed_drawer_is_not_on_the_page(agent):
     for side, there in (("left:100%", False), ("right:100%", False), ("top:100%", False), ("right:0", True)):
         _a, s = agent("/drawer", "<h1>Trains</h1>" + drawer % side + far, "tell me the heading")
         assert ('"Bakerloo"' in s["page"], '"Far down"' in s["page"]) == (there, True), side
+
+
+def test_an_answer_with_other_marks_between_its_words(agent):
+    assert _as_said("Alpha, 3 June", "ALPHA - 3 June 1976") == "ALPHA - 3 June" and not _as_said("Alpha 3", "Alpha 1 of 3") and not _as_said("Alpha 3", "Alpha 31")
+    a, s = agent("/co", "<h1>Companies</h1><p>01261512 - Incorporated on 3 June 1976</p>", "tell me the number and when it was incorporated")
+    r = a.done(s["session_id"], "01261512, incorporated on 3 June 1976", "01261512 - Incorporated on 3 June 1976")
+    assert r["ok"] and r["answer"] == "01261512 - Incorporated on 3 June 1976", r
+
+
+def test_a_site_that_says_no_is_named(agent):
+    a, s = agent("/no", "<h1>Access Denied</h1><p>You don't have permission to access this page on this server.</p><p>Reference #18.84</p>", "tell me the price of a kettle")
+    assert "refuses this browser" in s["note"]
+    long = "<p>Our kettles are made in Leeds and sold in every town in the north of the country.</p>" * 20
+    for html in ("<h1>What 403 Forbidden means</h1><p>You have been blocked is one wording</p>" + long, "<h1>Kettles</h1><p>Access for all</p>"):
+        a, s = agent("/yes", html, "tell me the price of a kettle")
+        assert "note" not in s, s
+
+
+def test_no_model_is_paid_to_read_a_refusal(tmp_path, shop, page):  # noqa: F811
+    page("/no", "<h1>Access Denied</h1><p>You don't have permission to access this page on this server.</p>")
+    actor = Actor([])
+    r = _eng(tmp_path, actor).act(f"On {shop.url}/no tell me the price of a kettle", f"{shop.url}/no", fallback=False)
+    assert not r.ok and actor.calls == 0 and "refuses" in str(r.reason), r

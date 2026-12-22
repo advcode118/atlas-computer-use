@@ -24,10 +24,10 @@ from compass.actions import (
     acting_params,
     same_place_asked,
     says_fixed,
-    challenge_on,
     is_external,
     likeliest,
     render_observation,
+    turned_away,
     site_of,
     spans_for,
     task_words,
@@ -305,8 +305,6 @@ class AgentActions:
         out["did"] = s.history[done_before:]
         if resume:
             out["note"] = "nothing to resume: carry on with act_step, then act_done"
-        if challenge_on(s.obs.get("text") or "") and len(s.obs.get("els") or []) < 25:
-            out["note"] = "the site shows a human check; Compass does not get past those"
         return out
 
     def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None,
@@ -492,9 +490,12 @@ class AgentActions:
         s.obs = s.tab.observe()
         s.touched = time.monotonic()
         before, s.shown = s.shown, render_observation(s.obs)
-        return {"ok": ok, "status": status, "session_id": s.sid, "page": what_changed(before, s.shown) or s.shown,
-                "next": "act_step with element numbers from `page`, or act_done with the answer and the whole line of "
-                        "page text that proves it"}
+        out = {"ok": ok, "status": status, "session_id": s.sid, "page": what_changed(before, s.shown) or s.shown,
+               "next": "act_step with element numbers from `page`, or act_done with the answer and the whole line of "
+                       "page text that proves it"}
+        if why := turned_away(s.obs):
+            out["note"] = why
+        return out
 
     def _get(self, sid: str) -> _Session | None:
         self._sweep()

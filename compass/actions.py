@@ -3431,6 +3431,21 @@ def challenge_on(text: str) -> bool:
     return bool(_CHALLENGE.search((text or "")[:3000]))
 
 
+# Whole pages that only say no. They are a few lines long and have nothing to act on.
+_TURNED_AWAY = re.compile(r"you don['\u2019]t have permission to access|you do not have permission to access|\byou have been blocked\b|\byour (?:request|access|ip(?: address)?) (?:has been|was|is) (?:blocked|denied)|"
+                          r"\brequest (?:was )?blocked\b|^\W*(?:error )?(?:access (?:is )?denied|403 forbidden|403\b.{0,20}forbidden|forbidden)\W*$", re.I | re.M)
+
+
+def turned_away(obs: dict[str, Any]) -> str:
+    """Why this page is not the site's own: a human check, or the site refusing the browser. "" when it is."""
+    text, els = obs.get("text") or "", obs.get("els") or []
+    if challenge_on(text) and len(els) < 25:
+        return "the site shows a human check; Compass does not get past those"
+    if len(text) < 1200 and len(els) < 8 and _TURNED_AWAY.search(text):
+        return "the site refuses this browser (it says: " + next((x.strip() for x in text.split("\n") if _TURNED_AWAY.search(x)), "no access")[:120] + "). Use another source"
+    return ""
+
+
 def is_external(exc: BaseException) -> bool:
     msg = str(exc).lower()
     return any(k in msg for k in ("does not resolve", "err_name_not_resolved", "err_connection", "net::", "timeout 25000ms",

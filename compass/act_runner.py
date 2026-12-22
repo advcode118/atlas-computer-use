@@ -57,7 +57,6 @@ from compass.actions import (
     _scrub,
     _shown,
     _URL_IN_TEXT,
-    challenge_on,
     chosen_by_task,
     excerpt,
     expected_line,
@@ -72,6 +71,7 @@ from compass.actions import (
     read_answer,
     said_in_heads,
     render_observation,
+    turned_away,
     route_skill,
     run_step,
     same_step,
@@ -319,6 +319,14 @@ def commit_steps(skill: dict, values: dict, url: str) -> dict[str, Any] | None:
              for s in skill["steps"] if s.get("commits")]
     return {"action": "follow a saved route", "why": ", ".join(dict.fromkeys(s["commits"] for s in skill["steps"] if s.get("commits"))),
             "control": "", "page": url, "dialog": "", "steps": steps, "task": fill_in(skill.get("summary") or "", values)} if steps else None
+
+
+def _as_said(answer: str, evidence: str) -> str:
+    """The answer in the page's own words when only the marks between them differ: "01261512, incorporated on 3 June 1976" for
+    "01261512 - Incorporated on 3 June 1976"."""
+    parts = [re.escape(x) for x in re.split(r"[\s,;:|()\u2013\u2014-]+", answer) if x]
+    m = re.search(r"(?<!\w)" + r"[\s,;:|()\u2013\u2014-]+".join(parts) + r"(?!\w)", evidence, re.I) if len(parts) > 1 else None
+    return m.group(0) if m else ""
 
 
 class ActionRunner:
@@ -1202,10 +1210,10 @@ class ActionRunner:
                 else:
                     trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
                 break
-            if challenge_on(obs.get("text") or "") and len(obs.get("els") or []) < 25:
+            if why := turned_away(obs):
                 trace.failure = "external"
                 trace.outcome = "human_check"
-                return {"ok": False, "why": "the site shows a human check"}
+                return {"ok": False, "why": why}
             if tab.locked():
                 trace.failure, trace.outcome = "external", "signed_out"
                 return {"ok": False, "why": sessions.locked(tab)}
@@ -1716,6 +1724,8 @@ class ActionRunner:
             if holding and all(_low(x) in start for x in holding):
                 return False, (f"{evidence[:80]!r} is only part of a longer line that was on the page before anything "
                                "was done (instructions or examples prove nothing); quote the whole line that shows the result")
+        if answer and _low(answer) not in _low(evidence) and (said := _as_said(answer, evidence)):
+            answer = data["answer"] = said
         if answer and not (_low(answer) in _low(evidence) or len(answer.split()) > 6):
             return False, "the answer is not in the evidence line; for facts from several lines give `table`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
