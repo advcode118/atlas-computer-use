@@ -71,7 +71,14 @@ const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,sum
   'img[alt]:not(a *):not(button *)';  // pictures that are not links: a menu or a caption may show on hover
 const norm = s => (s || '').replace(/\s+/g, ' ').trim();
 const low = s => norm(s).toLowerCase();
+// A drawer that is closed often stands ready beside the window (a basket, a menu, "my favourites"). No scrolling brings it in.
+const FIXED = new WeakMap();
+const fixedAt = e => { if (!e || e === document.documentElement) return null; if (FIXED.has(e)) return FIXED.get(e);
+  const f = getComputedStyle(e).position === 'fixed' ? e : fixedAt(e.parentElement || hostOf(e)); FIXED.set(e, f); return f; };
+const beside = r => r.left >= innerWidth || r.right <= 0 || r.top >= innerHeight || r.bottom <= 0;
+const parked = (e, r) => { if (!beside(r)) return false; const f = fixedAt(e); if (!f) return false; const b = f === e ? r : f.getBoundingClientRect(); return b.width > 0 && b.height > 0 && beside(b); };
 const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1)) return false;  // 1x1: a hidden "skip to" link
+  if (parked(e, r)) return false;
   const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
   // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
   return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };

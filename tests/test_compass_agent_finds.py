@@ -47,3 +47,11 @@ def test_the_same_button_beside_another_thing_is_still_refused(agent):
     time.sleep(1.8)
     r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Take"), "value": ""}])
     assert not r["ok"] and "Took" not in r["page"], r
+
+
+def test_a_closed_drawer_is_not_on_the_page(agent):
+    drawer = "<div style='position:fixed;top:0;%s;width:300px;height:100%%'><div><button>Bakerloo</button><a href=/x>My lines</a></div></div>"
+    far = "<div style='height:3000px'></div><button>Far down</button>"
+    for side, there in (("left:100%", False), ("right:100%", False), ("top:100%", False), ("right:0", True)):
+        _a, s = agent("/drawer", "<h1>Trains</h1>" + drawer % side + far, "tell me the heading")
+        assert ('"Bakerloo"' in s["page"], '"Far down"' in s["page"]) == (there, True), side
