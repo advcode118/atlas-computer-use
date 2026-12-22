@@ -33,6 +33,7 @@ from compass.actions import (
     line_below,
     names_in,
     names_it,
+    other_question,
     part_of,
     likeliest,
     lines_around,
@@ -449,7 +450,7 @@ class ActionRunner:
                                       reason="APPROVAL_REQUIRED: the saved route commits to something: " + "; ".join(about["steps"]))
                     deadline += self._take_waited()
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
-                        and s["summary"] == skill["summary"]]
+                        and s["summary"] == skill["summary"] and how != "related"]
                 t_rep = time.monotonic()
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
@@ -463,7 +464,7 @@ class ActionRunner:
                         self._keep_picks(skill, tab.picked)
                     if how == "routed" and learn and login is None:
                         self._also_said(skill, task, values)
-                    if how != "exact" and learn:
+                    if how not in ("exact", "related") and learn:
                         spans = spans_for(task, values)
                         if spans is not None:
                             self.eng.store.save_action_pointer(key, skill["skill_id"], spans)
@@ -472,7 +473,8 @@ class ActionRunner:
                                        captured_at=time.time())]
                     return result("verified", f"action_{how}_replay", answer=answer, trace=trace, evidence=ev, reused=True,
                                   skill_id=skill["skill_id"])
-                self.eng.store.mark_action_skill(skill["skill_id"], False)
+                if how != "related" or why != "answer_missing":  # that question was never the route's own
+                    self.eng.store.mark_action_skill(skill["skill_id"], False)
                 notes["replay_failed"] = {"at": trace.failed_at, "why": why}
                 deadline += self._take_waited()
                 if why == "approval":
@@ -502,7 +504,7 @@ class ActionRunner:
                         # one other value (a name two companies have) when the route has worked for the rest: what is
                         # missing then goes by that value, where a changed site misses a control of its own.
                         lost = "".join((x.get("target") or {}).get("name", "") for x in skill["steps"][trace.failed_at or 0:][:1])
-                        branch = why in ("no_change", "answer_missing") or (
+                        branch = why in ("no_change", "answer_missing") or how == "related" or (
                             how != "exact" and bool(_GAP.search(lost)) and self.eng.store.action_skill_works(skill["skill_id"]))
                         learned = learn and self._learn(task, url, site, key, out, base_values=values,
                                                         replaces="" if branch else skill["skill_id"])
@@ -597,6 +599,13 @@ class ActionRunner:
                     continue
                 if self._start_ok(s, url, values):
                     return s, values, "template" if said == s["summary"] else "alias"
+        for s in likeliest([s for s in skills if s["steps"] and says_fixed(s, task)], task, 40) if aligned else []:
+            # the way is known, only the question at its end is new: a name on the page may answer it, else one look at the text
+            m, names = other_question(s["summary"], low_task) or (None, [])
+            values = {n: task[slice(*m.span(n))].strip() for n in s.get("params") or [] if n in m.re.groupindex} if m else {}
+            if m and set(values) == set(s.get("params") or []) and all(values.values()) and self._start_ok(s, url, values) and not any(
+                    x.get("commits") for x in s["steps"]):
+                return {**s, "answer": {"kind": "fact", "names": names}}, values, "related"
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
         # one small model call to map a reworded task onto a saved route, or its first part onto pieces of saved routes
@@ -778,7 +787,7 @@ class ActionRunner:
                 i += 2 if why == "no_change" else 1
                 continue
             if not ok and why == "no_change" and i == len(skill["steps"]) - 1 and "pieces" not in skill and (
-                    got := self._elsewhere(tab, skill, step, values, exact)):
+                    skill.get("answer") or {}).get("kind") != "fact" and (got := self._elsewhere(tab, skill, step, values, exact)):
                 trace.steps[-1].update(ok=True, check="passed", how="another page, the same words")
                 trace.sent = list(tab.sent)
                 return tab, True, "", *got, skill
@@ -980,6 +989,8 @@ class ActionRunner:
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
         spec = skill.get("answer") or {}
+        if spec.get("kind") == "fact":
+            return next(((v, f"{n}: {v}", "label") for n in spec["names"] if (v := tab.read_fact(n))), (None, "", ""))
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
@@ -1077,6 +1088,8 @@ class ActionRunner:
         lines += [f"  {i + 1}. {_describe(s)}" for i, s in enumerate(done[-8:])]
         if trace.failed_at is not None and trace.failed_at < len(skill["steps"]):
             lines.append(f"Its next step ({_describe(skill['steps'][trace.failed_at])}) failed its check: {why}.")
+        elif (skill.get("answer") or {}).get("kind") == "fact":
+            lines.append("All its steps passed. It was saved for another question about the same page.")
         else:
             lines.append("All its steps passed, but the result it expected is not on the page.")
         lines += [f"Noted with keep: {k['name']} = {k['answer']}" for k in tab.kept]

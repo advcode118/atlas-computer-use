@@ -361,7 +361,7 @@ class AgentActions:
         if login is not None:
             trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
-                and x["summary"] == skill["summary"]]
+                and x["summary"] == skill["summary"] and how != "related"]
         got = self.runner._replay(web, skill, values, trace, alts, by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
         return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got)
@@ -375,7 +375,7 @@ class AgentActions:
         s.prefix.append(step)
         s.recorded.clear()
         s.trace.mode = "replay"
-        alts = [x for x in self.eng.store.action_skills_for_site(s.site) if x["skill_id"] != skill["skill_id"] and x["summary"] == skill["summary"]]
+        alts = [x for x in self.eng.store.action_skills_for_site(s.site) if x["skill_id"] != skill["skill_id"] and x["summary"] == skill["summary"] and how != "related"]
         got = self.runner._replay(s.web, skill, s.values, s.trace, alts, by_position=how != "routed" or same_place_asked(skill, s.task, s.values),
                                   exact=how == "exact", tab=s.tab, start=at + 1)
         return self._replayed(s.task, s.url, s.site, s.key, s.commit_approved, s.web, s.trace, s.values, how, got, s)
@@ -390,7 +390,7 @@ class AgentActions:
             store.mark_action_skill(skill["skill_id"], True)
             if tab.picked and getattr(web, "login", None) is None:
                 self.runner._keep_picks(skill, tab.picked)
-            if how != "exact":
+            if how not in ("exact", "related"):
                 spans = spans_for(task, values)
                 if spans is not None:
                     store.save_action_pointer(key, skill["skill_id"], spans)
@@ -405,7 +405,7 @@ class AgentActions:
                                skill_id=skill["skill_id"])
             self._shut(tab, web)
             return res
-        if how != "pieces":
+        if how != "pieces" and (how != "related" or why != "answer_missing"):
             store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone
@@ -422,7 +422,7 @@ class AgentActions:
             prefix.append(acted)
         trace.mode = "repair"
         s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
-        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), skill["skill_id"], why
+        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how == "related" else skill["skill_id"], why
         out = self._page(s, status="driving")
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
         at = trace.failed_at or 0

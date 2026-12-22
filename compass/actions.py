@@ -2045,6 +2045,13 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    def read_fact(self, name: str) -> str | None:
+        """What the page says beside or after this very name ("Family" for "family"), if it says one thing only."""
+        got = [self.read_label(name), self.read_label(name, True)]
+        got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I))]
+        got = {_low(v): v for v in got if v}
+        return next(iter(got.values())) if len(got) == 1 and len(next(iter(got))) <= 120 else None
+
     def beside(self, answer: str, value: str) -> dict | None:
         """The way from a name the task gives to the answer in its card or row, if there is one."""
         try:
@@ -3015,6 +3022,49 @@ def template_regex(summary: str) -> re.Pattern | None:
         return re.compile("^" + rx + "$")
     except re.error:
         return None
+
+
+_ASKS = re.compile(r"\b(?:tell me|report|give me|show me|let me know|say|find out|note(?: down)?|read(?: off| out)?|what(?: is|'s)|get me)\b")
+_ITS_PAGE = re.compile(
+    r"\s+(?:(?:that |which )?(?:it|its page|the page|the (?:article|table|infobox)) (?:gives|shows|lists|says|has|uses|names|belongs to|is (?:in|from|listed (?:in|under)))"
+    r"|(?:listed|shown|given|stated|there|(?:listed |shown |given )?(?:on|in) (?:its|the|this|that) (?:page|profile|table|infobox|article|summary|list|box|entry)))(?: there| here| for it)?$")
+
+
+def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | None:
+    """Does the task go the way of the saved one but ask for something else at its end ("... and tell me its rocket capacity",
+    saved for "its stack size")? Gives the match, for its values, and what the page may call the fact, the likeliest name first."""
+    parts = re.split(r"(\{[A-Za-z_][A-Za-z0-9_]{0,39}\})", re.sub(r"\s+", " ", summary))
+    for k in range(len(parts) - 1, -1, -2):
+        piece = parts[k].casefold()
+        ask = max(_ASKS.finditer(piece), key=lambda m: m.end(), default=None)
+        if not ask:
+            continue
+        old, seen = piece[ask.end():].strip(), set()
+        rx = ""
+        for i, p in enumerate(parts):
+            if i % 2:
+                rx += f"(?P={p[1:-1]})" if p in seen else f"(?P<{p[1:-1]}>.+?)"
+                seen.add(p)
+            else:
+                rx += re.escape(p.casefold()) if i != k else re.escape(piece[:ask.end()]) + r" (?P<q__>.{2,80}?)" + (" " if k < len(parts) - 1 else "")
+        try:
+            m = re.match("^" + rx + r"[.?!]?$", low_task)
+        except re.error:
+            return None
+        new = m["q__"].strip() if m else ""
+        if not new or new == old or any(re.search(r"[,;:]|\b(?:and|then|or)\b", x) or len(x.split()) > 9 for x in (old, new)):
+            return None
+        if k < len(parts) - 1:  # "the price of the {item}": what leads over to the value stays
+            tail = 0
+            while tail < min(len(old.split()), len(new.split())) and old.split()[-1 - tail] == new.split()[-1 - tail]:
+                tail += 1
+            if not tail:
+                return None
+            new = " ".join(new.split()[:-tail])
+        fact = re.sub(r"^(?:(?:the|its|their|his|her|a|an|what|which) )+", "", _ITS_PAGE.sub("", new))
+        names = [fact, *(re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact),)]
+        return m, [x for x in dict.fromkeys(names) if re.search(r"[^\W\d_]{2}", x) and len(x) <= 40]
+    return None
 
 
 def site_of(url: str) -> str:
