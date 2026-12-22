@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, TIME_FORMS, as_field, date_gaps, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, TIME_FORMS, as_field, date_gaps, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
@@ -764,7 +764,7 @@ def _lines(text: str) -> list[str]:
 def _own_marks(shown: str, typed: str) -> bool:
     """Is it what was typed, with the box's own marks put in: "(202) 555-0143", "+1 202 555 0143", "$12,500"?"""
     a, b = (re.sub(r"[\W_]+", "", _low(x)) for x in (shown, typed))
-    return bool(b) and (a == b or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
+    return bool(b) and (a == b or a.isdigit() and b.isdigit() and int(a) == int(b) or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 
 
 def same_option(a: Any, b: Any) -> bool:
@@ -810,7 +810,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
-    **DATE_FORMS, **TIME_FORMS, **NUMBER_FORMS,
+    **DATE_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
 }
 
 
@@ -2301,6 +2301,14 @@ class Tab:
         _, text = self.state()
         got, _ = read_answer({"kind": "pattern", "pre": src.get("pre", ""), "post": src.get("post", "")}, text, {})
         return got
+
+    def still_there(self, idx: Any) -> bool:
+        """Is this the page that the last step was done on, with that element still on it?"""
+        try:
+            return isinstance(idx, int) and idx >= 0 and bool(self.on(lambda tab: tab.evaluate(
+                "n => !!window.__compassSeen && !!document.querySelector('[data-compass-i=\"' + n + '\"]')", idx)))
+        except Exception:  # noqa: BLE001 - it is just being replaced
+            return False
 
     def in_calendar(self, sel: str) -> dict:
         """What a click there means, if it is in a calendar: a day, or the turning of a page."""

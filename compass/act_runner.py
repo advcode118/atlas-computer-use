@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import choose, sessions, several
 from compass.calendars import with_days
-from compass.fields import A_DATE, as_said, dates_in, moves, times_in
+from compass.fields import A_DATE, as_said, dates_in, in_boxes, moves, times_in
 from compass import fields
 from compass.actions import (
     ALL_VERBS,
@@ -1508,7 +1508,10 @@ class ActionRunner:
                     break
                 recorded.append(row)
                 if row.get("url_after") != start_url:
-                    break
+                    ahead = steps[step_pos + 1] if step_pos + 1 < len(steps[:6]) else {}
+                    if urlsplit(str(row.get("url_after")))[:3] != urlsplit(start_url)[:3] or not tab.still_there(ahead.get("el")):
+                        break
+                    start_url = row["url_after"]  # the page only wrote the choice into its own address
             return batch_ok, None
         finally:
             trace.record_phase("act", time.monotonic() - t_batch)
@@ -1833,7 +1836,7 @@ class ActionRunner:
             if (s.get("target") or {}).get("type") == "password":
                 secret.update(re.findall(r"\{(\w+)(?::\w+)?\}", str(s.get("value") or "")))
             steps.append(s)
-        out = {**out, "recorded": with_days(out.get("recorded") or [], params)}
+        out = {**out, "recorded": in_boxes(with_days(out.get("recorded") or [], params), params)}
         for at, row in enumerate(out.get("recorded") or []):
             if row.get("verb") == "click_at":
                 return False  # raw coordinate clicks require a fresh visual lease and cannot be replayed blindly
@@ -1852,9 +1855,9 @@ class ActionRunner:
                 target2["near"] = templatize(target2.get("near") or "", params)
                 target2["cands"] = [c for c in target2.get("cands") or [] if not value_in(c, params)]
             box = (target or {}).get("tag") in ("input", "textarea", "select") and (target or {}).get("role") != "button"
-            v_name = _param_for(value, params, password=is_secret, used=used) if value else None
-            part = "" if v_name or not value or is_secret or not box or row["verb"] != "fill" or len(value) < 2 else part_of(value, params)
-            if part:
+            v_name = _param_for(value, params, password=is_secret, used=used) if value and not row.get("gap") else None
+            part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not box or row["verb"] != "fill" or len(value) < 2 else part_of(value, params)
+            if part and not row.get("gap"):
                 parts[value] = part
             if v_name:
                 used.add(v_name)

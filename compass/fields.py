@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+from itertools import permutations
 from typing import Callable
 from urllib.parse import quote_plus
 
@@ -124,6 +125,53 @@ TIME_FORMS: dict[str, Callable[[str], str]] = {f"time{i}": _told(form) for i, fo
     lambda h, m: f"{h % 12 or 12}:{m:02d} {_HALF(h).lower()}", lambda h, m: f"{h % 12 or 12}:{m:02d}{_HALF(h)}", lambda h, m: f"{h % 12 or 12}:{m:02d}{_HALF(h).lower()}",
     lambda h, m: "" if m else f"{h % 12 or 12} {_HALF(h)}", lambda h, m: "" if m else f"{h % 12 or 12} {_HALF(h).lower()}", lambda h, m: "" if m else f"{h % 12 or 12}{_HALF(h).lower()}",
     lambda h, m: f"{h:02d}:{m:02d}", lambda h, m: f"{h}:{m:02d}", lambda h, m: f"{h:02d}.{m:02d}"))}
+
+
+# One part of a day or a time, for a page that asks for each in its own box.
+_BOXES: dict[str, dict[str, Callable[[date], str]]] = {
+    "day": {"day": lambda d: str(d.day), "day2": lambda d: f"{d.day:02d}"},
+    "month": {"month": lambda d: str(d.month), "month2": lambda d: f"{d.month:02d}", "monthname": lambda d: _names("month", d), "mon": lambda d: _names("month", d)[:3]},
+    "year": {"year": lambda d: str(d.year), "year2": lambda d: f"{d.year % 100:02d}"}}
+_TIME_BOXES: dict[str, dict[str, Callable[[int, int], str]]] = {
+    "hour": {"hour": lambda h, m: str(h), "hour2": lambda h, m: f"{h:02d}", "hour12": lambda h, m: str(h % 12 or 12), "hour122": lambda h, m: f"{h % 12 or 12:02d}"},
+    "minute": {"minute2": lambda h, m: f"{m:02d}", "minute": lambda h, m: str(m)}, "half": {"half": lambda h, m: _HALF(h)}}
+PART_FORMS: dict[str, Callable[[str], str]] = {
+    **{form: lambda v, say=say: say(d) if (d := when(v)) else "" for kinds in _BOXES.values() for form, say in kinds.items()},
+    **{form: lambda v, say=say: say(int(at[:2]), int(at[3:])) if (at := clock(v)) else "" for kinds in _TIME_BOXES.values() for form, say in kinds.items()}}
+_CALLED = {"day": r"day|dd?|jour|tag|d[i\u00ed]a|giorno|dag", "month": r"month|mm?|mois|monat|mes|mese|maand", "year": r"year|yy(?:yy)?|ann[e\u00e9]e|jahr|a[n\u00f1]o|anno|jaar",
+           "hour": r"hours?|hh?|heure|stunde|hora|ora|uur", "minute": r"min(?:ute)?s?|mm", "half": r"am ?/? ?pm|meridiem|period"}
+
+
+def in_boxes(rows: list[dict], params: dict[str, str]) -> list[dict]:
+    """The steps of a first visit; where a date or a time of the task was put into one box for each part ("5", "3", "2027"),
+    each of them with the ``gap`` it stands for. Which box is which goes by what was typed there and what the box is called."""
+    rows, done = list(rows), set()
+    typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip()]
+    for name, said in params.items():
+        kinds, needs = (_BOXES, "month") if when(said) else (_TIME_BOXES, "hour") if clock(said) else ({}, "")
+        for size in (3, 2) if kinds else ():
+            for at in range(len(typed) - size + 1):
+                these = typed[at:at + size]
+                if done & set(these) or (name, "done") in done:
+                    continue
+                fits = [ways for ways in permutations(kinds, size) if needs in ways and all(_fits(kinds[k], rows[n], said, k) for k, n in zip(ways, these))]
+                if len(fits) == 1:
+                    for kind, n in zip(fits[0], these):
+                        rows[n] = {**rows[n], "gap": "{" + name + ":" + next(f for f in kinds[kind] if _is(PART_FORMS[f](said), rows[n]["value"])) + "}"}
+                if fits:  # when it could be either way round ("5", "5"), nothing is made of it
+                    done |= {*these, (name, "done")}
+    return rows
+
+
+def _is(want: str, typed: Any) -> bool:
+    return bool(want) and want.lower() == str(typed).strip().lower()
+
+
+def _fits(forms: dict, row: dict, said: str, kind: str) -> bool:
+    called = str((row.get("target") or {}).get("name") or "").lower()
+    other = any(re.search(rf"(?<!\w)(?:{rx})(?!\w)", called) for k, rx in _CALLED.items() if k != kind)
+    own = re.search(rf"(?<!\w)(?:{_CALLED[kind]})(?!\w)", called)
+    return any(_is(PART_FORMS[f](said), row["value"]) for f in forms) and bool(own or not other)
 
 
 # "12500" where the page writes "12,500", and the other way round.
