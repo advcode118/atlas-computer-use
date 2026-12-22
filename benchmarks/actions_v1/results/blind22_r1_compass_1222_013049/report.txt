@@ -1,0 +1,12 @@
+all          n= 30 right= 28 wrong= 1 unsure= 1 mean= 11.84s med=  7.04s p90= 23.87s $0.2217 calls=42
+first visit  n=  6 right=  6 wrong= 0 unsure= 0 mean= 15.72s med= 16.65s p90= 21.49s $0.0729 calls=11
+repeats      n= 24 right= 22 wrong= 1 unsure= 1 mean= 10.87s med=  4.96s p90= 16.57s $0.1488 calls=31
+exact        n=  6 right=  5 wrong= 1 unsure= 0 mean=  2.46s med=  2.13s p90=  3.19s $0.0000 calls=0
+same shape   n=  6 right=  6 wrong= 0 unsure= 0 mean=  9.21s med=  4.55s p90=  8.37s $0.0798 calls=7
+reworded     n=  6 right=  6 wrong= 0 unsure= 0 mean=  6.66s med=  7.04s p90=  8.67s $0.0201 calls=8
+related      n=0
+failure classes: external=1, misunderstanding=1
+  c6_series_winner_02 wrong action_exact_replay class=misunderstanding failure= at=None 'Pittsburgh Pirates' | want New York Mets | 
+  c6_series_winner_05 unsure unsure class=external failure=external at=None None | want Los Angeles Dodgers | could not open the start page: Page.goto: Timeout 25000ms exceeded.
+Call log:
+  - navigati
