@@ -81,3 +81,32 @@ def test_stars_go_by_what_they_say(shop, page):  # noqa: F811
         tab.act("check", f'[data-compass-i="{n}"]')
         assert "Rated 4" in tab.state()[1]
     _on(shop, "/rate", work)
+
+
+@pytest.mark.parametrize("box, typed, shows", [
+    ("<label>Phone <input id=m></label><script>let d = ''; const draw = () => { m.value = d && '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6); o.innerText = 'Phone ' + m.value; };"
+     "m.onkeydown = e => { if (/^\\d$/.test(e.key)) d += e.key; else if (e.key == 'Backspace') d = d.slice(0, -1); else if (e.key == 'Delete') d = ''; else return; e.preventDefault(); draw(); }; m.oninput = draw;</script>",
+     "2025550143", "Phone (202) 555-0143"),
+    ("<label>Amount <input id=m></label><script>m.oninput = () => { n = (window.n || 0) + 1; m.value = '$' + (+m.value.replace(/\\D/g, '')).toLocaleString('en-US'); o.innerText = m.value + ' in ' + n; }</script>", "12500", "$12,500 in 1")])
+def test_a_box_that_goes_by_the_keys(shop, page, box, typed, shows):  # noqa: F811
+    page("/mask", "<p id=o></p>" + box)
+
+    def work(tab):
+        n = next(e["i"] for e in tab.observe()["els"] if e["role"] == "textbox")
+        tab.act("fill", f'[data-compass-i="{n}"]', typed)
+        assert shows in tab.state()[1], tab.state()[1]
+    _on(shop, "/mask", work)
+
+
+def test_the_marks_a_box_puts_in_itself(tmp_path, shop, page):  # noqa: F811
+    page("/pay", "<label>Amount <input id=m></label><button onclick=\"o.innerText = 'Paid ' + m.value + ' to Ann, fee ' + m.value.length\">Work it out</button><p id=o></p>"
+         "<script>m.oninput = () => { m.value = '$' + (+m.value.replace(/\\D/g, '')).toLocaleString('en-US'); }</script>")
+    done = {"last": True, "params": {"amount": "12500"}, "answer": "7", "evidence": "Paid $12,500 to Ann, fee 7"}
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("textbox", "Amount"), "12500"), ("click", ("button", "Work it out"), "")], **done}, {"done": True, **done}]))
+    say = "tell me the fee for {}"
+    r = _go(eng, shop, "/pay", say.format("12500"))
+    assert r.answer == "7", (r.reason, r.metadata["trace"]["steps"])
+    for amount, fee in (("990", "4"), ("1,250,000", "10")):
+        r = _go(eng, shop, "/pay", say.format(amount))
+        assert (r.answer, r.model_calls) == (fee, 0), (amount, r.reason, r.metadata["trace"]["steps"])
+    eng.close()

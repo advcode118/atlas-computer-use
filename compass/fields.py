@@ -126,13 +126,24 @@ TIME_FORMS: dict[str, Callable[[str], str]] = {f"time{i}": _told(form) for i, fo
     lambda h, m: f"{h:02d}:{m:02d}", lambda h, m: f"{h}:{m:02d}", lambda h, m: f"{h:02d}.{m:02d}"))}
 
 
+# "12500" where the page writes "12,500", and the other way round.
+def _count(text: str) -> int:
+    said = str(text).strip()
+    return int(said.replace(",", "")) if re.fullmatch(r"[1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3})+", said) else 0
+
+
+NUMBER_FORMS: dict[str, Callable[[str], str]] = {
+    "grouped": lambda v: f"{n:,}" if (n := _count(v)) else "", "bare": lambda v: str(n) if (n := _count(v)) else ""}
+
+
 def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
     """``text`` with each day or time that one of the task means as a gap, in the form it has here: "23/12/2026" for "tomorrow",
     "19:00" for "7 pm"."""
     for name, value in params.items():
-        if not (day := when(value)) and not clock(value):
+        numeral = _count(value) > 999
+        if not (day := when(value)) and not clock(value) and not numeral:
             continue
-        for form, say in (DATE_FORMS if day else TIME_FORMS).items():
+        for form, say in (NUMBER_FORMS if numeral else DATE_FORMS if day else TIME_FORMS).items():
             if day and day.day == day.month and form in _TWO_WAYS:
                 continue
             for shown in dict.fromkeys((say(value), quote_plus(say(value)))) if url else (say(value),):

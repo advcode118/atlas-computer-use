@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, TIME_FORMS, as_field, date_gaps, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, TIME_FORMS, as_field, date_gaps, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
@@ -726,6 +726,9 @@ WATCH_JS = r"""() => { if (!document.body) return; const till = Date.now() + 600
 ROW_JS = r"""(e, long) => { const most = x => x.tagName === 'INPUT' ? x.maxLength : -1, n = most(e); if (n < 1 || long <= n) return 0;
   const all = [...(e.closest('form,fieldset,[role=group]') || e.parentElement.parentElement || document).querySelectorAll('input')].filter(x => x.getClientRects().length); let k = 0;
   for (let i = all.indexOf(e); i >= 0 && i < all.length && most(all[i]) === n && k * n < long; i++) k++; return k * n >= long ? k : 0; }"""
+# Did a text box not take what was put into it, whole and at once? Its own marks, as in "$12,500", do not count.
+REFUSED_JS = r"""(e, typed) => { const bare = t => (t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return e.tagName === 'INPUT' && /^(text|tel|)$/.test(e.type) && !!bare(typed) && !bare(e.value).includes(bare(typed)) && !(e.maxLength > 0 && e.maxLength < typed.length); }"""
 PARTS_JS = "e => {" + _PRELUDE + """every('[data-compass-part]').forEach(x => x.removeAttribute('data-compass-part'));
   return partsOf(e).map(([x, is], n) => { x.setAttribute('data-compass-part', String(n)); const now = x.getAttribute('aria-valuenow'); return [is, now === null ? null : +now]; }); }"""
 SLIDER_JS = "e => e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT'"
@@ -756,6 +759,12 @@ def _mask(s: Any) -> str:
 
 def _lines(text: str) -> list[str]:
     return [squash(x) for x in str(text or "").split("\n") if squash(x)]
+
+
+def _own_marks(shown: str, typed: str) -> bool:
+    """Is it what was typed, with the box's own marks put in: "(202) 555-0143", "+1 202 555 0143", "$12,500"?"""
+    a, b = (re.sub(r"[\W_]+", "", _low(x)) for x in (shown, typed))
+    return bool(b) and (a == b or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 
 
 def same_option(a: Any, b: Any) -> bool:
@@ -801,7 +810,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
-    **DATE_FORMS, **TIME_FORMS,
+    **DATE_FORMS, **TIME_FORMS, **NUMBER_FORMS,
 }
 
 
@@ -1819,11 +1828,17 @@ class Tab:
                     typed = as_field(self._of(loc, "e => e.tagName === 'INPUT' ? e.type : ''"), str(value))
                 except ValueError as exc:
                     raise PageError(str(exc)) from None
+                keys = contextlib.suppress(Exception)  # fill types no keys: pages that wait for one would not notice
+                with keys:
+                    loc.dispatch_event("keydown", timeout=1000)
                 loc.fill(typed, timeout=6000)
-                try:  # fill types no keys: pages that filter on keyup would not notice
+                with keys:
                     loc.dispatch_event("keyup", timeout=1000)
-                except Exception:  # noqa: BLE001
-                    pass
+                if typed and len(typed) < 80 and loc.count() and self._of(loc, REFUSED_JS, typed):  # a mask that goes by the keys
+                    loc.click(timeout=2000)
+                    loc.press("ControlOrMeta+a", timeout=1000)
+                    loc.press("Delete", timeout=1000)
+                    loc.page.keyboard.type(typed, delay=15)
             elif verb == "choose" and self._of(loc, "e => e.tagName !== 'SELECT'"):
                 from compass.lists import pick_option
                 if why := pick_option(self._in(tab, sel), loc, str(value), tab.wait_for_timeout,
@@ -2798,7 +2813,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         return True, "", info
     if verb == "fill":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None
-        if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not (
+        if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not _own_marks(got_v[0], value) and not (
                 tab.day_in == sel and re.search(rf"(?<!\d)0?{when(value).day}(?!\d)|^$", got_v[0])):  # picked in a calendar: the box has its own form
             return False, "value_mismatch", info
     elif verb == "choose":
