@@ -9,6 +9,7 @@ import re
 from typing import Any, Iterable
 
 from atlas.compass.pageweb import squash
+from compass import choose
 
 MOST = 60  # rows in one answer
 MOST_READ, MOST_PAGES = 2000, 100  # of a list that is read on by itself
@@ -21,18 +22,18 @@ _PICKS = re.compile(
 _MANY = re.compile(rf"\b(?:all|each|every|list|(?:first|top|last|next|latest) (?:\d+|{'|'.join(_NUMBERS[2:])}))\b", re.I)
 
 SCHEMA: dict[str, Any] = {
-    "type": "object", "additionalProperties": False, "required": ["names", "rows", "more", "want"],
+    "type": "object", "additionalProperties": False, "required": ["names", "rows", "more", "want", "pick"],
     "properties": {"names": {"type": "array", "items": {"type": "string"}},
                    "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
-                   "more": {"type": "string"}, "want": {"type": "integer"}},
+                   "more": {"type": "string"}, "want": {"type": "integer"}, "pick": choose.SCHEMA},
 }
 LONG_HELP = (
     "A long list that the task wants without a gap from its first thing on (all of it, or the first 25): write only the first 5 rows and set `more`, and the rest is "
     "read for you. `more`: \"here\" when the page shows the rest, else the exact text or name of the control that leads to the rest (\"Next\", \"Load more\", or \"2\" "
-    "when there are only page numbers); \"\" when `rows` has everything, or when the task picks things out of the list. "
-    "`want`: with `more`, how many things the task asks for, 0 for all of them.")
+    "when there are only page numbers); \"\" when `rows` has everything, or when the task picks things out of the list by anything but a number. "
+    "`want`: with `more`, how many things the task asks for, 0 for all of them. " + choose.HELP)
 HELP = (
-    "- `table`: only when the task asks for more than one value; else names [], rows [], more \"\" and want 0. `names`: what each value of a row is, in a word or two (\"title\", \"price\"). "
+    "- `table`: only when the task asks for more than one value; else names [], rows [], more \"\", want 0 and pick []. `names`: what each value of a row is, in a word or two (\"title\", \"price\"). "
     "`rows`: a list has one row for each thing, in page order, all that the task asks for and no others; several facts about one thing are one row. Each value "
     "exactly as the page shows it, \"\" when the thing has none. Then `answer` is \"\", and `evidence` is \"\" for a list, or for several facts about one thing "
     "the whole line of each, one per line, in the order of `names`. Values noted with keep go in too: a comparison has one row for each thing compared. " + LONG_HELP)
@@ -55,14 +56,15 @@ def tidy(data: dict[str, Any]) -> dict[str, Any]:
         names.append(name if name not in names else f"{name} {i + 1}")
     rows = [r + [""] * (wide - len(r)) for r in rows]
     data = {k: v for k, v in data.items() if k != "table"}
-    if len(rows) == 1 and wide == 1:
+    if len(rows) == 1 and wide == 1 and not got.get("pick"):
         value, line = rows[0][0], str(data.get("evidence") or "")
         return {**data, "answer": value, "evidence": line if value.lower() in line.lower() else value}
     if rows:
         data["table"] = {"names": names, "rows": rows}
         data["answer"] = in_words(data["table"])
-        if more := squash(str(got.get("more") or ""))[:80]:
-            data["table"].update(more=more, want=max(0, int(got.get("want") or 0)))
+        more, pick = squash(str(got.get("more") or ""))[:80], choose.checked(got.get("pick"), names)
+        if more or pick:
+            data["table"].update(more=more or "here", want=max(0, int(got.get("want") or 0)), **({"pick": pick} if pick else {}))
     return data
 
 
@@ -75,6 +77,8 @@ def as_data(table: dict[str, Any]) -> dict[str, str] | list[dict[str, str]]:
 def in_words(table: dict[str, Any]) -> str:
     """One line for each thing ("Kettle, $31.00"), or for each fact ("price: $31.00")."""
     names, rows = table["names"], table["rows"]
+    if len(rows) == 1 == len(names):
+        return rows[0][0]
     if len(rows) == 1:
         return "\n".join(f"{n}: {v}" for n, v in zip(names, rows[0]) if v)
     return "\n".join(", ".join(v for v in r if v) for r in rows)

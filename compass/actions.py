@@ -2450,6 +2450,7 @@ def acting_params(skill: dict) -> set[str]:
         set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "")) if not loose and x.get("kind") == "pattern" else set())
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own
+    used.update(x for p in ans.get("pick") or [] for x in rx.findall(p["value"]))  # "under {price}": the choice is made by it
     return used
 
 
@@ -2476,6 +2477,9 @@ def same_place_asked(skill: dict, task: str, values: dict[str, str]) -> bool:
         rest = rest.replace(v, " ") if v else rest
     summary = re.sub(r"\{[^{}]*\}", " ", _low(_URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
     moves = [st for st in skill.get("steps") or [] if (st.get("after") or {}).get("url")]
+    if (skill.get("answer") or {}).get("pick"):  # chosen from the whole list by a rule: only the rule must be the same
+        rule = lambda x: set(_PLACE_WORDS.findall(x)) | set(re.findall(r"\w{3,}est\b", x))  # noqa: E731
+        return rule(rest) == rule(summary) and all(chosen_by_task(st) or "{" not in str(st) for st in moves[-1:])
     return sorted(set(_PLACE_WORDS.findall(rest))) == sorted(set(_PLACE_WORDS.findall(summary))) and \
         bool(moves) and (chosen_by_task(moves[-1]) or "{" in moves[-1]["after"]["url"].replace("{*}", ""))
     # and it is the page of the thing the task names (its link, or /search?q={name}), not a list
@@ -2984,7 +2988,8 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
 
 def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str], steps: list[dict],
                 answer_spec: dict[str, Any], secret_params: set[str]) -> dict[str, Any]:
-    summary = _short_gaps(templatize(squash(task), params), params)
+    limits = {n for p in answer_spec.get("pick") or [] for n in params if "{" + n + "}" == p["value"]}
+    summary = _short_gaps(templatize(squash(task), params), params, limits)
     body = json.dumps([site, summary, steps], sort_keys=True)
     return {
         "skill_id": "act_" + hashlib.sha256(body.encode()).hexdigest()[:16],
@@ -3011,15 +3016,15 @@ def typed_gaps(value: str, params: dict[str, str]) -> str:
 _SMALL = frozenset("am an as at be by do go he hi if in is it me my no of oh ok on or so to up us we de la le et en un el du es".split())
 
 
-def _short_gaps(summary: str, params: dict[str, str]) -> str:
+def _short_gaps(summary: str, params: dict[str, str], limits: set[str] | frozenset = frozenset()) -> str:
     """A value of one or two characters ("page 3") becomes a gap where the task has it exactly once, outside addresses.
 
-    Two letters that are no small word ("jq") mean the same thing each time."""
+    Two letters that are no small word ("jq") mean the same thing each time. ``limits``: the ones that may be amounts ("under $5")."""
     for name, value in params.items():
         v = str(value)
         if not 0 < len(v) < 3 or "{" + name + "}" in summary:
             continue
-        rx = re.compile(r"(\{[^{}]*\}|" + _URL_IN_TEXT.pattern + r")|" + r"(?<![\w.,$£€-])" + re.escape(v) + r"(?![\w%]|[.,]\d)")
+        rx = re.compile(r"(\{[^{}]*\}|" + _URL_IN_TEXT.pattern + r")|" + (r"(?<![\w.,-])" if name in limits else r"(?<![\w.,$£€-])") + re.escape(v) + r"(?![\w%]|[.,]\d)")
         times = sum(1 for m in rx.finditer(summary) if not m.group(1))
         if times == 1 or times and re.fullmatch(r"[^\W_]*[^\W\d_][^\W_]*", v) and len(v) == 2 and v.lower() not in _SMALL:
             summary = rx.sub(lambda m: m.group(1) or "{" + name + "}", summary)

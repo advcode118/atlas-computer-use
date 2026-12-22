@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
-from compass import sessions, several
+from compass import choose, sessions, several
 from compass.actions import (
     ALL_VERBS,
     DISMISS,
@@ -823,8 +823,12 @@ class ActionRunner:
             trace.add(verb="read", ok=bool(rows), check=off or "passed", how="to the end")
             if rows:
                 table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows}
-                tab.table = several.as_data(table)
-                return tab, True, "", several.in_words(table), " | ".join(rows[0]), skill
+                try:
+                    line = self._chosen(table, [{**p, "by": fill_in(p["by"], values), "value": fill_in(p["value"], values)} for p in spec.get("pick") or []], spec.get("top") or 0)
+                    tab.table = several.as_data(table)
+                    return tab, True, "", several.in_words(table), line, skill
+                except ValueError as exc:
+                    trace.steps[-1].update(ok=False, check=str(exc))
             trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
             if tab.strayed:  # in the middle of the list: whoever carries on starts afresh
                 tab.act("goto", "", fill_in(skill["start_url"], values))
@@ -1573,9 +1577,19 @@ class ActionRunner:
         trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
         return row
 
+    @staticmethod
+    def _chosen(table: dict, pick: list[dict], top: int) -> str:
+        """What the task picks from the whole list in ``table``, put in its place. Returns the line that shows it."""
+        n = len(table["rows"])
+        if pick:
+            table["names"], table["rows"] = choose.choose(table["rows"], table["names"], pick, top)
+        return " | ".join(table["rows"][0]) + (f" (of {n} in the list)" if pick else "")
+
     def _to_the_end(self, tab: Tab, table: dict, lines: list[list[str]]) -> str:
         """Read the rest of a list whose first rows the model gave, into ``table``. Returns what is wrong, if anything is."""
-        rows, more = table["rows"], table.get("more")
+        rows, more, pick = table["rows"], table.get("more"), table.get("pick") or []
+        if pick and not table.get("list") and len(rows) < 2:
+            return "to `pick` from a list, give its first rows (at least 2) as they stand on the page"
         if table.get("list") or len(rows) < 2 or not more and (
                 tab.told_more or tab.kept or not several.asked(self._task) or several.one_page(self._task) or several.says_how_many(self._task, len(rows))):
             return ""
@@ -1591,13 +1605,18 @@ class ActionRunner:
             table["want"], more = 0, to["name"]
         if not found:
             return "the rest of this list cannot be read for you: give every row that is asked for, with `more` \"\""
-        spec = {**{k: v for k, v in found.items() if k != "count"}, "more": more, "want": table["want"], "only": several.one_page(self._task)}
+        spec = {**{k: v for k, v in found.items() if k != "count"}, "more": more, "want": 0 if pick else table["want"], "only": several.one_page(self._task)}
         got, why = tab.read_on(spec, tab.web._left(120.0))
         whole = lambda v, w: _low(v) == _low(w) or bool(cut := re.match(r"(.+?)\s*(?:\.{3}|\u2026)$", v)) and _low(w).startswith(_low(cut[1]))  # noqa: E731
         if not why and not all(whole(v, w) for r, g in zip(rows, got) for v, w in zip(r, g)):
             why = "the list read for you does not begin with the rows given"
         if not why:
-            table.update(rows=got, list=spec, line=" | ".join(lines[0]))
+            whole_list = {"names": table["names"], "rows": got}
+            try:
+                line = self._chosen(whole_list, pick, table["want"])
+            except ValueError as exc:
+                return str(exc)
+            table.update(rows=whole_list["rows"], names=whole_list["names"], columns=table["names"], list=spec, line=line)
         return why
 
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
@@ -1940,6 +1959,13 @@ class ActionRunner:
                 return spec  # one of the things the task names may be the answer: the model decides each time
             return {**spec, "cells": [[c if "kept" in c else {"text": templatize(c["text"], params)} if "text" in c else
                                        {"fact": self._known_by(c, out, task, params)[0]} for c in r] for r in out["cells"]]}
+        if table.get("pick"):
+            top = table["want"]
+            bare = {n: v.strip(" $€£¥₹") for n, v in params.items()}  # the task's "£20" is a limit of 20
+            if top > 1 and not several.says_how_many(task, top):
+                return spec
+            return {**spec, "names": [templatize(c, params) for c in table["columns"]], "list": out["list"], "top": top,
+                    "pick": [{**p, "by": templatize(p["by"], params), "value": typed_gaps(p["value"], params if p["value"] in params.values() else bare)} for p in table["pick"]]}
         if len(table["rows"]) == 1:
             return spec
         found, n = out.get("list"), len(table["rows"])
