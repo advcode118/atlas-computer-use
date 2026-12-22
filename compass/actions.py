@@ -160,6 +160,41 @@ const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
 const boxes = () => every('textarea,input').filter(e => norm(e.value) && e.getClientRects().length &&
   (e.tagName === 'TEXTAREA' || ['text', 'search', 'number', 'tel', 'email', 'url', ''].includes((e.getAttribute('type') || '').toLowerCase())))
   .slice(0, 40).map(e => [nameOf(e) || nearOf(e, '') || e.id || '', norm(e.value).slice(0, 2000), e.readOnly || e.disabled]);
+// What only a picture, a symbol or a tooltip says ("4.6 out of 5 stars", "Not included", the date behind "3 weeks ago"), and
+// what it stands beside: the row and column of a table, else the heading of its card.
+const signs = () => { const out = [], seen = new Set(), body = document.body; if (!body) return out;
+  const plainName = /^(?:image|img|icon|logo|photo|picture|thumbnail|avatar|banner|placeholder|decorative|item|product|poster|cover|arrow|chevron.*)$|\.(?:png|jpe?g|svg|webp|gif)$/i;
+  const words = e => norm(e.textContent.length > 4000 ? '' : e.innerText || '');
+  const cellOf = e => { const c = e.closest('td,th,[role=cell],[role=gridcell]'), r = c && c.parentElement; if (!r) return null; const all = [...r.children], at = all.indexOf(c);
+    const top = (e.closest('table,[role=table],[role=grid]') || r.parentElement).querySelector('tr,[role=row]');
+    const head = top && top !== r && top.children.length === all.length && at ? words(top.children[at]) : '';
+    return [at ? words(all[0]) : '', head].map(x => x.slice(0, 60)).filter(Boolean).join(', '); };
+  const cardOf = (e, says) => { let first = '', p = above(e);
+    for (let k = 0; p && p !== body && k < 7; k++, p = above(p)) { if (p.textContent.length > 1500) break;
+      const names = sel => [...p.querySelectorAll(sel)].filter(h => /\p{L}{2}/u.test(words(h)) && low(words(h)) !== says);
+      const before = xs => xs.filter(h => e.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING).pop();
+      const heads = names('h1,h2,h3,h4,h5,h6'), h = before(heads) || heads[0] || before(names('a[href]')); if (h) return words(h).slice(0, 80);
+      first = first || (p.innerText || '').split('\n').map(norm).find(x => /\p{L}{2}/u.test(x) && low(x) !== says) || ''; }
+    return first.slice(0, 80); };
+  for (const e of every('[role=img],img[alt],svg,[title]:not(iframe),[aria-label]:not(iframe):not(a):not(button):not(input):not(select):not(textarea):not([role]),time[datetime]').slice(0, 1500)) {
+    if (out.length >= 150) break;
+    if (e.matches(INTERACTIVE) && !e.matches('img')) continue;
+    const text = e.tagName === 'IMG' || e.tagName === 'svg' ? '' : words(e), time = e.tagName === 'TIME';
+    if (/[\p{L}\p{N}]/u.test(text) && !(time || e.tagName === 'ABBR')) continue;  // it says something itself
+    const own = e.tagName === 'svg' ? [...e.children].find(c => c.tagName === 'title') : null;
+    const says = norm(e.getAttribute('aria-label') || (own && own.textContent) || e.getAttribute('title') || e.getAttribute('alt') || (time && e.getAttribute('datetime')) || '');
+    if (!/[\p{L}\p{N}]/u.test(says) || says.length > 120 || plainName.test(says) || low(says) === low(text)) continue;
+    if (time && (/\d{4}/.test(text) || !/\d{4}/.test(says))) continue;
+    if (e.closest('a,button,[role=button],[role=link],[aria-hidden=true],nav') || !e.getClientRects().length || !shownNow(e)) continue;
+    let at = cellOf(e) || cardOf(e, low(says)); if (time) at = norm(at.replace(text, ''));
+    if (!at) { const h = every('h1'); at = h.length === 1 ? words(h[0]).slice(0, 80) : ''; }
+    if (!at) continue;
+    const line = low(at + '|' + says);
+    if (seen.has(line) || low(at).includes(low(says)) || LOWTEXT(says)) continue;
+    seen.add(line); out.push([at, says]); }
+  return out; };
+const shownNow = e => { const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.opacity !== '0'; };
+const LOWTEXT = says => lineCount().has(low(says));  // a line of the page says it already
 const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
   type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
 const maskd = s => low(s).replace(/\d+(?:[.,]\d+)*/g, '#');  // "$1,025" and "$885.95" are both a price
@@ -348,7 +383,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
     while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
       const b = r.getBoundingClientRect(); if (b.height && b.bottom > 0 && b.top < innerHeight) screen.push(t); } }
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), screen, alerts, visuals, viewport };
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), signs: signs(), screen, alerts, visuals, viewport };
 }""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
@@ -413,7 +448,7 @@ MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototyp
     if (!f.isConnected) document.documentElement.appendChild(f);
     window[k] = f.contentWindow[k]; mended = true; }
   f.remove(); return mended; }"""
-STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes()]; }"
+STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes(), signs()]; }"
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
 SPEC_JS = "(i) => {" + _PRELUDE + r"""
@@ -1028,6 +1063,11 @@ class NeedsConfirm(NeedsApproval):
         super().__init__(f"this step commits to something ({about['why']}) and needs its own yes: {what} on {about['page']}")
 
 
+def _sign_lines(signs: list) -> list[str]:
+    """What pictures and symbols say, as lines of the page: ``Picture "Blue Kettle": Sold out``."""
+    return [f"Picture {json.dumps(squash(at), ensure_ascii=False)}: {squash(says)}" for at, says in signs]
+
+
 class Tab:
     """One action tab (and the tabs it opens). Every call runs on the browser's own thread.
 
@@ -1314,7 +1354,7 @@ class Tab:
 
         def work(tab):
             obs = tab.evaluate(OBSERVE_JS, [0, self.words])
-            held = obs.pop("boxes", [])
+            held, signs = obs.pop("boxes", []), obs.pop("signs", [])
             self._idx_frame = {}
             nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
             room = FRAME_ELEMENTS
@@ -1334,7 +1374,10 @@ class Tab:
                 if (sub.get("text") or "").strip():
                     obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
                 held += sub.get("boxes") or []
-            obs["text"] = "\n".join([*self._box_lines(held), obs.get("text") or ""])  # first: a long page is cut at the end
+                signs += sub.get("signs") or []
+            says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
+            about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
+            obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
             obs["words"] = self.words
             if self.dialogs:
                 obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
@@ -1390,16 +1433,17 @@ class Tab:
 
     def state(self) -> tuple[str, str]:
         def work(tab):
-            url, text, held = tab.evaluate(STATE_JS)
+            url, text, held, signs = tab.evaluate(STATE_JS)
             parts = [text]
             for f in self._frames(tab):
                 try:
-                    _, more, sub = f.evaluate(STATE_JS)
+                    _, more, sub, says = f.evaluate(STATE_JS)
                 except Exception:  # noqa: BLE001
                     continue
                 parts.append(more)
                 held += sub
-            parts = self._box_lines(held) + parts
+                signs += says
+            parts = self._box_lines(held) + parts + _sign_lines(signs)
             parts += [f"Dialog: {m}" for m in self.dialogs]
             parts += self._download_lines()
             return url, "\n".join(x for x in parts if x)
