@@ -20,13 +20,24 @@ OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
   const inner = el.matches('[aria-controls],[aria-owns]') ? el : el.querySelector('[aria-controls],[aria-owns]') || el;
   const ids = ((inner.getAttribute('aria-controls') || '') + ' ' + (inner.getAttribute('aria-owns') || '')).split(/\s+/).filter(Boolean);
   const own = ids.map(id => el.getRootNode().getElementById(id) || document.getElementById(id)).filter(Boolean);
+  const scrolled = o => { for (let b = o; b; b = above(b)) if (b.scrollHeight > b.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(b).overflowY)) return b; return null; };
   let opts = all.filter(e => own.some(o => o.contains(e))); if (!opts.length) opts = all.filter(e => !e.hasAttribute('data-compass-old'));
   if (!opts.length) { const box = el.closest('[role=combobox],[role=listbox]') || el; opts = all.filter(e => box.contains(e)); }
   const floats = e => { for (let b = e; b && b !== document.body; b = above(b)) if (/absolute|fixed/.test(getComputedStyle(b).position)) return true; return false; };
   if (!opts.length) opts = plain().filter(e => !e.hasAttribute('data-compass-old') && (el.contains(e) || floats(e)));  // no roles: what came up by the click
-  if (how === 'down') { for (let b = opts[0]; b; b = above(b)) if (b.scrollHeight > b.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(b).overflowY)) {
-      const was = b.scrollTop; b.scrollTop = was + Math.max(40, b.clientHeight * 0.8); return b.scrollTop > was + 1; } return false; }
-  if (how === 'top') { for (let b = opts[0]; b; b = above(b)) if (b.scrollHeight > b.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(b).overflowY)) { b.scrollTop = 0; return true; } return false; }
+  const box = scrolled(opts[0]), on = () => { const was = box.scrollTop; box.scrollTop = was + Math.max(40, box.clientHeight * 0.8); return box.scrollTop > was + 1; };
+  if (how === 'down') return !!box && on();
+  if (how === 'top') { if (box) box.scrollTop = 0; return !!box; }
+  if (how.startsWith('find:')) return (async () => {  // read on from here until something like that name comes up: [all names read, whether there is more]
+    const bare = t => norm(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/(\p{L}{3})s(?= |$)/gu, '$1').trim(), want = bare(how.slice(5)), read = [], late = performance.now() + 2500, nap = () => new Promise(r => setTimeout(r, 15));
+    const role = opts[0] && opts[0].getAttribute('role'), rows = () => role ? [...box.querySelectorAll('[role="' + role + '"]')] : [...box.querySelectorAll('li,[data-value],[class*="option" i],[class*="item" i]')];
+    const now = () => rows().map(e => norm(e.innerText || e.textContent));
+    const there = () => rows().some(e => [e.innerText || e.textContent, e.getAttribute('aria-label'), e.getAttribute('data-value'), e.getAttribute('title')].some(t => t && bare(t).includes(want))); if (!box) return [read, false];
+    while (performance.now() < late) { const was = now().join('\n'), tall = box.scrollHeight;
+      if (!on()) { const end = performance.now() + 400; while (box.scrollHeight === tall && performance.now() < end) await nap(); if (box.scrollHeight === tall) return [read, false]; continue; }
+      const end = performance.now() + 100; let is = now(); while (is.join('\n') === was && performance.now() < end) { await nap(); is = now(); }
+      read.push(...is); if (there()) return [read, true]; }
+    return [read, true]; })();
   return opts.map((e, n) => { e.setAttribute('data-compass-opt', String(n));
     return [norm(e.innerText || e.textContent), [e.getAttribute('aria-label'), e.getAttribute('data-value'), e.getAttribute('title'), (e.innerText || '').trim().split('\n')[0]].filter(Boolean).map(norm),
       e.getAttribute('aria-disabled') === 'true' || e.hasAttribute('data-disabled')]; }); })(); }"""
@@ -66,14 +77,14 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
             drawn = drawn.locator("xpath=..")
         drawn.scroll_into_view_if_needed(timeout=3000)
         drawn.click(timeout=5000, force=bool(drawn.evaluate(UNDER_JS)))
-    opts = shows(1500)
     types = loc.evaluate(TYPES_JS)
+    opts = shows(500 if types else 1500)  # a box to type in often lists nothing before something is typed
     if not opts and not types:
         return "no list opens there"
     seen: list[str] = []
     at: list[int] = []
     box, had = None, ""
-    for typed in (False, True):
+    for typed in (False, True) if opts or not types else (True,):
         if typed:
             if at or not types:
                 break
@@ -83,7 +94,8 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
             wait(300)
         opts = shows(2500 if typed else 400)
         look("top") and wait(80)
-        end = time.monotonic() + (2.5 if typed else 8)
+        end = time.monotonic() + ((2.5 if opts else 0.3) if typed else 8)
+        more = True
         while True:
             opts = look()
             seen += [text for text, _, _ in opts if text not in seen]
@@ -92,9 +104,14 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
                 break
             if types and not typed:
                 break  # the name typed into it finds it sooner than the whole list read
-            if not look("down") and not typed:
-                break  # typed: what it looks up may still be on its way
-            wait(100)
+            if typed:  # what it looks up may still be on its way
+                look("down")
+                wait(100)
+                continue
+            if not more:
+                break
+            names, more = look("find:" + value)
+            seen += [text for text in dict.fromkeys(names) if text not in seen]
         if at:
             break
     why = ""

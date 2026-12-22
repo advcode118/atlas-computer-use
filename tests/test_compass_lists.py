@@ -53,6 +53,16 @@ def test_an_option_and_then_another(tmp_path, shop, page, html, who):  # noqa: F
     eng.close()
 
 
+@pytest.mark.parametrize("asked", ["papua new guineas", "Islands 40"])
+def test_a_long_list_is_read_quickly_for_a_name_written_another_way(tmp_path, shop, page, asked):  # noqa: F811
+    page("/post", LONG)
+    eng = _eng(tmp_path, Actor([{"steps": [("choose", ("combobox", "Country"), asked)], "last": True}, {"steps": [], "impossible": "enough"}]))
+    r = _go(eng, shop, "/post", f"tell me what shipping to {asked} costs")
+    step = r.metadata["trace"]["steps"][0]
+    assert step["ok"] and step["ms"] < 3000, step
+    eng.close()
+
+
 def test_what_the_list_offers_is_said(tmp_path, shop, page):  # noqa: F811
     page("/post", ARIA)
     actor = Actor([{"steps": [("choose", ("button", "Country"), "Atlantis")]}, {"steps": [], "impossible": "not there"}])
