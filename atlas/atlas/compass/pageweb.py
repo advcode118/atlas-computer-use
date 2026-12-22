@@ -725,10 +725,17 @@ class _Busy(set):
     """Requests under way. One that has been open for ``POLL_S`` is the page listening for news, not loading."""
 
     POLL_S = 3.0
+    NEXT_PAGE_S = 10.0
 
     def __init__(self):
         super().__init__()
         self.begun: dict[object, float] = {}
+        self.next_page: dict[object, float] = {}  # asked for, and the site has not answered yet
+
+    def leaving(self) -> bool:
+        """Is another page on its way in place of this one?"""
+        now = time.monotonic()
+        return any(now - t < self.NEXT_PAGE_S for t in list(self.next_page.values()))
 
     def add(self, request) -> None:
         super().add(request)
@@ -752,9 +759,17 @@ def _loading(tab) -> _Busy:
     def begun(request):
         if request.resource_type in ("xhr", "fetch"):
             busy.add(request)
+        elif request.resource_type == "document" and request.is_navigation_request() and not _in_frame(request):
+            busy.next_page.clear()
+            busy.next_page[request] = time.monotonic()
+
+    def ended(request):
+        busy.discard(request)
+        busy.next_page.pop(request, None)
     tab.on("request", begun)
-    tab.on("requestfinished", lambda request: busy.discard(request))
-    tab.on("requestfailed", lambda request: busy.discard(request))
+    tab.on("response", lambda response: busy.next_page.pop(response.request, None))
+    tab.on("requestfinished", ended)
+    tab.on("requestfailed", ended)
     return busy
 
 

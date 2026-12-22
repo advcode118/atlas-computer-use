@@ -1744,7 +1744,7 @@ class Tab:
             begun = since
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
-            while time.monotonic() < end:
+            while time.monotonic() < end or busy and busy.leaving():
                 try:
                     now_sig = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
@@ -1763,6 +1763,8 @@ class Tab:
                 empty = now_sig and now_sig[1] < 20 and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))  # a few words and a link may be all
                 if (now_sig is None or empty or bare and still < 1.2 and not brisk) and still < 2.5 and t - begun < 3.0:
                     pass  # as when the page is blank
+                elif busy and busy.leaving():
+                    pass  # the site has not answered yet
                 elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
                     pass
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms):
@@ -2474,9 +2476,9 @@ class Tab:
             now = time.monotonic()
             if (url, len(text)) != last:
                 last, since = (url, len(text)), now
-            elif quiet_s and url and not (busy and busy.loading()) and now - since >= quiet_s:
+            elif quiet_s and url and not (busy and (busy.loading() or busy.leaving())) and now - since >= quiet_s:
                 return False
-            if now > end:
+            if now > end and not (busy and busy.leaving()):
                 return False
             self.on(lambda tab: tab.wait_for_timeout(100))
 

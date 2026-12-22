@@ -1360,6 +1360,9 @@ class ActionRunner:
                     last_noop_sig = None
                     noop_streak = 0
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
+                comes = lambda _u, t: bool(expected_line(data["expect"], str(data.get("answer") or ""), before_text, t))  # noqa: E731, B023
+                if batch_ok:
+                    tab.wait_until(comes, 4.0, quiet_s=1.2)  # a site that answers late costs less than another turn
                 got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, tab.state()[1]) if batch_ok else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}

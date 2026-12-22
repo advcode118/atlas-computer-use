@@ -475,7 +475,7 @@ class ShopFixture:
                     s["stalled"] = s.get("stalled", 0) + 1
                     return self._send(_page("Results", "<p>Total: 88</p>" if s["stalled"] > 1 else "<p>Loading the results</p>", user), sid)
                 if u.path == "/slow-page":
-                    time.sleep(2.5)
+                    time.sleep(float(parse_qs(u.query).get("wait", ["2.5"])[0]))
                 if u.path in EXTRA_PAGES:  # pages for the browser verbs beyond click and type
                     title, body = EXTRA_PAGES[u.path]
                     return self._send(_page(title, body, user), sid)

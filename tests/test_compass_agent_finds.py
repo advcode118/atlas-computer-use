@@ -220,3 +220,15 @@ def test_a_sign_in_offer_over_a_box_is_put_away(tmp_path, shop, page):  # noqa: 
 def test_why_a_site_did_not_open(said, tells):
     from compass.actions import not_opened
     assert tells in not_opened(RuntimeError(said)) and "Call log" not in not_opened(RuntimeError(said))
+
+
+def test_a_site_that_answers_late_is_waited_for(tmp_path, shop, page):  # noqa: F811
+    """The next page was asked for, and nothing on this one moves meanwhile."""
+    page("/homes", "<h1>Homes</h1><input id=q aria-label=Where onkeydown=\"if (event.key === 'Enter') setTimeout(() => { location.href = '/slow-page?wait=4.5&town=' + q.value; }, 700)\"><p>0 results</p>")
+    box = ("textbox", "Where")
+    actor = Actor([{"steps": [("fill", box, "Leeds"), ("press", box, "Enter")], "expect": "Total: {answer}", "answer": "77", "params": {"town": "Leeds"}}])
+    eng = _eng(tmp_path, actor)
+    for town in ("Leeds", "York"):
+        r = eng.act(f"On {shop.url}/homes tell me how many homes there are in {town}", f"{shop.url}/homes", fallback=False)
+        assert r.ok and r.answer == "77" and actor.calls == 1 and (town == "Leeds" or r.model_calls == 0), (town, r.answer, r.reason, r.metadata["trace"]["steps"])
+    eng.close()
