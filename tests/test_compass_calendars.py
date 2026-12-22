@@ -1,0 +1,114 @@
+"""A day picked in a calendar that nothing can be typed into, and the same route for another day."""
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from compass import fields
+from tests.test_compass_actions import Actor, _eng
+from tests.test_compass_several import _go, page, shop  # noqa: F401
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+
+# Stay: a box or a button that opens one or two months, with other months' days at the edges, week numbers and arrows that are drawings.
+STAY = """<h1>Rooms</h1>__OPENER__<div id=cal hidden style="position:absolute;top:120px;background:#fff"></div><p id=o></p><script>
+const names = __NAMES__; let at = new Date(2026, 11, 1), two = __TWO__, first = null, last = new Date(2027, 11, 20);
+const grid = d => { const start = new Date(d); start.setDate(1 - (d.getDay() + 6) % 7); let h = '<div class=m><b>' + names[d.getMonth()] + '</b> <i>' + d.getFullYear() + '</i><table>';
+  for (let w = 0; w < 6; w++) { h += '<tr><th class=week-number>' + (w + 1) + '</th>'; for (let k = 0; k < 7; k++) { const x = new Date(start); x.setDate(start.getDate() + w * 7 + k);
+    h += '<td class="' + (x.getMonth() !== d.getMonth() ? 'other' : x > last ? 'day disabled' : 'day') + '" data-t="' + x.getTime() + '"><span>' + x.getDate() + '</span>' + (__PRICE__ && x.getMonth() === d.getMonth() ? '<small><br>$' + (80 + x.getDate()) + '</small>' : '') + '</td>'; } h += '</tr>'; }
+  return h + '</table></div>'; };
+const draw = () => { cal.innerHTML = '<span class="ic chevron-left" style="cursor:pointer" onclick="turn(-1)">\\u2039</span><span class="ic chevron-right" style="cursor:pointer" onclick="turn(1)">\\u203a</span><button title="Next year">\\u00bb</button>' +
+  grid(at) + (two ? grid(new Date(at.getFullYear(), at.getMonth() + 1, 1)) : ''); };
+const turn = n => setTimeout(() => { at = new Date(at.getFullYear(), at.getMonth() + n, 1); draw(); }, 120);
+document.addEventListener('click', e => { const td = e.target.closest('td.day:not(.disabled)'); if (!td) return; const x = new Date(+td.dataset.t);
+  const t = names[x.getMonth()].slice(0, 3) + ' ' + x.getDate() + ', ' + x.getFullYear(); const b = document.querySelector('#when'); 'value' in b && b.tagName === 'INPUT' ? b.value = t : b.textContent = t; cal.hidden = true;
+  o.innerText = 'Price for ' + t + ': $' + (80 + x.getDate()); });
+const show = () => { cal.hidden = false; draw(); };</script>"""
+EN = "['January','February','March','April','May','June','July','August','September','October','November','December']"
+FR = "['janvier','f\\u00e9vrier','mars','avril','mai','juin','juillet','ao\\u00fbt','septembre','octobre','novembre','d\\u00e9cembre']"
+BOX, BUTTON = "<label>Arrival <input id=when readonly onclick='show()'></label>", "<button id=when onclick='show()'>Pick a day</button>"
+
+
+def stay(opener=BOX, names=EN, two="false", price="false"):
+    return STAY.replace("__OPENER__", opener).replace("__NAMES__", names).replace("__TWO__", two).replace("__PRICE__", price)
+
+
+@pytest.fixture(autouse=True)
+def on(monkeypatch):
+    set_day = lambda iso: monkeypatch.setattr(fields, "today", lambda: date.fromisoformat(iso))  # noqa: E731
+    set_day("2026-12-22")
+    return set_day
+
+
+@pytest.mark.parametrize("opener, who, kw", [
+    (BOX, ("textbox", "Arrival"), {}), (BUTTON, ("button", "Pick a day"), {"two": "true"}), (BOX, ("textbox", "Arrival"), {"price": "true", "two": "true"})])
+def test_a_day_in_another_month(tmp_path, shop, page, on, opener, who, kw):  # noqa: F811
+    page("/stay", stay(opener, **kw))
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", who, "14 March 2027")], "last": True, "params": {"day": "14 March 2027"}, "answer": "$94", "evidence": "Price for Mar 14, 2027: $94"},
+                                {"done": True, "answer": "$94", "evidence": "Price for Mar 14, 2027: $94", "params": {"day": "14 March 2027"}}]))
+    say = "tell me the price of a room on {}"
+    r = _go(eng, shop, "/stay", say.format("14 March 2027"))
+    assert r.answer == "$94", (r.reason, r.metadata["trace"]["steps"])
+    for said, price in (("14 March 2027", "$94"), ("31 August 2027", "$111"), ("tomorrow", "$103"), ("3 November 2026", "$83")):
+        r = _go(eng, shop, "/stay", say.format(said))
+        assert (r.answer, r.model_calls) == (price, 0), (said, r.reason, r.metadata["trace"]["steps"])
+    on("2027-01-31")
+    r = _go(eng, shop, "/stay", say.format("tomorrow"))
+    assert (r.answer, r.model_calls) == ("$81", 0), r.reason
+    r = _go(eng, shop, "/stay", say.format("24 December 2027"))  # shown, but not on offer
+    assert r.answer is None and "2027" not in str(r.answer)
+    eng.close()
+
+
+def test_months_in_the_language_of_the_page(tmp_path, shop, page):  # noqa: F811
+    page("/stay", "<script>document.documentElement.lang = 'fr'</script>" + stay(names=FR))
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("textbox", "Arrival"), "14 August 2027")], "last": True, "params": {}, "answer": "$94", "evidence": "Price for ao\u00fb 14, 2027: $94"},
+                                {"done": True, "answer": "$94", "evidence": "Price for ao\u00fb 14, 2027: $94", "params": {}}]))
+    r = _go(eng, shop, "/stay", "tell me the price of a room on 14 August 2027")
+    assert r.answer == "$94", (r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_a_button_without_a_calendar_says_so(tmp_path, shop, page):  # noqa: F811
+    page("/stay", "<button id=when>Pick a day</button><p>12</p>")
+    actor = Actor([{"steps": [("fill", ("button", "Pick a day"), "14 March 2027")]}, {"steps": [], "impossible": "no calendar"}])
+    eng = _eng(tmp_path, actor)
+    assert _go(eng, shop, "/stay", "tell me the price of a room on 14 March 2027").answer is None
+    assert "no calendar opens there" in actor.seen[1]
+    eng.close()
+
+
+def clicks(*names):
+    return [{"steps": [("click", n, "")]} for n in names]
+
+
+@pytest.mark.parametrize("task_day, answer, more", [("tomorrow", "$103", []), ("14 January 2027", "$94", [("button", "\u203a")])])
+def test_a_calendar_clicked_through_is_saved_as_one_day(tmp_path, shop, page, on, task_day, answer, more):  # noqa: F811
+    n = str(int(answer[1:]) - 80)
+    html = stay().replace('<span class="ic chevron-right" style="cursor:pointer"', "<button").replace("\\u203a</span>", "\\u203a</button>").replace("<span>' + x.getDate() + '</span>'",
+        "<button class=\"' + (x.getMonth() === d.getMonth() ? 'in' : '') + '\" ' + (x.getMonth() === d.getMonth() ? '' : 'disabled') + '>' + x.getDate() + '</button>'")
+    page("/stay", html)
+    shown = f"{'Jan' if more else 'Dec'} {n}, {2027 if more else 2026}"
+    eng = _eng(tmp_path, Actor([*clicks(("textbox", "Arrival"), *more, ("button", n)),
+                                {"done": True, "answer": answer, "evidence": f"Price for {shown}: {answer}", "params": {}}]))
+    say = "tell me the price of a room on {}"
+    r = _go(eng, shop, "/stay", say.format(task_day))
+    assert r.answer == answer, (r.reason, r.metadata["trace"]["steps"])
+    steps = eng.store.action_skills_for_site(r.metadata["trace"]["site"])[0]["steps"]
+    assert [(s["verb"], s["value"], s.get("calendar")) for s in steps] == [("fill", "{date}", "opens")]
+    on("2027-01-04")
+    for said, price in (("tomorrow", "$85"), ("14 March 2027", "$94"), ("in 30 days", "$83")):
+        r = _go(eng, shop, "/stay", say.format(said))
+        assert (r.answer, r.model_calls) == (price, 0), (said, r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_the_box_says_that_it_opens_a_calendar(tmp_path, shop, page):  # noqa: F811
+    page("/stay", stay(BOX) + "<button id=b2>Choose dates</button><button>Update</button>")
+    actor = Actor([{"steps": [], "impossible": "only looking"}])
+    eng = _eng(tmp_path, actor)
+    _go(eng, shop, "/stay", "tell me the price of a room tomorrow")
+    lines = [x for x in actor.seen[0].split("\n") if "opens a calendar" in x]
+    assert len(lines) == 2 and '"Arrival"' in lines[0] and '"Choose dates"' in lines[1], actor.seen[0]
+    eng.close()

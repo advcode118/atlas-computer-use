@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, as_field, date_gaps
+from compass.fields import DATE_FORMS, as_field, date_gaps, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, STAKES_JS, commits, commits_request, grave_question
@@ -347,6 +347,8 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
+    if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
+      /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
     const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
     const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && !e.checkValidity());
@@ -672,6 +674,9 @@ KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && 
 CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple && e._compassChose; e._compassChose = true;
   return [again ? all.flatMap((o, n) => o.selected ? [n] : []) : [], all.map(o => [o.text, o.value])]; }"""
 
+# A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
+NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
+  e.tagName !== 'SELECT' && !e.disabled"""
 SLIDER_JS = "e => e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT'"
 
 # Does a link open a new tab, and is it one to a file?
@@ -1158,6 +1163,7 @@ class Tab:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
+        self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
         self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
@@ -1709,7 +1715,7 @@ class Tab:
         self.last_approval_digest = token.binding_digest
         self.cleared = True
 
-    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False) -> None:
+    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
@@ -1742,6 +1748,11 @@ class Tab:
                 loc.click(button="right", timeout=6000)
             elif verb == "fill" and self._of(loc, SLIDER_JS):
                 self._slide(loc, str(value))
+            elif verb == "fill" and (day := when(str(value))) and (calendar or self._of(loc, NO_TYPING_JS)):
+                from compass.calendars import pick_day
+                self.day_in = sel
+                if why := pick_day(self._in(tab, sel), loc, day, tab.wait_for_timeout, calendar != "open"):
+                    raise PageError(why)
             elif verb == "fill":
                 try:
                     typed = as_field(self._of(loc, "e => e.tagName === 'INPUT' ? e.type : ''"), str(value))
@@ -2157,6 +2168,11 @@ class Tab:
         got, _ = read_answer({"kind": "pattern", "pre": src.get("pre", ""), "post": src.get("post", "")}, text, {})
         return got
 
+    def in_calendar(self, sel: str) -> dict:
+        """What a click there means, if it is in a calendar: a day, or the turning of a page."""
+        from compass.calendars import AT_JS
+        return self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, AT_JS)) or {}
+
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
 
@@ -2299,6 +2315,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         bits = [f"[{e['i']}] {e['role']}", says(name)]
         if e.get("type") and e["type"] not in ("text", "submit", "button"):
             bits.append(f"type={e['type']}")
+        if e.get("calendar"):
+            bits.append("(opens a calendar: fill it with the date)")
         if near and _low(near) != _low(name):
             bits.append(f"near {says(near)}")
         if "value" in e and e["value"] != "":
@@ -2639,12 +2657,12 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     if check and verb in ("click", "fill", "choose", "check", "uncheck", "press") and not got.get("to"):
         tab.ready()  # a link needs no script to work
     try:
-        tab.act(verb, sel, value, sel2, cleared=cleared)
+        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
         got = tab.resolve(spec) if sel else {}
         if not got.get("ok"):
             return False, "target_missing", info
-        tab.act(verb, got["sel"], value, sel2, cleared=cleared)
+        tab.act(verb, got["sel"], value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     except PageError as exc:  # a cookie notice that was not there when the route was saved
         shut = verb == "click" and sel and not spec.get("frame") and str(exc).startswith("covered by") and tab.way_out(sel, NOTICE_EL)
         if not shut:
@@ -2652,12 +2670,13 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         tab.act("click", f'[data-compass-i="{NOTICE_EL}"]', "")
         info["closed"] = shut.get("name")
         before_url, before_text = tab.state() if check and step.get("after") else ("", "")
-        tab.act(verb, sel, value, sel2, cleared=cleared)
+        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     if not check:
         return True, "", info
     if verb == "fill":
         got_v = tab.value_of(sel)
-        if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))):
+        if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not (
+                tab.day_in == sel and re.search(rf"(?<!\d)0?{when(value).day}(?!\d)|^$", got_v[0])):  # picked in a calendar: the box has its own form
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel)

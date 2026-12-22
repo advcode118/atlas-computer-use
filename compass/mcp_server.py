@@ -64,7 +64,7 @@ one with `compass login <address>` in their own terminal; never ask them for a p
 ACT_STEPS_HELP = (
     "Up to 6 steps: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
     "Verbs: click (value = the text for a prompt() that its 'Dialog:' line asked for, else empty), double_click, right_click, "
-    "fill (value replaces the text; a date or time as the task writes it; a slider's number), "
+    "fill (value replaces the text; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), "
     "choose (value = option label; in a list that takes several, each further choose adds one), check, uncheck, "
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
