@@ -64,6 +64,7 @@ from compass.actions import (
     is_external,
     line_under,
     _NEWEST,
+    COVERABLE,
     make_answer_spec,
     on_top,
     observed_change,
@@ -1491,7 +1492,7 @@ class ActionRunner:
                         batch_ok = False
                         break
                 row = self._do(tab, verb, el, idx, value, trace, el2=el2, prefetched_live=prefetched_live)
-                if verb == "click" and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
+                if verb in COVERABLE and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
                     # a cookie notice: close it here, not with one more look by the model
                     shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
                     if shut:

@@ -79,7 +79,9 @@ PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
     search: hit.matches('input,textarea') && (hit.type === 'search' || hit.matches('[role=combobox],[role=searchbox],[aria-autocomplete=list],[aria-autocomplete=both]') || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
     long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(label).filter(Boolean).slice(0, 60),
     suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
-    cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x); if (t.length > 1500) return false; if (/\bcookies?\b|\bconsent\b|\bgdpr\b/i.test(t)) return true; } return false; })(hit)};
+    cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x);
+      const over = x.getAttribute('role') === 'dialog' || x.getAttribute('aria-modal') === 'true' || ['fixed', 'sticky'].includes(getComputedStyle(x).position);
+      if (t.length > 9000) return false; if (t.length > 1500 && !over) continue; if (/\bcookies?\b|\bconsent\b|\bgdpr\b/i.test(t)) return true; } return false; })(hit)};
 }"""
 
 
@@ -90,6 +92,8 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
         return "asks"
     if verb == "click" and about.get("link"):
         return "looks"
+    if verb == "press" and re.fullmatch(r"(?:shift\+)?tab|escape|(?:arrow|page)(?:up|down|left|right)|home|end", value or "", re.I):
+        return "asks" if about.get("search") and not about.get("personal") else "looks"  # moves about, or puts a list away
     if about.get("personal"):
         return ""
     asks, does = any(_ASKS.match(b) for b in buttons), any(_DOES.search(b) and not _ASKS.match(b) for b in buttons)

@@ -6,6 +6,7 @@ import pytest
 from atlas.compass.safety import external_commit_intent
 from compass.act_agent import AgentActions
 from compass.guards import purpose
+from compass.verify import check_safe_request
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -56,7 +57,7 @@ def test_a_form_that_posts_a_page(agent, shop):  # noqa: F811
 
 def test_what_a_page_posts_by_itself(agent, shop):  # noqa: F811
     log = "<script>fetch('/%s', {method: 'POST', body: 'x'}).catch(() => 0)</script>"
-    a, s = agent("/one", POSTS + "<a href=/two onclick=\"navigator.sendBeacon('/seen', 'x')\">Two</a><div>We use cookies.<button onclick=\"go('/consent', 'Notice')\">Decline</button></div>")
+    a, s = agent("/one", POSTS + "<a href=/two onclick=\"navigator.sendBeacon('/seen', 'x')\">Two</a><div style='position:fixed;bottom:0'><p hidden>x</p><p>" + "Partners store and read data. " * 90 + "We use cookies.</p><button onclick=\"go('/consent', 'Notice')\">Decline</button></div>")
     r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Decline"), "value": ""}])
     assert "Notice done" in str(r), r
     agent("/two", "<h1>Second</h1>" + log % "widgets")
@@ -95,6 +96,7 @@ def test_the_purpose_of_a_step():
     assert purpose("click", "", {"name": "Decline", "cookies": True}, False) == "asks" and purpose("click", "", {"name": "Decline"}, False) == ""
     assert purpose("click", "", {"name": "Search"}, False) == "asks" and purpose("click", "", {"name": "Log in"}, False) == ""
     assert purpose("click", "", {"name": "Search", "personal": True}, False) == "" and purpose("click", "", {"name": "Next", "link": True}, False) == "looks"
+    assert purpose("press", "Escape", {}, False) == purpose("press", "ArrowDown", {"personal": True, "search": True}, False) == "looks" and purpose("press", "ArrowDown", {"search": True}, False) == "asks"
     assert purpose("press", "Enter", {"search": True}, False) == "asks" and purpose("press", "Enter", {"buttons": ["Send"]}, False) == ""
     assert purpose("fill", "", {"buttons": ["Save"]}, False) == "" and purpose("fill", "", {"long": True}, False) == ""
 
@@ -107,3 +109,9 @@ def test_the_purpose_of_a_step():
                                         ("what I need you to do is to delete my account", True), ("when you can, book a table", True), ("book it for Friday", True), ("find a table and book it", True), ("please book the room", True), ("book a flight to Rome", True)])
 def test_a_book_is_not_a_booking(task, asks):
     assert bool(external_commit_intent(task)) is asks
+
+
+@pytest.mark.parametrize("url, asks", [("https://www.booking.com/", False), ("https://booking.example.com/", True), ("https://pay.google.com/x", True),
+                                       ("https://checkout.shop.co.uk/", True), ("https://www.booking.com/checkout", True), ("https://order.example.co.uk/", True)])
+def test_a_site_called_booking_may_be_read(url, asks):
+    assert bool(check_safe_request("tell me the cheapest hotel in Bath", url)) is asks

@@ -132,3 +132,27 @@ def test_enter_before_the_offers_are_in(tmp_path, shop, page):  # noqa: F811
     page("/ways", OFFERS % 700)
     r = eng.act(*ask("Oxford"), fallback=False)
     assert r.ok and r.answer == "42 miles" and actor.calls == 2, (r.answer, r.reason, r.metadata.get("replay_failed"))
+
+
+def test_enter_under_a_cookie_wall(tmp_path, shop, page):  # noqa: F811
+    page("/tube", """<h1>Videos</h1><input id=q aria-label=Search><p id=o></p><div id=w role=dialog aria-label=Cookies style="position:fixed;inset:0;background:#fff">
+<p>We use cookies.</p><button aria-label="Reject the use of cookies and other data for the purposes described" onclick="w.remove()">Reject all</button><button onclick="w.remove(); q.remove()">Accept all</button></div>
+<script>q.onkeydown = e => { if (e.key == 'Enter' && !document.getElementById('w')) o.innerText = 'First video: folding a ' + q.value; }</script>""")
+    box = ("textbox", "Search")
+    actor = Actor([{"steps": [("fill", box, "kettle"), ("press", box, "Enter")], "expect": "First video: {answer}", "answer": "folding a x", "params": {"what": "kettle"}}])
+    eng = _eng(tmp_path, actor)
+    for what in ("kettle", "bicycle"):
+        r = eng.act(f"On {shop.url}/tube search for {what} and tell me the first video", f"{shop.url}/tube", fallback=False)
+        assert r.ok and r.answer == "folding a " + what and actor.calls == 1, (r.answer, r.reason, actor.calls)
+
+
+def test_a_sign_in_offer_over_a_box_is_put_away(tmp_path, shop, page):  # noqa: F811
+    page("/deals", """<h1>Deals</h1><label>Place <input id=q></label><label>Kind <select id=k><option>Any<option>Quiet</select></label><button onclick="o.innerText = q.value + ' ' + k.value + ': 12 rooms'">Go</button><p id=o></p>
+<div id=w role=dialog aria-label="Sign in, save money" style="position:fixed;inset:0;background:#fff"><p>Sign in to save 10% or more</p><button aria-label="Dismiss sign in information." onclick="w.remove()">x</button></div>""")
+    steps = [("fill", ("textbox", "Place"), "Bath"), ("choose", ("combobox", "Kind"), "Quiet"), ("click", ("button", "Go"), "")]
+    actor = Actor([{"steps": steps, "expect": "Bath Quiet: {answer}", "answer": "12 rooms", "params": {"place": "Bath"}}])
+    eng = _eng(tmp_path, actor)
+    for place in ("Bath", "Oslo"):
+        r = eng.act(f"On {shop.url}/deals tell me how many quiet rooms {place} has", f"{shop.url}/deals", fallback=False)
+        assert r.ok and r.answer == "12 rooms" and actor.calls == 1, (r.answer, r.reason, actor.calls, r.metadata["trace"]["steps"])
+    eng.close()

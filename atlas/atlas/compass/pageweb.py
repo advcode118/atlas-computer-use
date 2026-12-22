@@ -33,7 +33,7 @@ _CHALLENGE = re.compile(r"just a moment|verify you are human|checking your brows
 _SEARCHY = re.compile(r"search|query|graphql|filter|suggest|autocomplete|lookup|find|results|algolia|load-?more|paginat"
                       r"|admin-ajax|views/ajax|queries", re.I)
 # Visitor statistics. They are never sent, and dropping them is not worth stopping for.
-_STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|logs?|stats?|events?|hits?|counter)"
+_STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|sink|logs?|stats?|events?|hits?|counter)"
                          r"(?:[/.]|$)|/cdn-cgi/|/log_?events?\b|/prebid|(?:publish|send|log|track|record|push|report|emit|batch)\w*events?\b|heat-?map|page-?views?\b|click-?(?:stream|track|log)|web-?vitals|csp-?report", re.I)
 
 

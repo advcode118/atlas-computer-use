@@ -18,6 +18,7 @@ from urllib.parse import unquote, urlsplit
 from atlas.compass import progrun
 from atlas.compass.pageweb import Page, squash
 from atlas.compass.safety import _asked_about, external_commit_intent
+from atlas.compass.pageweb import registrable
 from compass.store import hash_answer
 
 _BLOCKED_URL_HOST = re.compile(
@@ -147,7 +148,7 @@ def check_safe_request(task: str, start_url: str = "", *, commit_approved: bool 
             continue
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
-        if host and _BLOCKED_URL_HOST.search(host):
+        if host and _BLOCKED_URL_HOST.search(host.removesuffix(registrable(host))):  # not booking.com itself: one looks up a price there
             return f"APPROVAL_REQUIRED: URL host appears to involve checkout, payment, or booking ({host})"
         decoded = _multi_unquote(f"{parts.path}?{parts.query}#{parts.fragment}")
         if _BLOCKED_URL_PATH.search(decoded):

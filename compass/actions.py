@@ -703,14 +703,14 @@ WAY_OUT_JS = "(e, i) => {" + _PRELUDE + r"""
   // the words may stand in a box of their own beside the grey layer that covers the page
   const own = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(x => vis(x) && !x.contains(e));
   const no = /^(?:(?:reject|decline|deny|refuse)(?: (?:all|optional|non-essential|additional|cookies|and close|all cookies|optional cookies))*|disagree|do not consent|(?:accept |allow |use )?(?:only )?(?:strictly )?(?:necessary|essential)(?: cookies)?(?: only)?)$/;
-  const shut = /^(?:(?:close|dismiss)(?: (?:this|the|dialog|form|popup|pop-up|banner|notice|message|window|modal))*|no,? thanks|not now|[\u00d7\u2715\u2716x])$/;
+  const shut = /^(?:(?:close|dismiss)(?: (?:this|the|dialog|form|sign.?in|log.?in|sign.?up|information|info|offer|popup|pop-up|banner|notice|message|window|modal))*\.?|no,? thanks|not now|maybe later|[\u00d7\u2715\u2716x])$/;
   const yes = /^(?:(?:i )?(?:accept|allow|agree|consent)(?: (?:all|cookies|all cookies|and close|& close|and continue|& continue))*|got it!?|ok(?:ay)?|i understand|continue with recommended cookies)$/;
   for (const b of [t, ...own]) {
     const inside = b.shadowRoot || b; const say = low(b.shadowRoot ? [...inside.children].map(x => x.innerText || '').join(' ') : b.innerText);
-    const ways = /\b(?:cookies?|gdpr|your privacy|personal data|consent)\b/.test(say) ? [no, shut, yes] : /\b(?:newsletter|mailing list)\b/.test(say) ? [shut] : [];
+    const ways = /\b(?:cookies?|gdpr|your privacy|personal data|consent)\b/.test(say) ? [no, shut, yes] : /\b(?:newsletter|mailing list|(?:sign|log) ?(?:in|up) (?:to|and|or|for) (?:save|get|unlock|see|enjoy|access|receive)|download (?:the|our) app|get the app)\b/.test(say) ? [shut] : [];
     const can = ways.length ? [...inside.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')].filter(x => vis(x) && !x.disabled &&
       !(x.tagName === 'A' && /^https?:/.test(x.href) && x.href.split('#')[0] !== location.href.split('#')[0])) : [];
-    for (const way of ways) { const x = can.find(x => way.test(low(nameOf(x)))); if (!x) continue;
+    for (const way of ways) { const x = can.find(x => way.test(low(nameOf(x))) || way.test(low(x.innerText))); if (!x) continue;
       x.setAttribute('data-compass-i', String(i)); return Object.assign({ i }, specOf(x)); } }
   return null; }"""
 
@@ -1926,6 +1926,8 @@ class Tab:
                 s._web._allowed(str(value))
                 if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(str(value)) != site_of(self.start_url):
                     raise PageError("signed in, only addresses on this site can be opened")  # an address can carry data out
+                    if re.fullmatch(r"enter", str(value or "Enter"), re.I) and "frame" not in str(sel) and loc.evaluate(WAY_OUT_JS, NOTICE_EL, timeout=1000):
+                        raise PageError("covered by a cookie notice: close that first")  # many pages do nothing until it is answered
                 got = len(self.downloads)
                 try:
                     tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
@@ -1997,7 +1999,16 @@ class Tab:
             except VisualError as exc:
                 raise PageError(str(exc)) from None
         else:
-            self.on(work, ACT_S)
+            try:
+                self.on(work, ACT_S)
+            except (PageError, Gone):
+                raise
+            except Exception as exc:
+                over = verb in ("fill", "choose", "check", "uncheck", "hover", "double_click") and "intercepts pointer events" in str(exc) and self.on(
+                    lambda tab: self._of(self._in(tab, sel).locator(sel).first, OVER_JS))
+                if over:
+                    raise PageError(f"covered by {over!r}: close that first") from None
+                raise
             self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
@@ -2771,6 +2782,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
+COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a cookie notice over the page keeps one from
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
@@ -2858,7 +2870,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             return False, "target_missing", info
         tab.act(verb, got["sel"], value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     except PageError as exc:  # a cookie notice that was not there when the route was saved
-        shut = verb == "click" and sel and not spec.get("frame") and str(exc).startswith("covered by") and tab.way_out(sel, NOTICE_EL)
+        shut = verb in COVERABLE and sel and not spec.get("frame") and str(exc).startswith("covered by") and tab.way_out(sel, NOTICE_EL)
         if not shut:
             raise
         tab.act("click", f'[data-compass-i="{NOTICE_EL}"]', "")
@@ -3500,6 +3512,8 @@ def is_external(exc: BaseException) -> bool:
     return any(k in msg for k in ("does not resolve", "err_name_not_resolved", "err_connection", "net::", "timeout 25000ms",
                                    "status 5", "is not a public address"))
 
+    if str(obs.get("url") or "").startswith("chrome-error:"):
+        return "the page could not be opened: the site is down, or refuses this browser. Use another source"
 
 __all__ = [
     "ACT_VERBS", "NeedsApproval", "NeedsConfirm", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "expected_line", "fill_in",
