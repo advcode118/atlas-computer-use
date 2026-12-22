@@ -831,12 +831,16 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
+        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         while True:
             text = tab.state()[1]
             for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
                                    and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
+                if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
+                        _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
+                    continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
                 if answer is not None and (reacted or how == "beside"):
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
@@ -1845,11 +1849,6 @@ class ActionRunner:
             steps.append(step)
         if not steps and (base_values or out.get("prefix")):
             return False
-        said = _low(out.get("evidence"))
-        at = next((i for i, s in enumerate(steps) if s["verb"] in ("fill", "choose", "check", "press") and "{" in str(s.get("value") or "")), None)
-        if at is not None and not out.get("table") and said and not any(s.get("after") for s in steps[at:]) and said in {
-                _low(x) for x in str(out.get("start_text") or "").split("\n")} and "{" not in templatize(said, params):
-            return False  # the page did not answer what was typed, and the line was there before it: it is not about these values
         steps = straight_there(steps, url)
         if out.get("table"):
             answer_spec = self._several(out, task, params)
