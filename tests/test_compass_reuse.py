@@ -297,3 +297,64 @@ def test_a_ledger_lock_that_windows_is_still_removing_is_waited_for(tmp_path, mo
     book = SpendLedger(tmp_path / "l.json", cap_usd=1)
     book.release(book.reserve(0.1))
     assert not denied and book.summary()["reserved_usd"] == 0
+
+
+def test_an_amount_that_stands_in_several_places_is_known_by_the_label_asked_for(tmp_path, shop, page):
+    page("/bag", "<a href='/bag-pen'>Pen</a> <a href='/bag-ink'>Ink</a>")
+    for name, price, post, total in (("pen", 5, 0, 5), ("ink", 9, 4, 13)):
+        page(f"/bag-{name}", f"<h2>{name.title()}</h2><div>Price</div><div>${price}.00</div><div>Shipping</div><div>${post}.00</div><div>Grand Total</div><div>${total}.00</div>")
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Pen"), "")], "last": True, "params": {"item": "Pen"}}, {"read": {"answer": "$5.00", "evidence": "$5.00"}}],
+          "/bag", "open the {0} and say what the grand total comes to", [(["Pen"], "$5.00", 2), (["Ink"], "$13.00", 0)])
+
+
+def test_a_route_that_works_for_the_rest_stays_when_one_value_needs_a_way_round(tmp_path):
+    from compass.store import CompassStore
+    store = CompassStore(tmp_path / "s.sqlite")
+    route = lambda i: {"skill_id": f"act_{i}", "site": "x.test", "summary": f"open {{thing}} {i}", "params": ["thing"], "steps": [{"verb": "click"}]}  # noqa: E731
+    store.save_action_skill(route(1))
+    assert not store.action_skill_works("act_1")  # never yet
+    store.mark_action_skill("act_1", True)
+    store.mark_action_skill("act_1", False)
+    assert store.action_skill_works("act_1")
+    store.save_action_skill(route(2))
+    assert [s["skill_id"] for s in store.action_skills_for_site("x.test")] == ["act_1", "act_2"]
+    store.mark_action_skill("act_1", False)  # twice in a row: the site has changed
+    assert not store.action_skill_works("act_1")
+    assert [s["skill_id"] for s in store.action_skills_for_site("x.test")] == ["act_2", "act_1"]
+    store.mark_action_skill("act_1", True)
+    assert store.action_skill_works("act_1")
+
+
+def test_a_human_check_is_known_by_what_it_asks():
+    from compass.actions import challenge_on
+    for said in ("Let's confirm you are human", "Verify you are human", "Please prove that you’re not a robot", "Make sure you're a human"):
+        assert challenge_on(said), said
+    for said in ("You are human after all", "Confirm your booking", "The robots are coming"):
+        assert not challenge_on(said), said
+
+
+def test_a_product_is_described_to_the_router_without_the_words_of_one_product():
+    from compass.act_runner import _describe
+    link = lambda name: _describe({"verb": "click", "target": {"role": "link", "name": name, "lead": "{product}"}})  # noqa: E731
+    assert link("{product} - Black (MK270)") == 'click link "{product} ..."'
+    assert link("{product} Reviews") == 'click link "{product} Reviews"'
+
+
+def test_a_way_round_for_one_value_does_not_push_out_the_route_that_works(tmp_path, shop, page):
+    from compass.actions import site_of
+    names = {"ACME": "ACME", "BOLT": "BOLT", "CORK": "Cork & Sons (old name CORX)", "DUNE": "DUNE"}
+    page("/firms", " ".join(f"<a href='/firm-{k.lower()}'>{v}</a>" for k, v in names.items()))
+    for i, k in enumerate(names):
+        page(f"/firm-{k.lower()}", f"<h2>{names[k]}</h2><p>Founded in 19{i}5</p>")
+    actor = Actor([{"steps": [("click", ("link", "ACME"), "")], "expect": "Founded in 1905", "answer": "1905", "params": {"firm": "ACME"}}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda k: eng.act(f"On {shop.url}/firms open the firm {k} and tell me the year it was founded", f"{shop.url}/firms", fallback=False)  # noqa: E731
+    assert [ask(k).answer for k in ("ACME", "BOLT")] == ["1905", "1915"]
+    first = eng.store.action_skills_for_site(site_of(shop.url))[0]["skill_id"]
+    actor.turns = [{"steps": [("click", ("link", "Cork & Sons (old name CORX)"), "")], "expect": "Founded in 1925", "answer": "1925", "params": {"firm": "CORX"}}]
+    odd = ask("CORX LTD")
+    assert odd.answer == "1925" and odd.source == "action_repair"
+    assert eng.store.action_skills_for_site(site_of(shop.url))[0]["skill_id"] == first
+    last = ask("DUNE")
+    assert last.answer == "1935" and last.model_calls == 0
+    eng.close()

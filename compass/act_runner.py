@@ -28,6 +28,7 @@ from compass.actions import (
     typed_gaps,
     acting_params,
     asked_for,
+    labels_of,
     line_below,
     names_in,
     names_it,
@@ -167,7 +168,7 @@ _PAIRS: dict[str, Any] = {
 }
 
 ROUTE_SYSTEM = """Decide whether ONE saved browser route does exactly the new task on the same site, with different values.
-Return skill_id "" unless you are sure: same steps in the same order, same thing reported. Give a value for every parameter of that route, copied verbatim from the new task.
+The new task may be worded in any other way: only what has to be done and what is reported count. Return skill_id "" unless you are sure of both: the route's steps, with the new values, do the task, and the same thing is reported. If several routes fit, take the first. Give a value for every parameter of that route, copied verbatim from the new task.
 
 If no route does the whole task, `pieces` may name saved pieces that do its FIRST steps, in order (sign in, search, open the item). The first starts on the start page, and each later one on the page the one before it ends on. Take a piece only if the new task needs exactly what it does. Give every input a value copied verbatim from the new task. Stop before the first thing no piece does; [] if none fit. `whole`: true only when the pieces do everything the task asks, so that only the result is left to read."""
 
@@ -256,8 +257,12 @@ def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[
 
 def _describe(step: dict) -> str:
     t = step.get("target") or {}
-    # what follows the code in a suggestion ("59718 Bozeman, MT") belongs to that one code
-    name = f'{t["lead"]} ...' if t.get("lead") and t.get("role") == "option" else t.get("name", "")
+    # what follows the code in a suggestion ("59718 Bozeman, MT") belongs to that one code, and so does what follows a
+    # product's name ("... - Black (MK270)"), but not a plain word ("{team} Roster")
+    name = t.get("name", "")
+    rest = name[len(t["lead"]):] if t.get("lead") else ""
+    if t.get("lead") and (t.get("role") == "option" or re.search(r"\d", rest) or len(rest.split()) > 5):
+        name = f'{t["lead"]} ...'
     what = f'{t.get("role", "")} "{name}"' if t else ""
     t2 = step.get("target2") or {}
     if t2:
@@ -463,8 +468,12 @@ class ActionRunner:
                                      read_first=len(prefix) == len(skill["steps"]))
                     if out["ok"]:
                         # the page changed under the route: replace it. The route worked but led elsewhere (a wrong
-                        # password, an empty result): that is another branch, kept beside the first.
-                        branch = why in ("no_change", "answer_missing")
+                        # password, an empty result): that is another branch, kept beside the first. So is a way round for
+                        # one other value (a name two companies have) when the route has worked for the rest: what is
+                        # missing then goes by that value, where a changed site misses a control of its own.
+                        lost = "".join((x.get("target") or {}).get("name", "") for x in skill["steps"][trace.failed_at or 0:][:1])
+                        branch = why in ("no_change", "answer_missing") or (
+                            how != "exact" and bool(_GAP.search(lost)) and self.eng.store.action_skill_works(skill["skill_id"]))
                         learned = learn and self._learn(task, url, site, key, out, base_values=values,
                                                         replaces="" if branch else skill["skill_id"])
                         trace.outcome = "done"
@@ -1534,12 +1543,13 @@ class ActionRunner:
             answer_spec["note"] = True  # what stands in the brackets is about this one answer
         if answer_spec["kind"] == "literal" and (around := lines_around(out["answer"], out.get("final_text") or "", params)):
             answer_spec["around"] = around
+        if answer_spec["kind"] == "literal":
             # the task asks for what the line above the answer (or under it) says: the answer is what stands there, on
             # any page. Its place among the page's cells would be another row's when the page has more of them.
-            for side in ("above", "under"):
-                known = {**answer_spec, "kind": "pattern", "pre": "", "post": "", side: around.get(side)}
-                if around.get(side) and names_it(around[side], task, params) and _low(
-                        read_answer(known, out.get("final_text") or "", params, start_text=out.get("start_text") or "")[0]) == _low(out["answer"]):
+            for side, label in labels_of(out["answer"], out.get("final_text") or ""):
+                known = {**answer_spec, "kind": "pattern", "pre": "", "post": "", side: label}
+                if names_it(label, task, params) and _low(read_answer(known, out.get("final_text") or "", params,
+                                                                      start_text=out.get("start_text") or "")[0]) == _low(out["answer"]):
                     answer_spec = known
                     break
         title = "" if fixed or under else title_beside(answer_spec, task, params)

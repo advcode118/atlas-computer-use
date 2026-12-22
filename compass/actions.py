@@ -54,7 +54,8 @@ STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
-_CHALLENGE = re.compile(r"verify you are human|are you a robot|captcha|checking your browser|just a moment", re.I)
+_CHALLENGE = re.compile(r"(?:verify|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a robot|captcha|"
+                        r"checking your browser|just a moment", re.I)
 
 # ---- page scripts ------------------------------------------------------------------------------------------------
 
@@ -2399,6 +2400,15 @@ def line_below(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
                 not re.search(r"\d", above) and (evidence[len(_low(above)):].strip(" :") in _low(line)):
             return above, line
     return None
+
+
+def labels_of(answer: str, text: str) -> list[tuple[str, str]]:
+    """The lines above and under each place where the answer is a line of its own ("$338.00" is the price, the subtotal and
+    under "Grand Total"), as (side, line): those above first, short ones without a number only."""
+    lines = _lines(text)
+    at = [i for i, x in enumerate(lines) if _low(x) == _low(answer)]
+    got = [(side, lines[i + step]) for side, step in (("above", -1), ("under", 1)) for i in at if 0 <= i + step < len(lines)]
+    return [(side, x) for side, x in dict.fromkeys(got) if len(x) <= 40 and re.search(r"[^\W\d_]{3}", x) and not re.search(r"\d", x)]
 
 
 def lines_around(answer: str, text: str, params: dict[str, str]) -> dict[str, str]:
