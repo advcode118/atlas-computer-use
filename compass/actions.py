@@ -90,7 +90,10 @@ const roots = () => ROOTS || (ROOTS = document.body ? rootsIn(document.body) : [
 const every = sel => { const out = [...document.querySelectorAll(sel)]; for (const r of roots()) out.push(...r.querySelectorAll(sel)); return out; };
 const inside = sel => { let at = [document]; const hops = sel.split(' >>> ');  // "x-card:nth-child(2) >>> p.price"
   hops.forEach((s, i) => { at = at.flatMap(r => [...r.querySelectorAll(s)]); if (i < hops.length - 1) at = at.map(e => e.shadowRoot).filter(Boolean); }); return at; };
-const pageText = () => { const wall = walls(); return [document.body ? document.body.innerText : '', ...roots().map(r => { const t = rootText(r);
+// What a step brought up for a moment and then went ("Saved as draft 4417"), and what a copy button copied: see WATCH_JS.
+const passing = () => { const seen = window.__compassSeen; if (!seen) return []; const now = low(document.body ? document.body.innerText : '');
+  return [...[...seen.said].filter(([e, [t, firm]]) => !now.includes(low(t)) && (firm || !e.isConnected)).map(p => p[1][0]).slice(-3), ...(seen.copied ? ['Copied: ' + seen.copied] : [])]; };
+const pageText = () => { const wall = walls(); return [document.body ? document.body.innerText : '', ...passing(), ...roots().map(r => { const t = rootText(r);
     return wall.includes(r) && /\b(?:cookies?|consent|gdpr|your privacy)\b/i.test(t) ? '' : t; })].filter(t => t.trim()).join('\n'); };
 const listed = () => { const wall = walls().flatMap(w => [...w.querySelectorAll(INTERACTIVE)]); if (!roots().length) return listedIn(document);
   const all = new Set([document, ...roots()].flatMap(listedIn)); const out = [];  // in page order, each component's own where it stands
@@ -143,6 +146,8 @@ const partsName = ps => { let s = '', box = null; for (let b = above(ps[0][0]), 
   if (near.length === ps.length) n += ps[0][0].compareDocumentPosition(near[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? ', start' : ', end';
   return n; };
 const nameOf = e => { const ps = partsOf(e); if (ps.length && ps[0][0] === e) return partsName(ps).slice(0, 80); const t = e.tagName.toLowerCase(); let s = labelOf(e);
+  if (norm(s) && !/[\p{L}\p{N}]/u.test(s)) { const l = e.closest('label') || e.id && e.getRootNode().querySelector('label[for="' + CSS.escape(e.id) + '"]');  // a star
+    s = e.getAttribute('title') || l && (l.getAttribute('title') || l.getAttribute('aria-label')) || s; }
   if (!norm(s) && ['input', 'textarea', 'select'].includes(t)) { const ty = (e.getAttribute('type') || '').toLowerCase();
     if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
     else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
@@ -699,6 +704,28 @@ CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple &&
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
+# Before a step: from now on, note messages that may be gone before the page is read, and what is copied. The clipboard of
+# this computer is left alone.
+WATCH_JS = r"""() => { if (!document.body) return; const till = Date.now() + 6000; if (window.__compassSeen) { window.__compassSeen.till = till; return; }
+  const seen = window.__compassSeen = {said: new Map(), copied: '', till}; const norm = t => (t || '').replace(/\s+/g, ' ').trim();
+  const near = (e, test) => { for (let b = e, k = 0; b && b !== document.body && k < 4; k++, b = b.parentElement) if (test(b)) return true; return false; };
+  const firm = e => near(e, b => /^(status|alert)$/.test(b.getAttribute('role') || '') || /toast|snack-?bar|notif|flash|alert|growl|noty/i.test((b.getAttribute('class') || '') + ' ' + b.id));
+  const speaks = e => near(e, b => /^(polite|assertive)$/.test(b.getAttribute('aria-live') || '') || /message/i.test((b.getAttribute('class') || '') + ' ' + b.id));
+  const floats = e => { for (let b = e, k = 0; b && b !== document.body && k < 3; k++, b = b.parentElement) if (getComputedStyle(b).position === 'fixed') return true; return false; };
+  const note = e => { if (!e || !e.isConnected || !e.getClientRects().length) return; const t = norm(e.innerText); if (t.length < 3 || t.length > 200 || /^(loading|please wait|searching|saving)\b.{0,12}$/i.test(t)) return;
+    const sure = firm(e); if (sure || speaks(e) || e.parentElement === document.body || floats(e)) { seen.said.delete(e); seen.said.set(e, [t, sure]); } };
+  new MutationObserver(ms => { if (Date.now() > seen.till) return; const at = new Set(); for (const m of ms) { if (m.type === 'childList') for (const n of m.addedNodes) at.add(n.nodeType === 1 ? n : m.target); else at.add(m.type === 'characterData' ? m.target.parentElement : m.target); if (at.size > 60) return; }
+    at.forEach(e => { if (e && e.nodeType === 1 && (e.textContent || '').length <= 400) note(e); }); })
+    .observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden']});
+  const kept = t => { seen.copied = norm(String(t)).slice(0, 500); };
+  document.addEventListener('copy', e => { const a = document.activeElement, picked = a && 'selectionStart' in a && a.selectionStart !== null ? a.value.slice(a.selectionStart, a.selectionEnd) : ''; const t = picked || String(getSelection());
+    setTimeout(() => kept((e.clipboardData && e.clipboardData.getData('text/plain')) || t)); kept(t); }, true);
+  try { const c = navigator.clipboard; if (c) { c.writeText = t => { kept(t); return Promise.resolve(); };
+    c.write = async items => { for (const i of items) if (i.types.includes('text/plain')) kept(await (await i.getType('text/plain')).text()); }; } } catch (err) {} }"""
+# A code asked for one figure (or four) at a time: how many boxes from this one on take it together.
+ROW_JS = r"""(e, long) => { const most = x => x.tagName === 'INPUT' ? x.maxLength : -1, n = most(e); if (n < 1 || long <= n) return 0;
+  const all = [...(e.closest('form,fieldset,[role=group]') || e.parentElement.parentElement || document).querySelectorAll('input')].filter(x => x.getClientRects().length); let k = 0;
+  for (let i = all.indexOf(e); i >= 0 && i < all.length && most(all[i]) === n && k * n < long; i++) k++; return k * n >= long ? k : 0; }"""
 PARTS_JS = "e => {" + _PRELUDE + """every('[data-compass-part]').forEach(x => x.removeAttribute('data-compass-part'));
   return partsOf(e).map(([x, is], n) => { x.setAttribute('data-compass-part', String(n)); const now = x.getAttribute('aria-valuenow'); return [is, now === null ? null : +now]; }); }"""
 SLIDER_JS = "e => e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT'"
@@ -1639,15 +1666,15 @@ class Tab:
             self.nav_log.append(cur_u)
 
     @staticmethod
-    def _of(loc: Any, script: str) -> Any:
+    def _of(loc: Any, script: str, arg: Any = None) -> Any:
         """Ask a control something before touching it. It is there now or it is gone: the driver would wait 30 s for it."""
         try:
-            return loc.evaluate(script, timeout=1000)
+            return loc.evaluate(script, arg, timeout=1000)
         except Exception as exc:  # noqa: BLE001
             if type(exc).__name__ != "TimeoutError":
                 raise
             if loc.count():
-                return loc.evaluate(script, timeout=8000)  # it is there; the page was busy
+                return loc.evaluate(script, arg, timeout=8000)  # it is there; the page was busy
             raise Gone("the element is gone from the page") from None
 
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
@@ -1761,6 +1788,8 @@ class Tab:
 
         def work(tab):
             loc = self._in(tab, sel).locator(sel).first if sel else None
+            with contextlib.suppress(Exception):
+                (self._in(tab, sel) if sel else tab).evaluate(WATCH_JS)
             if verb == "click":
                 new_tab, file = self._of(loc, LEADS_JS)
                 if new_tab:
@@ -1781,6 +1810,9 @@ class Tab:
                     raise PageError(why)
             elif verb == "fill" and (parts := self._of(loc, PARTS_JS)):
                 self._fill_parts(self._in(tab, sel), parts, str(value))
+                self.chose_in = sel
+            elif verb == "fill" and (code := re.sub(r"[\s-]", "", str(value))) and self._of(loc, ROW_JS, len(code)):
+                self._fill_row(loc, code)
                 self.chose_in = sel
             elif verb == "fill":
                 try:
@@ -1944,6 +1976,22 @@ class Tab:
             if (was < want < at) or (at < want < was):
                 raise PageError(f"the slider goes from {was:g} to {at:g} and has no {want:g}")
         raise PageError(f"the slider only got to {at:g}")
+
+    @staticmethod
+    def _fill_row(loc: Any, code: str) -> None:
+        """Type a code into boxes that take a figure (or a few) each, whether or not the page goes on to the next one itself."""
+        put = """(e, code) => { const n = e.maxLength, all = [...document.querySelectorAll('input')], at = all.filter(x => x.getClientRects().length && x.maxLength === n);
+          return at.slice(at.indexOf(e), at.indexOf(e) + Math.ceil(code.length / n)).map(x => x.value).join('') === code; }"""
+        loc.click(timeout=4000)
+        loc.fill("", timeout=2000)
+        loc.page.keyboard.type(code, delay=15)
+        if loc.count() and not loc.evaluate(put, code):
+            step = loc.evaluate("e => e.maxLength")
+            for i in range(0, len(code), step):
+                box = loc if not i else box.locator(f"xpath=following::input[@maxlength='{step}'][1]")
+                box.fill(code[i:i + step], timeout=2000)
+            if not loc.evaluate(put, code):
+                raise PageError("the boxes did not take the whole code")
 
     @staticmethod
     def _fill_parts(frame: Any, parts: list, value: str) -> None:
