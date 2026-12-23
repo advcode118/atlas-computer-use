@@ -5,7 +5,7 @@
 **Frozen**
 - Compass: commit `0d8733abfc0071db9e27e1ed9a88da18ac0c8332` (nothing in `compass/` or `atlas/atlas/compass/` changes until both arms are done).
 - Playwright MCP `0.0.84`, `--headless --isolated`.
-- Tasks: `benchmarks/agent_v1/tasks_blind2.json`, sha256 `6028266828f0cddf845b11d1fb0923b41074b476ad7dd0491e2fb72fc5995318`. 60 tasks in 12 families, on websites that no task file of this repository had used. Written by another agent, which was told not to read this repository, and which checked each answer twice on the site. The address stands in the text of each task. The author of the code had not read the tasks when this was written.
+- Tasks: `benchmarks/agent_v1/tasks_blind2.json`, sha256 `6028266828f0cddf845b11d1fb0923b41074b476ad7dd0491e2fb72fc5995318`. 60 tasks in 12 families, on websites that no task file of this repository had used. Written by another agent, which was told not to read this repository, and which checked each answer twice on the site. The address stands in the text of each task. The author of the code had not read the tasks when this was written. (With the line endings git stores: `c94c66e23e05d2c91832419fdd366d23681ce8ee30b5931b048cfeafacd0292c`.)
 - Runner: `benchmarks/agent_v1/run.py`. Model `gpt-6.2-sol`, low effort, the same system prompt, at most 25 turns and 300 seconds a task, 4 families at a time. Each task is a new conversation. Compass starts each family with nothing saved.
 - Grader: `grade()` of `benchmarks/actions_v1/run.py`, unchanged.
 
