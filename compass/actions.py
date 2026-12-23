@@ -461,7 +461,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     dom_count: document.body ? document.body.getElementsByTagName('*').length : 0,
   };
   const text = pageText();
-  const mainEl = document.querySelector('main,[role=main]');
+  const mainEl = !roots().length && document.querySelectorAll('main,[role=main]').length === 1 ? document.querySelector('main,[role=main]') : null;
   const main_text = mainEl && vis(mainEl) && !every('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]').some(vis) ? (mainEl.innerText || '').trim() : '';
   const screen = [];  // what a scroll brought into view
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
@@ -1747,16 +1747,10 @@ class Tab:
                 signs += sub.get("signs") or []
             says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
             about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
-            extra_head = [*self._box_lines(held), *about]
-            obs["text"] = "\n".join([*extra_head, obs.get("text") or "", *[x for x in says if x not in about][:60]])
-            if obs.get("main_text"):
-                obs["main_text"] = "\n".join([*extra_head, obs["main_text"]])
+            obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
             obs["words"] = self.words
             if self.dialogs:
-                dlg = "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
-                obs["text"] = (obs.get("text") or "") + "\n" + dlg
-                if obs.get("main_text"):
-                    obs["main_text"] = obs["main_text"] + "\n" + dlg
+                obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
             if self.downloads or self._coming or self._lost:
                 # its first lines come first: a long page is cut at the end, where the whole file stands
                 obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])

@@ -85,7 +85,7 @@ class _Session:
     offered: bool = False  # opened beside an offer of saved routes, one of which may be chosen instead
     rest: tuple[dict, str] | None = None  # the route and how it was found, when it can go on after the one step that failed
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
-    seen_chrome: set[tuple[str, str]] = field(default_factory=set)  # site header/nav/footer elements already shown
+    seen_chrome: set[tuple[str, str, str]] = field(default_factory=set)  # site header/nav/footer elements actually shown
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
 
@@ -104,7 +104,7 @@ def what_changed(before: str, now: str) -> str:
     if len(out) == 3:
         out.append("(nothing changed)")
     text = "\n".join(out)
-    return text if len(text) < len(now) * 0.7 else ""
+    return text if len(text) < len(now) / 2 else ""
 
 
 # words of a task that say nothing of what it asks for
@@ -911,7 +911,7 @@ class AgentActions:
         out = self._page(s, status="driving", look=look, result=not skill.get("unused"))
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
                               **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}
-        out["hint"] = ("Saved steps ran with your values. Read the answer here; act_done is only needed to save this wording."
+        out["hint"] = ("Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording."
                        + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
         return out
 
@@ -948,8 +948,13 @@ class AgentActions:
         s.touched = time.monotonic()
         same_page = bool(was) and str(was.get("url") or "").partition("#")[0] == str(s.obs.get("url") or "").partition("#")[0]
         before, s.shown = s.shown, told.view(s.obs, whole=whole, look=look, skip_chrome=None if (whole or same_page) else s.seen_chrome, result=result)
-        s.seen_chrome.update((e["role"], _low(e.get("name"))) for e in s.obs.get("els") or [] if e.get("chrome") and e["role"] in ("link", "button"))
-        page = what_changed(before, s.shown) or s.shown
+        shown_ids = {int(m) for m in re.findall(r"(?m)^\[(\d+)\] ", s.shown)}
+        s.seen_chrome.update(
+            (e["role"], _low(e.get("name")), str(e.get("href") or ""))
+            for e in s.obs.get("els") or []
+            if e.get("chrome") and e["role"] in ("link", "button") and e.get("i") in shown_ids
+        )
+        page = ("" if status in ("approval_required", "declined") else what_changed(before, s.shown)) or s.shown
         out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
