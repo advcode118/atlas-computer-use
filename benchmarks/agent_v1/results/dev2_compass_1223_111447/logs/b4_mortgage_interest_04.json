@@ -1,0 +1,39 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Enter home value 250000, 50000 down, 6 percent interest and 15 years, calculate and report total interest paid",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "allow_sends": true,
+   "values": {
+    "home_value": "250000",
+    "down_payment": "50000",
+    "interest": "6",
+    "years": "15"
+   },
+   "look": "Total Interest Paid"
+  },
+  "s": 0.0,
+  "chars": 640,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_882beaca1bb5e7ba\",\"task\":\"Calculate total interest for home price {price}, down payment {down}, interest rate {rate} percent, term {term} years\",\"params\":[\"down\",\"price\",\"rate\",\"term\"]},{\"skill_id\":\"act_d748733dc04602f7\",\"task\":\"Calculate total interest for home value 300000, down payment 60000, interest rate 5 percent and term {term} years\",\"params\":[\"term\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest for home price 250000, down payment 50000, interest rate 6 percent, term 15 years",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "skill_id": "act_882beaca1bb5e7ba",
+   "values": {
+    "price": "250000",
+    "down": "50000",
+    "rate": "6",
+    "term": "15"
+   },
+   "allow_sends": true,
+   "look": "Total Interest Paid"
+  },
+  "s": 6.96,
+  "chars": 176,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$103,788.46\",\"evidence\":\"$103,788.46\",\"url\":\"https://www.mortgagecalculator.org/\",\"by\":\"saved route\",\"skill_id\":\"act_882beaca1bb5e7ba\"}"
+ }
+]

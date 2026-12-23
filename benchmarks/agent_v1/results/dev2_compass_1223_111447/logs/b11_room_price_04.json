@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Go to the hotel's list of rooms and report what the Luxury Rooms cost per night",
+   "start_url": "https://qloapps.coderslab.pl/",
+   "values": {
+    "room": "Luxury Rooms"
+   },
+   "look": "Luxury Rooms | per night"
+  },
+  "s": 1.53,
+  "chars": 422,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$2,750.00\",\"answers\":\"Open Our Properties, view the rooms of the hotel and tell me the price per night of the Luxury Rooms\",\"evidence\":\"$2,750.00 / Per Night\",\"url\":\"https://qloapps.coderslab.pl/\",\"by\":\"saved route\",\"skill_id\":\"act_7be143082233a24d\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

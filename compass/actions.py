@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, span, when
@@ -872,6 +872,20 @@ def _path_key(url: str) -> str:
 _PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(:\w+)?\}")
 
 
+def is_id(name: str, value: str) -> bool:
+    """Is this part of an address the site's own number for one thing ("id=4325")?"""
+    return bool(re.search(r"(?:^|[_-])(?:id|[pugc]id|sku|key|ref|no|nr|num|code)$|[a-z]Id$", name, re.I if len(name) < 4 else 0) and re.search(r"\d", value)
+                or re.fullmatch(r"(?=\w*\d)[0-9a-f-]{8,}|\d{5,}", value, re.I))
+
+
+def own_page(skill: dict) -> bool:
+    """Does a route start on the page of the thing itself, at an address with more in it than the task says
+    ("/paintings/jan-van-eyck-{painting:slug}", "?cpu={cpu}&id=4325")? Only the client can tell the address of another one's."""
+    at = urlsplit(skill.get("start_url") or "")
+    return any("{" in p and re.search(r"[^\W\d_]{2}|\d{3}", re.sub(r"\{[^{}]*\}|\.(?:html?|php|aspx?|jsp)$", "", p)) for p in at.path.split("/")) or (
+        "{" in at.path + at.query and any("{" not in v and is_id(k, v) for k, v in parse_qsl(at.query)))
+
+
 def _slug(v: str) -> str:
     return str(v).lower().replace(" ", "-")
 
@@ -879,6 +893,8 @@ def _slug(v: str) -> str:
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
 _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
+    "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
+    "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
     "digits": lambda v: (re.fullmatch(r"[^\W\d_]{1,5}[-\u2010\u2011 ]?(\d+)", v.strip()) or ("", ""))[1],  # a code; never "5.5 years"
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
     "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
@@ -992,6 +1008,8 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
                                                     quote(v.upper()), quote_plus(v.upper()))]  # /file-extension/EPUB for "epub"
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
+            forms.append((v.replace(" ", "-"), "{" + name + ":dashed}"))
+            forms.append((v.lower().replace(" ", "_"), "{" + name + ":under}"))
             forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
             forms += [(x.replace(" ", "/"), "{" + name + ":path}") for x in (v, v.lower())]
         for f, gap in forms:
@@ -1040,7 +1058,7 @@ def _once(address: str) -> str:
 def _decoded(part: str) -> str:
     part = _once(part)
     path, _, query = part.partition("?")
-    return _low(unquote(path)) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
+    return _low(unquote(re.sub(r"(?<=\w)\+(?=\w)", " ", path))) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
 
 
 # a query value that is a session id or a cache buster (``_sid=a6bae056f``): it is new on every visit
@@ -1953,7 +1971,7 @@ class Tab:
         except Exception:  # noqa: BLE001 - when in doubt, sending needs a yes
             return ""
         what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
-        self.only_asks = what == "asks"  # "Calculate" and "Search": what they post is a question, and may be posted again
+        self.only_asks = bool(what)  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
         return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
@@ -2470,12 +2488,19 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    HEAD_JS = "() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"
+
+    def is_headed(self, values: list[str]) -> bool:
+        """Does the page's title or heading say what the task names?"""
+        head = "\n".join(self.on(lambda tab: tab.evaluate(self.HEAD_JS)))
+        return any(value_in(head, {"v": v}) for v in [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values)
+
     def is_about(self, values: list[str]) -> bool:
         """Is the page about what the task names: does its title, heading or address say so, and its text all the names? What
         stands in a box was only typed there."""
         url, text = self.state()
         named = [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values
-        head = "\n".join([url, *self.on(lambda tab: tab.evaluate("() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"))])
+        head = "\n".join([url, *self.on(lambda tab: tab.evaluate(self.HEAD_JS))])
         shown = head + "\n" + "\n".join(x for x in text.split("\n") if not x.startswith('Box "'))
         return bool(named) and all(value_in(shown, {"v": v}) for v in named) and any(value_in(head, {"v": v}) for v in named)
 
@@ -3599,6 +3624,22 @@ def inline_fact(spec: dict[str, Any], task: str, params: dict[str, str]) -> list
     return [label.group(1), number.group(1)] if label and number and names_it(label.group(1), task, params) else None
 
 
+def counted_fact(spec: dict[str, Any], task: str, text: str) -> list[str] | None:
+    """What a line that begins with a number counts, when the task asks for just that ("72,031 words (4 hours 22 minutes) with a
+    reading ease of ..." for "how many words"), and whether the answer has the word in it. The rest differs from page to page."""
+    if spec.get("pre"):
+        return None
+    m = re.match(r"(\d[\d.,]*) ([^\W\d_]{3,20})(?![^\W_])", str(spec.get("answer") or "") + str(spec.get("post") or ""))
+    if not m or spec["answer"] not in (m[1], m[0]) or not re.search(rf"(?<![^\W_]){re.escape(m[2].lower().removesuffix('s'))}s?(?![^\W_])", _low(task)):
+        return None
+    return [m[2], m[0] if spec["answer"] == m[0] else ""] if len(_counted(m[2], _lines(text))) == 1 else None
+
+
+def _counted(word: str, lines: list[str]) -> dict[str, str]:
+    rx = re.compile(r"(\d[\d.,]*) " + re.escape(word) + r"(?![^\W_])", re.I)
+    return {m[1]: x for x in lines if (m := rx.match(x))}
+
+
 def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "",
                 every_one: list[str] | None = None) -> tuple[str | None, str]:
     """The answer and its line. ``every_one`` is given what stands in each line of that shape."""
@@ -3626,6 +3667,9 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             got = {m.group(1): line for line in lines for m in rx.finditer(line)}
             if got:
                 return next(iter(got.items())) if len(got) == 1 else (None, "")
+        if spec.get("counts"):
+            got = _counted(spec["counts"][0], lines)
+            return next(((n + (" " + spec["counts"][0] if spec["counts"][1] else ""), x) for n, x in got.items()), (None, "")) if len(got) == 1 else (None, "")
         if spec.get("pair"):
             pre = squash(spec["pre"])
             rx = re.compile("^" + _context_rx(pre, values, vary=False, side="pre") + r"\s*([^\n" + re.escape(pre[-1] + _PAIRS[pre[-1]]) + r"]{1,200}?)\s*" + re.escape(_PAIRS[pre[-1]]), re.I)

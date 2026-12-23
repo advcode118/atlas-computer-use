@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open the Table ingredient and tell me the flavor listed for Lemon",
+   "start_url": "https://kitchen.applitools.com/",
+   "values": {
+    "ingredient": "Table",
+    "item": "Lemon"
+   },
+   "look": "Lemon"
+  },
+  "s": 1.36,
+  "chars": 775,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e19fd9182fada39c\"}\nURL: https://kitchen.applitools.com/\nTITLE: The Kitchen\nELEMENTS (use the number in `el`):\n[0] img \"Chefs with code ingredients\" near \"The Kitchen\"\n[1] link \"Alert\"\n[2] link \"API\"\n[3] link \"Canvas\"\n[4] link \"Cookie\"\n[5] link \"Drag & Drop\" href=/ingredients/drag-and-drop\n[6] link \"File Picker\"\n[7] link \"iFrame\"\n[8] link \"Links\"\n[9] link \"Notification\"\n[10] link \"Select\"\n[11] link \"Table\"\n[12] link \"Powered by\" href=https://www.applitools.com\nPAGE TEXT:\nPicture \"The Kitchen\": Chefs with code ingredients\nThe Kitchen\nA pantry full of web components that can be used for automated testing.\nAlert\nAPI\nCanvas\nCookie\nDrag & Drop\nFile Picker\niFrame\nLinks\nNotification\nSelect\nTable\nPowered by\n(No line says \"Lemon\".)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e19fd9182fada39c",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 0.38,
+  "chars": 784,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e19fd9182fada39c\",\"did\":[\"- click link \\\"Table\\\" -> ok; now at https://kitchen.applitools.com/ingredients/table\"]}\nURL: https://kitchen.applitools.com/ingredients/table\nTITLE: Table | The Kitchen\nELEMENTS (use the number in `el`):\n[0] link \"The Kitchen\" near \"Table\" href=/\n[1] link \"\" near \"The Kitchen\" href=https://github.com/applitools/the-kitchen\n[2] button \"Sort by name\" near \"Name\"\n[3] button \"Sort by type\" near \"Type\"\n[4] button \"Sort by flavor\" near \"Flavor\"\n[5] link \"Powered by\" href=https://www.applitools.com\nPAGE TEXT:\nThe Kitchen\nTable\nClick on a column header to sort!\nName\nType\nFlavor\nApple\tFruit\tSweet\nLemon\tFruit\tBitter\nOnion\tVegetable\tBitter\nPepper\tVegetable\tSweet\nCarrots\tVegetable\tSweet\nBanana\tFruit\tSweet\nPowered by"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e19fd9182fada39c",
+   "answer": "Bitter",
+   "evidence": "Lemon\tFruit\tBitter"
+  },
+  "s": 0.05,
+  "chars": 162,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Bitter\",\"evidence\":\"Lemon Fruit Bitter\",\"url\":\"https://kitchen.applitools.com/ingredients/table\",\"by\":\"you\",\"saved\":true}"
+ }
+]

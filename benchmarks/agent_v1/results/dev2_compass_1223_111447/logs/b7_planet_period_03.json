@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search catalogue for Kepler-186 f and tell me its orbital period in days",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "values": {
+    "planet": "Kepler-186 f"
+   },
+   "look": "Orbital period | Search",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 366,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_a4f7b68d9339ca17\",\"task\":\"Find orbital period in days for {planet}\",\"params\":[\"planet\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find orbital period in days for Kepler-186 f",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "skill_id": "act_a4f7b68d9339ca17",
+   "values": {
+    "planet": "Kepler-186 f"
+   },
+   "allow_sends": true
+  },
+  "s": 4.25,
+  "chars": 164,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"129.9441\",\"evidence\":\"129.9441\",\"url\":\"https://exoplanet.eu/catalog/\",\"by\":\"saved route\",\"skill_id\":\"act_a4f7b68d9339ca17\"}"
+ }
+]

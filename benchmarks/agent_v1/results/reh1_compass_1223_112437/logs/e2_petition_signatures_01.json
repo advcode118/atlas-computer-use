@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the closed petition Make hedgehog highways mandatory on all new fencing and tell me its total number of signatures",
+   "start_url": "https://petition.parliament.uk/petitions?state=closed&q=Make+hedgehog+highways+mandatory+on+all+new+fencing",
+   "values": {
+    "title": "Make hedgehog highways mandatory on all new fencing",
+    "state": "closed"
+   },
+   "look": "signatures",
+   "allow_sends": true
+  },
+  "s": 2.88,
+  "chars": 3262,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4c458b6839ebc40a\"}\nURL: https://petition.parliament.uk/petitions?state=closed&q=Make+hedgehog+highways+mandatory+on+all+new+fencing\nTITLE: View all petitions - Petitions\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Petitions\" rect=(85,353,214x41)\nELEMENTS (use the number in `el`):\n[0] link \"cookie policy\" near \"You can find details of these and all other cookies in our c\" href=/cookies\n[1] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[2] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[3] button \"Cookie settings\" near \"Accept additional cookies\"\n[4] link \"UK Parliament home\" href=https://www.parliament.uk\n[5] link \"UK Parliament and UK Government\" href=/\n[6] link \"Home\" near \"Browse petitions\" href=/\n[7] link \"Browse petitions\" href=/petitions?state=open\n[8] link \"How petitions work\" near \"Home\" href=/help\n[9] link \"Petition standards\" near \"Home\" href=/standards\n[10] textbox \"Search\" near \"Lists of petitions\" value=\"Make hedgehog highways mandatory on all new fencing\"\n[11] button \"Search\" near \"Lists of petitions\"\n[12] link \"All petitions\" near \"Open petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=all\n[13] link \"Open petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=open\n[14] link \"Recent petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=recent\n[15] link \"Closed petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=closed\n[16] link \"Rejected petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=rejected\n[17] link \"Awaiting Government response\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fen…\n[18] link \"Government responses\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fen…\n[19] link \"Awaiting a debate in Parliament\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fen…\n[20] link \"Debated in Parliament\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fen…\n[22] link \"View archived petitions from previous Parliaments\" near \"Lists of petitions\" href=/archived/petitions?state=published\n[23] link \"Make hedgehog highways mandatory on all new fencing.\" href=/petitions/701939\n[26] link \"How petitions work\" href=/help\n[27] link \"Petition standards\" href=/standards\n[28] link \"Cookie policy\" near \"Privacy notice\" href=/cookies\n[33] img \"UK Parliament logo\" near \"All content is available under the Open Government Licence v\"\n[34] img \"UK Government logo\" near \"All content is available under the Open Government Licence v\"\nPAGE TEXT:\nBox \"Search\": Make hedgehog highways mandatory on all new fencing\nOur use of cookies\nWe use essential cookies to make our site work.\nWe’d like to use additional cookies to understand how this website is used and improve our services.\nYou can find details of these and all other cookies in our cookie \n…\nLINES THAT SAY \"signatures\":\nStatus\nClosed\nTotal signatures\n770\nClosed on\n(7 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4c458b6839ebc40a",
+   "answer": "770",
+   "evidence": "770"
+  },
+  "s": 0.08,
+  "chars": 203,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"770\",\"evidence\":\"770\",\"url\":\"https://petition.parliament.uk/petitions?state=closed&q=Make+hedgehog+highways+mandatory+on+all+new+fencing\",\"by\":\"you\",\"saved\":true}"
+ }
+]

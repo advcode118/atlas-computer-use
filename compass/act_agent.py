@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
@@ -21,6 +21,8 @@ from compass import sessions, several, told
 from compass.act_runner import ActionRunner, _describe, commit_steps
 from compass.actions import (
     _PLACE_WORDS,
+    is_id,
+    own_page,
     Tab,
     Trace,
     acting_params,
@@ -94,7 +96,26 @@ def what_changed(before: str, now: str) -> str:
 # words of a task that say nothing of what it asks for
 _PLAINLY = frozenset("the and for with from that this its tell what which into page open site website search find look report give gives then there called "
                      "named are you out how get show return determine identify using use given listed shown value result answer please want know need calculate compute work "
+                     "press click choose select button our "
                      "convert enter provide check belongs see read according does will would can could should has have had was were been when where who whose".split())
+
+
+def gap_name(name: Any) -> str:
+    """The client's name for a value as the name of a gap: "home value" -> home_value."""
+    out = re.sub(r"[^A-Za-z0-9_]+", "_", str(name or "")).strip("_")
+    return (f"v_{out}" if not out[:1].isalpha() else out)[:40]
+
+
+# words that ask for the same
+_ALIKE = [(re.compile(rf"\b(?:{a})\b"), b) for a, b in {
+    "how many|count": "number", "lowest|smallest|minimal": "minimum", "highest|largest|biggest|greatest": "maximum", "costs?|prices|priced": "price",
+    "sign(?:ing|ed)? (?:in|on)|log(?:ging|ged)? (?:in|on)": "login", "put": "add", "wrote|written by|writer": "author", "annual(?:ly)?": "yearly"}.items()]
+
+
+def _alike(text: str) -> str:
+    for rx, word in _ALIKE:
+        text = rx.sub(word, text)
+    return text
 
 
 def says(task: str, values: dict[str, str]) -> frozenset[str]:
@@ -103,37 +124,55 @@ def says(task: str, values: dict[str, str]) -> frozenset[str]:
     named = {w for n in values for w in re.findall(r"[a-z]+", n.lower())}  # "salary" of {salary}
     for v in sorted((squash(str(v)).casefold() for v in values.values()), key=len, reverse=True):
         rest = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", " ", rest) if v else rest
+    rest = _alike(rest)
     return frozenset(w[:5] if w.isalpha() else w for w in re.findall(r"[^\W_]+", rest) if (len(w) > 2 or w.isdigit()) and w not in _PLAINLY and w not in named)
+
+
+def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The boxes of a form that already say what the task names ("Pea gravel" in a list), as steps of their own when the client
+    fills in the others: left out, the saved route would keep that value for a task with another one."""
+    if not any(x.get("verb") in ("fill", "choose") for x in steps):
+        return []
+    els, typed = obs.get("els") or [], {squash(str(x.get("value") or "")).casefold() for x in steps}
+    out = []
+    for value in {v.casefold(): v for v in given.values()}.values():
+        at = [i for i, e in enumerate(els) if e.get("role") in ("combobox", "textbox", "spinbutton", "listbox") and squash(str(e.get("value") or "")).casefold() == value.casefold()]
+        if len(at) == 1 and value.casefold() not in typed and not any(x.get("el") == at[0] for x in steps):
+            out.append({"verb": "choose" if els[at[0]].get("options") else "fill", "el": at[0], "value": str(els[at[0]]["value"])})
+    return out
 
 
 def same_kind(saved: str, url: str) -> bool:
     """Is ``url`` the page of another thing of the kind a saved route starts on: ``/dog-breeds/{breed:slug}/`` and ``/dog-breeds/samoyed/``?"""
     a, b = urlsplit(saved), urlsplit(url)
     x, y = a.path.strip("/").split("/"), b.path.strip("/").split("/")
-    return "{" in a.path and not a.query and not b.query and site_of(saved) == site_of(url) and len(x) == len(y) and all(
-        "{" in p or p.lower() == q.lower() for p, q in zip(x, y))
-
-
-def own_page(skill: dict) -> bool:
-    """Does a route start on the page of the thing itself, at an address with more in it than the task says
-    ("/paintings/jan-van-eyck-{painting:slug}")? Only the client can tell the address of another one's."""
-    return any("{" in p and re.search(r"[^\W\d_]{2}", re.sub(r"\{[^{}]*\}", "", p)) for p in urlsplit(skill.get("start_url") or "").path.split("/"))
+    q, r = parse_qsl(a.query, keep_blank_values=True), parse_qsl(b.query, keep_blank_values=True)
+    return ("{" in a.path or own_page({"start_url": saved})) and site_of(saved) == site_of(url) and len(x) == len(y) and all(
+        "{" in p or p.lower() == t.lower() for p, t in zip(x, y)) and len(q) == len(r) and all(
+        k == m and ("{" in v or is_id(k, v) or v == w) for (k, v), (m, w) in zip(q, r))
 
 
 def which(task: str, values: dict[str, str]) -> set[str]:
     """The words of a task that say which one of several is meant ("second", "cheapest", "not", a number)."""
-    rest = re.sub(r"\bannual(?:ly)?\b", "yearly", re.sub(r"https?://\S+|\{[^{}]*\}", " ", task).casefold())
+    rest = re.sub(r"https?://\S+|\{[^{}]*\}", " ", task).casefold()
     for v in sorted((str(v).casefold() for v in values.values()), key=len, reverse=True):
         rest = rest.replace(v, " ")
+    rest = _alike(rest)
     return set(_PLACE_WORDS.findall(rest)) | set(re.findall(r"\b(?!(?:inter|for|requ|gu|t|w|r|n|v|p|ch|harv|cont|prot|manif|inv|arr|sugg|dig|cr|hon|mod)est\b)\w+est\b|\b(?:minimum|maximum|average|mean|total|per|monthly|yearly|weekly|daily|\w+n't)\b", rest))
 
 
 def leads_there(skill: dict, url: str, values: dict[str, str]) -> bool:
     """May a route that starts on a page of its own be followed when the client would have begun at ``url``? Yes for an address that is
-    about the very thing ("/search?q=Kettle", "/kettle/"), and one above or below the start."""
+    about the very thing ("/search?q=Kettle", "/kettle/"), one above or below the start, and one of the kind the route comes to ("/company/00445790" where it opened
+    "/company/00514961")."""
     saved = skill.get("start_url") or ""
-    if "{" in urlsplit(saved).path + urlsplit(saved).query or site_of(saved) != site_of(url):
+    if "{" in urlsplit(saved).path or own_page(skill) or not set(re.findall(r"\{(\w+)", urlsplit(saved).query)) <= set(values) or site_of(saved) != site_of(url):
         return False
+    here = urlsplit(url).path.strip("/").lower().split("/")
+    for step in skill.get("steps") or []:
+        there = str((step.get("after") or {}).get("url") or "").partition("?")[0].strip("/").lower().split("/")
+        if len(there) == len(here) > 1 and there[:-1] == here[:-1]:
+            return True
     a, b = urlsplit(saved).path.strip("/").lower(), urlsplit(url).path.strip("/").lower()
     plain = lambda t: re.sub(r"[\W_]+", " ", unquote_plus(t)).casefold()  # noqa: E731
     return not a or not b or f"{a}/".startswith(f"{b}/") or f"{b}/".startswith(f"{a}/") or any(
@@ -260,7 +299,7 @@ class AgentActions:
         blocked = check_safe_request(task, url, commit_approved=allow_sends)
         if blocked:
             return {"ok": False, "status": "approval_required", "error": blocked}
-        values = {str(k): squash(str(v)) for k, v in (values or {}).items() if squash(str(v))}
+        values = {gap_name(k): squash(str(v)) for k, v in (values or {}).items() if squash(str(v))}
         given = {k: v for k, v in values.items() if v.casefold() in task.casefold()}
         site, key = site_of(url), goal_key(f"{task} #{session}" if session else task, url, allow_sends)
         login = None
@@ -376,6 +415,7 @@ class AgentActions:
             s.touched = time.monotonic()
             return {"ok": True, "status": "driving", "session_id": s.sid, "page": "\n".join(told.matches(s.obs, x) for x in looks)}
         steps = [x for x in steps if x.get("verb") != "look"]
+        steps = [*set_already(s.obs, s.given, steps), *steps]
         if not steps:
             s.shown = ""  # asks for the whole page
         done_before = len(s.history)
@@ -421,7 +461,8 @@ class AgentActions:
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         self.runner._task, self.runner._named = s.task, {}
         data = several.tidy({"answer": answer, "evidence": evidence, "table": table,
-                             "params": _with_passwords(params or [{"name": k, "value": v} for k, v in s.given.items()], s.recorded, s.task)})
+                             "params": _with_passwords([{**p, "name": gap_name(p.get("name"))} for p in params or []]
+                                                       or [{"name": k, "value": v} for k, v in s.given.items()], s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
             if s.tab.strayed:
@@ -505,7 +546,7 @@ class AgentActions:
             alike = max(len(mine & w) / (min(len(mine), len(w)) or 1) for w in wordings)
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
                 near.append((alike + (vals is not None), r))
-                if vals and alike >= 0.5 and here:
+                if vals and here and any(mine <= w or w <= mine for w in wordings if w and mine):  # each with words of its own asks for something else
                     fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
         guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and not any(
@@ -522,7 +563,9 @@ class AgentActions:
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
                 and x["summary"] == skill["summary"] and how != "related"]
         begin = url if same_kind(skill.get("start_url") or "", url) else ""
-        got = self.runner._replay(web, skill, values, trace, alts, begin=begin, by_position=how != "routed" or same_place_asked(skill, task, values),
+        if not begin and how != "exact" and own_page(skill):
+            begin = fill_in(skill["start_url"], values)  # the number in it may be another one's: the page has to say whose it is
+        got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=own_page(skill), by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
         return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got)
 
@@ -626,10 +669,11 @@ class AgentActions:
         return s
 
     def _page(self, s: _Session, *, status: str, ok: bool = True, whole: bool = False, look: str = "") -> dict[str, Any]:
-        s.obs = s.tab.observe()
+        was, s.obs = s.obs, s.tab.observe()
         s.touched = time.monotonic()
         before, s.shown = s.shown, told.view(s.obs, whole=whole, look=look)
-        out = {"ok": ok, "status": status, "session_id": s.sid, "page": what_changed(before, s.shown) or s.shown}
+        page = what_changed(before, s.shown) or s.shown
+        out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
         return out

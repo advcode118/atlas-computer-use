@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find South African Rand per 1 Euro on 20 February 2020",
+   "start_url": "https://www.x-rates.com/historical/?from=EUR&amount=1&date=2020-02-20",
+   "values": {
+    "base": "Euro",
+    "target": "South African Rand",
+    "date": "20 February 2020",
+    "amount": "1"
+   },
+   "look": "South African Rand"
+  },
+  "s": 1.57,
+  "chars": 2560,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e71d4cbb2e056dea\"}\nURL: https://www.x-rates.com/historical/?from=EUR&amount=1&date=2020-02-20\nTITLE: EUR Historical Exchange Rates (Euro) - X-Rates\nELEMENTS (use the number in `el`):\n[0] link \"Send money on xe.com, opens in a new tab\" href=https://www.xe.com/send-money/?utm_source=x-rates&utm_medium…\n[1] button \"Dismiss\" near \"Sending money abroad? Transfer internationally with Xe Money\"\n[2] link \"xrates logo\" href=/\n[3] link \"Home\" href=/\n[4] link \"Currency Calculator\" href=/calculator/\n[5] link \"Graphs\" href=/graph/\n[6] link \"Rates Table\" href=/table/\n[7] link \"Monthly Average\" href=/average/\n[8] link \"Historic Lookup\" href=/historical/\n[9] link \"Home\" near \"Euro Historical Rates Table\" href=/\n[10] textbox \"date\" near \"historical date\" value=\"2020-02-20\"\n[11] button \"Euro\" near \"1.00 EUR\"\n[12] button \"1.00 EUR\" near \"Euro\"\n[13] button \"inv. 1.00 EUR\" near \"Euro\"\n[14] link \"1.081020\" near \"US Dollar 1.081020 0.925052\" href=/graph/?from=EUR&to=USD\n[15] link \"0.925052\" near \"US Dollar 1.081020 0.925052\" href=/graph/?from=USD&to=EUR\n[16] link \"0.836294\" href=/graph/?from=EUR&to=GBP\n[34] button \"Euro\" near \"1.00 EUR\"\n[35] button \"1.00 EUR\" near \"Euro\"\n[36] button \"inv. 1.00 EUR\" near \"Euro\"\n[101] link \"Currency Calculator\" near \"Graphs\" href=/calculator/\n[106] textbox \"amount\" near \"Convert\" value=\"1\"\n[107] button \"EUR\" near \"amount\"\n[109] link \"Euro Information\" href=/euro/\n[110] link \"Euro\" href=/historical/?from=EUR\n[111] link \"South Korean Won\" href=/historical/?from=KRW\n[112] link \"South African Rand\" href=/historical/?from=ZAR\n[113] combobox \"Theme\" (opens a list: choose from it) near \"© X-Rates 2026\"\n[115] button \"Reject non-essential\" near \"Accept all\"\n[116] button \"Accept all\" near \"Reject non-essential\"\nPAGE TEXT:\nBox \"date\": 2020-02-20\nBox \"amount\": 1\nBox \"theme\": light\nSkip to Main Content\nSending money abroad? Transfer internationally with Xe Money Transfer.\nSend money\non xe.com, opens in a new tab\nAD\nHome\nEuro Historical Rates Table\nEuro Historical Rates Table\nhistorical date\nFeb 20, 2020 17:00 UTC\nPopula\n…\nLINES THAT SAY \"South African Rand\":\nSaudi Arabian Riyal\t4.053826\t0.246681\nSingapore Dollar\t1.507391\t0.663398\nSouth African Rand\t16.203467\t0.061715\nSouth Korean Won\t1288.882845\t0.000776\nSri Lankan Rupee\t196.704279\t0.005084\n…\nSaudi Arabian Riyal\nSingapore Dollar\nSouth African Rand\nSri Lankan Rupee\nSwedish Krona\n(87 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e71d4cbb2e056dea",
+   "answer": "16.203467",
+   "evidence": "South African Rand\t16.203467\t0.061715"
+  },
+  "s": 0.25,
+  "chars": 205,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"16.203467\",\"evidence\":\"South African Rand 16.203467 0.061715\",\"url\":\"https://www.x-rates.com/historical/?from=EUR&amount=1&date=2020-02-20\",\"by\":\"you\",\"saved\":true}"
+ }
+]

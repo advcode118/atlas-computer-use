@@ -1,0 +1,36 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up one British Pound in Danish Krone on 26 September 2022 with all decimals",
+   "start_url": "https://www.x-rates.com/historical/?from=GBP&amount=1&date=2022-09-26",
+   "values": {
+    "from": "British Pound",
+    "to": "Danish Krone",
+    "date": "26 September 2022",
+    "amount": "one"
+   },
+   "look": "Danish Krone"
+  },
+  "s": 0.0,
+  "chars": 392,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_af87b9ba555750e2\",\"task\":\"Find {target} per {amount} British Pound on {date}\",\"params\":[\"amount\",\"date\",\"target\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Danish Krone per 1 British Pound on 2022-09-26",
+   "skill_id": "act_af87b9ba555750e2",
+   "values": {
+    "target": "Danish Krone",
+    "amount": "1",
+    "date": "2022-09-26"
+   },
+   "start_url": "https://www.x-rates.com/historical/?from=GBP&amount=1&date=2022-09-26",
+   "look": "Danish Krone"
+  },
+  "s": 1.61,
+  "chars": 226,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"8.288244\",\"evidence\":\"Danish Krone 8.288244 0.120653\",\"url\":\"https://www.x-rates.com/historical/?from=GBP&amount=1&date=2022-09-26\",\"by\":\"saved route\",\"skill_id\":\"act_af87b9ba555750e2\"}"
+ }
+]

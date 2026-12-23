@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up tmux in branch v3.19 for x86_64 and tell me its version",
+   "start_url": "https://pkgs.alpinelinux.org/packages?name=tmux&branch=v3.19&arch=x86_64",
+   "values": {
+    "package": "tmux",
+    "branch": "v3.19",
+    "arch": "x86_64"
+   },
+   "look": "tmux",
+   "allow_sends": true
+  },
+  "s": 0.86,
+  "chars": 229,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3.3a_git20230428-r0\",\"evidence\":\"3.3a_git20230428-r0\",\"url\":\"https://pkgs.alpinelinux.org/packages?name=tmux&branch=v3.19&arch=x86_64\",\"by\":\"saved route\",\"skill_id\":\"act_f99966bd7db15fa7\"}"
+ }
+]

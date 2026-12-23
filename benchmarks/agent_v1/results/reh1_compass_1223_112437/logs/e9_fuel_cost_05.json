@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Enter 955 miles, 27 miles per gallon and 3.99 per gallon and report gallons needed",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "values": {
+    "distance": "955",
+    "mpg": "27",
+    "price": "3.99"
+   },
+   "look": "Fuel needed | gallons",
+   "allow_sends": true
+  },
+  "s": 7.51,
+  "chars": 5066,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42c2961aab6d2569\",\"hint\":\"A saved route for a task like this already did 5 step(s) on this page:\\n  1. fill textbox \\\"Travel distance\\\" = \\\"955\\\"\\n  2. fill textbox \\\"Fuel consumption\\\" = \\\"27\\\"\\n  3. fill textbox \\\"Price per Gallon\\\" = \\\"3.99\\\"\\n  4. click button \\\"Consent\\\"\\n  5. click button \\\"Calculate\\\"\\nAll its steps passed. It was saved for another question about the same page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.gigacalculator.com/calculators/fuel-calculator.php\nTITLE: Fuel Calculator & Fuel Cost Calculator\nELEMENTS (use the number in `el`):\n[0] link \"GIGA Online Calculator\" href=/\n[1] link \"Calculators\"\n[2] link \"Converters\"\n[3] link \"Randomizers\"\n[4] link \"Articles\"\n[5] textbox \"Search\" type=search near \"Converters\"\n[6] button \"Search\" near \"Converters\"\n[7] link \"Business\"\n[8] link \"Finance\"\n[9] link \"Date & Time\"\n[10] link \"Health\"\n[11] link \"Fitness\"\n[12] link \"Transportation\"\n[13] link \"Construction\"\n[14] link \"Math\" href=/calculators/mathematics/\n[15] link \"Geometry\"\n[21] link \"US units (miles, gal)\"\n[23] button \"Help: Travel distance\" near \"Travel distance\"\n[24] textbox \"Travel distance\" type=number near \"miles\" value=\"955\"\n[25] textbox \"Fuel consumption\" type=number near \"Miles per Gallon\" value=\"27\"\n[26] combobox \"consumptionadd\" near \"Miles per Gallon\" value=\"Miles per Gallon\" options=[\"Miles per Gallon\", \"Gallons per 100 mi\", \"Kilometers per liter\", \"Liters per 100 km\"]\n[27] textbox \"Price per Gallon\" type=number near \"Travel distance\" value=\"3.99\"\n[28] button \"Calculate\" near \"Travel distance\"\n[48] link \"Fuel Needed & Fuel Cost Calculations\"\n[54] img \"fuel cost\"\n[55] combobox \"chooseCite\" near \"Cite results from this online calculator or information on t\" value=\"-- select format --\" options=[\"-- select format --\", \"Text (APA)\", \"Text (Chicago)\", \"Text (IEEE)\", \"HTML\", \"BibTeX\"]\n[63] link \"Percent Off\" href=/calculators/percent-off-calculator.php\n[75] link \"Percentage\" href=/calculators/percentage-calculator.php\nPAGE TEXT:\nFuel Calculator\nUS units (miles, gal)\nMetric units (km, l)\nTravel distance \nmiles\nFuel consumption\nMiles per Gallon\nGallons per 100 mi\nKilometers per liter\nLiters per 100 km\nPrice per Gallon\n$\n Calculate\n Calculation results\nGas needed\t35.37 Gallons\t\nGas cost\t$141.13 to go 955 miles\t\nGuide\n  Add as favorite on Google\nShare calculator:\nShare your result!\nget direct link \nEmbed this tool:\nget code \nUse this fuel cost calculator to easily calculate fuel cost and the gallons / liters needed to complete a trip. Calculate gas cost or petrol cost - we support miles and gallons, liters and km, etc.\nRelated calculators\nFuel Consumption Calculator\nFuel Efficiency (MPG)\nFuel Consumption Converter\nCreated by \nGeorgi Georgiev\nLast updated: Jul 09, 2023\nQuick navigation\nFuel Needed & Fuel Cost Calculations\nVariation in fuel consumption\nFormula for fuel amount\nTips for improving fuel economy\n Fuel Needed & Fuel Cost Calculations\nIn order to calculate the amount of fuel for a given trip using our fuel cost calculator or otherwise, you need to know the total distance you will be covering and the expected average fuel consumption of your vehicle. It works the same way for cars, trucks, buses, vans, \n…(further down)\nOur calculator supports entering distances in miles and kilometers. In terms of fuel consumption, it is very versatile as it accepts: miles per gallon, gallons per 100 miles, kilometers per liter and liters per 100 kilometers. In the US, miles per gallon and kilometers per liter would more frequently used, while in most of Europe the preferred metric would be liters to travel 100 km and gallons to cover 100 miles. The result in terms of fuel amount is in gallons or liters, and for fuel cost is in the currency you entered it in (you can simply ignore the currency sign, e.g. $ (USD)).\nVariation in fuel consumption\nMake sure to account for the variation in fuel consumption when driving within city limits and on highways - usually the consumption is higher in the former case. Always fill your tank with more fuel than you anticipate you would need, especially during winter or when driving through desolate areas or when extreme weather conditions are expected.\nFormula for fuel amount\nIf you are using mpg (miles per gallon), then the formula for calculating the total amount of gas needed is:\nFuel = Distance / Consumptionmpg\nFor example, if the distance is 500 miles and consumption is 20 miles per gallon, then the fuel you will need for the entire distance is 500 / 20 = 25 gallons.\nIf you are using gallons per 100 mi to measure consumption, then the formula for calculating the amount of fuel needed is:\nFuel = Distance / 100 x Consumptionper 100 mi\nFor example, if the distance is 300 miles and the consumption is 5 gallons per 100 miles, you will need 300 / 100 x 5 = 15 gallons of gas.\n…(more text below)\n(74 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "42c2961aab6d2569",
+   "answer": "35.37 Gallons",
+   "evidence": "Gas needed\t35.37 Gallons"
+  },
+  "s": 0.18,
+  "chars": 189,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"35.37 Gallons\",\"evidence\":\"Gas needed 35.37 Gallons\",\"url\":\"https://www.gigacalculator.com/calculators/fuel-calculator.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

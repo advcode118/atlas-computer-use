@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use package filter to find version of nano for Alpine v3.21 x86_64",
+   "start_url": "https://pkgs.alpinelinux.org/packages",
+   "values": {
+    "package": "nano",
+    "branch": "v3.21",
+    "arch": "x86_64"
+   },
+   "look": "nano",
+   "allow_sends": true
+  },
+  "s": 0.82,
+  "chars": 418,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"8.2-r0\",\"answers\":\"Look up package nano in branch v3.21 for x86_64 and tell me its version\",\"evidence\":\"8.2-r0\",\"url\":\"https://pkgs.alpinelinux.org/packages?name=nano&branch=v3.21&arch=x86_64\",\"by\":\"saved route\",\"skill_id\":\"act_f99966bd7db15fa7\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find word count of The Good Soldier by Ford Madox Ford",
+   "start_url": "https://standardebooks.org/ebooks/ford-madox-ford/the-good-soldier",
+   "values": {
+    "title": "The Good Soldier",
+    "author": "Ford Madox Ford"
+   },
+   "look": "words | Word count"
+  },
+  "s": 2.69,
+  "chars": 3946,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"31307af445232173\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://standardebooks.org/ebooks/ford-madox-ford/the-good-soldier\nTITLE: The Good Soldier, by Ford Madox Ford - Free ebook download - Standard Ebooks: Free and liberated ebooks, carefully produced for the true book lover\nELEMENTS (use the number in `el`):\n[0] link \"Standard Ebooks\" href=/\n[1] link \"EBOOKS\"\n[2] link \"ABOUT\"\n[3] link \"NEWSLETTER\"\n[4] link \"BLOG\"\n[5] link \"GET INVOLVED\" href=/contribute\n[6] link \"DONATE\"\n[7] link \"FORD MADOX FORD\" near \"THE GOOD SOLDIER\" href=/ebooks/ford-madox-ford\n[8] link \"Modern Library’s 100 Best Novels\"\n[13] link \"fiction\" near \"75,861 words (4 hours 36 minutes) with a reading ease of 69.\"\n[14] button \"close this box\"\n[16] link \"Ford Madox Ford\" near \"The novel is now frequently ranked by critics as one of the \" href=/ebooks/ford-madox-ford\nPAGE TEXT:\nStandard Ebooks\nEBOOKS  ABOUT  NEWSLETTER  BLOG  GET INVOLVED  DONATE\nTHE GOOD SOLDIER\nFORD MADOX FORD\n75,861 words (4 hours 36 minutes) with a reading ease of 69.72 (fairly easy)\n№ 30 in the Modern Library’s 100 Best Novels set.\n№ 41 in the Guardian’s Best 100 Novels in English (2015) set.\n№ 13 in the BBC’s 100 Greatest British Novels (2015) set.\n№ 64 in the Guardian’s 100 Best Novels of All Time (2026) set.\n№ 43 in the Guardian’s 100 Greatest Novels of All Time (2003) set.\nfiction\nclose this box\nHELP US MEET OUR STRETCH GOAL OF\n175 NEW PATRONS BY JANUARY 7\n0\n140/175\n100\n175\nIt takes a huge amount of resources and highly-skilled work to create and distribute each of our free ebooks, and we need your support to keep it up. That’s why this season we set out to welcome 100 new patrons by January 7.\nThanks to the incredible generosity of literature lovers like you, we hit that goal faster than we hoped! Since there’s still some time left, we thought we’d challenge our readers to help us reach our stretch goal of 175 patrons, so that we can continue producing high-quality, free ebooks.\nWill you become a patron, and support free and unrestricted digital literature?\njoin the patrons circ\n…(further down)\nAt the height of belle époque Europe, an American couple—the narrator John Dowell and his wife Florence–and a British couple–Leonora and the titular “good soldier” Edward Ashburnham—meet and become firm friends. Travelling and socialising together, it’s a full nine years before the cracks start to show, but when they do the whole edifice starts tumbling to reveal the secrecy and lies concealed within.\nThe Good Soldier is a classic example of the unreliable narrator genre. With a charitable view, everything John Dowell retells is plausible, but it doesn’t take much critical thinking to reframe the story’s events as something entirely more sinister.\nThe novel is now frequently ranked by critics as one of the great pieces of twentieth-century literature. Ford Madox Ford, already published many times over by this novel’s release, and along with collaborations with both Joseph Conrad and Ernest Hemingway, went on to create and edit the influential literature journals The English Review and The Transatlantic Review.\nREAD FREE\nThis ebook is thought to be free of copyright restrictions in the United States. It may still be under copyright in other countries. If you’re not located in the United States, you must check your local laws to verify that this ebook is free of copyright restrictions in the country you’re located in before accessing, downloading, or using it.\nDownload for ereaders\nCompatible epub — All devices and apps except Kindles and Kobos.\n…(more text below)\n(60 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "31307af445232173",
+   "answer": "75,861 words",
+   "evidence": "75,861 words (4 hours 36 minutes) with a reading ease of 69.72 (fairly easy)"
+  },
+  "s": 0.06,
+  "chars": 385,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"75,861 words\",\"evidence\":\"75,861 words (4 hours 36 minutes) with a reading ease of 69.72 (fairly easy)\",\"url\":\"https://standardebooks.org/ebooks/ford-madox-ford/the-good-soldier\",\"by\":\"you\",\"note\":\"the route was not saved: a step could not be pinned to one element, or a password was not in the task (passwords are never stored)\",\"saved\":false}"
+ }
+]

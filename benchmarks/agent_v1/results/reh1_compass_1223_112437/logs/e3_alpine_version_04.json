@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find jq version in Alpine v3.20 x86_64",
+   "start_url": "https://pkgs.alpinelinux.org/packages?name=jq&branch=v3.20&arch=x86_64",
+   "values": {
+    "package": "jq",
+    "branch": "v3.20",
+    "arch": "x86_64"
+   },
+   "look": "jq"
+  },
+  "s": 0.81,
+  "chars": 418,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.7.1-r0\",\"answers\":\"Look up package jq in branch v3.20 for x86_64 and tell me its version\",\"evidence\":\"1.7.1-r0\",\"url\":\"https://pkgs.alpinelinux.org/packages?name=jq&branch=v3.20&arch=x86_64\",\"by\":\"saved route\",\"skill_id\":\"act_f99966bd7db15fa7\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

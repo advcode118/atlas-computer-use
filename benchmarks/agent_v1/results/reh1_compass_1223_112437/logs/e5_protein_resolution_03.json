@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find entry 3NIR on RCSB and report the resolution in angstroms",
+   "start_url": "https://www.rcsb.org/structure/3NIR",
+   "values": {
+    "entry": "3NIR"
+   },
+   "look": "Resolution"
+  },
+  "s": 3.04,
+  "chars": 360,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.48 Å\",\"answers\":\"Find resolution in Å of structure 3NIR\",\"evidence\":\"Resolution: 0.48 Å\",\"url\":\"https://www.rcsb.org/structure/3NIR\",\"by\":\"saved route\",\"skill_id\":\"act_139e2f69dd42808b\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

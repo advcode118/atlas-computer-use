@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find maximum reported age in years for Perca fluviatilis",
+   "start_url": "https://www.fishbase.se/summary/Perca-fluviatilis.html",
+   "values": {
+    "species": "Perca fluviatilis"
+   },
+   "look": "max. reported age | years",
+   "allow_sends": true
+  },
+  "s": 1.15,
+  "chars": 4065,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"020cabc7a9a5e1ef\"}\nURL: https://www.fishbase.se/summary/Perca-fluviatilis.html\nTITLE: Perca fluviatilis, European perch : fisheries, aquaculture, gamefish\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Information\" href=../cookieMoreinfo.php\n[1] button \"Accept All\" near \"Accept Necessary Cookies Only\"\n[2] button \"Accept Necessary Cookies Only\" near \"Accept All\"\n[3] button \"Cookie Settings\" near \"Accept All\"\n[4] link \"Back to search\" href=/search.php\n[5] link \"About this page ▾\"\n[6] link \"Languages ▾\" near \"Languages\"\n[7] link \"User feedbacks ▾\"\n[8] link \"Citation\" href=../summary/citation.php\n[9] link \"Uploads ▾\"\n[10] link \"Related species ▾\"\n[11] link \"Search\"\n[12] link \"\" href=https://www.facebook.com/FishBaseProject/\n[14] link \"Perca\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?genid=131\n[15] link \"fluviatilis\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=19543\n[16] link \"Linnaeus\" href=http://en.wikipedia.org/wiki/Carl_Linnaeus\n[17] link \"1758\" href=http://researcharchive.calacademy.org/research/ichthyology/c…\n[18] link \"photos\" href=https://www.fishbase.us/tools/UploadPhoto/start.php?speccode=358\n[24] link \"Google image\" href=https://www.google.com/images?hl=en&q=Perca+fluviatilis&btnG=Search+Images&gbv=2\n[25] link \"Image of Perca fluviatilis (European perch)\" href=/photos/ThumbnailsSummary.php?ID=358\n[70] textbox \"q\" near \"Glossary\"\n[71] button \"Search\" near \"(e.g. epibenthic)\" value=\"Search\"\n[108] link \"Max. ages / sizes\" href=/popdyn/PopCharList.php?ID=358&GenusName=Perca&SpeciesName=fluviatilis&fc=306\n[157] link \"Summary page\" near \"Summary page | Point data | Common names | Photos\" href=../webservice/summary/fb/showXML.php?identifier=FB-358&ProviderDbase=03\nPAGE TEXT:\nThis website uses cookies to enhance your browsing experience and ensure the functionality of our site. For more detailed information about the types of cookies we use and how we protect your privacy, please visit our Privacy Information page.\nAccept All\nAccept Necessary Cookies Only\nCookie Settings\n…\nLINES THAT SAY \"max. reported age | years\":\nLength at first maturity / Size / Weight / Age\nMaturity: Lm 16.3, range 11 - 23.4 cm\nMax length : 60.0 cm SL male/unsexed; (Ref. 59043); common length : 25.0 cm TL male/unsexed; (Ref. 556); max. published weight: 4.8 kg (Ref. 2058); max. reported age: 22 years (Ref. 796)\nShort description\nIdentification keys | Morphology | Morphometrics\n…\nBiology\n    Glossary   (e.g. epibenthic)\nInhabits a very wide range of habitats from estuarine lagoons, lakes of all types to medium-sized streams. Feeding larvae occur in open water. This is an opportunistic diurnal feeder which preys mainly during sunrise and sunset, using all available prey. Larvae and small juveniles usually feed on planktonic invertebrates. During first summer, many juveniles move near shores to feed on benthic prey\nLife cycle and mating behavior\nMaturity | Reproduction | Spawning | Eggs | Fecundity | Larvae\nDuring breeding, males arrive at the spawning area ahead of the females. One or two of these males chases a ripe female as soon as it arrives in the area (polyandry) (Ref. 6258). The queue of males maybe longer composed of about 15 to 25 individuals, but only two prod their snouts against the female's belly (Ref. 205). After rounds of curved course through the interlacing branches near the surface\nMain reference\nUpload your references | References | Coordinator | Collaborators\n…\nTrophic level\n(Ref. 69278)\t4.4   ±0.0 se; based on diet studies.\nGeneration time\t5.8 (5.3 - 7.3) years. Estimated as median ln(3)/K based on 38 growth studies.\nResilience\n(Ref. 120179)\tLow, minimum population doubling time 4.5 - 14 years (K=0.1-0.4; tm=2-4; tmax=22; Fecundity=13,000).\nFishing Vulnerability\n(Ref. 59153)\tModerate vulnerability (44 of 100). 🛈\n(136 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "020cabc7a9a5e1ef",
+   "answer": "22 years",
+   "evidence": "Max length : 60.0 cm SL male/unsexed; (Ref. 59043); common length : 25.0 cm TL male/unsexed; (Ref. 556); max. published weight: 4.8 kg (Ref. 2058); max. reported age: 22 years (Ref. 796)"
+  },
+  "s": 0.22,
+  "chars": 338,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"22 years\",\"evidence\":\"Max length : 60.0 cm SL male/unsexed; (Ref. 59043); common length : 25.0 cm TL male/unsexed; (Ref. 556); max. published weight: 4.8 kg (Ref. 2058); max. reported age: 22 years (Ref. 796)\",\"url\":\"https://www.fishbase.se/summary/Perca-fluviatilis.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

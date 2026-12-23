@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Tell me maximum length in cm of Tinca tinca",
+   "start_url": "https://www.fishbase.se/summary/Tinca-tinca.html",
+   "values": {
+    "species": "Tinca tinca"
+   },
+   "look": "Max length"
+  },
+  "s": 1.45,
+  "chars": 2624,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"13a856e69dcea589\"}\nURL: https://www.fishbase.se/summary/Tinca-tinca.html\nTITLE: Tinca tinca, Tench : fisheries, aquaculture, gamefish, aquarium\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Information\" href=../cookieMoreinfo.php\n[1] button \"Accept All\" near \"Accept Necessary Cookies Only\"\n[2] button \"Accept Necessary Cookies Only\" near \"Accept All\"\n[3] button \"Cookie Settings\" near \"Accept All\"\n[4] link \"Back to search\" href=/search.php\n[5] link \"About this page ▾\"\n[6] link \"Languages ▾\"\n[7] link \"User feedbacks ▾\"\n[8] link \"Citation\" href=../summary/citation.php\n[9] link \"Uploads ▾\"\n[10] link \"Related species ▾\"\n[11] link \"Search\"\n[12] link \"\" href=https://www.facebook.com/FishBaseProject/\n[14] link \"Tinca\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?genid=864\n[15] link \"tinca\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=3089\n[16] link \"Linnaeus\" href=http://en.wikipedia.org/wiki/Carl_Linnaeus\n[17] link \"1758\" href=http://researcharchive.calacademy.org/research/ichthyology/c…\n[24] link \"Image of Tinca tinca (Tench)\" href=/photos/ThumbnailsSummary.php?ID=269\n[67] link \"shape guide\"\n[68] textbox \"q\" near \"Glossary\"\n[69] button \"Search\" near \"(e.g. epibenthic)\" value=\"Search\"\n[102] link \"Max. ages / sizes\" href=/popdyn/PopCharList.php?ID=269&GenusName=Tinca&SpeciesName=tinca&fc=752\n[103] link \"Length-weight rel.\" href=/popdyn/LWRelationshipList.php?ID=269&GenusName=Tinca&SpeciesName=tinca&fc=752\n[104] link \"Length-length rel.\" href=../popdyn/LLRelationshipList.php?ID=269&GenusName=Tinca&SpeciesName=tinca&fc=752\n[105] link \"Length-frequencies\" href=../popdyn/LengthFreqList.php?ID=269\n[138] link \"Length-frequency wizard\" href=../report/LFAnalysis_step01.php?speccode=269\nPAGE TEXT:\nThis website uses cookies to enhance your browsing experience and ensure the functionality of our site. For more detailed information about the types of cookies we use and how we protect your privacy, please visit our Privacy Information page.\nAccept All\nAccept Necessary Cookies Only\nCookie Settings\n…\nLINES THAT SAY \"Max length\":\nLength at first maturity / Size / Weight / Age\nMaturity: Lm ?, range 20 - ? cm\nMax length : 70.0 cm SL male/unsexed; (Ref. 44894); common length : 20.0 cm TL male/unsexed; (Ref. 556); max. published weight: 7.5 kg (Ref. 556)\nShort description\nIdentification keys | Morphology | Morphometrics\n(134 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "13a856e69dcea589",
+   "answer": "70.0 cm SL",
+   "evidence": "Max length : 70.0 cm SL male/unsexed; (Ref. 44894); common length : 20.0 cm TL male/unsexed; (Ref. 556); max. published weight: 7.5 kg (Ref. 556)"
+  },
+  "s": 0.2,
+  "chars": 293,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"70.0 cm SL\",\"evidence\":\"Max length : 70.0 cm SL male/unsexed; (Ref. 44894); common length : 20.0 cm TL male/unsexed; (Ref. 556); max. published weight: 7.5 kg (Ref. 556)\",\"url\":\"https://www.fishbase.se/summary/Tinca-tinca.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

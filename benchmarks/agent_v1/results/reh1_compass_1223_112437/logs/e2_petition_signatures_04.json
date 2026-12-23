@@ -1,0 +1,34 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find signature count of closed petition Review how ebooks could be made cheaper for libraries",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "values": {
+    "title": "Review how ebooks could be made cheaper for libraries"
+   },
+   "look": "signatures",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 409,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_ffb753db4a94d6fe\",\"task\":\"Find the {state} petition {title} and tell me its total number of signatures\",\"params\":[\"state\",\"title\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the closed petition Review how ebooks could be made cheaper for libraries and tell me its total number of signatures",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "skill_id": "act_ffb753db4a94d6fe",
+   "values": {
+    "state": "closed",
+    "title": "Review how ebooks could be made cheaper for libraries"
+   },
+   "allow_sends": true,
+   "look": "signatures"
+  },
+  "s": 0.77,
+  "chars": 248,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"93\",\"evidence\":\"93\",\"url\":\"https://petition.parliament.uk/petitions?state=closed&q=Review%20how%20ebooks%20could%20be%20made%20cheaper%20for%20libraries\",\"by\":\"saved route\",\"skill_id\":\"act_ffb753db4a94d6fe\"}"
+ }
+]

@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Norwegian Krone per 1 British Pound on 14 March 2019",
+   "start_url": "https://www.x-rates.com/historical/?from=GBP&amount=1&date=2019-03-14",
+   "values": {
+    "base": "British Pound",
+    "target": "Norwegian Krone",
+    "date": "14 March 2019",
+    "amount": "1"
+   },
+   "look": "Norwegian Krone"
+  },
+  "s": 1.89,
+  "chars": 2565,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"503380dccd60fee0\"}\nURL: https://www.x-rates.com/historical/?from=GBP&amount=1&date=2019-03-14\nTITLE: GBP Historical Exchange Rates (British Pound) - X-Rates\nELEMENTS (use the number in `el`):\n[0] link \"Send money on xe.com, opens in a new tab\" href=https://www.xe.com/send-money/?utm_source=x-rates&utm_medium…\n[1] button \"Dismiss\" near \"Sending money abroad? Transfer internationally with Xe Money\"\n[2] link \"xrates logo\" href=/\n[3] link \"Home\" href=/\n[4] link \"Currency Calculator\" href=/calculator/\n[5] link \"Graphs\" href=/graph/\n[6] link \"Rates Table\" href=/table/\n[7] link \"Monthly Average\" href=/average/\n[8] link \"Historic Lookup\" href=/historical/\n[9] link \"Home\" near \"British Pound Historical Rates Table\" href=/\n[10] textbox \"date\" near \"historical date\" value=\"2019-03-14\"\n[11] button \"British Pound\" near \"1.00 GBP\"\n[12] button \"1.00 GBP\" near \"British Pound\"\n[13] button \"inv. 1.00 GBP\" near \"British Pound\"\n[14] link \"1.328324\" near \"US Dollar 1.328324 0.752828\" href=/graph/?from=GBP&to=USD\n[15] link \"0.752828\" near \"US Dollar 1.328324 0.752828\" href=/graph/?from=USD&to=GBP\n[16] link \"1.172283\" href=/graph/?from=GBP&to=EUR\n[34] button \"British Pound\" near \"1.00 GBP\"\n[35] button \"1.00 GBP\" near \"British Pound\"\n[36] button \"inv. 1.00 GBP\" near \"British Pound\"\n[102] link \"Currency Calculator\" near \"Graphs\" href=/calculator/\n[107] textbox \"amount\" near \"Convert\" value=\"1\"\n[108] button \"GBP\" near \"amount\"\n[110] link \"Danish Krone\" href=/historical/?from=DKK\n[111] link \"Norwegian Krone\" href=/historical/?from=NOK\n[112] link \"British Pound\" href=/historical/?from=GBP\n[113] combobox \"Theme\" (opens a list: choose from it) near \"© X-Rates 2026\"\n[115] button \"Reject non-essential\" near \"Accept all\"\n[116] button \"Accept all\" near \"Reject non-essential\"\nPAGE TEXT:\nBox \"date\": 2019-03-14\nBox \"amount\": 1\nBox \"theme\": light\nSkip to Main Content\nSending money abroad? Transfer internationally with Xe Money Transfer.\nSend money\non xe.com, opens in a new tab\nAD\nHome\nBritish Pound Historical Rates Table\nBritish Pound Historical Rates Table\nhistorical date\nMar 14, 201\n…\nLINES THAT SAY \"Norwegian Krone\":\nNepalese Rupee\t148.912005\t0.006715\nNew Zealand Dollar\t1.936914\t0.516285\nNorwegian Krone\t11.376178\t0.087903\nOmani Rial\t0.510741\t1.957941\nPakistani Rupee\t185.796342\t0.005382\n…\nNepalese Rupee\nNew Zealand Dollar\nNorwegian Krone\nOmani Rial\nPakistani Rupee\n(88 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "503380dccd60fee0",
+   "answer": "11.376178",
+   "evidence": "Norwegian Krone\t11.376178\t0.087903"
+  },
+  "s": 0.12,
+  "chars": 202,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"11.376178\",\"evidence\":\"Norwegian Krone 11.376178 0.087903\",\"url\":\"https://www.x-rates.com/historical/?from=GBP&amount=1&date=2019-03-14\",\"by\":\"you\",\"saved\":true}"
+ }
+]

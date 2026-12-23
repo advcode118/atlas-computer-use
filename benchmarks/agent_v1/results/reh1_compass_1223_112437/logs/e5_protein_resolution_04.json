@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the resolution in Å of PDB entry 2RH1",
+   "start_url": "https://www.rcsb.org/structure/2RH1",
+   "values": {
+    "entry": "2RH1"
+   },
+   "look": "Resolution"
+  },
+  "s": 3.05,
+  "chars": 360,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2.40 Å\",\"answers\":\"Find resolution in Å of structure 2RH1\",\"evidence\":\"Resolution: 2.40 Å\",\"url\":\"https://www.rcsb.org/structure/2RH1\",\"by\":\"saved route\",\"skill_id\":\"act_139e2f69dd42808b\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

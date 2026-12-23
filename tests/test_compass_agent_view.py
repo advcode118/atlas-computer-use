@@ -132,3 +132,81 @@ def test_a_number_with_its_unit_is_read_for_other_numbers_and_a_calculate_button
     assert same["status"] == "verified" and same["answer"] == "420.00 cubic units", same
     like = acts.start("Work out what volume a box has whose length is 11 and width 40", f"{shop.url}/vol", values={"length": "11", "width": "40"}, allow_sends=True)
     assert like["status"] == "verified" and like["answer"] == "440.00 cubic units", like
+
+
+def test_a_sites_own_number_in_an_address_never_leads_to_another_things_answer(tmp_path, shop, page):  # noqa: F811
+    """``/chip?name=Ryzen 4800H&id=4325`` is the page of number 4325, whatever name stands beside it."""
+    page("/chip", "<title>Chips</title><div id=box></div><script>const all = {4325: ['Ryzen 5600G', '65 W'], 3676: ['Ryzen 4800H', '45 W']};"
+                  "const [n, w] = all[new URLSearchParams(location.search).get('id')]; document.title = n;"
+                  "box.innerHTML = `<h1>${n}</h1><p>Typical power: ${w}</p><p>People also compare Ryzen 4800H and Ryzen 5600G</p>`;</script>")
+    page("/chips", "<title>All chips</title><h1>All chips</h1>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    at = lambda name, n: f"{shop.url}/chip?name={name.replace(' ', '+')}&id={n}"  # noqa: E731
+    one = acts.start("Find the typical power of the Ryzen 5600G", at("Ryzen 5600G", 4325), values={"chip": "Ryzen 5600G"})
+    assert acts.done(one["session_id"], "65 W", "Typical power: 65 W")["learned"]
+    skill = acts.eng.store.all_action_skills()[0]
+    assert own_page(skill), skill["start_url"]
+    task, chip = "Find the typical power of the Ryzen 4800H", {"chip": "Ryzen 4800H"}
+    right = acts.start(task, at("Ryzen 4800H", 3676), values=chip)
+    assert right["status"] == "verified" and right["answer"] == "45 W", right
+    for more in ({}, {"skill_id": skill["skill_id"]}):
+        for url in (at("Ryzen 4800H", 4325), f"{shop.url}/chips", f"{shop.url}/"):  # the wrong number, and no number at all
+            out = acts.start(task, url, values=chip, **more)
+            assert out["status"] != "verified" and out.get("answer") != "65 W", (url, more, out)
+
+
+def test_ids_in_addresses():
+    for url in ("https://x.org/cpu.php?cpu={cpu}&id=4325", "https://x.org/{phone:slug}-10386.php", "https://x.org/p?name={n}&productId=88"):
+        assert own_page({"start_url": url}), url
+    for url in ("https://x.org/search?q={q}&page=1&delta=20", "https://x.org/rates?from=GBP&amount=1&date={day}", "https://x.org/r?year=2021&t={t}", "https://x.org/cpu?id=4325"):
+        assert not own_page({"start_url": url}), url
+    saved = "https://x.org/cpu.php?cpu={cpu}&id=4325"
+    assert same_kind(saved, "https://x.org/cpu.php?cpu=A+B&id=77") and not same_kind(saved, "https://x.org/cpu.php?cpu=A+B") and not leads_there({"start_url": saved}, "https://x.org/", {"cpu": "A B"})
+    company = {"start_url": "https://x.org/search?q={firm}", "steps": [{"after": {"url": "/company/00514961"}}]}
+    assert leads_there(company, "https://x.org/company/00445790", {"firm": "Tesco"}) and not leads_there(company, "https://x.org/officers/00445790", {"firm": "Tesco"})
+    assert not leads_there(company, "https://x.org/", {"name": "Tesco"})
+
+
+def test_names_of_values_with_spaces_make_gaps(tmp_path, shop, dogs):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    got = acts.start("Tell me the breed group of the Whippet", f"{shop.url}/breeds/whippet", values={"dog breed": "Whippet"})
+    acts.done(got["session_id"], "Hound Group", "Hound Group")
+    assert acts.eng.store.all_action_skills()[0]["params"] == ["dog_breed"]
+    out = acts.start("Tell me the breed group of the Samoyed", f"{shop.url}/breeds/samoyed", values={"dog breed": "Samoyed"})
+    assert out["status"] == "verified" and out["answer"] == "Working Group", out
+
+
+def test_a_list_left_as_it_was_is_a_step_when_the_task_names_what_it_says(tmp_path, shop, page):  # noqa: F811
+    page("/gravel", "<title>Gravel</title><h1>Gravel</h1><form id=f><label>Kind <select id=k><option>Pea gravel<option>River rock</select></label><label>Area <input id=a></label>"
+                    "<button type=button id=go>Calculate</button></form>" + FILL + "<p>Load:</p><p id=out>none yet</p><script>go.onclick = () => { out.textContent = a.value * (k.selectedIndex + 2) + ' lb'; }</script>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Find the weight of pea gravel for an area of 340", f"{shop.url}/gravel", values={"kind": "pea gravel", "area": "340"})
+    out = acts.step(one["session_id"], [{"verb": "fill", "el": number(one["page"], "Area"), "value": "340"}, {"verb": "click", "el": number(one["page"], "Calculate"), "value": ""}])
+    assert "NEW ON THE PAGE" in out["page"] and "Load:\n680 lb" in out["page"], out["page"]
+    assert acts.done(one["session_id"], "680 lb", "680 lb")["learned"]
+    assert [s["verb"] for s in acts.eng.store.all_action_skills()[0]["steps"]] == ["choose", "fill", "click"]
+    out = acts.start("Find the weight of river rock for an area of 100", f"{shop.url}/gravel", values={"kind": "river rock", "area": "100"})
+    assert out["status"] == "verified" and out["answer"] == "300 lb", out
+
+
+def test_a_guess_never_answers_another_question(tmp_path, shop, page):  # noqa: F811
+    for name, wp, php in (("redirection", "6.7", "7.4"), ("wordfence", "4.7", "7.0")):
+        page(f"/plugins/{name}", f"<title>{name}</title><h1>{name.title()}</h1><p>WordPress version: {wp}</p><p>PHP version: {php}</p>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    at = lambda n: f"{shop.url}/plugins/{n}"  # noqa: E731
+    one = acts.start("Open the plugin Redirection and tell me the lowest WordPress version it needs", at("redirection"), values={"plugin": "Redirection"})
+    assert acts.done(one["session_id"], "6.7", "WordPress version: 6.7")["learned"]
+    near = acts.start("Open the plugin Wordfence and tell me the lowest PHP version it needs", at("wordfence"), values={"plugin": "Wordfence"})
+    assert near["status"] == "choose", near
+    same = acts.start("What is the minimum WordPress version the plugin Wordfence needs?", at("wordfence"), values={"plugin": "Wordfence"})
+    assert same["status"] == "verified" and same["answer"] == "4.7", same
+
+
+def test_what_a_line_counts_is_read_for_another_thing(tmp_path, shop, page):  # noqa: F811
+    for slug, name, line in (("Esox-lucius", "Esox lucius", "72,031 words (4 hours 22 minutes) with a reading ease of 64.1 (average)"), ("Tinca-tinca", "Tinca tinca", "186,392 words (11 hours) with a reading ease of 73.8 (easy)")):
+        page(f"/book/{slug}.html", f"<title>{name}</title><h1>{name}</h1><p>{line}</p><p>3 readers</p>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Tell me how many words Esox lucius has", f"{shop.url}/book/Esox-lucius.html", values={"book": "Esox lucius"})
+    assert acts.done(one["session_id"], "72,031 words", "72,031 words (4 hours 22 minutes) with a reading ease of 64.1 (average)")["learned"]
+    out = acts.start("Tell me how many words Tinca tinca has", f"{shop.url}/book/Tinca-tinca.html", values={"book": "Tinca tinca"})
+    assert out["status"] == "verified" and out["answer"] == "186,392 words", out

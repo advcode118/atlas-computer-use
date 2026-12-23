@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search the shop for Margaritas and report who wrote the book",
+   "start_url": "https://danube-web.shop/search?string=",
+   "values": {
+    "book": "Margaritas"
+   },
+   "allow_sends": true,
+   "look": "Margaritas"
+  },
+  "s": 1.38,
+  "chars": 2091,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"33504e9d79c99260\",\"saved_routes\":[{\"skill_id\":\"act_7400a90ca6df2f0a\",\"task\":\"Type {query} into search box and press search button; report author\",\"params\":[\"query\"],\"steps\":[\"fill textbox \\\"searchbar\\\" = \\\"{query}\\\"\",\"click button \\\"SEARCH\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_6aa72b2d2e\",\"steps\":[\"fill textbox \\\"searchbar\\\" = \\\"{query}\\\"\",\"click button \\\"SEARCH\\\"\"],\"inputs\":[\"query\"],\"starts_on\":\"/search?string=\",\"ends_on\":\"/search?string={query}\"}]}\nURL: https://danube-web.shop/search?string=\nTITLE: Danube WebShop\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"SEARCH\" href=/\n[1] textbox \"searchbar\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"3:43pm 23/06/2002\"\n[3] button \"LOG IN\" near \"SIGN UP\"\n[4] button \"SIGN UP\" near \"LOG IN\"\n[5] button \"\" near \"LOG IN\"\n[6] button \"Fiction Crime & Thrillers Novels & Stories Erotic Novels Sci-Fi Fantasy Horror\" near \"Novels & Stories\"\n[7] button \"Non-Fiction History Psychology Philosophy Cooking Economics Mathematics Business\" near \"Novels & Stories\"\n[8] button \"Fiction Crime & Thrillers Documentaries TV Sci-Fi Fantasy Horror Cartoons\" near \"Documentaries\"\nPAGE TEXT:\nSPECIAL OFFER: 20% OFF BOOKS WITH WORDS IN THEM!!! LIMITED TIME ONLY!\nSEARCH\n3:43pm 23/06/2002\nLOG IN\nSIGN UP\nTop sellers\nHaben oder haben\nFric Eromm\n★★★★☆\n$9.95\nParry Hotter\nJ/K Rowlin'\n★★★☆☆\n$9.95\nLaughterhouse-Five\nTruk Tugennov\n★★★☆☆\n$9.95\nTo Mock a Killingbird\nLarper Hee\n★★☆☆☆\n$9.95\n1498\nGorge \n…\nLINES THAT SAY \"Margaritas\":\n★★★☆☆\n$9.95\nThe Master of Margaritas\nMichel Bulgakòv\n★★★★☆\n(0 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "33504e9d79c99260",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 1,
+     "value": "Margaritas"
+    },
+    {
+     "verb": "click",
+     "el": 2
+    }
+   ]
+  },
+  "s": 1.7,
+  "chars": 1340,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"33504e9d79c99260\",\"did\":[\"- fill textbox \\\"searchbar\\\" = \\\"Margaritas\\\" -> ok\",\"- click button \\\"SEARCH\\\" -> ok; now at https://danube-web.shop/search?string=Margaritas\"]}\nURL: https://danube-web.shop/search?string=Margaritas\nTITLE: Danube WebShop\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"SEARCH\" href=/\n[1] textbox \"searchbar\" near \"SEARCH\" value=\"Margaritas\"\n[2] button \"SEARCH\" near \"3:43pm 23/06/2002\"\n[3] button \"LOG IN\" near \"SIGN UP\"\n[4] button \"SIGN UP\" near \"LOG IN\"\n[5] button \"\" near \"LOG IN\"\n[6] button \"Fiction Crime & Thrillers Novels & Stories Erotic Novels Sci-Fi Fantasy Horror\" near \"Novels & Stories\"\n[7] button \"Non-Fiction History Psychology Philosophy Cooking Economics Mathematics Business\" near \"Novels & Stories\"\n[8] button \"Fiction Crime & Thrillers Documentaries TV Sci-Fi Fantasy Horror Cartoons\" near \"Documentaries\"\nPAGE TEXT:\nSPECIAL OFFER: 20% OFF BOOKS WITH WORDS IN THEM!!! LIMITED TIME ONLY!\nSEARCH\n3:43pm 23/06/2002\nLOG IN\nSIGN UP\nTop sellers\nThe Master of Margaritas\nMichel Bulgakòv\n★★★★☆\n$9.95\nBooks\nFiction\nCrime & Thrillers\nNovels & Stories\nErotic Novels\nSci-Fi\nFantasy\nHorror\nNon-Fiction\nHistory\nPsychology\nPhilosophy\nCooking\nEconomics\nMathematics\nBusiness\nFinance\nDVDs\nFiction\nCrime & Thrillers\nDocumentaries\nTV\nSci-Fi\nFantasy\nHorror\nCartoons"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "33504e9d79c99260",
+   "answer": "Michel Bulgakòv",
+   "evidence": "Michel Bulgakòv"
+  },
+  "s": 0.04,
+  "chars": 168,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Michel Bulgakòv\",\"evidence\":\"Michel Bulgakòv\",\"url\":\"https://danube-web.shop/search?string=Margaritas\",\"by\":\"you\",\"saved\":true}"
+ }
+]

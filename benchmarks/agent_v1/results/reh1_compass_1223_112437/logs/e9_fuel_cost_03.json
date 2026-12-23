@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate gas cost for 1043 miles at 44 miles per gallon and 3.35 per gallon",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "values": {
+    "distance": "1043",
+    "mpg": "44",
+    "price": "3.35"
+   },
+   "look": "Fuel cost",
+   "allow_sends": true
+  },
+  "s": 5.27,
+  "chars": 219,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$79.41\",\"evidence\":\"Gas cost $79.41 to go 1043 miles\",\"url\":\"https://www.gigacalculator.com/calculators/fuel-calculator.php\",\"by\":\"saved route\",\"skill_id\":\"act_d22ac4c964011ca9\"}"
+ }
+]

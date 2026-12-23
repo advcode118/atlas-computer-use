@@ -19,6 +19,7 @@ ALIKE = ("close", "?", "\u00d7", "x", "more", "share", "read more", "")  # told 
 MENU = 5  # this many lines in a row that only name links are a menu
 TEXT, MORE = 1200, 1500  # the start of the text, and lines further down that speak of the task
 FOUND = 1800
+NEW = 900  # characters of what a step changed outside the short page
 
 
 def _about(e: dict, words: list[str]) -> bool:
@@ -87,6 +88,26 @@ def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
         said += (f"\n({len(els) - len(kept)} more elements and the rest of the text are left out. act_step with {{verb: \"look\", value: \"words\"}} finds "
                  "something, steps [] gives the whole page.)")
     return said
+
+
+def fresh_lines(was: dict[str, Any], now: dict[str, Any], shown: str) -> str:
+    """What the page says since the last step and the short page leaves out: the result of a calculator far down, a message."""
+    if str(was.get("url") or "").partition("?")[0].partition("#")[0] != str(now.get("url") or "").partition("?")[0].partition("#")[0]:
+        return ""
+    old, seen = {_low(x) for x in str(was.get("text") or "").split("\n")}, _low(shown)
+    lines = [x for x in str(now.get("text") or "").split("\n") if _low(x)]
+    new = [i for i, x in enumerate(lines) if _low(x) not in old]
+    if not new or len(new) > len(lines) / 2 or all(_low(lines[i]) in seen for i in new):
+        return ""
+    out: list[str] = []
+    for n, i in enumerate(new):
+        if i and (not n or new[n - 1] != i - 1) and lines[i - 1] not in out[-1:]:
+            out.append(lines[i - 1][:200])  # its label is often the line above it
+        out.append(lines[i][:200])
+        if sum(map(len, out)) > NEW:
+            out.append("\u2026")
+            break
+    return "\nNEW ON THE PAGE:\n" + "\n".join(out)
 
 
 def _around(text: str, what: str, most: int = FOUND) -> list[str]:

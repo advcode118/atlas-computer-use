@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find volume of a rectangular prism under geometry, enter length 22, width 7, height 4 and report result",
+   "start_url": "https://www.calcunation.com/",
+   "values": {
+    "length": "22",
+    "width": "7",
+    "height": "4"
+   },
+   "look": "Geometry | Rectangular Prism",
+   "allow_sends": true
+  },
+  "s": 5.99,
+  "chars": 495,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"616.0000 cubic units\",\"answers\":\"Open geometry calculators, then rectangular prism volume calculator and calculate volume for length 22, width 7 and height 4\",\"evidence\":\"616.0000 cubic units.\",\"url\":\"https://www.calcunation.com/calculator/rectangular-prism-volume.php\",\"by\":\"saved route\",\"skill_id\":\"act_b69c322067ea5cc3\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

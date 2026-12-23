@@ -1,0 +1,121 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search by name for Bideford College, open its record and report school capacity",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "values": {
+    "school": "Bideford College"
+   },
+   "look": "School capacity",
+   "allow_sends": true
+  },
+  "s": 0.81,
+  "chars": 5781,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ef1396eccf89266\",\"saved_routes\":[{\"skill_id\":\"act_4ab2541dddce3115\",\"task\":\"Look up {name} by name and find number of pupils\",\"params\":[\"name\"],\"steps\":[\"click radio \\\"Name or reference number\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name}\\\"\",\"click button \\\"Search\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name:first}\\\"\",\"wait = \\\"2\\\"\",\"click option \\\"{name} ...\\\"\",\"press combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Escape\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name:first}\\\"\",\"click button \\\"Search\\\"\"]},{\"skill_id\":\"act_aebb3b972eeb9e8f\",\"task\":\"Find {name} and report how many pupils it has\",\"params\":[\"name\"],\"steps\":[\"click radio \\\"Name or reference number\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name}\\\"\",\"click button \\\"Search\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name:first}\\\"\",\"wait = \\\"2\\\"\",\"click option \\\"{name} ...\\\"\",\"press combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Escape\\\"\",\"click button \\\"Search\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_0ef22f59cc\",\"steps\":[\"click radio \\\"Name or reference number\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name}\\\"\",\"click button \\\"Search\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name:first}\\\"\",\"wait = \\\"2\\\"\",\"click option \\\"{name} ...\\\"\",\"press combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Escape\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name:first}\\\"\",\"click button \\\"Search\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/Search\",\"ends_on\":\"/Establishments/Establishment/Details/137269\"},{\"piece_id\":\"p_9640a63c2b\",\"steps\":[\"click radio \\\"Name or reference number\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name}\\\"\",\"click button \\\"Search\\\"\",\"fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"{name:first}\\\"\",\"wait = \\\"2\\\"\",\"click option \\\"{name} ...\\\"\",\"press combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Escape\\\"\",\"click button \\\"Search\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/Search\",\"ends_on\":\"/Establishments/Establishment/Details/137270\"}]}\nURL: https://get-information-schools.service.gov.uk/Search\nTITLE: Get Information about Schools - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\"\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FSearch\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" href=/\n[15] link \"Find an establishment\" href=/Search?SelectedTab=Establishments\n[18] radio \"Name or reference number\" type=radio near \"Search by name or reference number\" value=\"Text\" unchecked\n[19] radio \"Location\" type=radio near \"Search by location\" value=\"Location\" unchecked\n[20] radio \"Local authority\" type=radio near \"Search by local authority\" value=\"ByLocalAuthority\" unchecked\n[21] radio \"All establishments\" type=radio near \"Search all establishments\" value=\"EstablishmentAll\" unchecked\nPAGE TEXT:\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nGet Information about Schools\nHome\nSearch\nDownloads\nAbout\nHelp\nNews\nSign in\nbetaHow could we improve this service? Your feedback will help.\nImportant\nHelp us improve GIAS by signing up to our research\nSign up form\nHome\nGet Information about Schools\nThis is a register of schools and colleges in England. You can search for and download information on establishments, establishment groups (such as a local authority, trust or federation) or governors. Schools, local authorities and academy trusts can also update details by signing in to their DfE Sign-in account.\nFind an establishment\nFind an establishment group\nFind a governor\nSearch by:\nSearch by name or reference number\nName or reference number\nSearch by location\nLocation\nSearch by local authority\nLocal authority\nor\nSearch all establishments\nAll establishments\nSupport links\nContact Glossary Guidance Terms of use Acceptable use policy Privacy Cookies\n…(more text below)\n(No line says \"School capacity\".)\n(12 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4ef1396eccf89266",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 18
+    }
+   ]
+  },
+  "s": 0.41,
+  "chars": 3049,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ef1396eccf89266\",\"did\":[\"- click radio \\\"Name or reference number\\\" -> ok\"]}\nURL: https://get-information-schools.service.gov.uk/Search\nTITLE: Get Information about Schools - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\"\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FSearch\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" href=/\n[15] link \"Find an establishment\" href=/Search?SelectedTab=Establishments\n[18] radio \"Name or reference number\" type=radio near \"Search by name or reference number\" value=\"Text\" checked\n[20] combobox \"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\" near \"Enter name, URN, LAESTAB or UKPRN\"\n[21] checkbox \"Include open schools only\" type=checkbox near \"Enter name, URN, LAESTAB or UKPRN\" value=\"true\" checked\n[22] button \"Search\" near \"Enter name, URN, LAESTAB or UKPRN\"\n[23] radio \"Location\" type=radio near \"Search by location\" value=\"Location\" unchecked\n[24] radio \"Local authority\" type=radio near \"Search by local authority\" value=\"ByLocalAuthority\" unchecked\n[25] radio \"All establishments\" type=radio near \"Search all establishments\" value=\"EstablishmentAll\" unchecked\nPAGE TEXT:\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nGet Information about Schools\nHome\nSearch\nDownloads\nAbout\nHelp\nNews\nSign in\nbetaHow could we improve this service? Your feedback will help.\nImportant\nHelp us improve GIAS by signing up to our research\nSign up form\nHome\nGet Information about Schools\nThis is a register of schools and colleges in England. You can search for and download information on establishments, establishment groups (such as a local authority, trust or federation) or governors. Schools, local authorities and academy trusts can also update details by signing in to their DfE Sign-in account.\nFind an establishment\nFind an establishment group\nFind a governor\nSearch by:\nSearch by name or reference number\nName or reference number\nEnter name, URN, LAESTAB or UKPRN \nHelp with reference numbers\nOpens a dialog\nInclude open schools only\nSearch\nSearch by location\nLocation\nSearch by local authority\nLocal authority\nor\nSearch all establishment\n…(more text below)\n(13 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4ef1396eccf89266",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "Bideford College"
+    },
+    {
+     "verb": "click",
+     "el": 22
+    }
+   ]
+  },
+  "s": 0.67,
+  "chars": 3368,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ef1396eccf89266\",\"did\":[\"- fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Bideford College\\\" -> ok\",\"- click button \\\"Search\\\" -> ok\"]}\nURL: https://get-information-schools.service.gov.uk/Search\nTITLE: Get Information about Schools - GOV.UK\nALERTS: Please correct the following error We could not find any establishments matching your search criteria\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\"\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FSearch\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" href=/\n[15] link \"We could not find any establishments matching your search criteria\"\n[19] radio \"Name or reference number\" type=radio near \"Search by name or reference number\" value=\"Text\" checked\n[21] combobox \"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\" near \"No results found\" value=\"Bideford College\"\n[22] checkbox \"Include open schools only\" type=checkbox near \"Enter name, URN, LAESTAB or UKPRN\" value=\"true\" checked\n[23] button \"Search\" near \"Enter name, URN, LAESTAB or UKPRN\"\n[24] radio \"Location\" type=radio near \"Search by location\" value=\"Location\" unchecked\n[25] radio \"Local authority\" type=radio near \"Search by local authority\" value=\"ByLocalAuthority\" unchecked\n[26] radio \"All establishments\" type=radio near \"Search all establishments\" value=\"EstablishmentAll\" unchecked\nPAGE TEXT:\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nGet Information about Schools\nHome\nSearch\nDownloads\nAbout\nHelp\nNews\nSign in\nbetaHow could we improve this service? Your feedback will help.\nImportant\nHelp us improve GIAS by signing up to our research\nSign up form\nHome\nPlease correct the following error\nWe could not find any establishments matching your search criteria\nGet Information about Schools\nThis is a register of schools and colleges in England. You can search for and download information on establishments, establishment groups (such as a local authority, trust or federation) or governors. Schools, local authorities and academy trusts can also update details by signing in to their DfE Sign-in account.\nFind an establishment\nFind an establishment group\nFind a governor\nSearch by:\nSearch by name or reference number\nName or reference number\nWe could not find any establishments matching your search criteria\nEnter name, URN, LAESTAB or UKPRN \nHelp\n…(further down)\nNo results found\nInclude open schools only\nSearch\nSearch by location\n…(more text below)\n(14 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4ef1396eccf89266",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 21,
+     "value": "Bideford"
+    },
+    {
+     "verb": "wait",
+     "value": "2"
+    },
+    {
+     "verb": "look",
+     "value": "Bideford College"
+    }
+   ]
+  },
+  "s": 2.59,
+  "chars": 2703,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ef1396eccf89266\",\"did\":[\"- fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Bideford\\\" -> ok\",\"- wait = \\\"2\\\" -> ok\"]}\nURL: https://get-information-schools.service.gov.uk/Search\nTITLE: Get Information about Schools - GOV.UK\nALERTS: Please correct the following error We could not find any establishments matching your search criteria\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\"\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FSearch\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" href=/\n[15] link \"We could not find any establishments matching your search criteria\"\n[19] radio \"Name or reference number\" type=radio near \"Search by name or reference number\" value=\"Text\" checked\n[21] combobox \"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\" near \"Bideford Bay Children's Centre\" value=\"Bideford\" expanded\n[22] option \"Bideford Bay Children's Centre\" near \"Bideford College (Bideford, EX39 3AR)\"\n[23] option \"Bideford College (Bideford, EX39 3AR)\" near \"Bideford Bay Children's Centre\"\n[24] checkbox \"Include open schools only\" type=checkbox near \"Enter name, URN, LAESTAB or UKPRN\" value=\"true\" checked\n[25] button \"Search\" near \"Enter name, URN, LAESTAB or UKPRN\"\n[26] radio \"Location\" type=radio near \"Search by location\" value=\"Location\" unchecked\n[27] radio \"Local authority\" type=radio near \"Search by local authority\" value=\"ByLocalAuthority\" unchecked\n[28] radio \"All establishments\" type=radio near \"Search all establishments\" value=\"EstablishmentAll\" unchecked\nPAGE TEXT:\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nGet Inform\n…\nLINES THAT SAY \"Bideford College\":\nOpens a dialog\nBideford Bay Children's Centre\nBideford College (Bideford, EX39 3AR)\n2 results found\nInclude open schools only\n(14 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4ef1396eccf89266",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 23
+    }
+   ]
+  },
+  "s": 0.41,
+  "chars": 3307,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ef1396eccf89266\",\"did\":[\"- click option \\\"Bideford College (Bideford, EX39 3AR)\\\" -> ok\"]}\nURL: https://get-information-schools.service.gov.uk/Search\nTITLE: Get Information about Schools - GOV.UK\nALERTS: Please correct the following error We could not find any establishments matching your search criteria\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\"\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FSearch\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" href=/\n[15] link \"We could not find any establishments matching your search criteria\"\n[19] radio \"Name or reference number\" type=radio near \"Search by name or reference number\" value=\"Text\" checked\n[21] combobox \"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\" near \"Enter name, URN, LAESTAB or UKPRN\" value=\"Bideford College (Bideford, EX39 3AR)\"\n[22] checkbox \"Include open schools only\" type=checkbox near \"Enter name, URN, LAESTAB or UKPRN\" value=\"true\" checked\n[23] button \"Search\" near \"Enter name, URN, LAESTAB or UKPRN\"\n[24] radio \"Location\" type=radio near \"Search by location\" value=\"Location\" unchecked\n[25] radio \"Local authority\" type=radio near \"Search by local authority\" value=\"ByLocalAuthority\" unchecked\n[26] radio \"All establishments\" type=radio near \"Search all establishments\" value=\"EstablishmentAll\" unchecked\nPAGE TEXT:\nBox \"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\": Bideford College (Bideford, EX39 3AR)\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nGet Information about Schools\nHome\nSearch\nDownloads\nAbout\nHelp\nNews\nSign in\nbetaHow could we improve this service? Your feedback will help.\nImportant\nHelp us improve GIAS by signing up to our research\nSign up form\nHome\nPlease correct the following error\nWe could not find any establishments matching your search criteria\nGet Information about Schools\nThis is a register of schools and colleges in England. You can search for and download information on establishments, establishment groups (such as a local authority, trust or federation) or governors. Schools, local authorities and academy trusts can also update details by signing in to their DfE Sign-in account.\nFind an establishment\nFind an establishment group\nFind a governor\nSearch by:\nSearch by name or reference number\nName or r\n…(further down)\nOpens a dialog\nInclude open schools only\nSearch\nSearch by location\n…(more text below)\n(14 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4ef1396eccf89266",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 23
+    },
+    {
+     "verb": "look",
+     "value": "School capacity"
+    }
+   ]
+  },
+  "s": 1.03,
+  "chars": 2657,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ef1396eccf89266\",\"did\":[\"- click button \\\"Search\\\" -> ok; now at https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/142540\"]}\nURL: https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/142540\nTITLE: Bideford College - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\" href=/Search\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FEstablishments%2FEstablishment%2…\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" near \"Search\" href=/\n[15] link \"Search\" near \"Home\" href=/Search\n[18] link \"Details\"\n[22] button \"Show map\"\n[26] link \"Launceston College\" near \"Academy sponsor Launceston College\" href=/Groups/Group/Details/15986\n[27] link \"http://www.bidefordcollege.uk (opens in new tab)\" near \"Website http://www.bidefordcollege.uk (opens in new tab)\" href=http://www.bidefordcollege.uk\n[29] button \"Why the rating is not displayed\" near \"Ofsted report (opens in new tab)\"\n[30] link \"Compare School and College Performance in England (opens in new tab)\" href=https://www.compare-school-performance.service.gov.uk/school/142540/bideford-college\n[31] link \"Help with school capacity field Opens a dialog\" near \"School capacity\"\n[32] link \"Help with number of pupils eligible for free school meals field Opens a dialog\" near \"Number of pupils eligible for free school meals\"\n[33] link \"Help with percentage of children eligible for free school meals field Opens a di\" near \"Percentage of children eligible for free school meals\"\nPAGE TEXT:\nPicture \"Establishment Bideford College\": Unique Reference Number\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept \n…\nLINES THAT SAY \"School capacity\":\nNursery provision\tNo Nursery Classes\nOfficial sixth form\tHas a sixth form\nSchool capacity \nHelp with school capacity field\nOpens a dialog\n\t2232\n(20 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4ef1396eccf89266",
+   "answer": "2232",
+   "evidence": "\t2232"
+  },
+  "s": 0.06,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2232\",\"evidence\":\"2232\",\"url\":\"https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/142540\",\"by\":\"you\",\"saved\":true}"
+ }
+]

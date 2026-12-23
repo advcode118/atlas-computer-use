@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Esox lucius and tell me its maximum reported age in years",
+   "start_url": "https://www.fishbase.se/summary/Esox-lucius.html",
+   "values": {
+    "species": "Esox lucius"
+   },
+   "look": "max. reported age | maximum reported age",
+   "allow_sends": true
+  },
+  "s": 2.18,
+  "chars": 2597,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"45d14016a0afbffe\"}\nURL: https://www.fishbase.se/summary/Esox-lucius.html\nTITLE: Esox lucius, Northern pike : fisheries, aquaculture, gamefish, aquarium\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Information\" href=../cookieMoreinfo.php\n[1] button \"Accept All\" near \"Accept Necessary Cookies Only\"\n[2] button \"Accept Necessary Cookies Only\" near \"Accept All\"\n[3] button \"Cookie Settings\" near \"Accept All\"\n[4] link \"Back to search\" href=/search.php\n[5] link \"About this page ▾\"\n[6] link \"Languages ▾\" near \"Languages\"\n[7] link \"User feedbacks ▾\"\n[8] link \"Citation\" href=../summary/citation.php\n[9] link \"Uploads ▾\"\n[10] link \"Related species ▾\"\n[11] link \"Search\"\n[12] link \"\" href=https://www.facebook.com/FishBaseProject/\n[14] link \"Esox\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?genid=140\n[15] link \"lucius\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=10785\n[16] link \"Linnaeus\" href=http://en.wikipedia.org/wiki/Carl_Linnaeus\n[17] link \"1758\" href=http://researcharchive.calacademy.org/research/ichthyology/c…\n[18] link \"photos\" href=https://www.fishbase.us/tools/UploadPhoto/start.php?speccode=258\n[23] link \"Google image\" href=https://www.google.com/images?hl=en&q=Esox+lucius&btnG=Search+Images&gbv=2\n[24] link \"Image of Esox lucius (Northern pike)\" href=/photos/ThumbnailsSummary.php?ID=258\n[73] textbox \"q\" near \"Glossary\"\n[74] button \"Search\" near \"(e.g. epibenthic)\" value=\"Search\"\n[120] link \"Max. ages / sizes\" href=/popdyn/PopCharList.php?ID=258&GenusName=Esox&SpeciesName=lucius&fc=74\nPAGE TEXT:\nThis website uses cookies to enhance your browsing experience and ensure the functionality of our site. For more detailed information about the types of cookies we use and how we protect your privacy, please visit our Privacy Information page.\nAccept All\nAccept Necessary Cookies Only\nCookie Settings\n…\nLINES THAT SAY \"max. reported age | maximum reported age\":\nLength at first maturity / Size / Weight / Age\nMaturity: Lm 39.9, range 25 - 63 cm\nMax length : 137 cm FL male/unsexed; (Ref. 40637); 150.0 cm TL (female); common length : 40.0 cm TL male/unsexed; (Ref. 556); common length :55 cm TL (female); max. published weight: 28.4 kg (Ref. 40637); max. published weight: 28.4 kg; max. reported age: 30 years (Ref. 556)\nShort description\nIdentification keys | Morphology | Morphometrics\n(137 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "45d14016a0afbffe",
+   "answer": "30 years",
+   "evidence": "Max length : 137 cm FL male/unsexed; (Ref. 40637); 150.0 cm TL (female); common length : 40.0 cm TL male/unsexed; (Ref. 556); common length :55 cm TL (female); max. published weight: 28.4 kg (Ref. 40637); max. published weight: 28.4 kg; max. reported age: 30 years (Ref. 556)"
+  },
+  "s": 0.57,
+  "chars": 386,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30 years\",\"evidence\":\"Max length : 137 cm FL male/unsexed; (Ref. 40637); 150.0 cm TL (female); common length : 40.0 cm TL male/unsexed; (Ref. 556); common length :55 cm TL (female); max. published weight: 28.4 kg (Ref. 40637); max. published weight: 28.4 kg; max\",\"url\":\"https://www.fishbase.se/summary/Esox-lucius.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

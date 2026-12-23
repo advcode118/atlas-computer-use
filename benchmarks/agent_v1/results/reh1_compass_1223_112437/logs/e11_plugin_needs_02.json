@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open UpdraftPlus and tell me the lowest WordPress version it needs",
+   "start_url": "https://wordpress.org/plugins/updraftplus/",
+   "values": {
+    "plugin": "UpdraftPlus"
+   },
+   "look": "WordPress version"
+  },
+  "s": 2.65,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3.9 or higher\",\"evidence\":\"3.9 or higher\",\"url\":\"https://wordpress.org/plugins/updraftplus/\",\"by\":\"saved route\",\"skill_id\":\"act_ac2cafea6a31f964\"}"
+ }
+]

@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search by name for Ilkley Grammar School, open its record and tell me the number of pupils",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "values": {
+    "school": "Ilkley Grammar School"
+   },
+   "look": "Number of pupils",
+   "allow_sends": true
+  },
+  "s": 4.12,
+  "chars": 217,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2219\",\"evidence\":\"2219\",\"url\":\"https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/136905\",\"by\":\"saved route\",\"skill_id\":\"act_277996a8e2f06551\"}"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find AMD Ryzen 7 4800H typical TDP in watts",
+   "start_url": "https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+7+4800H&id=3676",
+   "values": {
+    "cpu": "AMD Ryzen 7 4800H"
+   },
+   "look": "Typical TDP"
+  },
+  "s": 2.33,
+  "chars": 212,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"65 W\",\"evidence\":\"Typical TDP: 65 W\",\"url\":\"https://www.cpubenchmark.net/cpu.php?cpu=AMD%20Ryzen%207%204800H&id=4325\",\"by\":\"saved route\",\"skill_id\":\"act_dd498cef69e3e693\"}"
+ }
+]

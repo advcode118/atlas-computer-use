@@ -26,6 +26,7 @@ from compass.actions import (
     DISMISS,
     NO_TARGET,
     Gone,
+    counted_fact,
     cuts_a_word,
     drop_text,
     Tab,
@@ -42,6 +43,7 @@ from compass.actions import (
     numbered_link,
     numbered_page,
     other_question,
+    own_page,
     part_of,
     likeliest,
     lines_around,
@@ -753,9 +755,10 @@ class ActionRunner:
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = ""):
+                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False):
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
-        ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values."""
+        ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
+        and with ``headed`` (the address has the site's own number for the thing in it) in its heading."""
         alts = list(alts or [])
         if tab is not None:
             trace.failed_at, trace.failure, tab.brisk = None, "", True
@@ -775,7 +778,7 @@ class ActionRunner:
             tab.ready()
         if begin:
             told = _low(" ".join(tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", tab.url()))
-            if not all(re.search(_bounded(_low(v)), told) for v in values.values()):
+            if not all(re.search(_bounded(_low(v)), told) for v in values.values()) or headed and not tab.is_headed(list(values.values())):
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
         if not start:
@@ -860,6 +863,10 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, why
                 trace.sent = list(tab.sent)
                 return tab, False, why, None, "", skill
+            if step["verb"] == "goto" and not exact and own_page({"start_url": step.get("value")}) and not tab.is_headed(
+                    [str(v) for n, v in values.items() if "{" + n in step["value"]]):
+                trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
+                return tab, False, "off_route", None, "", skill
             follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
                 step["after"]["url"], tab.state()[0], values)
             if info.get("branch") is not None:
@@ -2068,7 +2075,7 @@ class ActionRunner:
             st.pop("entered", None)  # "Leeds" in the offers under a box is no result yet
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
-                                      and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or _low(v) not in _low(out.get("start_text"))))
+                                      and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or not steps or _low(v) not in _low(out.get("start_text"))))
         if answer_spec["kind"] == "pattern" and beside:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
@@ -2140,6 +2147,8 @@ class ActionRunner:
             answer_spec["newest"] = True
         if answer_spec["kind"] == "pattern" and (fact := inline_fact(answer_spec, task, params)):
             answer_spec["inline"] = fact
+        elif answer_spec["kind"] == "pattern" and (fact := counted_fact(answer_spec, task, out.get("final_text") or "")):
+            answer_spec["counts"] = fact
         elif answer_spec["kind"] == "pattern" and in_a_pair(answer_spec, task, params):
             answer_spec["pair"] = True
         if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]):

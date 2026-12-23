@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Breaking Bad, open its series page and report average runtime in minutes",
+   "start_url": "https://thetvdb.com/series/breaking-bad",
+   "values": {
+    "series": "Breaking Bad"
+   },
+   "look": "Average Runtime",
+   "allow_sends": true
+  },
+  "s": 3.21,
+  "chars": 3790,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d146f2e5942e6b1a\"}\nURL: https://thetvdb.com/series/breaking-bad\nTITLE: Breaking Bad - TheTVDB.com\nELEMENTS (use the number in `el`):\n[0] link \"TheTVDB.com\" href=/\n[1] link \"Discover\"\n[2] link \"Earn Points\" href=/points\n[3] link \"Support\" href=http://support.thetvdb.com\n[4] link \"Login\" href=/auth/login?redirect=series/breaking-bad\n[5] textbox \"Search TheTVDB\" near \"Login\"\n[6] button \"čeština\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[7] button \"dansk\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[8] button \"Deutsch\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[9] button \"ελληνική γλώσσα\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[10] button \"English\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[11] button \"suomi\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[12] button \"français\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[13] button \"עברית\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[14] button \"Magyar\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[15] button \"italiano\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[16] button \"한국어\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[17] button \"Nederlands\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[18] button \"język polski\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[19] button \"Português - Portugal\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[20] button \"русский язык\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[21] button \"español\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[22] button \"svenska\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[23] button \"Türkçe\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[24] button \"大陆简体\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[25] button \"eesti\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[26] button \"Português - Brasil\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[27] button \"hrvatski jezik\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[28] button \"lietuvių kalba\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[29] button \"العربية\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[30] button \"српски језик\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[31] button \"українська мова\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[32] button \"limba română\" near \"čeština dansk Deutsch ελληνική γλώσσα English suomi français\"\n[39] link \"January 20, 2008\" href=/series/breaking-bad/episodes/349232\n[40] link \"February 16, 2020\" href=/series/breaking-bad/episodes/9700172\n[41] link \"AMC\"\n[42] link \"Gran Via Productions\"\n[43] link \"High Bridge Productions\"\n[44] link \"Sony Pictures Television\"\n[45] link \"Crime\"\n[46] link \"Drama\"\nPAGE TEXT:\nDiscover\nEarn Points\nSupport\nLogin\nBreaking Bad\nWhen Walter White, a chemistry teacher, is diagnosed with Stage III cancer and given a prognosis of two years left to live, he chooses to enter a dangerous world of drugs and crime with the intent to secure his family's financial security.\nAliases\nBrea\n…\nLINES THAT SAY \"Average Runtime\":\nHigh Bridge Productions\nSony Pictures Television\nAVERAGE RUNTIME\n48 minutes\nGENRES\n(38 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d146f2e5942e6b1a",
+   "answer": "48 minutes",
+   "evidence": "48 minutes"
+  },
+  "s": 0.06,
+  "chars": 149,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"48 minutes\",\"evidence\":\"48 minutes\",\"url\":\"https://thetvdb.com/series/breaking-bad\",\"by\":\"you\",\"saved\":true}"
+ }
+]

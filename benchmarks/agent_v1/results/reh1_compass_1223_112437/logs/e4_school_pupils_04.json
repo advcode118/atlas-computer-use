@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Settlebeck School by name and find number of pupils",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "values": {
+    "school": "Settlebeck School"
+   },
+   "look": "Number of pupils",
+   "allow_sends": true
+  },
+  "s": 4.55,
+  "chars": 3896,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de6e13eab2e858b8\",\"hint\":\"A saved route for a task like this already did 6 step(s) on this page:\\n  1. click radio \\\"Name or reference number\\\"\\n  2. fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Settlebeck School\\\"\\n  3. click button \\\"Search\\\"\\n  4. fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Settlebeck\\\"\\n  5. wait = \\\"2\\\"\\n  6. click option \\\"{name} ...\\\"\\nIts next step (press combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Escape\\\") failed its check: no_change.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://get-information-schools.service.gov.uk/Search\nTITLE: Get Information about Schools - GOV.UK\nALERTS: Please correct the following error We could not find any establishments matching your search criteria\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\"\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FSearch\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" href=/\n[15] link \"We could not find any establishments matching your search criteria\"\n[19] radio \"Name or reference number\" type=radio near \"Search by name or reference number\" value=\"Text\" checked\n[21] combobox \"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\" near \"Enter name, URN, LAESTAB or UKPRN\" value=\"Settlebeck School\"\n[22] checkbox \"Include open schools only\" type=checkbox near \"Enter name, URN, LAESTAB or UKPRN\" value=\"true\" checked\n[23] button \"Search\" near \"Enter name, URN, LAESTAB or UKPRN\"\n[24] radio \"Location\" type=radio near \"Search by location\" value=\"Location\" unchecked\n[25] radio \"Local authority\" type=radio near \"Search by local authority\" value=\"ByLocalAuthority\" unchecked\n[26] radio \"All establishments\" type=radio near \"Search all establishments\" value=\"EstablishmentAll\" unchecked\nPAGE TEXT:\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nGet Information about Schools\nHome\nSearch\nDownloads\nAbout\nHelp\nNews\nSign in\nbetaHow could we improve this service? Your feedback will help.\nImportant\nHelp us improve GIAS by signing up to our research\nSign up form\nHome\nPlease correct the following error\nWe could not find any establishments matching your search criteria\nGet Information about Schools\nThis is a register of schools and colleges in England. You can search for and download information on establishments, establishment groups (such as a local authority, trust or federation) or governors. Schools, local authorities and academy trusts can also update details by signing in to their DfE Sign-in account.\nFind an establishment\nFind an establishment group\nFind a governor\nSearch by:\nSearch by name or reference number\nName or reference number\nWe could not find any establishments matching your search criteria\nEnter name, URN, LAESTAB or UKPRN \nHelp\n…(further down)\nOpens a dialog\nInclude open schools only\nSearch\nSearch by location\n…(more text below)\n(14 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de6e13eab2e858b8",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 21,
+     "value": "Settlebeck"
+    },
+    {
+     "verb": "click",
+     "el": 23
+    }
+   ]
+  },
+  "s": 1.1,
+  "chars": 4207,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de6e13eab2e858b8\",\"did\":[\"- fill combobox \\\"Enter name, URN, LAESTAB or UKPRN Help with reference numbers Opens a dialog\\\" = \\\"Settlebeck\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/137269\"]}\nURL: https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/137269\nTITLE: Settlebeck School - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/cookies\n[3] link \"GOV.UK\"\n[4] link \"Get Information about Schools\" href=/\n[5] link \"Home\" href=/\n[6] link \"Search\" href=/Search\n[7] link \"Downloads\"\n[8] link \"About\"\n[9] link \"Help\"\n[10] link \"News\"\n[11] link \"Sign in\" href=/Account/Login?returnUrl=%2FEstablishments%2FEstablishment%2…\n[12] link \"feedback\" href=https://forms.office.com/Pages/ResponsePage.aspx?id=yXfS-grG…\n[13] link \"Sign up form\" href=https://forms.cloud.microsoft/e/wc7GiU3rB5\n[14] link \"Home\" near \"Search\" href=/\n[15] link \"Search\" near \"Home\" href=/Search\n[18] link \"Details\"\n[22] button \"Show map\"\n[27] link \"http://settlebeck.org (opens in new tab)\" near \"Website http://settlebeck.org (opens in new tab)\" href=http://settlebeck.org\n[29] button \"Why the rating is not displayed\" near \"Ofsted report (opens in new tab)\"\n[30] link \"Compare School and College Performance in England (opens in new tab)\" href=https://www.compare-school-performance.service.gov.uk/school/137269/settlebeck-school\n[31] link \"Help with school capacity field Opens a dialog\" near \"School capacity\"\n[32] link \"Help with number of pupils eligible for free school meals field Opens a dialog\" near \"Number of pupils eligible for free school meals\"\n[33] link \"Help with percentage of children eligible for free school meals field Opens a di\" near \"Percentage of children eligible for free school meals\"\nPAGE TEXT:\nPicture \"Establishment Settlebeck School\": Unique Reference Number\nSkip to main content\nCookies on Get Information about Schools\nWe use some essential cookies to make this service work.\nWe'd also like to use analytics cookies so we can understand how you use the service and make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nGet Information about Schools\nHome\nSearch\nDownloads\nAbout\nHelp\nNews\nSign in\nbetaHow could we improve this service? Your feedback will help.\nImportant\nHelp us improve GIAS by signing up to our research\nSign up form\nHome\nSearch\nEstablishment\nSettlebeck School\nURN: 137269\nAcademy converter\nDownload establishment data\nAcademy trust: CUMBRIA EDUCATION TRUST\nDetails\nGovernance\nLinks\nLocation\nSkip map\nShow map\nAddress\tLong Lane, Sedbergh, Cumbria, LA10 5AL\nLocal authority\tWestmorland and Furness (943)\nHeadteacher\n/\nPrincipal\tMrs Sarah Campbell\nAge range \nHelp with age range field\nOpens a dialog\n\t11 to 16\nPhase of education\tSecondary\nSchool type\tAcademy converter\nAcademy trust\tCUMBRIA EDUCATION TRUST\nAcademy sponsor\tCumbria Education Trust\nGender of entry\tMixed\nID\tURN: 137269, DfE number: 943/4060\nUKPRN: 10034745\nEstablishment status\tOpen\n\n…(further down)\nWebsite http://settlebeck.org (opens in new tab)\nTelephone 01539620383\nOfsted rating and reports\n…(further down)\nData from other services\nCompare School and College Performance in England (opens in new tab)\nReligious character Does not apply\nDiocese Not applicable\n…(further down)\nOfficial sixth form Does not have a sixth form\nSchool capacity\nHelp with school capacity field\nOpens a dialog\n220\nNumber of pupils 203\nSection 41 approved Not applicable\nOpen date 1 August 2011\n…(further down)\nSpecial classes No Special Classes\nNumber of pupils eligible for free school meals\nHelp with number of pupils eligible for free school meals field\nOpens a dialog\n27\nPercentage of children eligible for free school meals\nHelp with percentage of children eligible for free school meals field\nOpens a dialog\n13.3%\n…(more text below)\n(21 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "de6e13eab2e858b8",
+   "answer": "203",
+   "evidence": "Number of pupils 203"
+  },
+  "s": 0.07,
+  "chars": 203,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"203\",\"evidence\":\"Number of pupils 203\",\"url\":\"https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/137269\",\"by\":\"you\",\"saved\":true}"
+ }
+]
