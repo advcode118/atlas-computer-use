@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://doc8643.com/aircraft/E190"
+  },
+  "s": 0.26,
+  "chars": 298,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://doc8643.com/aircraft/E190');\n```\n### Page\n- Page URL: https://doc8643.com/aircraft/E190\n- Page Title: EMBRAER ERJ-190 Lineage 1000 E190 — ICAO Type Designator L2J M/E\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-25-57-511Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "range"
+  },
+  "s": 0.02,
+  "chars": 523,
+  "text": "### Result\nFound 1 match for \"range\":\n\n- generic [active] [ref=f4e1]:\n  - main [ref=f4e30]:\n    - generic [ref=f4e57]:\n      - generic [ref=f4e59]:\n        - generic [ref=f4e61]:\n          - generic [ref=f4e81]:\n            - generic [ref=f4e82]: Fuel Capacity (ltr)\n            - generic [ref=f4e83]: \"12900\"\n          - generic [ref=f4e84]:\n            - generic [ref=f4e85]: Maximum Range (Nm)\n            - generic [ref=f4e86]: \"2500\"\n          - generic [ref=f4e87]:\n            - generic [ref=f4e88]: Persons On Board"
+ }
+]

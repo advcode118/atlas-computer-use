@@ -1,0 +1,45 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total running time of Kai Lung's Golden Hours by Ernest Bramah",
+   "start_url": "https://librivox.org/kai-lungs-golden-hours-by-ernest-bramah/",
+   "values": {
+    "title": "Kai Lung's Golden Hours",
+    "author": "Ernest Bramah"
+   },
+   "look": "running time",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 406,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_957d779ec6de6d01\",\"task\":\"Find total running time of {title} by {author} and {coauthor}\",\"params\":[\"author\",\"coauthor\",\"title\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total running time of Kai Lung's Golden Hours by Ernest Bramah",
+   "start_url": "https://librivox.org/kai-lungs-golden-hours-by-ernest-bramah/",
+   "values": {
+    "title": "Kai Lung's Golden Hours",
+    "author": "Ernest Bramah"
+   },
+   "look": "running time",
+   "skill_id": "new"
+  },
+  "s": 1.39,
+  "chars": 2890,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"af03b6d9b1f51aee\"}\nURL: https://librivox.org/kai-lungs-golden-hours-by-ernest-bramah/\nTITLE: Kai Lung's Golden Hours | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[28] link \"Wikipedia - Ernest Bramah\" href=http://en.wikipedia.org/wiki/Ernest_Bramah\n[29] link \"Wikipedia - Kai Lung's Golden Hours\" href=https://en.wikipedia.org/wiki/Kai_Lung's_Golden_Hours\n[32] img \"book-cover-large\" near \"Download cover art\"\n[35] link \"Ernest Bramah (1868 - 1942)\" href=/author/2518\n[62] link \"Chap 5 The Timely Intervention Of The Mandarin Shan Tien's Lucky Day Part 1\" near \"07 Chap 5 The Timely Intervention Of The Mandarin Shan Tien'\" href=https://www.archive.org/download/kai_lungs_golden_hours_dw_1605_librivox/goldenhours_07_bramah_128kb\n[65] link \"Chap 5 The Timely Intervention Of The Mandarin Shan Tien's Lucky Day Part 2\" near \"08 Chap 5 The Timely Intervention Of The Mandarin Shan Tien'\" href=https://www.archive.org/download/kai_lungs_golden_hours_dw_1605_librivox/goldenhours_08_bramah_128kb\n[80] link \"Chap 8 The Timely Disputation Among Those Of An Inner Chamber Of Yu-ping Part 1\" near \"13 Chap 8 The Timely Disputation Among Those Of An Inner Cha\" href=https://www.archive.org/download/kai_lungs_golden_hours_dw_1605_librivox/goldenhours_13_bramah_128kb\n[83] link \"Chap 8 The Timely Disputation Among Those Of An Inner Chamber Of Yu-ping Part 2\" near \"14 Chap 8 The Timely Disputation Among Those Of An Inner Cha\" href=https://www.archive.org/download/kai_lungs_golden_hours_dw_1605_librivox/goldenhours_14_bramah_128kb\n[92] link \"Chap 10 The Incredible Obtuseness Of Those Who Had Opposed The Virtuous Kai Lung\" href=https://www.archive.org/download/kai_lungs_golden_hours_dw_1605_librivox/goldenhours_17_bramah_128kb\nPAGE TEXT:\nPicture \"Kai Lung's Golden Hours\": book-cover-large\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in y\n…\nLINES THAT SAY \"running time\":\nTorrent\nProduction details\nRunning Time:\n09:35:46\nZip file size:\n(82 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "af03b6d9b1f51aee",
+   "answer": "09:35:46",
+   "evidence": "09:35:46"
+  },
+  "s": 0.13,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"09:35:46\",\"evidence\":\"09:35:46\",\"url\":\"https://librivox.org/kai-lungs-golden-hours-by-ernest-bramah/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

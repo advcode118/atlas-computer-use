@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=10281-1"
+  },
+  "s": 0.69,
+  "chars": 354,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.bricklink.com/v2/catalog/catalogitem.page?S=10281-1');\n```\n### Page\n- Page URL: https://www.bricklink.com/v2/catalog/catalogitem.page?S=10281-1#T=S&O={%22iconly%22:0}\n- Page Title: Bonsai Tree : Set 10281-1 | BrickLink\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-22-099Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Weight"
+  },
+  "s": 0.13,
+  "chars": 2149,
+  "text": "### Result\nFound 2 matches for \"Weight\":\n\n- generic [active] [ref=f3e1]:\n  - table [ref=f3e55]:\n    - rowgroup [ref=f3e56]:\n      - row [ref=f3e57]:\n        - cell [ref=f3e58]:\n          - generic [ref=f3e60]:\n            - generic [ref=f3e72]:\n              - table [ref=f3e73]:\n                - rowgroup [ref=f3e74]:\n                  - row [ref=f3e86]:\n                    - cell [ref=f3e113]:\n                      - table [ref=f3e115]:\n                        - rowgroup [ref=f3e116]:\n                          - row [ref=f3e117]:\n                            - cell [ref=f3e118]:\n                              - table [ref=f3e119]:\n                                - rowgroup [ref=f3e120]:\n                                  - row [ref=f3e121]:\n                                    - cell [ref=f3e122]:\n                                      - generic [ref=f3e123]:\n                                        - text: \"Year Released:\"\n                                        - link \"2021\" [ref=f3e125] [cursor=pointer]:\n                                          - /url: //www.bricklink.com/catalogList.asp?catType=S&itemYear=2021\n                                        - text: \"Weight: 768g Item Dim.: 26 x 38 x 7 cm Instructions: Yes\"\n                                    - cell [ref=f3e126]:\n                                      - generic [ref=f3e127]:\n                                        - strong [ref=f3e128]: Item Consists Of\n\n----\n\n- generic [active] [ref=f3e1]:\n  - table [ref=f3e55]:\n    - rowgroup [ref=f3e56]:\n      - row [ref=f3e57]:\n        - cell [ref=f3e58]:\n          - generic [ref=f3e60]:\n            - generic [ref=f3e72]:\n              - generic [ref=f3e715]:\n                - generic [ref=f3e716]:\n                  - text: supplied large image\n                  - link \"Alizarin\" [ref=f3e720] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=Alizarin\n                  - text: supplied weight\n                  - link \"Alizarin\" [ref=f3e721] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=Alizarin\n                  - text: supplied item dimensions"
+ }
+]

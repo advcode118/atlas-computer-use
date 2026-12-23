@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.calculator.net/auto-loan-calculator.html"
+  },
+  "s": 0.6,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.calculator.net/auto-loan-calculator.html');\n```\n### Page\n- Page URL: https://www.calculator.net/auto-loan-calculator.html\n- Page Title: Auto Loan Calculator\n- Console: 0 errors, 3 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-17-772Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-24-17-226Z.log#L1-L6"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('input,select')].map(e=>[e.name,e.value,e.checked]).slice(0,35)"
+  },
+  "s": 0.53,
+  "chars": 1161,
+  "text": "### Result\n[\n  [\n    \"csaleprice\",\n    \"50,000\",\n    false\n  ],\n  [\n    \"cmonthlypay\",\n    \"750\",\n    false\n  ],\n  [\n    \"cloanterm\",\n    \"60\",\n    false\n  ],\n  [\n    \"cinterestrate\",\n    \"5\",\n    false\n  ],\n  [\n    \"cincentive\",\n    \"0\",\n    false\n  ],\n  [\n    \"cdownpayment\",\n    \"10,000\",\n    false\n  ],\n  [\n    \"ctradeinvalue\",\n    \"0\",\n    false\n  ],\n  [\n    \"ctradeinowned\",\n    \"0\",\n    false\n  ],\n  [\n    \"cstate\",\n    \"\",\n    null\n  ],\n  [\n    \"csaletax\",\n    \"7\",\n    false\n  ],\n  [\n    \"ctitlereg\",\n    \"2,000\",\n    false\n  ],\n  [\n    \"cttrinloan\",\n    \"1\",\n    false\n  ],\n  [\n    \"printit\",\n    \"0\",\n    false\n  ],\n  [\n    \"ctype\",\n    \"standard\",\n    false\n  ],\n  [\n    \"x\",\n    \"Calculate\",\n    false\n  ],\n  [\n    \"calcSearchTerm\",\n    \"\",\n    false\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'input,select\\')].map(e=>[e.name,e.value,e.checked]).slice(0,35)');\n```\n### Page\n- Page URL: https://www.calculator.net/auto-loan-calculator.html\n- Page Title: Auto Loan Calculator\n- Console: 0 errors, 5 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-24-17-226Z.log#L7-L9"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{for(const [k,v] of Object.entries({csaleprice:31600,cinterestrate:6.9,cdownpayment:4000,csaletax:6.5,ctitlereg:900})) await p.locator('[name='+k+']').fill(String(v)); await p.locator('input[value=Calculate]').click(); return (await p.locator('body').innerText()).match(/Total Loan Interest[^\\n]*/i)?.[0]}"
+  },
+  "s": 0.86,
+  "chars": 863,
+  "text": "### Result\n\"Total Loan Interest\\t$5,112.71\"\n### Ran Playwright code\n```js\nawait (async p=>{for(const [k,v] of Object.entries({csaleprice:31600,cinterestrate:6.9,cdownpayment:4000,csaletax:6.5,ctitlereg:900})) await p.locator('[name='+k+']').fill(String(v)); await p.locator('input[value=Calculate]').click(); return (await p.locator('body').innerText()).match(/Total Loan Interest[^\\n]*/i)?.[0]})(page);\n```\n### Page\n- Page URL: https://www.calculator.net/auto-loan-calculator.html?csaleprice=31%2C600&cmonthlypay=750&cloanterm=60&cinterestrate=6.9&cincentive=0&cdownpayment=4%2C000&ctradeinvalue=0&ctradeinowned=0&cstate=&csaletax=6.5&ctitlereg=900&printit=0&ctype=standard&x=Calculate#autoloanresult\n- Page Title: Auto Loan Calculator\n- Console: 0 errors, 3 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-24-17-226Z.log#L10-L15"
+ }
+]

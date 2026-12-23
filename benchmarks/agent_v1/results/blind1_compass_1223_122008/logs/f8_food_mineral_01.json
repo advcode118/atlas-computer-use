@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find copper in mg per 100 g for SR Legacy Lentils, raw",
+   "start_url": "https://fdc.nal.usda.gov/food-details/172420/nutrients",
+   "values": {
+    "food": "Lentils, raw",
+    "nutrient": "Copper"
+   },
+   "look": "Copper"
+  },
+  "s": 3.0,
+  "chars": 1766,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4a6e3be191195f72\"}\nURL: https://fdc.nal.usda.gov/food-details/172420/nutrients\nTITLE: Lentils, raw - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[16] presentation \"Nutrients\" near \"Measures\"\n[17] presentation \"Measures\" near \"Nutrients\"\n[18] presentation \"Other Information\" near \"Nutrients\"\n[19] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 tablespoon (12 g)\", \"1 cup (192 g)\"]\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nFoodData Central Food Details\nARS HOMEFOODDATA CENTRALLENTILS, RAW (SR LEGACY, 172420)\nLentils, raw\nSR Legacy, releas\n…\nLINES THAT SAY \"Copper\":\nZinc, Zn\t3.27\tmg\tAnalytical\t38\t\t2.07\t6.99\t\t\n\t4/1/2014\nCopper, Cu\t0.754\tmg\tAnalytical\t28\t\t0.57\t1.1\t\t\n\t4/1/2014\nManganese, Mn\t1.39\tmg\tAnalytical\t28\t\t0.885\t2.56\t\t\n(28 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4a6e3be191195f72",
+   "answer": "0.754 mg",
+   "evidence": "Copper, Cu\t0.754\tmg\tAnalytical\t28\t\t0.57\t1.1"
+  },
+  "s": 0.31,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.754 mg\",\"evidence\":\"Copper, Cu 0.754 mg Analytical 28 0.57 1.1\",\"url\":\"https://fdc.nal.usda.gov/food-details/172420/nutrients\",\"by\":\"you\",\"saved\":true}"
+ }
+]

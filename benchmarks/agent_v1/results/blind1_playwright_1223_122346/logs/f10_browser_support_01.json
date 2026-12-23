@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://caniuse.com/?search=CSS%20text-wrap%3A%20balance"
+  },
+  "s": 3.35,
+  "chars": 444,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://caniuse.com/?search=CSS%20text-wrap%3A%20balance');\n```\n### Page\n- Page URL: https://caniuse.com/?search=CSS+text-wrap%3A+balance\n- Page Title: \"CSS text-wrap: balance\" | Can I use... Support tables for HTML5, CSS3, etc\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-25-54-921Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-25-52-170Z.log#L1-L6"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Firefox",
+   "maxResults": 4
+  },
+  "s": 0.06,
+  "chars": 2395,
+  "text": "### Result\nFound 8 matches for \"Firefox\" (showing first 4):\n\n- generic [ref=e2]:\n  - main [ref=e38]:\n    - generic [ref=e40]:\n      - generic [ref=e48]:\n        - generic [ref=e49]:\n          - generic [ref=e94]:\n            - generic [ref=e123]:\n              ...\n              - generic [ref=e133] [cursor=pointer]:\n                - text: 27.4 - TP\n                - generic: \": Supported\"\n            - generic [ref=e134]:\n              - heading \"Firefox\" [level=4] [ref=e135]\n              - generic [ref=e136]:\n                - generic [ref=e138] [cursor=pointer]:\n                  - text: 2 - 120\n\n----\n\n- generic [ref=e2]:\n  - main [ref=e38]:\n    - generic [ref=e40]:\n      - generic [ref=e48]:\n        - generic [ref=e49]:\n          - generic [ref=e94]:\n            - generic [ref=e211]:\n              ...\n              - generic [ref=e213]:\n                ...\n                - generic [ref=e217] [cursor=pointer]:\n                  - text: \"159\"\n                  - generic: \": Supported\"\n            - generic [ref=e218]:\n              - heading \"Firefox for Android\" [level=4] [ref=e219]\n              - generic [ref=e222] [cursor=pointer]:\n                - text: \"162\"\n                - generic: \": Supported\"\n\n----\n\n- generic [ref=e2]:\n  - main [ref=e38]:\n    - generic [ref=e40]:\n      - generic [ref=e48]:\n        - generic [ref=e252]:\n          - generic [ref=e280]:\n            - generic [ref=e291]:\n              - heading \"Edge *\" [level=4] [ref=e295]:\n                - text: Edge\n                - generic: \"*\"\n              - heading \"Safari\" [level=4] [ref=e297]\n              - heading \"Firefox\" [level=4] [ref=e299]\n              - heading \"Opera\" [level=4] [ref=e301]\n              - heading \"IE\" [level=4] [ref=e303]\n              - heading \"Chrome for Android\" [level=4] [ref=e305]\n\n----\n\n- generic [ref=e2]:\n  - main [ref=e38]:\n    - generic [ref=e40]:\n      - generic [ref=e48]:\n        - generic [ref=e252]:\n          - generic [ref=e280]:\n            - generic [ref=e291]:\n              - heading \"Android Browser *\" [level=4] [ref=e317]:\n                - text: Android Browser\n                - generic: \"*\"\n              - heading \"Firefox for Android\" [level=4] [ref=e319]\n              - heading \"QQ Browser\" [level=4] [ref=e321]\n              - heading \"Baidu Browser\" [level=4] [ref=e323]\n              - heading \"KaiOS Browser\" [level=4] [ref=e325]"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "e134"
+  },
+  "s": 0.05,
+  "chars": 661,
+  "text": "### Page\n- Page URL: https://caniuse.com/?search=CSS+text-wrap%3A+balance\n- Page Title: \"CSS text-wrap: balance\" | Can I use... Support tables for HTML5, CSS3, etc\n### Snapshot\n```yaml\n- generic [ref=e134]:\n  - heading \"Firefox\" [level=4] [ref=e135]\n  - generic [ref=e136]:\n    - generic [ref=e138] [cursor=pointer]:\n      - text: 2 - 120\n      - generic: \": Not supported\"\n    - generic [ref=e140] [cursor=pointer]:\n      - text: 121 - 161\n      - generic: \": Supported\"\n    - generic [ref=e142] [cursor=pointer]:\n      - text: \"162\"\n      - generic: \": Supported\"\n  - generic [ref=e144] [cursor=pointer]:\n    - text: 163 - 165\n    - generic: \": Supported\"\n```"
+ }
+]

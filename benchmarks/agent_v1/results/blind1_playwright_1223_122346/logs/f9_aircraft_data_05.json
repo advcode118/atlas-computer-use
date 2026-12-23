@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://doc8643.com/aircraft/BCS3"
+  },
+  "s": 0.23,
+  "chars": 286,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://doc8643.com/aircraft/BCS3');\n```\n### Page\n- Page URL: https://doc8643.com/aircraft/BCS3\n- Page Title: AIRBUS A-220-300 BCS3 — ICAO Type Designator L2J M/D\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-04-952Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "LANDING DISTANCE"
+  },
+  "s": 0.02,
+  "chars": 547,
+  "text": "### Result\nFound 1 match for \"LANDING DISTANCE\":\n\n- generic [active] [ref=f6e1]:\n  - main [ref=f6e30]:\n    - generic [ref=f6e61]:\n      - generic [ref=f6e63]:\n        - generic [ref=f6e65]:\n          - generic [ref=f6e93]:\n            - generic [ref=f6e94]: Take Off Distance (m)\n            - generic [ref=f6e95]: \"1500\"\n          - generic [ref=f6e96]:\n            - generic [ref=f6e97]: Landing Distance (m)\n            - generic [ref=f6e98]: \"1400\"\n          - generic [ref=f6e99]:\n            - generic [ref=f6e100]: Absolute Ceiling (x100ft)"
+ }
+]

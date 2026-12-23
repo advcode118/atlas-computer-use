@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find maximum range in nautical miles for Embraer E190 ICAO E190",
+   "start_url": "https://doc8643.com/aircraft/E190",
+   "values": {
+    "aircraft": "Embraer E190",
+    "code": "E190"
+   },
+   "look": "Range"
+  },
+  "s": 1.18,
+  "chars": 1872,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7c9ee7e416ba253b\"}\nURL: https://doc8643.com/aircraft/E190\nTITLE: EMBRAER ERJ-190 Lineage 1000 E190 — ICAO Type Designator L2J M/E\nELEMENTS (use the number in `el`):\n[0] link \"DOC8643\" href=/index\n[1] textbox \"Search ICAO or model (/)...\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[4] link \"HOME\" href=/index\n[5] link \"AIRCRAFT\" href=/aircrafts\n[6] link \"COMPARE\"\n[7] link \"QUIZ\"\n[8] link \"REFERENCE\"\n[9] link \"GALLERY\"\n[10] link \"NEWS\"\n[11] link \"FAQ\"\n[12] link \"CONTACT\"\n[13] link \"Home\" near \"Aircraft\" href=/index\n[14] link \"Aircraft\" near \"Home\" href=/aircrafts\n[15] button \"Animation\" near \"E190\"\n[16] link \"L2J\" near \"M/E\" href=/reference#classification\n[17] link \"M/E\" near \"L2J\" href=/reference#wtc\n[18] link \"Code C\" href=/reference#aerodrome-code\n[19] link \"Codes guide →\" href=/reference\n[20] img \"EMBRAER ERJ-190 Lineage 1000 EMBRAER 190 EMBRAER ERJ-190-100 E190 aircraft photo\"\n[21] img \"EMBRAER ERJ-190 Lineage 1000 EMBRAER 190 EMBRAER ERJ-190-100 E190 3D view\"\n[22] link \"Code C (24 m to < 36 m)\" href=/reference#aerodrome-code\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare E190 as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"E190\": EMBRAER ERJ-190 Lineage 1000 EMBRAER 190 EMBRAER ERJ-190-100 E190 aircraft photograph\nPicture \"E190\": EMBRAER ERJ-190 Lineage 1000 EMBRAER 190 EMBRAER ERJ-190-100 E190 3D view\nDOC8643\nSEARCH\n☾\nE190\nE190\nL2J\nM/E\nCode C\nClassification: Landplane · 2 engines · Jet\nWake: Medium · Group E\n…\nLINES THAT SAY \"Range\":\nFuel Capacity (ltr)\n12900\nMaximum Range (Nm)\n2500\nPersons On Board\n(0 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7c9ee7e416ba253b",
+   "answer": "2500",
+   "evidence": "2500"
+  },
+  "s": 0.11,
+  "chars": 131,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2500\",\"evidence\":\"2500\",\"url\":\"https://doc8643.com/aircraft/E190\",\"by\":\"you\",\"saved\":true}"
+ }
+]

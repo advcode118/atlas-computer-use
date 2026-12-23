@@ -1,0 +1,58 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.timeanddate.com/date/workdays.html"
+  },
+  "s": 0.3,
+  "chars": 301,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.timeanddate.com/date/workdays.html');\n```\n### Page\n- Page URL: https://www.timeanddate.com/date/workdays.html\n- Page Title: Business Days Calculator – Count Workdays\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-39-210Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('input,select')).map(x=>[x.name,x.value]).slice(0,60)"
+  },
+  "s": 0.52,
+  "chars": 777,
+  "text": "### Result\n[\n  [\n    \"query\",\n    \"\"\n  ],\n  [\n    \"mode\",\n    \"workdays\"\n  ],\n  [\n    \"d1\",\n    \"\"\n  ],\n  [\n    \"m1\",\n    \"\"\n  ],\n  [\n    \"y1\",\n    \"\"\n  ],\n  [\n    \"d2\",\n    \"\"\n  ],\n  [\n    \"m2\",\n    \"\"\n  ],\n  [\n    \"y2\",\n    \"\"\n  ],\n  [\n    \"ti\",\n    \"on\"\n  ],\n  [\n    \"atyp\",\n    \"0\"\n  ],\n  [\n    \"ach\",\n    \"3\"\n  ],\n  [\n    \"ach_o9\",\n    \"on\"\n  ],\n  [\n    \"ach_o10\",\n    \"on\"\n  ],\n  [\n    \"ach_o11\",\n    \"on\"\n  ],\n  [\n    \"ach_o12\",\n    \"on\"\n  ],\n  [\n    \"ach_o13\",\n    \"on\"\n  ],\n  [\n    \"ach_o14\",\n    \"on\"\n  ],\n  [\n    \"ach_o8\",\n    \"on\"\n  ],\n  [\n    \"ach_o1\",\n    \"on\"\n  ],\n  [\n    \"\",\n    \"Calculate Duration\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'input,select\\')).map(x=>[x.name,x.value]).slice(0,60)');\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{for(const [n,v] of Object.entries({d1:'20',m1:'7',y1:'2027',d2:'10',m2:'1',y2:'2028'}))await p.locator(`[name=${n}]`).fill(v);await p.locator('[name=ti]').check();return await p.locator('[name=ach] option').evaluateAll(a=>a.filter(x=>x.text.includes('United Kingdom')).map(x=>x.value))}"
+  },
+  "s": 1.19,
+  "chars": 528,
+  "text": "### Result\n[]\n### Ran Playwright code\n```js\nawait (async p=>{for(const [n,v] of Object.entries({d1:'20',m1:'7',y1:'2027',d2:'10',m2:'1',y2:'2028'}))await p.locator(`[name=${n}]`).fill(v);await p.locator('[name=ti]').check();return await p.locator('[name=ach] option').evaluateAll(a=>a.filter(x=>x.text.includes('United Kingdom')).map(x=>x.value))})(page);\n```\n### Page\n- Page URL: https://www.timeanddate.com/date/workdays.html?d1=20&m1=7&y1=2027&d2=10&m2=1&y2=2028&ti=on&\n- Page Title: Business Days Calculator – Count Workdays"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "Kingdom|workdays|weekdays",
+   "maxResults": 15
+  },
+  "s": 0.04,
+  "chars": 2841,
+  "text": "### Result\nFound 5 matches for /Kingdom|workdays|weekdays/:\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e37]:\n    - banner [ref=f15e38]:\n      - navigation [ref=f15e54]:\n        - link \"Add Days\" [ref=f15e56] [cursor=pointer]:\n          - /url: https://www.timeanddate.com/date/dateadd.html?d1=20&m1=7&y1=2027\n        - link \"Workdays\" [ref=f15e57]:\n          - /url: https://www.timeanddate.com/date/workdays.html?d1=20&m1=7&y1=2027&d2=10&m2=1&y2=2028\n        - link \"Add Workdays\" [ref=f15e58] [cursor=pointer]:\n          - /url: https://www.timeanddate.com/date/weekdayadd.html?d1=20&m1=7&y1=2027\n        - link \"Weekday\" [ref=f15e59] [cursor=pointer]:\n\n----\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e37]:\n    - main [ref=f15e61]:\n      - article [ref=f15e62]:\n        - generic [ref=f15e67]:\n          - generic [ref=f15e113]:\n            - combobox [ref=f15e116]:\n              ...\n              - option \"No days\"\n              - option \"Custom\"\n            - paragraph [ref=f15e117]:\n              - text: Holidays for United Kingdom – Nationwide.\n              - link \"Change Country\" [ref=f15e118] [cursor=pointer]:\n                - /url: /custom/site.html\n              - text: /\n\n----\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e37]:\n    - main [ref=f15e61]:\n      - article [ref=f15e62]:\n        - generic [ref=f15e67]:\n          - button \"Calculate Duration\" [ref=f15e127] [cursor=pointer]\n        - paragraph [ref=f15e129]:\n          - link \" Need some help?\" [ref=f15e130] [cursor=pointer]:\n            - /url: /date/workdays-help.html\n        - generic [ref=f15e131]:\n          - generic [ref=f15e132]:\n            - article [ref=f15e134]:\n\n----\n\n- generic [ref=f15e1]:\n  - contentinfo [ref=f15e180]:\n    - generic [ref=f15e182]:\n      - generic [ref=f15e183]:\n        ...\n        - link \"Vote for having a bad experience\" [ref=f15e188] [cursor=pointer]:\n          - /url: \"#\"\n      - link \"Contact Us\" [ref=f15e193] [cursor=pointer]:\n        - /url: https://www.timeanddate.com/information/feedback.html?url=/date/workdays.html\n    - generic [ref=f15e197]:\n      - generic [ref=f15e198]:\n        - article [ref=f15e199]:\n\n----\n\n- generic [ref=f15e1]:\n  - contentinfo [ref=f15e180]:\n    - generic [ref=f15e197]:\n      - generic [ref=f15e218]:\n        - navigation [ref=f15e219]:\n          - list [ref=f15e221]:\n            - listitem [ref=f15e224]:\n              - link \"Careers/Jobs\" [ref=f15e225] [cursor=pointer]:\n                - /url: /company/jobs\n            - listitem [ref=f15e226]:\n              - link \"Contact Us\" [ref=f15e227] [cursor=pointer]:\n                - /url: https://www.timeanddate.com/information/feedback.html?url=/date/workdays.html\n            - listitem [ref=f15e228]:\n              - link \"Contact Details\" [ref=f15e229] [cursor=pointer]:\n                - /url: /information/contact.html"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f15e127"
+  },
+  "s": 1.13,
+  "chars": 351,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Calculate Duration' }).click();\n```\n### Page\n- Page URL: https://www.timeanddate.com/date/workdays.html?d1=20&m1=7&y1=2027&d2=10&m2=1&y2=2028&ti=on&\n- Page Title: Business Days Calculator – Count Workdays\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-48-043Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "Result|business days|125|122",
+   "maxResults": 6
+  },
+  "s": 0.05,
+  "chars": 2839,
+  "text": "### Result\nFound 5 matches for /Result|business days|125|122/:\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e37]:\n    - banner [ref=f15e38]:\n      - generic [ref=f15e47]:\n        - 'heading \"Working Days Calculator: Business Days Between Two Dates\" [level=1] [ref=f15e48]'\n        - paragraph [ref=f15e49]:\n          - text: How many business days or non-working days are there between two dates, including or excluding weekends or\n          - link \"public holidays\" [ref=f15e50] [cursor=pointer]:\n            - /url: /holidays/\n          - text: \"?\"\n\n----\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e37]:\n    - main [ref=f15e61]:\n      - article [ref=f15e62]:\n        - generic [ref=f15e66]:\n          - generic [ref=f15e67]:\n            - generic \"To calculate the duration of something, e.g. a week from Monday to Friday (5 days) - check this box. To calculate an age, uncheck this box.\" [ref=f15e110] [cursor=pointer]:\n              - checkbox \"Include end date in calculation (1 day is added)\" [checked] [ref=f15e111]\n              - text: Include end date in calculation (1 day is added)\n            - generic [ref=f15e113]:\n              - generic [ref=f15e114] [cursor=pointer]: \"Days in Results:\"\n              - combobox \"Days in Results:\" [ref=f15e115]:\n                - option \"Exclude\" [selected]\n                - option \"Include only\"\n              - combobox [ref=f15e116]:\n\n----\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e37]:\n    - main [ref=f15e61]:\n      - article [ref=f15e62]:\n        - generic [ref=f15e66]:\n          - generic [ref=f15e67]:\n            - generic [ref=f15e121]:\n              - link \"Date to Date Calculator\" [ref=f15e123] [cursor=pointer]:\n                - /url: /date/duration.html?y1=2026&m1=12&d1=23&y2=2026&m2=12&d2=23\n              - link \"Add time fields\" [ref=f15e125] [cursor=pointer]:\n                - /url: /date/timeduration.html?y1=2026&m1=12&d1=23&h1=0&i1=0&s1=0&y2=2026&m2=12&d2=23&h2=0&i2=0&s2=0\n            - button \"Calculate Duration\" [active] [ref=f15e127] [cursor=pointer]\n          - generic [ref=f15e292]:\n\n----\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e37]:\n    - main [ref=f15e61]:\n      - article [ref=f15e62]:\n        - generic [ref=f15e66]:\n          - generic [ref=f15e292]:\n            - generic [ref=f15e294]:\n              - generic [ref=f15e295]:\n                - paragraph [ref=f15e296]:\n                  ...\n                  - link \"Change Constituent Country\" [ref=f15e300] [cursor=pointer]:\n                    - /url: /custom/site.html\n                - separator [ref=f15e301]\n                - 'heading \"Result: 122 days\" [level=2] [ref=f15e302]'\n              - generic [ref=f15e303]:\n                - heading \"175 calendar days – 53 days skipped:\" [level=3] [ref=f15e304]\n                - heading \"Excluded 25 Saturdays\" [level=4] [ref=f15e305]"
+ }
+]

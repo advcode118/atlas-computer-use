@@ -1,0 +1,74 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate monthly auto payment for $19,750, 36 months, 7.25% APR, $2,000 down, $4,000 trade-in, $0 owed, 6% sales tax, $500 fees, pay tax and fees upfront, no incentives, state unselected.",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html",
+   "allow_sends": true,
+   "values": {
+    "price": "19,750",
+    "months": "36",
+    "apr": "7.25",
+    "down": "2,000",
+    "trade": "4,000",
+    "owed": "0",
+    "tax": "6",
+    "fees": "500",
+    "incentives": "0",
+    "state": "unselected",
+    "tax and fees": "upfront"
+   },
+   "look": "Monthly Pay"
+  },
+  "s": 0.0,
+  "chars": 517,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_a75324358851a90f\",\"task\":\"Calculate monthly payment for auto price $38,900, term 72 months, rate 5.9%, incentives 0, down $6,000, trade-in $0, owed 0, no state selected, sales tax 8%, fees $1,200, taxes and fees not included.\",\"params\":[]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate payment $19,750 36 months 7.25% $2,000 down $4,000 trade $0 owed 6% tax $500 fees upfront, no incentives or state",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html",
+   "skill_id": "act_a75324358851a90f",
+   "allow_sends": true,
+   "values": {
+    "price": "19750",
+    "term": "36",
+    "rate": "7.25",
+    "down": "2000",
+    "trade": "4000",
+    "owed": "0",
+    "tax": "6",
+    "fees": "500",
+    "incentives": "0"
+   },
+   "look": "Monthly Pay"
+  },
+  "s": 2.77,
+  "chars": 420,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$543.70\",\"evidence\":\"Monthly Pay: $543.70\",\"url\":\"https://www.calculator.net/auto-loan-calculator.html?csaleprice=38%2C900&cmonthlypay=750&cloanterm=72&cinterestrate=5.9&cincentive=0&cdownpayment=6%2C000&ctradeinvalue=0&ctradeinowned=0&cstate=&csaletax=8&ctitlereg=1%2C200&printit=0&ctype=standard&x=Calculate#autoloanresult\",\"by\":\"saved route\",\"skill_id\":\"act_a75324358851a90f\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Read monthly payment for $19750 36 months 7.25% $2000 down $4000 trade no debt 6% tax $500 fees upfront no incentives state unselected",
+   "skill_id": "new",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html?csaleprice=19750&cmonthlypay=750&cloanterm=36&cinterestrate=7.25&cincentive=0&cdownpayment=2000&ctradeinvalue=4000&ctradeinowned=0&cstate=&csaletax=6&ctitlereg=500&printit=0&ctype=standard&x=Calculate#autoloanresult",
+   "look": "Monthly Pay"
+  },
+  "s": 0.95,
+  "chars": 5340,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"38c33b4408c7d80c\"}\nURL: https://www.calculator.net/auto-loan-calculator.html?csaleprice=19750&cmonthlypay=750&cloanterm=36&cinterestrate=7.25&cincentive=0&cdownpayment=2000&ctradeinvalue=4000&ctradeinowned=0&cstate=&csaletax=6&ctitlereg=500&printit=0&ctype=standard&x=Calculate#autoloanresult\nTITLE: Auto Loan Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Calculator.net\" href=/\n[1] link \"sign in\" href=/my-account/sign-in.php\n[2] link \"home\" href=/\n[3] link \"financial\" href=/financial-calculator.html\n[4] link \"auto loan calculator\" href=/auto-loan-calculator.html\n[5] link \"Print\"\n[6] link \"Total Price\" near \"Total Price Monthly Payment\"\n[7] link \"Monthly Payment\" near \"Total Price Monthly Payment\"\n[8] textbox \"csaleprice\" near \"Auto Price\" value=\"19,750\"\n[9] textbox \"cloanterm\" near \"months\" value=\"36\"\n[10] textbox \"cinterestrate\" near \"Interest Rate\" value=\"7.25\"\n[11] img \"?\" near \"Cash Incentives\"\n[12] textbox \"cincentive\" near \"Cash Incentives\" value=\"0\"\n[14] textbox \"cdownpayment\" near \"Down Payment\" value=\"2,000\"\n[16] textbox \"ctradeinvalue\" near \"Trade-in Value\" value=\"4,000\"\n[18] textbox \"ctradeinowned\" near \"Amount Owed\" value=\"0\"\n[19] combobox \"cstate\" near \"-- Select --\" value=\"-- Select --\" options=[\"-- Select --\", \"Alabama\", \"Alaska\", \"Arizona\", \"Arkansas\", \"California\", \"Colorado\", \"Connecticut\", \"Delaware\", \"District of Columbia\", \"Florida\", \"Georgia\"] (52 in all)\n[21] textbox \"csaletax\" near \"Sales Tax\" value=\"6\"\n[23] textbox \"ctitlereg\" near \"Title, Registration\" value=\"500\"\n[24] button \"Calculate\" value=\"Calculate\"\n[25] img \"Save this calculation\" near \"Monthly Pay: $426.13\"\n[27] button \"Loan Breakdown 90% 10% Principal Interest\" near \"Loan Breakdown\"\n[28] link \"Find Average Tax Rate and Fees in Your State.\" near \"Monthly Pay: $426.13\" href=https://www.edmunds.com/car-buying/what-fees-should-you-pay.html\n[29] link \"Monthly Schedule\" near \"Annual Schedule Monthly Schedule\"\n[30] link \"Cash Back or Low Interest Calculator\" href=/cash-back-or-low-interest-calculator.html\n[31] link \"Auto Lease Calculator\" href=/auto-lease-calculator.html\n[32] link \"Cash Back vs. Low Interest Calculator\" href=/cash-back-or-low-interest-calculator.html\n[34] textbox \"calcSearchTerm\" near \"Search\"\n[35] button \"Search\" near \"Financial Calculators\"\n[41] link \"Payment\" href=/payment-calculator.html\n[48] link \"Mortgage Payoff\" href=/mortgage-payoff-calculator.html\n[49] link \"Income Tax\" href=/tax-calculator.html\n[54] link \"Sales Tax\" href=/sales-tax-calculator.html\nPAGE TEXT:\nBox \"csaleprice\": 19,750\nBox \"cloanterm\": 36\nBox \"cinterestrate\": 7.25\nBox \"cincentive\": 0\nBox \"cdownpayment\": 2,000\nBox \"ctradeinvalue\": 4,000\nBox \"ctradeinowned\": 0\nBox \"csaletax\": 6\nBox \"ctitlereg\": 500\nPicture \"Monthly Pay: $426.13\": Save this calculation\nsign in\nhome / financial / auto loan cal\n…\nLINES THAT SAY \"Monthly Pay\":\nBox \"csaletax\": 6\nBox \"ctitlereg\": 500\nPicture \"Monthly Pay: $426.13\": Save this calculation\nsign in\nhome / financial / auto loan calculator\nPrint\nAuto Loan Calculator\nTotal Price Monthly Payment\nAuto Price\t\nLoan Term\tmonths\n…\nand Other Fees \t\nInclude taxes and fees in loan\nMonthly Pay:   $426.13\nTotal Loan Amount\t$13,750.00\nSale Tax\t$945.00\n…\nRelated\nCash Back or Low Interest Calculator | Auto Lease Calculator\nThe Auto Loan Calculator is mainly intended for car purchases within the U.S. People outside the U.S. may still use the calculator, but please adjust accordingly. If only the monthly payment for any auto loan is given, use the Monthly Payments tab (reverse auto loan) to calculate the actual vehicle purchase price and other auto loan information.\nAuto Loans\nMost people turn to auto loans during a vehicle purchase. They work as any generic, secured loan from a financial institution does with a typical term of 36, 60, 72, or 84 months in the U.S. Each month, repayment of principal and interest must be made from borrowers to auto loan lenders. Money borrowed from a lender that isn't paid back can result in the car being legally repossessed.\n…\nBuying a Car with Cash Instead\nAlthough most car purchases are made with auto loans in the U.S., there are benefits to buying a car outright with cash.\nAvoid Monthly Payments—Paying with cash relinquishes a person of the responsibility of making monthly payments. This can be a huge emotional benefit for anyone who would prefer not to have a large loan looming over their head for the next few years. In addition, the possibility of late fees for late monthly payments no longer exists.\nAvoid Interest—No financing involved in the purchase of a car means there will be no interest charged, which will result in a lower overall cost to own the car. As a very simple example, borrowing $32,000 for five years at 6% will require a payment of $618.65 per month, with a total interest payment of $5,118.98 over the life of the loan. In this scenario, paying in cash will save $5,118.98.\nFuture Flexibility—Because ownership of a car is 100% after paying in full. There aren't any restrictions on the car, such as the right to sell it after several months, use less expensive insurance coverage, and make certain modifications to the car.\n(36 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "38c33b4408c7d80c",
+   "answer": "$426.13",
+   "evidence": "Monthly Pay:   $426.13"
+  },
+  "s": 0.11,
+  "chars": 385,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$426.13\",\"evidence\":\"Monthly Pay: $426.13\",\"url\":\"https://www.calculator.net/auto-loan-calculator.html?csaleprice=19750&cmonthlypay=750&cloanterm=36&cinterestrate=7.25&cincentive=0&cdownpayment=2000&ctradeinvalue=4000&ctradeinowned=0&cstate=&csaletax=6&ctitlereg=500&printit=0&ctype=standard&x=Calculate#autoloanresult\",\"by\":\"you\",\"saved\":true}"
+ }
+]

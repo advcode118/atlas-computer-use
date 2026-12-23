@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Hexham and find ELEVATION of populated place named exactly Hexham in United Kingdom in metres",
+   "start_url": "https://www.geonames.org/search.html?q=Hexham",
+   "values": {
+    "name": "Hexham",
+    "country": "United Kingdom"
+   },
+   "look": "ELEVATION"
+  },
+  "s": 0.01,
+  "chars": 424,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_b32aa220f25a6674\",\"task\":\"Search for {name} and find the population of the exact {name} populated place in the United Kingdom.\",\"params\":[\"name\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Hexham and find ELEVATION of populated place named exactly Hexham in United Kingdom in metres",
+   "start_url": "https://www.geonames.org/search.html?q=Hexham",
+   "values": {
+    "name": "Hexham",
+    "country": "United Kingdom"
+   },
+   "look": "ELEVATION",
+   "skill_id": "new"
+  },
+  "s": 1.22,
+  "chars": 6667,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"141b11a08f6e2c83\"}\nURL: https://www.geonames.org/search.html?q=Hexham\nTITLE: Hexham — Search — GeoNames UI\nELEMENTS (use the number in `el`):\n[0] link \"GeoNames home\" href=/\n[1] button \"About\" near \"Browse\"\n[2] button \"Browse\" near \"About\"\n[3] button \"Download\" near \"About\"\n[4] button \"API\" near \"About\"\n[5] button \"Help\" near \"About\"\n[6] textbox \"Search\" near \"About\"\n[7] button \"Search\" near \"About\"\n[8] button \"Account\" near \"About\"\n[9] textbox \"Name\" type=search near \"Country\" value=\"Hexham\"\n[10] textbox \"Country\" near \"Name\"\n[11] button \"Search\" near \"Name\"\n[12] combobox \"Feature class\" near \"A · country, state, region\" value=\"all\" options=[\"all\", \"A · country, state, region\", \"H · stream, lake\", \"L · parks, area\", \"P · city, village\", \"R · road, railroad\", \"S · spot, building, farm\", \"T · mountain, hill, rock\", \"U · undersea\", \"V · forest, heath\"]\n[13] combobox \"Continent\" near \"Africa\" value=\"all\" options=[\"all\", \"Africa\", \"Asia\", \"Europe\", \"North America\", \"South America\", \"Oceania\", \"Antarctica\"]\n[14] checkbox \"fuzzy search\" type=checkbox near \"Feature class\" value=\"0.6\" unchecked\n[15] link \"Search the postal codes for “Hexham”\" href=/postalcode-search.html?q=Hexham\n[16] link \"Hexham\" href=/2647007/hexham.html\n[17] link \"GB\" href=/countries/GB/united-kingdom.html\n[18] link \"Hexham Island\" href=/2163512/hexham-island.html\n[19] link \"AU\" near \"Hexham Island\" href=/countries/AU/australia.html\n[20] link \"Hexham\" href=/2163513/hexham.html\n[21] link \"Wikipedia article\" href=https://en.wikipedia.org/wiki/Hexham%2C_Victoria\n[22] link \"AU\" href=/countries/AU/australia.html\n[23] link \"Hexham Recreation Reserve\" href=/8156350/hexham-recreation-reserve.html\n[24] link \"AU\" near \"Hexham Recreation Reserve\" href=/countries/AU/australia.html\n[25] link \"Hexham Abbey\" href=/7932541/hexham-abbey.html\n[26] link \"Wikipedia article\" near \"Hexham Abbey\" href=https://en.wikipedia.org/wiki/Hexham_Abbey\n[27] link \"GB\" near \"Hexham Abbey\" href=/countries/GB/united-kingdom.html\n[28] link \"Hexham\" near \"ADM3\" href=/7291395/hexham.html\n[29] link \"Wikipedia article\" near \"ADM3\" href=https://en.wikipedia.org/wiki/Hexham\n[30] link \"GB\" near \"ADM3\" href=/countries/GB/united-kingdom.html\n[31] link \"Hexham Railway Station\" href=/6952802/hexham-railway-station.html\n[32] link \"Wikipedia article\" near \"Hexham Railway Station\" href=https://en.wikipedia.org/wiki/Hexham_railway_station\n[34] link \"Hexham Racecourse\" href=/8378811/hexham-racecourse.html\n[37] link \"Hexham Old Gaol\" href=/7932543/hexham-old-gaol.html\n[40] link \"Hexham\" near \"PPLX\" href=/2163514/hexham.html\n[42] link \"AU\" near \"PPLX\" href=/countries/AU/australia.html\n[43] link \"Hexham Swamp Nature Reserve\" href=/8155167/hexham-swamp-nature-reserve.html\n[45] link \"Hexham Island\" href=/8180670/hexham-island.html\n[47] link \"Hexham\" href=/8791772/hexham.html\n[49] link \"Hexham\" href=/8814926/hexham.html\n[51] link \"Hexham\" href=/2163515/hexham.html\n[53] link \"Hexham\" href=/2163516/hexham.html\n[59] link \"Hexham Primary School\" href=/8829687/hexham-primary-school.html\n[61] link \"Hexham Park\" href=/2163511/hexham-park.html\n[63] link \"Hexham General Hospital\" href=/6289829/hexham-general-hospital.html\n[66] link \"Hexham Moot Hall\" href=/6286995/hexham-moot-hall.html\n[68] link \"Hexham Station bus stop\" href=/7932542/hexham-station-bus-stop.html\n[75] img \"ant\" near \"info@geonames.org by unxos gmbh\"\nPAGE TEXT:\nBox \"Name\": Hexham\nSearch results for \"Hexham\"\nName\nCountry\nSearch\nFeature class\nall\nA · country, state, region\nH · stream, lake\nL · parks, area\nP · city, village\nR · road, railroad\nS · spot, building, farm\nT · mountain, hill, rock\nU · undersea\nV · forest, heath\nContinent\nall\nAfrica\nAsia\nEurope\nNorth America\nSouth America\nOceania\nAntarctica\nfuzzy search\nLooking for a postal code? Search the postal codes for “Hexham”\n25 results\nHexham\nGB\nP\nPPL\nPopulated place\nNorthumberlandJ6,EnglandENG,United Kingdom\npop. 11,388\nelev. ca. 61 m\nEurope/London\nN 54°58′11″, W 2°06′14″\nHexham Island\nAU\nT\nISL\nIsland\nQueensland04,Australia\nelev. ca. 96 m\nAustralia/Lindeman\nS 22°01′07″, E 150°22′04″\nHexham\nAU\nP\nPPL\nPopulated place\nMoyne25490,Victoria07,Australia\npop. 141\nelev. ca. 123 m\nAustralia/Melbourne\nS 38°00′00″, E 142°42′00″\nHexham Recreation Reserve\nAU\nL\nRES\nReserve\nVictoria07,Australia\nelev. ca. 123 m\nAustralia/Melbourne\nS 38°00′07″, E 142°42′10″\nHexham Abbey\nGB\nS\nCH\nalso: Abadia de Hexham, Abaty Hexham, Abbazia di Hexham\nChurch\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 58 m\nEurope/London\nN 54°58′18″, W 2°06′09″\nHexham\nGB\nA\nADM3\nThird-order administrative division\nNorthumb\n…(further down)\nelev. ca. 104 m\nEurope/London\nN 54°57′59″, W 2°07′15″\n…(further down)\nRailroad station\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 36 m\nEurope/London\nN 54°58′25″, W 2°05′42″\n…(further down)\nRacetrack\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. 211 m\nEurope/London\nN 54°57′13″, W 2°07′47″\n…(further down)\nCastle\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 57 m\nEurope/London\nN 54°58′16″, W 2°06′00″\n…(further down)\nPPLX\nSection of populated place\nNewcastle15900,New South Wales02,Australia\npop. 130\nelev. ca. 2 m\nAustralia/Sydney\nS 32°49′46″, E 151°41′04″\n…(further down)\nNew South Wales02,Australia\nelev. ca. 1 m\nAustralia/Sydney\nS 32°50′55″, E 151°40′04″\n…(further down)\nNew South Wales02,Australia\nelev. ca. 3 m\nAustralia/Sydney\nS 32°50′25″, E 151°41′34″\n…(further down)\nBarcaldine30410,Queensland04,Australia\nelev. ca. 351 m\nAustralia/Brisbane\nS 22°48′57″, E 145°57′35″\n…(further down)\nWinton37400,Queensland04,Australia\nelev. ca. 233 m\nAustralia/Brisbane\nS 22°04′42″, E 143°07′21″\n…(further down)\nHill\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. 254 m\nEurope/London\n…(further down)\nPPL\nPopulated place\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 184 m\nEurope/London\n…(further down)\nHospital\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 49 m\nEurope/London\n…(further down)\nCastle\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 56 m\nEurope/London\n…(further down)\nBus stop\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 36 m\nEurope/London\n…(further down)\nHotel\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 62 m\nEurope/London\n…(further down)\nHotel\nHexham00EM080,NorthumberlandJ6,EnglandENG,United Kingdom\nelev. ca. 66 m\nEurope/London\n…(more text below)\n(No line says \"ELEVATION\".)\n(34 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "141b11a08f6e2c83",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 1.55,
+  "chars": 2565,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"141b11a08f6e2c83\",\"did\":[\"- click link \\\"Hexham\\\" -> ok; now at https://www.geonames.org/2647007/hexham.html\"]}\nURL: https://www.geonames.org/2647007/hexham.html\nTITLE: Hexham, United Kingdom\nELEMENTS (use the number in `el`):\n[0] link \"GeoNames home\" href=/\n[1] button \"About\" near \"Browse\"\n[2] button \"Browse\" near \"About\"\n[3] button \"Download\" near \"About\"\n[4] button \"API\" near \"About\"\n[5] button \"Help\" near \"About\"\n[6] textbox \"Search\" near \"About\"\n[7] button \"Search\" near \"About\"\n[8] button \"Account\" near \"About\"\n[9] link \"Home\" href=/\n[10] link \"Europe\" href=/6255148/europe.html\n[11] link \"United Kingdom\" href=/2635167/united-kingdom.html\n[12] link \"England\" href=/6269131/england.html\n[13] link \"Northumberland\" href=/2641235/northumberland.html\n[14] link \"Hexham\" href=/7291395/hexham.html\n[15] link \"GB\" near \"PPL\" href=/countries/GB/united-kingdom.html\n[16] tab \"Feature\" near \"Map\"\n[17] tab \"Map\" near \"Feature\"\n[18] tab \"Hierarchy\" near \"Feature\"\n[19] tab \"History\" near \"Feature\"\n[20] tab \"Alternate names\" near \"Feature\"\n[21] button \"Move\" near \"54.96986, -2.10400 Move\"\n[22] button \"Previous day\" near \"08:32 / 15:42\"\n[23] button \"Next day\" near \"08:32 / 15:42\"\n[24] link \"https://www.geonames.org/2647007/hexham.html\" near \"Permalink: https://www.geonames.org/2647007/hexham.html\" href=/2647007/hexham.html\n[25] link \".kml\" href=/kml/54.96986_-2.10400_12.kml\n[26] link \".rdf\" href=https://sws.geonames.org/2647007/about.rdf\n[27] link \"geotree\" href=/geotree/2647007\n[28] link \"maptree\" href=/maptree/2647007\n[29] button \"Edit\" near \"GEONAMEID\"\n[30] button \"Delete this place\" near \"GEONAMEID\"\n[31] link \"info@geonames.org\" href=mailto:info@geonames.org\n[32] img \"ant\" near \"info@geonames.org by unxos gmbh\"\nPAGE TEXT:\nHome›Europe›United KingdomGB›EnglandENG›NorthumberlandJ6›Hexham00EM080›Hexham00EM080\nHexham\nP\nPPL\nPopulated place ·\nGEONAMEID\n2647007\nCOORDINATES\n54.96986, -2.10400 Move\nN 54°58′11″, W 2°06′14″\nPOPULATION\n11,388\nELEVATION\nca. 61 m\nSRTM3 61 m · ASTER 69 m\nTIMEZONE\nEurope/London\n12:23 · UTC+0, until 28 Mar 2027\nSUNRISE / SUNSET\n‹\n08:32 / 15:42\n›\ntoday, local time\nFEATURE CODE\nPPPL\nWIKIPEDIA\n–\nPermalink: https://www.geonames.org/2647007/hexham.html\n.kml\n.rdf\ngeotree\nmaptree\nEdit\nDelete this place\ninfo@geonames.org by unxos gmbh\nGeoNames Home•Postal Codes•Download / Webservice•Forum•Blog•Sitemap\nPicture \"info@geonames.org\": ant\n(7 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "141b11a08f6e2c83",
+   "answer": "ca. 61 m",
+   "evidence": "ca. 61 m"
+  },
+  "s": 0.1,
+  "chars": 150,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"ca. 61 m\",\"evidence\":\"ca. 61 m\",\"url\":\"https://www.geonames.org/2647007/hexham.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

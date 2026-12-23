@@ -1,0 +1,81 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total running time of Napoleon of Notting Hill by Chesterton",
+   "start_url": "https://librivox.org/the-napoleon-of-notting-hill-by-g-k-chesterton/",
+   "values": {
+    "title": "napoleon of notting hill",
+    "author": "chesterton"
+   },
+   "look": "Running Time",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 406,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_957d779ec6de6d01\",\"task\":\"Find total running time of {title} by {author} and {coauthor}\",\"params\":[\"author\",\"coauthor\",\"title\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total running time of Napoleon of Notting Hill by Chesterton",
+   "start_url": "https://librivox.org/the-napoleon-of-notting-hill-by-g-k-chesterton/",
+   "values": {
+    "title": "Napoleon of Notting Hill",
+    "author": "Chesterton"
+   },
+   "look": "Running Time",
+   "allow_sends": true,
+   "skill_id": "new"
+  },
+  "s": 1.11,
+  "chars": 1127,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cbe0db3be13a21c4\"}\nURL: https://librivox.org/the-napoleon-of-notting-hill-by-g-k-chesterton/\nTITLE: Browse Catalog | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"public-domain-license\"\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nAuthor\nTitle\nGenre/Subject\nLanguage\nWe weren't able to find that project. You must include either the Project Id or the Project Slug (i.e., \"tom_sawyer_by_mark_twain\" , without any other link info)\n(No line says \"Running Time\".)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "cbe0db3be13a21c4",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "Napoleon of Notting Hill"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 1.85,
+  "chars": 1810,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cbe0db3be13a21c4\",\"did\":[\"- fill textbox \\\"Search LibriVox\\\" = \\\"Napoleon of Notting Hill\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://librivox.org/search?q=Napoleon%20of%20Notting%20Hill&search_form=advanced\"]}\nURL: https://librivox.org/search?q=Napoleon%20of%20Notting%20Hill&search_form=advanced\nTITLE: Browse Catalog | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[18] link \"The Napoleon of Notting Hill\" near \"G. K. Chesterton (1874 - 1936)\" href=/napoleon-of-notting-hill-by-chesterton/\n[19] link \"G. K. Chesterton (1874 - 1936)\" near \"The Napoleon of Notting Hill\" href=/author/426\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nTitle\t\nThe Napoleon of Notting Hill\nG. K. Chesterton (1874 - 1936)\nComplete | Solo | English\nDownload\n171.3 MB\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "cbe0db3be13a21c4",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 18
+    }
+   ]
+  },
+  "s": 1.05,
+  "chars": 3468,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cbe0db3be13a21c4\",\"did\":[\"- click link \\\"The Napoleon of Notting Hill\\\" -> ok; now at https://librivox.org/napoleon-of-notting-hill-by-chesterton/\"]}\nURL: https://librivox.org/napoleon-of-notting-hill-by-chesterton/\nTITLE: The Napoleon of Notting Hill | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[28] link \"Wikipedia - G. K. Chesterton\" href=https://en.wikipedia.org/wiki/G._K._Chesterton\n[29] link \"Wikipedia - The Napoleon of Notting Hill\" href=https://en.wikipedia.org/wiki/The_Napoleon_of_Notting_Hill\n[31] img \"book-cover-large\" near \"Download cover art\"\n[34] link \"G. K. Chesterton (1874 - 1936)\" href=/author/426\n[36] link \"G. K. Chesterton\" near \"Keyword(s): novel (164), G. K. Chesterton (15)\" href=/keywords/737\n[47] link \"Book 1 Chapter 3 - The Hill of Humour\" near \"03 Book 1 Chapter 3 - The Hill of Humour Ray Clare\" href=https://www.archive.org/download/napoleon_notting_hill_0807_km_librivox1/nottinghill_03_gkchesterton\n[77] link \"Book 5 Chapter 1 The Empire of Notting Hill\" near \"13 Book 5 Chapter 1 The Empire of Notting Hill Ray Clare\" href=https://www.archive.org/download/napoleon_notting_hill_0807_km_librivox1/nottinghill_13_gkchesterton\nPAGE TEXT:\nPicture \"The Napoleon of Notting Hill\": book-cover-large\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nListen/Download (help?)\nWhole book (zip file)\nDownload\nSubscribe by iTunes\niTunes\nRSS Feed\nRSS\nDownload torrent\nTorrent\nProduction details\nRunning Time:\n5:56:47\nZip file size:\n171.3 MB\nCatalog date:\n2008-07-14\nRead by:\nRay Clare\nBook Coordinator:\nRay Clare\nMeta Coordinator:\nKaren Merline\nProof Listener:\nKaren Merline\nLinks\nInternet Archive Page\nOnline text\nWikipedia - G. K. Chesterton\nWikipedia - The Napoleon of Notting Hill\nDownload M4B (163MB)\nDownload cover art\nDownload CD case insert\nThe Napoleon of Notting Hill\nG. K. Chesterton (1874 - 1936)\nWhile the novel is humorous (one instance has the King sitting on top of an omnibus and speaking to it as to a horse: \"Forward, my beauty, my Arab,\" he said, patting the omnibus encouragingly, \"fleetest of all thy bounding tribe\"), it is also an adventure sto\n…(further down)\nLanguage: English\nKeyword(s): novel (164), G. K. Chesterton (15)\nSECTION CHAPTER READER TIME\nPlay\n00 Dedication Ray Clare\n…(further down)\nPlay\n03 Book 1 Chapter 3 - The Hill of Humour Ray Clare\n00:15:52\nPlay\n…(further down)\nPlay\n13 Book 5 Chapter 1 The Empire of Notting Hill Ray Clare\n00:26:55\nPlay\n…(more text below)\n(63 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "cbe0db3be13a21c4",
+   "answer": "5:56:47",
+   "evidence": "5:56:47"
+  },
+  "s": 0.12,
+  "chars": 164,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5:56:47\",\"evidence\":\"5:56:47\",\"url\":\"https://librivox.org/napoleon-of-notting-hill-by-chesterton/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,40 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open Plan with special offers reservation form, fill check-in 21 January 2027, 4 nights, 3 guests, breakfast only, name Test User. Read total bill in US dollars without confirming.",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "values": {
+    "plan": "Plan with special offers",
+    "check-in": "21 January 2027",
+    "nights": "4",
+    "guests": "3",
+    "additional plans": "breakfast only",
+    "name": "Test User"
+   },
+   "look": "Total bill"
+  },
+  "s": 0.01,
+  "chars": 530,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_f9c9e601e84d4021\",\"task\":\"Open reservation for {plan}, fill check-in {date}, {nights} nights, {guests} guests, {additional} only, name {name}. Read total in US dollars without confirming.\",\"params\":[\"additional\",\"date\",\"guests\",\"name\",\"nights\",\"plan\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open reservation for Plan with special offers, fill check-in 21 January 2027, 4 nights, 3 guests, breakfast only, name Test User. Read total in US dollars without confirming.",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "skill_id": "act_f9c9e601e84d4021",
+   "values": {
+    "plan": "Plan with special offers",
+    "date": "21 January 2027",
+    "nights": "4",
+    "guests": "3",
+    "additional": "breakfast",
+    "name": "Test User"
+   }
+  },
+  "s": 4.57,
+  "chars": 205,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$1,065.00\",\"evidence\":\"$1,065.00\",\"url\":\"https://hotel-example-site.takeyaqa.dev/en-US/reserve.html?plan-id=0\",\"by\":\"saved route\",\"skill_id\":\"act_f9c9e601e84d4021\"}"
+ }
+]
