@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find calories per serving for Chicken Pad Thai",
+   "start_url": "https://www.recipetineats.com/chicken-pad-thai/",
+   "values": {
+    "recipe": "Chicken Pad Thai"
+   },
+   "look": "Calories"
+  },
+  "s": 0.0,
+  "chars": 401,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_77f88f059d68725d\",\"task\":\"Search RecipeTinEats for {recipe}, open it and tell me calories per serving\",\"params\":[\"recipe\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search RecipeTinEats for Chicken Pad Thai, open it and tell me calories per serving",
+   "start_url": "https://www.recipetineats.com/",
+   "skill_id": "act_77f88f059d68725d",
+   "values": {
+    "recipe": "Chicken Pad Thai"
+   },
+   "look": "Calories",
+   "allow_sends": true
+  },
+  "s": 4.07,
+  "chars": 193,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"650cal\",\"evidence\":\"Calories:650cal (33%)\",\"url\":\"https://www.recipetineats.com/chicken-pad-thai/\",\"by\":\"saved route\",\"skill_id\":\"act_77f88f059d68725d\"}"
+ }
+]

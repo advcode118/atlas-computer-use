@@ -26,6 +26,7 @@ from compass.actions import (
     DISMISS,
     NO_TARGET,
     Gone,
+    counted_fact,
     cuts_a_word,
     drop_text,
     Tab,
@@ -42,6 +43,7 @@ from compass.actions import (
     numbered_link,
     numbered_page,
     other_question,
+    own_page,
     part_of,
     likeliest,
     lines_around,
@@ -49,6 +51,7 @@ from compass.actions import (
     pinned,
     value_in,
     Trace,
+    _bounded,
     _low,
     _mask,
     _one_thing,
@@ -752,8 +755,10 @@ class ActionRunner:
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0):
-        """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``."""
+                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False):
+        """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
+        ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
+        and with ``headed`` (the address has the site's own number for the thing in it) in its heading."""
         alts = list(alts or [])
         if tab is not None:
             trace.failed_at, trace.failure, tab.brisk = None, "", True
@@ -761,7 +766,7 @@ class ActionRunner:
             t0 = time.monotonic()
             on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
             if tab is None:
-                tab = self._open(web, fill_in(skill["start_url"], values), brisk=not on_page)
+                tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
                 tab.brisk = True
                 if account:
                     tab.account = account
@@ -771,6 +776,11 @@ class ActionRunner:
             return None, False, trace.failure, None, "", skill
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
             tab.ready()
+        if begin:
+            told = _low(" ".join(tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", tab.url()))
+            if not all(re.search(_bounded(_low(v)), told) for v in values.values()) or headed and not tab.is_headed(list(values.values())):
+                trace.failed_at, trace.failure = 0, "off_route"
+                return tab, False, "off_route", None, "", skill
         if not start:
             tab.stood = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
         before, i = tab.stood, start
@@ -853,6 +863,10 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, why
                 trace.sent = list(tab.sent)
                 return tab, False, why, None, "", skill
+            if step["verb"] == "goto" and not exact and own_page({"start_url": step.get("value")}) and not tab.is_headed(
+                    [str(v) for n, v in values.items() if "{" + n in step["value"]]):
+                trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
+                return tab, False, "off_route", None, "", skill
             follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
                 step["after"]["url"], tab.state()[0], values)
             if info.get("branch") is not None:
@@ -1078,6 +1092,9 @@ class ActionRunner:
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
         spec = skill.get("answer") or {}
+        if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
+            got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
+            return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
         if spec.get("kind") == "fact":
             if not tab.is_about([str(v) for v in values.values()]):
                 return None, "", ""
@@ -1667,7 +1684,7 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       _text_after=after_text, sends=tab.sent[sent_before:],
+                       _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
@@ -1955,7 +1972,7 @@ class ActionRunner:
                 if target.get("weak"):
                     return False  # a step we could not pin to one element would replay unreliably
                 target["name"] = templatize(target.get("name") or "", words)
-                target["near"] = templatize(target.get("near") or "", words)
+                target["near"] = units.get(target.get("near") or "") or templatize(target.get("near") or "", words)
                 if box and (unit := [n for n, v in words.items() if fill_in("{" + n + ":one}", {n: _low(v)}) == _low(target["name"]) != ""]) and len(unit) == 1:
                     target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, {"unit": target["name"]})]
                     units[target["name"]] = "{" + unit[0] + ":one}"
@@ -2035,6 +2052,8 @@ class ActionRunner:
                 step["value"], step["value_from_page"] = "", from_page
             if row.get("sends"):
                 step["sends"] = True
+                if row.get("asks") and not row.get("commits"):
+                    step["asks"] = True
             if row.get("commits"):
                 step["commits"] = row["commits"]
             steps.append(step)
@@ -2056,7 +2075,7 @@ class ActionRunner:
             st.pop("entered", None)  # "Leeds" in the offers under a box is no result yet
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
-                                      and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or _low(v) not in _low(out.get("start_text"))))
+                                      and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or not steps or _low(v) not in _low(out.get("start_text"))))
         if answer_spec["kind"] == "pattern" and beside:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
@@ -2111,6 +2130,12 @@ class ActionRunner:
                                                                       start_text=out.get("start_text") or "")[0]) == _low(got["answer"]):
                     answer_spec = known
                     break
+        counted = re.fullmatch(r"(\d[\d.,]*)( [^\W\d_][^\d{}]{1,30})", squash(got["answer"]))
+        if answer_spec["kind"] == "literal" and counted and answer_spec.get("fresh") and not answer_spec.get("around") and squash(
+                answer_spec["line"]).rstrip(" .") == squash(got["answer"]).rstrip(" ."):
+            known = {**answer_spec, "kind": "pattern", "pre": "", "post": squash(answer_spec["line"])[len(counted[1]):], "answer": counted[1]}
+            if read_answer(known, out.get("final_text") or "", params, start_text=out.get("start_text") or "")[0] == counted[1]:
+                return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]
@@ -2122,6 +2147,8 @@ class ActionRunner:
             answer_spec["newest"] = True
         if answer_spec["kind"] == "pattern" and (fact := inline_fact(answer_spec, task, params)):
             answer_spec["inline"] = fact
+        elif answer_spec["kind"] == "pattern" and (fact := counted_fact(answer_spec, task, out.get("final_text") or "")):
+            answer_spec["counts"] = fact
         elif answer_spec["kind"] == "pattern" and in_a_pair(answer_spec, task, params):
             answer_spec["pair"] = True
         if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]):

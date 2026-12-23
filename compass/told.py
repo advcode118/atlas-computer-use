@@ -1,0 +1,174 @@
+"""What an agent is told: as little as it needs. Every character it reads is paid for again on each later turn.
+
+``view`` is the page with what hardly ever matters left out (and said to be), ``matches`` finds what was left out, ``brief`` is
+a result without its trace, and ``as_text`` writes both without the escapes that JSON puts around a page.
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from typing import Any
+
+from compass.actions import _low, render_observation
+
+LINK_CHARS = 900  # of links that say nothing of the task
+NEAR_CHARS = 1600  # of links that do
+CONTROL_CHARS = 2600  # of boxes, buttons and lists
+ALIKE = ("close", "?", "\u00d7", "x", "more", "share", "read more", "")  # told once
+MENU = 5  # this many lines in a row that only name links are a menu
+TEXT, MORE = 1200, 1500  # the start of the text, and lines further down that speak of the task
+FOUND = 1800
+NEW = 900  # characters of what a step changed outside the short page
+
+
+def _about(e: dict, words: list[str]) -> bool:
+    said = _low(f"{e.get('name') or ''} {e.get('value') or ''} {(e.get('near') or '') if e['role'] != 'link' else ''}")
+    return any(w in said for w in words)
+
+
+def _cut(els: list[dict], words: list[str]) -> list[dict]:
+    """The elements worth telling, in page order: a dialog's, those that speak of the task, then the others while there is room."""
+    room = {"link": LINK_CHARS, "about": NEAR_CHARS, "control": CONTROL_CHARS}
+    seen: set[tuple[str, str]] = set()
+    keep = set()
+    for i, e in sorted(enumerate(els), key=lambda x: (not x[1].get("in_dialog"), not _about(x[1], words), x[0])):
+        name, about = _low(e.get("name")), _about(e, words)
+        if name in ALIKE and not e.get("in_dialog"):
+            if (e["role"], name) in seen:
+                continue
+            seen.add((e["role"], name))
+        kind = "control" if e["role"] != "link" else "about" if about else "link"
+        size = 24 + len(e.get("name") or "") + min(60, len(e.get("href") or "")) + len(str(e.get("options") or "")) + min(60, len(e.get("near") or ""))
+        if room[kind] >= size:
+            room[kind] -= size
+            keep.add(i)
+    out, beside = [], Counter(e.get("near") for e in els)
+    for i in sorted(keep):
+        e = dict(els[i])
+        href = str(e.get("href") or "")
+        e["href"] = "" if re.match(r"#|javascript:", href) else href[:60] + "\u2026" if len(href) > 70 and not _about(e, words) else href
+        e["near"] = "" if e["role"] == "link" and beside[e.get("near")] > 3 else str(e.get("near") or "")[:60]
+        out.append(e)
+    return out
+
+
+def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
+    """The page for an agent. ``whole``: with nothing left out. ``look``: words it searches for; where they are found, the lines
+    around them stand for the text of the page."""
+    if whole:
+        return render_observation(obs)
+    words = [w for w in obs.get("words") or [] if len(w) > 2]
+    els, text = obs.get("els") or [], str(obs.get("text") or "")
+    kept = _cut(els, words)
+    names = {_low(e.get("name")) for e in els if e["role"] in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
+    out: list[str] = []
+    run: list[str] = []
+
+    def end_run() -> None:
+        if sum(bool(_low(x)) for x in run) < MENU or any(w in _low(x) for x in run for w in words):
+            out.extend(run)
+        run.clear()
+    for line in text.split("\n"):
+        if not _low(line) or _low(line) in names:
+            run.append(line)
+        else:
+            end_run()
+            out.append(line)
+    end_run()
+    short = re.sub(r"\n\s*\n\s*", "\n", "\n".join(out)).strip()
+    near = _around(text, look) if look else []
+    if near:
+        said = render_observation({**obs, "els": kept, "text": "", "full": 0}) + short[:300] + "\n\u2026\nLINES THAT SAY " + json.dumps(look, ensure_ascii=False) + ":\n" + "\n".join(near)
+    else:
+        said = render_observation({**obs, "els": kept, "text": short, "full": 0}, max_text=TEXT, more=MORE)
+        if look:
+            said += f"\n(No line says {json.dumps(look, ensure_ascii=False)}.)"
+    if len(kept) < len(els) or near or len(short) > TEXT or (obs.get("full") or 0) > len(text):
+        said += (f"\n({len(els) - len(kept)} more elements and the rest of the text are left out. act_step with {{verb: \"look\", value: \"words\"}} finds "
+                 "something, steps [] gives the whole page.)")
+    return said
+
+
+def fresh_lines(was: dict[str, Any], now: dict[str, Any], shown: str) -> str:
+    """What the page says since the last step and the short page leaves out: the result of a calculator far down, a message."""
+    if str(was.get("url") or "").partition("?")[0].partition("#")[0] != str(now.get("url") or "").partition("?")[0].partition("#")[0]:
+        return ""
+    old, seen = {_low(x) for x in str(was.get("text") or "").split("\n")}, _low(shown)
+    lines = [x for x in str(now.get("text") or "").split("\n") if _low(x)]
+    new = [i for i, x in enumerate(lines) if _low(x) not in old]
+    if not new or len(new) > len(lines) / 2 or all(_low(lines[i]) in seen for i in new):
+        return ""
+    out: list[str] = []
+    for n, i in enumerate(new):
+        if i and (not n or new[n - 1] != i - 1) and lines[i - 1] not in out[-1:]:
+            out.append(lines[i - 1][:200])  # its label is often the line above it
+        out.append(lines[i][:200])
+        if sum(map(len, out)) > NEW:
+            out.append("\u2026")
+            break
+    return "\nNEW ON THE PAGE:\n" + "\n".join(out)
+
+
+def _around(text: str, what: str, most: int = FOUND) -> list[str]:
+    """The lines that say ``what`` ("a | b": either; when nothing does, any of its words), with those around them."""
+    lines, low = [x for x in text.split("\n") if x.strip()], _low(text)
+    want = [w for w in (_low(x) for x in what.split("|")) if w]
+    if not any(w in low for w in want):
+        return []
+    keep: list[int] = []
+    for i, x in enumerate(lines):
+        if any(w in _low(x) for w in want):
+            keep += [k for k in range(max(0, i - 2), min(len(lines), i + 3)) if k not in keep]
+        if sum(len(lines[k][:400]) for k in keep) > most:
+            break
+    out, last = [], -1
+    for i in sorted(keep):
+        if out and i != last + 1:
+            out.append("\u2026")
+        out.append(lines[i][:400])
+        last = i
+    return out
+
+
+def matches(obs: dict[str, Any], what: str) -> str:
+    """The elements and lines of the whole page that say ``what``."""
+    want = [w for w in (_low(x) for x in what.split("|")) if w]
+    text = str(obs.get("text") or "")
+
+    def found(want: list[str]) -> tuple[list[dict], list[str]]:
+        hit = lambda x: any(w in _low(x) for w in want)  # noqa: E731
+        return [e for e in obs.get("els") or [] if hit(e.get("name") or "") or hit(str(e.get("value") or "")) or
+                hit(e.get("near") or "") and e["role"] != "link"], _around(text, "|".join(want))
+    els, lines = found(want)
+    if not els and not lines:  # not in these words: any of them
+        els, lines = found([w for w in re.findall(r"[^\W_]{3,}", _low(what))])
+    out = [x for x in render_observation({"url": obs.get("url"), "title": "", "els": els[:25], "text": ""}).split("\n") if x.startswith("[")]
+    return "\n".join([*out, *lines]) or f"nothing on this page says {what!r}"
+
+
+def brief(res: dict[str, Any]) -> dict[str, Any]:
+    """A finished task without its trace: what it found, where, and the route it can be forgotten by."""
+    if "elapsed_s" not in res or "evidence" not in res:
+        return res
+    ev, meta = (res.get("evidence") or [{}])[0], res.get("metadata") or {}
+    out = {"ok": res.get("ok", res.get("status") == "verified"), "status": res.get("status"), "answer": res.get("answer"),
+           **({"answers": res["answers"]} if res.get("answers") else {})}
+    if meta.get("data") is not None:
+        out["data"] = meta["data"]
+    out.update({"evidence": ev.get("snippet"), "url": ev.get("url"), "by": "saved route" if res.get("reused") and "replay" in str(res.get("source")) else "you"})
+    for k in ("skill_id", "reason", "note", "session_open", "session_id", "downloads"):
+        if res.get(k):
+            out[k] = res[k]
+    if out["by"] == "you":
+        out["saved"] = bool(res.get("learned"))
+    out.update({k: meta[k] for k in ("picture", "picture_error", "downloads") if meta.get(k)})
+    return out
+
+
+def as_text(res: dict[str, Any]) -> str:
+    """One line of JSON, then the page as it is."""
+    res = dict(res)
+    page = res.pop("page", None)
+    head = json.dumps(res, ensure_ascii=False, separators=(",", ":"), default=str)
+    return head if page is None else f"{head}\n{page}"

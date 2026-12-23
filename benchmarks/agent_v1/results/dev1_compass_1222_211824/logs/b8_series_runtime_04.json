@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Twin Peaks and report average runtime",
+   "start_url": "https://thetvdb.com/series/twin-peaks",
+   "values": {
+    "show": "Twin Peaks"
+   },
+   "look": "Average Runtime"
+  },
+  "s": 0.0,
+  "chars": 381,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_440dfab74ddf1053\",\"task\":\"Find {series} and report its average runtime in minutes\",\"params\":[\"series\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Twin Peaks and report its average runtime in minutes",
+   "skill_id": "act_440dfab74ddf1053",
+   "values": {
+    "series": "Twin Peaks"
+   },
+   "look": "Average Runtime"
+  },
+  "s": 3.02,
+  "chars": 176,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"53 minutes\",\"evidence\":\"53 minutes\",\"url\":\"https://thetvdb.com/series/twin-peaks\",\"by\":\"saved route\",\"skill_id\":\"act_440dfab74ddf1053\"}"
+ }
+]

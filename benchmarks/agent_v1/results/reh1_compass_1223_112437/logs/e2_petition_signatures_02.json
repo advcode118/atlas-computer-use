@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the closed petition Allow motorcycles in bus lanes as default and tell me its total number of signatures",
+   "start_url": "https://petition.parliament.uk/petitions?q=Allow+motorcycles+in+bus+lanes+as+default&state=closed",
+   "values": {
+    "title": "Allow motorcycles in bus lanes as default",
+    "state": "closed"
+   },
+   "look": "signatures"
+  },
+  "s": 0.86,
+  "chars": 240,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"27,090\",\"evidence\":\"27,090\",\"url\":\"https://petition.parliament.uk/petitions?state=closed&q=Allow%20motorcycles%20in%20bus%20lanes%20as%20default\",\"by\":\"saved route\",\"skill_id\":\"act_ffb753db4a94d6fe\"}"
+ }
+]

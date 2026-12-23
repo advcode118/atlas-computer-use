@@ -1,0 +1,85 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest for home price 450000, down payment 90000, interest rate 4.5 percent, term 25 years",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "values": {
+    "price": "450000",
+    "down": "90000",
+    "rate": "4.5",
+    "term": "25"
+   },
+   "look": "Total Interest",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 437,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_d748733dc04602f7\",\"task\":\"Calculate total interest for home value 300000, down payment 60000, interest rate 5 percent and term {term} years\",\"params\":[\"term\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest for home price 450000, down payment 90000, interest rate 4.5 percent, term 25 years",
+   "start_url": "https://www.mortgagecalculator.org/",
+   "values": {
+    "price": "450000",
+    "down": "90000",
+    "rate": "4.5",
+    "term": "25"
+   },
+   "look": "Total Interest",
+   "allow_sends": true,
+   "skill_id": "new"
+  },
+  "s": 1.54,
+  "chars": 5018,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a4015170e0e44fd8\",\"saved_pieces\":[{\"piece_id\":\"p_93f062dcd7\",\"steps\":[\"fill textbox \\\"Home Value:\\\" = \\\"300000\\\"\",\"fill textbox \\\"Down payment:\\\" = \\\"60000\\\"\",\"fill textbox \\\"Interest Rate:\\\" = \\\"5\\\"\",\"fill textbox \\\"Loan Term:\\\" = \\\"{term}\\\"\",\"click button \\\"Calculate\\\"\"],\"inputs\":[\"term\"],\"starts_on\":\"\",\"ends_on\":\"\"}],\"hint\":\"If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\"}\nURL: https://www.mortgagecalculator.org/\nTITLE: Mortgage Calculator\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"svg\" rect=(45,242,1190x250)\nELEMENTS (use the number in `el`):\n[0] link \"Mortgage Calculator.org Logo.\" href=/\n[1] link \"Mortgage Calcs\" href=/\n[2] link \"Refinance\" href=/calculators/should-i-refinance.php\n[3] link \"Rates\" href=/mortgage-rates/\n[4] link \"ARM\" href=/calcs/arm.php\n[5] link \"Affordability\"\n[6] link \"Save Money\" href=/calcs/savings.php\n[7] link \"Advice\" href=/helpful-advice/index.php\n[8] link \"Financial Calcs\" href=/calculators/index.php\n[9] link \"Widgets\" href=/free-tools/\n[10] button \"Balance Payments Taxes & Fees Interest Principal Balance 2026 2031 2036 2041 204\" near \"Payments\"\n[11] link \"View Loan Breakdown\" near \"Find your best rate\"\n[12] link \"Find your best rate\" near \"View Loan Breakdown\"\n[13] textbox \"Home Value:\" type=number near \"Down payment:\" value=\"400000\"\n[14] textbox \"Down payment:\" type=number near \"$ %\" value=\"80000\"\n[15] radio \"$\" type=radio near \"$ %\" value=\"money\" checked\n[16] radio \"%\" type=radio near \"$ %\" value=\"percent\" unchecked\n[17] textbox \"Loan Amount:\" type=number near \"Home Value:\" value=\"320000\"\n[18] textbox \"Interest Rate:\" type=number near \"Home Value:\" value=\"6.48\"\n[20] button \"See Los Angeles's Best Rates\" near \"Home Value:\" value=\"See Los Angeles's Best Rates\"\n[21] textbox \"Loan Term:\" type=number near \"years\" value=\"30\"\n[22] combobox \"param[start_month]\" near \"Start Date:\" value=\"Dec\" options=[\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"]\n[23] textbox \"Start Date:\" type=number near \"Jan\" value=\"2026\"\n[24] textbox \"Property Tax:\" type=number near \"$/yr\" value=\"3000\"\n[25] textbox \"PMI:\" type=number near \"Home Value:\" value=\"0.5\"\n[26] textbox \"Home Ins:\" type=number near \"$/yr\" value=\"1500\"\n[27] textbox \"Monthly HOA:\" type=number near \"Home Value:\" value=\"0\"\n[28] combobox \"param[milserve]\" near \"Loan Type:\" value=\"Conventional\" options=[\"Conventional\", \"FHA\", \"VA\", \"USDA\"]\n[30] button \"Compare Loan Types\" near \"Home Value:\" value=\"Compare Loan Types\"\n[31] combobox \"param[refiorbuy]\" near \"Buy or Refi:\" value=\"Refi\" options=[\"Select\", \"Buy\", \"Refi\"]\n[32] button \"Calculate\" near \"Home Value:\" value=\"Calculate\"\n[34] button \"Printer Friendly Page\" near \"Home Value:\" value=\"Printer Friendly Page\"\n[35] button \"Share This Calculation\" near \"Home Value:\" value=\"Share This Calculation\"\n[36] link \"Check out our best Los Angeles mortgage rates for Dec 23, 2026\" near \"Check out our best Los Angeles mortgage rates for Dec 23, 20\"\n[37] link \"Veterans & Military: Check Your Eligibility for 0% Down\" href=https://www.veteransunited.com/v3/lp/?src=mtgc&adg=vaontxt&desc=eligibility\n[38] button \"Loan Volumes\" near \"State Of The United States Residential Mortgage Market In 20\"\n[39] button \"Low & No Down Payment Loans\" near \"State Of The United States Residential Mortgage Market In 20\"\n[40] button \"Assumable Mortgages\" near \"State Of The United States Residential Mortgage Market In 20\"\n[41] button \"Second Mortgages vs Mortgage Refinancing\" near \"State Of The United States Residential Mortgage Market In 20\"\n[42] button \"Nonbank Mortgage Companies\" near \"State Of The United States Residential Mortgage Market In 20\"\n[43] button \"Interest Rate Cycle\" near \"State Of The United States Residential Mortgage Market In 20\"\n[45] img \"img\" near \"As Seen In\"\n[46] img \"img\" near \"As Seen In\"\n[47] img \"img\" near \"As Seen In\"\n[48] radio \"Intro\" type=radio near \"The above tool estimates monthly mortgage payments with taxe\" value=\"on\" checked\n[49] tab \"INTRO\" near \"The above tool estimates monthly mortgage payments with taxe\"\n[50] radio \"Define\" type=radio near \"INTRO\" value=\"on\" unchecked\n[51] tab \"DEFINE\" near \"INTRO\"\n[52] radio \"More\" type=radio near \"INTRO\" value=\"on\" unchecked\n[53] tab \"MORE\" near \"INTRO\"\nPAGE TEXT:\nBox \"Home Value:\": 400000\nBox \"Down payment:\": 80000\nBox \"Loan Amount:\": 320000\nBox \"Interest Rate:\": 6.48\nBox \"Loan Term:\": 30\nBox \"Start Date:\": 2026\nBox \"Property Tax:\": 3000\nBox \"PMI:\": 0.5\nBox \"Home Ins:\": 1500\nBox \"Monthly HOA:\": 0\nMortgage Calcs\nRefinance\nRates\nARM\nAffordability\nSave Money\nAd\n…\nLINES THAT SAY \"Total Interest\":\nLoan pay-off date\n$406,627.80\nTotal Interest Paid\n$250.00\nMonthly Tax Paid\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a4015170e0e44fd8",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 13,
+     "value": "450000"
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "90000"
+    },
+    {
+     "verb": "fill",
+     "el": 18,
+     "value": "4.5"
+    },
+    {
+     "verb": "fill",
+     "el": 21,
+     "value": "25"
+    },
+    {
+     "verb": "click",
+     "el": 32
+    }
+   ]
+  },
+  "s": 6.74,
+  "chars": 8812,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a4015170e0e44fd8\",\"did\":[\"- fill textbox \\\"Home Value:\\\" = \\\"450000\\\" -> ok\",\"- fill textbox \\\"Down payment:\\\" = \\\"90000\\\" -> ok\",\"- fill textbox \\\"Interest Rate:\\\" = \\\"4.5\\\" -> ok\",\"- fill textbox \\\"Loan Term:\\\" = \\\"25\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.mortgagecalculator.org/\nTITLE: Mortgage Calculator\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"svg\" rect=(45,242,1190x250)\nELEMENTS (use the number in `el`):\n[0] link \"Mortgage Calculator.org Logo.\" href=/\n[1] link \"Mortgage Calcs\" href=/\n[2] link \"Refinance\" href=/calculators/should-i-refinance.php\n[3] link \"Rates\" href=/mortgage-rates/\n[4] link \"ARM\" href=/calcs/arm.php\n[5] link \"Affordability\"\n[6] link \"Save Money\" href=/calcs/savings.php\n[7] link \"Advice\" href=/helpful-advice/index.php\n[8] link \"Financial Calcs\" href=/calculators/index.php\n[9] link \"Widgets\" href=/free-tools/\n[10] button \"Balance Payments Taxes & Fees Interest Principal Balance 2026 2031 2036 2041 204\" near \"Payments\"\n[11] link \"View Loan Breakdown\" near \"See today's lowest rates\"\n[12] link \"See today's lowest rates\" near \"View Loan Breakdown\"\n[13] textbox \"Home Value:\" type=number near \"Down payment:\" value=\"450000\"\n[14] textbox \"Down payment:\" type=number near \"$ %\" value=\"90000\"\n[15] radio \"$\" type=radio near \"$ %\" value=\"money\" checked\n[16] radio \"%\" type=radio near \"$ %\" value=\"percent\" unchecked\n[17] textbox \"Loan Amount:\" type=number near \"Home Value:\" value=\"360000\"\n[18] textbox \"Interest Rate:\" type=number near \"Home Value:\" value=\"4.5\"\n[20] button \"See Los Angeles's Best Rates\" near \"Home Value:\" value=\"See Los Angeles's Best Rates\"\n[21] textbox \"Loan Term:\" type=number near \"years\" value=\"25\"\n[22] combobox \"param[start_month]\" near \"Start Date:\" value=\"Dec\" options=[\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"]\n[23] textbox \"Start Date:\" type=number near \"Jan\" value=\"2026\"\n[24] textbox \"Property Tax:\" type=number near \"$/yr\" value=\"3000\"\n[25] textbox \"PMI:\" type=number near \"Home Value:\" value=\"0.5\"\n[26] textbox \"Home Ins:\" type=number near \"$/yr\" value=\"1500\"\n[27] textbox \"Monthly HOA:\" type=number near \"Home Value:\" value=\"0\"\n[28] combobox \"param[milserve]\" near \"Loan Type:\" value=\"Conventional\" options=[\"Conventional\", \"FHA\", \"VA\", \"USDA\"]\n[30] button \"Get Pre-Approved\" near \"Home Value:\" value=\"Get Pre-Approved\"\n[31] combobox \"param[refiorbuy]\" near \"Buy or Refi:\" value=\"Refi\" options=[\"Select\", \"Buy\", \"Refi\"]\n[32] button \"Calculate\" near \"Home Value:\" value=\"Calculate\"\n[34] button \"Printer Friendly Page\" near \"Home Value:\" value=\"Printer Friendly Page\"\n[35] button \"Share This Calculation\" near \"Home Value:\" value=\"Share This Calculation\"\n[36] link \"Check out our best Los Angeles mortgage rates for Dec 23, 2026\" near \"Check out our best Los Angeles mortgage rates for Dec 23, 20\"\n[37] link \"Veterans & Military: Check Your Eligibility for 0% Down\" href=https://www.veteransunited.com/v3/lp/?src=mtgc&adg=vaontxt&desc=eligibility\n[38] link \"Have a great rate on your original mortgage? Consider a low-cost HELOC\" href=/free-rate-quote/home-equity.php?external=mortgagecalculator.org.h\n[39] button \"Loan Volumes\" near \"State Of The United States Residential Mortgage Market In 20\"\n[40] button \"Low & No Down Payment Loans\" near \"State Of The United States Residential Mortgage Market In 20\"\n[41] button \"Assumable Mortgages\" near \"State Of The United States Residential Mortgage Market In 20\"\n[42] button \"Second Mortgages vs Mortgage Refinancing\" near \"State Of The United States Residential Mortgage Market In 20\"\n[43] button \"Nonbank Mortgage Companies\" near \"State Of The United States Residential Mortgage Market In 20\"\n[44] button \"Interest Rate Cycle\" near \"State Of The United States Residential Mortgage Market In 20\"\n[49] radio \"Intro\" type=radio near \"The above tool estimates monthly mortgage payments with taxe\" value=\"on\" checked\n[50] tab \"INTRO\" near \"The above tool estimates monthly mortgage payments with taxe\"\n[55] button \"Home Equity\" near \"Purchase\" in frame \"iFrameResizer0\"\n[60] combobox \"rate-table-credit_score\" near \"Credit Score\" value=\"740-759\" options=[\"780-850\", \"760-779\", \"740-759\", \"720-739\", \"700-719\", \"680-699\", \"660-679\", \"640-659\", \"620-639\", \"350-620\"] in frame \"iFrameResizer0\"\n[62] button \"Show Breakdown\" near \"Include FHA Loans\" in frame \"iFrameResizer0\"\n[63] button \"Show Breakdown\" near \"Include VA Loans\" in frame \"iFrameResizer0\"\n[64] button \"Show Breakdown\" near \"Include USDA Loans\" in frame \"iFrameResizer0\"\n[68] link \"Veterans: 0% Down VA Loans Check eligibility & rates\" near \"Veterans: 0% Down VA Loans\" href=https://mortgagerates.icanbuy.com/api/click/index/searchID/1868958121922155103/lenderid/178412564877 in frame \"iFrameResizer0\"\n[70] button \"Show Breakdown\" near \"$10,000\" in frame \"iFrameResizer0\"\n[73] button \"Show Breakdown\" near \"$3,377\" in frame \"iFrameResizer0\"\n[75] link \"Pure Rate Mortgage\" href=https://mortgagerates.icanbuy.com/api/click/index/searchID/1885357108468350104/lenderid/171217427978 in frame \"iFrameResizer0\"\n[76] button \"Show Breakdown\" near \"$7,845\" in frame \"iFrameResizer0\"\n[79] button \"Show Breakdown\" near \"$8,145\" in frame \"iFrameResizer0\"\n[82] button \"Show Breakdown\" near \"$5,145\" in frame \"iFrameResizer0\"\n[86] link \"Veterans United Home Loans\" href=https://mortgagerates.icanbuy.com/api/click/index/searchID/1885357108468350104/lenderid/168356947421 in frame \"iFrameResizer0\"\n[89] link \"Rate and product details\" near \"Rate data provided by RateUpdate.com. Displayed by Mortgage \" href=https://widgets.icanbuy.com/disclaimer.htm in frame \"iFrameResizer0\"\nPAGE TEXT:\nBox \"Loan Amount:\": 360000\nBox \"Start Date:\": 2026\nBox \"Property Tax:\": 3000\nBox \"PMI:\": 0.5\nBox \"Home Ins:\": 1500\nBox \"Monthly HOA:\": 0\nBox \"Property Value\": 450,000\nBox \"Loan Balance\": 360,000\nBox \"Zip Code\": 90001\nMortgage Calcs\nRefinance\nRates\nARM\nAffordability\nSave Money\nAdvice\nFinancial Calcs\nWidgets\nMortgage Calculator\nYour Mortgage Payment Information\nBalance\nPayments\nTaxes & Fees\nInterest\nPrincipal\nBalance\n2026\n2031\n2036\n2041\n2046\n2051\n0\n150k\n300k\n450k\n0\n10k\n20k\n30k\nView Loan Breakdown\nSee today's lowest rates    \nHome Value:\n$\nDown payment:\n$ %\nLoan Amount:\n$\nInterest Rate:\n%\nLoan Term:\nyears\nStart Date:\nJan\nFeb\nMar\nApr\nMay\nJun\nJul\nAug\nSep\nOct\nNov\nDec\nProperty Tax:\n$/yr\nPMI:\n%\nHome Ins:\n$/yr\nMonthly HOA:\n$\nLoan Type:\nConventional\nFHA\nVA\nUSDA\nBuy or Refi:\nSelect\nBuy\nRefi\nShow Amortization Tables »\nBest Los Angeles Mortgage Rates\nAt a 4.5% APR your estimated monthly mortgage payment is $2,376.00.\nCheck out our best Los Angeles mortgage rates for Dec 23, 2026.\nSee how much you can save with a low-rate online mortgage.\nMortgage Repayment Summary\n$2,376.00\nTotal Monthly Payment\nPMI\nnot required\n$90,000.00\nDown payment amount\n20.00%\nDown payment %\nVeterans & Military: Check You\n…(further down)\n$240,299.08\nTotal Interest Paid\n$250.00\nMonthly Tax Paid\n$75,000.00\nTotal Tax Paid\n$125.00\nMonthly Home Insurance\n$37,500.00\nTotal Home Insurance\n$28,511.96\nAnnual Payment Amount\n$712,799.08\nTotal of 300 Payments\nLeverage Your Los Angeles Home Equity Today!\nHave a great rate on your original mortgage? Consider a low-cost HELOC\nLos Angeles Homebuyers Can Refinance At Today's Mortgage Rates Right Now!\nLock in low rates currently available in and save for years to come! If you secure a fixed mortgage rate your payments won't be impacted by future rate hikes.\nState Of The United States Residential Mortgage Market In 2026\nLoan Volumes\nLow & No Down Payment Loans\nAssumable Mortgages\nSecond Mortgages vs Mortgage Refinancing\nNonbank Mortgage Companies\nInterest Rate Cycle\n© 2007 - 2026 www.mortgagecalculator.org | Contact Us\nAs Seen In\n…(further down)\nSet an input to zero to remove it from the calculation.\nIf property tax is 20 or below the calculator treats it as an annual assessment percentage based on the home's price. If property tax is set above 20 the calculator presumes the amount entered is the annual assessment amount.\nDEFINE\nMORE\n…(further down)\nHome Equity\nLoan Term\n10 Yr Fixed\n15 Yr Fixed\n…(further down)\nFees\nVeterans: 0% Down VA Loans\nCheck eligibility & rates\nNMLS #1025894\n…(further down)\nSingle, convenient monthly payments\nReduce interest with shorter loan terms\nGet personalized solutions for your goals\nView Details\n…(further down)\nRate data provided by RateUpdate.com. Displayed by Mortgage Research Center, NMLS #1907, Equal Housing Opportunity. Payments do not include taxes and insurance premiums. Actual payments will be greater with taxes and insurance included. Rate and product details.\n…(more text below)\n(32 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a4015170e0e44fd8",
+   "answer": "$240,299.08",
+   "evidence": "$240,299.08"
+  },
+  "s": 0.1,
+  "chars": 147,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$240,299.08\",\"evidence\":\"$240,299.08\",\"url\":\"https://www.mortgagecalculator.org/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

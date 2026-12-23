@@ -434,7 +434,7 @@ def test_mcp_server_exposes_model_free_tools(tmp_path: Path):
     mem = MemoryStore(tmp_path / "m.db")
     conn = Connector(mem, _DummyPort())  # type: ignore[arg-type]
     try:
-        mcp = build_mcp(conn, store, enable_llm=False)
+        mcp = build_mcp(conn, store, enable_llm=False, lookup_tools=True)
         tool_names = set(mcp._tool_manager._tools.keys()) if hasattr(mcp, "_tool_manager") else set()
         if tool_names:
             assert {"session_open", "page_read", "page_act", "save_skill", "find_skill", "run_skill", "get_site_map", "report_failure", "trace_get", "compass_stats", "act_start", "act_step", "act_done", "act_close"} <= tool_names
@@ -707,7 +707,7 @@ def test_h9_mcp_http_app_handles_authorized_request(tmp_path: Path):
     mem = MemoryStore(tmp_path / "m.db")
     conn = Connector(mem, _DummyPort())  # type: ignore[arg-type]
     try:
-        app = build_http_app(conn, store, token="secret-tok")
+        app = build_http_app(conn, store, token="secret-tok", lookup_tools=True)
         with TestClient(app, base_url="http://127.0.0.1:8765") as client:
             h = client.get("/health")
             assert h.status_code == 200
@@ -1161,7 +1161,7 @@ def test_mcp_client_can_learn_then_replay_through_the_tools(tmp_path: Path):
             pass
 
     store = CompassStore(tmp_path / "c.db")
-    mcp = build_mcp(Connector(MemoryStore(tmp_path / "m.db"), _Port()), store)  # type: ignore[arg-type]
+    mcp = build_mcp(Connector(MemoryStore(tmp_path / "m.db"), _Port()), store, lookup_tools=True)  # type: ignore[arg-type]
 
     def call(tool: str, **args):
         out = asyncio.run(mcp.call_tool(tool, args))

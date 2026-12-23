@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find The Moonstone by Wilkie Collins and tell me its reading ease score",
+   "start_url": "https://standardebooks.org/ebooks/wilkie-collins/the-moonstone",
+   "values": {
+    "title": "The Moonstone",
+    "author": "Wilkie Collins"
+   },
+   "look": "reading ease"
+  },
+  "s": 0.0,
+  "chars": 376,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_e3b15f2322194db6\",\"task\":\"Find the word count of {title} by {author}\",\"params\":[\"author\",\"title\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find The Moonstone by Wilkie Collins and tell me its reading ease score",
+   "start_url": "https://standardebooks.org/ebooks/wilkie-collins/the-moonstone",
+   "values": {
+    "title": "The Moonstone",
+    "author": "Wilkie Collins"
+   },
+   "look": "reading ease",
+   "skill_id": "new"
+  },
+  "s": 0.82,
+  "chars": 1548,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"704515ddf8ffb62b\"}\nURL: https://standardebooks.org/ebooks/wilkie-collins/the-moonstone\nTITLE: The Moonstone, by Wilkie Collins - Free ebook download - Standard Ebooks: Free and liberated ebooks, carefully produced for the true book lover\nELEMENTS (use the number in `el`):\n[0] link \"Standard Ebooks\" href=/\n[1] link \"EBOOKS\"\n[2] link \"ABOUT\"\n[3] link \"NEWSLETTER\"\n[4] link \"BLOG\"\n[5] link \"GET INVOLVED\" href=/contribute\n[6] link \"DONATE\"\n[7] link \"WILKIE COLLINS\" near \"THE MOONSTONE\" href=/ebooks/wilkie-collins\n[8] link \"Guardian’s Best 100 Novels in English (2015)\" href=/collections/the-guardians-best-100-novels-in-english-2015\n[13] button \"close this box\"\n[14] link \"join the patrons circle\" href=/donations/new?join-patrons-circle\n[15] link \"Wilkie Collins\" href=/ebooks/wilkie-collins\nPAGE TEXT:\nStandard Ebooks\nEBOOKS  ABOUT  NEWSLETTER  BLOG  GET INVOLVED  DONATE\nTHE MOONSTONE\nWILKIE COLLINS\n196,206 words (11 hours 54 minutes) with a reading ease of 72.36 (fairly easy)\n№ 19 in the Guardian’s Best 100 Novels in English (2015) set.\nPart of the Haycraft-Queen Cornerstones set.\n№ 8 in the Crim\n…\nLINES THAT SAY \"reading ease\":\nTHE MOONSTONE\nWILKIE COLLINS\n196,206 words (11 hours 54 minutes) with a reading ease of 72.36 (fairly easy)\n№ 19 in the Guardian’s Best 100 Novels in English (2015) set.\nPart of the Haycraft-Queen Cornerstones set.\n(59 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "704515ddf8ffb62b",
+   "answer": "72.36 (fairly easy)",
+   "evidence": "196,206 words (11 hours 54 minutes) with a reading ease of 72.36 (fairly easy)"
+  },
+  "s": 0.09,
+  "chars": 249,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"72.36 (fairly easy)\",\"evidence\":\"196,206 words (11 hours 54 minutes) with a reading ease of 72.36 (fairly easy)\",\"url\":\"https://standardebooks.org/ebooks/wilkie-collins/the-moonstone\",\"by\":\"you\",\"saved\":true}"
+ }
+]

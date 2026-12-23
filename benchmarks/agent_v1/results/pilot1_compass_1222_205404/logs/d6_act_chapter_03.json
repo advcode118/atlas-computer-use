@@ -1,0 +1,63 @@
+[
+ {
+  "tool": "find_skill",
+  "args": {
+   "site": "www.legislation.gov.uk",
+   "intent": "Find chapter number of an Act by title and year"
+  },
+  "s": 0.0,
+  "chars": 32,
+  "text": "{\n  \"ok\": true,\n  \"skills\": []\n}"
+ },
+ {
+  "tool": "session_open",
+  "args": {
+   "url": "https://www.legislation.gov.uk/primary?title=Dangerous%20Dogs%20Act&year=1991"
+  },
+  "s": 15.22,
+  "chars": 5657,
+  "text": "{\n  \"ok\": true,\n  \"session_id\": \"ZauomlvidKUlkvHN2i8KWg\",\n  \"url\": \"https://www.legislation.gov.uk/primary?title=Dangerous%20Dogs%20Act&year=1991\",\n  \"view\": \"url: https://www.legislation.gov.uk/primary?title=Dangerous%20Dogs%20Act&year=1991\\ntitle: Legislation.gov.uk\\ne1 link 'Skip to main content'\\ne2 link 'Skip to navigation'\\ne3 heading 'Cookies on Legislation.gov.uk'\\ne4 button 'Yes, these cookies are OK'\\ne5 link 'Find out more or set individual cookie preferences'\\ne6 button 'No, I want to reject all cookies'\\ne7 link 'Tell us what you think'\\ne8 button 'XClose'\\ne9 heading 'legislation.gov.uk'\\ne10 link 'legislation.gov.uk'\\ne11 link 'https://www.nationalarchives.gov.uk'\\ne12 link 'Cymraeg'\\ne13 link 'Home'\\ne14 link 'Explore our collections'\\ne15 link 'Research tools'\\ne16 link 'Help and guidance'\\ne17 link \\\"What's new\\\"\\ne18 link 'About us'\\ne19 heading 'Search Legislation'\\ne20 label 'Title:'\\ne21 label 'Year:'\\ne22 label 'Number:'\\ne23 label 'Type:'\\ne24 combobox 'All UK Legislation (excluding originating from the EU) -------------------------'\\ne25 button 'Search'\\ne26 link 'Advanced Search'\\ne27 heading 'Search Results'\\ne28 heading 'Your title search for Dangerous Dogs Act in the English language of Primary Legi'\\ne29 heading 'Narrow results by:'\\ne30 heading 'Legislation by Type'\\ne31 link 'Browse by Any type'\\ne32 link 'UK Public General Acts (3)'\\ne33 heading 'Legislation by Year'\\ne34 link '1997 (1)'\\ne35 link '1991 (1)'\\ne36 link '1989 (1)'\",\n  \"text\": \"Skip to main content\\nSkip to navigation\\nCookies on Legislation.gov.uk\\n\\nThe cookies on legislation.gov.uk do two things: they remember any settings you've chosen so you don't have to choose them on every page, and they help us understand how people browse our website, so we can make improvements and fix problems. We need your consent to use some of these cookies.\\n\\nYes, these cookies are OKFind out more or set individual cookie preferencesNo, I want to reject all cookies\\n\\nWhat do you think about finding legislation by subject or topic? Please take our short survey to help us improve.\\nTell us what you think\\n\\nXClose\\nlegislation.gov.uk\\nhttps://www.nationalarchives.gov.uk\\nCymraeg\\nHome\\nExplore our collections\\nResearch tools\\nHelp and guidance\\nWhat's new\\nAbout us\\nSearch Legislation\\nTitle:\\nYear:\\nNumber:\\nType:\\nAll UK Legislation (excluding originating from the EU)\\n--------------------------------------------\\nAll Legislation (including originating from EU)\\n--------------------------------------------\\nAll Legislation originating from the EU that is amended by the UK\\n--------------------------------------------\\nAll Primary Legislation\\n    UK Public General Acts\\n    UK Local Acts\\n    UK Private and Personal Acts\\n    Acts of the Scottish Parliament\\n    Acts of Senedd Cymru\\n    Acts of the National Assembly for Wales\\n    Measures of the National Assembly for Wales\\n    Church Measures\\n    Acts of the Northern Ireland Assembly\\n    Acts of the Old Scottish Parliament\\n    Acts of the English Parliament\\n    Acts of the Old Irish Parliament\\n    Acts of the Parliament of Great Britain\\n    Local Acts of the Parliament of Great Britain\\n    Private and Personal Acts of the Parliament of Great Britain\\n    Northern Ireland Orders in Council\\n    Measures of the Northern Ireland Assembly\\n    Acts of the Northern Ireland Parliament\\n--------------------------------------------\\nAll Secondary Legislation\\n    UK Statutory Instruments\\n    Welsh Statutory Instruments\\n    Scottish Statutory Instruments\\n    Northern Ireland Statutory Rules\\n    Church Instruments\\n    UK Ministerial Directions\\n    UK Ministerial Orders\\n    UK Statutory Rules and Orders\\n    Northern Ireland Statutory Rules and Orders\\n--------------------------------------------\\nAll Legislation originating from the EU\\n    Regulations originating from the EU\\n    Regulations originating from the EU that are amended by the UK\\n    Decisions originating from the EU\\n    Decisions originating from the EU that are amended by the UK\\n    Directives originating from the EU\\n    European Union Treaties\\n--------------------------------------------\\nAll Draft Legislation\\n    UK Draft Statutory Instruments\\n    Scottish Draft Statutory Instruments\\n    Northern Ireland Draft Statutory Rules\\n--------------------------------------------\\nAll Impact Assessments\\n    UK Impact Assessments\\nSearch\\nAdvanced Search\\nSearch Results\\nYour title search for Dangerous Dogs Act in the English language of Primary Legislation has returned 3 results.\\nThis is results page\\n1\\nNarrow results by:\\nLegislation by Type\\nBrowse by\\nAny type\\nUK Public General Acts (3)\\nLegislation by Year\\n1997 (1)\\n1991 (1)\\n1989 (1)\\nSort ascending by\\nTitle\\t\\nSort descending by\\nYears and Numbers\\t\\nSort ascending by\\nLegislation type\\nDangerous Dogs (Amendment) Act 1997\\t1997 c. 53\\tUK Public General Acts\\nDangerous Dogs Act 1991\\t1991 c. 65\\tUK Public General Acts\\nDangerous Dogs Act 1989\\t1989 c. 30\\tUK Public General Acts\\nThis is results page\\n1\\n\\nBack to top\\n\\nThe data on this page is available in the alternative data formats listed:Atom\\nalternative version\\nCSV\\nalternative version\\n\\nHelp\\nAbout us\\nSite map\\nAccessibility\\nContact us\\nPrivacy notice\\nCookies\\nFair use policy\\n\\nAll content is available under the Open Government Licence v3.0 except where otherwise stated. This site additionally contains content derived from EUR-Lex, reused under the terms of the Commission Decision 2011/833/EU on the reuse of documents from the EU institutions. For more information see the EUR-Lex public statemen\",\n  \"text_truncated\": true\n}"
+ },
+ {
+  "tool": "save_skill",
+  "args": {
+   "session_id": "ZauomlvidKUlkvHN2i8KWg",
+   "name": "Act chapter",
+   "intent": "Find chapter number of an Act by title and year",
+   "inputs": [
+    {
+     "name": "title"
+    },
+    {
+     "name": "year"
+    }
+   ],
+   "steps": [
+    {
+     "op": "goto",
+     "url": "https://www.legislation.gov.uk/primary?title={{title}}&year={{year}}"
+    },
+    {
+     "op": "read_match",
+     "pattern": "{{title}} {{year}}\\s+{{year}}\\s+c\\.\\s*(\\d+)"
+    }
+   ]
+  },
+  "s": 0.01,
+  "chars": 118,
+  "text": "{\n  \"ok\": true,\n  \"skill_id\": \"ce027aa8672046658988b060c7f04f94\",\n  \"version\": 1,\n  \"site\": \"www.legislation.gov.uk\"\n}"
+ },
+ {
+  "tool": "run_skill",
+  "args": {
+   "skill_id": "ce027aa8672046658988b060c7f04f94",
+   "inputs": {
+    "title": "Dangerous Dogs Act",
+    "year": "1991"
+   }
+  },
+  "s": 0.99,
+  "chars": 561,
+  "text": "{\n  \"ok\": true,\n  \"status\": \"answer\",\n  \"answer\": \"65\",\n  \"skill_id\": \"ce027aa8672046658988b060c7f04f94\",\n  \"version\": 1,\n  \"trace_id\": \"3140136893544fb7b76efa6d29ebbc6b\",\n  \"evidence\": {\n    \"url\": \"https://www.legislation.gov.uk/primary?title=Dangerous%20Dogs%20Act&year=1991\",\n    \"excerpt\": \"ent) Act 1997 1997 c. 53 UK Public General Acts Dangerous Dogs Act 1991 1991 c. 65 UK Public General Acts Dangerous Dogs Act 1989 1989 c. 30 UK Public General Acts This is results page 1 Back to top The data on this page is available in the\"\n  },\n  \"stale\": false\n}"
+ }
+]

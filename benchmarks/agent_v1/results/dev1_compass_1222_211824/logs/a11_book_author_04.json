@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Margaritas and report its author",
+   "start_url": "https://danube-web.shop/search?string=Margaritas",
+   "values": {
+    "product": "Margaritas"
+   },
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 424,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_90e957b8029143ef\",\"task\":\"Type {book} into the search box, press the search button and tell me the author of the book it finds\",\"params\":[\"book\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Margaritas and report its author",
+   "start_url": "https://danube-web.shop/search?string=",
+   "values": {
+    "book": "Margaritas"
+   },
+   "skill_id": "act_90e957b8029143ef",
+   "allow_sends": true
+  },
+  "s": 2.24,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Michel Bulgakòv\",\"evidence\":\"Michel Bulgakòv\",\"url\":\"https://danube-web.shop/search?string=Margaritas\",\"by\":\"saved route\",\"skill_id\":\"act_90e957b8029143ef\"}"
+ }
+]

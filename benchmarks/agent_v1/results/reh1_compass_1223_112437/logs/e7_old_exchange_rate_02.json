@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Swedish Krona per 1 British Pound on 5 November 2018",
+   "start_url": "https://www.x-rates.com/historical/?from=GBP&amount=1&date=2018-11-05",
+   "values": {
+    "base": "British Pound",
+    "target": "Swedish Krona",
+    "date": "5 November 2018",
+    "amount": "1"
+   },
+   "look": "Swedish Krona"
+  },
+  "s": 1.62,
+  "chars": 229,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"11.766256\",\"evidence\":\"Swedish Krona 11.766256 0.084989\",\"url\":\"https://www.x-rates.com/historical/?from=GBP&amount=1&date=2018-11-05\",\"by\":\"saved route\",\"skill_id\":\"act_af87b9ba555750e2\"}"
+ }
+]

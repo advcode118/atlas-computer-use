@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Type Pickled in the search box, press search, and find the author of the resulting book",
+   "start_url": "https://danube-web.shop/search?string=",
+   "values": {
+    "query": "Pickled"
+   },
+   "allow_sends": true,
+   "look": "author | Pickled"
+  },
+  "s": 2.06,
+  "chars": 389,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Ant One\",\"answers\":\"Type Pickled into search box and press search button; report author\",\"evidence\":\"Ant One\",\"url\":\"https://danube-web.shop/search?string=Pickled\",\"by\":\"saved route\",\"skill_id\":\"act_7400a90ca6df2f0a\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

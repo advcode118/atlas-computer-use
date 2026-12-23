@@ -1,0 +1,485 @@
+{
+ "version": "agent_v1_dev2",
+ "blind": [
+  {
+   "id": "e1_charity_income_01",
+   "family": "e1_charity_income",
+   "role": "learn",
+   "start_url": "https://register-of-charities.charitycommission.gov.uk/",
+   "task": "On https://register-of-charities.charitycommission.gov.uk/ search the register for the charity Hurst Hedgehog Haven and tell me its income as shown in the results",
+   "expected": "11257"
+  },
+  {
+   "id": "e1_charity_income_02",
+   "family": "e1_charity_income",
+   "role": "sibling",
+   "start_url": "https://register-of-charities.charitycommission.gov.uk/",
+   "task": "On https://register-of-charities.charitycommission.gov.uk/ search the register for the charity Bearsted Woodland Trust and tell me its income as shown in the results",
+   "expected": "37725"
+  },
+  {
+   "id": "e1_charity_income_03",
+   "family": "e1_charity_income",
+   "role": "reworded",
+   "start_url": "https://register-of-charities.charitycommission.gov.uk/",
+   "task": "Look up the Association of Lighthouse Keepers in the charity register at https://register-of-charities.charitycommission.gov.uk/ and report the income listed for it",
+   "expected": "33585"
+  },
+  {
+   "id": "e1_charity_income_04",
+   "family": "e1_charity_income",
+   "role": "casual",
+   "start_url": "https://register-of-charities.charitycommission.gov.uk/",
+   "task": "how much money does Brockworth Hedgehog Rescue bring in? the income the register https://register-of-charities.charitycommission.gov.uk/ lists",
+   "expected": "56743"
+  },
+  {
+   "id": "e1_charity_income_05",
+   "family": "e1_charity_income",
+   "role": "related",
+   "start_url": "https://register-of-charities.charitycommission.gov.uk/",
+   "task": "On https://register-of-charities.charitycommission.gov.uk/ search the register for the charity Bradley Canal Restoration Society and tell me its charity number",
+   "expected": "1188375"
+  },
+  {
+   "id": "e2_petition_signatures_01",
+   "family": "e2_petition_signatures",
+   "role": "learn",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "task": "On https://petition.parliament.uk/petitions find the closed petition \"Make hedgehog highways mandatory on all new fencing\" and tell me its total number of signatures",
+   "expected": "770"
+  },
+  {
+   "id": "e2_petition_signatures_02",
+   "family": "e2_petition_signatures",
+   "role": "sibling",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "task": "On https://petition.parliament.uk/petitions find the closed petition \"Allow motorcycles in bus lanes as default\" and tell me its total number of signatures",
+   "expected": "27090"
+  },
+  {
+   "id": "e2_petition_signatures_03",
+   "family": "e2_petition_signatures",
+   "role": "reworded",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "task": "Go to https://petition.parliament.uk/petitions and look for \"Make school libraries statutory in all secondary schools\" among the closed petitions. How many signatures did it get?",
+   "expected": "1674"
+  },
+  {
+   "id": "e2_petition_signatures_04",
+   "family": "e2_petition_signatures",
+   "role": "casual",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "task": "how many people signed \"Review how ebooks could be made cheaper for libraries\"? it's a closed petition on https://petition.parliament.uk/petitions",
+   "expected": "93"
+  },
+  {
+   "id": "e2_petition_signatures_05",
+   "family": "e2_petition_signatures",
+   "role": "related",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "task": "On https://petition.parliament.uk/petitions find the closed petition \"Negotiate UK-wide recognition of older person's bus passes\" and tell me the date it closed",
+   "expected": "27 September 2025"
+  },
+  {
+   "id": "e3_alpine_version_01",
+   "family": "e3_alpine_version",
+   "role": "learn",
+   "start_url": "https://pkgs.alpinelinux.org/packages",
+   "task": "On https://pkgs.alpinelinux.org/packages look up the package ripgrep in branch v3.20 for x86_64 and tell me its version",
+   "expected": "14.1.0-r0"
+  },
+  {
+   "id": "e3_alpine_version_02",
+   "family": "e3_alpine_version",
+   "role": "sibling",
+   "start_url": "https://pkgs.alpinelinux.org/packages",
+   "task": "On https://pkgs.alpinelinux.org/packages look up the package tmux in branch v3.19 for x86_64 and tell me its version",
+   "expected": "3.3a_git20230428-r0"
+  },
+  {
+   "id": "e3_alpine_version_03",
+   "family": "e3_alpine_version",
+   "role": "reworded",
+   "start_url": "https://pkgs.alpinelinux.org/packages",
+   "task": "Which version of the nano package does Alpine v3.21 have for x86_64? Use the package filter on https://pkgs.alpinelinux.org/packages",
+   "expected": "8.2-r0"
+  },
+  {
+   "id": "e3_alpine_version_04",
+   "family": "e3_alpine_version",
+   "role": "casual",
+   "start_url": "https://pkgs.alpinelinux.org/packages",
+   "task": "need the jq version in alpine v3.20, x86_64. check https://pkgs.alpinelinux.org/packages",
+   "expected": "1.7.1-r0"
+  },
+  {
+   "id": "e3_alpine_version_05",
+   "family": "e3_alpine_version",
+   "role": "related",
+   "start_url": "https://pkgs.alpinelinux.org/packages",
+   "task": "On https://pkgs.alpinelinux.org/packages look up the package htop in branch v3.18 for x86_64 and tell me its licence",
+   "expected": "GPL-2.0-or-later"
+  },
+  {
+   "id": "e4_school_pupils_01",
+   "family": "e4_school_pupils",
+   "role": "learn",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "task": "On https://get-information-schools.service.gov.uk/Search search by name for Kirkbie Kendal School, open its record and tell me the number of pupils",
+   "expected": "1029"
+  },
+  {
+   "id": "e4_school_pupils_02",
+   "family": "e4_school_pupils",
+   "role": "sibling",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "task": "On https://get-information-schools.service.gov.uk/Search search by name for Ilkley Grammar School, open its record and tell me the number of pupils",
+   "expected": "2219"
+  },
+  {
+   "id": "e4_school_pupils_03",
+   "family": "e4_school_pupils",
+   "role": "reworded",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "task": "Go to https://get-information-schools.service.gov.uk/Search, find the record of Sir John Lawes School and report how many pupils it has",
+   "expected": "1373"
+  },
+  {
+   "id": "e4_school_pupils_04",
+   "family": "e4_school_pupils",
+   "role": "casual",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "task": "how many pupils are at Settlebeck School? look it up by name on https://get-information-schools.service.gov.uk/Search",
+   "expected": "203"
+  },
+  {
+   "id": "e4_school_pupils_05",
+   "family": "e4_school_pupils",
+   "role": "related",
+   "start_url": "https://get-information-schools.service.gov.uk/Search",
+   "task": "On https://get-information-schools.service.gov.uk/Search search by name for Bideford College, open its record and tell me the school capacity",
+   "expected": "2232"
+  },
+  {
+   "id": "e5_protein_resolution_01",
+   "family": "e5_protein_resolution",
+   "role": "learn",
+   "start_url": "https://www.rcsb.org/",
+   "task": "On https://www.rcsb.org/ open the structure 7K00 and tell me its resolution in Å",
+   "expected": "1.98"
+  },
+  {
+   "id": "e5_protein_resolution_02",
+   "family": "e5_protein_resolution",
+   "role": "sibling",
+   "start_url": "https://www.rcsb.org/",
+   "task": "On https://www.rcsb.org/ open the structure 5T4O and tell me its resolution in Å",
+   "expected": "6.90"
+  },
+  {
+   "id": "e5_protein_resolution_03",
+   "family": "e5_protein_resolution",
+   "role": "reworded",
+   "start_url": "https://www.rcsb.org/",
+   "task": "Find entry 3NIR on https://www.rcsb.org/ and report the resolution of the structure, in angstroms",
+   "expected": "0.48"
+  },
+  {
+   "id": "e5_protein_resolution_04",
+   "family": "e5_protein_resolution",
+   "role": "casual",
+   "start_url": "https://www.rcsb.org/",
+   "task": "what resolution is 2RH1 at? the pdb page on https://www.rcsb.org/, in Å",
+   "expected": "2.40"
+  },
+  {
+   "id": "e5_protein_resolution_05",
+   "family": "e5_protein_resolution",
+   "role": "related",
+   "start_url": "https://www.rcsb.org/",
+   "task": "On https://www.rcsb.org/ open the structure 6LU7 and tell me the date it was released",
+   "expected": "2020-02-05"
+  },
+  {
+   "id": "e6_ebook_words_01",
+   "family": "e6_ebook_words",
+   "role": "learn",
+   "start_url": "https://standardebooks.org/ebooks",
+   "task": "On https://standardebooks.org/ebooks find the book The Warden by Anthony Trollope and tell me how many words it has",
+   "expected": "72031"
+  },
+  {
+   "id": "e6_ebook_words_02",
+   "family": "e6_ebook_words",
+   "role": "sibling",
+   "start_url": "https://standardebooks.org/ebooks",
+   "task": "On https://standardebooks.org/ebooks find the book New Grub Street by George Gissing and tell me how many words it has",
+   "expected": "186392"
+  },
+  {
+   "id": "e6_ebook_words_03",
+   "family": "e6_ebook_words",
+   "role": "reworded",
+   "start_url": "https://standardebooks.org/ebooks",
+   "task": "Search https://standardebooks.org/ebooks for She by H. Rider Haggard and report its word count",
+   "expected": "110191"
+  },
+  {
+   "id": "e6_ebook_words_04",
+   "family": "e6_ebook_words",
+   "role": "casual",
+   "start_url": "https://standardebooks.org/ebooks",
+   "task": "how long is The Good Soldier by Ford Madox Ford, in words? https://standardebooks.org/ebooks says it on the book's page",
+   "expected": "75861"
+  },
+  {
+   "id": "e6_ebook_words_05",
+   "family": "e6_ebook_words",
+   "role": "related",
+   "start_url": "https://standardebooks.org/ebooks",
+   "task": "On https://standardebooks.org/ebooks find the book The Moonstone by Wilkie Collins and tell me its reading ease score",
+   "expected": "72.36"
+  },
+  {
+   "id": "e7_old_exchange_rate_01",
+   "family": "e7_old_exchange_rate",
+   "role": "learn",
+   "start_url": "https://www.x-rates.com/historical/",
+   "task": "On https://www.x-rates.com/historical/ show the rates for the British Pound on 14 March 2019 and tell me how many Norwegian Krone 1 pound was, as shown",
+   "expected": "11.376178"
+  },
+  {
+   "id": "e7_old_exchange_rate_02",
+   "family": "e7_old_exchange_rate",
+   "role": "sibling",
+   "start_url": "https://www.x-rates.com/historical/",
+   "task": "On https://www.x-rates.com/historical/ show the rates for the British Pound on 5 November 2018 and tell me how many Swedish Krona 1 pound was, as shown",
+   "expected": "11.766256"
+  },
+  {
+   "id": "e7_old_exchange_rate_03",
+   "family": "e7_old_exchange_rate",
+   "role": "reworded",
+   "start_url": "https://www.x-rates.com/historical/",
+   "task": "Using the historic lookup at https://www.x-rates.com/historical/, report what one British Pound was worth in Danish Krone on 26 September 2022, with all decimals",
+   "expected": "8.288244"
+  },
+  {
+   "id": "e7_old_exchange_rate_04",
+   "family": "e7_old_exchange_rate",
+   "role": "casual",
+   "start_url": "https://www.x-rates.com/historical/",
+   "task": "what was 1 pound in swiss francs on 10 june 2021? exact number from https://www.x-rates.com/historical/",
+   "expected": "1.264193"
+  },
+  {
+   "id": "e7_old_exchange_rate_05",
+   "family": "e7_old_exchange_rate",
+   "role": "related",
+   "start_url": "https://www.x-rates.com/historical/",
+   "task": "On https://www.x-rates.com/historical/ show the rates for the Euro on 20 February 2020 and tell me how many South African Rand 1 euro was, as shown",
+   "expected": "16.203467"
+  },
+  {
+   "id": "e8_gravel_weight_01",
+   "family": "e8_gravel_weight",
+   "role": "learn",
+   "start_url": "https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php",
+   "task": "On https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php calculate for pea gravel, a total area of 340 square feet and a depth of 3 inches, and tell me the weight in lb",
+   "expected": "8076"
+  },
+  {
+   "id": "e8_gravel_weight_02",
+   "family": "e8_gravel_weight",
+   "role": "sibling",
+   "start_url": "https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php",
+   "task": "On https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php calculate for river rock, a total area of 515 square feet and a depth of 4 inches, and tell me the weight in lb",
+   "expected": "18026"
+  },
+  {
+   "id": "e8_gravel_weight_03",
+   "family": "e8_gravel_weight",
+   "role": "reworded",
+   "start_url": "https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php",
+   "task": "Use the calculator at https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php to work out how many pounds of marble chips cover 780 square feet at a depth of 2 inches",
+   "expected": "12352"
+  },
+  {
+   "id": "e8_gravel_weight_04",
+   "family": "e8_gravel_weight",
+   "role": "casual",
+   "start_url": "https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php",
+   "task": "covering 640 square feet with lava rock 6 inches deep, how many lb is that? use https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php",
+   "expected": "16481"
+  },
+  {
+   "id": "e8_gravel_weight_05",
+   "family": "e8_gravel_weight",
+   "role": "related",
+   "start_url": "https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php",
+   "task": "On https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php calculate for bank run gravel, a total area of 1260 square feet and a depth of 5 inches, and tell me the volume in cubic yards",
+   "expected": "19.4"
+  },
+  {
+   "id": "e9_fuel_cost_01",
+   "family": "e9_fuel_cost",
+   "role": "learn",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "task": "On https://www.gigacalculator.com/calculators/fuel-calculator.php enter a distance of 437 miles, 38 miles per gallon and a price of 3.79 per gallon, and tell me the gas cost",
+   "expected": "43.59"
+  },
+  {
+   "id": "e9_fuel_cost_02",
+   "family": "e9_fuel_cost",
+   "role": "sibling",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "task": "On https://www.gigacalculator.com/calculators/fuel-calculator.php enter a distance of 612 miles, 29 miles per gallon and a price of 4.15 per gallon, and tell me the gas cost",
+   "expected": "87.58"
+  },
+  {
+   "id": "e9_fuel_cost_03",
+   "family": "e9_fuel_cost",
+   "role": "reworded",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "task": "Use https://www.gigacalculator.com/calculators/fuel-calculator.php to work out what the gas costs for 1043 miles at 44 miles per gallon and 3.35 per gallon",
+   "expected": "79.41"
+  },
+  {
+   "id": "e9_fuel_cost_04",
+   "family": "e9_fuel_cost",
+   "role": "casual",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "task": "driving 290 miles in a car that does 31 mpg, gas is 3.59 a gallon. what will it cost? use https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "expected": "33.58"
+  },
+  {
+   "id": "e9_fuel_cost_05",
+   "family": "e9_fuel_cost",
+   "role": "related",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "task": "On https://www.gigacalculator.com/calculators/fuel-calculator.php enter a distance of 955 miles, 27 miles per gallon and a price of 3.99 per gallon, and tell me how many gallons are needed",
+   "expected": "35.37"
+  },
+  {
+   "id": "e10_cpu_tdp_01",
+   "family": "e10_cpu_tdp",
+   "role": "learn",
+   "start_url": "https://www.cpubenchmark.net/",
+   "task": "On https://www.cpubenchmark.net/ find the CPU AMD Ryzen 5 5600G and tell me its typical TDP in watts",
+   "expected": "65"
+  },
+  {
+   "id": "e10_cpu_tdp_02",
+   "family": "e10_cpu_tdp",
+   "role": "sibling",
+   "start_url": "https://www.cpubenchmark.net/",
+   "task": "On https://www.cpubenchmark.net/ find the CPU AMD Ryzen 7 4800H and tell me its typical TDP in watts",
+   "expected": "45"
+  },
+  {
+   "id": "e10_cpu_tdp_03",
+   "family": "e10_cpu_tdp",
+   "role": "reworded",
+   "start_url": "https://www.cpubenchmark.net/",
+   "task": "Look up the processor AMD Ryzen 9 7945HX at https://www.cpubenchmark.net/ and report the typical TDP listed, in W",
+   "expected": "55"
+  },
+  {
+   "id": "e10_cpu_tdp_04",
+   "family": "e10_cpu_tdp",
+   "role": "casual",
+   "start_url": "https://www.cpubenchmark.net/",
+   "task": "what's the typical tdp of an Intel Core i7-6700K? from https://www.cpubenchmark.net/, watts",
+   "expected": "95"
+  },
+  {
+   "id": "e10_cpu_tdp_05",
+   "family": "e10_cpu_tdp",
+   "role": "related",
+   "start_url": "https://www.cpubenchmark.net/",
+   "task": "On https://www.cpubenchmark.net/ find the CPU Intel Core i5-8250U and tell me its turbo speed in GHz",
+   "expected": "3.4"
+  },
+  {
+   "id": "e11_plugin_needs_01",
+   "family": "e11_plugin_needs",
+   "role": "learn",
+   "start_url": "https://wordpress.org/plugins/",
+   "task": "On https://wordpress.org/plugins/ open the plugin Redirection and tell me the lowest WordPress version it needs",
+   "expected": "6.7"
+  },
+  {
+   "id": "e11_plugin_needs_02",
+   "family": "e11_plugin_needs",
+   "role": "sibling",
+   "start_url": "https://wordpress.org/plugins/",
+   "task": "On https://wordpress.org/plugins/ open the plugin UpdraftPlus and tell me the lowest WordPress version it needs",
+   "expected": "3.9"
+  },
+  {
+   "id": "e11_plugin_needs_03",
+   "family": "e11_plugin_needs",
+   "role": "reworded",
+   "start_url": "https://wordpress.org/plugins/",
+   "task": "Find WP Super Cache on https://wordpress.org/plugins/ and report the minimum WordPress version listed for it",
+   "expected": "6.8"
+  },
+  {
+   "id": "e11_plugin_needs_04",
+   "family": "e11_plugin_needs",
+   "role": "casual",
+   "start_url": "https://wordpress.org/plugins/",
+   "task": "does WP Mail SMTP run on old wordpress? tell me the minimum wordpress version from its page on https://wordpress.org/plugins/",
+   "expected": "5.5"
+  },
+  {
+   "id": "e11_plugin_needs_05",
+   "family": "e11_plugin_needs",
+   "role": "related",
+   "start_url": "https://wordpress.org/plugins/",
+   "task": "On https://wordpress.org/plugins/ open the plugin Wordfence Security and tell me the lowest PHP version it needs",
+   "expected": "7.0"
+  },
+  {
+   "id": "e12_fish_age_01",
+   "family": "e12_fish_age",
+   "role": "learn",
+   "start_url": "https://www.fishbase.se/search.php",
+   "task": "On https://www.fishbase.se/search.php look up the species Esox lucius and tell me its maximum reported age in years",
+   "expected": "30"
+  },
+  {
+   "id": "e12_fish_age_02",
+   "family": "e12_fish_age",
+   "role": "sibling",
+   "start_url": "https://www.fishbase.se/search.php",
+   "task": "On https://www.fishbase.se/search.php look up the species Perca fluviatilis and tell me its maximum reported age in years",
+   "expected": "22"
+  },
+  {
+   "id": "e12_fish_age_03",
+   "family": "e12_fish_age",
+   "role": "reworded",
+   "start_url": "https://www.fishbase.se/search.php",
+   "task": "Find Silurus glanis on https://www.fishbase.se/search.php and report the oldest age recorded for it, in years",
+   "expected": "80"
+  },
+  {
+   "id": "e12_fish_age_04",
+   "family": "e12_fish_age",
+   "role": "casual",
+   "start_url": "https://www.fishbase.se/search.php",
+   "task": "how old can Rutilus rutilus get? max reported age in years on https://www.fishbase.se/search.php",
+   "expected": "14"
+  },
+  {
+   "id": "e12_fish_age_05",
+   "family": "e12_fish_age",
+   "role": "related",
+   "start_url": "https://www.fishbase.se/search.php",
+   "task": "On https://www.fishbase.se/search.php look up the species Tinca tinca and tell me its maximum length in cm",
+   "expected": "70.0"
+  }
+ ]
+}

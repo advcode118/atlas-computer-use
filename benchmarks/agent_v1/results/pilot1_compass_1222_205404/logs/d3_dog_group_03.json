@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "find_skill",
+  "args": {
+   "site": "www.akc.org",
+   "intent": "look up dog breed group"
+  },
+  "s": 0.0,
+  "chars": 32,
+  "text": "{\n  \"ok\": true,\n  \"skills\": []\n}"
+ },
+ {
+  "tool": "session_open",
+  "args": {
+   "url": "https://www.akc.org/dog-breeds/samoyed/"
+  },
+  "s": 0.42,
+  "chars": 2925,
+  "text": "{\n  \"ok\": true,\n  \"session_id\": \"keoJZbDN_2FKTvoJRtWZdw\",\n  \"url\": \"https://www.akc.org/dog-breeds/samoyed/\",\n  \"view\": \"url: https://www.akc.org/dog-breeds/samoyed/\\ntitle: Samoyed Dog Breed Information\\ne1 link 'Event Search'\\ne2 link 'Find a Puppy'\\ne3 link 'Register'\\ne4 link 'Shop'\\ne5 link 'AKC TV'\\ne6 link 'Sign In'\\ne7 link 'Home'\\ne8 link 'Dog Breeds'\\ne9 heading 'Samoyed'\\ne10 button 'ABOUT US'\\ne11 link 'About AKC'\\ne12 link 'Our Mission'\\ne13 link 'Our History'\\ne14 link 'Minutes & Reports'\\ne15 link 'AKC Library & Archives'\\ne16 link 'Awards & Honors'\\ne17 link 'Press Center'\\ne18 link 'Careers'\\ne19 link 'Newsletter Subscriptions'\\ne20 link 'Meeting Code'\\ne21 link 'Contact Us'\\ne22 button 'TOP SERVICES'\\ne23 link 'Find a Puppy'\\ne24 link 'Find a Dog Groomer'\\ne25 link 'Register'\\ne26 link 'Enroll a Mixed-Breed Dog'\\ne27 link 'Dog Training Help'\\ne28 link 'Shop AKC Store'\\ne29 link 'AKC Magazines'\\ne30 button 'TOP RESOURCES'\\ne31 link 'Delegates Portal'\\ne32 link 'Downloadable Forms'\\ne33 link 'Rules, Regulations & Policies'\\ne34 link 'Answer Center'\",\n  \"text\": \"Event Search\\nFind a Puppy\\nRegister\\nShop\\nAKC TV\\nSign In\\nHome  Dog Breeds  Samoyed\\nSamoyed\\nThe Samoyed is a substantial but graceful dog standing anywhere from 19 to a bit over 23 inches at the shoulder. Powerful, tireless, with a thick all-white coat impervious to cold—Sammies are perfectly beautiful but highly functional. Even their most delightful feature, a perpetual smile, has a practical function: The upturned corners of the mouth […]\\nFounded in 1884, the not-for-profit AKC is the recognized and trusted expert in breed, health, and training information for all dogs. AKC actively advocates for responsible dog ownership and is dedicated to advancing dog sports.\\nABOUT US\\nAbout AKC\\nOur Mission\\nOur History\\nMinutes & Reports\\nAKC Library & Archives\\nAwards & Honors\\nPress Center\\nCareers\\nNewsletter Subscriptions\\nMeeting Code\\nContact Us\\nTOP SERVICES\\nFind a Puppy\\nFind a Dog Groomer\\nRegister\\nEnroll a Mixed-Breed Dog\\nDog Training Help\\nShop AKC Store\\nAKC Magazines\\nTOP RESOURCES\\nDelegates Portal\\nDownloadable Forms\\nRules, Regulations & Policies\\nAnswer Center\\nJudges' Directory\\nGovernment Relations\\nInspections & Compliance\\nWorking It Out℠ Guide & FAQs\\nActive Shooter & Mass Attack Safety Resources\\nGET INVOLVED\\nAttend a Dog Show\\nParticipate in an Event\\nDonate to AKC\\nFind a Dog Club\\nAKC Humane Fund\\nFAVORITE THINGS\\nWatch Dog Shows\\nTop 100 Girl Dog Names\\nTop 100 Boy Dog Names\\nMost Popular Dog Breeds\\nHypoallergenic Dog Breeds\\nWhy Do Dogs Eat Poop?\\nWhy Is My Dog Limping?\\nHow to Remove a Tick\\nHow to Potty Train a Puppy\\nBest Dog Podcast\\nAdvertise With AKC Terms of Use Privacy Notice Cookie Settings CA Privacy Rights Website Info & FAQs Linking Policy Material Reproduction Policy\\n© The American Kennel Club, Inc. 2026. All rights reserved.\",\n  \"text_truncated\": false\n}"
+ }
+]

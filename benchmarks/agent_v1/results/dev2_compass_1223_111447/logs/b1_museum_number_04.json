@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Becket Casket and report its accession number",
+   "start_url": "https://collections.vam.ac.uk/search/?q=Becket%20Casket",
+   "values": {
+    "object": "Becket Casket"
+   },
+   "look": "accession number | museum number"
+  },
+  "s": 0.0,
+  "chars": 406,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_7a9d5ef27045d135\",\"task\":\"Search for the {object}, open the object's page and tell me its accession number\",\"params\":[\"object\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for the Becket Casket, open the object's page and tell me its accession number",
+   "start_url": "https://collections.vam.ac.uk/",
+   "skill_id": "act_7a9d5ef27045d135",
+   "values": {
+    "object": "Becket Casket"
+   }
+  },
+  "s": 1.97,
+  "chars": 212,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"M.66-1997\",\"evidence\":\"M.66-1997\",\"url\":\"https://collections.vam.ac.uk/item/O80222/the-becket-casket-casket-unknown/\",\"by\":\"saved route\",\"skill_id\":\"act_7a9d5ef27045d135\"}"
+ }
+]

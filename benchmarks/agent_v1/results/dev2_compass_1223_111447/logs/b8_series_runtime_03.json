@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find The Wire TV series and report average runtime in minutes",
+   "start_url": "https://thetvdb.com/series/the-wire",
+   "values": {
+    "series": "The Wire"
+   },
+   "look": "Average Runtime"
+  },
+  "s": 1.2,
+  "chars": 174,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"60 minutes\",\"evidence\":\"60 minutes\",\"url\":\"https://thetvdb.com/series/the-wire\",\"by\":\"saved route\",\"skill_id\":\"act_be827b31dbacb007\"}"
+ }
+]

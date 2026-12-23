@@ -1,0 +1,36 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find rectangular prism volume calculator under geometry, enter length 22 width 7 height 4 and report result",
+   "start_url": "https://www.calcunation.com/",
+   "values": {
+    "length": "22",
+    "width": "7",
+    "height": "4"
+   },
+   "look": "Geometry | Volume",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 695,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_80689e8be8b60beb\",\"task\":\"Open geometry calculators then rectangular prism volume calculator and calculate volume for length {length} width {width} height {height}\",\"params\":[\"height\",\"length\",\"width\"]},{\"skill_id\":\"act_99238db70abfd692\",\"task\":\"Open geometry calculators then rectangular prism volume calculator and find volume for length {length} width {width} height {height}\",\"params\":[\"height\",\"length\",\"width\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open geometry calculators then rectangular prism volume calculator and calculate volume for length 22 width 7 height 4",
+   "start_url": "https://www.calcunation.com/",
+   "values": {
+    "length": "22",
+    "width": "7",
+    "height": "4"
+   },
+   "skill_id": "act_80689e8be8b60beb",
+   "allow_sends": true
+  },
+  "s": 7.13,
+  "chars": 228,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"616.0000 cubic units.\",\"evidence\":\"616.0000 cubic units.\",\"url\":\"https://www.calcunation.com/calculator/rectangular-prism-volume.php\",\"by\":\"saved route\",\"skill_id\":\"act_80689e8be8b60beb\"}"
+ }
+]

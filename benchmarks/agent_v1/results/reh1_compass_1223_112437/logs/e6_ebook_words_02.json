@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the word count of New Grub Street by George Gissing",
+   "start_url": "https://standardebooks.org/ebooks/george-gissing/new-grub-street",
+   "values": {
+    "title": "New Grub Street",
+    "author": "George Gissing"
+   },
+   "look": "words"
+  },
+  "s": 3.04,
+  "chars": 4496,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"38a91ac357403e6d\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://standardebooks.org/ebooks/george-gissing/new-grub-street\nTITLE: New Grub Street, by George Gissing - Free ebook download - Standard Ebooks: Free and liberated ebooks, carefully produced for the true book lover\nELEMENTS (use the number in `el`):\n[0] link \"Standard Ebooks\" href=/\n[1] link \"EBOOKS\"\n[2] link \"ABOUT\"\n[3] link \"NEWSLETTER\"\n[4] link \"BLOG\"\n[5] link \"GET INVOLVED\" href=/contribute\n[6] link \"DONATE\"\n[7] link \"GEORGE GISSING\" near \"NEW GRUB STREET\"\n[8] link \"Guardian’s Best 100 Novels in English (2015)\" href=/collections/the-guardians-best-100-novels-in-english-2015\n[9] link \"BBC’s 100 Greatest British Novels (2015)\" href=/collections/the-bbcs-100-greatest-british-novels-2015\n[11] button \"close this box\"\n[13] link \"Gissing\" href=/ebooks/george-gissing\n[26] link \"Reorder metadata subjects to match new standards\" near \"Dec 8, 2026 Reorder metadata subjects to match new standards\" href=https://github.com/standardebooks/george-gissing_new-grub-street/commit/28e8f14506293cc59f6eb35c1a58\n[27] link \"Update core.css to new standards\" near \"Nov 15, 2026 Update core.css to new standards\" href=https://github.com/standardebooks/george-gissing_new-grub-street/commit/ec5acea48b8c3c44bb537298f142\n[54] link \"subscribe to our free newsletter\" href=/newsletter\nPAGE TEXT:\nStandard Ebooks\nEBOOKS  ABOUT  NEWSLETTER  BLOG  GET INVOLVED  DONATE\nNEW GRUB STREET\nGEORGE GISSING\n186,392 words (11 hours 18 minutes) with a reading ease of 73.88 (fairly easy)\n№ 28 in the Guardian’s Best 100 Novels in English (2015) set.\n№ 52 in the BBC’s 100 Greatest British Novels (2015) set.\nfiction\nclose this box\nHELP US MEET OUR STRETCH GOAL OF\n175 NEW PATRONS BY JANUARY 7\n0\n140/175\n100\n175\nIt takes a huge amount of resources and highly-skilled work to create and distribute each of our free ebooks, and we need your support to keep it up. That’s why this season we set out to welcome 100 new patrons by January 7.\nThanks to the incredible generosity of literature lovers like you, we hit that goal faster than we hoped! Since there’s still some time left, we thought we’d challenge our readers to help us reach our stretch goal of 175 patrons, so that we can continue producing high-quality, free ebooks.\nWill you become a patron, and support free and unrestricted digital literature?\njoin the patrons circle\nGrub Street is the name of a former street in London synonymous with pulp writers and low-quality publishers. New Grub Street takes its name from that old street, as it follows \n…(further down)\nHis best friend, Biffen, lies to one side of Edwin’s nature: as another highly educated writer, he accepts a dingy, lonely, and hungry life of abject poverty in exchange for being able to produce a novel that’s true to his artistic desires but is unlikely to sell. On the other side lies Jasper Milvain, an “alarmingly modern” writer laser-focused on earning as much money as possible no matter what he’s made to write, as he floats through the same literary circles that Edwin haunts.\nThe intricately told tale follows these writers as their differing outlooks and their fluctuating ranks in society affect them and the people around them. Gissing, himself a prolific writer intimately familiar with the London literary scene, draws from his own life in laying out the characters and events in the novel. He carefully elaborates the fragile social fabric of the literary world, its paupers and its barons both equal in the industry but unequal in public life. Though the novel is about writers on the face, the deep thread that runs through it all is the brutality of the modern social\nREAD FREE\nThis ebook is thought to be free of copyright restrictions in the United States. It may still be under copyright in other countries. If you’re not located in the United States, you must check your local laws to verify that this ebook is free of copyright restrictions in the country you’re located in before accessing, downloading, or using it.\nDownload for ereaders\nCompatible epub — All devices and apps except Kindles and Kobos.\n…(more text below)\n(54 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "38a91ac357403e6d",
+   "answer": "186,392 words",
+   "evidence": "186,392 words (11 hours 18 minutes) with a reading ease of 73.88 (fairly easy)"
+  },
+  "s": 0.07,
+  "chars": 386,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"186,392 words\",\"evidence\":\"186,392 words (11 hours 18 minutes) with a reading ease of 73.88 (fairly easy)\",\"url\":\"https://standardebooks.org/ebooks/george-gissing/new-grub-street\",\"by\":\"you\",\"note\":\"the route was not saved: a step could not be pinned to one element, or a password was not in the task (passwords are never stored)\",\"saved\":false}"
+ }
+]

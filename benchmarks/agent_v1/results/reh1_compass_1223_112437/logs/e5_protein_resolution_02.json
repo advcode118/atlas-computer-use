@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Tell me the resolution in Å of structure 5T4O",
+   "start_url": "https://www.rcsb.org/structure/5T4O",
+   "values": {
+    "structure": "5T4O"
+   },
+   "look": "Resolution"
+  },
+  "s": 3.34,
+  "chars": 178,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6.90 Å\",\"evidence\":\"Resolution: 6.90 Å\",\"url\":\"https://www.rcsb.org/structure/5T4O\",\"by\":\"saved route\",\"skill_id\":\"act_139e2f69dd42808b\"}"
+ }
+]

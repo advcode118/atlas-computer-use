@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Log in with admin@admin.com and admin123, add Powder Canister to cart and read cart total",
+   "start_url": "https://qa-practice.razvanvancea.ro/auth_ecommerce.html",
+   "values": {
+    "email": "admin@admin.com",
+    "password": "admin123",
+    "product": "Powder Canister"
+   },
+   "look": "Total",
+   "allow_sends": true
+  },
+  "s": 2.52,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$14.99\",\"evidence\":\"Total $14.99\",\"url\":\"https://qa-practice.razvanvancea.ro/auth_ecommerce.html\",\"by\":\"saved route\",\"skill_id\":\"act_e622a5a7c4f9fcd9\"}"
+ }
+]

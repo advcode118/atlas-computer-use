@@ -231,6 +231,8 @@ rows = compass.act_each("Open the {category} category and tell me the title of i
 
 Agents get the same: tables and `pick` in `act_done`, `act_each`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. While an agent stays on a page it is only told what changed on it.
 
+An agent names the values of a task when it starts (`values={"from": "miles", "amount": "12"}`), so the next task finds the saved route by those values, whatever words it is in. If a saved route fits but may answer a slightly different question, the status is `likely` instead of `verified` and `answers` says which question it answered, and the agent can ask for a fresh start with `skill_id="new"`. If several fit, it gets the list and nothing is opened.
+
 ### New tasks start from steps it already knows
 
 Compass takes its saved routes apart where the page changes: signing in, searching, opening an item. When a new task on the same site begins with steps like those, Compass runs them with the usual check on each one, and the model does only what is left. The whole task is then saved as a route of its own. For example, after "sign in and tell me the welcome message", the task "sign in, add a bottle and tell me the total" begins already signed in.
@@ -298,7 +300,7 @@ Repeating a task with other values doesn't always skip the model. If a saved ste
 4. **New site or question type:** Compass opens the likely page and reads the answer, which must be on the page along with the text around it. You get the answer, then Compass writes a reusable route in the background and saves it only if running it gives the same answer.
 5. **Not sure:** Browser Use takes over, and Compass tries to learn a route from its run.
 
-With the MCP server, your agent does steps 3 and 4 itself using the `find_skill`, `run_skill` and `save_skill` tools.
+With the MCP server, your agent does lookups the same way as tasks: `act_start`, then `act_step` if the page shown isn't enough, then `act_done`. *(New since 1.2.0.)* The older lookup tools, where the agent writes the route itself (`find_skill`, `save_skill`, `run_skill`, `session_open` and five more), are only there when the server is started with `--lookup-tools`.
 
 ## What it stores
 

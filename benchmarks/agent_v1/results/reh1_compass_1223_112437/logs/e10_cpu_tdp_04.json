@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the typical TDP of an Intel Core i7-6700K in watts",
+   "start_url": "https://www.cpubenchmark.net/cpu.php?cpu=Intel+Core+i7-6700K+%40+4.00GHz&id=2565",
+   "values": {
+    "cpu": "Intel Core i7-6700K"
+   },
+   "look": "Typical TDP"
+  },
+  "s": 2.99,
+  "chars": 212,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"65 W\",\"evidence\":\"Typical TDP: 65 W\",\"url\":\"https://www.cpubenchmark.net/cpu.php?cpu=Intel%20Core%20i7-6700K&id=4325\",\"by\":\"saved route\",\"skill_id\":\"act_dd498cef69e3e693\"}"
+ }
+]

@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find maximum reported age in years for Rutilus rutilus",
+   "start_url": "https://www.fishbase.se/summary/Rutilus-rutilus.html",
+   "values": {
+    "species": "Rutilus rutilus"
+   },
+   "look": "max. reported age"
+  },
+  "s": 1.33,
+  "chars": 2587,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7deff0ce6c887756\"}\nURL: https://www.fishbase.se/summary/Rutilus-rutilus.html\nTITLE: Rutilus rutilus, Roach : fisheries, aquaculture, gamefish\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Information\" href=../cookieMoreinfo.php\n[1] button \"Accept All\" near \"Accept Necessary Cookies Only\"\n[2] button \"Accept Necessary Cookies Only\" near \"Accept All\"\n[3] button \"Cookie Settings\" near \"Accept All\"\n[4] link \"Back to search\" href=/search.php\n[5] link \"About this page ▾\"\n[6] link \"Languages ▾\" near \"Languages\"\n[7] link \"User feedbacks ▾\"\n[8] link \"Citation\" href=../summary/citation.php\n[9] link \"Uploads ▾\"\n[10] link \"Related species ▾\"\n[11] link \"Search\"\n[12] link \"\" href=https://www.facebook.com/FishBaseProject/\n[14] link \"Rutilus\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?genid=1006\n[15] link \"rutilus\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=2717\n[16] link \"Linnaeus\" href=http://en.wikipedia.org/wiki/Carl_Linnaeus\n[17] link \"1758\" href=http://researcharchive.calacademy.org/research/ichthyology/c…\n[18] link \"photos\" href=https://www.fishbase.us/tools/UploadPhoto/start.php?speccode=272\n[24] link \"Google image\" href=https://www.google.com/images?hl=en&q=Rutilus+rutilus&btnG=Search+Images&gbv=2\n[25] link \"Image of Rutilus rutilus (Roach)\" href=/photos/ThumbnailsSummary.php?ID=272\n[69] textbox \"q\" near \"Glossary\"\n[70] button \"Search\" near \"(e.g. epibenthic)\" value=\"Search\"\n[102] link \"Max. ages / sizes\" href=/popdyn/PopCharList.php?ID=272&GenusName=Rutilus&SpeciesName=rutilus&fc=756\n[149] link \"Summary page\" href=../webservice/summary/fb/showXML.php?identifier=FB-272&ProviderDbase=03\nPAGE TEXT:\nThis website uses cookies to enhance your browsing experience and ensure the functionality of our site. For more detailed information about the types of cookies we use and how we protect your privacy, please visit our Privacy Information page.\nAccept All\nAccept Necessary Cookies Only\nCookie Settings\n…\nLINES THAT SAY \"max. reported age\":\nLength at first maturity / Size / Weight / Age\nMaturity: Lm 14.0, range 8 - ? cm\nMax length : 50.2 cm TL male/unsexed; (Ref. 88166); common length : 25.0 cm TL male/unsexed; (Ref. 556); max. published weight: 1.8 kg (Ref. 4699); max. reported age: 14 years (Ref. 41616)\nShort description\nIdentification keys | Morphology | Morphometrics\n(136 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7deff0ce6c887756",
+   "answer": "14 years",
+   "evidence": "Max length : 50.2 cm TL male/unsexed; (Ref. 88166); common length : 25.0 cm TL male/unsexed; (Ref. 556); max. published weight: 1.8 kg (Ref. 4699); max. reported age: 14 years (Ref. 41616)"
+  },
+  "s": 0.2,
+  "chars": 338,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"14 years\",\"evidence\":\"Max length : 50.2 cm TL male/unsexed; (Ref. 88166); common length : 25.0 cm TL male/unsexed; (Ref. 556); max. published weight: 1.8 kg (Ref. 4699); max. reported age: 14 years (Ref. 41616)\",\"url\":\"https://www.fishbase.se/summary/Rutilus-rutilus.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

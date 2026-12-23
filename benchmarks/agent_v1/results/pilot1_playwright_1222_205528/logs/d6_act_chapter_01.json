@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.legislation.gov.uk/ukpga/1968/60/contents"
+  },
+  "s": 1.7,
+  "chars": 413,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.legislation.gov.uk/ukpga/1968/60/contents');\n```\n### Page\n- Page URL: https://www.legislation.gov.uk/ukpga/1968/60/contents\n- Page Title: Theft Act 1968\n- Console: 2 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-22T20-55-56-472Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-22T20-55-55-414Z.log#L1-L2"
+ }
+]

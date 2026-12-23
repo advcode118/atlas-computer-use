@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Proxima Centauri b and report orbital period in days",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "values": {
+    "planet": "Proxima Centauri b"
+   },
+   "look": "Proxima Centauri b | Period",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 366,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_36de9f279b3a2995\",\"task\":\"Find orbital period in days for {planet}\",\"params\":[\"planet\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find orbital period in days for Proxima Centauri b",
+   "start_url": "https://exoplanet.eu/catalog/",
+   "skill_id": "act_36de9f279b3a2995",
+   "values": {
+    "planet": "Proxima Centauri b"
+   },
+   "allow_sends": true
+  },
+  "s": 4.44,
+  "chars": 162,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"11.1881\",\"evidence\":\"11.1881\",\"url\":\"https://exoplanet.eu/catalog/\",\"by\":\"saved route\",\"skill_id\":\"act_36de9f279b3a2995\"}"
+ }
+]

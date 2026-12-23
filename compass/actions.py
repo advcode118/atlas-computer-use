@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, span, when
@@ -505,6 +505,13 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
   if (!pick && hit.length > 1 && ((spec.firm || {}).name || []).length) hit = leads(hit);
   if (!pick && hit.length && ((spec.firm || {}).name || []).length && hit.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) &&
       new Set(hit.map(e => e.href.split('#')[0])).size === 1) pick = hit[0];  // a picture and a name that lead to one place
+  // the same submit button several times in one form ("Convert Me" after every few boxes): the form is sent the same by each
+  if (!pick && hit.length > 1 && hit.every(e => e.form && e.form === hit[0].form && e.type === 'submit' && !e.onclick &&
+      ['name', 'value', 'formaction', 'formmethod'].every(k => e.getAttribute(k) === hit[0].getAttribute(k)))) pick = hit[0];
+  // buttons that are the same to the letter, one after each box: the one that comes next after the box just filled in
+  const at = document.activeElement;
+  if ((!pick || spec.box_varies) && hit.length > 1 && at && ['INPUT', 'TEXTAREA', 'SELECT'].includes(at.tagName) && at.form && at.value && hit.every(e => e.form === at.form && ['INPUT', 'BUTTON'].includes(e.tagName) &&
+      e.outerHTML.replace(/ data-compass-\w+="[^"]*"/g, '') === hit[0].outerHTML.replace(/ data-compass-\w+="[^"]*"/g, ''))) pick = hit.find(e => at.compareDocumentPosition(e) & 4) || null;
   if (pick) pick.setAttribute('data-compass-t', mark);
   return { n: hit.length, how, ok: !!pick, to: pick ? (pick.closest('a[href]') || {}).href || '' : '' };
 }"""
@@ -843,7 +850,7 @@ def same_option(a: Any, b: Any) -> bool:
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
                      r"^continue with(?:out)? \b.*\bcookies\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
-                     r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^do not consent\b", re.I)  # closing a banner: no choice of the task's
+                     r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^(?:do not|don['\u2019]t) (?:consent|accept)\b", re.I)  # closing a banner: no choice of the task's
 
 
 _PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
@@ -865,6 +872,20 @@ def _path_key(url: str) -> str:
 _PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(:\w+)?\}")
 
 
+def is_id(name: str, value: str) -> bool:
+    """Is this part of an address the site's own number for one thing ("id=4325")?"""
+    return bool(re.search(r"(?:^|[_-])(?:id|[pugc]id|sku|key|ref|no|nr|num|code)$|[a-z]Id$", name, re.I if len(name) < 4 else 0) and re.search(r"\d", value)
+                or re.fullmatch(r"(?=\w*\d)[0-9a-f-]{8,}|\d{5,}", value, re.I))
+
+
+def own_page(skill: dict) -> bool:
+    """Does a route start on the page of the thing itself, at an address with more in it than the task says
+    ("/paintings/jan-van-eyck-{painting:slug}", "?cpu={cpu}&id=4325")? Only the client can tell the address of another one's."""
+    at = urlsplit(skill.get("start_url") or "")
+    return any("{" in p and re.search(r"[^\W\d_]{2}|\d{3}", re.sub(r"\{[^{}]*\}|\.(?:html?|php|aspx?|jsp)$", "", p)) for p in at.path.split("/")) or (
+        "{" in at.path + at.query and any("{" not in v and is_id(k, v) for k, v in parse_qsl(at.query)))
+
+
 def _slug(v: str) -> str:
     return str(v).lower().replace(" ", "-")
 
@@ -872,6 +893,8 @@ def _slug(v: str) -> str:
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
 _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
+    "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
+    "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
     "digits": lambda v: (re.fullmatch(r"[^\W\d_]{1,5}[-\u2010\u2011 ]?(\d+)", v.strip()) or ("", ""))[1],  # a code; never "5.5 years"
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
     "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
@@ -985,6 +1008,8 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
                                                     quote(v.upper()), quote_plus(v.upper()))]  # /file-extension/EPUB for "epub"
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
+            forms.append((v.replace(" ", "-"), "{" + name + ":dashed}"))
+            forms.append((v.lower().replace(" ", "_"), "{" + name + ":under}"))
             forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
             forms += [(x.replace(" ", "/"), "{" + name + ":path}") for x in (v, v.lower())]
         for f, gap in forms:
@@ -1033,7 +1058,7 @@ def _once(address: str) -> str:
 def _decoded(part: str) -> str:
     part = _once(part)
     path, _, query = part.partition("?")
-    return _low(unquote(path)) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
+    return _low(unquote(re.sub(r"(?<=\w)\+(?=\w)", " ", path))) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
 
 
 # a query value that is a session id or a cache buster (``_sid=a6bae056f``): it is new on every visit
@@ -1312,6 +1337,7 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
         self.committed = ""  # what the last step committed to, as its control says
@@ -1378,8 +1404,9 @@ class Tab:
         return s._run(work, limit=limit or CALL_S)
 
     def _watch(self, page: Any) -> None:
-        def finished(request):
+        def answered(response):  # not when the reply is read to its end: some pages never do that
             try:
+                request = response.request
                 counter = _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)  # visitor statistics
                 if (request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch")
                         and not (counter and request.resource_type != "document")):
@@ -1405,7 +1432,7 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
-        page.on("requestfinished", finished)
+        page.on("response", answered)
         page.on("dialog", dialog)
         page.on("download", download)
 
@@ -1929,7 +1956,9 @@ class Tab:
     def _purpose(self, verb: str, sel: str, value: str) -> str:
         """What the page may post for this step when sending was not allowed: see ``compass.guards.purpose``."""
         web = self.session._web
-        if web._approved or self.committed or getattr(web, "_state", None) or getattr(web, "basic", None):
+        self.only_asks = False
+        account = self.committed or getattr(web, "_state", None) or getattr(web, "basic", None)
+        if account or web._approved and verb not in ("click", "press"):
             return ""  # allowed, asked about, or in someone's account, where a setting may save itself
         if verb in ("goto", "scroll", "hover", "back", "wait", "switch_tab", "close_tab"):
             return "looks"
@@ -1941,7 +1970,9 @@ class Tab:
             raise
         except Exception:  # noqa: BLE001 - when in doubt, sending needs a yes
             return ""
-        return purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
+        what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
+        self.only_asks = bool(what)  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
+        return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
@@ -2457,12 +2488,20 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    TITLE_JS = "() => { const of = (tag) => [...document.querySelectorAll(tag)].map(e => e.innerText.trim()).filter(Boolean); return [document.title, ...(of('h1').length ? of('h1').slice(0, 4) : of('h2').slice(0, 1))]; }"
+    HEAD_JS = "() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"
+
+    def is_headed(self, values: list[str]) -> bool:
+        """Does the page's title or its main heading say what the task names? Those below it also name others ("compare with ...")."""
+        head = "\n".join(self.on(lambda tab: tab.evaluate(self.TITLE_JS)))
+        return any(value_in(head, {"v": v}) for v in [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values)
+
     def is_about(self, values: list[str]) -> bool:
         """Is the page about what the task names: does its title, heading or address say so, and its text all the names? What
         stands in a box was only typed there."""
         url, text = self.state()
         named = [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values
-        head = "\n".join([url, *self.on(lambda tab: tab.evaluate("() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"))])
+        head = "\n".join([url, *self.on(lambda tab: tab.evaluate(self.HEAD_JS))])
         shown = head + "\n" + "\n".join(x for x in text.split("\n") if not x.startswith('Box "'))
         return bool(named) and all(value_in(shown, {"v": v}) for v in named) and any(value_in(head, {"v": v}) for v in named)
 
@@ -2586,7 +2625,7 @@ class Tab:
             self._download_dir = None
 
 
-def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None) -> str:
+def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
     """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
     the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
     characters of menu come first."""
@@ -2611,16 +2650,16 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     for hits in said.values():
         for i in set(hits):
             worth[i] = worth.get(i, 0.0) + 1 / len(set(hits))
-    room = MORE_CHARS
+    room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
     at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
     if at:  # from the first to the last line known to be on the screen
-        part = MORE_CHARS // 2
+        part = more // 2
         for i in range(min(at), max(at) + 1):
             if part <= 0:
                 break
             part = add(i, part)
-        room -= MORE_CHARS // 2 - part
+        room -= more // 2 - part
     for i in sorted(worth, key=lambda n: (-worth[n], n)):
         for k in (i, i + 1, i - 1, i + 2):
             if room > 0:
@@ -2666,7 +2705,7 @@ def _rows_of_days(els: list[dict]) -> dict[int, int]:
     return rows
 
 
-def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS) -> str:
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
     neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
     Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
@@ -2692,7 +2731,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             )
         )
     text = obs.get("text") or ""
-    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or []) + (
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more) + (
         "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
     head_len = sum(len(x) + 1 for x in head) + 40
     min_text_room = min(len(text_body), max(1000, max_total // 2))
@@ -3023,6 +3062,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 goes if chosen or not spec.get("name") else goes.partition("?")[0]):
             # a card whose words run on ("Betta splendensSiamese Fighting Fish"): only its address names the thing
             spec["goes"], spec["goes_first"] = fill_in(goes, values), not chosen
+        if prev and prev["verb"] in ("fill", "choose") and "{" in str((prev.get("target") or {}).get("name") or ""):
+            spec["box_varies"] = True  # another value, another box: where the button stood among its like says nothing
         if step.get("leads"):
             spec["goes"], spec["goes_first"] = fill_in(step["leads"], values), True
             spec["numbered"] = True
@@ -3365,11 +3406,13 @@ def telling_line(answer: str, evidence: str, text: str, task: str, params: dict[
                not re.search(r"\w", re.sub(r"\{[^{}]*\}", "", templatize(_low(x).replace(_low(answer), " ", 1), params)))]
         if own:
             return own[0]
-    if named or asked:
+    # "What is 36 percent of 45": the answer is in it by chance, and so is another sum
+    strange = re.findall(r"\d+", re.sub(r"\{[^{}]*\}", " ", templatize(_low(evidence).replace(_low(answer), " ", 1), params)))
+    if named or asked and not strange:
         return evidence
     old = {_low(x) for x in _lines(start_text)}
     lines = [x for x in dict.fromkeys(_lines(text)) if len(x) <= 200 and "?" not in x and _low(x) not in old and whole_at(answer, x) >= 0]
-    best = max(lines, key=lambda x: (says(x)[1], -len(x)), default="")
+    best = max(lines, key=lambda x: (min(says(x)), says(x)[1], -len(x)), default="")
     return best if best and says(best)[0] and says(best)[1] else evidence
 
 
@@ -3584,6 +3627,24 @@ def inline_fact(spec: dict[str, Any], task: str, params: dict[str, str]) -> list
     return [label.group(1), number.group(1)] if label and number and names_it(label.group(1), task, params) else None
 
 
+def counted_fact(spec: dict[str, Any], task: str, text: str) -> list[str] | None:
+    """What a line that begins with a number counts, when the task asks for just that ("72,031 words (4 hours 22 minutes) with a
+    reading ease of ..." for "how many words"), whether the answer has the word in it, and what comes right after it. The rest differs from page to page."""
+    if spec.get("pre"):
+        return None
+    m = re.match(r"(\d[\d.,]*) ([^\W\d_]{3,20})(?![^\W_])", str(spec.get("answer") or "") + str(spec.get("post") or ""))
+    if not m or spec["answer"] not in (m[1], m[0]) or not re.search(rf"(?<![^\W_]){re.escape(m[2].lower().removesuffix('s'))}s?(?![^\W_])", _low(task)):
+        return None
+    after = re.match(r"\s*([^\W\d_]+|\S|$)", (str(spec["answer"]) + str(spec.get("post") or ""))[m.end():])[1]
+    return [m[2], m[0] if spec["answer"] == m[0] else "", after] if len(_counted(m[2], after, _lines(text))) == 1 else None
+
+
+def _counted(word: str, after: str, lines: list[str]) -> dict[str, str]:
+    """The lines that begin with a number of these and go on in the same way: "12 words of praise" is no "72,031 words (4 hours)"."""
+    rx = re.compile(r"(\d[\d.,]*) " + re.escape(word) + r"(?![^\W_])\s*" + (re.escape(after) + (r"(?![^\W_])" if after.isalpha() else "") if after else "$"), re.I)
+    return {m[1]: x for x in lines if (m := rx.match(x))}
+
+
 def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "",
                 every_one: list[str] | None = None) -> tuple[str | None, str]:
     """The answer and its line. ``every_one`` is given what stands in each line of that shape."""
@@ -3611,6 +3672,9 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             got = {m.group(1): line for line in lines for m in rx.finditer(line)}
             if got:
                 return next(iter(got.items())) if len(got) == 1 else (None, "")
+        if spec.get("counts"):
+            got = _counted(spec["counts"][0], spec["counts"][2], lines)
+            return next(((n + (" " + spec["counts"][0] if spec["counts"][1] else ""), x) for n, x in got.items()), (None, "")) if len(got) == 1 else (None, "")
         if spec.get("pair"):
             pre = squash(spec["pre"])
             rx = re.compile("^" + _context_rx(pre, values, vary=False, side="pre") + r"\s*([^\n" + re.escape(pre[-1] + _PAIRS[pre[-1]]) + r"]{1,200}?)\s*" + re.escape(_PAIRS[pre[-1]]), re.I)

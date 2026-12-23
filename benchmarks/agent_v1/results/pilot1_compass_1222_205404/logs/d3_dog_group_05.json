@@ -1,0 +1,69 @@
+[
+ {
+  "tool": "find_skill",
+  "args": {
+   "site": "www.akc.org",
+   "intent": "Find AKC breed group on a dog breed page"
+  },
+  "s": 0.0,
+  "chars": 32,
+  "text": "{\n  \"ok\": true,\n  \"skills\": []\n}"
+ },
+ {
+  "tool": "session_open",
+  "args": {
+   "url": "https://www.akc.org/dog-breeds/maltese/"
+  },
+  "s": 0.41,
+  "chars": 2808,
+  "text": "{\n  \"ok\": true,\n  \"session_id\": \"o-AYPDZ0GOxxyzemub2lhg\",\n  \"url\": \"https://www.akc.org/dog-breeds/maltese/\",\n  \"view\": \"url: https://www.akc.org/dog-breeds/maltese/\\ntitle: Maltese Dog Breed Information\\ne1 link 'Event Search'\\ne2 link 'Find a Puppy'\\ne3 link 'Register'\\ne4 link 'Shop'\\ne5 link 'AKC TV'\\ne6 link 'Sign In'\\ne7 link 'Home'\\ne8 link 'Dog Breeds'\\ne9 heading 'Maltese'\\ne10 button 'ABOUT US'\\ne11 link 'About AKC'\\ne12 link 'Our Mission'\\ne13 link 'Our History'\\ne14 link 'Minutes & Reports'\\ne15 link 'AKC Library & Archives'\\ne16 link 'Awards & Honors'\\ne17 link 'Press Center'\\ne18 link 'Careers'\\ne19 link 'Newsletter Subscriptions'\\ne20 link 'Meeting Code'\\ne21 link 'Contact Us'\\ne22 button 'TOP SERVICES'\\ne23 link 'Find a Puppy'\\ne24 link 'Find a Dog Groomer'\\ne25 link 'Register'\\ne26 link 'Enroll a Mixed-Breed Dog'\\ne27 link 'Dog Training Help'\\ne28 link 'Shop AKC Store'\\ne29 link 'AKC Magazines'\\ne30 button 'TOP RESOURCES'\\ne31 link 'Delegates Portal'\\ne32 link 'Downloadable Forms'\\ne33 link 'Rules, Regulations & Policies'\\ne34 link 'Answer Center'\",\n  \"text\": \"Event Search\\nFind a Puppy\\nRegister\\nShop\\nAKC TV\\nSign In\\nHome  Dog Breeds  Maltese\\nMaltese\\nThe tiny Maltese, “Ye Ancient Dogge of Malta,” has been sitting in the lap of luxury since the Bible was a work in progress. Famous for their show-stopping, floor-length coat, Maltese are playful, charming, and adaptable toy companions.\\nFounded in 1884, the not-for-profit AKC is the recognized and trusted expert in breed, health, and training information for all dogs. AKC actively advocates for responsible dog ownership and is dedicated to advancing dog sports.\\nABOUT US\\nAbout AKC\\nOur Mission\\nOur History\\nMinutes & Reports\\nAKC Library & Archives\\nAwards & Honors\\nPress Center\\nCareers\\nNewsletter Subscriptions\\nMeeting Code\\nContact Us\\nTOP SERVICES\\nFind a Puppy\\nFind a Dog Groomer\\nRegister\\nEnroll a Mixed-Breed Dog\\nDog Training Help\\nShop AKC Store\\nAKC Magazines\\nTOP RESOURCES\\nDelegates Portal\\nDownloadable Forms\\nRules, Regulations & Policies\\nAnswer Center\\nJudges' Directory\\nGovernment Relations\\nInspections & Compliance\\nWorking It Out℠ Guide & FAQs\\nActive Shooter & Mass Attack Safety Resources\\nGET INVOLVED\\nAttend a Dog Show\\nParticipate in an Event\\nDonate to AKC\\nFind a Dog Club\\nAKC Humane Fund\\nFAVORITE THINGS\\nWatch Dog Shows\\nTop 100 Girl Dog Names\\nTop 100 Boy Dog Names\\nMost Popular Dog Breeds\\nHypoallergenic Dog Breeds\\nWhy Do Dogs Eat Poop?\\nWhy Is My Dog Limping?\\nHow to Remove a Tick\\nHow to Potty Train a Puppy\\nBest Dog Podcast\\nAdvertise With AKC Terms of Use Privacy Notice Cookie Settings CA Privacy Rights Website Info & FAQs Linking Policy Material Reproduction Policy\\n© The American Kennel Club, Inc. 2026. All rights reserved.\",\n  \"text_truncated\": false\n}"
+ },
+ {
+  "tool": "page_read",
+  "args": {
+   "session_id": "o-AYPDZ0GOxxyzemub2lhg",
+   "find": "Toy Group"
+  },
+  "s": 0.03,
+  "chars": 1292,
+  "text": "{\n  \"ok\": true,\n  \"session_id\": \"o-AYPDZ0GOxxyzemub2lhg\",\n  \"url\": \"https://www.akc.org/dog-breeds/maltese/\",\n  \"view\": \"url: https://www.akc.org/dog-breeds/maltese/\\ntitle: Maltese Dog Breed Information\\ne1 link 'Event Search'\\ne2 link 'Find a Puppy'\\ne3 link 'Register'\\ne4 link 'Shop'\\ne5 link 'AKC TV'\\ne6 link 'Sign In'\\ne7 link 'Event Search'\\ne8 link 'Find a Puppy'\\ne9 link 'Register'\\ne10 link 'Shop'\\ne11 link 'AKC TV'\\ne12 link 'Home'\\ne13 link 'Dog Breeds'\\ne14 heading 'Maltese'\\ne15 link 'TOY GROUP »'\\ne16 heading 'HEIGHT'\\ne17 heading 'WEIGHT'\\ne18 heading 'LIFE EXPECTANCY'\\ne19 heading 'Breed Traits & Characteristics'\\ne20 heading 'AKC Breed Popularity Ranking'\\ne21 heading 'The Breed Standard'\\ne22 link 'VIEW FULL BREED STANDARD'\",\n  \"text\": \"Events\\nClubs & Delegates\\nExpert Advice\\nEvent Search\\nFind a Puppy\\nRegister\\nShop\\nAKC TV\\nHome  Dog Breeds  Maltese\\nMaltese\\n\\ngentle / playful / charming\\n\\nTOY GROUP »\\nVideo\\nPhotos\\nAverage sizes and life expectancy of the breed.\\nHEIGHT\\n\\n7-9 inches\\n\\nWEIGHT\\n\\nunder 7 pounds\\n\\nLIFE EXPECTANCY\\n\\n12-15 years\\n\\nBreed Traits & Characteristics\\nFAMILY LIFE\\nPHYSICAL\\nSOCIAL\\nPERSONALITY\\nALL TRAITS\\nAFFECTIONATE WITH FAMILY\\nIndependent\\nLovey-Dovey\\n\\nHow affectionate a breed is li\",\n  \"text_truncated\": true\n}"
+ },
+ {
+  "tool": "save_skill",
+  "args": {
+   "session_id": "o-AYPDZ0GOxxyzemub2lhg",
+   "name": "AKC breed group",
+   "intent": "Find AKC breed group on a dog breed page",
+   "inputs": [
+    {
+     "name": "breed"
+    }
+   ],
+   "steps": [
+    {
+     "op": "goto",
+     "url": "https://www.akc.org/dog-breeds/{{breed}}/"
+    },
+    {
+     "op": "read_match",
+     "pattern": "(?m)^([A-Z -]+ GROUP) »$"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 107,
+  "text": "{\n  \"ok\": true,\n  \"skill_id\": \"121676d4324d404b88edeefd8cff5502\",\n  \"version\": 1,\n  \"site\": \"www.akc.org\"\n}"
+ },
+ {
+  "tool": "run_skill",
+  "args": {
+   "skill_id": "121676d4324d404b88edeefd8cff5502",
+   "inputs": {
+    "breed": "maltese"
+   }
+  },
+  "s": 0.77,
+  "chars": 529,
+  "text": "{\n  \"ok\": true,\n  \"status\": \"answer\",\n  \"answer\": \"TOY GROUP\",\n  \"skill_id\": \"121676d4324d404b88edeefd8cff5502\",\n  \"version\": 1,\n  \"trace_id\": \"fc1d114900684a0e86c3121609758ca4\",\n  \"evidence\": {\n    \"url\": \"https://www.akc.org/dog-breeds/maltese/\",\n    \"excerpt\": \"t Advice Event Search Find a Puppy Register Shop AKC TV Home Dog Breeds Maltese TOY GROUP » Video Photos Breed Traits & Characteristics FAMILY LIFE PHYSICAL SOCIAL PERSONALITY ALL TRAITS The Breed Standard Breed Standard: A description of t\"\n  },\n  \"stale\": true\n}"
+ }
+]

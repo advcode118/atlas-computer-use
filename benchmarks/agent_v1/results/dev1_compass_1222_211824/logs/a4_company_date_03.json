@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for TESCO PLC, open its company page and find the date incorporated",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/search/companies?q=TESCO+PLC",
+   "values": {
+    "company": "TESCO PLC"
+   },
+   "look": "TESCO PLC | Incorporated on",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 402,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_3cb6db94fa57e442\",\"task\":\"Search for {company}, open its company page and find its incorporation date\",\"params\":[\"company\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for TESCO PLC, open its company page and find its incorporation date",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/",
+   "skill_id": "act_3cb6db94fa57e442",
+   "values": {
+    "company": "TESCO PLC"
+   },
+   "allow_sends": true
+  },
+  "s": 2.13,
+  "chars": 226,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"27 November 1947\",\"evidence\":\"27 November 1947\",\"url\":\"https://find-and-update.company-information.service.gov.uk/company/00445790\",\"by\":\"saved route\",\"skill_id\":\"act_3cb6db94fa57e442\"}"
+ }
+]

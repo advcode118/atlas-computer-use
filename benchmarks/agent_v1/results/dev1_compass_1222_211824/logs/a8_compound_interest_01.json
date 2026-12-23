@@ -1,0 +1,71 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest earned on initial 8000 at yearly rate 4 percent for 6 years compounded monthly with no regular deposits",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "values": {
+    "initial": "8000",
+    "rate": "4",
+    "years": "6",
+    "compounding": "monthly",
+    "deposits": "no regular deposits"
+   },
+   "look": "Total Interest",
+   "allow_sends": true
+  },
+  "s": 2.5,
+  "chars": 5383,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b45c8e2b2b440743\"}\nURL: https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php\nTITLE: Compound Interest Calculator - Daily, Monthly, Yearly Compounding\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" near \"Manage SettingsAccept All\" in dialog\n[1] button \"Accept All\" near \"Manage SettingsAccept All\" in dialog\n[2] button \"EN\" in dialog\n[3] link \"The Calculator Site logo\" href=/\n[4] button \"Finance\" near \"Finance Calculators\"\n[5] link \"Finance Calculators\" href=/finance/\n[6] link \"Compound Interest\" href=/finance/calculators/compoundinterestcalculator.php\n[7] link \"Compound Interest (Daily)\" href=/finance/calculators/daily-compound-interest.php\n[8] link \"Amortization Calculator\" href=/finance/calculators/amortization-calculator.php\n[9] link \"APY Calculator\" href=/finance/calculators/apy-calculator.php\n[10] link \"CAGR Calculator\" href=/finance/calculators/cagr-calculator.php\n[11] link \"Car Loan Calculator\" href=/finance/calculators/carloancalculator.php\n[12] link \"Cash Back Calculator\" href=/finance/calculators/cash-back.php\n[13] link \"Currency Converter\" href=/finance/calculators/currencyconverter.php\n[17] link \"Interest Rate Calculator\" href=/finance/calculators/interest-rate-calculator.php\n[19] link \"IRR Calculator\" href=/finance/calculators/irr-calculator.php\n[30] link \"Simple Interest Calculator\" href=/finance/calculators/simple-interest-calculator.php\n[38] button \"Cooking\" near \"Cooking & Baking\"\n[65] button \"Featured Units\"\n[101] button \"Unit Groups\" near \"Unit Converters\"\n[105] link \"Data Transfer Rate\" href=/conversions/datarate.php\n[121] button \"Home/Garden\" near \"Materials & Measurement\"\n[132] link \"Simple Interest\" near \"Daily Compound\" href=/finance/calculators/simple-interest-calculator.php\n[133] textbox \"Initial investment:\" type=number near \"Currency:\" value=\"5000\"\n[134] textbox \"Interest rate:\" type=number near \"daily\" value=\"5\"\n[135] combobox \"percentPeriod\" near \"Interest rate:\" value=\"annual\" options=[\"daily\", \"weekly\", \"monthly\", \"quarterly\", \"annual\"]\n[136] combobox \"Compound frequency:\" near \"Daily (365/yr)\" value=\"Monthly (12/yr)\" options=[\"Daily (365/yr)\", \"Daily (360/yr)\", \"Semi-Weekly (104/yr)\", \"Weekly (52/yr)\", \"Bi-Weekly (26/yr)\", \"Semi-Monthly (24/yr)\", \"Monthly (12/yr)\", \"Bi-Monthly (6/yr)\", \"Quarterly (4/yr)\", \"Half-Yearly (2/yr)\", \"Yearly (1/yr)\", \"--Custom--\"]\n[137] textbox \"Years:\" type=number near \"Months:\" value=\"5\"\n[138] textbox \"Months:\" type=number near \"Years:\"\n[139] textbox \"Deposit amount:\" near \"bi-weekly\"\n[140] combobox \"Regular contributions:\" near \"Deposit amount:\" value=\"monthly\" options=[\"weekly\", \"bi-weekly\", \"monthly\", \"quarterly\", \"half-yearly\", \"yearly\"]\n[141] textbox \"Annual deposit increase?\" near \"Regular contributions:\"\n[142] button \"Calculate\" near \"Currency:\"\n[143] link \"Compound Interest Calculator\" href=/finance/calculators/compoundinterestcalculator.php\n[144] button \"Share by email\" near \"Like our calculators? Please share\"\n[145] button \"Print this page\" near \"Like our calculators? Please share\"\n[146] button \"Link\" near \"Like our calculators? Please share\"\n[147] link \"simple interest\" near \"Unlike simple interest (which is calculated only on the prin\" href=simple-interest-calculator.php\n[148] link \"formula used for calculating compound interest\" near \"The formula used for calculating compound interest is:\" href=/finance/calculators/compound-interest-formula\n[149] link \"Compound Interest Investments For 2026\" near \"Compound Interest Investments For 2026 (US). Forbes.\" href=https://www.forbes.com/advisor/uk/investing/best-compound-interest-investments/\n[150] link \"Accounts That Earn Compounding Interest\" near \"Accounts That Earn Compounding Interest (US). Motley Fool.\" href=https://www.fool.com/investing/how-to-invest/stocks/compound-interest-accounts/\n[153] link \"Rate of return\" near \"Rate of return. CFI Education Inc.\" href=https://corporatefinanceinstitute.com/resources/valuation/rate-of-return-guide/\nPAGE TEXT:\nBox \"Initial investment:\": 5000\nBox \"Interest rate:\": 5\nBox \"Years:\": 5\nPicture \"Compound Interest Calculator\": Thumbnail image of Alastair Hazell\nPicture \"Years:\": TCS Logo\nAdd as preferred Google source\nFinance\nFinance Calculators\nCompound Interest\nCompound Interest (Daily)\nAmortization Calculator\n…\nLINES THAT SAY \"Total Interest\":\nEstimated future value\n$6,416.79\nTotal interest earned\n$1,416.79\nInitial balance\n…\nYear 19\t$24,066.19 x 5%\t$1,203.31\t$25,269.50\nYear 20\t$25,269.50 x 5%\t$1,263.48\t$26,532.98\nSo, $10,000 invested at a fixed 5% yearly interest rate, compounded yearly, will grow to $26,532.98 after 20 years. This means total interest of $16,532.98 and a return on investment of 165%.\nIt's important to remember that we've assumed a fixed percentage yearly interest rate in the example above. Real-life returns are rarely as predictable as this. If you are investing your money, rather than saving it in fixed rate accounts, the reality is that returns on your investment will vary year on year due to factors like interest rate fluctuations, market conditions, inflation, and other ec\nThis is why financial experts commonly suggest the risk management strategy of diversification.\n(115 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b45c8e2b2b440743",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 1
+    },
+    {
+     "verb": "fill",
+     "el": 133,
+     "value": "8000"
+    },
+    {
+     "verb": "fill",
+     "el": 134,
+     "value": "4"
+    },
+    {
+     "verb": "fill",
+     "el": 137,
+     "value": "6"
+    },
+    {
+     "verb": "click",
+     "el": 142
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Total interest earned"
+    }
+   ]
+  },
+  "s": 4.02,
+  "chars": 4784,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b45c8e2b2b440743\",\"did\":[\"- click button \\\"Accept All\\\" -> ok\",\"- fill textbox \\\"Initial investment:\\\" = \\\"8000\\\" -> ok\",\"- fill textbox \\\"Interest rate:\\\" = \\\"4\\\" -> ok\",\"- fill textbox \\\"Years:\\\" = \\\"6\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php\nTITLE: Compound Interest Calculator - Daily, Monthly, Yearly Compounding\nELEMENTS (use the number in `el`):\n[0] link \"The Calculator Site logo\" href=/\n[1] button \"Finance\" near \"Finance Calculators\"\n[2] link \"Finance Calculators\" href=/finance/\n[3] link \"Compound Interest\" href=/finance/calculators/compoundinterestcalculator.php\n[4] link \"Compound Interest (Daily)\" href=/finance/calculators/daily-compound-interest.php\n[5] link \"Amortization Calculator\" href=/finance/calculators/amortization-calculator.php\n[6] link \"APY Calculator\" href=/finance/calculators/apy-calculator.php\n[7] link \"CAGR Calculator\" href=/finance/calculators/cagr-calculator.php\n[8] link \"Car Loan Calculator\" href=/finance/calculators/carloancalculator.php\n[9] link \"Cash Back Calculator\" href=/finance/calculators/cash-back.php\n[10] link \"Currency Converter\" href=/finance/calculators/currencyconverter.php\n[14] link \"Interest Rate Calculator\" href=/finance/calculators/interest-rate-calculator.php\n[16] link \"IRR Calculator\" href=/finance/calculators/irr-calculator.php\n[27] link \"Simple Interest Calculator\" href=/finance/calculators/simple-interest-calculator.php\n[35] button \"Cooking\" near \"Cooking & Baking\"\n[62] button \"Featured Units\"\n[98] button \"Unit Groups\" near \"Unit Converters\"\n[102] link \"Data Transfer Rate\" href=/conversions/datarate.php\n[118] button \"Home/Garden\" near \"Materials & Measurement\"\n[130] link \"Simple Interest\" near \"Daily Compound\" href=/finance/calculators/simple-interest-calculator.php\n[131] textbox \"Initial investment:\" type=number near \"Currency:\" value=\"8000\"\n[132] textbox \"Interest rate:\" type=number near \"daily\" value=\"4\"\n[133] combobox \"percentPeriod\" near \"Interest rate:\" value=\"annual\" options=[\"daily\", \"weekly\", \"monthly\", \"quarterly\", \"annual\"]\n[134] combobox \"Compound frequency:\" near \"Daily (365/yr)\" value=\"Monthly (12/yr)\" options=[\"Daily (365/yr)\", \"Daily (360/yr)\", \"Semi-Weekly (104/yr)\", \"Weekly (52/yr)\", \"Bi-Weekly (26/yr)\", \"Semi-Monthly (24/yr)\", \"Monthly (12/yr)\", \"Bi-Monthly (6/yr)\", \"Quarterly (4/yr)\", \"Half-Yearly (2/yr)\", \"Yearly (1/yr)\", \"--Custom--\"]\n[135] textbox \"Years:\" type=number near \"Months:\" value=\"6\"\n[136] textbox \"Months:\" type=number near \"Years:\"\n[137] textbox \"Deposit amount:\" near \"bi-weekly\"\n[138] combobox \"Regular contributions:\" near \"Deposit amount:\" value=\"monthly\" options=[\"weekly\", \"bi-weekly\", \"monthly\", \"quarterly\", \"half-yearly\", \"yearly\"]\n[139] textbox \"Annual deposit increase?\" near \"Regular contributions:\"\n[140] button \"Calculate\" near \"Currency:\"\n[141] link \"Compound Interest Calculator\" href=/finance/calculators/compoundinterestcalculator.php\n[142] button \"Share calculation\" near \"Share calculation CSV\"\n[143] button \"CSV\" near \"Share calculation CSV\"\n[144] button \"Share by email\" near \"Like our calculators? Please share\"\n[145] button \"Print this page\" near \"Like our calculators? Please share\"\n[146] button \"Link\" near \"Like our calculators? Please share\"\n[147] link \"simple interest\" near \"Unlike simple interest (which is calculated only on the prin\" href=simple-interest-calculator.php\n[148] link \"formula used for calculating compound interest\" near \"The formula used for calculating compound interest is:\" href=/finance/calculators/compound-interest-formula\n[149] link \"Compound Interest Investments For 2026\" near \"Compound Interest Investments For 2026 (US). Forbes.\" href=https://www.forbes.com/advisor/uk/investing/best-compound-interest-investments/\n[150] link \"Accounts That Earn Compounding Interest\" near \"Accounts That Earn Compounding Interest (US). Motley Fool.\" href=https://www.fool.com/investing/how-to-invest/stocks/compound-interest-accounts/\n[153] link \"Rate of return\" near \"Rate of return. CFI Education Inc.\" href=https://corporatefinanceinstitute.com/resources/valuation/rate-of-return-guide/\nPAGE TEXT:\nPicture \"Compound Interest Calculator\": Thumbnail image of Alastair Hazell\nPicture \"Years:\": TCS Logo\nPicture \"Compound Interest Calculator\": Compound interest for $1000 investment at 10% for 20 years\nAdd as preferred Google source\nFinance\nFinance Calculators\nCompound Interest\nCompound Interest (Dai\n…\nLINES THAT SAY \"Total interest earned\":\nEstimated future value\n$10,165.94\nTotal interest earned\n$2,165.94\nInitial balance\n(116 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b45c8e2b2b440743",
+   "answer": "$2,165.94",
+   "evidence": "$2,165.94"
+  },
+  "s": 0.58,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$2,165.94\",\"evidence\":\"$2,165.94\",\"url\":\"https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

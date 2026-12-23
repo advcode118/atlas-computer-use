@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the year The Hay Wain was made",
+   "start_url": "https://www.nationalgallery.org.uk/paintings/john-constable-the-hay-wain",
+   "values": {
+    "painting": "The Hay Wain"
+   },
+   "look": "1821"
+  },
+  "s": 2.44,
+  "chars": 199,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1821\",\"evidence\":\"1821\",\"url\":\"https://www.nationalgallery.org.uk/paintings/john-constable-the-hay-wain\",\"by\":\"saved route\",\"skill_id\":\"act_c729f66964cc961f\"}"
+ }
+]

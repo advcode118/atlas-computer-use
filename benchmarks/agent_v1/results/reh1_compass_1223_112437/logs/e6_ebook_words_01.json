@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the word count of The Warden by Anthony Trollope",
+   "start_url": "https://standardebooks.org/ebooks/anthony-trollope/the-warden",
+   "values": {
+    "title": "The Warden",
+    "author": "Anthony Trollope"
+   },
+   "look": "words"
+  },
+  "s": 1.69,
+  "chars": 1509,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0be88aa0a88a0c99\"}\nURL: https://standardebooks.org/ebooks/anthony-trollope/the-warden\nTITLE: The Warden, by Anthony Trollope - Free ebook download - Standard Ebooks: Free and liberated ebooks, carefully produced for the true book lover\nELEMENTS (use the number in `el`):\n[0] link \"Standard Ebooks\" href=/\n[1] link \"EBOOKS\" href=/ebooks\n[2] link \"ABOUT\"\n[3] link \"NEWSLETTER\"\n[4] link \"BLOG\"\n[5] link \"GET INVOLVED\" href=/contribute\n[6] link \"DONATE\"\n[7] link \"ANTHONY TROLLOPE\" near \"THE WARDEN\"\n[8] link \"Chronicles of Barsetshire\"\n[9] link \"fiction\" near \"72,031 words (4 hours 22 minutes) with a reading ease of 64.\"\n[10] button \"close this box\"\n[12] link \"Trollope’s\" near \"The Warden, published in 1855, was Trollope’s first major wr\" href=/ebooks/anthony-trollope\n[53] link \"ebooks\" near \"about\" href=/ebooks\nPAGE TEXT:\nStandard Ebooks\nEBOOKS  ABOUT  NEWSLETTER  BLOG  GET INVOLVED  DONATE\nTHE WARDEN\nANTHONY TROLLOPE\n72,031 words (4 hours 22 minutes) with a reading ease of 64.14 (average difficulty)\n№ 1 in the Chronicles of Barsetshire set.\nfiction\nclose this box\nHELP US MEET OUR STRETCH GOAL OF\n175 NEW PATRONS BY J\n…\nLINES THAT SAY \"words\":\nTHE WARDEN\nANTHONY TROLLOPE\n72,031 words (4 hours 22 minutes) with a reading ease of 64.14 (average difficulty)\n№ 1 in the Chronicles of Barsetshire set.\nfiction\n(54 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0be88aa0a88a0c99",
+   "answer": "72,031 words",
+   "evidence": "72,031 words (4 hours 22 minutes) with a reading ease of 64.14 (average difficulty)"
+  },
+  "s": 0.08,
+  "chars": 246,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"72,031 words\",\"evidence\":\"72,031 words (4 hours 22 minutes) with a reading ease of 64.14 (average difficulty)\",\"url\":\"https://standardebooks.org/ebooks/anthony-trollope/the-warden\",\"by\":\"you\",\"saved\":true}"
+ }
+]

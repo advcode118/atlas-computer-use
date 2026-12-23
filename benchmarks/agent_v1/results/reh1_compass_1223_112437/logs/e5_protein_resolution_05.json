@@ -1,0 +1,42 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find release date of structure 6LU7",
+   "start_url": "https://www.rcsb.org/structure/6LU7",
+   "values": {
+    "structure": "6LU7"
+   },
+   "look": "Released"
+  },
+  "s": 0.0,
+  "chars": 374,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_139e2f69dd42808b\",\"task\":\"Find resolution in Å of structure {structure}\",\"params\":[\"structure\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find release date of structure 6LU7",
+   "start_url": "https://www.rcsb.org/structure/6LU7",
+   "values": {
+    "structure": "6LU7"
+   },
+   "look": "Released",
+   "skill_id": "new"
+  },
+  "s": 2.65,
+  "chars": 3825,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"21e3d69949d68659\"}\nURL: https://www.rcsb.org/structure/6LU7\nTITLE: RCSB PDB - 6LU7: The crystal structure of COVID-19 main protease in complex with an inhibitor N3\nELEMENTS (use the number in `el`):\n[0] link \"RCSB PDB logo\" href=/\n[1] button \"Search\" near \"Visualize\"\n[2] button \"Visualize\" near \"Search\"\n[3] button \"Analyze\" near \"Search\"\n[4] button \"Download\" near \"Search\"\n[5] button \"Deposit\" near \"Search\"\n[6] button \"About\" near \"Search\"\n[7] button \"Learn\" near \"Search\" href=https://pdb101.rcsb.org\n[8] button \"Toggle search panel\" near \"Search\"\n[9] link \"Help Resources\" href=/help\n[10] button \"Contact Us\" near \"Search\"\n[11] button \"Sign in to MyPDB\" near \"Search\"\n[12] textbox \"Basic Search\" near \"Include\"\n[13] button \"Include CSM\" near \"Include\"\n[14] button \"Search\" near \"Include\"\n[15] button \"pdb_00004hhb\" near \"Examples:\"\n[16] button \"hemoglobin\" near \"Examples:\"\n[17] button \"Perutz, M.F.\" near \"Examples:\"\n[18] button \"ATP\" near \"Examples:\"\n[19] button \"P69905\" near \"Examples:\"\n[20] button \"BRCA1\" near \"Examples:\"\n[21] button \"E.coli\" near \"Examples:\"\n[22] link \"Advanced Search\" href=/search/advanced\n[23] link \"Sequence Search\" href=/search/advanced/sequence\n[24] link \"Chemical Search\" href=/search/chemical\n[25] link \"Browse Annotations\" href=/search/browse\n[26] button \"Open search tools help\" near \"Advanced SearchSequence SearchChemical SearchBrowse Annotati\"\n[27] link \"Structure Summary\" near \"Structure\" href=/structure/6LU7\n[28] link \"Structure\" href=/3d-view/6LU7\n[29] link \"Annotations\" href=/annotations/6LU7\n[30] link \"Experiment\" href=/experimental/6LU7\n[31] link \"Sequence\" href=/sequence/6LU7\n[32] link \"Genome\" href=/genome/6LU7\n[33] link \"Versions\" href=/versions/6LU7\n[34] button \"Display Files\" near \"Download Files\"\n[35] button \"Download Files\" near \"Display Files\"\n[38] link \"https://doi.org/10.2210/pdb6LU7/pdb\" near \"PDB DOI: https://doi.org/10.2210/pdb6LU7/pdb\" href=https://doi.org/10.2210/pdb6LU7/pdb\n[51] link \"Validation slider image for 6LU7\" href=//files.rcsb.org/validation/view/6lu7_full_validation.pdf\n[53] button \"Download Primary Citation\" near \"Literature\"\n[89] link \"6LU7\" near \"Primary Citation Related Structures:\" href=/structure/6LU7\n[91] button \"View More\"\n[92] button \"View More\" near \"Shanghai Institute for Advanced Immunochemical Studies and S\"\n[93] button \"Previous\" near \"Next\"\n[94] button \"Next\" near \"Previous\"\n[96] link \"Structure\" href=/3d-view/6LU7/1\n[102] group \"Sequence\" near \"Find similar proteins by:\"\n[103] link \"3D Structure\" href=/search?query=%7B%22type%22%3A%22terminal%22%2C%22service%22%3A%22structure%22%2C%22parameters%22%3A\n[113] link \"This entity has been grouped together with similar entities from other structure\" href=undefined\n[127] button \"1 2 3 4 5 6 6LU7_2 XAVLXX NON STD RESIDUE\" near \"XAVLXX\"\n[142] group \"Interactions\" near \"Interactions & Density\"\n[143] group \"Interactions & Density\" near \"Interactions\"\nPAGE TEXT:\nPicture \"6LU7 | pdb_00006lu7\": Experimental PDB Structure\nSkip to main content\nInclude \nCSM\nExamples:\nAdvanced SearchSequence SearchChemical SearchBrowse Annotations\nStructure Summary\nStructure\nAnnotations\nExperiment\nSequence\nGenome\nVersions\nDisplay Files \n Download Files \n Data API \n 6LU7 | pdb_000\n…\nLINES THAT SAY \"Released\":\nExpression System: Escherichia coli BL21(DE3)\nMutation(s): No \nDeposited: 2020-01-26 Released: 2020-02-05 \nDeposition Author(s): Liu, X., Zhang, B., Jin, Z., Yang, H., Rao, Z.\nExperimental Data Snapshot\n…\nEntry History \nDeposition Data\nReleased Date: 2020-02-05 \nDeposition Author(s): Liu, X., Zhang, B., Jin, Z., Yang, H., Rao, Z.\nRevision History  (Full details and data files)\n(109 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "21e3d69949d68659",
+   "answer": "2020-02-05",
+   "evidence": "Released Date: 2020-02-05"
+  },
+  "s": 0.12,
+  "chars": 160,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2020-02-05\",\"evidence\":\"Released Date: 2020-02-05\",\"url\":\"https://www.rcsb.org/structure/6LU7\",\"by\":\"you\",\"saved\":true}"
+ }
+]

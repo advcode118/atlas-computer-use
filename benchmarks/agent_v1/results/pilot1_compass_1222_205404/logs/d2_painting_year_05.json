@@ -1,0 +1,24 @@
+[
+ {
+  "tool": "find_skill",
+  "args": {
+   "site": "www.nationalgallery.org.uk",
+   "intent": "painting date"
+  },
+  "s": 0.0,
+  "chars": 313,
+  "text": "{\n  \"ok\": true,\n  \"skills\": [\n    {\n      \"skill_id\": \"c264f970435b4afcb0c8afe04f98e843\",\n      \"version\": 1,\n      \"name\": \"Painting date\",\n      \"site\": \"www.nationalgallery.org.uk\",\n      \"intent\": \"find painting year by title\",\n      \"inputs\": [\n        \"painting_slug\"\n      ],\n      \"score\": 0.0\n    }\n  ]\n}"
+ },
+ {
+  "tool": "run_skill",
+  "args": {
+   "skill_id": "c264f970435b4afcb0c8afe04f98e843",
+   "inputs": {
+    "painting_slug": "joseph-mallord-william-turner-the-fighting-temeraire"
+   }
+  },
+  "s": 1.34,
+  "chars": 582,
+  "text": "{\n  \"ok\": true,\n  \"status\": \"answer\",\n  \"answer\": \"1839\",\n  \"skill_id\": \"c264f970435b4afcb0c8afe04f98e843\",\n  \"version\": 1,\n  \"trace_id\": \"0ff4f40c70d94f5e800e74c4236cde5f\",\n  \"evidence\": {\n    \"url\": \"https://www.nationalgallery.org.uk/paintings/joseph-mallord-william-turner-the-fighting-temeraire\",\n    \"excerpt\": \"ary From the Catalogue Joseph Mallord William Turner, 'The Fighting Temeraire', 1839 The Fighting Temeraire Joseph Mallord William Turner About the work Overview In-depth Audio description Overview Turner’s painting shows the final journey \"\n  },\n  \"stale\": true\n}"
+ }
+]

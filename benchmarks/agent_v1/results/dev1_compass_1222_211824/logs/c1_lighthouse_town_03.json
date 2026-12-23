@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Choose Oregon in the list of states, press Go and report town for Cape Blanco lighthouse",
+   "start_url": "https://www.lighthousefriends.com/",
+   "values": {
+    "state": "Oregon",
+    "lighthouse": "Cape Blanco"
+   },
+   "look": "Cape Blanco",
+   "allow_sends": true
+  },
+  "s": 1.94,
+  "chars": 216,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Port Orford, OR\",\"evidence\":\"Port Orford, OR\",\"url\":\"https://www.lighthousefriends.com/pull-state.asp?state=OR&Submit=Go\",\"by\":\"saved route\",\"skill_id\":\"act_fecc12e19ea245c6\"}"
+ }
+]

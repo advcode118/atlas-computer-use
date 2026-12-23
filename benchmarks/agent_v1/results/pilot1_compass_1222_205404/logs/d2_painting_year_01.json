@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "find_skill",
+  "args": {
+   "site": "www.nationalgallery.org.uk",
+   "intent": "find painting year by title"
+  },
+  "s": 0.0,
+  "chars": 32,
+  "text": "{\n  \"ok\": true,\n  \"skills\": []\n}"
+ },
+ {
+  "tool": "session_open",
+  "args": {
+   "url": "https://www.nationalgallery.org.uk/paintings/jan-van-eyck-the-arnolfini-portrait"
+  },
+  "s": 5.33,
+  "chars": 4789,
+  "text": "{\n  \"ok\": true,\n  \"session_id\": \"e1mUFEI4yimcSCPVqHCjfA\",\n  \"url\": \"https://www.nationalgallery.org.uk/paintings/jan-van-eyck-the-arnolfini-portrait\",\n  \"view\": \"url: https://www.nationalgallery.org.uk/paintings/jan-van-eyck-the-arnolfini-portrait\\ntitle: Jan van Eyck | The Arnolfini Portrait | NG186 | National Gallery, London\\ne1 link 'Skip to main content'\\ne2 label 'Entire website'\\ne3 label 'Paintings'\\ne4 label 'Artists'\\ne5 label 'Events'\\ne6 label 'Enter your search text'\\ne7 link 'Painting summary'\\ne8 link 'From the Catalogue'\\ne9 heading \\\"Jan van Eyck, 'The Arnolfini Portrait', 1434\\\"\\ne10 link 'Jan van Eyck'\\ne11 heading 'About the work'\\ne12 button 'Overview'\\ne13 button 'In-depth'\\ne14 button 'Audio description'\\ne15 heading 'Overview'\\ne16 heading 'Key facts'\\ne17 button 'Details'\\ne18 button 'Provenance'\\ne19 button 'Exhibition history'\\ne20 button 'Bibliography'\\ne21 button 'Frame'\\ne22 heading 'Details'\",\n  \"text\": \"Skip to main content\\n \\n\\nYou are not signed in.\\n\\nSearch\\nArea to search\\nEntire website\\nPaintings\\nArtists\\nEvents\\nEnter your search text\\nPainting summary\\nFrom the Catalogue\\nJan van Eyck, 'The Arnolfini Portrait', 1434\\nThe Arnolfini Portrait\\nJan van Eyck\\nAbout the work\\nOverview In-depth  Audio description\\nOverview\\n\\nThis must be one of the most famous and intriguing paintings in the world. A richly dressed man and woman stand in a private room. They are probably Giovanni di Nicolao di Arnolfini, an Italian merchant working in Bruges, and his wife.\\n\\nAlthough the room is totally plausible – as if Jan van Eyck had simply removed a wall – close examination reveals inconsistencies: there’s not enough space for the chandelier, and no sign of a fireplace. Moreover, every object has been carefully chosen to proclaim the couple’s wealth and social status without risking criticism for aping the aristocracy.\\n\\nThe man’s hand is raised, apparently in greeting. On the back wall, a large convex mirror reflects two men coming into the room, one of whom also raises his arm. Immediately above it is Van Eyck’s signature. Could the man in mirror be van Eyck himself, with his servant, coming on a visit?\\n\\nKey facts\\nDetails Provenance Exhibition history Bibliography Frame\\nDetails\\nFull title\\nPortrait of Giovanni(?) Arnolfini and his Wife\\nArtist\\nJan van Eyck\\nArtist dates\\nActive 1422, died 1441\\nDate made\\n1434\\nMedium and support\\nOil on wood (probably oak)\\nDimensions\\n82.2 × 60 cm\\nInscription summary\\nSigned; Dated and inscribed\\nAcquisition credit\\nBought, 1842\\nInventory number\\nNG186\\nLocation\\nGallery C\\nCollection\\nMain Collection\\nPrevious owners\\nMaj.-Gen. James Hay\\nFrame\\n15th-century Netherlandish Frame\\nAbout this record\\n\\nIf you know more about this work or have spotted an error, please contact us. Please note that exhibition histories are listed from 2009 onwards. Bibliographies may not be complete; more comprehensive information is available in the National Gallery Library.\\n\\nImages\\nFramed\\nInsights\\nTake a closer look at van Eyck’s jewel-like masterpiece created in 1434, ‘The Arnolfini Portrait’. Delve into each intricate detail and discover van Eyck’s groundbreaking technique, in this short film made for our 2017 exhibition at the National Gallery.\\n\\nThis is a YouTube video player. Below the video are the title and the view time.\\n\\nA closer look at 'The Arnolfini Portrait' | National Gallery\\nView time: 4:00\\nWhat other stories can this picture tell?\\nFind out in the National Gallery Imaginarium where you can interact with this painting in new ways\\nMore works by Jan van Eyck\\nPortrait of a Man ('Léal Souvenir')\\nJan van Eyck\\nGallery G\\nPortrait of a Man (Self Portrait?)\\nJan van Eyck\\nGallery E\\nA Young Man holding a Ring\\nFollower of Jan van Eyck\\nNot on display\\nMarco Barbarigo\\nFollower of Jan van Eyck\\nOn display elsewhere\\nSHOP\\nBuy a custom art print\\nWith our custom print service, you can order your own fully customised reproduction from the National Gallery Collection and exhibitions.\\nFooter\\nTrafalgar Square\\nLondon\\nWC2N 5DN\\nhello@nationalgallery.org.uk\\nBrighten up your inbox\\n\\nExperience the wonder of art with all the latest news from the Gallery, updates on exhibitions and events, plus occasional offers and information on how to support us.\\n\\nSign up\\nfor emails\\nAbout us\\nFrequently asked questions\\nOrganisation\\nProject Domani\\nPress\\nCommercial\\nShop\\nVenue hire\\nGroup and private tours\\nPicture library\\nBrand licensing\\nWork with us\\nPartnering with the Gallery\\nBorrowing from the Gallery\\nJobs\\nUser information\\nAccessibility\\nPrivacy notice\\nCookies policy\\nChange cookie settings\\nWebsite terms of use\\nModern Slavery Statement\\nFollow our stories\\nCopyright © 2016–2026 The National Gallery\",\n  \"text_truncated\": false\n}"
+ },
+ {
+  "tool": "save_skill",
+  "args": {
+   "session_id": "e1mUFEI4yimcSCPVqHCjfA",
+   "name": "Painting date",
+   "intent": "find painting year by title",
+   "inputs": [
+    {
+     "name": "painting_slug"
+    }
+   ],
+   "steps": [
+    {
+     "op": "goto",
+     "url": "https://www.nationalgallery.org.uk/paintings/{{painting_slug}}"
+    },
+    {
+     "op": "read_match",
+     "pattern": "Date made\\s*\\n([^\\n]+)"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 122,
+  "text": "{\n  \"ok\": true,\n  \"skill_id\": \"c264f970435b4afcb0c8afe04f98e843\",\n  \"version\": 1,\n  \"site\": \"www.nationalgallery.org.uk\"\n}"
+ },
+ {
+  "tool": "run_skill",
+  "args": {
+   "skill_id": "c264f970435b4afcb0c8afe04f98e843",
+   "inputs": {
+    "painting_slug": "jan-van-eyck-the-arnolfini-portrait"
+   }
+  },
+  "s": 1.17,
+  "chars": 565,
+  "text": "{\n  \"ok\": true,\n  \"status\": \"answer\",\n  \"answer\": \"1434\",\n  \"skill_id\": \"c264f970435b4afcb0c8afe04f98e843\",\n  \"version\": 1,\n  \"trace_id\": \"fe6b8ff97bae4668a454f85b6666425e\",\n  \"evidence\": {\n    \"url\": \"https://www.nationalgallery.org.uk/paintings/jan-van-eyck-the-arnolfini-portrait\",\n    \"excerpt\": \"ext Painting summary From the Catalogue Jan van Eyck, 'The Arnolfini Portrait', 1434 The Arnolfini Portrait Jan van Eyck About the work Overview In-depth Audio description Overview This must be one of the most famous and intriguing painting\"\n  },\n  \"stale\": true\n}"
+ }
+]

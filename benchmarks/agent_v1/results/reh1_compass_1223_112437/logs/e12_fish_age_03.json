@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find oldest age recorded for Silurus glanis in years",
+   "start_url": "https://www.fishbase.se/summary/Silurus-glanis.html",
+   "values": {
+    "species": "Silurus glanis"
+   },
+   "look": "max. reported age | oldest"
+  },
+  "s": 1.28,
+  "chars": 2556,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e449414c01b3cb21\"}\nURL: https://www.fishbase.se/summary/Silurus-glanis.html\nTITLE: Silurus glanis, Wels catfish : fisheries, aquaculture, gamefish\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Information\" href=../cookieMoreinfo.php\n[1] button \"Accept All\" near \"Accept Necessary Cookies Only\"\n[2] button \"Accept Necessary Cookies Only\" near \"Accept All\"\n[3] button \"Cookie Settings\" near \"Accept All\"\n[4] link \"Back to search\" href=/search.php\n[5] link \"About this page ▾\"\n[6] link \"Languages ▾\" near \"Languages\"\n[7] link \"User feedbacks ▾\"\n[8] link \"Citation\" href=../summary/citation.php\n[9] link \"Uploads ▾\"\n[10] link \"Related species ▾\"\n[11] link \"Search\"\n[12] link \"\" href=https://www.facebook.com/FishBaseProject/\n[14] link \"Silurus\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?genid=139\n[15] link \"glanis\" href=http://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=5466\n[16] link \"Linnaeus\" href=http://en.wikipedia.org/wiki/Carl_Linnaeus\n[17] link \"1758\" href=http://researcharchive.calacademy.org/research/ichthyology/c…\n[18] link \"photos\" href=https://www.fishbase.us/tools/UploadPhoto/start.php?speccode=289\n[24] link \"Google image\" href=https://www.google.com/images?hl=en&q=Silurus+glanis&btnG=Search+Images&gbv=2\n[25] link \"Image of Silurus glanis (Wels catfish)\" href=/photos/ThumbnailsSummary.php?ID=289\n[65] textbox \"q\" near \"Glossary\"\n[66] button \"Search\" near \"(e.g. epibenthic)\" value=\"Search\"\n[99] link \"Max. ages / sizes\" href=/popdyn/PopCharList.php?ID=289&GenusName=Silurus&SpeciesName=glanis&fc=132\n[136] link \"Summary page\" href=../webservice/summary/fb/showXML.php?identifier=FB-289&ProviderDbase=03\nPAGE TEXT:\nThis website uses cookies to enhance your browsing experience and ensure the functionality of our site. For more detailed information about the types of cookies we use and how we protect your privacy, please visit our Privacy Information page.\nAccept All\nAccept Necessary Cookies Only\nCookie Settings\n…\nLINES THAT SAY \"max. reported age | oldest\":\nLength at first maturity / Size / Weight / Age\nMaturity: Lm 87.5, range 86 - 108 cm\nMax length : 273 cm TL male/unsexed; (Ref. 123627); max. published weight: 130.0 kg (Ref. 123627); max. reported age: 80 years (Ref. 59043)\nShort description\nIdentification keys | Morphology | Morphometrics\n(136 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e449414c01b3cb21",
+   "answer": "80 years",
+   "evidence": "Max length : 273 cm TL male/unsexed; (Ref. 123627); max. published weight: 130.0 kg (Ref. 123627); max. reported age: 80 years (Ref. 59043)"
+  },
+  "s": 0.45,
+  "chars": 288,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"80 years\",\"evidence\":\"Max length : 273 cm TL male/unsexed; (Ref. 123627); max. published weight: 130.0 kg (Ref. 123627); max. reported age: 80 years (Ref. 59043)\",\"url\":\"https://www.fishbase.se/summary/Silurus-glanis.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

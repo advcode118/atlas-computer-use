@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up AMD Ryzen 9 7945HX and report typical TDP in W",
+   "start_url": "https://www.cpubenchmark.net/",
+   "values": {
+    "processor": "AMD Ryzen 9 7945HX"
+   },
+   "look": "Typical TDP",
+   "allow_sends": true
+  },
+  "s": 2.4,
+  "chars": 401,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"65 W\",\"answers\":\"Find AMD Ryzen 9 7945HX typical TDP in watts\",\"evidence\":\"Typical TDP: 65 W\",\"url\":\"https://www.cpubenchmark.net/cpu.php?cpu=AMD%20Ryzen%209%207945HX&id=4325\",\"by\":\"saved route\",\"skill_id\":\"act_dd498cef69e3e693\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

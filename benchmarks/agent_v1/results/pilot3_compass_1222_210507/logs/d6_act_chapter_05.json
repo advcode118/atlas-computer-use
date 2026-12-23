@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find chapter number of Weights and Measures Act 1985",
+   "start_url": "https://www.legislation.gov.uk/ukpga/1985/72/contents",
+   "values": {
+    "act": "Weights and Measures Act 1985"
+   },
+   "look": "1985 c. 72"
+  },
+  "s": 0.0,
+  "chars": 388,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_246a5ca7864f6866\",\"task\":\"Search for {title} of {year} and tell its chapter number\",\"params\":[\"title\",\"year\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find chapter number of Weights and Measures Act 1985",
+   "skill_id": "act_246a5ca7864f6866",
+   "values": {
+    "title": "Weights and Measures Act",
+    "year": "1985"
+   },
+   "start_url": "https://www.legislation.gov.uk/"
+  },
+  "s": 2.28,
+  "chars": 274,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"72\",\"evidence\":\"Weights and Measures Act 1985 1985 c. 72 UK Public General Acts\",\"url\":\"https://www.legislation.gov.uk/primary+secondary/1985?title=Weights%20and%20Measures%20Act\",\"by\":\"saved route\",\"skill_id\":\"act_246a5ca7864f6866\"}"
+ }
+]

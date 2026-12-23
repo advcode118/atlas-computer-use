@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Enter distance 612 miles, 29 miles per gallon and price 4.15 per gallon and tell me the gas cost",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "values": {
+    "distance": "612",
+    "efficiency": "29",
+    "price": "4.15"
+   },
+   "allow_sends": true,
+   "look": "Fuel cost"
+  },
+  "s": 5.81,
+  "chars": 218,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$87.58\",\"evidence\":\"Gas cost $87.58 to go 612 miles\",\"url\":\"https://www.gigacalculator.com/calculators/fuel-calculator.php\",\"by\":\"saved route\",\"skill_id\":\"act_d22ac4c964011ca9\"}"
+ }
+]

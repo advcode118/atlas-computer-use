@@ -1,0 +1,33 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open Table and report the flavor of Onion",
+   "start_url": "https://kitchen.applitools.com/",
+   "values": {
+    "section": "Table",
+    "food": "Onion"
+   },
+   "look": "Onion"
+  },
+  "s": 0.0,
+  "chars": 410,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_7fb15263a8d106b5\",\"task\":\"Open the {ingredient} ingredient and tell me the flavor listed for {item}\",\"params\":[\"ingredient\",\"item\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open Table and report the flavor of Onion",
+   "start_url": "https://kitchen.applitools.com/",
+   "values": {
+    "ingredient": "Table",
+    "item": "Onion"
+   },
+   "skill_id": "act_7fb15263a8d106b5",
+   "look": "Onion"
+  },
+  "s": 0.89,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Bitter\",\"evidence\":\"Bitter\",\"url\":\"https://kitchen.applitools.com/ingredients/table\",\"by\":\"saved route\",\"skill_id\":\"act_7fb15263a8d106b5\"}"
+ }
+]

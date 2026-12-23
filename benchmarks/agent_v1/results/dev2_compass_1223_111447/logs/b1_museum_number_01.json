@@ -1,0 +1,62 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for the Burghley Nef, open the object's page and tell me its accession number",
+   "start_url": "https://collections.vam.ac.uk/search/?q=Burghley%20Nef",
+   "values": {
+    "object": "Burghley Nef"
+   },
+   "look": "accession | museum number",
+   "allow_sends": true
+  },
+  "s": 2.21,
+  "chars": 4676,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42056572fd6cad5b\"}\nURL: https://collections.vam.ac.uk/search/?page=1&page_size=15&q=Burghley+Nef\nTITLE: Burghley Nef - Search Results | V&A Explore the Collections\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"svg\" rect=(105,17,71x40)\nELEMENTS (use the number in `el`):\n[0] link \"More information about your privacy, opens in a new tab\" href=https://www.vam.ac.uk/info/cookie-policy in dialog\n[1] button \"List of Partners (vendors)\" near \"Use precise geolocation data. Actively scan device character\" in dialog\n[2] button \"Show purposes, Opens the preference center dialog\" near \"Show purposes\" in dialog\n[3] button \"Accept all\" near \"Show purposes\" in dialog\n[4] button \"Continue without accepting\" in dialog\n[5] link \"All V&A\" href=https://www.vam.ac.uk\n[6] link \"Visit us\" href=https://www.vam.ac.uk/visit\n[7] link \"What’s on\"\n[8] link \"Collections\"\n[9] link \"Learn\"\n[10] link \"Join & Support\"\n[11] link \"Shop\"\n[12] link \"Become a Member\" href=https://www.vam.ac.uk/shop/membership\n[13] link \"Search the site\" href=https://www.vam.ac.uk/search\n[14] combobox \"Focused search\" near \"All fields\" value=\"All fields\" options=[\"All fields\", \"Title / object type\", \"Artist / maker\", \"Materials / techniques\", \"Place of origin\", \"Accession number\"]\n[15] textbox \"Search by object, artist, maker…\" near \"Focused search\" value=\"Burghley Nef\"\n[16] button \"Search submit\" near \"Focused search\"\n[17] button \"Hide filters\" near \"3 objects\" expanded\n[18] button \"Show Image-lead results\" near \"Hide filters\" expanded\n[19] button \"Show sortable results list\" near \"Hide filters\"\n[20] switch \"Filter Objects with images\" type=checkbox near \"With image\" value=\"true\" unchecked\n[21] switch \"Filter Objects currently on Display\" type=checkbox near \"On display\" value=\"display\" unchecked\n[22] switch \"Filter Results available to book\" type=checkbox near \"View by appointment\" value=\"true\" unchecked\n[23] button \"Filter results by Venue, contains 6 items\" near \"Venue\"\n[24] checkbox \"V&A South Kensington\" near \"Venue\" unchecked\n[25] switch \"V&A East Storehouse\" near \"Venue\" unchecked\n[26] checkbox \"V&A East Storehouse\" near \"Venue\" unchecked\n[27] switch \"V&A East Museum\" near \"Venue\" unchecked\n[28] checkbox \"V&A East Museum\" near \"Venue\" unchecked\n[29] switch \"V&A Wedgwood Collection\" near \"Venue\" unchecked\n[30] checkbox \"V&A Wedgwood Collection\" near \"Venue\" unchecked\n[31] switch \"Young V&A\" near \"Venue\" unchecked\n[32] checkbox \"Young V&A\" near \"Venue\" unchecked\n[33] switch \"V&A Dundee\" near \"Venue\" unchecked\n[34] checkbox \"V&A Dundee\" near \"Venue\" unchecked\n[35] button \"Filter results by Gallery, contains 3 items\" near \"Gallery\"\n[36] checkbox \"V&A South Kensington\" near \"Gallery\" unchecked\n[37] button \"National Art Library Reading Room, room 78. (1)\" near \"Gallery\"\n[38] button \"Medieval & Renaissance, Room 62, The Foyle Foundation Gallery. (1)\" near \"Gallery\"\n[39] button \"Filter results by Category, contains 8 items\" near \"Category\"\n[40] checkbox \"Scotland\" near \"Category\" unchecked\n[41] switch \"Sculpture (2)\" near \"Category\" unchecked\n[42] checkbox \"Sculpture\" near \"Category\" unchecked\n[43] switch \"Transport (1)\" near \"Category\" unchecked\n[44] checkbox \"Transport\" near \"Category\" unchecked\n[45] switch \"Metalwork (1)\" near \"Category\" unchecked\n[46] checkbox \"Metalwork\" near \"Category\" unchecked\n[47] switch \"Household objects (1)\" near \"Category\" unchecked\n[48] checkbox \"Household objects\" near \"Category\" unchecked\n[55] button \"Filter results by Object type, contains 2 items\" near \"Object type\"\n[56] checkbox \"Statuette\" near \"Object type\" unchecked\n[57] switch \"Salt cellar (1)\" near \"Object type\" unchecked\n[58] checkbox \"Salt cellar\" near \"Object type\" unchecked\n[101] link \"The Burghley Nef Unknown 1527-1528 V&A South Kensington\" near \"The Burghley Nef\" href=/item/O73113/\n[103] button \"Order this Object\" near \"View by appointment\"\n[105] link \"0 Order an Object 5 objects remaining\" near \"5 objects remaining\" href=/crate/\n[111] link \"Back to the top\"\n[135] link \"Order an Object\"\nPAGE TEXT:\nBox \"Search by object, artist, maker…\": Burghley Nef\nSkip to search results\nFocused search\nAll fields\nTitle / object type\nArtist / maker\nMaterials / techniques\nPlace of origin\nAccession number\n3 objects\nHide filters\nWith image\nOn display\nView by appointment\nVenue\nGallery\nCategory\nObject type\nCollect\n…\nLINES THAT SAY \"accession | museum number\":\nMaterials / techniques\nPlace of origin\nAccession number\n3 objects\nHide filters\n(99 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "42056572fd6cad5b",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 4
+    },
+    {
+     "verb": "click",
+     "el": 101
+    }
+   ]
+  },
+  "s": 1.13,
+  "chars": 5190,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42056572fd6cad5b\",\"did\":[\"- click button \\\"Continue without accepting\\\" -> ok\",\"- click link \\\"The Burghley Nef Unknown 1527-1528 V&A South Kensington\\\" -> ok; now at https://collections.vam.ac.uk/item/O73113/the-burghley-nef-salt-cellar-unknown/\"]}\nURL: https://collections.vam.ac.uk/item/O73113/the-burghley-nef-salt-cellar-unknown/\nTITLE: The Burghley Nef | Unknown | V&A Explore The Collections\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"svg\" rect=(105,17,71x40)\nELEMENTS (use the number in `el`):\n[0] link \"All V&A\" href=https://www.vam.ac.uk\n[1] link \"Visit us\" href=https://www.vam.ac.uk/visit\n[2] link \"What’s on\"\n[3] link \"Collections\"\n[4] link \"Learn\"\n[5] link \"Join & Support\"\n[6] link \"Shop\"\n[7] link \"Become a Member\" href=https://www.vam.ac.uk/shop/membership\n[8] link \"Search the site\" href=https://www.vam.ac.uk/search\n[9] button \"+13 images\" near \"+13\"\n[10] link \"Medieval & Renaissance, Room 62, The Foyle Foundation Gallery\" href=https://www.vam.ac.uk/features/digitalmap/find/room/FAC0000_49739\n[11] link \"0 Order an Object 5 objects remaining\" near \"5 objects remaining\" href=/crate/\n[12] link \"Unknown\" href=/search/?id_person=A1848\n[14] button \"Read more\"\n[15] link \"Object details\"\n[20] link \"Household Objects\" href=/search/?id_category=THES48939\n[40] link \"About this object record\"\n[42] button \"Print this page\" near \"Download as:\"\n[46] button \"Shuffle objects\" near \"You may also like\"\n[50] textbox \"Enter your email address\" near \"You can change your preferences or opt out of hearing from u\"\n[51] button \"Sign up\" near \"You can change your preferences or opt out of hearing from u\" value=\"Sign up\"\n[73] link \"Order an Object\"\nPAGE TEXT:\nSkip to main content\n+13\nimages\nOn display\nV&A South Kensington\nMedieval & Renaissance, Room 62, The Foyle Foundation Gallery\nThis object consists of 2 parts, some of which may be located elsewhere.\n0\nOrder an Object\n5 objects remaining\nThe Burghley Nef\nSalt Cellar\n1527-1528 (made)\nARTIST/MAKER\nUnknown\nPLACE OF ORIGIN\nParis (made)\nMedieval manuscript illuminations from as early as the 14th century show similar nefs acting as lavish and public status symbols on the dining table, often marking the place of the host or honoured guest. The January miniature from the Très Riches Heures manuscript (c 1413–16) of Jean, Duc de Berry, shows a large nef placed to the left of the principal diner, as does the painting for the same month in the Flemish-made Grimani Breviary, of about 1510-20. Nefs were particularly prized in France and Italy, where noble and royal inventories from dating back to the 13th century list copious silver and gold ships, but their appeal was more widespread, reaching Germany, Spain and the Low Countries. In a culture where gift-giving played a major role in domestic diplomacy, nefs would have satisfied the contemporary passion for giving and receiving ingenious, finel\n…(further down)\nHISTORICAL CONTEXT\nMedieval manuscript illuminations from as early as the 14th century show similar nefs acting as lavish and public status symbols on the dining table, often marking the place of the host or honoured guest. The January miniature from the Très Riches Heures manuscript (c. 1413-16) of Jean, Duc de Berry, shows a large nef placed to the left of the principal diner, as does the painting for the same month in the Flemish-made Grimani Breviary, of about 1510-20. Nefs were particularly prized in France and Italy, where noble and royal inventories from dating back to the 13th century list copious silver\nNefs were less common in England, where the grand salt fulfilled a similar symbolic function, but descriptions of them occur in royal household accounts. A royal inventory of 1348 notes one presumably brought to England by Philippa of Hainault on her marriage to Edward III, and a record of 1437 indicates that Henry VI possessed two sumptuous examples - one silver-gilt, the other of gold embellished with rubies and pearls.\nThese eye-catching table sculptures fulfilled practical as well as social uses, and were frequently described in contemporary accounts as personal containers for napkins, cutlery, spices and even trencher-plates. The 1380 inventory of Charles V of France describes a lidded 'navette' (little nef) made of gold, which contained his spoon, knife, fork and a 'cup of essay', a vessel used for ceremonial wine tasting at the beginning of the meal. The Burghley nef has a detachable dish set into the poop deck, strongly suggesting it was used as a saltcellar. The grandeur of the container expressed the \n…(further down)\nBIBLIOGRAPHIC REFERENCES\nOman, C. Medieval Silver Nefs. London: Victoria and Albert Museum; HMSO, 1963. 56 p., ill.\nBimbenet-Privat, Michèle. 'Pierre Mangot and Goldsmiths at the Court of Francis I of France'. In: A Royal Renaissance Treasure and its Afterlives: The Royal Clock Salt, ed. Timothy Schroder and Dora Thornton. London: The British Museum, 2021, pp. 40-60.\nCOLLECTION\n…(more text below)\n(79 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "42056572fd6cad5b",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "accession | museum number"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 146,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42056572fd6cad5b\"}\nCOLLECTION\nMetalwork Collection\nACCESSION NUMBER\nM.60-1959\nAbout this object record"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "42056572fd6cad5b",
+   "answer": "M.60-1959",
+   "evidence": "M.60-1959"
+  },
+  "s": 0.1,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"M.60-1959\",\"evidence\":\"M.60-1959\",\"url\":\"https://collections.vam.ac.uk/item/O73113/the-burghley-nef-salt-cellar-unknown/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

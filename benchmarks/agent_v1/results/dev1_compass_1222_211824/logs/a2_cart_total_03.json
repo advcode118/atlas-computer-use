@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Add the Dell Chromebook 11 3120 to the cart, open the cart and tell me the grand total",
+   "start_url": "https://practice-react.sdetunicorns.com/shop-grid-standard",
+   "values": {
+    "product": "Dell Chromebook 11 3120"
+   },
+   "look": "Grand Total",
+   "allow_sends": true
+  },
+  "s": 3.82,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$700.00\",\"evidence\":\"$700.00\",\"url\":\"https://practice-react.sdetunicorns.com/cart\",\"by\":\"saved route\",\"skill_id\":\"act_84cde88cb3b6af9a\"}"
+ }
+]

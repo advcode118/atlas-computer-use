@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the Nokia 7 plus battery capacity in mAh",
+   "start_url": "https://www.gsmarena.com/nokia_7_plus-9058.php",
+   "values": {
+    "phone": "Nokia 7 plus"
+   },
+   "look": "mAh",
+   "allow_sends": true
+  },
+  "s": 2.3,
+  "chars": 3466,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b090af6380f704e4\"}\nURL: https://www.gsmarena.com/nokia_7_plus-9058.php\nTITLE: Nokia 7 plus - Full phone specifications\nELEMENTS (use the number in `el`):\n[0] button \"Toggle Navigation\" near \"TIP US\"\n[1] textbox \"Search\" near \"TIP US\"\n[2] button \"Go\" near \"TIP US\" value=\"Go\"\n[3] link \"TIP US\" href=tipus.php3\n[4] link \"2.1M\" href=https://www.youtube.com/channel/UCbLq9tsbo8peV22VxbDAfXA?sub…\n[5] link \"180K\" href=https://www.instagram.com/gsmarenateam/\n[6] link \"RSS\" href=rss-news-reviews.php3\n[7] link \"EV\" href=https://www.arenaev.com/\n[8] link \"MERCH\" href=https://merch.gsmarena.com/\n[9] link \"LOG IN\"\n[10] link \"SIGN UP\" href=register.php3\n[11] link \"HOME\" href=/\n[12] link \"NEWS\" href=news.php3\n[13] link \"REVIEWS\" href=reviews.php3\n[14] link \"VIDEOS\" href=videos.php3\n[21] link \"\" near \"Nokia 7 plus\"\n[22] link \"Nokia 7 plus MORE PICTURES\" href=nokia_7_plus-pictures-9058.php\n[81] link \"Battery (old)\" href=gsmarena_lab_tests-review-751p6.php\n[90] img \"Nokia 7 plus review\" near \"Running out of single-digit numbers in its ever-growing port\"\n[91] link \"NOKIA 7 PLUS - USER OPINIONS AND REVIEWS\" href=nokia_7_plus-reviews-9058.php\n[102] link \"NOKIA\" href=nokia-phones-1.php\n[113] link \"ONEPLUS\" href=oneplus-phones-95.php\n[137] link \"NOKIA 7 PLUS IN THE NEWS\" near \"Nokia 7 Plus receiving maintenance release update, September\" href=news.php3?idPhoneSearch=9058\n[138] link \"Nokia 7 Plus receiving maintenance release update, September 1 security patch to\" near \"Nokia 7 Plus receiving maintenance release update, September\" href=newsdetail.php3?idNews=45498&c=10003\n[139] link \"Nokia 7 Plus updated to Android 10 08 Jan 2020\" near \"Nokia 7 Plus updated to Android 10\" href=newsdetail.php3?idNews=40917&c=10003\n[140] link \"Nokia 6.1 Plus gets Android 10 07 Jan 2020\" near \"Nokia 6.1 Plus gets Android 10\" href=newsdetail.php3?idNews=40883&c=10003\n[141] link \"Android 10 for Nokia 7.1 coming next week, 5 more Nokias are getting it in Janua\" near \"Android 10 for Nokia 7.1 coming next week, 5 more Nokias are\" href=newsdetail.php3?idNews=40452&c=10003\n[143] link \"NOKIA 7 PLUS REVIEW\" near \"NOKIA 7 PLUS REVIEWS\" href=nokia_7_plus-review-1752.php\n[147] link \"Nokia 7.1\" href=nokia_7_1-9354.php\n[148] link \"Nokia 6.1\" href=nokia_6_1-8972.php\n[149] link \"Nokia 7.2\" href=nokia_7_2-9833.php\n[150] link \"Nokia 8.1 (Nokia X7)\" href=nokia_8_1_(nokia_x7)-9342.php\n[159] button \"Play video\" near \"Nokia 7 Plus Review\" in frame \"/embed/OTVuVI2yX0g\"\n[160] button \"Hide player controls\" near \"Nokia 7 Plus Review\" in frame \"/embed/OTVuVI2yX0g\"\n[163] button \"thumbnail-image\" near \"2.11m subscribers\" in frame \"/embed/OTVuVI2yX0g\"\n[164] button \"Share\" near \"Watch on\" in frame \"/embed/OTVuVI2yX0g\"\nPAGE TEXT:\nHOME NEWS REVIEWS VIDEOS FEATURED PHONE FINDER DEALS MERCH COVERAGE CONTACT\nADVERTISEMENT\nNokia 7 plus\nReleased 2018, April 30\n183g, 8mm thickness\nAndroid 8.1, up to Android 10, Android One\n64GB storage, microSDXC\n0.6%\n7,449,258 HITS\n1210\nBECOME A FAN\n6.0\"\n1080x2160 pixels\n13MP\n2160p\n4/6GB RAM\nSnapd\n…\nLINES THAT SAY \"mAh\":\n4/6GB RAM\nSnapdragon 660\n3800mAh\n18W\nREVIEW\n…\nUSB\tUSB Type-C 2.0, OTG\nFEATURES\tSensors\tFingerprint (rear-mounted), accelerometer, gyro, proximity, compass\nBATTERY\tType\tLi-Ion 3800 mAh, non-removable\nCharging\t18W wired\nStand-by\tUp to 723 h (3G)\n(130 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b090af6380f704e4",
+   "answer": "3800 mAh",
+   "evidence": "BATTERY\tType\tLi-Ion 3800 mAh, non-removable"
+  },
+  "s": 0.19,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3800 mAh\",\"evidence\":\"BATTERY Type Li-Ion 3800 mAh, non-removable\",\"url\":\"https://www.gsmarena.com/nokia_7_plus-9058.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,25 @@
+[
+ {
+  "tool": "find_skill",
+  "args": {
+   "site": "www.legislation.gov.uk",
+   "intent": "Find chapter number of a UK Public General Act by title and year"
+  },
+  "s": 0.0,
+  "chars": 335,
+  "text": "{\n  \"ok\": true,\n  \"skills\": [\n    {\n      \"skill_id\": \"ce027aa8672046658988b060c7f04f94\",\n      \"version\": 1,\n      \"name\": \"Act chapter\",\n      \"site\": \"www.legislation.gov.uk\",\n      \"intent\": \"Find chapter number of an Act by title and year\",\n      \"inputs\": [\n        \"title\",\n        \"year\"\n      ],\n      \"score\": 0.0\n    }\n  ]\n}"
+ },
+ {
+  "tool": "run_skill",
+  "args": {
+   "skill_id": "ce027aa8672046658988b060c7f04f94",
+   "inputs": {
+    "title": "Weights and Measures Act",
+    "year": "1985"
+   }
+  },
+  "s": 3.19,
+  "chars": 568,
+  "text": "{\n  \"ok\": true,\n  \"status\": \"answer\",\n  \"answer\": \"72\",\n  \"skill_id\": \"ce027aa8672046658988b060c7f04f94\",\n  \"version\": 1,\n  \"trace_id\": \"155086239bd245a5bbd8702e5ddc973b\",\n  \"evidence\": {\n    \"url\": \"https://www.legislation.gov.uk/primary?title=Weights%20and%20Measures%20Act&year=1985\",\n    \"excerpt\": \". 5 Acts of the Northern Ireland Assembly Weights and Measures Act 1985 1985 c. 72 UK Public General Acts Weights and Measures Act 1979 1979 c. 45 UK Public General Acts Weights and Measures &c. Act 1976 1976 c. 77 UK Public General Acts We\"\n  },\n  \"stale\": true\n}"
+ }
+]

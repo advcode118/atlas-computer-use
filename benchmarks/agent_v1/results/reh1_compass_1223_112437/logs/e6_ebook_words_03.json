@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the word count of She by H. Rider Haggard",
+   "start_url": "https://standardebooks.org/ebooks/h-rider-haggard/she",
+   "values": {
+    "title": "She",
+    "author": "H. Rider Haggard"
+   },
+   "look": "word count | words"
+  },
+  "s": 2.69,
+  "chars": 3473,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fd0bbc6287231b7a\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://standardebooks.org/ebooks/h-rider-haggard/she\nTITLE: She, by H. Rider Haggard - Free ebook download - Standard Ebooks: Free and liberated ebooks, carefully produced for the true book lover\nELEMENTS (use the number in `el`):\n[0] link \"Standard Ebooks\" href=/\n[1] link \"EBOOKS\"\n[2] link \"ABOUT\"\n[3] link \"NEWSLETTER\"\n[4] link \"BLOG\"\n[5] link \"GET INVOLVED\" href=/contribute\n[6] link \"DONATE\"\n[7] link \"H. RIDER HAGGARD\" near \"SHE\" href=/ebooks/h-rider-haggard\n[8] link \"Ayesha\"\n[9] link \"fiction\" near \"110,191 words (6 hours 41 minutes) with a reading ease of 71\"\n[10] button \"close this box\"\n[11] link \"join the patrons circle\" href=/donations/new?join-patrons-circle\n[12] link \"H. Rider Haggard\" near \"H. Rider Haggard invented the “lost world” genre of fiction \" href=/ebooks/h-rider-haggard\nPAGE TEXT:\nStandard Ebooks\nEBOOKS  ABOUT  NEWSLETTER  BLOG  GET INVOLVED  DONATE\nSHE\nH. RIDER HAGGARD\n110,191 words (6 hours 41 minutes) with a reading ease of 71.99 (fairly easy)\n№ 1 in the Ayesha series.\nfiction\nclose this box\nHELP US MEET OUR STRETCH GOAL OF\n175 NEW PATRONS BY JANUARY 7\n0\n140/175\n100\n175\nIt takes a huge amount of resources and highly-skilled work to create and distribute each of our free ebooks, and we need your support to keep it up. That’s why this season we set out to welcome 100 new patrons by January 7.\nThanks to the incredible generosity of literature lovers like you, we hit that goal faster than we hoped! Since there’s still some time left, we thought we’d challenge our readers to help us reach our stretch goal of 175 patrons, so that we can continue producing high-quality, free ebooks.\nWill you become a patron, and support free and unrestricted digital literature?\njoin the patrons circle\nA professor is entreated by a dying colleague to take custody of the colleague’s five-year old son, raise him to adulthood, and at that time pass on a chest to him. The professor does so, and when the child reaches adulthood and the chest is revealed, it leads them on an adventure \n…(further down)\nH. Rider Haggard invented the “lost world” genre of fiction with King Solomon’s Mines, and he continued the theme, adding in a bit of romance, in She. Haggard wrote the book in six months “in a white heat,” and handed the manuscript to his agent with the remark, “There is what I shall be remembered by.” Haggard was right: with its setting in darkest Africa and a woman at its center described as the most beautiful in the world, She was a sensation at its release, has never been out of print, and has sold upwards of 100 million copies.\nREAD FREE\nThis ebook is thought to be free of copyright restrictions in the United States. It may still be under copyright in other countries. If you’re not located in the United States, you must check your local laws to verify that this ebook is free of copyright restrictions in the country you’re located in before accessing, downloading, or using it.\nDownload for ereaders\nCompatible epub — All devices and apps except Kindles and Kobos.\n…(more text below)\n(54 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "fd0bbc6287231b7a",
+   "answer": "110,191 words",
+   "evidence": "110,191 words (6 hours 41 minutes) with a reading ease of 71.99 (fairly easy)"
+  },
+  "s": 0.07,
+  "chars": 374,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"110,191 words\",\"evidence\":\"110,191 words (6 hours 41 minutes) with a reading ease of 71.99 (fairly easy)\",\"url\":\"https://standardebooks.org/ebooks/h-rider-haggard/she\",\"by\":\"you\",\"note\":\"the route was not saved: a step could not be pinned to one element, or a password was not in the task (passwords are never stored)\",\"saved\":false}"
+ }
+]

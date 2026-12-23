@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open the Table ingredient and tell me the flavor listed for Banana",
+   "start_url": "https://kitchen.applitools.com/",
+   "values": {
+    "ingredient": "Table",
+    "item": "Banana",
+    "column": "flavor"
+   },
+   "look": "Banana | Flavor"
+  },
+  "s": 1.03,
+  "chars": 190,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Sweet\",\"evidence\":\"Banana Fruit Sweet\",\"url\":\"https://kitchen.applitools.com/ingredients/table\",\"by\":\"saved route\",\"skill_id\":\"act_7fb15263a8d106b5\"}"
+ }
+]

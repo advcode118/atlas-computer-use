@@ -1,0 +1,36 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate fuel cost for driving 290 miles at 31 mpg with gas at 3.59 per gallon",
+   "values": {
+    "miles": "290",
+    "mpg": "31",
+    "price": "3.59"
+   },
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "look": "Fuel cost",
+   "allow_sends": true
+  },
+  "s": 0.01,
+  "chars": 439,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_d22ac4c964011ca9\",\"task\":\"Enter {distance} miles, {economy} miles per gallon and {price} per gallon and report gas cost\",\"params\":[\"distance\",\"economy\",\"price\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Enter 290 miles, 31 miles per gallon and 3.59 per gallon and report gas cost",
+   "start_url": "https://www.gigacalculator.com/calculators/fuel-calculator.php",
+   "skill_id": "act_d22ac4c964011ca9",
+   "values": {
+    "distance": "290",
+    "economy": "31",
+    "price": "3.59"
+   },
+   "allow_sends": true
+  },
+  "s": 5.22,
+  "chars": 218,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$33.58\",\"evidence\":\"Gas cost $33.58 to go 290 miles\",\"url\":\"https://www.gigacalculator.com/calculators/fuel-calculator.php\",\"by\":\"saved route\",\"skill_id\":\"act_d22ac4c964011ca9\"}"
+ }
+]

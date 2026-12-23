@@ -92,7 +92,8 @@ def _drive(tmp_path, mode, answer, work, **server):
         async with Client(mcp, mode=mode, **({"elicitation_callback": user} if answer else {})) as client:
             async def call(tool, **args):
                 out = await client.call_tool(tool, args)
-                return out.structured_content or json.loads(out.content[0].text)
+                head, _, page = out.content[0].text.partition("\n")
+                return {**json.loads(head), **({"page": page} if page else {})}
             await work(call)
     asyncio.run(main())
     store.close()
@@ -119,7 +120,7 @@ def test_compass_asks_the_user_itself_and_their_yes_posts_once(tmp_path, shop, m
         assert _posted(shop) == ["hello"]
         done = await call("act_done", session_id=out["session_id"], answer="hello", evidence="Posted: hello",
                           params=[{"name": "note", "value": "hello"}])
-        assert done["learned"], done
+        assert done["saved"], done
         task, url = _task(shop, "bye")  # the saved route: asked about before it starts
         again = await call("act_start", task=task, start_url=url, allow_sends=True)
         assert again["status"] == "verified" and again["answer"] == "bye" and _posted(shop) == ["hello", "bye"], again

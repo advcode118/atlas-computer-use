@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open Oregon lighthouses and report the town Tillamook Rock is listed under",
+   "start_url": "https://www.lighthousefriends.com/",
+   "values": {
+    "state": "Oregon",
+    "lighthouse": "Tillamook Rock"
+   },
+   "look": "Tillamook Rock"
+  },
+  "s": 0.01,
+  "chars": 433,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_fecc12e19ea245c6\",\"task\":\"Choose {state} in the list of states, press Go and tell me the town for {lighthouse} lighthouse\",\"params\":[\"lighthouse\",\"state\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open Oregon lighthouses and report the town Tillamook Rock is listed under",
+   "start_url": "https://www.lighthousefriends.com/",
+   "values": {
+    "state": "Oregon",
+    "lighthouse": "Tillamook Rock"
+   },
+   "skill_id": "act_fecc12e19ea245c6"
+  },
+  "s": 2.04,
+  "chars": 218,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Cannon Beach, OR\",\"evidence\":\"Cannon Beach, OR\",\"url\":\"https://www.lighthousefriends.com/pull-state.asp?state=OR&Submit=Go\",\"by\":\"saved route\",\"skill_id\":\"act_fecc12e19ea245c6\"}"
+ }
+]

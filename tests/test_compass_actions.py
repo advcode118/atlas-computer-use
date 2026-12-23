@@ -775,8 +775,8 @@ def _mcp_call(tmp_path):
 
     def call(tool: str, **args):
         out = asyncio.run(mcp.call_tool(tool, args))
-        body = getattr(out, "structured_content", None) or (out[1] if isinstance(out, tuple) else None)
-        return body if body is not None else json.loads(out.content[0].text)
+        head, _, page = out.content[0].text.partition("\n")  # one line of JSON, then the page as it is
+        return {**json.loads(head), **({"page": page} if page else {})}
     return call, store
 
 
@@ -801,9 +801,9 @@ def test_an_mcp_client_drives_a_task_with_no_key_and_the_repeat_needs_no_model(t
     assert not bad["ok"] and "not proven" in bad["error"]  # a line that is not on the page proves nothing
     done = call("act_done", session_id=s["session_id"], answer="Welcome back, alice!", evidence="Welcome back, alice!",
                 params=[{"name": "username", "value": "alice"}, {"name": "password", "value": "orchid-42"}])
-    assert done["ok"] and done["learned"] and done["source"] == "action_agent", done
+    assert done["ok"] and done["saved"] and done["by"] == "you", done
     again = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
-    assert again["status"] == "verified" and again["answer"] == "Welcome back, alice!" and again["model_calls"] == 0
+    assert again["status"] == "verified" and again["answer"] == "Welcome back, alice!" and again["by"] == "saved route"
     other = call("act_start", task=task.replace("alice", "bob").replace("orchid-42", "maple-17"),
                  start_url=f"{shop.url}/login", allow_sends=True)
     assert other["status"] == "verified" and other["answer"] == "Welcome back, bob!", other
@@ -820,9 +820,9 @@ def test_a_password_the_mcp_client_did_not_name_is_still_a_gap_and_the_steps_are
         {"verb": "fill", "el": _el(s["page"], "textbox", "Password"), "value": "orchid-42"},
         {"verb": "click", "el": _el(s["page"], "button", "Sign in"), "value": ""}])
     done = call("act_done", session_id=s["session_id"], answer="Welcome back, alice!", evidence="Welcome back, alice!")
-    assert done["ok"] and done["learned"], done
+    assert done["ok"] and done["saved"], done
     again = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
-    assert again["status"] == "verified" and again["model_calls"] == 0, again
+    assert again["status"] == "verified" and again["by"] == "saved route", again
     store.close()
     assert b"orchid-42" not in (tmp_path / "c.sqlite").read_bytes()
 
@@ -849,7 +849,7 @@ def test_an_mcp_client_maps_a_reworded_task_onto_a_saved_route_and_sends_need_ap
     call("act_close", session_id=s2["session_id"])
     r = call("act_start", task=reworded, start_url=f"{shop.url}/login", allow_sends=True,
              skill_id=s2["saved_routes"][0]["skill_id"], values={"username": "bob", "password": "maple-17"})
-    assert r["status"] == "verified" and r["answer"] == "Welcome back, bob!" and r["source"] == "action_routed_replay", r
+    assert r["status"] == "verified" and r["answer"] == "Welcome back, bob!" and r["by"] == "saved route", r
     wrong = call("act_start", task=reworded, start_url=f"{shop.url}/login", allow_sends=True,
                  skill_id=done.get("skill_id") or s2["saved_routes"][0]["skill_id"], values={"username": "carol", "password": "x"})
     assert wrong["status"] == "error"  # values must be copied from the task

@@ -1,0 +1,37 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest on initial 2500 at 6 percent yearly for 10 years, compounded monthly, no regular deposits",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "values": {
+    "initial": "2500",
+    "rate": "6",
+    "years": "10",
+    "frequency": "monthly",
+    "deposits": "no regular deposits"
+   },
+   "look": "Total interest",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 486,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_c7e364ed3ba67caf\",\"task\":\"Calculate total interest earned on initial {initial} at yearly rate {rate} percent for {years} years compounded monthly with no regular deposits\",\"params\":[\"initial\",\"rate\",\"years\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest earned on initial 2500 at yearly rate 6 percent for 10 years compounded monthly with no regular deposits",
+   "skill_id": "act_c7e364ed3ba67caf",
+   "values": {
+    "initial": "2500",
+    "rate": "6",
+    "years": "10"
+   },
+   "allow_sends": true
+  },
+  "s": 4.77,
+  "chars": 221,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$2,048.49\",\"evidence\":\"$2,048.49\",\"url\":\"https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php\",\"by\":\"saved route\",\"skill_id\":\"act_c7e364ed3ba67caf\"}"
+ }
+]

@@ -1,0 +1,34 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find signatures for closed petition Make school libraries statutory in all secondary schools",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "values": {
+    "title": "Make school libraries statutory in all secondary schools"
+   },
+   "look": "signatures",
+   "allow_sends": true
+  },
+  "s": 0.01,
+  "chars": 409,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_ffb753db4a94d6fe\",\"task\":\"Find the {state} petition {title} and tell me its total number of signatures\",\"params\":[\"state\",\"title\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the closed petition Make school libraries statutory in all secondary schools and tell me its total number of signatures",
+   "start_url": "https://petition.parliament.uk/petitions",
+   "skill_id": "act_ffb753db4a94d6fe",
+   "values": {
+    "state": "closed",
+    "title": "Make school libraries statutory in all secondary schools"
+   },
+   "look": "signatures",
+   "allow_sends": true
+  },
+  "s": 0.78,
+  "chars": 255,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1,674\",\"evidence\":\"1,674\",\"url\":\"https://petition.parliament.uk/petitions?state=closed&q=Make%20school%20libraries%20statutory%20in%20all%20secondary%20schools\",\"by\":\"saved route\",\"skill_id\":\"act_ffb753db4a94d6fe\"}"
+ }
+]

@@ -1,0 +1,37 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest earned on 12000 at 3.5 percent a year for 4 years, monthly compounding, nothing added.",
+   "start_url": "https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php",
+   "values": {
+    "amount": "12000",
+    "rate": "3.5",
+    "years": "4",
+    "compounding": "monthly",
+    "added": "nothing"
+   },
+   "look": "Total Interest",
+   "allow_sends": true
+  },
+  "s": 0.0,
+  "chars": 466,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_e1b30537e538f549\",\"task\":\"Calculate total interest on {initial} at {rate} percent yearly for {years} years compounded monthly with no regular deposits\",\"params\":[\"initial\",\"rate\",\"years\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate total interest on 12000 at 3.5 percent yearly for 4 years compounded monthly with no regular deposits",
+   "skill_id": "act_e1b30537e538f549",
+   "values": {
+    "initial": "12000",
+    "rate": "3.5",
+    "years": "4"
+   },
+   "allow_sends": true
+  },
+  "s": 3.78,
+  "chars": 221,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$1,800.47\",\"evidence\":\"$1,800.47\",\"url\":\"https://www.thecalculatorsite.com/finance/calculators/compoundinterestcalculator.php\",\"by\":\"saved route\",\"skill_id\":\"act_e1b30537e538f549\"}"
+ }
+]

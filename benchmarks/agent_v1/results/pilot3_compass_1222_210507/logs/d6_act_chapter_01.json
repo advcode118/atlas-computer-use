@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Theft Act of the year 1968 and report chapter number",
+   "start_url": "https://www.legislation.gov.uk/ukpga/1968/60",
+   "values": {
+    "title": "Theft Act",
+    "year": "1968"
+   },
+   "look": "1968 CHAPTER"
+  },
+  "s": 2.07,
+  "chars": 3747,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"84ac51eae3531619\"}\nURL: https://www.legislation.gov.uk/ukpga/1968/60\nTITLE: Theft Act 1968\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] link \"Skip to navigation\"\n[2] button \"Yes, these cookies are OK\" near \"Yes, these cookies are OKFind out more or set individual coo\"\n[3] link \"Find out more or set individual cookie preferences\" href=/cookiepolicy\n[4] button \"No, I want to reject all cookies\" near \"Yes, these cookies are OKFind out more or set individual coo\"\n[5] link \"Tell us what you think\" href=https://www.smartsurvey.co.uk/t/GQYC6E/\n[6] button \"XClose\" near \"What do you think about finding legislation by subject or to\"\n[7] link \"legislation.gov.uk\" href=/\n[8] link \"https://www.nationalarchives.gov.uk\" href=https://www.nationalarchives.gov.uk\n[9] link \"Cymraeg\" href=/cy/ukpga/1968/60\n[10] link \"Home\" href=/\n[11] link \"Explore our collections\" href=/explore\n[12] link \"Research tools\"\n[16] textbox \"Title: (or keywords in the title)\" near \"Title:\"\n[17] textbox \"Year:\"\n[18] textbox \"Number:\"\n[19] combobox \"Type:\" value=\"All UK Legislation (excluding originating from the EU)\" options=[\"All UK Legislation (excluding originating from the EU)\", \"--------------------------------------------\", \"All Legislation (including originating from EU)\", \"--------------------------------------------\", \"All Legislation originating from the EU that is amended by the UK\", \"--------------------------------------------\", \"All Primary Legislation\", \"UK Public General Acts\", \"UK Local Acts\", \"UK Private and Personal Acts\", \"Acts of the Scottish Parliament\", \"Acts of Senedd Cymru\"] (52 in all)\n[20] button \"Search\"\n[22] link \"UK Public General Acts\" near \"UK Public General Acts1968 c. 60Whole Act\" href=/ukpga\n[23] link \"1968 c. 60\" near \"UK Public General Acts1968 c. 60Whole Act\" href=/ukpga/1968/60/contents\n[31] link \"Original (As enacted)\" href=/ukpga/1968/60/enacted\n[62] link \"Left\"\n[67] link \"Magistrates' Courts Act 1980 (c. 43, SIF 82)\" near \"Act amended as to mode of trial by Magistrates' Courts Act 1\" href=/id/ukpga/1980/43\n[69] link \"Criminal Justice Act 1991 (c. 53, SIF 39:1)\" href=/id/ukpga/1991/53\n[86] link \"Criminal Justice Act 1991 (c. 53, SIF 39:1)\" href=/id/ukpga/1991/53\n[95] link \"Sexual Offences Act 2003 (c. 42)\" href=/id/ukpga/2003/42\n[104] link \"Criminal Justice Act 1991 (c. 53, SIF 39:1)\" href=/id/ukpga/1991/53\n[115] link \"Criminal Justice Act 1988 (c. 33, SIF 39:1)\" href=/id/ukpga/1988/33\n[120] link \"Police and Criminal Evidence Act 1984 (c. 60, SIF 95)\" href=/id/ukpga/1984/60\n[124] link \"Criminal Justice Act 1988 (c. 33, SIF 39:1)\" href=/id/ukpga/1988/33\n[129] link \"Criminal Justice Act 1982 (c. 48, SIF 39:1)\" near \"Words substituted by virtue of Criminal Justice Act 1982 (c.\" href=/id/ukpga/1982/48\nPAGE TEXT:\nSkip to main content\nSkip to navigation\nCookies on Legislation.gov.uk\nThe cookies on legislation.gov.uk do two things: they remember any settings you've chosen so you don't have to choose them on every page, and they help us understand how people browse our website, so we can make improvements and f\n…\nLINES THAT SAY \"1968 CHAPTER\":\nstatus warnings\nTheft Act 1968\n1968 CHAPTER 60\nAn Act to revise the law of England and Wales as to theft and similar or associated offences, and in connection therewith to make provision as to criminal proceedings by one party to a marriage against the other, and to make certain amendments extending beyond England and Wales in the Post Office Act 1953 and other enactments; and for other purposes connected therewith.\n[26th July 1968]\n(129 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "84ac51eae3531619",
+   "answer": "60",
+   "evidence": "1968 CHAPTER 60"
+  },
+  "s": 0.72,
+  "chars": 151,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"60\",\"evidence\":\"1968 CHAPTER 60\",\"url\":\"https://www.legislation.gov.uk/ukpga/1968/60\",\"by\":\"you\",\"saved\":true}"
+ }
+]

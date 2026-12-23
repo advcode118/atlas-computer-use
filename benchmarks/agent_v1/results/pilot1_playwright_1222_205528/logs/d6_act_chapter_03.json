@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.legislation.gov.uk/ukpga/1991/65/contents"
+  },
+  "s": 0.25,
+  "chars": 422,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.legislation.gov.uk/ukpga/1991/65/contents');\n```\n### Page\n- Page URL: https://www.legislation.gov.uk/ukpga/1991/65/contents\n- Page Title: Dangerous Dogs Act 1991\n- Console: 2 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-22T20-55-59-070Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-22T20-55-58-824Z.log#L1-L2"
+ }
+]

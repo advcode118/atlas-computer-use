@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open the Samoyed breed page and find its breed group",
+   "start_url": "https://www.akc.org/dog-breeds/samoyed/",
+   "values": {
+    "breed": "Samoyed"
+   },
+   "look": "Working Group"
+  },
+  "s": 4.13,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"WORKING GROUP »\",\"evidence\":\"WORKING GROUP »\",\"url\":\"https://www.akc.org/dog-breeds/Samoyed/\",\"by\":\"saved route\",\"skill_id\":\"act_1a9b72cb10bb4825\"}"
+ }
+]

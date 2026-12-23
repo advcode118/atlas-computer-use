@@ -1,0 +1,93 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate weight in lb for river rock with total area 515 square feet and depth 4 inches",
+   "start_url": "https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php",
+   "values": {
+    "material": "river rock",
+    "area": "515",
+    "depth": "4",
+    "area_unit": "square feet",
+    "depth_unit": "inches",
+    "weight_unit": "lb"
+   },
+   "look": "Weight",
+   "allow_sends": true
+  },
+  "s": 1.12,
+  "chars": 5637,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2f653c2db09c805c\",\"saved_pieces\":[{\"piece_id\":\"p_1e33df3a1b\",\"steps\":[\"fill textbox \\\"Area =\\\" = \\\"{area}\\\"\"],\"inputs\":[\"area\"],\"starts_on\":\"/calculators/construction/gravel-calculator.php\",\"ends_on\":\"/calculators/construction/gravel-calculator.php\"},{\"piece_id\":\"p_6dea53bc3f\",\"steps\":[\"fill textbox \\\"Depth =\\\" = \\\"{depth}\\\"\",\"click button \\\"Calculate\\\"\"],\"inputs\":[\"depth\"],\"starts_on\":\"/calculators/construction/gravel-calculator.php\",\"ends_on\":\"/calculators/construction/gravel-calculator.php\"}],\"hint\":\"If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\"}\nURL: https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php\nTITLE: Gravel Calculator\nELEMENTS (use the number in `el`):\n[0] img \"Calculator Soup Logo\" near \"Calculator Soup®\"\n[1] link \"Calculator Soup\" href=/\n[2] combobox \"Search\" type=search near \"Calculator Soup®\"\n[3] link \"Contact\" href=/suggest-calculator.php\n[4] link \"Calculator Index\" href=/calculators/\n[5] link \"Basic Calculator\" href=/calculators/math/basic.php\n[6] link \"Calculators\" href=https://www.calculatorsoup.com\n[7] link \"Construction\"\n[8] link \"Gravel Calculator\" href=/calculators/construction/grav…\n[9] combobox \"Calculate for a\" near \"Total area\" value=\"Total area\" options=[\"Total area\", \"Rectangle\", \"Circle\", \"Triangle\"]\n[10] link \"help me choose\"\n[11] combobox \"Gravel Type: (help me choose)\" near \"Pea gravel\" value=\"Pea gravel\" options=[\"River rock\", \"Lava rock\", \"Pea gravel\", \"Crushed stone #57\", \"Crushed stone #411\", \"Dense graded (DGA/QP)\", \"Bank run gravel\", \"Decomposed granite\", \"Marble chips\", \"Riprap\", \"Fine gravel\", \"Medium gravel\"] (15 in all)\n[12] textbox \"Area =\" near \"in²\" invalid=\"Please fill out this field.\"\n[13] combobox \"area unit\" near \"in²\" value=\"ft²\" options=[\"in²\", \"ft²\", \"yd²\", \"acre\", \"hectare\", \"cm²\", \"m²\"]\n[14] textbox \"Depth =\" near \"in\" invalid=\"Please fill out this field.\"\n[15] combobox \"depth unit\" near \"in\" value=\"in\" options=[\"in\", \"ft\", \"yds\", \"cm\", \"m\"]\n[16] textbox \"Compaction = Typically 5-30% extra\" near \"Compaction =\"\n[17] textbox \"Waste & Overrun = Typically 5-15% extra\" near \"Waste & Overrun =\"\n[18] combobox \"currency\" near \"price\" value=\"$\" options=[\"$\", \"£\", \"€\"]\n[19] textbox \"price\" near \"currency\" value=\"0\"\n[20] combobox \"per\" near \"cubic foot\" value=\"cubic yard\" options=[\"cubic foot\", \"cubic yard\", \"cubic meter\", \"US ton\", \"long ton\", \"metric ton\"]\n[21] button \"Calculate\" near \"Gravel Volume Calculator\" value=\"Calculate\"\n[22] button \"Clear\" type=reset near \"Gravel Volume Calculator\" value=\"Clear\"\n[24] textbox \"Share this Calculation\"\n[27] img \"Different types of gravel, pea gravel, river rock, crushed stone #57, crushed st\" near \"Back to top\"\n[29] button \"What's the formula for calculating amount of gravel?\" near \"What are typical gravel depths?\"\n[30] button \"What are typical gravel depths?\" near \"What's the formula for calculating amount of gravel?\"\n[31] button \"Which type of gravel should I use (pea gravel, #57, DGA)?\" near \"What's the formula for calculating amount of gravel?\"\n[32] button \"How much area does one cubic yard cover?\" near \"What's the formula for calculating amount of gravel?\"\nPAGE TEXT:\nBox \"price\": 0\nskip to calculator answer\nskip to calculator start\nskip to main content\nCalculator Soup®\nOnline Calculators\nSearch\nContact | Calculator Index\nBasic Calculator\nCalculators > Construction > Gravel Calculator\nGravel Calculator\nCalculate the volume of gravel you need for any area at any d\n…\nLINES THAT SAY \"Weight\":\nVolume:\nDensity:\nWeight:\nTons of Material:\nCost of Material:\n…\nHow much gravel you need depends on the dimensions of your project. Find the length and width of the area you need to fill with gravel, then specify the depth required.\nIn general it's wise to plan for material compaction, spillage, or other loss. Depending on the scale of your design it's a good idea to add 5-15% extra material to your calculated volume to account for compaction and waste.\nTo determine how many tons you need, multiply cubic yards by gravel density in pounds per cubic yard. Gravel weights are provided in the answer in pounds, kilograms, US tons, long tons, and metric tons.\nCalculate Gravel Volume\nMeasure area: length × width = square feet\n…\nFind volume in ft3: cubic feet = area in ft² × depth in ft\nConvert to cubic yards yd3: cubic yards = cubic feet ÷ 27\nCalculate weight: pounds = cubic yards × material density in pounds per cubic yard\nExample: Calculate Amount of Pea Gravel for a Patio\nYou have a patio space that is 20 feet long and 10 feet wide. You need a gravel base depth of 3 inches.\n…\nFind the volume: 200 ft² × 0.25 ft = 50 ft³\nConvert to yd³: 50 ft3÷ 27 = 1.85 yd³\nWant to know the weight? If the pea gravel density is 2,565 pounds per cubic yard, multiply volume by density: 1.85 yd³ × 2,565 lb/yd³ = 4745.25 pounds\nTypes of Gravel in this Calculator\nThere are many types of gravel, and each has its own appearance, weight and density, and practical use.\n Back to top\nThe tables below list generally available gravel varieties with their associated stone sizes, densities, and typical uses. Densities included are generally accepted for the specific material, rounded to whole numbers for calculating weight estimates. These measures don't account for potential water or moisture in the material which could impact actual weight.\n(19 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2f653c2db09c805c",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 11,
+     "value": "River rock"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "515"
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "4"
+    },
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 1.84,
+  "chars": 5748,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2f653c2db09c805c\",\"did\":[\"- choose combobox \\\"Gravel Type: (help me choose)\\\" = \\\"River rock\\\" -> ok\",\"- fill textbox \\\"Area =\\\" = \\\"515\\\" -> ok\",\"- fill textbox \\\"Depth =\\\" = \\\"4\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php\nTITLE: Gravel Calculator\nELEMENTS (use the number in `el`):\n[0] img \"Calculator Soup Logo\" near \"Calculator Soup®\"\n[1] link \"Calculator Soup\" href=/\n[2] combobox \"Search\" type=search near \"Calculator Soup®\"\n[3] link \"Contact\" href=/suggest-calculator.php?pageur…\n[4] link \"Calculator Index\" href=/calculators/\n[5] link \"Basic Calculator\" href=/calculators/math/basic.php\n[6] link \"Calculators\" href=https://www.calculatorsoup.com\n[7] link \"Construction\"\n[8] link \"Gravel Calculator\" href=/calculators/construction/grav…\n[9] combobox \"Calculate for a\" near \"Total area\" value=\"Total area\" options=[\"Total area\", \"Rectangle\", \"Circle\", \"Triangle\"]\n[10] link \"help me choose\"\n[11] combobox \"Gravel Type: (help me choose)\" near \"Pea gravel\" value=\"River rock\" options=[\"River rock\", \"Lava rock\", \"Pea gravel\", \"Crushed stone #57\", \"Crushed stone #411\", \"Dense graded (DGA/QP)\", \"Bank run gravel\", \"Decomposed granite\", \"Marble chips\", \"Riprap\", \"Fine gravel\", \"Medium gravel\"] (15 in all)\n[12] textbox \"Area =\" near \"in²\" value=\"515\"\n[13] combobox \"area unit\" near \"in²\" value=\"ft²\" options=[\"in²\", \"ft²\", \"yd²\", \"acre\", \"hectare\", \"cm²\", \"m²\"]\n[14] textbox \"Depth =\" near \"in\" value=\"4\"\n[15] combobox \"depth unit\" near \"in\" value=\"in\" options=[\"in\", \"ft\", \"yds\", \"cm\", \"m\"]\n[16] textbox \"Compaction = Typically 5-30% extra\" near \"Compaction =\"\n[17] textbox \"Waste & Overrun = Typically 5-15% extra\" near \"Waste & Overrun =\"\n[18] combobox \"currency\" near \"price\" value=\"$\" options=[\"$\", \"£\", \"€\"]\n[19] textbox \"price\" near \"currency\" value=\"0\"\n[20] combobox \"per\" near \"cubic foot\" value=\"cubic yard\" options=[\"cubic foot\", \"cubic yard\", \"cubic meter\", \"US ton\", \"long ton\", \"metric ton\"]\n[21] button \"Calculate\" value=\"Calculate\"\n[22] button \"Clear\" type=reset value=\"Clear\"\n[24] textbox \"Share this Calculation\" value=\"https://www.calculatorsoup.com/calculators/construction/grav\"\n[27] img \"Different types of gravel, pea gravel, river rock, crushed stone #57, crushed st\" near \"Back to top\"\n[29] button \"What's the formula for calculating amount of gravel?\" near \"What are typical gravel depths?\"\n[30] button \"What are typical gravel depths?\" near \"What's the formula for calculating amount of gravel?\"\n[31] button \"Which type of gravel should I use (pea gravel, #57, DGA)?\" near \"What's the formula for calculating amount of gravel?\"\n[32] button \"How much area does one cubic yard cover?\" near \"What's the formula for calculating amount of gravel?\"\nPAGE TEXT:\nBox \"price\": 0\nBox \"Share this Calculation\": https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php?given_data=area&material=River+Rock&area=515&area_unit=square+foot&depth=4&input_d=inch&compaction=&waste=&currency=USD&cost=0&cost_unit=cubic_yard&action=solve&shr=1\nskip to calculator answer\nskip to calculator start\nskip to main content\nCalculator Soup®\nOnline Calculators\nSearch\nContact | Calculator Index\nBasic Calculator\nCalculators > Construction > Gravel Calculator\nGravel Calculator\nCalculate the volume of gravel you need for any area at any depth. Estimate gravel for your driveway, patio, construction base, drainage plan or erosion control project. Input your dimensions and gravel type.\nGravel Volume Calculator\nCalculate for a \nTotal area\nRectangle\nCircle\nTriangle\nGravel Type: (help me choose)\nPea gravel\nRiver rock\nCrushed stone #57\nCrushed stone #411\nDense graded (DGA/QP)\nBank run gravel\nDecomposed granite\nLava rock\nMarble chips\nRiprap\nFine gravel\nMedium gravel\nCoarse gravel\nExtra coarse\nEnter your custom density\nArea =\t\t\nin²\nft²\nyd²\nacre\nhectare\ncm²\nm²\nDepth =\t\t\nin\nft\nyds\ncm\nm\nAdjustments optional\nCompaction =\nTypically 5-30% extra\t\t%\nWaste & Overrun =\n\n…(further down)\nCalculate estimated gravel volume for your construction or landscaping project. Whether you're working on a road base, drainage and fill, driveway, walkway or patio, this calculator accurately estimates how much gravel you need.\nIn the calculator choose commonly available gravel material like pea gravel, river rock, crushed stone, dense graded aggregate DGA, quarry process QP, bank run, decomposed granite, lava rock, marble chips or riprap.\nYou can also calculate amount of gravel using gravel size categories like fine, medium, coarse or extra coarse. Enter a custom gravel density if that information is important to your calculation and is available.\nEstimate Gravel Cost\n…(further down)\nCalculating Area of Irregular Shapes\nFor irregular areas, divide the space into basic shapes, figure each area and add the totals. For example if you have an \"L\" shape, divide that into two individual rectangles and calculate the total area of those two sections. If you already know the total area of your space you can enter that number as well.\nHow Much Gravel Do I Need?\nHow much gravel you need depends on the dimensions of your project. Find the length and width of the area you need to fill with gravel, then specify the depth required.\n…(further down)\nPea Gravel 4-10 1/8-3/8 1,522 2,565 Walkways, decorative, playgrounds\nRiver Rock 25-50 1-2 1,682 2,835 Landscaping, drainage, decorative\nCrushed Stone #57 12-19 1/2-3/4 1,442 2,431 Driveways, drainage, concrete mix\nCrushed Stone #411 0-19 0-3/4 1,682 2,835 Base layer, compactable, driveways\n…(more text below)\n(19 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2f653c2db09c805c",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "18,025"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 97,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2f653c2db09c805c\"}\nnothing on this page says '18,025'"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2f653c2db09c805c",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "Weight:"
+    }
+   ]
+  },
+  "s": 0.09,
+  "chars": 480,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2f653c2db09c805c\"}\n  1,682 kg/m3\n  2,835 lb/yd3\nWeight:\n  18,026 lb\n  8,176 kg\n…\nFind volume in ft3: cubic feet = area in ft² × depth in ft\nConvert to cubic yards yd3: cubic yards = cubic feet ÷ 27\nCalculate weight: pounds = cubic yards × material density in pounds per cubic yard\nExample: Calculate Amount of Pea Gravel for a Patio\nYou have a patio space that is 20 feet long and 10 feet wide. You need a gravel base depth of 3 inches."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "2f653c2db09c805c",
+   "answer": "18,026 lb",
+   "evidence": "  18,026 lb"
+  },
+  "s": 0.52,
+  "chars": 185,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"18,026 lb\",\"evidence\":\"18,026 lb\",\"url\":\"https://www.calculatorsoup.com/calculators/construction/gravel-calculator.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

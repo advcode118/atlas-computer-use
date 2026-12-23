@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up package htop in branch v3.18 for x86_64 and tell me its licence",
+   "start_url": "https://pkgs.alpinelinux.org/package/v3.18/main/x86_64/htop",
+   "values": {
+    "package": "htop",
+    "branch": "v3.18",
+    "arch": "x86_64"
+   },
+   "look": "License"
+  },
+  "s": 0.49,
+  "chars": 2029,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9ef22fb45d00ee78\"}\nURL: https://pkgs.alpinelinux.org/package/v3.18/main/x86_64/htop\nTITLE: htop - Alpine Linux packages\nELEMENTS (use the number in `el`):\n[0] checkbox \"\" type=checkbox near \"Packages\" value=\"on\" unchecked\n[1] link \"Packages\"\n[2] link \"Contents\"\n[3] link \"Flagged\"\n[4] link \"How to flag\" href=/flagging\n[5] link \"wiki\" href=https://wiki.alpinelinux.org/\n[6] link \"mirrors\" href=https://mirrors.alpinelinux.org/\n[7] link \"gitlab\" href=https://gitlab.alpinelinux.org/\n[8] link \"git\" href=https://git.alpinelinux.org/\n[9] link \"https://htop.dev/\" near \"Project https://htop.dev/\" href=https://htop.dev/\n[10] link \"htop\" near \"Origin htop\"\n[11] link \"84a227baf001b6e0208e3352b294e4d7a40e93de\" href=https://gitlab.alpinelinux.org/alpine/aports/-/commit/84a227…\n[12] link \"Git repository\" href=https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.18-sta…\n[13] link \"Build log\" href=https://build.alpinelinux.org/buildlogs/build-3-18-x86_64/ma…\n[15] link \"Contents of package\" near \"Contents Contents of package\" href=/contents?name=htop&repo=main&branch=v3.18&arch=x86_64\n[16] link \"Flag\" near \"Package htop\" href=/flagging\n[17] button \"Depends (2)\" near \"Required by (0)\"\n[19] button \"Required by (0)\" near \"Depends (2)\"\n[20] button \"Sub Packages (1)\" near \"Depends (2)\"\n[21] button \"Provides (1)\" near \"Depends (2)\"\n[22] button \"Install if (0)\" near \"Depends (2)\"\nPAGE TEXT:\nPackages\nContents\nFlagged\nHow to flag\nwiki\nmirrors\ngitlab\ngit\nPackage details\nPackage\thtop\nVersion\t3.2.2-r1\nDescription\tInteractive process viewer\nProject\thttps://htop.dev/\nLicense\tGPL-2.0-or-later\nBranch\tv3.18\nRepository\tmain\nArchitecture\tx86_64\nSize\t116.1KiB\nInstalled size\t304.0KiB\nOrigin\thtop\nMai\n…\nLINES THAT SAY \"License\":\nDescription\tInteractive process viewer\nProject\thttps://htop.dev/\nLicense\tGPL-2.0-or-later\nBranch\tv3.18\nRepository\tmain\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9ef22fb45d00ee78",
+   "answer": "GPL-2.0-or-later",
+   "evidence": "License\tGPL-2.0-or-later"
+  },
+  "s": 0.27,
+  "chars": 189,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"GPL-2.0-or-later\",\"evidence\":\"License GPL-2.0-or-later\",\"url\":\"https://pkgs.alpinelinux.org/package/v3.18/main/x86_64/htop\",\"by\":\"you\",\"saved\":true}"
+ }
+]
