@@ -2,7 +2,7 @@
 
 The rules were written down before the run: [PREREG_blind1.md](PREREG_blind1.md). An agent (`gpt-6.2-sol`, low effort) did the same 60 tasks on 12 websites that Compass was not worked on with, once with Compass (`25783ddf`) and once with Playwright MCP `0.0.84`.
 
-**Compass was more accurate. It missed the targets for cost, and most tasks took longer.**
+**At least as accurate as Playwright MCP: 59 right against 56, a difference that chance can explain. Compass missed the targets for cost, and most tasks took longer.**
 
 | | Compass | Playwright MCP |
 |---|---|---|
@@ -24,7 +24,7 @@ The rules were written down before the run: [PREREG_blind1.md](PREREG_blind1.md)
 **Targets**
 1. At least 95% as many right answers: met (59 to 56).
 2. Repeats cheaper and faster than with Playwright MCP: **missed**. They cost twice as much. The mean time is the same only because of two very slow Playwright tasks (250 s and 78 s); the median is 4 seconds longer.
-3. First visits at most 1.2 times the cost and time: met for the means (cost 1.20 times), not for the median cost (1.8 times).
+3. First visits at most 1.2 times the cost and time: met for the mean time; **missed for cost**, by a hair for the mean (1.202 times) and clearly for the median (1.8 times).
 
 **Why.** Compass earns its keep when a repeat follows a saved route. Here that happened in 5 of 48 repeats, so nearly every task was done afresh, with longer pages and longer tool descriptions than Playwright's. On the sets it was developed with, about half of the repeats did.
 
@@ -41,3 +41,5 @@ Four of Playwright's answers (f8_02 to _05) were given without opening the site 
 **One more fault, seen in the logs.** In f2_auto_loan_03 a saved route without gaps gave Compass's agent the payment for another loan, marked as verified, although the agent had passed nine values. The agent saw that and did the task afresh, so the final answer was right. It is still a wrong answer from Compass and is being fixed.
 
 No task was left out. Nothing was run again. Spent: $0.99 and $0.58.
+
+**Corrections, 23 December 2026**, after an independent audit: this file first said "Compass was more accurate" and called the target for the mean cost of first visits met. timeanddate.com and geonames.org were in lookup sets made long before Compass had this server.

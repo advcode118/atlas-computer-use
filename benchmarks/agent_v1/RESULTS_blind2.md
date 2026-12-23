@@ -1,15 +1,15 @@
 # Agent benchmark, blind set 2: result (23 December 2026)
 
-The rules were written down before the run: [PREREG_blind2.md](PREREG_blind2.md). An agent (`gpt-6.2-sol`, low effort) did the same 60 tasks on 12 websites that no earlier set had used, once with Compass (`0d8733ab`) and once with Playwright MCP `0.0.84`.
+The rules were written down before the run: [PREREG_blind2.md](PREREG_blind2.md). An agent (`gpt-6.2-sol`, low effort) did the same 60 tasks on 12 websites, once with Compass (`0d8733ab`) and once with Playwright MCP `0.0.84`.
 
-**As accurate as Playwright MCP and a little faster on average. The cost target is missed again: 1.4 times as much.**
+**As accurate as Playwright MCP. The cost target is missed again: 1.4 times as much.** The mean time is a little shorter only because of one site: without `g3_indexation`, where Playwright MCP waited out long timeouts, it is 12.0 s for Compass and 10.5 s for Playwright MCP.
 
 | | Compass | Playwright MCP |
 |---|---|---|
 | Right | **58 of 60** | 57 of 60 |
 | Wrong | 2 | 3 |
-| Cost per task: mean / median / p90 | $0.0133 / 0.0131 / 0.0234 | **$0.0095 / 0.0082 / 0.0207** |
-| Seconds per task: mean / median / p90 | **12.4 / 10.9 / 20.3** | 13.6 / 11.2 / 25.1 |
+| Cost per task: mean / median / p90 | $0.0133 / 0.0131 / 0.0233 | **$0.0095 / 0.0082 / 0.0197** |
+| Seconds per task: mean / median / p90 | **12.4 / 10.9 / 19.0** | 13.6 / 11.2 / 19.4 |
 | First visits (12): cost, seconds (means) | $0.0146, 14.4 | $0.0106, 15.7 |
 | Repeats (48): cost, seconds (means) | $0.0130, 11.8 | $0.0092, 13.1 |
 
@@ -22,7 +22,7 @@ The rules were written down before the run: [PREREG_blind2.md](PREREG_blind2.md)
 
 **Targets**
 1. At least 95% as many right answers: met (58 to 57).
-2. Repeats cheaper and faster than with Playwright MCP: **missed for cost** (1.41 times), met for the mean time; the median time is the same.
+2. Repeats cheaper and faster than with Playwright MCP: **missed for cost** (1.41 times), met for the mean time (thanks to that one site); the median time is the same.
 3. First visits at most 1.2 times the cost and time: **missed for cost** (1.38 times), met for the mean time (0.92 times); the median time is 1.17 times.
 
 Against set 1 the cost per task went from 1.74 to 1.40 times Playwright's. The tasks are others, so this is only a hint.
@@ -41,3 +41,9 @@ Against set 1 the cost per task went from 1.74 to 1.40 times Playwright's. The t
 Compass marked neither of its two wrong answers as verified: the agent gave them without asking Compass to check them.
 
 No task was left out. Nothing was run again. Spent: $0.80 and $0.57.
+
+**Corrections, 23 December 2026**, after an independent audit of this file:
+- The p90 figures were first given as $0.0234 / $0.0207 and 20.3 s / 25.1 s, by another rule than in set 1 (the 55th of 60 instead of the 54th). They now follow set 1's. The time lead of 5 seconds they showed was not real.
+- "A little faster on average" now says that it rests on one site.
+- The preregistration says that no task file of this repository had used these websites. That is wrong for olympedia.org (`g5_athlete`, 5 tasks), which was in an old lookup set. Without it: 53 of 55 right against 52.
+- The last product commit is 4 seconds older than the preregistration, so the tasks were probably already written while the code could still change. Nothing in that commit is about these sites. From the next set on, the code is frozen before the tasks are written.
