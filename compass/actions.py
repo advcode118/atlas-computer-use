@@ -29,6 +29,7 @@ import secrets
 import shutil
 import tempfile
 import time
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,10 +37,10 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import DEEP_JS, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
+from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
@@ -851,10 +852,11 @@ def _own_marks(shown: str, typed: str) -> bool:
     return bool(b) and (a == b or a.isdigit() and b.isdigit() and int(a) == int(b) or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 
 
-def same_option(a: Any, b: Any) -> bool:
-    """"Yard" for "Yards", "extra large" for "Extra Large"."""
+def same_option(a: Any, b: Any, months: bool = False) -> bool:
+    """"Yard" for "Yards", "extra large" for "Extra Large", and where the list has the ``months``, "M\u00e4rz" for "March"."""
     one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
-    return bool(_low(a)) and one(a) == one(b)
+    plain = lambda x: "".join(c for c in unicodedata.normalize("NFKD", one(x)) if not unicodedata.combining(c))  # noqa: E731
+    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or months and same_month(a, b))
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
@@ -2046,10 +2048,10 @@ class Tab:
     def _purpose(self, verb: str, sel: str, value: str) -> str:
         """What the page may post for this step when sending was not allowed: see ``compass.guards.purpose``."""
         web = self.session._web
-        self.only_asks = False
+        self.only_asks = web._does = False
         account = self.committed or getattr(web, "_state", None) or getattr(web, "basic", None)
-        if account or web._approved and verb not in ("click", "press"):
-            return ""  # allowed, asked about, or in someone's account, where a setting may save itself
+        if account:
+            return ""  # in someone's account, where a setting may save itself
         if verb in ("goto", "scroll", "hover", "back", "wait", "switch_tab", "close_tab"):
             return "looks"
         if verb not in ("click", "press", "fill", "choose", "check", "uncheck") or not sel and verb != "press":
@@ -2060,8 +2062,12 @@ class Tab:
             raise
         except Exception:  # noqa: BLE001 - when in doubt, sending needs a yes
             return ""
+        web._does = verb in ("click", "press") and bool(DOES_FOR_YOU.match(str(about.get("name") or ""))) and not about.get("cookies")
         what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
-        self.only_asks = bool(what)  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
+        # a list that posts when something is chosen in it may be a setting: only a box to search in just asks
+        self.only_asks = bool(what) and (verb in ("click", "press") or bool(about.get("search")))  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
+        if web._sends_nothing:  # what an answered cookie notice or a link posts is dropped, all else stops the step
+            return "looks" if what == "looks" or what and about.get("cookies") else ""
         return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
@@ -2145,8 +2151,9 @@ class Tab:
                 self.chose_in = sel
             elif verb == "choose":
                 kept, texts = self._of(loc, CHOICES_JS)
+                months = lists_months([text for text, _ in texts])
                 if kept:
-                    at = [n for n, (text, own) in enumerate(texts) if same_option(text, value) or own == str(value)]
+                    at = [n for n, (text, own) in enumerate(texts) if same_option(text, value, months) or own == str(value)]
                     if len(at) != 1:
                         raise PageError(f"no single option is called {str(value)[:60]!r}")
                     loc.select_option(index=[*kept, at[0]], timeout=3000)
@@ -2154,7 +2161,7 @@ class Tab:
                     try:
                         loc.select_option(label=str(value), timeout=600)
                     except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
-                        alike = [text for text, _ in texts if same_option(text, value)]
+                        alike = [text for text, _ in texts if same_option(text, value, months)]
                         loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
@@ -2716,6 +2723,8 @@ class Tab:
         return getattr(self.session, "locked", False)
 
     def close(self) -> None:
+        if not self.session._web._approved:
+            self.session._web._sends_nothing = True  # nor what a page posts when it is left
         try:
             self.session.close()
         except Exception:  # noqa: BLE001
@@ -3033,7 +3042,7 @@ def acting_params(skill: dict) -> set[str]:
     A parameter that only shows up in what the page says afterwards does not steer anything, so a route with one
     replays only the task it was learned on (an exact repeat), never one with another value.
     """
-    used: set[str] = set(skill.get("about") or [])  # those have to be in the heading of the page the answer is read from
+    used: set[str] = {*(skill.get("about") or []), *(skill.get("shown") or {})}  # the page the answer is read from has to say them
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
     tied = False
     for st in skill.get("steps") or []:
@@ -3112,6 +3121,19 @@ def names_in(task: str) -> set[str]:
     rest = _URL_IN_TEXT.sub(" ", task)
     starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?:]\s+)([^\W\d_]\w*)", rest)}
     return {_low(w) for w in re.findall(r"\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+
+
+def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
+    """Does the page still say what it said of the thing the route was learned with ("Sweden"), or not what the task says now ("Finland")?"""
+    says = lambda v: bool(re.search(_bounded(_low(v)), _low(text)))  # noqa: E731
+    # "New York" is not York: it has to stand somewhere without another name beside it
+    alone = lambda v: any(not re.search(r"[A-Z][\w'\u2019.-]* $", text[:m.start()]) and not re.match(r" [A-Z]", text[m.end():]) for m in re.finditer(rf"(?<![^\W_]){re.escape(squash(v))}(?![^\W_])", text, re.I))  # noqa: E731
+    return any(_low(values.get(n)) != _low(old) and (says(old) or not alone(values.get(n) or "-")) for n, old in (skill.get("shown") or {}).items())
+
+
+def no_such_part(skill: dict, values: dict[str, str]) -> bool:
+    """Does the route type a part that a value does not have: the third number of "205/55"?"""
+    return any(m.group(1) in values and not _filled(m, values) for st in skill.get("steps") or [] for m in _PLACE.finditer(str(st.get("value") or "")) if m.group(2))
 
 
 def says_fixed(skill: dict, task: str) -> bool:
@@ -3253,7 +3275,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None  # a list the page draws shows its choice in its own way
-        if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value)
+        if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value, True)
                                          for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
             return False, "value_mismatch", info
     elif verb in ("check", "uncheck"):

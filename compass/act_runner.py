@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import choose, sessions, several
 from compass.calendars import with_days
-from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, moves, times_in
+from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, moves, times_in
 from compass import fields
 from compass.actions import (
     AMOUNT,
@@ -93,6 +93,8 @@ from compass.actions import (
     mirrored,
     is_title,
     names_page,
+    no_such_part,
+    shows_other,
     whole_in,
     same_kind,
     same_step,
@@ -348,6 +350,9 @@ def _as_said(answer: str, evidence: str) -> str:
     parts = [re.escape(x) for x in re.split(r"[\s,;:|()\u2013\u2014-]+", answer) if x]
     m = re.search(r"(?<!\w)" + r"[\s,;:|()\u2013\u2014-]+".join(parts) + r"(?!\w)", evidence, re.I) if len(parts) > 1 else None
     return m.group(0) if m else ""
+
+
+_PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
 class ActionRunner:
@@ -798,6 +803,9 @@ class ActionRunner:
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
         if not start:
+            if no_such_part(skill, values):
+                trace.failed_at, trace.failure = 0, "off_route"
+                return tab, False, "off_route", None, "", skill
             tab.stood = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
         before, i = tab.stood, start
         landed: tuple[str, str] | None = None  # the page a link was followed to: as recorded, as it is
@@ -867,7 +875,7 @@ class ActionRunner:
                 i += 2 if why == "no_change" else 1
                 continue
             if not ok and why == "no_change" and i == len(skill["steps"]) - 1 and "pieces" not in skill and (
-                    skill.get("answer") or {}).get("kind") != "fact" and (got := self._elsewhere(tab, skill, step, values, exact)):
+                    skill.get("answer") or {}).get("kind") != "fact" and not skill.get("shown") and (got := self._elsewhere(tab, skill, step, values, exact)):
                 trace.steps[-1].update(ok=True, check="passed", how="another page, the same words")
                 trace.sent = list(tab.sent)
                 return tab, True, "", *got, skill
@@ -949,6 +957,8 @@ class ActionRunner:
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
         head, path = tab.head(), unquote(urlsplit(tab.state()[0]).path)
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
+        if skill.get("shown") and shows_other(skill, values, tab.state()[1]):
+            return False
         return not said or any((is_title if skill.get("titled") else names_page)(v, head) for v in values.values() if v) and all(names_page(v, head) or whole_in(v, path) for v in said)
 
     @staticmethod
@@ -2117,6 +2127,7 @@ class ActionRunner:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
+        skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         if not moved and not any((s.get("after") or {}).get("url") for s in steps):
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
         if any(n not in secret and is_title(v, out.get("head") or "") for n, v in params.items()):
@@ -2130,8 +2141,13 @@ class ActionRunner:
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}
-        if idle and fixed is None and not secret & set(idle) and not any(
-                re.search(r"pass|pwd|secret|token|pin|card|email|phone", n, re.I) for n in idle):
+        # but one that the page of the answer says, and the start did not, tells whose page it is ("Sweden" of a skier): another one's says another
+        shown = {n: v for n, v in idle.items() if n not in secret and not _PRIVATE.search(n) and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
+            steps and not moved and value_in(str(out.get("start_text") or ""), {n: v}))} if acting_params(skill) and not out.get("table") else {}
+        if shown:
+            skill["shown"] = shown
+            idle = {n: v for n, v in idle.items() if n not in shown}
+        if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
             skill["fixed"] = sorted(fixed.values())

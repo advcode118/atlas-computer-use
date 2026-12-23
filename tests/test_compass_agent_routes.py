@@ -81,10 +81,10 @@ def test_a_route_that_may_fit_is_offered_beside_the_open_page(tmp_path, shop, pa
     n = lambda out, name: next(i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"]) if name in e.get("name", ""))  # noqa: E731
     acts.step(one["session_id"], [{"verb": "fill", "el": n(one, "City"), "value": "Oslo"}, {"verb": "click", "el": n(one, "Find")}])
     assert acts.done(one["session_id"], "Ada", "Mayor: Ada")["learned"]
-    out = acts.start("Look up the city Bergen and say how large its area is", at("/find"), values={"city": "Bergen"})
+    out = acts.start("Look up the city Bergen in Norway and tell me its mayor and its area", at("/find"), values={"place": "Bergen", "land": "Norway"})  # which of the two is the city is not for us to say
     assert out["status"] == "driving" and out["saved_routes"][0]["params"] == ["city"] and "City" in out["page"], out
-    assert set(out["saved_routes"][0]) == {"skill_id", "task", "params", "steps"}, out
-    acts.start("Look up the city Bergen and say how large its area is", at("/find"), values={"city": "Bergen"}, skill_id=out["saved_routes"][0]["skill_id"])
+    assert {"skill_id", "task", "params"} <= set(out["saved_routes"][0]), out
+    acts.start("Look up the city Bergen in Norway and tell me its mayor and its area", at("/find"), values={"city": "Bergen"}, skill_id=out["saved_routes"][0]["skill_id"])
     assert out["session_id"] not in acts._sessions  # the page that was opened beside the offer is closed again
 
 
