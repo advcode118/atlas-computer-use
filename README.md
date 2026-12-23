@@ -22,28 +22,38 @@ There are two ways to use it:
 
 ### Tasks
 
-90 paired browser tasks (calculators, searches, lists, reference pages) of 21 kinds on 21 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. The tasks, answers and targets were fixed before the only run.
+269 paired browser tasks (calculators, searches, lists, reference pages) on 54 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. These are our last four sets with both tools (19, 20, 21 and 23), together. The tasks, answers and targets of each were fixed before its only run. Compass changed between sets, so they don't all measure the same version.
 
 | | Compass | Browser Use |
 |---|---:|---:|
-| Right answers | 88 of 90 | 90 of 90 |
-| Wrong answers | 2 | 0 |
-| Average time, first time (21) | 10.1s | 17.0s |
-| Average time, second time on (69) | 4.9s | 16.9s |
-| Average time, repeats finished on saved steps alone (47 of the 69) | 2.6s | 16.5s |
-| 90th percentile time, everything | 12.3s | 22.2s |
-| Cost of 100, first time | $1.33 | $1.57 |
-| Cost of 100, second time on | $0.24 | $1.81 |
+| Right answers, read by hand | 252 of 269 | 266 of 269 |
+| Wrong answers | 7 | 0 |
+| No answer | 10 | 3 |
+| Average time, first time (54) | 12.8s | 19.8s |
+| Average time, second time on (215) | 7.5s | 20.0s |
+| Average time, repeats finished on saved steps alone (95 of the 215) | 3.3s | 18.8s |
+| 90th percentile time, everything | 17.0s | 29.8s |
+| Cost of 100, first time | $1.41 | $2.04 |
+| Cost of 100, second time on | $0.53 | $2.15 |
 
-**The two wrong answers** were both on one site, on repeats, with no warning. It prints each label under its value, and Compass had saved where the state bird stood in the list. For two other states that place held something else. The released version checks the label beside a saved place and asks the model when it has moved. We made that fix after this run, so it isn't measured here; on pages like that, repeats will be a little slower.
+So repeats were 2.7 times faster and 4 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed one or passed only as marked by the program. Together they miss the ones for speed and accuracy.
 
-This run met all our targets: at least 95% as many right answers as Browser Use, first visits no more than 1.25 times its time and 1.2 times its cost, and repeats at least 3 times faster and 3 times cheaper. Two things to know about that. We relaxed the accuracy target the same day, before the last two sets were written; under the old one (at least as many right, no more wrong) this run would have failed. And it took eight sets: the seven before it, since 1.1.2, each missed at least one target.
+**What went wrong.** All seven wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, or a filter menu. We fixed each cause after its run, and only the first of those fixes is in 1.2.0.
 
-In the 18 earlier sets together (1,087 tasks), Compass got 1,042 right and 14 wrong, and Browser Use 1,028 right and 15 wrong. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
+**What favours Compass here:**
+
+- It ran the model at low effort. Browser Use ran at its default, medium.
+- It keeps its browser open between tasks. Browser Use started a new one for each, about 2 seconds a task. Without that, repeats would be about 2.4 times faster.
+
+**How we marked.** The program that marks answers refuses some right ones, mostly for being long, so we read every answer it called wrong: 21 of Browser Use's and 1 of ours were right. In the 18 earlier sets (1,087 tasks), read the same way, Compass got 1,046 right and 10 wrong, and Browser Use 1,040 right and 2 wrong. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
+
+### In an agent, through the MCP server
+
+Two tests of 60 tasks each on websites new to Compass's agent tools, against Playwright MCP, with the same agent and model. Compass was as accurate (117 right against 113 of 120) and took about as long on average, but **cost 1.7 and 1.4 times as much**. Only 15 of 96 repeats used saved steps, because tasks come back in other words. We're working on that. [Set 1](benchmarks/agent_v1/RESULTS_blind1.md), [set 2](benchmarks/agent_v1/RESULTS_blind2.md).
 
 ### Lookups
 
-400 paired lookups on 20 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. The questions, marking and targets were fixed before the first run.
+400 paired lookups on 20 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model (Compass at low effort, Browser Use at its default, medium). The questions, marking and targets were fixed before the first run.
 
 | | Compass | Browser Use |
 |---|---:|---:|
@@ -55,7 +65,7 @@ In the 18 earlier sets together (1,087 tasks), Compass got 1,042 right and 14 wr
 | Cost of 100, first question on a site | $1.81 | $1.03 |
 | Cost of 100, second time on | $0.45 | $1.03 |
 
-It pays off when you come back to a site with similar questions; the first one is no faster and costs more. Compass saves the route after it has answered, typically in another 7 seconds. The test waited for that before the next question and counted its cost. All these numbers are for the Python version.
+It pays off when you come back to a site with similar questions; the first one is no faster and costs more. Compass saves the route after it has answered, typically in another 7 seconds. The test waited for that before the next question and counted its cost. These costs miss a charge OpenAI adds for saving prompts, so both tools really cost a bit more: about 20% for a Compass call and 13% for a Browser Use one. All these numbers are for the Python version.
 
 This was the fourth test of this kind. The first was stopped early when it went badly, the second passed on easier questions, and the third missed our speed target (1.4 times faster after the first question, against a target of 3). This one reached 3.2. [Tasks, rules and every result](benchmarks/blind_v4).
 
