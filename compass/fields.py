@@ -90,13 +90,13 @@ def makes(steps: Any, values: dict[str, str], task: str) -> dict[str, dict[str, 
     for n, v in values.items():
         parts = set(re.findall(r"\{" + re.escape(n) + r"(?::(\w+))?\}", said))
         if parts and re.search(r"\d", str(v)) and kind_of(v) in ("number", "code"):
-            out[n] = {**_make(v, task, any(re.fullmatch(r"n\d+of\d+", p) for p in parts)), "part": "plain" if "plain" in parts else ""}
+            out[n] = {**_make(v, task, any(re.fullmatch(r"n\d+of\d+", p) for p in parts)), "part": "plain" if "plain" in parts else "all" if parts == {""} else ""}
     return out
 
 
 def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task: str) -> str:
     """The value that is no other one of the same sort: pounds for dollars, BCP 793 for RFC 2616, "v1.2.3-4" for an address. One
-    without the sign or the letters may be the same sort."""
+    without the sign or the letters may be the same sort, and so may a name without a number ("Celsius 233", "Emma") where all of it is typed."""
     for n, was in learned.items():
         if n not in values:
             continue
@@ -104,7 +104,7 @@ def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task:
         if any(now["lead"] and now["lead"] in str(v).casefold().split() for k, v in values.items() if k != n):
             now["lead"] = ""  # it is a value of its own ("NYC 10001")
         if now["sign"] and now["sign"] != was["sign"] or was["lead"] and now["lead"] and now["lead"] != was["lead"] or now.get("frame") != was.get("frame") or (
-                now["kind"] not in ("number", was["kind"])) or was["part"] == "plain" and was["kind"] == "number" and not re.fullmatch(
+                now["kind"] not in ("number", was["kind"]) and not (was["part"] == "all" and was["kind"] == "code")) or was["part"] == "plain" and was["kind"] == "number" and not re.fullmatch(
                 r"[$\u00a3\u20ac\u00a5]? ?\d[\d.,]*", str(values[n]).strip()):
             return n
     return ""
