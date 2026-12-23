@@ -36,9 +36,9 @@ There are two ways to use it:
 | Cost of 100, first time | $1.41 | $2.04 |
 | Cost of 100, second time on | $0.53 | $2.15 |
 
-So repeats were 2.7 times faster and 4 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed one or passed only as marked by the program. Together they miss the ones for speed and accuracy.
+So repeats were 2.7 times faster and 4 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed one or passed only as marked by the program. Together they miss two of the three: 2.7 times is under 3, and 252 against 266 right answers is 94.7%, just under 95%.
 
-**What went wrong.** All seven wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, or a filter menu. We fixed each cause after its run, and only the first of those fixes is in 1.2.0.
+**What went wrong.** All seven wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, or a filter menu. We fixed each cause after its run, and only the first of those fixes is in 1.2.0. The ten without an answer were two websites that asked for a human check. Compass never works round one: it stops and says so. Browser Use wasn't stopped there.
 
 **What favours Compass here:**
 

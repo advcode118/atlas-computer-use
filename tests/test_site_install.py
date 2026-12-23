@@ -91,6 +91,7 @@ def test_readme_gives_the_results_worked_out_from_every_run():
     assert (f"In the {r['old_sets']} earlier sets ({old['n']:,} tasks), read the same way, Compass got {old['right'][0]:,} right and {old['wrong'][0]} wrong, "
             f"and Browser Use {old['right'][1]:,} right and {old['wrong'][1]} wrong") in tasks
     assert "| Wrong answers | {} | {} |".format(*r["task_all"]["wrong"]) in tasks
+    assert f"right answers is {100 * r['task_all']['right'][0] / r['task_all']['right'][1]:.1f}%" in tasks
     speed = lambda off: (r["task_again"]["s"][1] - off) / r["task_again"]["s"][0]  # noqa: E731
     assert f"repeats were {speed(0):.1f} times faster" in tasks and f"repeats would be about {speed(build.LAUNCH_S):.1f} times faster" in tasks
     for table, kind, parts in ((tasks, "task", ("first", "again", "saved")), (lookups, "look", ("first", "again"))):
