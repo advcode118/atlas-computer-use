@@ -30,11 +30,32 @@ The model-generated answer is never treated as provenance.
 """
 from __future__ import annotations
 
-from .diagnostics import Diagnostic, is_receipt_audit_clean_readonly
-from .engine import CompassEngine, TriagerEngine, run, triage
-from .mcp_session import CompassMCPPolicy, CompassSessionManager
-from .models import CompassAction, CompassResult, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
-from .site_registry import SiteRegistry, SiteReport
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .diagnostics import Diagnostic, is_receipt_audit_clean_readonly
+    from .engine import CompassEngine, TriagerEngine, run, triage
+    from .mcp_session import CompassMCPPolicy, CompassSessionManager
+    from .models import CompassAction, CompassResult, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
+    from .site_registry import SiteRegistry, SiteReport
+
+# Loaded when asked for: ``compass`` uses only small parts of this package, and the engine is slow to import.
+_WHERE = {
+    "Diagnostic": "diagnostics", "is_receipt_audit_clean_readonly": "diagnostics",
+    **dict.fromkeys(("CompassEngine", "TriagerEngine", "run", "triage"), "engine"),
+    **dict.fromkeys(("CompassMCPPolicy", "CompassSessionManager"), "mcp_session"),
+    **dict.fromkeys(("CompassAction", "CompassResult", "GoalSpec", "StepTrace", "TriagerAction", "TriagerResult", "receipt_public_dict"), "models"),
+    **dict.fromkeys(("SiteRegistry", "SiteReport"), "site_registry"),
+}
+
+
+def __getattr__(name: str):
+    if name not in _WHERE:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value = getattr(import_module(f".{_WHERE[name]}", __name__), name)
+    return value
+
 
 __all__ = [
     "CompassAction",

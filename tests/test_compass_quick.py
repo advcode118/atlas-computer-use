@@ -108,3 +108,12 @@ def test_same_answer_needs_the_page_to_tie_it_to_the_new_item():
     assert not about(new, old, "http://x.test/all", "apple | MIT\nbanana | GPL")
     assert not about(new, old, "http://x.test/item/banana-split")
     assert not about({"item": "banana", "col": "origin"}, {"item": "apple", "col": "price"}, "http://x.test/item/banana")
+
+
+def test_the_server_starts_without_the_old_engine():
+    """The package ``atlas.compass`` also holds an engine that Compass does not use; importing it took a sixth of the start."""
+    import subprocess
+    import sys
+    said = subprocess.run([sys.executable, "-c", "import sys, compass.mcp_server, compass.act_agent; print('atlas.compass.engine' in sys.modules); from atlas.compass import CompassEngine; print(CompassEngine.__name__)"],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60).stdout.split()
+    assert said == ["False", "CompassEngine"], said
