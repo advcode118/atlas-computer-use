@@ -393,6 +393,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
     e.setAttribute('data-compass-i', String(i));
     const o = Object.assign({ i }, sp);
+    if (closestDeep(e, 'header,nav,footer,[role=banner],[role=navigation],[role=contentinfo]')) o.chrome = 1;
     if (['input', 'textarea'].includes(t)) { o.value = sp.type === 'password' ? (e.value ? '(filled)' : '') : (e.value || '').slice(0, 60); }
     if (['checkbox', 'radio'].includes(sp.role) || sp.role === 'switch') o.checked = !!(e.checked || e.getAttribute('aria-checked') === 'true');
     if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
@@ -460,12 +461,14 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     dom_count: document.body ? document.body.getElementsByTagName('*').length : 0,
   };
   const text = pageText();
+  const mainEl = document.querySelector('main,[role=main]');
+  const main_text = mainEl && vis(mainEl) && !every('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]').some(vis) ? (mainEl.innerText || '').trim() : '';
   const screen = [];  // what a scroll brought into view
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
     while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
       const b = r.getBoundingClientRect(); if (b.height && b.bottom > 0 && b.top < innerHeight) screen.push(t); } }
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length, boxes: boxes(), signs: signs(), screen, alerts, visuals, viewport };
-}""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS)
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), main_text: main_text.slice(0, %d), full: text.length, boxes: boxes(), signs: signs(), screen, alerts, visuals, viewport };
+}""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS, PAGE_CHARS)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
 # of its name needs no card to be found, so for it only a small block counts (a card that happens to be alone).
@@ -1739,17 +1742,25 @@ class Tab:
                     nxt = sub["els"][-1]["i"] + 1
                 if (sub.get("text") or "").strip():
                     obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
+                    obs["main_text"] = ""  # iframe text lives outside <main>
                 held += sub.get("boxes") or []
                 signs += sub.get("signs") or []
             says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
             about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
-            obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
+            extra_head = [*self._box_lines(held), *about]
+            obs["text"] = "\n".join([*extra_head, obs.get("text") or "", *[x for x in says if x not in about][:60]])
+            if obs.get("main_text"):
+                obs["main_text"] = "\n".join([*extra_head, obs["main_text"]])
             obs["words"] = self.words
             if self.dialogs:
-                obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
+                dlg = "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
+                obs["text"] = (obs.get("text") or "") + "\n" + dlg
+                if obs.get("main_text"):
+                    obs["main_text"] = obs["main_text"] + "\n" + dlg
             if self.downloads or self._coming or self._lost:
                 # its first lines come first: a long page is cut at the end, where the whole file stands
                 obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
+                obs["main_text"] = ""
                 obs["downloads"] = [
                     {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                     for d in self.downloads[-5:]
