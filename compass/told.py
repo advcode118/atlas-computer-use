@@ -12,12 +12,16 @@ from typing import Any
 
 from compass.actions import _low, render_observation
 
-LINK_CHARS = 600  # of links that say nothing of the task
-NEAR_CHARS = 1000  # of links that do
-CONTROL_CHARS = 2600  # of boxes, buttons and lists
+LINK_CHARS = 400  # of links that say nothing of the task
+NEAR_CHARS = 800  # of links that do
+CONTROL_CHARS = 1800  # of boxes, buttons and lists
+RESULT_CONTROLS = 600  # on a result page saved steps already reached
 ALIKE = ("close", "?", "\u00d7", "x", "more", "share", "read more", "")  # told once
+_SKIP_LINK = re.compile(r"^\s*skip to (?:main |the )?(?:content|navigation|footer|search|about)\b", re.I)
+_NAV_KEEP = re.compile(r"^(?:next|prev(?:ious)?|back|continue|more|load more|show more|\d+)$", re.I)
+_FILE_HREF = re.compile(r"\.(?:pdf|csv|xlsx?|zip|json|xml|docx?|txt)(?:$|[?#])", re.I)
 MENU = 5  # this many lines in a row that only name links are a menu
-TEXT, MORE = 1200, 900  # the start of the text, and lines further down that speak of the task
+TEXT, MORE = 1000, 700  # the start of the text, and lines further down that speak of the task
 FOUND = 1200
 OPTIONS = 6  # of a list to choose from
 NEW = 700  # characters of what a step changed outside the short page
@@ -37,40 +41,96 @@ def _few(e: dict, words: list[str]) -> dict:
     return {**e, "options": some, "many": max(len(every), e.get("many") or 0), "value": str(e.get("value") or "")[:60]}
 
 
-def _cut(els: list[dict], words: list[str], found: bool = False) -> list[dict]:
-    """The elements worth telling, in page order: a dialog's, those that speak of the task, then the others while there is room.
-    ``found``: the page says what is looked for, so its menus do not matter."""
-    room = {"link": 0 if found else LINK_CHARS, "about": NEAR_CHARS, "control": CONTROL_CHARS}
+def _cut(
+    els: list[dict],
+    words: list[str],
+    found: bool = False,
+    *,
+    skip_chrome: set[tuple[str, str, str]] | None = None,
+    result: bool = False,
+) -> list[dict]:
+    """The elements worth telling, in page order: a dialog's, those that speak of the task, main-page controls before
+    header/nav/footer chrome, then the others while there is room. ``found``/``result``: the page already shows the
+    answer or looked-for text, so unrelated menus do not matter (task links are kept)."""
+    room = {
+        "link": 0 if (found or result) else LINK_CHARS,
+        "about": NEAR_CHARS,
+        "control": RESULT_CONTROLS if result else CONTROL_CHARS,
+    }
     els = [_few(e, words) for e in els]
+    beside = Counter(e.get("near") for e in els)
+    alike = Counter((e["role"], _low(e.get("name"))) for e in els)
+
+    def _clean(e: dict) -> dict:
+        out_e = dict(e)
+        role, name_raw = out_e["role"], str(out_e.get("name") or "")
+        name_low = _low(name_raw)
+        letters = len(re.findall(r"[^\W\d_]", name_raw))
+        unique = alike[(role, name_low)] == 1
+        about = _about(out_e, words)
+        href = str(out_e.get("href") or "")
+        keep_href = about or not unique or letters <= 2 or href.startswith("http") or "?" in href or bool(_FILE_HREF.search(href))
+        if role == "link" and not keep_href:
+            out_e["href"] = ""
+        else:
+            out_e["href"] = "" if re.match(r"#|javascript:", href) else href[:60] + "\u2026" if len(href) > 70 and not about else href
+        near = str(out_e.get("near") or "")
+        near_low = _low(near)
+        near_about = any(w in near_low for w in words)
+        drop_near = (
+            not near
+            or near_low in name_low
+            or beside[out_e.get("near")] > 3
+            or (role == "link" and unique and len(name_raw.strip()) >= 3 and not near_about)
+            or (role in ("button", "tab", "menuitem") and unique and len(name_raw.strip()) >= 8 and not near_about)
+        )
+        out_e["near"] = "" if drop_near else near[:60]
+        return out_e
+
+    cleaned = [_clean(e) for e in els]
     seen: set[tuple[str, str]] = set()
     keep = set()
-    for i, e in sorted(enumerate(els), key=lambda x: (not x[1].get("in_dialog"), not _about(x[1], words), x[0])):
-        name, about = _low(e.get("name")), _about(e, words)
-        if found and not e.get("in_dialog") and (e["role"] == "img" or e["role"] == "button" and (e["role"], name) in seen and not about):
+    order = sorted(
+        enumerate(cleaned),
+        key=lambda x: (
+            not x[1].get("in_dialog"),
+            not _about(x[1], words),
+            bool(x[1].get("chrome")) and x[1]["role"] in ("link", "button", "img") and not _NAV_KEEP.match(_low(x[1].get("name"))),
+            x[0],
+        ),
+    )
+    for i, e in order:
+        raw_href = str(els[i].get("href") or "")
+        name, about = _low(e.get("name")), _about(els[i], words)
+        if not e.get("in_dialog") and not about:
+            if e["role"] == "link" and _SKIP_LINK.match(name):
+                continue
+            if (
+                skip_chrome
+                and e.get("chrome")
+                and e["role"] in ("link", "button")
+                and not _NAV_KEEP.match(name)
+                and (e["role"], name, raw_href) in skip_chrome
+            ):
+                continue
+        if (found or result) and not e.get("in_dialog") and (e["role"] == "img" or e["role"] == "button" and (e["role"], name) in seen and not about):
             continue  # one "View" of the twenty
-        if found and e["role"] == "button":
+        if (found or result) and e["role"] == "button":
             seen.add((e["role"], name))
         if name in ALIKE and not e.get("in_dialog"):
             if (e["role"], name) in seen:
                 continue
             seen.add((e["role"], name))
-        if e["role"] == "link" and re.match(r"https?:|/", str(e.get("href") or "")):
-            if (name, e["href"]) in seen:
+        if e["role"] == "link" and re.match(r"https?:|/", raw_href):
+            if (name, raw_href) in seen:
                 continue  # the same way to the same page
-            seen.add((name, e["href"]))
-        kind = "control" if e["role"] != "link" else "about" if about else "link"
-        size = 24 + len(e.get("name") or "") + min(60, len(e.get("href") or "")) + len(str(e.get("options") or "")) + min(60, len(e.get("near") or ""))
+            seen.add((name, raw_href))
+        kind = "control" if e["role"] != "link" or _NAV_KEEP.match(name) else "about" if about else "link"
+        size = 20 + len(e.get("name") or "") + len(e.get("href") or "") + len(str(e.get("options") or "")) + len(e.get("near") or "")
         if room[kind] >= size:
             room[kind] -= size
             keep.add(i)
-    out, beside = [], Counter(e.get("near") for e in els)
-    for i in sorted(keep):
-        e = dict(els[i])
-        href = str(e.get("href") or "")
-        e["href"] = "" if re.match(r"#|javascript:", href) else href[:60] + "\u2026" if len(href) > 70 and not _about(e, words) else href
-        e["near"] = "" if e["role"] == "link" and beside[e.get("near")] > 3 or _low(e.get("near")) in _low(e.get("name")) else str(e.get("near") or "")[:60]
-        out.append(e)
-    return out
+    return [cleaned[i] for i in sorted(keep)]
 
 
 def _listed(els: list[dict], lines: list[str]) -> set[int]:
@@ -85,15 +145,36 @@ def _listed(els: list[dict], lines: list[str]) -> set[int]:
     return at
 
 
-def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
+def view(
+    obs: dict[str, Any],
+    *,
+    whole: bool = False,
+    look: str = "",
+    skip_chrome: set[tuple[str, str, str]] | None = None,
+    result: bool = False,
+) -> str:
     """The page for an agent. ``whole``: with nothing left out. ``look``: words it searches for; where they are found, the lines
     around them stand for the text of the page."""
     if whole:
         return render_observation({**obs, "els": [_few(e, obs.get("words") or []) for e in obs.get("els") or []]})
     words = [w for w in obs.get("words") or [] if len(w) > 2]
-    els, text = obs.get("els") or [], str(obs.get("text") or "")
-    near = _around(text, look, loose=False) if look else []
-    kept = _cut(els, words, bool(near))
+    els, raw_text = obs.get("els") or [], str(obs.get("text") or "")
+    main_text = str(obs.get("main_text") or "")
+    if len(main_text) >= 80:
+        # Keep <main> plus any non-main lines that carry data, status, media labels, or task words; drop pure header/footer boilerplate.
+        in_main = {_low(x) for x in main_text.split("\n") if _low(x)}
+        text = "\n".join(
+            ln for ln in raw_text.split("\n")
+            if (low_ln := _low(ln)) in in_main
+            or ln.startswith(("Box ", "Picture ", "Dialog: "))
+            or ":" in ln
+            or bool(re.search(r"\d", ln))
+            or any(w in low_ln for w in words)
+        )
+    else:
+        text = raw_text
+    near = _around(raw_text, look, loose=False) if look else []
+    kept = _cut(els, words, bool(near), skip_chrome=skip_chrome, result=result)
     names = {_low(e.get("name")) for e in els if e["role"] in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
     boxes = {_low(f'Box "{e.get("name")}": {e["value"]}') for e in kept if e.get("value")}  # told with the element
     listed = _listed(els, [_low(x) for x in text.split("\n")])
@@ -121,8 +202,7 @@ def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
         if look:
             said += f"\n(No line says {json.dumps(look, ensure_ascii=False)}.)"
     if len(kept) < len(els) or near or len(short) > TEXT or (obs.get("full") or 0) > len(text):
-        said += (f"\n({len(els) - len(kept)} more elements and the rest of the text are left out. act_step with {{verb: \"look\", value: \"words\"}} finds "
-                 "something, steps [] gives the whole page.)")
+        said += f"\n({len(els) - len(kept)} more elements/text omitted; use look or steps=[])"
     return said
 
 

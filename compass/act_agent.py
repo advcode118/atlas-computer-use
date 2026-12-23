@@ -22,9 +22,10 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions, several, told
-from compass.act_runner import ActionRunner, _describe, commit_steps
+from compass.act_runner import ActionRunner, commit_steps
 from compass.actions import (
     AMOUNT,
+    _low,
     _PLACE_WORDS,
     own_page,
     Tab,
@@ -84,6 +85,7 @@ class _Session:
     offered: bool = False  # opened beside an offer of saved routes, one of which may be chosen instead
     rest: tuple[dict, str] | None = None  # the route and how it was found, when it can go on after the one step that failed
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
+    seen_chrome: set[tuple[str, str, str]] = field(default_factory=set)  # site header/nav/footer elements actually shown
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
 
@@ -351,7 +353,7 @@ def same_for(task: str, said: str, start_url: str, values: dict[str, str], other
     return jobs
 
 
-ALL_BUT = "(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)"
+ALL_BUT = "(Rest unchanged; '-' gone, '+' new; steps=[] for all.)"
 
 
 def _with_passwords(params: list[dict[str, str]], recorded: list[dict], task: str) -> list[dict[str, str]]:
@@ -601,19 +603,17 @@ class AgentActions:
         out = self._page(s, status="driving", look=look)
         # one that only reads the kind of page that is open now saves nothing
         near = [x for x in near if (x.pop("steps") or not x.pop("here"))]
-        routes = near if near or skill_id == "new" else [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [],
-                   "steps": [_describe(x) for x in r["steps"]][:14]}
+        routes = near if near or skill_id == "new" else [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or []}
                   for r in likeliest([r for r in self.eng.store.action_skills_for_site(site)
-                                      if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)], task, 8)]
+                                      if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)], task, 4)]
         if routes:
             s.offered = True
             out["saved_routes"] = routes
-            out["hint"] = ("If one saved route does exactly this task with other values, call act_start again with its "
-                           "skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.")
-        if offered:
-            out["saved_pieces"] = list_pieces(offered)
-            out["hint"] = (out.get("hint", "") + " If no route does the whole task but saved pieces do its first steps, call act_start again "
-                           "with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.").strip()
+            out["hint"] = "If a saved_route matches this task, call act_start with its skill_id and values; else use act_step."
+        sending = [p for p in offered if p["sends"] and not all(st.get("asks") for st in p["steps"] if st.get("sends"))]
+        if sending:
+            out["saved_pieces"] = list_pieces(sending)
+            out["hint"] = (out.get("hint", "") + " Or use saved_pieces via pieces=[{piece_id, values}] to run those first steps.").strip()
         return out
 
     def step(self, session_id: str, steps: list[dict[str, Any]], confirmed: bool = False, *,
@@ -668,7 +668,10 @@ class AgentActions:
         if resume and rest and batch_ok and len(s.recorded) == 1 and s.recorded[0]["verb"] == "click" and s.recorded[0].get("target"):
             return self._go_on(s, *rest)
         out = self._page(s, status="driving", ok=batch_ok or not steps, whole=not steps)
-        out["did"] = s.history[done_before:]
+        did = list(s.history[done_before:])
+        if batch_ok and did:
+            did[-1] = did[-1].partition("; now at ")[0]
+        out["did"] = did
         if batch_ok and (left := steps[len(out["did"]):]):
             out["not_done"] = [f"{x.get('verb')} el {x.get('el')}" for x in left]  # its value may be a password
         if resume:
@@ -905,11 +908,11 @@ class AgentActions:
         s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values), {**(skill.get("unused") or {}), **values}, look, True
         if look:
             tab.words = [*task_words(look), *tab.words]
-        out = self._page(s, status="driving", look=look)
+        out = self._page(s, status="driving", look=look, result=not skill.get("unused"))
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
                               **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}
-        out["hint"] = ("The steps saved for a task like this one were done with your values and led to this page. If it answers the task, tell the user; "
-                       "act_done is only needed to save this question too." + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
+        out["hint"] = ("Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording."
+                       + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
         return out
 
     def _signed_out(self, tab: Tab | None, web: Web, url: str, *, close_on_fail: bool = True) -> dict[str, Any] | None:
@@ -940,11 +943,18 @@ class AgentActions:
             self._sessions[s.sid] = s
         return s
 
-    def _page(self, s: _Session, *, status: str, ok: bool = True, whole: bool = False, look: str = "") -> dict[str, Any]:
+    def _page(self, s: _Session, *, status: str, ok: bool = True, whole: bool = False, look: str = "", result: bool = False) -> dict[str, Any]:
         was, s.obs, look = s.obs, s.tab.observe(), look or s.look
         s.touched = time.monotonic()
-        before, s.shown = s.shown, told.view(s.obs, whole=whole, look=look)
-        page = what_changed(before, s.shown) or s.shown
+        same_page = bool(was) and str(was.get("url") or "").partition("#")[0] == str(s.obs.get("url") or "").partition("#")[0]
+        before, s.shown = s.shown, told.view(s.obs, whole=whole, look=look, skip_chrome=None if (whole or same_page) else s.seen_chrome, result=result)
+        shown_ids = {int(m) for m in re.findall(r"(?m)^\[(\d+)\] ", s.shown)}
+        s.seen_chrome.update(
+            (e["role"], _low(e.get("name")), str(e.get("href") or ""))
+            for e in s.obs.get("els") or []
+            if e.get("chrome") and e["role"] in ("link", "button") and e.get("i") in shown_ids
+        )
+        page = ("" if status in ("approval_required", "declined") else what_changed(before, s.shown)) or s.shown
         out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
