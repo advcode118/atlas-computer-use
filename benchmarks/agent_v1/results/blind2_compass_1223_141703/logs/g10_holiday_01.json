@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the date of the public holiday Deepavali in 2027, day and month",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "values": {
+    "holiday": "Deepavali",
+    "year": "2027"
+   },
+   "look": "Deepavali"
+  },
+  "s": 5.03,
+  "chars": 1523,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"22592fef4bd616ad\"}\nURL: https://www.mom.gov.sg/employment-practices/public-holidays\nTITLE: Public holidays\nELEMENTS (use the number in `el`):\n[0] button \"How to identify\" near \"A Singapore Government Agency Website\"\n[9] combobox \"Search Bar\"\n[10] button \"Search\"\n[16] link \"2027\" near \"2025 2026 2027\"\n[27] link \"Add 2026 public holidays to your calendar\" href=/-/media/mom/documents/employment-practices/public-holidays/public-holidays-sg-2026.ics\n[28] link \"Public holidays: entitlement and pay\"\n[45] button \"Help us improve\"\n[46] button \"SmartFinder widget, button. Use SmartFinder to search for keywords in this page \" near \"Find & Summarise\"\nPAGE TEXT:\nPicture \"Public holidays\": RptHoliday Tab content\nPicture \"1 January 2026, Holiday image\": New Year\nPicture \"17 February\n…\nLINES THAT SAY \"Deepavali\":\nPicture \"31 May 2026, Holiday image\": Vesak Day\nPicture \"9 August 2026, Holiday image\": National Day\nPicture \"8 November 2026, Holiday image\": Deepavali\nPicture \"25 December 2026, Holiday image\": Christmas\nSkip to main content\n…\n9 August 2026\tSunday\t\tNational Day\nMonday, 10 August 2026, will be a public holiday if your rest day falls on 9 August 2026.\n8 November 2026\tSunday\t\tDeepavali\nMonday, 9 November 2026, will be a public holiday if your rest day falls on 8 November 2026.\n25 December 2026\tFriday\t\tChristmas Day\n(39 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "22592fef4bd616ad",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 0.55,
+  "chars": 2225,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"22592fef4bd616ad\",\"did\":[\"- click link \\\"2027\\\" -> ok\"]}\nURL: https://www.mom.gov.sg/employment-practices/public-holidays\nTITLE: Public holidays\nELEMENTS (use the number in `el`):\n[0] button \"How to identify\" near \"A Singapore Government Agency Website\"\n[9] combobox \"Search Bar\"\n[10] button \"Search\"\n[16] link \"2027\" near \"2025 2026 2027\"\n[27] link \"Add 2027 public holidays to your calendar\" near \"Date Day Holiday image Holiday name\" href=/-/media/mom/documents/employment-practices/public-holidays/public-holidays-sg-2027.ics\n[28] link \"Public holidays: entitlement and pay\"\n[45] button \"Help us improve\"\n[46] button \"SmartFinder widget, button. Use SmartFinder to search for keywords in this page \" near \"Find & Summarise\"\nPAGE TEXT:\nPicture \"Public holidays\": RptHoliday Tab content\nPicture \"1 January 2027, Holiday image\": New Year\nPicture \"6 February \n…\nLINES THAT SAY \"Deepavali\":\nPicture \"20 May 2027, Holiday image\": Vesak Day\nPicture \"9 August 2027, Holiday image\": National Day\nPicture \"28 October 2027, Holiday image\": Deepavali\nPicture \"25 December 2027, Holiday image\": Christmas\nSkip to main content\n…\n20 May 2027\tThursday\t\tVesak Day\n9 August 2027\tMonday\t\tNational Day\n28 October 2027\tThursday\t\tDeepavali\n25 December 2027\tSaturday\t\tChristmas Day\nAdd 2027 public holidays to your calendar\n(39 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nPicture \"1 January 2027, Holiday image\": New Year\nPicture \"6 February 2027 7 February 2027, Holiday image\": Chinese New Year\nPicture \"10 March 2027, Holiday image\": Hari Raya Puasa\nPicture \"26 March 2027, Holiday image\": Good Friday\nPicture \"1 May 2027, Holiday image\": Labour Day\nPicture \"17 May 2027, Holiday image\": Hari Raya Haji\nDate\tDay\tHoliday image\tHoliday name\n1 January 2027\tFriday\t\tNew Year's Day\n6 February 2027\n7 February 2027\tSaturday\nSunday\t\tChinese New Year\nMonday, 8 February 2027, will be a public holiday if your rest day falls on 7 February 2027.\n10 March 2027\tWednesday\t\tHari Raya Puasa\n26 March 2027\tFriday\t\tGood Friday\n1 May 2027\tSaturday\t\tLabour Day\n17 May 2027\tMonday\t\tHari Raya Haji"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "22592fef4bd616ad",
+   "answer": "28 October",
+   "evidence": "28 October 2027\tThursday\t\tDeepavali"
+  },
+  "s": 0.19,
+  "chars": 193,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"28 October\",\"evidence\":\"28 October 2027 Thursday Deepavali\",\"url\":\"https://www.mom.gov.sg/employment-practices/public-holidays\",\"by\":\"you\",\"saved\":true}"
+ }
+]

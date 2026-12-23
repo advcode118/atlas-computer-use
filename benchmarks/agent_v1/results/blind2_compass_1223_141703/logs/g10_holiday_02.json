@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the day and month of Vesak Day in 2027",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "values": {
+    "year": "2027",
+    "holiday": "Vesak Day"
+   },
+   "look": "Vesak Day"
+  },
+  "s": 3.84,
+  "chars": 424,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"20 May\",\"answers\":\"Find the date of the public holiday Vesak Day in 2027, day and month\",\"evidence\":\"20 May 2027 Thursday Vesak Day\",\"url\":\"https://www.mom.gov.sg/employment-practices/public-holidays\",\"by\":\"saved route\",\"skill_id\":\"act_b80c416755e4ef5c\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.euroncap.com/en/results/dacia/sandero+stepway/42506"
+  },
+  "s": 0.69,
+  "chars": 328,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.euroncap.com/en/results/dacia/sandero+stepway/42506');\n```\n### Page\n- Page URL: https://www.euroncap.com/assessments/dacia/sandero+stepway/0861/\n- Page Title: Euro NCAP | Dacia Sandero Stepway\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-20-48-165Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Adult Occupant"
+  },
+  "s": 0.14,
+  "chars": 613,
+  "text": "### Result\nFound 2 matches for \"Adult Occupant\":\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e23]:\n    - region \"Pillar assessments\" [ref=f2e141]:\n      - list [ref=f2e142]:\n        - listitem [ref=f2e143]:\n          - generic [ref=f2e144]:\n            - generic:\n              - figure:\n                - img \"Adult Occupant\"\n            - generic [ref=f2e146] [cursor=pointer]:\n              - generic [ref=f2e147]:\n                - heading \"Adult Occupant\" [level=3] [ref=f2e148]\n                - generic [ref=f2e149]: 70%\n              - button \"Details\" [ref=f2e151]\n        - listitem [ref=f2e154]:"
+ }
+]

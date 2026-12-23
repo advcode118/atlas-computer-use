@@ -1,0 +1,37 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate statutory redundancy pay for redundancy on 10 September 2025, age 45, 11 full years of service, £820 gross weekly, England",
+   "start_url": "https://www.gov.uk/calculate-your-redundancy-pay",
+   "allow_sends": true,
+   "values": {
+    "date": "10 September 2025",
+    "age": "45",
+    "years": "11",
+    "weekly": "820",
+    "country": "England"
+   }
+  },
+  "s": 0.65,
+  "chars": 5453,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e54cd3633f726cb2\",\"saved_routes\":[{\"skill_id\":\"act_c8bf87eef5c9eea7\",\"task\":\"Calculate statutory redundancy pay in England for redundancy on {date}, age {age}, {years} full years, £{weekly_pay} weekly before tax\",\"params\":[\"age\",\"date\",\"weekly_pay\",\"years\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_8624256ab0\",\"steps\":[\"click button \\\"Start now\\\"\"],\"inputs\":[],\"starts_on\":\"/calculate-your-redundancy-pay\",\"ends_on\":\"/calculate-your-redundancy-pay/y\"},{\"piece_id\":\"p_b5f692ffd6\",\"steps\":[\"fill textbox \\\"Day\\\" = \\\"{date:day}\\\"\",\"fill textbox \\\"Month\\\" = \\\"{date:month}\\\"\",\"fill textbox \\\"Year\\\" = \\\"{date:year}\\\"\",\"click button \\\"Continue\\\"\"],\"inputs\":[\"date\"],\"starts_on\":\"/calculate-your-redundancy-pay/y\",\"ends_on\":\"/calculate-your-redundancy-pay/y/{date:date10}\"},{\"piece_id\":\"p_4337676765\",\"steps\":[\"fill textbox \\\"How old were you on the date you were made redundant?\\\" = \\\"{age}\\\"\",\"click button \\\"Continue\\\"\"],\"inputs\":[\"date\",\"age\"],\"starts_on\":\"/calculate-your-redundancy-pay/y/{date:date10}\",\"ends_on\":\"/calculate-your-redundancy-pay/y/{date:date10}/{age}\"},{\"piece_id\":\"p_cbfb92ff6a\",\"steps\":[\"fill textbox \\\"How many years have you worked for your employer?\\\" = \\\"{years}\\\"\",\"click button \\\"Continue\\\"\"],\"inputs\":[\"date\",\"age\",\"years\"],\"starts_on\":\"/calculate-your-redundancy-pay/y/{date:date10}/{age}\",\"ends_on\":\"/calculate-your-redundancy-pay/y/{date:date10}/{age}/13.0\"},{\"piece_id\":\"p_e8ff271529\",\"steps\":[\"fill textbox \\\"What is your weekly pay before tax and any other deductions?\\\" = \\\"{weekly_pay}\\\"\",\"click button \\\"Continue\\\"\"],\"inputs\":[\"date\",\"age\",\"weekly_pay\"],\"starts_on\":\"/calculate-your-redundancy-pay/y/{date:date10}/{age}/13.0\",\"ends_on\":\"/calculate-your-redundancy-pay/y/{date:date10}/{age}/13.0/{weekly_pay}.0\"}]}\nURL: https://www.gov.uk/calculate-your-redundancy-pay\nTITLE: Calculate your statutory redundancy pay - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[1] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"Go to the GOV.UK homepage\" href=/\n[4] button \"Show navigation menu\"\n[5] button \"Show search menu\" near \"Search GOV.UK\"\n[6] link \"Home\" href=/\n[7] link \"Working, jobs and pensions\" href=/browse/working\n[8] link \"Redundancies, dismissals and disciplinaries\" href=/browse/working/redundancies-dismissals\n[9] button \"Start now\" near \"Calculate how much statutory redundancy you can get. It’s ba\" href=/calculate-your-redundancy-pay/y\n[11] link \"Redundancy payments helplines\" near \"Redundancy: your rights\" href=/redundancy-payments-helpline\n[12] link \"Redundancy: your rights\" near \"Redundancy payments helplines\"\n[13] link \"Being made redundant: finding work, claiming benefits and managing debts\" near \"Redundancy payments helplines\" href=/guidance/redundancy-help-finding-work-and-claiming-benefits\n[14] button \"Yes this page is useful\"\n[15] button \"No this page is not useful\"\n[16] button \"Report a problem with this page\" near \"Is this page useful?\"\n[18] link \"Births, death, marriages and care\" href=/browse/births-deaths-marriages\n[28] link \"Housing and local services\" href=/browse/housing-local-services\n[41] link \"Help\"\n[48] link \"Government Digital Service\"\nPAGE TEXT:\nCookies on GOV.UK\nWe use some essential cookies to make this website work.\nWe’d like to set additional cookies to understand how you use GOV.UK, remember your settings and improve government services.\nWe also use cookies set by other sites to help us deliver content from their services.\nAccept additional cookies\nReject additional cookies\nView cookies\nSkip to main content\n Navigation menu \nMenu\n Search GOV.UK \nHome\nWorking, jobs and pensions\nRedundancies, dismissals and disciplinaries\nCalculate your statutory redundancy pay\nCalculate how much statutory redundancy you can get. It’s based on age, weekly pay and number of years in the job.\nYour weekly pay is the average you earned per week over the 12 weeks before the day you got your redundancy notice.\nYou have 6 months from the date your job ends to apply for statutory redundancy pay.\nYou only qualify for statutory redundancy pay if you’ve worked for your employer for at least 2 years.\nStart now\nExplore the topic\nRedundancies, dismissals and disciplinaries\nRelated content\nRedundancy payments helplines\nRedundancy: your rights\nBeing made redundant: finding work, claiming benefits and managing debts\nIs this page useful?\nYes\nthis page is\n…(further down)\nReport a problem with this page\nServices and information\n…(further down)\nGovernment activity\n…(further down)\nSupport links\nHelp Privacy Cookies Accessibility statement Contact Terms and conditions Rhestr o Wasanaethau Cymraeg Government Digital Service\nAll content is available under the Open Government Licence v3.0, except where otherwise stated\n© Crown copyright\n…(more text below)\n(31 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate statutory redundancy pay in England for redundancy on 10 September 2025, age 45, 11 full years, £820 weekly before tax",
+   "skill_id": "act_c8bf87eef5c9eea7",
+   "values": {
+    "date": "10 September 2025",
+    "age": "45",
+    "years": "11",
+    "weekly_pay": "820"
+   },
+   "allow_sends": true
+  },
+  "s": 5.1,
+  "chars": 273,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"£9,347\",\"evidence\":\"Your statutory redundancy payment is £9,347 (£9,737 in Northern Ireland).\",\"url\":\"https://www.gov.uk/calculate-your-redundancy-pay/y/2025-09-10/45/11.0/820.0\",\"by\":\"saved route\",\"skill_id\":\"act_c8bf87eef5c9eea7\"}"
+ }
+]

@@ -1,0 +1,56 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find how many words long the Long Essay is in the assessment of Archaeology course The Hittites: The Archaeology of an Ancient Near Eastern Civilisation in 2025/2026",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "look": "Long Essay"
+  },
+  "s": 0.76,
+  "chars": 3546,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fc8a5c79431dacc4\",\"saved_routes\":[{\"skill_id\":\"act_ef3673d53587e3d1\",\"task\":\"Find course code for {course} in {subject}\",\"params\":[\"course\",\"subject\"],\"steps\":[\"click link \\\"Browse by Subject Area\\\"\",\"click link \\\"{subject}\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_747503e0e1\",\"steps\":[\"click link \\\"Browse by Subject Area\\\"\"],\"inputs\":[],\"starts_on\":\"/25-26\",\"ends_on\":\"/25-26/dpt/cx_subindex.htm\"},{\"piece_id\":\"p_53c22ee18a\",\"steps\":[\"click link \\\"Chemistry\\\"\"],\"inputs\":[],\"starts_on\":\"/25-26/dpt/cx_subindex.htm\",\"ends_on\":\"/25-26/dpt/cx_sb_arca.htm\"},{\"piece_id\":\"p_aacec0fe97\",\"steps\":[\"click link \\\"Music\\\"\"],\"inputs\":[],\"starts_on\":\"/25-26/dpt/cx_subindex.htm\",\"ends_on\":\"/25-26/dpt/cx_sb_arca.htm\"},{\"piece_id\":\"p_c96dcb2d8b\",\"steps\":[\"click link \\\"{subject}\\\"\"],\"inputs\":[\"subject\"],\"starts_on\":\"/25-26/dpt/cx_subindex.htm\",\"ends_on\":\"/25-26/dpt/cx_sb_arca.htm\"}]}\nURL: https://www.drps.ed.ac.uk/25-26/\nTITLE: Degree Regulations and Programmes of Study\nELEMENTS (use the number in `el`):\n[0] link \"The University of Edinburgh\" near \"DEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\" href=http://www.ed.ac.uk\n[1] link \"\" href=http://www.ed.ac.uk\n[2] link \"University Homepage\" href=http://www.ed.ac.uk\n[4] link \"DRPS Homepage\" href=../index.php\n[6] link \"DRPS Search\" href=http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n[8] link \"DRPS Contact\" href=http://www.drps.ed.ac.uk/25-26/contact.php\n[19] link \"Course Timetable Browser\" near \"Course Timetable Browser (A system to help students and staf\" href=https://browser.ted.is.ed.ac.uk/\n[25] link \"Search DPTs and Courses\" href=http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n[34] link \"Course Timetable Browser\" href=https://browser.ted.is.ed.ac.uk\nPAGE TEXT:\nTHE UNIVERSITY of EDINBURGH\nDEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\nUniversity Homepage\nDRPS Homepage\nDRPS Search\nDRPS Contact\nIndex Page\nIntroduction\nIntroduction to the DRPS\nGeneral Disclaimer\nGlossary of terms used in the DRPS for 25-26 : Under review - to be published pending approval of by Senatus Curriculum and Student Progression Committee.\nStudent Guide to the DRPS\nRegulations\nUndergraduate Degree Programme Regulations\nPostgraduate Degree Programme Regulations\nDegree Programmes\nIntroduction\nBrowse Degree Programme Tables (DPTs)\nCourses\nIntroduction\nBrowse by School\nBrowse by Subject Area\nHelp & Other Information\nCourse Timetable Browser (A system to help students and staff devise curricula of timetable compatible courses)\nProspectuses\nImportant Information for all students\nNavigation\nHelp & Information\nHome\nIntroduction\nGlossary\nSearch DPTs and Courses\nStudent's Guide to the DRPS\nRegulations\nRegulations\nDegree Programmes\nIntroduction\nBrowse DPTs\nCourses\nIntroduction\nHumanities and Social Science\nScience and Engineering\nMedicine and Veterinary Medicine\nOther Information\nCourse Timetable Browser\nProspectuses\nImportant Information\nPrivacy & cookies\n© Copyright 2025 \n…(more text below)\n(No line says \"Long Essay\".)\n(29 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "fc8a5c79431dacc4",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm"
+    }
+   ]
+  },
+  "s": 0.48,
+  "chars": 3863,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fc8a5c79431dacc4\",\"did\":[\"- goto = \\\"https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm\\\" -> ok; now at https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm\"]}\nURL: https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm\nTITLE: Course Catalogue - Archaeology\nELEMENTS (use the number in `el`):\n[0] link \"The University of Edinburgh\" near \"DEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\" href=http://www.ed.ac.uk\n[1] link \"\" href=http://www.ed.ac.uk\n[2] link \"University Homepage\" href=http://www.ed.ac.uk\n[4] link \"DRPS Homepage\" href=../index.php\n[6] link \"DRPS Search\" href=cx_search.htm\n[8] link \"DRPS Contact\" href=../contact.php\n[9] link \"DRPS\" href=../index.php\n[12] link \"School of History, Classics and Archaeology\" href=cx_s_su792.htm\n[14] link \"Archaeology 1A\" near \"ARCA08004 SV1 Archaeology 1A Semester 1 20\" href=cxarca08004.htm\n[15] link \"Archaeology 1B\" near \"ARCA08005 SV1 Archaeology 1B Semester 2 20\" href=cxarca08005.htm\n[16] link \"Archaeology 2A: Scotland before History\" near \"ARCA08013 SV1 Archaeology 2A: Scotland before History Semest\" href=cxarca08013.htm\n[17] link \"Archaeology 2B: Archaeology in Action\" near \"ARCA08012 SV1 Archaeology 2B: Archaeology in Action Semester\" href=cxarca08012.htm\n[18] link \"The Human Skeleton in Archaeology and Forensic Science: Investigating Death and \" href=cxarca08014.htm\n[19] link \"Ancient Bodies: Archaeological Human Remains in their Social and Cultural Contex\" href=cxarca10099.htm\nPAGE TEXT:\nTHE UNIVERSITY of EDINBURGH\nDEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\nTimetable information in the Course Catalogue may be subject to change.\nUniversity Homepage\nDRPS Homepage\nDRPS Search\nDRPS Contact\nDRPS : Course Catalogue : Schools : Subjects : School of History, Classics and Archaeology\nClick on a course code to view course details\nArchaeology\nSCQF Level 08 (6 courses)\nCode\tAvailability\tCourse Name\tPeriod\tCredits\nARCA08015\tSS1\tArchaeological Fieldwork - 3 week field project\tFull Year\t0\nARCA08004\tSV1\tArchaeology 1A\tSemester 1\t20\nARCA08005\tSV1\tArchaeology 1B\tSemester 2\t20\nARCA08013\tSV1\tArchaeology 2A: Scotland before History\tSemester 1\t20\nARCA08012\tSV1\tArchaeology 2B: Archaeology in Action\tSemester 2\t20\nARCA08014\tSS1\tThe Human Skeleton in Archaeology and Forensic Science: Investigating Death and the Dead\tSemester 1\t20\nSCQF Level 10 (37 courses)\nCode\tAvailability\tCourse Name\tPeriod\tCredits\nARCA10099\tSV1\tAncient Bodies: Archaeological Human Remains in their Social and Cultural Context\tSemester 2\t20\nARCA10101\t\tAncient Egyptian Hieroglyphs II: Texts and Contexts\tNot delivered this year\t20\nARCA10091\tSV1\tAncient Egyptian Hieroglyphs: The Basics and Beyond\tSemester 1\t20\nARCA100\n…(further down)\nARCA10102 SV1 Archaeomaterials Analysis Semester 2 20\nARCA10047 SV1 Bronze Age Civilisations of the Near East and Greece Semester 1 20\nARCA10055 Byzantine Archaeology: The archaeology of the Byzantine empire and its neighbours AD 500-850. Not delivered this year 20\nARCA10020 Conceptualising the Neolithic Not delivered this year 20\n…(further down)\nARCA10094 The Archaeology of Technology: from prehistory to the present Not delivered this year 20\nARCA10063 SV1 The Hittites: The Archaeology of an Ancient Near Eastern Civilisation Semester 2 20\nARCA10084 SV1 The archaeology of animal remains Semester 2 20\nARCA10104 Themes in Scottish Archaeology: from field to lab, collection to curation Not delivered this year 20\n…(further down)\nPrivacy & cookies\n© Copyright 2025 The University of Edinburgh - 14 January 2026 9:28 pm\nPicture \"Code\": SV: Available to all students; SS: Not available to visiting students; VV: Part-year visiting students only\n…(more text below)\n(No line says \"Long Essay\".)\n(57 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "fc8a5c79431dacc4",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.drps.ed.ac.uk/25-26/dpt/cxarca10063.htm"
+    }
+   ]
+  },
+  "s": 0.5,
+  "chars": 1518,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fc8a5c79431dacc4\",\"did\":[\"- goto = \\\"https://www.drps.ed.ac.uk/25-26/dpt/cxarca10063.htm\\\" -> ok; now at https://www.drps.ed.ac.uk/25-26/dpt/cxarca10063.htm\"]}\nURL: https://www.drps.ed.ac.uk/25-26/dpt/cxarca10063.htm\nTITLE: Course Catalogue - The Hittites: The Archaeology of an Ancient Near Eastern Civilisation (ARCA10063)\nELEMENTS (use the number in `el`):\n[10] link \"School of History, Classics and Archaeology\" near \"DRPS : Course Catalogue : School of History, Classics and Ar\" href=cx_s_su792.htm\n[11] link \"Archaeology\" near \"DRPS : Course Catalogue : School of History, Classics and Ar\" href=cx_sb_arca.htm\n[12] link \"The Hittite Kingdom: History and Archaeology of an Ancient Near Eastern Civilisa\" href=cxpghc11561.htm\n[13] link \"The Hittites: The Archaeology of an Ancient Near Eastern Civilisation (PGHC11344\" href=cxpghc11344.htm\n[20] link \"Search DPTs and Courses\" href=cx_search.htm\n[28] link \"Combined Course Timetable\" href=https://browser.ted.is.ed.ac.uk\nPAGE TEXT:\nTHE UNIVERSITY of EDINBURGH\nDEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\nTimetable information in the Course Catal\n…\nLINES THAT SAY \"Long Essay\":\nAdditional Information (Assessment)\tCoursework:\n1,600 word Reading Portfolio (20%)\n2,500 word Long Essay (60%)\nNon-written skills:\nRecorded presentation (5 minutes) plus transcript (20%)\n(26 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "fc8a5c79431dacc4",
+   "answer": "2,500",
+   "evidence": "2,500 word Long Essay (60%)"
+  },
+  "s": 0.1,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2,500\",\"evidence\":\"2,500 word Long Essay (60%)\",\"url\":\"https://www.drps.ed.ac.uk/25-26/dpt/cxarca10063.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

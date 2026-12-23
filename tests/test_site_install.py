@@ -86,16 +86,19 @@ def test_registry_entry_matches_the_package():
 def test_readme_gives_the_results_worked_out_from_every_run():
     r = build.results(sorted((build.BENCH / "results").glob("paired_*.jsonl"))[-1])
     tasks, lookups = (ROOT / "README.md").read_text(encoding="utf-8").split("### Tasks", 1)[1].split("## Add it", 1)[0].split("### Lookups", 1)
-    assert r["kinds"] == 21 and f"{r['task_all']['n']} paired browser tasks" in tasks
+    assert f"{r['task_all']['n']} paired browser tasks" in tasks and f"on {r['kinds']} websites" in tasks and f"our last {['', '', 'two', 'three', 'four'][r['sets']]} sets" in tasks
     old = r["old_all"]
-    assert (f"In the {r['old_sets']} earlier sets together ({old['n']:,} tasks), Compass got {old['right'][0]:,} right and {old['wrong'][0]} wrong, "
+    assert (f"In the {r['old_sets']} earlier sets ({old['n']:,} tasks), read the same way, Compass got {old['right'][0]:,} right and {old['wrong'][0]} wrong, "
             f"and Browser Use {old['right'][1]:,} right and {old['wrong'][1]} wrong") in tasks
     assert "| Wrong answers | {} | {} |".format(*r["task_all"]["wrong"]) in tasks
+    assert f"right answers is {100 * r['task_all']['right'][0] / r['task_all']['right'][1]:.1f}%" in tasks
+    speed = lambda off: (r["task_again"]["s"][1] - off) / r["task_again"]["s"][0]  # noqa: E731
+    assert f"repeats were {speed(0):.1f} times faster" in tasks and f"repeats would be about {speed(build.LAUNCH_S):.1f} times faster" in tasks
     for table, kind, parts in ((tasks, "task", ("first", "again", "saved")), (lookups, "look", ("first", "again"))):
         every = r[f"{kind}_all"]
-        assert "| Right answers | {0} of {2} | {1} of {2} |".format(*every["right"], every["n"]) in table
+        assert "| Right answers{3} | {0} of {2} | {1} of {2} |".format(*every["right"], every["n"], ", read by hand" if kind == "task" else "") in table
         assert "everything | {:.1f}s | {:.1f}s |".format(*every["p90"]) in table
         for part in parts:
-            assert "{}) | {:.1f}s | {:.1f}s |".format({"saved": "47 of the 69"}.get(part, r[f"{kind}_{part}"]["n"]), *r[f"{kind}_{part}"]["s"]) in table
+            assert "{}) | {:.1f}s | {:.1f}s |".format({"saved": f"{r['task_saved']['n']} of the {r['task_again']['n']}"}.get(part, r[f"{kind}_{part}"]["n"]), *r[f"{kind}_{part}"]["s"]) in table
         for part in ("first", "again"):
             assert "| ${:.2f} | ${:.2f} |".format(*r[f"{kind}_{part}"]["usd"]) in table

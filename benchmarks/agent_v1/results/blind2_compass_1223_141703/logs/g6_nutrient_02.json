@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find calcium per 100 g edible portion for exactly Cheese, brie, in milligrams as a whole number",
+   "start_url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/",
+   "values": {
+    "food": "Cheese, brie"
+   },
+   "look": "Calcium"
+  },
+  "s": 3.94,
+  "chars": 477,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"524\",\"answers\":\"Find food named exactly \\\"Cheese, brie\\\" and calcium per 100 g of edible portion, whole milligrams\",\"evidence\":\"524\",\"url\":\"https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=20&q=Cheese%2C+brie&d_filter=Calcium\",\"by\":\"saved route\",\"skill_id\":\"act_2913305551c3c58f\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

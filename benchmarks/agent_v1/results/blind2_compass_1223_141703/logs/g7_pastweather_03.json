@@ -1,0 +1,45 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total rainfall in September 2013 in Sendai (仙台, Miyagi Prefecture) from JMA monthly table, millimetres with one decimal.",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=",
+   "values": {
+    "city": "仙台",
+    "prefecture": "Miyagi",
+    "year": "2013",
+    "month": "September"
+   },
+   "look": "降水量"
+  },
+  "s": 1.0,
+  "chars": 2650,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"74db4940adbd9def\"}\nURL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=\nTITLE: 気象庁｜過去の気象データ検索\nELEMENTS (use the number in `el`):\n[0] link \"気象庁\" href=//www.jma.go.jp/jma/index.html\n[1] link \"Other Languages\" href=//www.jma.go.jp/jma/kokusai/multi.html\n[2] link \"ENGLISH\" href=//www.jma.go.jp/jma/indexe.html\n[3] textbox \"q\" near \"Other Languages\"\n[4] button \"sa\" type=image near \"Other Languages\"\n[5] link \"ホーム\" href=//www.jma.go.jp/\n[6] link \"防災情報\" href=//www.jma.go.jp/jma/menu/menuflash.html\n[7] link \"各種データ・資料\" href=//www.jma.go.jp/jma/menu/menureport.html\n[8] link \"地域の情報\" href=//www.jma.go.jp/jma/menu/areas.html\n[9] link \"知識・解説\" href=//www.jma.go.jp/jma/menu/menuknowledge.html\n[14] img \"一覧表\"\n[15] img \"グラフ\"\n[18] img \"日平均気温\"\n[30] link \"降水量\" href=monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=p5\n[119] link \"2013\" near \"0.7 1.1 5.8 10.2 14.4 19.0 22.2 25.6 21.9 16.7 9.6 4.7 12.7\" href=../view/monthly_s1.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=\nPAGE TEXT:\nホーム > \n各種データ・資料 > \n過去の気象データ検索 > \n観測開始からの毎月の値\n観測開始からの毎月の値\n仙台（宮城県)　日平均気温の月平均値（℃）\n年\t1月\t2月\t3月\t4月\t5月\t6月\t7月\t8月\t9月\t10月\t11月\t12月\t年の値\n1926\n\t　\t　\t　\t　\t　\t　\t　\t　\t　\t11.8\t6.8\t1.7\t6.8 ]\n1927\n\t-0.6\t-1.5\t2.5\t9.0\t13.6\t17.6\t23.4\t24.2\t18.5\t13.9\t8.3\t2.1\t10.9\n1928\n\t0.4\t0.1\t2.9\t8.8\t13.7\t16.9\t21.1\t22.4\t21.6\t14.2\t8.8\t1.4\t11.0\n1929\n\t-1.3\t-0.7\t2.9\t8.7\t12.9\t16.7\t23.3\t24.9\t18.7\t14.3\t8.2\t5.0\t11.1\n1930\n\t-0.6\t1.9\t5.6\t9.9\t14.4\t18.4\t22.4\t24.5\t19.2\t13.9\t6.8\t2.3\t11.6\n1931\n\t-0.7\t-1.5\t3.7\t7.8\t12.8\t16.4\t19.0\t23.8\t19.7\t13.2\t8.3\t3.5\t10.5\n1932\n\t2.5\t0.6\t3.3\t8.9\t14.4\t16.5\t22.2\t23.3\t19.5\t13.5\t8.8\t3.5\t11.4\n1933\n\t-0.9\t-0.8\t1.4\t8.7\t13.9\t18.2\t24.2\t24.8\t20.0\t13.2\t7.7\t3.1\t11.1\n1934\n\t-0.5\t0.0\t2.2\t7.5\t14.0\t18.9\t20.1\t22.1\t18.8\t12.2\t7.3\t2.5\t10.4\n1935\n\t0.1\t1.7\t3.6\t8.3\t12.7\t17.7\t21.4\t21.9\t18.3\t14.6\t7.7\t1.4\t10.8\n1936\n\t-2.3\t-0.9\t2.1\t7.7\t13.2\t17.8\t22.4\t23.3\t21.5\t13.6\t8.1\t3.3\t10.8\n1937\n\t0.3\t1.9\t3.2\t8.1\t13.3\t17.0\t22.9\t25.3\t19.3\t13.2\t8.6\t1.1\t11.2\n1938\n\t-0.6\t0.2\t4.7\t9.8\t14.9\t17.5\t21.1\t24.2\t19.7\t13.5\t7.8\t1.8\t11.2\n1939\n\t-1.6\t-0.1\t3.0\t9.3\t13.5\t18.1\t24.3\t24.2\t21.3\t15.1\t8.5\t2.2\t11.5\n1940\n\t-1.8\t0.1\t4.0\t8.3\t13.8\t17.7\t23.5\t22.3\t17.9\t13.8\t10.0\t3.3\t11.1\n1941\n\t1.5\t0.9\t4.1\t7.9\t13.6\t17.7\t19.4\t21.9\t18.1\t13.3\t8.6\t3.3\t10.9\n1942\n\t-0.7\t-1.9\t5.7\t10.1\t13.6\t19.4\t24.0\t2\n…(further down)\n0.4 0.3 4.5 9.8 15.9 18.2 22.8 26.2 23.9 16.6 9.7 3.3 12.6\n2013\n0.7 1.1 5.8 10.2 14.4 19.0 22.2 25.6 21.9 16.7 9.6 4.7 12.7\n2014\n…(more text below)\n(No line says \"降水量\".)\n(125 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "74db4940adbd9def",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 30
+    }
+   ]
+  },
+  "s": 1.71,
+  "chars": 1813,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"74db4940adbd9def\",\"did\":[\"- click link \\\"降水量\\\" -> ok; now at https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=p5\"]}\nURL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=p5\nTITLE: 気象庁｜過去の気象データ検索\nELEMENTS (use the number in `el`):\n[3] textbox \"q\" near \"Other Languages\"\n[4] button \"sa\" type=image near \"Other Languages\"\n[119] link \"2013\" near \"37.0 18.5 3.0 118.5 27.5 92.0 257.5 88.5 210.5 179.5 14.0 65\" href=../view/monthly_s1.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=\nPAGE TEXT:\nホーム > \n各種データ・資料 > \n過去の気象データ検索 > \n観測開始からの毎月の値\n観測開始からの毎月の値\n仙台（宮城県)　降水量の月合計値（mm）\n年\t1月\t2月\t3月\t4月\t5月\t6月\t7月\t8月\t9月\t10月\t11月\t12月\t年\n…\nLINES THAT SAY \"降水量\":\nPicture \"観測開始からの毎月の値\": 一覧表\nPicture \"観測開始からの毎月の値\": グラフ\nPicture \"観測開始からの毎月の値\": 降水量\n(137 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\n1926\n\t　\t　\t　\t　\t　\t　\t　\t　\t　\t103.5\t21.0\t52.6\t177.1 ]\n1927\n\t15.4\t12.6\t101.9\t206.7\t107.8\t65.1\t142.5\t135.0\t149.3\t75.5\t40.2\t22.7\t1074.7\n1928\n\t56.9\t68.4\t43.8\t117.6\t67.5\t153.3\t102.9\t147.6\t83.1\t202.8\t68.6\t58.1\t1170.6\n1929\n\t25.6\t14.7\t31.5\t134.8\t228.6\t80.4\t26.2\t55.0\t222.0\t154.8\t95.1\t73.9\t1142.6\n1930\n\t15.3\t39.2\t99.6\t100.5\t114.9\t111.3\t281.6\t90.3\t89.8\t95.1\t110.2\t22.6\t1170.4\n1931\n\t60.3\t29.8\t39.3\t133.2\t64.9\t161.2\t113.2\t71.4\t129.2\t125.2\t53.4\t43.5\t1024.6\n1932\n\t30.0\t116.8\t32.6\t164.4\t59.7\t180.6\t206.8\t141.0\t175.9\t110.2\t173.7\t42.5\t1434.2\n1933\n\t33.4\t8.4\t81.0\t67.6\t71.5\t48.3\t98.1\t121.9\t96.5\t153.5\t62.6\t41.3\t884.1\n1934\n\t18.6\t29.8\t28.2\t95.3\t112.7\t172.8\t246.4\t238.2\t256.8\t62.5\t92.7\t18.7\t1372.7\n1935\n\t85.7\t23.0\t78.5\t84.8\t64.9\t127.4\t120.6\t173.8\t188.1\t170.7\t47.0\t44.6\t1209.1\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "74db4940adbd9def",
+   "answer": "210.5",
+   "evidence": "37.0 18.5 3.0 118.5 27.5 92.0 257.5 88.5 210.5 179.5 14.0 65"
+  },
+  "s": 0.38,
+  "chars": 269,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"210.5\",\"evidence\":\"37.0 18.5 3.0 118.5 27.5 92.0 257.5 88.5 210.5 179.5 14.0 65\",\"url\":\"https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=9&day=&view=p5\",\"by\":\"you\",\"saved\":true}"
+ }
+]

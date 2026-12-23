@@ -1,0 +1,63 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find body height in cm of Ulrike Meyfarth",
+   "start_url": "https://www.olympedia.org/",
+   "values": {
+    "name": "Ulrike Meyfarth"
+   },
+   "allow_sends": true,
+   "look": "Measurements"
+  },
+  "s": 0.95,
+  "chars": 3273,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ac907a83cd2230f1\",\"saved_pieces\":[{\"piece_id\":\"p_9d7259e62f\",\"steps\":[\"fill textbox \\\"Athlete search\\\" = \\\"{name}\\\"\",\"click button \\\"Go\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"\",\"ends_on\":\"/athletes/quick_search\"},{\"piece_id\":\"p_5d6702ca55\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/97826\"},{\"piece_id\":\"p_0bbcd93c00\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/36779\"}],\"hint\":\"If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\"}\nURL: https://www.olympedia.org/\nTITLE: Olympedia – Main Page\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"Olympedia\" href=/\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Games\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"IOC\"\n[5] button \"Sports\" near \"Games\"\n[6] button \"IOC\" near \"Games\"\n[7] button \"Statistics\" near \"Games\"\n[8] link \"Feedback\" href=/feedbacks/new\n[9] textbox \"Athlete search\" near \"Games\"\n[10] button \"Go\" near \"Games\" value=\"Go\"\n[11] link \"Home\" href=/\n[12] textbox \"Find Olympic athletes, coaches, referees and more\" near \"Advanced search\"\n[13] button \"Go\" near \"Advanced search\" value=\"Go\"\n[14] link \"Advanced search\"\n[16] link \"Dave Schultz\" href=/athletes/60757\n[18] link \"Luo Yutong\" href=/athletes/122302\n[20] link \"Trần Văn Nen\" href=/athletes/15836\n[21] link \"Michael Phelps\" href=/athletes/93860\n[22] link \"USA\"\n[26] link \"URS\"\n[49] textbox \"E.g. \\\"long jump women\\\", \\\"1900 ATH\\\", \\\"1994 1998 500 m\\\"\"\n[50] button \"Go\" value=\"Go\"\n[94] textbox \"Search athlete bios, event descriptions, etc.\" near \"Text Search\"\n[95] button \"Go\" near \"Text Search\" value=\"Go\"\nPAGE TEXT:\nRandom Olympians\nDave Schultz\nLuo Yutong\nTrần Văn Nen\nTop medal winners\nAthlete\tNat\tGold\tSilver\tBronze\tTotal\nMichael Phelps\tUSA\t23\t3\t2\t28\nJohannes Høsflot Klæbo\tNOR\t11\t1\t1\t13\nLarisa Latynina\tURS\nUKR\t9\t5\t4\t18\nKatie Ledecky\tUSA\t9\t4\t1\t14\nPaavo Nurmi\tFIN\t9\t3\t0\t12\nMore\nRecent deaths\nDomingo Amaisón\t\t22 December\nSamanta Bardini\t\t21 December\nKarl Brunner\t\t20 December\nAntti Niemi\t\t19 December\nPam Kilborn-Ryan\t\t19 December\nMore\nBorn today\nLeopoldo, Conde Sainz de la Maza\t\t1879\nRose Obunaga\t\t1973\nKyle Atkins\t\t1986\nJenny Perret\t\t1991\nMatea Jelić\t\t1997\nMore\nLists of athletes\nOlympians Who Played in the NFL • Olympians Who Were Head of State • Olympians Who Were Head of Government • …More\nResults\nRecent Games\nRandom podium\nGiant Slalom, Women (Alpine Skiing, 1988)\n1\tVreni Schneider\t\n2\tChrista Kinshofer-Güthlein\t\n3\tMaria Walliser\t\nFull results\nAll-time medal table\nNOC\tGold\tSilver\tBronze\tTotal\nUnited States\tUSA\t1236\t1018\t892\t3146\nSoviet Union\tURS\t473\t376\t355\t1204\nGermany\tGER\t372\t393\t377\t1142\nPeople's Republic of China\tCHN\t330\t262\t227\t819\nGreat Britain\tGBR\t321\t351\t362\t1034\nMore\nSports\nLiterature • Architecture • Music • Skeleton • Aeronautics • Mixed Sports • Sculpture • Handball • Cycling Mountai\n…(more text below)\n(No line says \"Measurements\".)\n(79 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ac907a83cd2230f1",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "Ulrike Meyfarth"
+    },
+    {
+     "verb": "click",
+     "el": 10
+    }
+   ]
+  },
+  "s": 0.9,
+  "chars": 4035,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ac907a83cd2230f1\",\"did\":[\"- fill textbox \\\"Athlete search\\\" = \\\"Ulrike Meyfarth\\\" -> ok\",\"- click button \\\"Go\\\" -> ok; now at https://www.olympedia.org/athletes/quick_search\"]}\nURL: https://www.olympedia.org/athletes/quick_search\nTITLE: Olympedia – Athlete Search Results\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"Olympedia\" href=/\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Countries\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"Countries\"\n[5] button \"Sports\" near \"Countries\"\n[6] button \"IOC\" near \"Countries\"\n[7] button \"Statistics\" near \"Countries\"\n[8] link \"Feedback\" href=/feedbacks/new\n[9] textbox \"Athlete search\" near \"Countries\"\n[10] button \"Go\" near \"Countries\" value=\"Go\"\n[11] link \"Home\" href=/\n[12] link \"Athletes\"\n[13] link \"Searches\"\n[14] textbox \"Find Olympic athletes, coaches, referees and more\" near \"Advanced search\" value=\"Ulrike Meyfarth\"\n[15] button \"Go\" near \"Advanced search\" value=\"Go\"\n[16] link \"Advanced search\"\n[17] link \"Ulrike Meyfarth\" near \"70060 Ulrike Meyfarth FRG Olympics/Closing Flagbearer ATH 19\" href=/athletes/70060\n[18] link \"FRG\" near \"70060 Ulrike Meyfarth FRG Olympics/Closing Flagbearer ATH 19\"\n[19] link \"Photo of Ulrike Meyfarth\" near \"70060 Ulrike Meyfarth FRG Olympics/Closing Flagbearer ATH 19\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/70060.jpg\n[20] link \"Ulrike Deppe\" near \"9862 Ulrike Deppe FRG Olympics PSL 1972\" href=/athletes/9862\n[22] link \"Photo of Ulrike Deppe\" near \"9862 Ulrike Deppe FRG Olympics PSL 1972\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/9862.jpg\n[23] link \"Ulrike Klotz\" near \"28506 Ulrike Klotz GDR Olympics GAR 1988\" href=/athletes/28506\n[24] link \"GDR\" near \"28506 Ulrike Klotz GDR Olympics GAR 1988\"\n[25] link \"Photo of Ulrike Klotz\" near \"28506 Ulrike Klotz GDR Olympics GAR 1988\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/28506.jpg\n[26] link \"Ulrike Weyh\" near \"28580 Ulrike Weyh FRG Olympics GAR 1972\" href=/athletes/28580\n[28] link \"Photo of Ulrike Weyh\" near \"28580 Ulrike Weyh FRG Olympics GAR 1972\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/28580.jpg\n[30] link \"AUT\" near \"31806 Ulrike Huber AUT Olympics HBL 1984\"\nPAGE TEXT:\nSearch Results\nAthlete search\nAdvanced search\n36 athletes found.\nID\tName\tNation(s)\tRole(s)\tSport(s)\tEra\t\n70060\tUlrike Meyfarth\tFRG\tOlympics/Closing Flagbearer\tATH\t1972—1984\t\n9862\tUlrike Deppe\tFRG\tOlympics\tPSL\t1972\t\n28506\tUlrike Klotz\tGDR\tOlympics\tGAR\t1988\t\n28580\tUlrike Weyh\tFRG\tOlympics\tGAR\t1972\t\n31806\tUlrike Huber\tAUT\tOlympics\tHBL\t1984\t\n31815\tUlrike Popp\tAUT\tOlympics\tHBL\t1984\t\n42497\tUlrike Holmer\tFRG\tOlympics\tSHO\t1984\t\n45355\tUlrike Sindelar-Pachowsky\tAUT\tOlympics\tDIV\t1964\t\n47525\tUlrike Richter\tGDR\tOlympics\tSWM\t1976\t\n47547\tUlrike Tauber\tGDR\tOlympics\tSWM\t1976—1980\t\n47687\tUlrike Klees\tFRG\tOlympics\tSWM\t1972\t\n64848\tUlrike Kleindl\tAUT\tOlympics\tATH\t1988\t\n69681\tUlrike Klapezynski-Bruns\tGDR\tOlympics\tATH\t1976—1980\t\n69966\tUlrike Denk\tFRG\tOlympics\tATH\t1984\t\n70096\tUlrike Sarvari\tFRG\tOlympics\tATH\t1988\t\n80511\tUlrike Adeberg\tGER\tOlympics\tSSK\t1994\t\n81746\tUlrike Maier\tAUT\tOlympics\tALP\t1988—1992\t\n82442\tUlrike Stanggassinger\tFRG\tOlympics\tALP\t1988\t\n82631\tUlrike Urbansky\tGER\tOlympics\tATH\t2000—2004\t\n90406\tUlrike Weichelt\tGER\tOlympics\tCTR\t2000\t\n92367\tUlrike Kaiser\tLIE\tOlympics\tJUD\t2000\t\n94373\tUlrike Schmidt\tGER\tOlympics\tVBV\t2000\t\n99736\tUlrike Hölzl\tAUT\tOlympics\tSBD\t1998\t\n101656\tUlrike Holzner\tGER\tOlympic\n…(further down)\n101771 Ulrike Lehmann GER Olympics STK 2002\n105449 Ulrike Maisch GER Olympics ATH 2004\n125398 Ulrike Sennewald GER Olympics ROW 2012\n127862 Ulrike Gräßler GER Olympics SJP 2014\n701527 Ulrike Kleinhansl AUT Non-starter HOC 1980\n923715 Ulrike Sommer FRG Non-starter ATH 1984\n20510 Riki Winter AUS Olympics FEN 1964\n52366 Rike Ruschenburg FRG Olympics VVO 1972\n…(more text below)\n(No line says \"Measurements\".)\n(104 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ac907a83cd2230f1",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 0.6,
+  "chars": 1228,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ac907a83cd2230f1\",\"did\":[\"- click link \\\"Ulrike Meyfarth\\\" -> ok; now at https://www.olympedia.org/athletes/70060\"]}\nURL: https://www.olympedia.org/athletes/70060\nTITLE: Olympedia – Ulrike Meyfarth\nELEMENTS (use the number in `el`):\n[2] button \"Athletes\" near \"Countries\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"Countries\"\n[5] button \"Sports\" near \"Countries\"\n[6] button \"IOC\" near \"Countries\"\n[7] button \"Statistics\" near \"Countries\"\n[9] textbox \"Athlete search\" near \"Countries\"\n[10] button \"Go\" near \"Countries\" value=\"Go\"\n[13] link \"Photo of Ulrike Meyfarth\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/70060.jpg\nPAGE TEXT:\nUlrike Meyfarth\nUlrike Meyfarth\nBiographical information\nRoles\tCompeted in Olympic Games • Closing Flagbearer\nSex\tFemale\n…\nLINES THAT SAY \"Measurements\":\nUsed name\tUlrike•Meyfarth\nBorn\t4 May 1956 in Frankfurt am Main, Hessen\tGER\nMeasurements\t188 cm / 70 kg\nAffiliations\tTV Wesseling — Wesseling, Nordrhein-Westfalen\tGER\n\tASV Köln — Köln (Cologne), Nordrhein-Westfalen\tGER\n(44 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ac907a83cd2230f1",
+   "answer": "188 cm",
+   "evidence": "Measurements\t188 cm / 70 kg"
+  },
+  "s": 0.13,
+  "chars": 163,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"188 cm\",\"evidence\":\"Measurements 188 cm / 70 kg\",\"url\":\"https://www.olympedia.org/athletes/70060\",\"by\":\"you\",\"saved\":true}"
+ }
+]

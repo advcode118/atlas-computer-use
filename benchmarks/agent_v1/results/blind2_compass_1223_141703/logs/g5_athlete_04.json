@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find how many cm tall Alberto Juantorena, the Cuban runner, was",
+   "start_url": "https://www.olympedia.org/",
+   "allow_sends": true,
+   "values": {
+    "name": "Alberto Juantorena"
+   },
+   "look": "Measurements"
+  },
+  "s": 0.9,
+  "chars": 3974,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5f30a6ec7b8f745b\",\"saved_routes\":[{\"skill_id\":\"act_a6f4dc7009b80a4e\",\"task\":\"Find body height in cm of {name}\",\"params\":[\"name\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_9d7259e62f\",\"steps\":[\"fill textbox \\\"Athlete search\\\" = \\\"{name}\\\"\",\"click button \\\"Go\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"\",\"ends_on\":\"/athletes/quick_search\"},{\"piece_id\":\"p_0bbcd93c00\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/36779\"},{\"piece_id\":\"p_c16a9c2504\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/70060\"},{\"piece_id\":\"p_5d6702ca55\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/97826\"}]}\nURL: https://www.olympedia.org/\nTITLE: Olympedia – Main Page\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"Olympedia\" href=/\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Games\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"IOC\"\n[5] button \"Sports\" near \"Games\"\n[6] button \"IOC\" near \"Games\"\n[7] button \"Statistics\" near \"Games\"\n[8] link \"Feedback\" href=/feedbacks/new\n[9] textbox \"Athlete search\" near \"Games\"\n[10] button \"Go\" near \"Games\" value=\"Go\"\n[11] link \"Home\" href=/\n[12] textbox \"Find Olympic athletes, coaches, referees and more\" near \"Advanced search\"\n[13] button \"Go\" near \"Advanced search\" value=\"Go\"\n[14] link \"Advanced search\"\n[16] link \"Josef Reisinger\" href=/athletes/96781\n[18] link \"Dong Dong\" href=/athletes/116823\n[20] link \"Harald von Musil\" href=/athletes/64057\n[21] link \"Michael Phelps\" href=/athletes/93860\n[22] link \"USA\"\n[35] link \"Karl Brunner\" near \"Karl Brunner 20 December\" href=/athletes/84421\n[49] textbox \"E.g. \\\"long jump women\\\", \\\"1900 ATH\\\", \\\"1994 1998 500 m\\\"\"\n[50] button \"Go\" value=\"Go\"\n[94] textbox \"Search athlete bios, event descriptions, etc.\" near \"Text Search\"\n[95] button \"Go\" near \"Text Search\" value=\"Go\"\nPAGE TEXT:\nRandom Olympians\nJosef Reisinger\nDong Dong\nHarald von Musil\nTop medal winners\nAthlete\tNat\tGold\tSilver\tBronze\tTotal\nMichael Phelps\tUSA\t23\t3\t2\t28\nJohannes Høsflot Klæbo\tNOR\t11\t1\t1\t13\nLarisa Latynina\tURS\nUKR\t9\t5\t4\t18\nKatie Ledecky\tUSA\t9\t4\t1\t14\nPaavo Nurmi\tFIN\t9\t3\t0\t12\nMore\nRecent deaths\nDomingo Amaisón\t\t22 December\nSamanta Bardini\t\t21 December\nKarl Brunner\t\t20 December\nAntti Niemi\t\t19 December\nPam Kilborn-Ryan\t\t19 December\nMore\nBorn today\nJürgen Gerlach\t\t1948\nToyi Simklina\t\t1968\nBecky Ruehl\t\t1977\nGong Changyuting\t\t2006\nAdis Yudith Espinel\t\t2008\nMore\nLists of athletes\nOlympians Who Were Head of Government • Olympians Who Were on the Titanic • Olympians Who Were Head of State • …More\nResults\nRecent Games\nRandom podium\nMiddleweight (≤160 pounds), Men (Boxing, 1932)\n1\tCarmen Barth\t\n2\tAmado Azar\t\n3\tEddie Peirce\t\nFull results\nAll-time medal table\nNOC\tGold\tSilver\tBronze\tTotal\nUnited States\tUSA\t1236\t1018\t892\t3146\nSoviet Union\tURS\t473\t376\t355\t1204\nGermany\tGER\t372\t393\t377\t1142\nPeople's Republic of China\tCHN\t330\t262\t227\t819\nGreat Britain\tGBR\t321\t351\t362\t1034\nMore\nSports\nBeach Wrestling • Golf • Jeu de Paume • Lacrosse • Polo • Futsal • Luge • Fencing • Equestrian Dressage • Swimming • More\nCount\n…(further down)\nAustralia • Cameroon • Cuba • Malta • Barbados • Timor-Leste • Jordan • Benin • Democratic Republic of the Congo • Guyana • …More\nText Search\nDid you know?\n…(more text below)\n(No line says \"Measurements\".)\n(78 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find body height in cm of Alberto Juantorena",
+   "skill_id": "act_a6f4dc7009b80a4e",
+   "values": {
+    "name": "Alberto Juantorena"
+   },
+   "allow_sends": true
+  },
+  "s": 3.55,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"190 cm\",\"evidence\":\"Measurements 190 cm / 84 kg\",\"url\":\"https://www.olympedia.org/athletes/66798\",\"by\":\"saved route\",\"skill_id\":\"act_a6f4dc7009b80a4e\"}"
+ }
+]

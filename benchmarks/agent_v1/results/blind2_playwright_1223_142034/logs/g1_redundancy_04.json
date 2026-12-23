@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gov.uk/calculate-your-redundancy-pay"
+  },
+  "s": 0.1,
+  "chars": 402,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.gov.uk/calculate-your-redundancy-pay');\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay\n- Page Title: Calculate your statutory redundancy pay - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-21-02-131Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-21-02-030Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Start now"
+  },
+  "s": 0.03,
+  "chars": 840,
+  "text": "### Result\nFound 1 match for \"Start now\":\n\n- generic [active] [ref=f12e1]:\n  - generic [ref=f12e44]:\n    - main [ref=f12e55]:\n      - generic [ref=f12e60]:\n        - generic [ref=f12e61]:\n          - article [ref=f12e62]:\n            - generic [ref=f12e63]:\n              - generic [ref=f12e64]:\n                ...\n                - note \"Information\" [ref=f12e67]:\n                  - paragraph [ref=f12e68]: You have 6 months from the date your job ends to apply for statutory redundancy pay.\n                - paragraph [ref=f12e69]: You only qualify for statutory redundancy pay if you’ve worked for your employer for at least 2 years.\n              - button \"Start now\" [ref=f12e70] [cursor=pointer]\n          - navigation [ref=f12e76]:\n            - heading \"Explore the topic\" [level=2] [ref=f12e77]\n            - list [ref=f12e78]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f12e70"
+  },
+  "s": 0.67,
+  "chars": 435,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Start now' }).click();\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay/y\n- Page Title: What date were you made redundant? - Calculate your statutory redundancy pay - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-21-06-316Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-21-02-030Z.log#L2"
+ }
+]

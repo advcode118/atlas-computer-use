@@ -1,0 +1,69 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/search/Chateau%20Tongariro%20poster"
+  },
+  "s": 1.38,
+  "chars": 449,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/search/Chateau%20Tongariro%20poster');\n```\n### Page\n- Page URL: https://www.tepapa.govt.nz/search/Chateau%20Tongariro%20poster\n- Page Title: Search results | Te Papa\n- Console: 2 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-46-205Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-44-830Z.log#L1-L5"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/"
+  },
+  "s": 0.91,
+  "chars": 423,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-48-552Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-47-649Z.log#L1-L3"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "search",
+   "maxResults": 4
+  },
+  "s": 0.06,
+  "chars": 1097,
+  "text": "### Result\nFound 7 matches for \"search\" (showing first 4):\n\n- generic [ref=f10e1]:\n  - banner [ref=f10e9]:\n    - generic [ref=f10e11]:\n      - navigation [ref=f10e18]:\n        - list [ref=f10e19]:\n          ...\n          - listitem [ref=f10e45]:\n            ...\n            - text: \", , , ,\"\n      - generic [ref=f10e50]:\n        - generic [ref=f10e52]:\n          - textbox \"Search\" [ref=f10e53]\n          - button \"Search\" [ref=f10e54] [cursor=pointer]\n        - list [ref=f10e55]:\n          - listitem [ref=f10e56]:\n            - link [ref=f10e57] [cursor=pointer]:\n\n----\n\n- generic [ref=f10e1]:\n  - banner [ref=f10e9]:\n    - generic [ref=f10e11]:\n      - generic [ref=f10e73]:\n        ...\n        - link \"INTERNATIONAL VISITOR TICKETS\" [ref=f10e83] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/visit/tickets-international-visitor-museum-entry\n  - generic [ref=f10e86]:\n    - generic [ref=f10e88]:\n      - textbox \"Search the collection\" [ref=f10e89]\n      - button \"Search\" [ref=f10e90]\n    - generic [ref=f10e91]:\n      - generic [ref=f10e92]:\n        - generic [ref=f10e93]:"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f10e89",
+   "text": "Chateau Tongariro poster",
+   "submit": true
+  },
+  "s": 1.24,
+  "chars": 703,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Search the collection' }).fill('Chateau Tongariro poster');\nawait page.getByRole('textbox', { name: 'Search the collection' }).press('Enter');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search/Chateau%20Tongariro%20poster/results?wi=false&wdi=false&q=Chateau%20Tongariro%20poster&page=1\n- Page Title: Search Results for \"Chateau%20Tongariro%20poster\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-52-653Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-47-649Z.log#L4-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Chateau Tongariro poster"
+  },
+  "s": 0.11,
+  "chars": 1560,
+  "text": "### Result\nFound 5 matches for \"Chateau Tongariro poster\":\n\n- generic [active] [ref=f10e1]:\n  - generic [ref=f10e310]:\n    - generic [ref=f10e311]:\n      - link \"Collections home page\" [ref=f10e312] [cursor=pointer]:\n        - /url: /\n      - generic [ref=f10e315]:\n        - textbox \"Search the collection\" [ref=f10e316]: Chateau Tongariro poster\n        - button \"Search\" [ref=f10e317]\n    - generic [ref=f10e318]:\n      - generic [ref=f10e319]:\n\n----\n\n- generic [active] [ref=f10e1]:\n  - generic [ref=f10e330]:\n    - generic [ref=f10e332]:\n      ...\n      - generic [ref=f10e394]:\n        ...\n        - list [ref=f10e396]:\n          ...\n          - listitem [ref=f10e453]:\n            - generic [ref=f10e454]:\n              - checkbox \"Insects (358)\" [ref=f10e455]\n              - generic [ref=f10e456] [cursor=pointer]: Insects (358)\n    - generic [ref=f10e458]:\n      - heading \"Showing 5,642 results for Chateau Tongariro poster\" [level=2] [ref=f10e459]\n      - generic [ref=f10e460]:\n        - link \"Chateau Tongariro poster Object Chateau Tongariro poster New Zealand Railways Publicity Branch circa 1932 GH014052\" [ref=f10e461] [cursor=pointer]:\n          - /url: /object/605717\n          - img \"Chateau Tongariro poster\" [ref=f10e464]\n          - generic [ref=f10e465]:\n            - generic [ref=f10e466]: Object\n            - heading \"Chateau Tongariro poster\" [level=3] [ref=f10e467]\n            - generic [ref=f10e469]:\n              - generic [ref=f10e470]: New Zealand Railways Publicity Branch\n              - generic [ref=f10e471]: circa 1932"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f10e461"
+  },
+  "s": 1.02,
+  "chars": 523,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: 'Chateau Tongariro poster' }).click();\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/object/605717?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\n- Page Title: Chateau Tongariro poster | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-56-424Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-47-649Z.log#L6-L8"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "mm",
+   "maxResults": 5
+  },
+  "s": 0.08,
+  "chars": 1559,
+  "text": "### Result\nFound 3 matches for \"mm\":\n\n- generic [active] [ref=f11e1]:\n  - main [ref=f11e139]:\n    - generic [ref=f11e140]:\n      - generic [ref=f11e142]:\n        - generic [ref=f11e152]:\n          - strong [ref=f11e153]: Materials\n          - generic [ref=f11e154]: paper, ink\n        - generic [ref=f11e155]:\n          - strong [ref=f11e156]: Materials Summary\n          - generic [ref=f11e157]: Colour lithograph on paper\n        - generic [ref=f11e158]:\n          - strong [ref=f11e159]: Techniques\n          - generic [ref=f11e160]: lithography\n        - generic [ref=f11e161]:\n          - strong [ref=f11e162]: Dimensions\n          - generic [ref=f11e163]: \"Overall: 1015mm (height), 640mm (length)\"\n        - generic [ref=f11e164]:\n          - strong [ref=f11e165]: Registration Number\n          - generic [ref=f11e166]: GH014052\n\n----\n\n- generic [active] [ref=f11e1]:\n  - contentinfo [ref=f11e272]:\n    - generic [ref=f11e299]:\n      - generic [ref=f11e300]:\n        - generic [ref=f11e302]:\n          - link [ref=f11e307] [cursor=pointer]:\n            ...\n            - img \"Earth Sciences New Zealand, Te Whatu Ao\" [ref=f11e308]\n          - link [ref=f11e309] [cursor=pointer]:\n            - /url: https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#eqc\n            - img \"Natural Hazards Commission, Toka Tū Ake\" [ref=f11e310]\n      - generic [ref=f11e312]:\n        - link \"Photography and conduct\" [ref=f11e313] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/visit/plan-your-visit/photography-and-conduct"
+ }
+]

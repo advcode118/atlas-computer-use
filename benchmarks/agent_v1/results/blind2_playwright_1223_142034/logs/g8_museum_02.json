@@ -1,0 +1,85 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/search/for%20your%20holidays"
+  },
+  "s": 1.54,
+  "chars": 435,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/search/for%20your%20holidays');\n```\n### Page\n- Page URL: https://www.tepapa.govt.nz/search/for%20your%20holidays\n- Page Title: Search results | Te Papa\n- Console: 2 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-27-161Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-25-648Z.log#L1-L5"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/search?searchTerm=For%20Your%20Holidays"
+  },
+  "s": 0.16,
+  "chars": 466,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/search?searchTerm=For%20Your%20Holidays');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search?searchTerm=For%20Your%20Holidays\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-28-803Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-28-644Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "For Your Holidays"
+  },
+  "s": 0.02,
+  "chars": 348,
+  "text": "### Result\nNo matches found for \"For Your Holidays\".\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search?searchTerm=For%20Your%20Holidays\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-28-644Z.log#L2-L3"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "depth": 3
+  },
+  "s": 0.01,
+  "chars": 926,
+  "text": "### Page\n- Page URL: https://collections.tepapa.govt.nz/search?searchTerm=For%20Your%20Holidays\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n```yaml\n- generic [active] [ref=f6e1]:\n  - generic [ref=f6e3]:\n    - generic [ref=f6e4]:\n      - heading \"Page not found (404)\" [level=1] [ref=f6e5]\n      - paragraph [ref=f6e6]: We can’t find the page you’re looking for. It might be an old link, or it may have moved.\n      - generic [ref=f6e7]\n    - generic [ref=f6e10]:\n      - generic [ref=f6e11]: Search Collections Online\n      - generic [ref=f6e12]\n  - contentinfo [ref=f6e15]:\n    - generic [ref=f6e17]:\n      - generic [ref=f6e18]\n      - generic [ref=f6e23]\n      - generic [ref=f6e26]\n      - generic [ref=f6e30]\n      - generic [ref=f6e36]\n    - generic [ref=f6e42]:\n      - generic [ref=f6e43]\n      - generic [ref=f6e55]\n  - alert [ref=f6e62]\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "textbox|searchbox"
+  },
+  "s": 0.02,
+  "chars": 349,
+  "text": "### Result\nFound 1 match for /textbox|searchbox/:\n\n- generic [active] [ref=f6e1]:\n  - generic [ref=f6e3]:\n    - generic [ref=f6e10]:\n      - generic [ref=f6e11]: Search Collections Online\n      - generic [ref=f6e12]:\n        - textbox \"Search\" [ref=f6e13]\n        - button \"Submit\" [ref=f6e14]\n  - contentinfo [ref=f6e15]:\n    - generic [ref=f6e17]:"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f6e13",
+   "text": "For Your Holidays",
+   "submit": true
+  },
+  "s": 3.92,
+  "chars": 626,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Search' }).fill('For Your Holidays');\nawait page.getByRole('textbox', { name: 'Search' }).press('Enter');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search/For%20Your%20Holidays/results?q=For%20Your%20Holidays&page=1\n- Page Title: Search Results for \"For%20Your%20Holidays\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-37-586Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-28-644Z.log#L4-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Poster, 'For Your Holidays'"
+  },
+  "s": 0.06,
+  "chars": 836,
+  "text": "### Result\nFound 3 matches for \"Poster, 'For Your Holidays'\":\n\n- generic [active] [ref=f6e1]:\n  - generic [ref=f6e160]:\n    - generic [ref=f6e292]:\n      - heading \"Showing 5,110 results for For Your Holidays\" [level=2] [ref=f6e293]\n      - generic [ref=f6e294]:\n        - link \"Poster, 'For Your Holidays' Object Poster, 'For Your Holidays' New Zealand Railways Publicity Branch circa 1940 GH015813\" [ref=f6e295] [cursor=pointer]:\n          - /url: /object/771123\n          - img \"Poster, 'For Your Holidays'\" [ref=f6e298]\n          - generic [ref=f6e299]:\n            - generic [ref=f6e300]: Object\n            - heading \"Poster, 'For Your Holidays'\" [level=3] [ref=f6e301]\n            - generic [ref=f6e303]:\n              - generic [ref=f6e304]: New Zealand Railways Publicity Branch\n              - generic [ref=f6e305]: circa 1940"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f6e295"
+  },
+  "s": 1.31,
+  "chars": 491,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: 'Poster, \\'For Your Holidays\\'' }).click();\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/object/771123\n- Page Title: Poster, 'For Your Holidays' | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-41-549Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-28-644Z.log#L6-L8"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "height"
+  },
+  "s": 0.06,
+  "chars": 774,
+  "text": "### Result\nFound 1 match for \"height\":\n\n- generic [active] [ref=f7e1]:\n  - main [ref=f7e123]:\n    - generic [ref=f7e124]:\n      - generic [ref=f7e126]:\n        - generic [ref=f7e142]:\n          ...\n          - generic [ref=f7e144]: screen printing\n        - generic [ref=f7e145]:\n          - strong [ref=f7e146]: Dimensions\n          - generic [ref=f7e147]: \"Overall: 884mm (height), 567mm (length)\"\n        - generic [ref=f7e148]:\n          - strong [ref=f7e149]: Registration Number\n          - generic [ref=f7e150]: GH015813\n### Page\n- Page URL: https://collections.tepapa.govt.nz/object/771123?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\n- Page Title: Poster, 'For Your Holidays' | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings"
+ }
+]

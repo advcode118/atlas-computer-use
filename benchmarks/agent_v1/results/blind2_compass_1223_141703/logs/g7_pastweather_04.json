@@ -1,0 +1,45 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "kanazawa (金沢, ishikawa) december 2015 - total precipitation in mm? monthly values, one decimal",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=56&block_no=47605&year=2015",
+   "values": {
+    "station": "金沢",
+    "prefecture": "石川",
+    "year": "2015",
+    "month": "12"
+   }
+  },
+  "s": 0.91,
+  "chars": 2259,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d53d7be6e1c2714a\"}\nURL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=56&block_no=47605&year=2015\nTITLE: 気象庁｜過去の気象データ検索\nELEMENTS (use the number in `el`):\n[0] link \"気象庁\" href=//www.jma.go.jp/jma/index.html\n[1] link \"Other Languages\" href=//www.jma.go.jp/jma/kokusai/multi.html\n[2] link \"ENGLISH\" href=//www.jma.go.jp/jma/indexe.html\n[3] textbox \"q\" near \"Other Languages\"\n[4] button \"sa\" type=image near \"Other Languages\"\n[5] link \"ホーム\" href=//www.jma.go.jp/\n[6] link \"防災情報\" href=//www.jma.go.jp/jma/menu/menuflash.html\n[7] link \"各種データ・資料\" href=//www.jma.go.jp/jma/menu/menureport.html\n[8] link \"地域の情報\" href=//www.jma.go.jp/jma/menu/areas.html\n[9] link \"知識・解説\" href=//www.jma.go.jp/jma/menu/menuknowledge.html\n[14] img \"一覧表\"\n[18] img \"主な要素\"\n[26] img \"前月\"\n[27] img \"前日\"\n[28] img \"翌日\"\n[29] img \"翌月\"\n[33] img \"月ごとの値\"\nPAGE TEXT:\nホーム > \n各種データ・資料 > \n過去の気象データ検索 > \n月ごとの値\n月ごとの値\n金沢（石川県）　2015年（月ごとの値）　主な要素\n月\t気圧(hPa)\t降水量(mm)\t気温(℃)\t湿度(％)\t風向・風速(m/s)\t日照\n時間\n(h)\t全天日射量\n(MJ/㎡)\t雪(cm)\t雲量\t大気現象\n現地\t海面\t合計\t最大\t平均\t最高\t最低\t平均\t最小\t平均\n風速\t最大風速\t最大瞬間風速\t降雪\t最深積雪\t平均\t雪日数\t霧日数\t雷日数\n平均\t平均\t日\t1時間\t10分間\t日平均\t日最高\t日最低\t風速\t風向\t風速\t風向\t平均\t合計\t日合計の最大\n1\n\t1014.9\t1019.1\t223.0\t22.0\t6.0\t2.0\t3.9\t6.9\t1.2\t14.7\t-1.2\t75\t36\t3.5\t15.1\t西\t27.6\t西北西\t43.8\t\t45\t21\t26\t9.5\t20\t0\t5\n2\n\t1013.8\t1018.0\t150.5\t25.5\t13.0\t3.5\t4.8\t8.1\t1.7\t18.2\t-2.3\t70\t34\t3.6\t13.9\t西\t24.7\t西北西\t72.7\t\t21\t10\t13\t9.1\t15\t0\t3\n3\n\t1014.8\t1019.0\t172.5\t43.5\t7.5\t2.5\t7.7\t11.9\t3.8\t22.9\t-0.5\t68\t16\t3.9\t17.2\t西北西\t25.2\t西北西\t150.3\t\t9\t6\t6\t7.3\t9\t0\t5\n4\n\t1012.6\t1016.6\t198.5\t54.0\t15.0\t4.0\t13.3\t18.0\t9.2\t27.0\t1.6\t68\t13\t4.0\t17.9\t南南西\t26.3\t南南西\t173.0\t\t--\t--\t--\t7.7\t0\t0\t1\n5\n\t1006.5\t1010.4\t120.0\t50.0\t22.5\t8.5\t19.5\t24.1\t14.9\t28.8\t8.7\t60\t15\t3.4\t14.2\t南西\t22.9\t南南西\t271.8\t\t--\t--\t--\t5.8\t0\t0\t1\n6\n\t1004.3\t1008.2\t107.5\t25.0\t7.5\t3.0\t21.7\t25.9\t18.3\t30.4\t13.7\t74\t30\t3.2\t15.3\t南西\t24.8\t南西\t172.7\t\t--\t--\t--\t7.9\t0\t0\t1\n7\n\t1005.1\t1009.0\t159.0\t44.0\t11.0\t5.0\t26.1\t30.0\t23.0\t37.4\t18.7\t74\t28\t3.7\t13.7\t南南西\t20.9\t南南西\t193.9\t\t--\t--\t--\t7.9\t0\t0\t1\n8\n\t1005.0\t1008.9\t123.5\t59.5\t15.0\t6.5\t27.0\t30.9\t24.0\t35.4\t20.3\t73\t41\t3.0\t13.5\t南西\t21.0\t南西\t220.9\t\t--\t--\t--\t6.9\t0\t0\t1\n9\n\t1009.0\t1012.9\t272.0\t42.0\n…(more text below)\n(38 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d53d7be6e1c2714a",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "12",
+     "el": -1
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 1364,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d53d7be6e1c2714a\"}\n[47] link \"12\" near \"1017.4 1021.5 335.0 72.5 10.5 4.0 8.0 11.5 4.5 17.6 0.4 73 3\" href=daily_s1.php?prec_no=56&block_no=47605&year=2015&month=12&day=&view=p1\n\t1014.8\t1019.0\t172.5\t43.5\t7.5\t2.5\t7.7\t11.9\t3.8\t22.9\t-0.5\t68\t16\t3.9\t17.2\t西北西\t25.2\t西北西\t150.3\t\t9\t6\t6\t7.3\t9\t0\t5\n4\n\t1012.6\t1016.6\t198.5\t54.0\t15.0\t4.0\t13.3\t18.0\t9.2\t27.0\t1.6\t68\t13\t4.0\t17.9\t南南西\t26.3\t南南西\t173.0\t\t--\t--\t--\t7.7\t0\t0\t1\n5\n\t1006.5\t1010.4\t120.0\t50.0\t22.5\t8.5\t19.5\t24.1\t14.9\t28.8\t8.7\t60\t15\t3.4\t14.2\t南西\t22.9\t南南西\t271.8\t\t--\t--\t--\t5.8\t0\t0\t1\n6\n\t1004.3\t1008.2\t107.5\t25.0\t7.5\t3.0\t21.7\t25.9\t18.3\t30.4\t13.7\t74\t30\t3.2\t15.3\t南西\t24.8\t南西\t172.7\t\t--\t--\t--\t7.9\t0\t0\t1\n…\n\t1005.1\t1009.0\t159.0\t44.0\t11.0\t5.0\t26.1\t30.0\t23.0\t37.4\t18.7\t74\t28\t3.7\t13.7\t南南西\t20.9\t南南西\t193.9\t\t--\t--\t--\t7.9\t0\t0\t1\n8\n\t1005.0\t1008.9\t123.5\t59.5\t15.0\t6.5\t27.0\t30.9\t24.0\t35.4\t20.3\t73\t41\t3.0\t13.5\t南西\t21.0\t南西\t220.9\t\t--\t--\t--\t6.9\t0\t0\t1\n9\n\t1009.0\t1012.9\t272.0\t42.0\t21.5\t7.5\t21.5\t25.4\t18.6\t29.4\t13.4\t77\t32\t3.7\t11.9\t南西\t18.2\t南西\t138.9\t\t--\t--\t--\t7.8\t0\t0\t2\n10\n\t1013.2\t1017.2\t77.5\t31.0\t18.5\t8.5\t17.1\t21.7\t13.0\t28.9\t7.7\t65\t24\t4.1\t19.0\t南南西\t27.2\t南南西\t192.4\t\t--\t--\t--\t5.8\t0\t0\t2\n11\n\t1017.7\t1021.7\t225.5\t30.5\t7.5\t3.5\t13.4\t16.8\t10.5\t23.2\t3.2\t75\t38\t4.0\t14.5\t西南西\t26.1\t西南西\t90.1\t\t--\t--\t--\t8.4\t0\t0\t3\n12\n\t1017.4\t1021.5\t335.0\t72.5\t10.5\t4.0\t8.0\t11.5\t4.5\t17.6\t0.4\t73\t38\t4.2\t17.4\t西南西\t29.2\t西南西\t72.8\t\t--\t--\t0\t8.2\t5\t0\t7\n値欄の記号の説明"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d53d7be6e1c2714a",
+   "answer": "335.0",
+   "evidence": "1017.4\t1021.5\t335.0\t72.5\t10.5\t4.0\t8.0\t11.5\t4.5\t17.6\t0.4\t73\t38\t4.2\t17.4\t西南西\t29.2\t西南西\t72.8\t\t--\t--\t0\t8.2\t5\t0\t7"
+  },
+  "s": 0.14,
+  "chars": 294,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"335.0\",\"evidence\":\"1017.4 1021.5 335.0 72.5 10.5 4.0 8.0 11.5 4.5 17.6 0.4 73 38 4.2 17.4 西南西 29.2 西南西 72.8 -- -- 0 8.2 5 0 7\",\"url\":\"https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=56&block_no=47605&year=2015\",\"by\":\"you\",\"saved\":true}"
+ }
+]

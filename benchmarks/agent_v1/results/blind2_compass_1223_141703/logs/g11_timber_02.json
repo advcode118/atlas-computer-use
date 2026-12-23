@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up merbau (Intsia spp.) in The Wood Database. What is its Janka hardness in pounds-force (lbf)?",
+   "start_url": "https://www.wood-database.com/merbau/",
+   "look": "Janka Hardness",
+   "values": {
+    "wood": "merbau",
+    "scientific_name": "Intsia spp."
+   }
+  },
+  "s": 1.94,
+  "chars": 2554,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5f507c568294f758\"}\nURL: https://www.wood-database.com/merbau/\nTITLE: Merbau | The Wood Database (Hardwood)\nELEMENTS (use the number in `el`):\n[0] link \"The Wood Database\" href=https://www.wood-database.com\n[2] link \"WOOD FILTER\"\n[5] textbox \"Search\" type=search\n[6] button \"Search\"\n[7] link \"Merbau (Intsia bijuga)\" near \"Merbau (Intsia spp.)\" href=/wp-content/uploads/merbau.jpg\n[15] link \"Janka Hardness:\" near \"Janka Hardness: 1,840 lbf (7,620 N)\"\n[27] link \"Wood Allergies and Toxicity\" near \"Allergies/Toxicity: Merbau has been associated with mild all\"\n[28] link \"Wood Dust Safety\" near \"Allergies/Toxicity: Merbau has been associated with mild all\"\n[33] link \"Fluorescence: A Secret Weapon in Wood Identification\" near \"Restricted and Endangered Wood Species\"\n[40] button \"Subscribe\" near \"{}\"\n[42] button \"Bold\" near \"{}\"\n[43] button \"Italic\" near \"{}\"\n[44] button \"Underline\" near \"{}\"\n[45] button \"Strike\" near \"{}\"\n[46] button \"Ordered List\" near \"{}\"\n[47] button \"Unordered List\" near \"{}\"\n[48] button \"Blockquote\" near \"{}\"\n[49] button \"Code Block\" near \"{}\"\n[50] button \"Link\" near \"{}\"\n[51] button \"{}\" near \"[+]\"\n[52] button \"[+]\" near \"{}\"\n[54] button \"Reply\" near \"Evan\"\n[76] textbox \"email address\" near \"These will be very occasional & infrequent updates, and your\" invalid=\"Please fill out this field.\"\n[77] button \"SUBMIT\" near \"These will be very occasional & infrequent updates, and your\"\n[78] tab \"ABOUT\" near \"WOOD ID\" expanded\n[79] tab \"WOOD ID\" near \"WOOD INFO & STATS\"\n[80] tab \"WOOD INFO & STATS\" near \"WOOD ID\"\n[81] tab \"WOODWORKING\" near \"WOOD ID\"\n[82] tab \"SUPPORTING THE SITE\" near \"WOOD ID\"\n[83] textbox \"Your Email\" type=email near \"(This is a monthly update, and your email will be kept priva\"\n[84] textbox \"b_c96909314a2fe389fd2874d03_8bfc23b002\" near \"(This is a monthly update, and your email will be kept priva\"\n[85] button \"KEEP ME UPDATED\" near \"(This is a monthly update, and your email will be kept priva\" value=\"KEEP ME UPDATED\"\nPAGE TEXT:\nPicture \"MERBAU\": guest\nHOME\nWOOD FILTER\nARTICLES\nABOUT\nMERBAU\nSearch\nMerbau (Intsia spp.)\nCommon Name(s): Merbau, Kwila\n…\nLINES THAT SAY \"Janka Hardness\":\nAverage Dried Weight: 51 lbs/ft3 (815 kg/m3)\nSpecific Gravity (Basic, 12% MC): .68, .82\nJanka Hardness: 1,840 lbf (7,620 N)\nModulus of Rupture: 21,060 lbf/in2 (145.2 MPa)\nElastic Modulus: 2,310,000 lbf/in2 (15.93 GPa)\n(60 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5f507c568294f758",
+   "answer": "1,840",
+   "evidence": "Janka Hardness: 1,840 lbf (7,620 N)"
+  },
+  "s": 0.22,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1,840\",\"evidence\":\"Janka Hardness: 1,840 lbf (7,620 N)\",\"url\":\"https://www.wood-database.com/merbau/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

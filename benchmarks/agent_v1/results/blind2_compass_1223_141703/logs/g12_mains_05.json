@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the mains frequency in South Korea in the country table, in hertz.",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "values": {
+    "country": "South Korea"
+   },
+   "look": "South Korea"
+  },
+  "s": 1.41,
+  "chars": 2526,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f89344fd74e76302\",\"saved_routes\":[{\"skill_id\":\"act_bec314b7312aaa23\",\"task\":\"What is the single-phase mains voltage in {country}? Answer in volts.\",\"params\":[\"country\"]},{\"skill_id\":\"act_f5ab2f5deda3405f\",\"task\":\"Find wall socket voltage for {country} in the table\",\"params\":[\"country\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\nTITLE: Full list: Plug, socket & voltage by country - World Standards\nELEMENTS (use the number in `el`):\n[18] link \"Plug, socket & voltage by country\" href=/electricity/plug-voltage-by-country/\n[37] link \"EV connector & inlet by country\"\n[45] link \"The history of the Korean Hangul alphabet\" href=/other/alphabets/history-hangul/\n[46] link \"Internet country domains list\" href=/other/tlds/\n[48] button \"English\" near \"Español\" href=/electricity/plug-voltage-by-country/\n[54] textbox \"Search:\" type=search\n[55] button \"Country / state / territory: Activate to sort\"\n[56] button \"Plug type: Activate to sort\"\n[57] button \"Single-phase voltage (volts): Activate to sort\"\n[58] button \"Frequency (hertz): Activate to sort\"\n[59] button \"Country / state / territory: Activate to sort\"\n[62] button \"Frequency (hertz): Activate to sort\"\n[154] link \"Korea, North\" near \"Korea, North C / F 230 V 50 Hz\" href=/electricity/plug-voltage-by-country/north-korea/\n[155] link \"Korea, South\" near \"Korea, South C / F 230 V 60 Hz\" href=/electricity/plug-voltage-by-country/south-korea/\n[156] link \"North Korea\" near \"North Korea C / F 230 V 50 Hz\"\nPAGE TEXT:\nSkip to main content\nElectricity\nPlug & socket types\nTypes A & B\nType C\nType D\nType E\nType F\nType G\nType H\nType I\nType J\n…\nLINES THAT SAY \"South Korea\":\nSomaliland (unrecognised, self-declared state)\tC / G (note: most sockets in Somaliland are universal ones, which accept types A / B / C / D / E / F / G / I / O. Sometimes there is even additional compatibility with types J, K and L.)\t230 V\t50 Hz\nSouth Africa\tC / M / N\t230 V\t50 Hz\nSouth Korea\tC / F\t230 V\t60 Hz\nSouth Sudan\tC / D / G (note: some sockets in South Sudan are universal ones, which accept types A / B / C / D / E / F / G / I / O)\t230 V\t50 Hz\nSpain\tC / F\t230 V\t50 Hz\n(145 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f89344fd74e76302",
+   "answer": "60 Hz",
+   "evidence": "South Korea\tC / F\t230 V\t60 Hz"
+  },
+  "s": 0.29,
+  "chars": 190,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"60 Hz\",\"evidence\":\"South Korea C / F 230 V 60 Hz\",\"url\":\"https://www.worldstandards.eu/electricity/plug-voltage-by-country/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

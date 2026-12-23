@@ -1,0 +1,68 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/search/New%20Zealand%20Christchurch%20poster"
+  },
+  "s": 4.52,
+  "chars": 464,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/search/New%20Zealand%20Christchurch%20poster');\n```\n### Page\n- Page URL: https://www.tepapa.govt.nz/search/New%20Zealand%20Christchurch%20poster\n- Page Title: Search results | Te Papa\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-11-570Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-07-659Z.log#L1"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/"
+  },
+  "s": 1.16,
+  "chars": 388,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-14-104Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-13-000Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "search"
+  },
+  "s": 0.06,
+  "chars": 2609,
+  "text": "### Result\nFound 7 matches for \"search\":\n\n- generic [ref=f2e1]:\n  - banner [ref=f2e2]:\n    - generic [ref=f2e4]:\n      - navigation [ref=f2e11]:\n        - list [ref=f2e12]:\n          ...\n          - listitem [ref=f2e38]:\n            ...\n            - text: \", , , ,\"\n      - generic [ref=f2e43]:\n        - generic [ref=f2e45]:\n          - textbox \"Search\" [ref=f2e46]\n          - button \"Search\" [ref=f2e47] [cursor=pointer]\n        - list [ref=f2e48]:\n          - listitem [ref=f2e49]:\n            - link [ref=f2e50] [cursor=pointer]:\n\n----\n\n- generic [ref=f2e1]:\n  - banner [ref=f2e2]:\n    - generic [ref=f2e4]:\n      - generic [ref=f2e66]:\n        ...\n        - link \"INTERNATIONAL VISITOR TICKETS\" [ref=f2e76] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/visit/tickets-international-visitor-museum-entry\n  - generic [ref=f2e79]:\n    - generic [ref=f2e81]:\n      - textbox \"Search the collection\" [ref=f2e82]\n      - button \"Search\" [ref=f2e83]\n    - generic [ref=f2e84]:\n      - generic [ref=f2e85]:\n        - generic [ref=f2e86]:\n\n----\n\n- generic [ref=f2e1]:\n  - generic [ref=f2e79]:\n    - generic [ref=f2e84]:\n      - generic [ref=f2e85]:\n        ...\n        - generic [ref=f2e89]:\n          - checkbox \"With downloadable images\" [ref=f2e90]\n          - generic [ref=f2e91] [cursor=pointer]: With downloadable images\n      - generic [ref=f2e92]:\n        - link \"Search tips\" [ref=f2e93] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/discover-collections/collections-online/tips-for-searching-on-collections-online\n        - link \"Download tips\" [ref=f2e94] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/discover-collections/collections-online/tips-for-downloading-on-collections-online\n  - generic [ref=f2e95]:\n\n----\n\n- generic [ref=f2e1]:\n  - generic [ref=f2e95]:\n    - generic [ref=f2e159]:\n      - generic [ref=f2e164]:\n        - paragraph [ref=f2e166]:\n          - text: and\n          - link \"Zoology\" [ref=f2e177] [cursor=pointer]:\n            - /url: /topic/2848\n          - text: . These items are complemented by over 400,000 images, with over 200,000 available for high resolution download. There’s also a wealth of information on related people, places, topics, species and research from Te Papa.\n  - contentinfo [ref=f2e178]:\n    - generic [ref=f2e180]:\n      - generic [ref=f2e181]:\n### Page\n- Page URL: https://collections.tepapa.govt.nz/\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-13-000Z.log#L2-L3"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f2e82",
+   "text": "New Zealand Christchurch poster",
+   "submit": true
+  },
+  "s": 1.24,
+  "chars": 737,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Search the collection' }).fill('New Zealand Christchurch poster');\nawait page.getByRole('textbox', { name: 'Search the collection' }).press('Enter');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search/New%20Zealand%20Christchurch%20poster/results?wi=false&wdi=false&q=New%20Zealand%20Christchurch%20poster&page=1\n- Page Title: Search Results for \"New%20Zealand%20Christchurch%20poster\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-17-948Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-13-000Z.log#L4-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "New Zealand Christchurch poster",
+   "maxResults": 4
+  },
+  "s": 0.06,
+  "chars": 2091,
+  "text": "### Result\nFound 5 matches for \"New Zealand Christchurch poster\" (showing first 4):\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e310]:\n    - generic [ref=f2e311]:\n      - link \"Collections home page\" [ref=f2e312] [cursor=pointer]:\n        - /url: /\n      - generic [ref=f2e315]:\n        - textbox \"Search the collection\" [ref=f2e316]: New Zealand Christchurch poster\n        - button \"Search\" [ref=f2e317]\n    - generic [ref=f2e318]:\n      - generic [ref=f2e319]:\n\n----\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e330]:\n    - generic [ref=f2e332]:\n      ...\n      - generic [ref=f2e398]:\n        ...\n        - list [ref=f2e400]:\n          ...\n          - listitem [ref=f2e485]:\n            - generic [ref=f2e486]:\n              - checkbox \"Geology (5)\" [ref=f2e487]\n              - generic [ref=f2e488] [cursor=pointer]: Geology (5)\n    - generic [ref=f2e490]:\n      - heading \"Showing 1,296,007 results for New Zealand Christchurch poster\" [level=2] [ref=f2e491]\n      - generic [ref=f2e492]:\n        - 'link \"New Zealand in Uniform Topic New Zealand in Uniform Te Papa’s exhibition, Uniformity: Cracking the dress code, explores the meanings and origins of…\" [ref=f2e493] [cursor=pointer]':\n          - /url: /topic/3845\n\n----\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e330]:\n    - generic [ref=f2e490]:\n      - generic [ref=f2e492]:\n        - link \"Korean New Zealand Covid-19 collection Topic Korean New Zealand Covid-19 collection\" [ref=f2e525] [cursor=pointer]:\n          ...\n          - generic [ref=f2e529]:\n            - generic [ref=f2e530]: Topic\n            - heading \"Korean New Zealand Covid-19 collection\" [level=3] [ref=f2e531]\n        - link \"New Zealand Christchurch poster Object New Zealand Christchurch poster New Zealand Railways Publicity Branch 1930s GH015812\" [ref=f2e532] [cursor=pointer]:\n          - /url: /object/212473\n          - img \"New Zealand Christchurch poster\" [ref=f2e535]\n          - generic [ref=f2e536]:\n            - generic [ref=f2e537]: Object\n            - heading \"New Zealand Christchurch poster\" [level=3] [ref=f2e538]"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f2e532"
+  },
+  "s": 1.05,
+  "chars": 530,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: 'New Zealand Christchurch' }).click();\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\n- Page Title: New Zealand Christchurch poster | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-21-883Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-13-000Z.log#L6-L8"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "overall"
+  },
+  "s": 0.04,
+  "chars": 529,
+  "text": "### Result\nFound 1 match for \"overall\":\n\n- generic [active] [ref=f3e1]:\n  - main [ref=f3e123]:\n    - generic [ref=f3e124]:\n      - generic [ref=f3e126]:\n        - generic [ref=f3e142]:\n          ...\n          - generic [ref=f3e144]: screen printing\n        - generic [ref=f3e145]:\n          - strong [ref=f3e146]: Dimensions\n          - generic [ref=f3e147]: \"Overall: 1006mm (height), 582mm (length)\"\n        - generic [ref=f3e148]:\n          - strong [ref=f3e149]: Registration Number\n          - generic [ref=f3e150]: GH015812"
+ }
+]

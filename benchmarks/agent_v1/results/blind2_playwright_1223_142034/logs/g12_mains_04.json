@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/"
+  },
+  "s": 1.58,
+  "chars": 362,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.worldstandards.eu/electricity/plug-voltage-by-country/');\n```\n### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-24-01-080Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Colombia",
+   "maxResults": 2
+  },
+  "s": 0.35,
+  "chars": 914,
+  "text": "### Result\nFound 2 matches for \"Colombia\":\n\n- generic [active] [ref=f30e1]:\n  - generic [ref=f30e31]:\n    - main [ref=f30e40]:\n      - generic [ref=f30e41]:\n        - generic [ref=f30e84]:\n          - generic [ref=f30e92]:\n            - generic [ref=f30e119]:\n              - table [ref=f30e120]:\n                - rowgroup [ref=f30e144]:\n                  - row [ref=f30e592]:\n                    ...\n                    - cell \"50 Hz\" [ref=f30e598]\n                  - row [ref=f30e599]:\n                    - cell [ref=f30e600]:\n                      - link \"Colombia\" [ref=f30e601] [cursor=pointer]:\n                        - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/colombia/\n                    - cell [ref=f30e602]:\n                      - link \"A\" [ref=f30e603] [cursor=pointer]:\n                        - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f30e599"
+  },
+  "s": 0.11,
+  "chars": 728,
+  "text": "### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n```yaml\n- row [ref=f30e599]:\n  - cell [ref=f30e600]:\n    - link \"Colombia\" [ref=f30e601] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/colombia/\n  - cell [ref=f30e602]:\n    - link \"A\" [ref=f30e603] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/\n    - text: /\n    - link \"B\" [ref=f30e604] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/\n  - cell \"110 V\" [ref=f30e605]\n  - cell \"60 Hz\" [ref=f30e606]\n```"
+ }
+]

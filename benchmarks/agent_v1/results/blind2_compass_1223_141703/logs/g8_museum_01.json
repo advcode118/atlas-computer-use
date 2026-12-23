@@ -1,0 +1,98 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the overall height in millimetres of New Zealand Christchurch poster by New Zealand Railways Publicity Branch, from the 1930s",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "values": {
+    "title": "New Zealand Christchurch poster",
+    "maker": "New Zealand Railways Publicity Branch",
+    "date": "1930s"
+   },
+   "look": "Overall height"
+  },
+  "s": 3.87,
+  "chars": 3469,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"99b43d92fce0a097\"}\nURL: https://collections.tepapa.govt.nz/\nTITLE: Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"read our privacy policy.\" href=https://www.tepapa.govt.nz/privacy in dialog\n[1] link \"pānuitia te kaupapahere tūmataiti.\" href=https://www.tepapa.govt.nz/privacy in dialog\n[2] button \"Accept | Whakaaetia\" near \"Cookie consent\" in dialog\n[3] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[4] button \"VISIT Toro mai\"\n[5] button \"DIGITAL MUSEUM Te Papa Huia\"\n[6] button \"LEARN Ako\"\n[7] button \"ABOUT Mō Te Papa\"\n[8] link \"SHOP Wharehoko\" href=https://tepapastore.co.nz/\n[9] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[10] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[11] button \"\" type=image near \"DONATE\"\n[12] link \"Facebook logo\" href=https://www.facebook.com/TePapa\n[13] link \"Linkedin logo\" href=https://www.linkedin.com/company/museum-of-new-zealand-te-pa…\n[20] textbox \"Search the collection\" near \"With images\"\n[21] button \"Search\" near \"With images\"\n[22] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[23] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[58] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[63] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[64] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nCookie consent\nWe use cookies to help us understand how you use our site, and make your experience better. To find out more read our privacy policy.\nWhakamahia ai mātou ngā pihikete ki te rapu māramatanga ki te āhua o tō whakamahi i tēnei paetukutuku, ki te whakapai hoki i tō whai wāhi mai. Ki te rapu kōrero anō pānuitia te kaupapahere tūmataiti.\nAccept | Whakaaetia\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWharehoko\nSUPPORT & JOIN\nTautokotia, kuhu mai\nDONATE\nOpen every day 10am-6pm\n(except Christmas Day)\n55 Cable Street, Wellington\nFree museum entry for New Zealanders and people living in New Zealand\nCollection highlights\nSPECIMEN\nmarine mollusc, Xylochiton xylophagus Gowlett-Holmes & Jones, 1992\nFV Kalinovo\n23 Nov 1981\nM.100855\nOBJECT\nPotaka (spinning top)\nUnknown\nME000965/2\nOBJECT\nHei tiki (pendant in human form)\nRangi Kipa\n2001\nME023266\nOBJECT\nSouth Island Kaka\nGeorge Lodge\n1913-1914\n1992-0035-2366/68\nSPECIMEN\nLarge king crab, Lithodes aotearoa Ahyong, 2010\nCR.023109\nCollections Online\nKohinga Ipurangi\nWelcome to Te Papa’s Collections Online.\nCollections Online has information on over 1,000,000 artworks, o\n…(further down)\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\nCharges may apply to international visitors, and paid exhibitions and experiences.\nMuseum of New Zealand\nTe Papa Tongarewa\n55 Cable Street\nWellington, 6011\nNew Zealand\nPhone: +64 (04) 381 7000\nTe Papa is proudly supported by our founding partners:\n…(further down)\nPrivacy\nMuseum of New Zealand Te Papa Tongarewa\n…(more text below)\n(No line says \"Overall height\".)\n(44 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "99b43d92fce0a097",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 2
+    },
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "New Zealand Christchurch poster"
+    },
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 1.53,
+  "chars": 3129,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"99b43d92fce0a097\",\"did\":[\"- click button \\\"Accept | Whakaaetia\\\" -> ok\",\"- fill textbox \\\"Search the collection\\\" = \\\"New Zealand Christchurch poster\\\" -> ok\",\"- click button \\\"Search\\\" -> ok\"]}\nURL: https://collections.tepapa.govt.nz/search/New%20Zealand%20Christchurch%20poster/results?wi=false&wdi=false&q=New%20Zealand%20Christchurch%20poster&page=1\nTITLE: Search Results for \"New%20Zealand%20Christchurch%20poster\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[1] button \"VISIT Toro mai\"\n[2] button \"DIGITAL MUSEUM Te Papa Huia\"\n[3] button \"LEARN Ako\"\n[4] button \"ABOUT Mō Te Papa\"\n[5] link \"SHOP Wharehoko\" href=https://tepapastore.co.nz/\n[6] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[7] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[8] button \"\" type=image near \"DONATE\"\n[9] link \"Facebook logo\" href=https://www.facebook.com/TePapa\n[10] link \"Linkedin logo\" href=https://www.linkedin.com/company/museum-of-new-zealand-te-pa…\n[11] link \"Instagram logo\" href=https://www.instagram.com/te_papa/\n[12] link \"Youtube logo\" href=https://www.youtube.com/@tepapa\n[13] link \"Tiktok logo\" href=https://www.tiktok.com/@tepapamuseum\n[14] link \"DONATE\" href=https://www.tepapa.govt.nz/support-join/donate-to-te-papa/ma…\n[18] textbox \"Search the collection\" near \"With images\" value=\"New Zealand Christchurch poster\"\n[19] button \"Search\" near \"With images\"\n[20] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[21] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[40] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[45] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[46] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWharehoko\nSUPPORT & JOIN\nTautokotia, kuhu mai\nDONATE\nOpen every day 10am-6pm\n(except Christmas Day)\n55 Cable Street, Wellington\nFree museum entry for New Zealanders and people living in New Zealand\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\nCharges may apply to international visitors, and paid exhibitions and experiences.\nMuseum of New Zealand\nTe Papa Tongarewa\n55 Cable Street\nWellington, 6011\nNew Zealand\nPhone: +64 (04) 381 7000\nTe Papa is proudly supported by our founding partners:\nPhotography and conduct\nCopyright and terms of use\nPrivacy\nMuseum of New Zealand Te Papa Tongarewa\nSearch Results for \"New%20Zealand%20Christchurch%20poster\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\n(No line says \"Overall height\".)\n(25 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "99b43d92fce0a097",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "Christchurch poster"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"99b43d92fce0a097\"}\n[18] textbox \"Search the collection\" near \"With images\" value=\"New Zealand Christchurch poster\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "99b43d92fce0a097",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "Christchurch | results"
+    }
+   ]
+  },
+  "s": 0.1,
+  "chars": 1365,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"99b43d92fce0a097\"}\n[18] textbox \"Search the collection\" near \"With images\" value=\"New Zealand Christchurch poster\"\n[24] button \"Hide\" near \"Filter Results\"\n[65] link \"OBJECT New Zealand Christchurch poster New Zealand Railways Publicity Branch 193\" href=/object/212473\n[69] link \"TOPIC Christchurch terror attacks, 15 March 2019\" href=/topic/10719\n[77] link \"PLACE Christchurch (New Zealand)\" href=/place/2792618\nSearch tips\nDownload tips\nFilter Results\nHide\nType\n…\nInsects (74759)\nGeology (5)\nShowing 1,296,007 results for New Zealand Christchurch poster\nTOPIC\nNew Zealand in Uniform\n…\nKorean New Zealand Covid-19 collection\nOBJECT\nNew Zealand Christchurch poster\nNew Zealand Railways Publicity Branch\n1930s\n…\nThe dropping of atomic bombs on Hiroshima and Nagasaki in Japan in 1945 ended World War II but…\nTOPIC\nChristchurch terror attacks, 15 March 2019\nTOPIC\nSecond World War Homefront\n…\nE.005371\nPLACE\nChristchurch (New Zealand)\nOBJECT\nPoster design ''THE NEW ZEALAND DECORATOR\"\n…\n5\nNext ›\nToo many results? Try our Search tips\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\n…\nPrivacy\nMuseum of New Zealand Te Papa Tongarewa\nSearch Results for \"New%20Zealand%20Christchurch%20poster\" | Collections Online - Museum of New Zealand Te Papa Tongarewa"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "99b43d92fce0a097",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 65
+    }
+   ]
+  },
+  "s": 1.56,
+  "chars": 5129,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"99b43d92fce0a097\",\"did\":[\"- click link \\\"OBJECT New Zealand Christchurch poster New Zealand Railways Publicity Branch 193\\\" -> ok; now at https://collections.tepapa.govt.nz/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"]}\nURL: https://collections.tepapa.govt.nz/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\nTITLE: New Zealand Christchurch poster | Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[1] button \"VISIT Toro mai\"\n[2] button \"DIGITAL MUSEUM Te Papa Huia\"\n[3] button \"LEARN Ako\"\n[4] button \"ABOUT Mō Te Papa\"\n[5] link \"SHOP Wharehoko\" href=https://tepapastore.co.nz/\n[6] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[7] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[8] button \"\" type=image near \"DONATE\"\n[9] link \"Facebook logo\" href=https://www.facebook.com/TePapa\n[10] link \"Linkedin logo\" href=https://www.linkedin.com/company/museum-of-new-zealand-te-pa…\n[11] link \"Instagram logo\" href=https://www.instagram.com/te_papa/\n[12] link \"Youtube logo\" href=https://www.youtube.com/@tepapa\n[13] link \"Tiktok logo\" href=https://www.tiktok.com/@tepapamuseum\n[14] link \"DONATE\" href=https://www.tepapa.govt.nz/support-join/donate-to-te-papa/ma…\n[18] textbox \"Search the collection\" near \"With images\"\n[19] button \"Search\" near \"With images\"\n[20] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[21] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[24] img \"GH015812; Poster, 'New Zealand'; 1930s; Railways Studios ; without frame\" near \"Image 1 of 1: GH015812; Poster, 'New Zealand'; 1930s; Railwa\"\n[25] button \"Open image in IIIF viewer\" near \"Image 1 of 1: GH015812; Poster, 'New Zealand'; 1930s; Railwa\"\n[27] button \"DOWNLOAD IMAGE\" near \"This image has a rights statement of No Known Copyright Rest\"\n[28] button \"Associated places\"\n[30] link \"OBJECT Poster, 'For Your Holidays' New Zealand Railways Publicity Branch circa 1\" href=/object/771123\n[34] link \"posters\" href=/category/303854\n[45] link \"New Zealand\" href=/place/2000066\n[46] link \"Wellington (New Zealand)\" href=/place/2792613\n[47] link \"Christchurch (New Zealand)\" href=/place/2792618\n[48] link \"New Zealand Railways Publicity Branch\" href=/agent/23303\n[65] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[70] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[71] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nPicture \"New Zealand Christchurch poster\": GH015812; Poster, 'New Zealand'; 1930s; Railways Studios ; without frame\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWharehoko\nSUPPORT & JOIN\nTautokotia, kuhu mai\nDONATE\nOpen every day 10am-6pm\n(except Christmas Day)\n55 Cable Street, Wellington\nFree museum entry for New Zealanders and people living in New Zealand\nNew Zealand Christchurch poster\nOBJECT | PART OF HISTORY COLLECTION\nImage 1 of 1: GH015812; Poster, 'New Zealand'; 1930s; Railways Studios ; without frame\nThis image has a rights statement of No Known Copyright Restrictions\nDOWNLOAD IMAGE\nItem details\nName\nNew Zealand Christchurch poster\nProduction\nNew Zealand Railways Publicity Branch; publisher; 1930s; Wellington\nClassification\nposters\nMaterials\npaper, ink\nMaterials Summary\nScreenprint on paper\nTechniques\nscreen printing\nDimensions\nOverall: 1006mm (height), 582mm (length)\nRegistration Number\nGH015812\nCredit line\nGift of Stephanie Gibson, 2007\nOverview\nThis poster advertising Christchurch as a tourist destination in the 1930s is now a poignant reminder of what has been lost in the Canterbury earthquakes of 201\n…(further down)\nCanterbury Earthquake Collection\nThe Canterbury earthquakes of 2010 and 2011 are among the most significant events in New Zealand’s…\nRelated objects (1 )\nOBJECT\nPoster, 'For Your Holidays'\nNew Zealand Railways Publicity Branch\ncirca 1940\nGH015813\n…(further down)\nType of\nposters\nRefers to\nDepicts\n…(further down)\nRefers to\nNew Zealand\nMade in\nWellington (New Zealand)\nDepicts\nChristchurch (New Zealand)\nPeople & Organisations\nMade by\nNew Zealand Railways Publicity Branch\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\nCharges may apply to international visitors, and paid exhibitions and experiences.\nMuseum of New Zealand\nTe Papa Tongarewa\n55 Cable Street\nWellington, 6011\nNew Zealand\nPhone: +64 (04) 381 7000\nTe Papa is proudly supported by our founding partners:\n…(further down)\nMuseum of New Zealand Te Papa Tongarewa\nNew Zealand Christchurch poster | Collections Online - Museum of New Zealand Te Papa Tongarewa\n…(more text below)\n(No line says \"Overall height\".)\n(40 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "99b43d92fce0a097",
+   "answer": "1006mm",
+   "evidence": "Overall: 1006mm (height), 582mm (length)"
+  },
+  "s": 0.24,
+  "chars": 224,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1006mm\",\"evidence\":\"Overall: 1006mm (height), 582mm (length)\",\"url\":\"https://collections.tepapa.govt.nz/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,94 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/"
+  },
+  "s": 0.36,
+  "chars": 431,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/\n- Page Title: Canadian Nutrient File 2026 — Canada.ca\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-35-681Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-35-329Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "search|kale"
+  },
+  "s": 0.06,
+  "chars": 5310,
+  "text": "### Result\nFound 11 matches for /search|kale/:\n\n- generic [active] [ref=f4e1]:\n  - banner [ref=f4e5]:\n    - generic [ref=f4e6]:\n      - generic [ref=f4e12]:\n        - link \"Government of Canada / Gouvernement du Canada\" [ref=f4e14] [cursor=pointer]:\n          - /url: https://www.canada.ca/en.html\n        - generic [ref=f4e16]:\n          - heading \"Search\" [level=2] [ref=f4e17]\n          - search [ref=f4e18]:\n            - generic [ref=f4e19]:\n              - generic [ref=f4e20]: Search Canada.ca\n              - searchbox \"Search Canada.ca\" [ref=f4e21]\n            - button \"Search\" [ref=f4e23] [cursor=pointer]:\n              - generic [aria-hidden] [ref=f4e24]: \n    - navigation [ref=f4e26]:\n\n----\n\n- generic [active] [ref=f4e1]:\n  - banner [ref=f4e5]:\n    - navigation [ref=f4e26]:\n      - list [ref=f4e29]:\n        - listitem [ref=f4e32]:\n          ...\n          - link \"Health\" [ref=f4e33] [cursor=pointer]:\n            - /url: https://www.canada.ca/en/services/health.html\n        - listitem [ref=f4e34]:\n          - text: \n          - link \"Health science, research and data\" [ref=f4e35] [cursor=pointer]:\n            - /url: https://www.canada.ca/en/services/health/science-research-data.html\n        - listitem [ref=f4e36]:\n          - text: \n          - link \"Health Infobase\" [ref=f4e37] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - generic [ref=f4e201]:\n        - tabpanel \"Search by food\" [ref=f4e207]:\n          - generic [ref=f4e225]:\n            - generic [ref=f4e226]:\n              - generic [ref=f4e227]: Food name\n              - searchbox \"Food name\" [ref=f4e228]\n            - generic [ref=f4e229]:\n              - generic [ref=f4e230]: CNF food group\n              - combobox \"CNF food group\" [ref=f4e231]:\n\n----\n\n- generic [active] [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - generic [ref=f4e201]:\n        - tabpanel \"Search by food\" [ref=f4e207]:\n          - generic [ref=f4e225]:\n            - generic [ref=f4e229]:\n              ...\n              - combobox \"CNF food group\" [ref=f4e231]:\n                ...\n                - option \"Vegetables and Vegetable Products\"\n            - generic [ref=f4e232]:\n              - generic [ref=f4e233]: Food code\n              - searchbox \"Food code\" [ref=f4e234]\n            - generic [ref=f4e235]:\n              - generic [ref=f4e236]: Filter the food table\n              - searchbox \"Filter the food table\" [ref=f4e237]\n            - button \"Reset\" [ref=f4e238] [cursor=pointer]\n          - generic [ref=f4e239]:\n            - heading \"Matching foods\" [level=2] [ref=f4e240]\n\n----\n\n- generic [active] [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - generic [ref=f4e201]:\n        - tabpanel \"Search by food\" [ref=f4e207]:\n          - generic [ref=f4e239]:\n            - generic [ref=f4e241]:\n              - status [ref=f4e243]: Showing 1 to 10 of 5,993 entries|\n              - generic [ref=f4e246]:\n                - text: Show\n                - combobox \"Rows per page – Foods matching the search criteria\" [ref=f4e247]:\n                  - option \"10\" [selected]\n                  - option \"25\"\n                  - option \"50\"\n\n----\n\n- generic [active] [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - generic [ref=f4e201]:\n        - tabpanel \"Search by food\" [ref=f4e207]:\n          - generic [ref=f4e239]:\n            - button \"Download filtered data (CSV)\" [ref=f4e249] [cursor=pointer]\n          - generic [ref=f4e251]:\n            - table [ref=f4e254]:\n              - caption [ref=f4e255]: Foods matching the search criteria\n              - rowgroup [ref=f4e261]:\n                - row [ref=f4e262]:\n                  - 'columnheader \"Food code: activate to sort\" [ref=f4e263] [cursor=pointer]':\n\n----\n\n- generic [active] [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - generic [ref=f4e201]:\n        - tabpanel \"Search by food\" [ref=f4e207]:\n          - generic [ref=f4e251]:\n            - table [ref=f4e254]:\n              - rowgroup [ref=f4e273]:\n                ...\n                - row [ref=f4e346]:\n                  ...\n                  - cell [ref=f4e350]:\n                    - button \"Inspect Vinegar, distilled (white) (14)\" [ref=f4e351] [cursor=pointer]: Inspect\n              - rowgroup\n            - navigation \"Pagination – Foods matching the search criteria\" [ref=f4e357]:\n              - button \"First page\" [disabled] [ref=f4e358]: First\n              - button \"Previous page\" [disabled] [ref=f4e359]: Previous\n              - button \"Page 1\" [ref=f4e360] [cursor=pointer]: \"1\"\n\n----\n\n- generic [active] [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - generic [ref=f4e61]:\n        - generic [ref=f4e64]:\n          - generic [ref=f4e89]:\n            ...\n            - generic [ref=f4e97]:\n              ...\n              - button \"Copy API query\" [ref=f4e99] [cursor=pointer]\n          - generic [ref=f4e102]:\n            - heading \"Share this view\" [level=4] [ref=f4e103] [cursor=pointer]\n            - paragraph [ref=f4e107]: Copy a link to reopen this tool with the same search and filters.\n            - generic [ref=f4e108]: Share link\n            - generic [ref=f4e109]:\n              - textbox \"Share link\" [ref=f4e110]:"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f4e228",
+   "text": "Kale, raw"
+  },
+  "s": 0.09,
+  "chars": 266,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('searchbox', { name: 'Food name' }).fill('Kale, raw');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?q=Kale%2C+raw\n- Page Title: Canadian Nutrient File 2026 — Canada.ca"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Inspect Kale, raw"
+  },
+  "s": 0.04,
+  "chars": 788,
+  "text": "### Result\nFound 1 match for \"Inspect Kale, raw\":\n\n- generic [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - generic [ref=f4e201]:\n        - tabpanel \"Search by food\" [ref=f4e207]:\n          - generic [ref=f4e251]:\n            - table [ref=f4e254]:\n              - rowgroup [ref=f4e273]:\n                - row [ref=f4e383]:\n                  - cell \"Vegetables and Vegetable Products\" [ref=f4e385]\n                  - rowheader \"Kale, raw\" [ref=f4e386]\n                  - cell [ref=f4e387]:\n                    - button \"Inspect Kale, raw (2395)\" [ref=f4e388] [cursor=pointer]: Inspect\n              - rowgroup\n            - navigation \"Pagination – Foods matching the search criteria\" [ref=f4e357]:\n              - button \"First page\" [disabled] [ref=f4e391]: First"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f4e388"
+  },
+  "s": 1.21,
+  "chars": 358,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Inspect Kale, raw (2395)' }).click();\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=2395&q=Kale%2C+raw\n- Page Title: Canadian Nutrient File 2026 — Canada.ca\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-41-659Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Potassium"
+  },
+  "s": 0.05,
+  "chars": 44,
+  "text": "### Result\nNo matches found for \"Potassium\"."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Potassium"
+  },
+  "s": 0.06,
+  "chars": 44,
+  "text": "### Result\nNo matches found for \"Potassium\"."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "mineral|nutrient filter|per 100",
+   "maxResults": 12
+  },
+  "s": 0.06,
+  "chars": 898,
+  "text": "### Result\nFound 1 match for /mineral|nutrient filter|per 100/:\n\n- generic [ref=f4e1]:\n  - main [ref=f4e38]:\n    - generic [ref=f4e54]:\n      - paragraph [ref=f4e57]:\n        - text: Use this interactive tool to explore the nutrient profiles and average nutrient values of foods included in the\n        - link \"2026 Canadian Nutrient File\" [ref=f4e58] [cursor=pointer]:\n          - /url: https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data/canadian-nutrient-file-about-us.html\n        - text: . Find detailed information on up to 173 nutrients including fat, protein, energy, vitamins and minerals. Learn more about the\n        - link \"2026 Canadian Nutrient File (CNF)\" [ref=f4e59] [cursor=pointer]:\n          - /url: https://open.canada.ca/data/en/dataset/1b6139bd-ed7e-4043-bc28-ff00e10f3109/resource/86483321-6c76-4a5f-9061-04b9a0a48a8d\n        - text: ."
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>document.body.innerText.slice(-6500)"
+  },
+  "s": 0.51,
+  "chars": 5306,
+  "text": "### Result\n\"Skip to main content\\nSkip to \\\"About government\\\"\\nBasic HTML version\\nLanguage selection\\nFrançais\\nGovernment of Canada / Gouvernement du Canada\\nSearch\\nSearch Canada.ca\\nSearch\\nYou are here:\\nCanada.ca Health  Health science, research and data Health Infobase\\nCanadian Nutrient File (CNF) 2026 from Health Canada\\n\\nAn interactive tool to explore the nutrient profiles of foods included in the 2026 Canadian Nutrient File.\\n\\nLast updated: 2026-12-14\\nSearch CNF Technical notes\\nSearch CNF\\n\\nUse this interactive tool to explore the nutrient profiles and average nutrient values of foods included in the 2026 Canadian Nutrient File. Find detailed information on up to 173 nutrients including fat, protein, energy, vitamins and minerals. Learn more about the 2026 Canadian Nutrient File (CNF).\\n\\nSearch by food\\nSearch by nutrient\\nCompare foods\\n\\n2 foods.\\n\\n Combine Food name, CNF food group, and Food code to narrow results. Try apple or an exact code such as 51. Names match parts of words regardless of case. For example, fish can also find crayfish.\\n\\nUse Filter the food table to narrow the results further, for example by typing raw. Select  Inspect beside a food to see its nutrient values and available portions.\\n\\nFood name\\nCNF food group\\nAll food groups\\nBabyfoods\\nBaked Products\\nBeef Products\\nBeverages\\nBreakfast cereals\\nCereals, Grains and Pasta\\nDairy and Egg Products\\nFast Foods\\nFats and Oils\\nFinfish and Shellfish Products\\nFruits and fruit juices\\nLamb, Veal and Game\\nLegumes and Legume Products\\nMixed Dishes\\nNuts and Seeds\\nPork Products\\nPoultry Products\\nSausages and Luncheon meats\\nSnacks\\nSoups, Sauces and Gravies\\nSpices and Herbs\\nSweets\\nVegetables and Vegetable Products\\nFood code\\nFilter the food table\\nReset\\nMatching foods\\nShowing 1 to 2 of 2 entries (filtered from 5,993)\\nShow \\n10\\n25\\n50\\n100\\nAll\\n entries\\nDownload filtered data (CSV)\\nFoods matching the search criteria\\nFood code\\n\\tFood group\\n\\tFood name\\n\\tFood profile\\n2295\\tVegetables and Vegetable Products\\tKale, scotch, raw\\t Inspect\\n2395\\tVegetables and Vegetable Products\\tKale, raw\\t Inspect\\nFirst\\nPrevious\\n1\\nNext\\nLast\\nSearch result\\nFood code\\n2395\\nKale, raw\\n\\nChou vert frisé, cru\\n\\nFood source: Food based on data from USDA: some nutrients analyzed in the Canadian product\\n\\nAll data\\n\\n Nutrient values Each row gives a nutrient and its unit. A dash means that the source has no value. Observations and standard errors refer to 100 g. In order to view the whole nutrient profile, select Show all entries.\\n\\nCompare serving sizes\\n100 g of edible portion\\nFilter the table below\\nReset\\nShowing 1 to 10 of 108 entries\\nShow \\n10\\n25\\n50\\n100\\nAll\\n entries\\nDownload filtered data (CSV)\\nNutrient profile for Kale, raw (2395) – 100 g of edible portion\\nNutrient\\n\\tNutrient group\\n\\t100 g of edible portion\\n\\tNumber of observations\\n\\tStandard error\\n\\tData source\\n\\nMoisture (g)\\tProximates\\t89.63\\t5\\t—\\nNo value reported\\n\\tNo change from USDA\\nAsh, total (g)\\tProximates\\t1.54\\t5\\t—\\nNo value reported\\n\\tNo change from USDA\\nProtein (g)\\tProximates\\t2.92\\t5\\t—\\nNo value reported\\n\\tNo change from USDA\\nFat (total lipids) (g)\\tProximates\\t1.49\\t5\\t—\\nNo value reported\\n\\tNo change from USDA\\nCarbohydrate, total (by difference) (g)\\tProximates\\t4.42\\t0\\t—\\nNo value reported\\n\\tNo change from USDA\\nAlcohol (g)\\tProximates\\t0.00\\t0\\t—\\nNo value reported\\n\\tNo change from USDA\\nEnergy (kCal)\\tProximates\\t35\\t0\\t—\\nNo value reported\\n\\tNo change from USDA\\nEnergy (kJ)\\tProximates\\t148\\t0\\t—\\nNo value reported\\n\\tNo change from USDA\\nFibre, total dietary (g)\\tCarbohydrates\\t2.4\\t8\\t0.21\\tNutrient analyzed in a Canadian government lab\\nSugars, total (g)\\tCarbohydrates\\t0.99\\t2\\t—\\nNo value reported\\n\\tNo change from USDA\\nFirst\\nPrevious\\n1\\n2\\n3\\n4\\n5\\n…\\n11\\nNext\\nLast\\nInedible portion\\nLegend and units\\nBack to top \\nDownload and share\\nDownload data package\\n\\nSave a ZIP with the Open Government nutrient data tables and file descriptions.\\n\\nDownload filename\\nDownload users’ guide\\n\\nSave the Canadian Nutrient File users’ guide (PDF).\\n\\nPDF filename\\nAPI query\\n\\nCopy a sample Health Infobase CNF API query (food names table). Learn more.\\n\\nAPI query URL\\nShare this view\\n\\nCopy a link to reopen this tool with the same search and filters.\\n\\nShare link\\nSuggested citation\\n\\nHealth Canada. Canadian Nutrient File, 2026 [Internet]. https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=2395&q=Kale%2C+raw (accessed December 23, 2026).\\n\\nDate modified: 2026-12-14\\nAbout this site\\nHealth Infobase\\nContact us by email\\nGovernment of Canada\\nAll Contacts\\nDepartments and agencies\\nAbout government\\nThemes and topics\\nJobs\\nImmigration and citizenship\\nTravel and tourism\\nBusiness\\nBenefits\\nHealth\\nTaxes\\nEnvironment and natural resources\\nNational security and defence\\nCulture, history and sport\\nPolicing, justice and emergencies\\nTransport and infrastructure\\nCanada and the world\\nMoney and finance\\nScience and innovation\\nIndigenous peoples\\nVeterans and military\\nYouth\\nGovernment of Canada Corporate\\nSocial media Mobile applications About Canada.ca Terms and conditions Privacy\\n \"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>document.body.innerText.slice(-6500)');\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.getByRole('searchbox',{name:'Filter the table below'}).fill('Potassium'); return await p.getByRole('row').filter({hasText:'Potassium'}).allTextContents()}"
+  },
+  "s": 1.07,
+  "chars": 573,
+  "text": "### Result\n[\"Potassium (mg)Nutrient groupMinerals100 g of edible portion348Number of observations5Standard error—No value reportedData sourceNo change from USDA\"]\n### Ran Playwright code\n```js\nawait (async p=>{await p.getByRole('searchbox',{name:'Filter the table below'}).fill('Potassium'); return await p.getByRole('row').filter({hasText:'Potassium'}).allTextContents()})(page);\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=2395&q=Kale%2C+raw&d_filter=Potassium\n- Page Title: Canadian Nutrient File 2026 — Canada.ca"
+ }
+]

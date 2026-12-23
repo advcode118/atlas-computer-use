@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the day and month for Hari Raya Haji in 2027",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "values": {
+    "year": "2027",
+    "holiday": "Hari Raya Haji"
+   },
+   "look": "Hari Raya Haji"
+  },
+  "s": 4.17,
+  "chars": 432,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"17 May\",\"answers\":\"Find the date of the public holiday Hari Raya Haji in 2027, day and month\",\"evidence\":\"17 May 2027 Monday Hari Raya Haji\",\"url\":\"https://www.mom.gov.sg/employment-practices/public-holidays\",\"by\":\"saved route\",\"skill_id\":\"act_b80c416755e4ef5c\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

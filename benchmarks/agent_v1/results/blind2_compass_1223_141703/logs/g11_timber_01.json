@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up olive wood (Olea europaea) in The Wood Database. What is its Janka hardness in pounds-force (lbf)? Answer with the number.",
+   "start_url": "https://www.wood-database.com/olive/",
+   "values": {
+    "wood": "olive",
+    "scientific_name": "Olea europaea"
+   },
+   "look": "Janka Hardness"
+  },
+  "s": 4.29,
+  "chars": 3989,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4629d129d9926e97\"}\nURL: https://www.wood-database.com/olive/\nTITLE: Olive | The Wood Database (Hardwood)\nELEMENTS (use the number in `el`):\n[0] link \"The Wood Database\" href=https://www.wood-database.com\n[2] link \"WOOD FILTER\"\n[5] textbox \"Search\" type=search\n[6] button \"Search\"\n[8] link \"Hardwoods\"\n[9] link \"Oleaceae\"\n[10] link \"Olea\"\n[12] link \"<img decoding=\\\"async\\\" class=\\\"size-medium wp-image-39051\\\" src=\\\"https://www.wood-d\" near \"Olive (Olea europaea)\" href=/wp-content/uploads/olea-europaea.jpg\n[19] link \"Janka Hardness\" near \"Janka Hardness: 2,710 lbf (12,060 N)\"\n[33] link \"Wood Allergies and Toxicity\"\n[37] button \"[1]\" near \"One subspecies of note is Olea europaea ssp. cuspidata, some\"\n[38] button \"[2]\" near \"One subspecies of note is Olea europaea ssp. cuspidata, some\"\n[39] button \"[3]\" near \"One subspecies of note is Olea europaea ssp. cuspidata, some\"\n[40] button \"[4]\" near \"In general, olive trees are very long-lived, and a number of\"\n[41] button \"[5]\" near \"In general, olive trees are very long-lived, and a number of\"\n[74] button \"References\"\n[75] button \"↑1\" near \"↑1 Green, P. S. (2002). A revision of Olea L.(Oleaceae). Kew\"\n[77] button \"↑2\" near \"↑2 Popay, I. (2022). Olea europaea subsp. cuspidata (wild ol\"\n[79] button \"↑3\" near \"↑3 Cuneo, P., & Leishman, M. R. (2006). African Olive (Olea \"\n[81] button \"↑4\" near \"↑4 Bernabei, M. (2015). The age of the olive trees in the Ga\"\n[83] button \"↑5\" near \"↑5 Bombarely, A., Doulis, A. G., Lambrou, K. K., Zioutis, C.\"\n[85] button \"Subscribe\" near \"{}\"\n[87] button \"Bold\" near \"{}\"\n[88] button \"Italic\" near \"{}\"\n[89] button \"Underline\" near \"{}\"\n[90] button \"Strike\" near \"{}\"\n[91] button \"Ordered List\" near \"{}\"\n[92] button \"Unordered List\" near \"{}\"\n[93] button \"Blockquote\" near \"{}\"\n[94] button \"Code Block\" near \"{}\"\n[95] button \"Link\" near \"{}\"\n[96] button \"{}\" near \"[+]\"\n[97] button \"[+]\" near \"{}\"\n[105] button \"Read more »\" near \"… Read more »\"\n[107] button \"Reply\" near \"I picked up these two pieces of Olivewood recently from a lo\"\n[111] button \"Reply\" near \"In my opinion, when it comes to olive, the subspecies (and e\"\n[115] button \"Reply\" near \"Thanks Eric. I’ve never used Olivewood before, so I’m a litt\"\n[151] textbox \"email address\" near \"These will be very occasional & infrequent updates, and your\" invalid=\"Please fill out this field.\"\n[152] button \"SUBMIT\" near \"These will be very occasional & infrequent updates, and your\"\n[153] tab \"WOOD ID\" near \"WOOD INFO & STATS\"\n[154] tab \"WOOD INFO & STATS\" near \"WOOD ID\"\n[155] textbox \"Your Email\" type=email near \"(This is a monthly update, and your email will be kept priva\"\n[156] textbox \"b_c96909314a2fe389fd2874d03_8bfc23b002\" near \"(This is a monthly update, and your email will be kept priva\"\n[157] button \"KEEP ME UPDATED\" near \"(This is a monthly update, and your email will be kept priva\" value=\"KEEP ME UPDATED\"\nPAGE TEXT:\nPicture \"OLIVE\": guest\nHOME\nWOOD FILTER\nARTICLES\nABOUT\nOLIVE\nSearch\n > Hardwoods > Oleaceae > Olea > europaea\nDATA SOURC\n…\nLINES THAT SAY \"Janka Hardness\":\nAverage Dried Weight: 61.2 lbs/ft3 (980 kg/m3)\nSpecific Gravity (Basic, 12% MC): 0.81, .98\nJanka Hardness: 2,710 lbf (12,060 N)\nModulus of Rupture: 20,740 lbf/in2 (143.0 MPa)\nElastic Modulus: 1,797,000 lbf/in2 (12.39 GPa)\n…\nFluorescence: A Secret Weapon in Wood Identification All it takes is a simple blacklight to detect a fluorescent response in hardwoods.\nPeriodic Table of Wood This wood species is included as one of 118 “elemental” woods on this nerdy poster.\nWorldwide Woods, Ranked by Hardness Over 500 woods arranged into eight geographic regions and ranked by Janka hardness—all on one 24″ x 36″ poster.\nWOOD! Identifying and Using Hundreds of Woods Worldwide All that makes The Wood Database unique, distilled into one potent book.\nReferences\n(115 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4629d129d9926e97",
+   "answer": "2,710",
+   "evidence": "Janka Hardness: 2,710 lbf (12,060 N)"
+  },
+  "s": 0.67,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2,710\",\"evidence\":\"Janka Hardness: 2,710 lbf (12,060 N)\",\"url\":\"https://www.wood-database.com/olive/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

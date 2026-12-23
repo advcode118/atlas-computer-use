@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view="
+  },
+  "s": 0.99,
+  "chars": 406,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=');\n```\n### Page\n- Page URL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=\n- Page Title: 気象庁｜過去の気象データ検索\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-21-48-775Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('tr')].map(r=>r.innerText).filter(t=>/^7\\s/.test(t))"
+  },
+  "s": 0.52,
+  "chars": 315,
+  "text": "### Result\n[\n  \"7\\n\\t1005.4\\t1007.1\\t619.5\\t187.0\\t71.5\\t15.5\\t26.8\\t30.5\\t24.0\\t34.8\\t19.7\\t72\\t44\\t2.8\\t10.7\\t北北西\\t18.0\\t北北西\\t87.1\\t12.7\\t--\\t--\\t--\\t8.9\\t0\\t0\\t7\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'tr\\')].map(r=>r.innerText).filter(t=>/^7\\\\s/.test(t))');\n```"
+ }
+]

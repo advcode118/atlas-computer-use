@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "voltage in colombia, just the volts",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "values": {
+    "country": "Colombia"
+   },
+   "look": "Colombia"
+  },
+  "s": 1.51,
+  "chars": 1918,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"22561404db691aa7\",\"saved_routes\":[{\"skill_id\":\"act_bec314b7312aaa23\",\"task\":\"What is the single-phase mains voltage in {country}? Answer in volts.\",\"params\":[\"country\"]},{\"skill_id\":\"act_f5ab2f5deda3405f\",\"task\":\"Find wall socket voltage for {country} in the table\",\"params\":[\"country\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\nTITLE: Full list: Plug, socket & voltage by country - World Standards\nELEMENTS (use the number in `el`):\n[18] link \"Plug, socket & voltage by country\" href=/electricity/plug-voltage-by-country/\n[22] link \"Why isn't there a standard voltage around the world?\" href=/electricity/history/why-no-standard-voltage/\n[48] button \"English\" near \"Español\" href=/electricity/plug-voltage-by-country/\n[54] textbox \"Search:\" type=search\n[55] button \"Country / state / territory: Activate to sort\"\n[56] button \"Plug type: Activate to sort\"\n[57] button \"Single-phase voltage (volts): Activate to sort\"\n[58] button \"Frequency (hertz): Activate to sort\"\n[61] button \"Single-phase voltage (volts): Activate to sort\"\n[159] link \"Colombia\" near \"Colombia A / B 110 V 60 Hz\"\nPAGE TEXT:\nSkip to main content\nElectricity\nPlug & socket types\nTypes A & B\nType C\nType D\nType E\nType F\nType G\nType H\nType I\nType J\n…\nLINES THAT SAY \"Colombia\":\nChristmas Island (external Australian territory)\tI\t230 V\t50 Hz\nCocos (Keeling) Islands (external Australian territory)\tI\t230 V\t50 Hz\nColombia\tA / B\t110 V\t60 Hz\nComoros\tC / E\t230 V\t50 Hz\nCongo-Brazzaville (Republic of the Congo)\tC / E\t230 V\t50 Hz\n(150 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "22561404db691aa7",
+   "answer": "110 V",
+   "evidence": "Colombia\tA / B\t110 V\t60 Hz"
+  },
+  "s": 0.16,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"110 V\",\"evidence\":\"Colombia A / B 110 V 60 Hz\",\"url\":\"https://www.worldstandards.eu/electricity/plug-voltage-by-country/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

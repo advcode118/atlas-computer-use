@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the single-phase mains voltage in Curaçao? Answer in volts.",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "values": {
+    "country": "Curaçao"
+   },
+   "look": "Curaçao"
+  },
+  "s": 1.7,
+  "chars": 215,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"127 V\",\"evidence\":\"Curaçao A / B 127 V 50 Hz\",\"url\":\"https://www.worldstandards.eu/electricity/plug-voltage-by-country/\",\"by\":\"saved route\",\"skill_id\":\"act_bec314b7312aaa23\"}"
+ }
+]

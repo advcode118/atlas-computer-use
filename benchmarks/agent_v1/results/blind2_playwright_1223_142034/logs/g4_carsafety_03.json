@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.euroncap.com/home/"
+  },
+  "s": 0.58,
+  "chars": 410,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.euroncap.com/home/');\n```\n### Page\n- Page URL: https://www.euroncap.com/home/\n- Page Title: Euro NCAP | Helping you choose the safest cars since 1997\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-20-52-019Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-51-441Z.log#L1-L8"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.euroncap.com/en/results/mazda/mx-30/41213"
+  },
+  "s": 0.57,
+  "chars": 438,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.euroncap.com/en/results/mazda/mx-30/41213');\n```\n### Page\n- Page URL: https://www.euroncap.com/results/mazda/mx-30/41213/\n- Page Title: Page Not Found - EuroNCAP\n- HTTP status: 404\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-20-54-154Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-53-594Z.log#L1"
+ }
+]
