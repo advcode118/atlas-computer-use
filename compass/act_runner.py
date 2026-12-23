@@ -13,7 +13,7 @@ import re
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
@@ -88,6 +88,7 @@ from compass.actions import (
     turned_away,
     route_skill,
     run_step,
+    names_page,
     same_kind,
     same_step,
     same_place_asked,
@@ -782,7 +783,8 @@ class ActionRunner:
             tab.ready()
         if begin:
             told = _low(" ".join(tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", tab.url()))
-            if not all(re.search(_bounded(_low(v)), told) for v in values.values()) or headed and not tab.is_headed(list(values.values())):
+            here = [v for n, v in values.items() if n not in (skill.get("about") or [])]  # for those see _is_about
+            if not all(re.search(_bounded(_low(v)), told) for v in here) or headed and here and not tab.is_headed(here):
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
         if not start:
@@ -921,7 +923,7 @@ class ActionRunner:
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
-                if answer is not None and (reacted or how == "beside"):
+                if answer is not None and (reacted or how == "beside") and self._is_about(tab, cand, values):
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
                     return tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
@@ -930,6 +932,16 @@ class ActionRunner:
                 break
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
+
+    @staticmethod
+    def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
+        """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
+        instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
+        head, path = tab.head(), unquote(urlsplit(tab.state()[0]).path)
+        in_path = lambda v: re.sub(r"[^a-z0-9]+", "-", re.sub(r"['\u2019]", "", v.lower())).strip("-")  # noqa: E731
+        said = [str(values.get(n) or "") for n in skill.get("about") or []]
+        return not said or any(names_page(v, head) for v in said) and all(names_page(v, head) or len(in_path(v)) > 3 and re.search(
+            rf"(?<![a-z0-9]){re.escape(in_path(v))}(?![a-z0-9])", path.lower()) for v in said)
 
     @staticmethod
     def _named_by(step: dict, values: dict[str, str]) -> str:
@@ -1108,7 +1120,7 @@ class ActionRunner:
             old = set()  # another page: a price that the start page also shows is this page's own here
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
-                    "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or []):
+                    "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
             text = in_section(spec["section"], text, tab.sections(), values)
@@ -1870,7 +1882,7 @@ class ActionRunner:
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
-                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "sections": tab.sections()}
+                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
 
     def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict], about: list[str], text: str) -> dict[str, Any] | None:
         """Where one value of a table came from: a page noted earlier, the page now, or the task's own words. ``about``: the other
@@ -2086,6 +2098,9 @@ class ActionRunner:
                             secret_params=secret)
         if not moved and not any((s.get("after") or {}).get("url") for s in steps):
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
+        about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "")]
+        if about and ("{" in templatize(out.get("final_url") or "", params, url=True) or ":id}" in skill["start_url"]):
+            skill["about"] = about  # it steers nothing, but the page of another one has that one's name in its heading
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
                 s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):
             return False  # "next Friday" was typed as a date that is another one next week
@@ -2117,6 +2132,8 @@ class ActionRunner:
                 answer_spec.update(kind="pattern", pre="", post="")
             answer_spec["above"] = templatize(under[0], params)
             answer_spec.pop("row", None)
+        if answer_spec.get("row") and not re.search(r"[\d{]", answer_spec["pre"]) and names_it(answer_spec["pre"], task, params):
+            del answer_spec["row"]  # "Copper, Cu | 0.754 mg | ...": the row is headed by what the task asks for, not by data
         if answer_spec["kind"] == "pattern" and not answer_spec.get("row") and re.fullmatch(r"\d[\d.,]*", answer_spec["answer"]) and \
                 re.fullmatch(r"\s*\([^(){}]*\)", answer_spec["post"]) and asked_for(answer_spec["pre"], task, params):
             answer_spec["note"] = True  # what stands in the brackets is about this one answer

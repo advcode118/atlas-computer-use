@@ -45,15 +45,15 @@ def test_named_values_find_the_route_in_other_words_and_at_the_things_own_addres
     like = acts.start("Say in which group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
     assert like["status"] == "likely" and like["ok"] and like["answers"] == "Open the page of the breed Samoyed and tell me which breed group it belongs to" and "new" in like["note"], like
     second = acts.start("Say in which second group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
-    assert second["status"] == "choose", second  # "second" is another question
+    assert second["status"] == "driving" and "answer" not in second, second  # "second" is another question
     # another question about the same kind of thing is offered, never answered
     other = acts.start("Find the height of the Shih Tzu", f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"})
-    assert other["status"] == "choose" and "{breed}" in other["saved_routes"][0]["task"] and "session_id" not in other, other
+    assert other["status"] == "driving" and "80 cm" in other["page"] and "saved_routes" not in other, other  # reading is all that route does, and here is the page
     new = acts.start("Find the height of the Shih Tzu", f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, skill_id="new")
     assert new["status"] == "driving" and "80 cm" in new["page"], new
     # chosen from those offered, it is followed, and these words are known from then on
     task = "To which family of breeds does the Shih Tzu go?"
-    offered = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"})["saved_routes"][0]["skill_id"]
+    offered = acts.eng.store.all_action_skills()[0]["skill_id"]
     for more in ({"skill_id": offered}, {}):
         out = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, **more)
         assert out["status"] == "verified" and out["answer"] == "Toy Group", out
@@ -198,7 +198,7 @@ def test_a_guess_never_answers_another_question(tmp_path, shop, page):  # noqa: 
     one = acts.start("Open the plugin Redirection and tell me the lowest WordPress version it needs", at("redirection"), values={"plugin": "Redirection"})
     assert acts.done(one["session_id"], "6.7", "WordPress version: 6.7")["learned"]
     near = acts.start("Open the plugin Wordfence and tell me the lowest PHP version it needs", at("wordfence"), values={"plugin": "Wordfence"})
-    assert near["status"] == "choose", near
+    assert near["status"] == "driving" and "answer" not in near, near
     same = acts.start("What is the minimum WordPress version the plugin Wordfence needs?", at("wordfence"), values={"plugin": "Wordfence"})
     assert same["status"] == "verified" and same["answer"] == "4.7", same
 
@@ -240,7 +240,7 @@ def test_a_question_that_only_looks_the_same_is_not_answered(tmp_path, shop, pag
     assert acts.done(one["session_id"], fact.split(": ")[1], fact)["learned"]
     for more in ({}, {"skill_id": "new"}):
         out = acts.start(asked, f"{shop.url}/of/bergen", values={"name": "Bergen"}, **more)
-        assert out["status"] in ("driving", "choose") and "answer" not in out, out
+        assert out["status"] == "driving" and "answer" not in out, out
     same = acts.start(learned.replace("Oslo", "Bergen"), f"{shop.url}/of/bergen", values={"name": "Bergen"})
     assert same["status"] == "verified" and same["answer"] == fact.split(": ")[1], same
 

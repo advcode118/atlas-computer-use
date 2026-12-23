@@ -893,12 +893,21 @@ def by_number(start: str, params: dict[str, str], head: str) -> str:
     return urlunsplit(at._replace(path="/".join(parts)))
 
 
+def names_page(value: str, head: str) -> bool:
+    """Does a page's title or heading have every word of ``value`` in it: "Dash 8-400" in "DHC-8-400 Dash 8 DH8D"?"""
+    words = re.findall(r"[^\W_]+", _low(value))
+    return bool(words) and set(words) <= set(re.findall(r"[^\W_]+", _low(head)))
+
+
 def own_page(skill: dict) -> bool:
     """Does a route start on the page of the thing itself, at an address with more in it than the task says
     ("/paintings/jan-van-eyck-{painting:slug}", "?cpu={cpu}&id=4325")? Only the client can tell the address of another one's."""
     at = urlsplit(skill.get("start_url") or "")
     return ":id}" in at.path or any("{" in p and re.search(r"[^\W\d_]{2}|\d{3}", re.sub(r"\{[^{}]*\}|\.(?:html?|php|aspx?|jsp)$", "", p)) for p in at.path.split("/")) or (
         "{" in at.path + at.query and any("{" not in v and is_id(k, v) for k, v in parse_qsl(at.query)))
+
+
+_CODE = re.compile(r"[A-Z]{2,3}|[a-z]{2}")  # ?q={town}&country=GB
 
 
 def same_kind(saved: str, url: str) -> bool:
@@ -908,7 +917,7 @@ def same_kind(saved: str, url: str) -> bool:
     q, r = parse_qsl(a.query, keep_blank_values=True), parse_qsl(b.query, keep_blank_values=True)
     return ("{" in a.path or own_page({"start_url": saved})) and site_of(saved) == site_of(url) and len(x) == len(y) and all(
         _NUMBER.fullmatch(t) if ":id}" in p else "{" in p or p.lower() == t.lower() for p, t in zip(x, y)) and len(q) == len(r) and all(
-        k == m and ("{" in v or is_id(k, v) or v == w) for (k, v), (m, w) in zip(q, r))
+        k == m and ("{" in v or is_id(k, v) or v == w or "{" in a.query and _CODE.fullmatch(v) and _CODE.fullmatch(w)) for (k, v), (m, w) in zip(q, r))
 
 
 def _slug(v: str) -> str:
@@ -2517,9 +2526,16 @@ class Tab:
     TITLE_JS = "() => { const of = (tag) => [...document.querySelectorAll(tag)].map(e => e.innerText.trim()).filter(Boolean); return [document.title, ...(of('h1').length ? of('h1').slice(0, 4) : of('h2').slice(0, 1))]; }"
     HEAD_JS = "() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"
 
+    def head(self) -> str:
+        """The page's title and its main heading. Those below it also name others ("compare with ...")."""
+        try:
+            return "\n".join(self.on(lambda tab: tab.evaluate(self.TITLE_JS)))
+        except Exception:  # noqa: BLE001
+            return ""
+
     def is_headed(self, values: list[str]) -> bool:
-        """Does the page's title or its main heading say what the task names? Those below it also name others ("compare with ...")."""
-        head = "\n".join(self.on(lambda tab: tab.evaluate(self.TITLE_JS)))
+        """Does the page's title or its main heading say what the task names?"""
+        head = self.head()
         return any(value_in(head, {"v": v}) for v in [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values)
 
     def is_about(self, values: list[str]) -> bool:
@@ -2951,12 +2967,12 @@ def acting_params(skill: dict) -> set[str]:
     A parameter that only shows up in what the page says afterwards does not steer anything, so a route with one
     replays only the task it was learned on (an exact repeat), never one with another value.
     """
-    used: set[str] = set()
+    used: set[str] = set(skill.get("about") or [])  # those have to be in the heading of the page the answer is read from
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
     tied = False
     for st in skill.get("steps") or []:
         if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):
-            used.clear()  # whatever the values chose so far, this goes to the same one thing every time
+            used = set(skill.get("about") or [])  # whatever the values chose so far, this goes to the same one thing every time
             tied = True
             continue
         t, t2 = st.get("target") or {}, st.get("target2") or {}

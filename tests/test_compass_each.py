@@ -100,7 +100,7 @@ def test_others_with_a_page_of_their_own(tmp_path, shop, page):  # noqa: F811
     assert tesco["answer"] == "1947" and "answer" not in other, out  # Tesco's page is no answer about Wetherspoon
     assert "1947" in other["not_proven"], other
     later = call("act_start", task="In which year was Wetherspoon incorporated?", start_url=at("01709784"), values={"firm": "Wetherspoon"})
-    assert later["answer"] == "1983" or later["status"] == "choose", later
+    assert later["answer"] == "1983" or later["status"] == "driving", later
     same = call("act_start", task=say, start_url=at("01709784"), values={"firm": "Wetherspoon"})
     assert same["answer"] == "1983" and same["by"] == "saved route", same
     exact = call("act_start", task=say, start_url=at("00502851"), values={"firm": "Greggs"})

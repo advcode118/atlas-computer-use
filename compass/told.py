@@ -18,8 +18,9 @@ CONTROL_CHARS = 2600  # of boxes, buttons and lists
 ALIKE = ("close", "?", "\u00d7", "x", "more", "share", "read more", "")  # told once
 MENU = 5  # this many lines in a row that only name links are a menu
 TEXT, MORE = 1200, 1500  # the start of the text, and lines further down that speak of the task
-FOUND = 1800
-NEW = 900  # characters of what a step changed outside the short page
+FOUND = 1200
+OPTIONS = 6  # of a list to choose from
+NEW = 700  # characters of what a step changed outside the short page
 
 
 def _about(e: dict, words: list[str]) -> bool:
@@ -27,13 +28,26 @@ def _about(e: dict, words: list[str]) -> bool:
     return any(w in said for w in words)
 
 
-def _cut(els: list[dict], words: list[str]) -> list[dict]:
-    """The elements worth telling, in page order: a dialog's, those that speak of the task, then the others while there is room."""
-    room = {"link": LINK_CHARS, "about": NEAR_CHARS, "control": CONTROL_CHARS}
+def _few(e: dict, words: list[str]) -> dict:
+    """An element with only some of a long list to choose from: those that speak of the task, or the first."""
+    every = e.get("options") or []
+    if len(every) <= OPTIONS:
+        return e
+    some = [x for x in every if any(w in _low(x) for w in words)][:OPTIONS] or every[:OPTIONS]
+    return {**e, "options": some, "many": max(len(every), e.get("many") or 0), "value": str(e.get("value") or "")[:60]}
+
+
+def _cut(els: list[dict], words: list[str], found: bool = False) -> list[dict]:
+    """The elements worth telling, in page order: a dialog's, those that speak of the task, then the others while there is room.
+    ``found``: the page says what is looked for, so its menus do not matter."""
+    room = {"link": 0 if found else LINK_CHARS, "about": NEAR_CHARS, "control": CONTROL_CHARS}
+    els = [_few(e, words) for e in els]
     seen: set[tuple[str, str]] = set()
     keep = set()
     for i, e in sorted(enumerate(els), key=lambda x: (not x[1].get("in_dialog"), not _about(x[1], words), x[0])):
         name, about = _low(e.get("name")), _about(e, words)
+        if found and e["role"] == "img" and not e.get("in_dialog"):
+            continue
         if name in ALIKE and not e.get("in_dialog"):
             if (e["role"], name) in seen:
                 continue
@@ -57,10 +71,11 @@ def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
     """The page for an agent. ``whole``: with nothing left out. ``look``: words it searches for; where they are found, the lines
     around them stand for the text of the page."""
     if whole:
-        return render_observation(obs)
+        return render_observation({**obs, "els": [_few(e, obs.get("words") or []) for e in obs.get("els") or []]})
     words = [w for w in obs.get("words") or [] if len(w) > 2]
     els, text = obs.get("els") or [], str(obs.get("text") or "")
-    kept = _cut(els, words)
+    near = _around(text, look, loose=False) if look else []
+    kept = _cut(els, words, bool(near))
     names = {_low(e.get("name")) for e in els if e["role"] in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
     out: list[str] = []
     run: list[str] = []
@@ -77,9 +92,8 @@ def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
             out.append(line)
     end_run()
     short = re.sub(r"\n\s*\n\s*", "\n", "\n".join(out)).strip()
-    near = _around(text, look) if look else []
     if near:
-        said = render_observation({**obs, "els": kept, "text": "", "full": 0}) + short[:300] + "\n\u2026\nLINES THAT SAY " + json.dumps(look, ensure_ascii=False) + ":\n" + "\n".join(near)
+        said = render_observation({**obs, "els": kept, "text": "", "full": 0}) + short[:120] + "\n\u2026\nLINES THAT SAY " + json.dumps(look, ensure_ascii=False) + ":\n" + "\n".join(near)
     else:
         said = render_observation({**obs, "els": kept, "text": short, "full": 0}, max_text=TEXT, more=MORE)
         if look:
@@ -100,6 +114,7 @@ def fresh_lines(was: dict[str, Any], now: dict[str, Any], shown: str) -> str:
     if not new or len(new) > len(lines) / 2 or all(_low(lines[i]) in seen for i in new):
         return ""
     out: list[str] = []
+    new = [i for i in new if _low(lines[i]) not in seen]
     for n, i in enumerate(new):
         if i and (not n or new[n - 1] != i - 1) and lines[i - 1] not in out[-1:]:
             out.append(lines[i - 1][:200])  # its label is often the line above it
@@ -110,15 +125,17 @@ def fresh_lines(was: dict[str, Any], now: dict[str, Any], shown: str) -> str:
     return "\nNEW ON THE PAGE:\n" + "\n".join(out)
 
 
-def _around(text: str, what: str, most: int = FOUND) -> list[str]:
-    """The lines that say ``what`` ("a | b": either; when nothing does, any of its words), with those around them."""
+def _around(text: str, what: str, most: int = FOUND, loose: bool = True) -> list[str]:
+    """The lines that say ``what`` ("a | b": either), with those around them. Not ``loose``: a number or a short word only as a
+    whole one ("19" is not in "1902")."""
     lines, low = [x for x in text.split("\n") if x.strip()], _low(text)
     want = [w for w in (_low(x) for x in what.split("|")) if w]
-    if not any(w in low for w in want):
+    says = lambda x: any(w in x if loose or len(w) > 3 and not w.isdigit() else re.search(rf"(?<![\w.]){re.escape(w)}(?![\w]|\.\d)", x) for w in want)  # noqa: E731
+    if not says(low):
         return []
     keep: list[int] = []
     for i, x in enumerate(lines):
-        if any(w in _low(x) for w in want):
+        if says(_low(x)):
             keep += [k for k in range(max(0, i - 2), min(len(lines), i + 3)) if k not in keep]
         if sum(len(lines[k][:400]) for k in keep) > most:
             break
