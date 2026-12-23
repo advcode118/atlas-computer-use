@@ -8,6 +8,7 @@ import pytest
 
 from compass import told
 from compass.act_agent import AgentActions, fitted, leads_there, own_page, same_kind, says
+from compass.actions import telling_line
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -210,3 +211,9 @@ def test_what_a_line_counts_is_read_for_another_thing(tmp_path, shop, page):  # 
     assert acts.done(one["session_id"], "72,031 words", "72,031 words (4 hours 22 minutes) with a reading ease of 64.1 (average)")["learned"]
     out = acts.start("Tell me how many words Tinca tinca has", f"{shop.url}/book/Tinca-tinca.html", values={"book": "Tinca tinca"})
     assert out["status"] == "verified" and out["answer"] == "186,392 words", out
+
+
+def test_a_sum_that_has_the_answer_by_chance_is_no_proof():
+    text = "Practice:\nWhat is 36 percent of 45\n15 percent of 240 is 36.\nTotal percent: 36"
+    say = lambda line: telling_line("36", line, text, "work out what 15 percent of 240 is", {"x": "15", "y": "240"})  # noqa: E731
+    assert say("What is 36 percent of 45") == "15 percent of 240 is 36." and say("Total percent: 36") == "Total percent: 36"

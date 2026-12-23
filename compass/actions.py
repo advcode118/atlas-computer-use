@@ -3405,11 +3405,13 @@ def telling_line(answer: str, evidence: str, text: str, task: str, params: dict[
                not re.search(r"\w", re.sub(r"\{[^{}]*\}", "", templatize(_low(x).replace(_low(answer), " ", 1), params)))]
         if own:
             return own[0]
-    if named or asked:
+    # "What is 36 percent of 45": the answer is in it by chance, and so is another sum
+    strange = re.findall(r"\d+", re.sub(r"\{[^{}]*\}", " ", templatize(_low(evidence).replace(_low(answer), " ", 1), params)))
+    if named or asked and not strange:
         return evidence
     old = {_low(x) for x in _lines(start_text)}
     lines = [x for x in dict.fromkeys(_lines(text)) if len(x) <= 200 and "?" not in x and _low(x) not in old and whole_at(answer, x) >= 0]
-    best = max(lines, key=lambda x: (says(x)[1], -len(x)), default="")
+    best = max(lines, key=lambda x: (min(says(x)), says(x)[1], -len(x)), default="")
     return best if best and says(best)[0] and says(best)[1] else evidence
 
 
