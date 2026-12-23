@@ -1,7 +1,7 @@
 """Build web/dist from template.html, the benchmark results, the demo recording and the files in web/public.
 
 Every benchmark number on the page is computed here from the raw rows, so nothing is typed by hand: lookups from
-benchmarks/blind_v4, tasks from the newest blind set in benchmarks/actions_v1 with the older sets beside it. The demo in web/demo is made by record_demo.py.
+benchmarks/blind_v4, tasks from every paired blind set in benchmarks/actions_v1 since set 19, with the older sets beside them. The demo in web/demo is made by record_demo.py.
 web/public holds what AI agents read (install.md, llms.txt, check.py), the link preview image and the hosting rules.
 Run: python web/build.py [path/to/paired_*.jsonl]
 To try a build at another address, set COMPASS_SITE=https://that-address so the instructions point at it.
@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent
 BENCH = ROOT / "benchmarks" / "blind_v4"
 TASKS = ROOT / "benchmarks" / "actions_v1" / "results"
-MAIN = "blind19"  # the task set the page leads with; the older ones are in the full table
+SINCE = 19  # the page leads with every paired task set from this one on, never one picked out; the older ones are in the full table
+LAUNCH_S = 2.0  # what Browser Use 1.0.12 takes to start and close its browser here: six runs of 1.8 to 2.2 s, 23 December 2026
 REPO = "https://github.com/advcode118/atlas-computer-use"
 LIVE = "https://compass-browser.vercel.app"
 SITE = os.environ.get("COMPASS_SITE", LIVE).rstrip("/")
@@ -202,6 +203,9 @@ def task_pairs() -> dict[tuple, tuple[dict, dict]]:
         for text in (d / "rows.jsonl").read_text(encoding="utf-8").splitlines():
             r = json.loads(text)
             runs.setdefault((name, rep, r["id"]), {})[arm] = r
+    # The marking is frozen and refuses some right answers, mostly long ones and mostly Browser Use's. Those were read by hand.
+    for x in json.loads((TASKS / "read_by_hand.json").read_text(encoding="utf-8")):
+        runs[x["set"], "r1", x["id"]][x["arm"]].update(grade=x.get("grade", "correct"), by_hand=True)
     return {k: (p["compass"], p["browser_use"]) for k, p in runs.items() if len(p) == 2}
 
 
@@ -228,8 +232,9 @@ def results(source: Path) -> dict:
     """First time and second time on, for tasks and for lookups. A first task is the first of its kind on a site; a first
     lookup is the first question on a site. Runs left out because the site was down or blocked are counted in "dropped"."""
     found = task_pairs()
-    tasks = [p for k, p in found.items() if k[0] == MAIN]
-    old = [p for k, p in found.items() if set_no(k[0]) < set_no(MAIN)]  # a later set measures the next release
+    main = {k: p for k, p in found.items() if set_no(k[0]) >= SINCE}
+    tasks = [*main.values()]
+    old = [p for k, p in found.items() if k not in main]
     again = [p for p in tasks if p[0]["role"] != "learn"]
     every = load(source)
     skip = {"oracle_error", "blocked_external"}
@@ -237,7 +242,8 @@ def results(source: Path) -> dict:
             if c["grade"] not in skip and b["grade"] not in skip]
     new = lambda t: t["id"].endswith("_learn_1")  # noqa: E731
     return {
-        "old_sets": len({k[0] for k in found if set_no(k[0]) < set_no(MAIN)}), "kinds": len({p[0]["family"] for p in tasks}), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
+        "sets": len({k[0] for k in main}), "old_sets": len({k[0] for k in found} - {k[0] for k in main}), "kinds": len({(k[0], p[0]["family"]) for k, p in main.items()}),
+        "by_hand": sum(p[1].get("by_hand", False) for p in tasks), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
         "task_first": sums([p for p in tasks if p[0]["role"] == "learn"]), "task_again": sums(again),
         "task_same": sums([p for p in again if p[0]["role"] == "exact"]), "task_other": sums([p for p in again if p[0]["role"] != "exact"]),
         "task_saved": sums([p for p in again if not p[0]["calls"] and p[0]["status"] == "verified"]), "task_all": sums(tasks),
@@ -364,8 +370,10 @@ def render(src: Path, destination: Path) -> None:
         "FULL_TABLE": full_table(r), "LEARN_USD": f"${r['look_first']['usd'][0] / 100:.2f}", "TASK_FIRST_USD": f"${r['task_first']['usd'][0] / 100:.2f}",
         **{f"{k.upper()}{arm}": f"{r[k]['s'][i]:.{d}f}" for k, d in (("task_saved", 1),) for i, arm in enumerate(("", "_BU"))},
         **{f"N_{k.upper()}": str(r[k]["n"]) for k in ("task_all", "task_again", "task_saved", "look_all", "old_all")},
-        "SITES": str(r["sites"]), "OLD_SETS": str(r["old_sets"]), "KINDS": str(r["kinds"]),
-        "WRONG": str(r["task_all"]["wrong"][0]), "FASTER": f"{r['task_again']['s'][1] / r['task_again']['s'][0]:.1f}",
+        "SITES": str(r["sites"]), "SETS": str(r["sets"]), "OLD_SETS": str(r["old_sets"]), "KINDS": str(r["kinds"]), "BY_HAND": str(r["by_hand"]),
+        "WRONG": str(r["task_all"]["wrong"][0]), "NO_ANSWER": str(r["task_all"]["n"] - r["task_all"]["right"][0] - r["task_all"]["wrong"][0]), "RIGHT_PCT": f"{100 * r['task_all']['right'][0] / r['task_all']['right'][1]:.1f}",
+        "BU_WRONG": str(r["task_all"]["wrong"][1] or "none"), "FASTER": f"{r['task_again']['s'][1] / r['task_again']['s'][0]:.1f}",
+        "FASTER_OPEN": f"{(r['task_again']['s'][1] - LAUNCH_S) / r['task_again']['s'][0]:.1f}",
         "CHEAPER_PCT": f"{abs(100 * (r['task_again']['usd'][0] / r['task_again']['usd'][1] - 1)):.0f}",
         "DEMO_FIRST_S": f"{by_id['first']['s']:.1f}",
         "DEMO_AGAIN_S": f"{by_id['again']['s']:.1f}", "DEMO_BU_S": f"{by_id['browser_use']['s']:.1f}",

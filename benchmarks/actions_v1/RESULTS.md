@@ -4,6 +4,10 @@ Each set was pre-registered (tasks, expected answers, grader, bars) and pinned b
 
 Bars: (1) at least as accurate as Browser Use, (2) first visit within 1.25x of its time, (3) repeats at least 3x faster, (4) cheaper overall and repeats at least 3x cheaper. Ratios are Browser Use over Compass (higher is better for Compass).
 
+**Two things favour Compass in every set** (added 23 December 2026 after an independent audit). It ran the model at low effort, Browser Use at its default, medium; set 1's preregistration says so, this page did not. And Compass keeps its browser open between tasks while Browser Use started one for each: 1.8 to 2.2 s to start and close on this computer. Taking 2 s off, repeats of sets 19, 20, 21 and 23 together go from 2.7x to 2.4x.
+
+**The marking program refuses some right answers, mostly Browser Use's**, because they are long or write a date or a number another way. The tables per set are as marked. [`read_by_hand.json`](results/read_by_hand.json) lists the 38 answers marked wrong that are right when read, and one that is a refusal. With those, sets 1 to 18 are Compass 1,046 right and 10 wrong, Browser Use 1,040 right and 2 wrong; sets 19, 20, 21 and 23 are Compass 252 right and 7 wrong, Browser Use 266 right and 0 wrong, of 269.
+
 **Costs in sets 1 to 10 are somewhat too low for both tools.** OpenAI charges 25% extra for text it writes to its prompt cache, and the ledger did not count that until set 11. From later runs, the effect is about +20% on a Compass model call and +13% on a Browser Use one.
 
 The main result for 1.2.0 is [set 19](#set-19-every-bar-passed-two-wrong-answers-on-repeats); 1.2.0 also has a fix for its two wrong answers, made after the run. The main result for 1.1.2 is [set 11](#set-11-the-main-result-for-112). Sets 1 to 9 describe 1.1.1.
