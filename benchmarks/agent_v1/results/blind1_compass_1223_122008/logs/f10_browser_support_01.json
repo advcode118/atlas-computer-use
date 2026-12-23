@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find first Firefox version with full support for CSS text-wrap: balance",
+   "start_url": "https://caniuse.com/css-text-wrap-balance",
+   "values": {
+    "feature": "CSS text-wrap: balance",
+    "browser": "Firefox"
+   },
+   "look": "Firefox"
+  },
+  "s": 4.31,
+  "chars": 4037,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"91ab5d560217adc6\"}\nURL: https://caniuse.com/css-text-wrap-balance\nTITLE: CSS text-wrap: balance | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[0] button \"filter\"\n[1] link \"Home\" near \"News\" href=/\n[2] link \"News\"\n[3] link \"Compare browsers\" href=/ciu/comparison\n[4] link \"About\"\n[5] link \"March 5, 2026 - New feature: Lazy loading via attribute for video & audio\" href=/loading-lazy-media\n[6] link \"Can I use\" href=/\n[7] textbox \"Search\" near \"Can I use\"\n[8] button \"Settings\" near \"Can I use\"\n[9] link \"#\" href=css-text-wrap-balance\n[10] button \"☆\"\n[11] link \"- WD\" near \"CSS text-wrap: balance - WD\" href=https://www.w3.org/TR/css-text-4/#text-wrap\n[12] combobox \"\" near \"all users\" value=\"all users\" options=[\"all users\", \"all tracked\", \"tracked desktop\", \"tracked mobile\"]\n[13] button \"?\" near \"% of ?\"\n[14] button \"Current aligned\" near \"Usage relative\"\n[15] button \"Usage relative\" near \"Current aligned\"\n[16] button \"Date relative\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Current aligned\"\n[19] link \"Open settings\" href=/ciu/settings#display\n[20] button \"4 - 113 : Not supported\" near \"4 - 113\"\n[21] button \"114 - 129 : Partial support See notes: 1\" near \"114 - 129\"\n[22] button \"130 - 158 : Supported\" near \"130 - 158\"\n[23] button \"159 : Supported\" near \"159\"\n[24] button \"160 - 162 : Supported\" near \"160 - 162\"\n[25] button \"12 - 113 : Not supported\" near \"12 - 113\"\n[26] button \"114 - 129 : Partial support See notes: 1\" near \"114 - 129\"\n[27] button \"130 - 158 : Supported\" near \"130 - 158\"\n[28] button \"159 : Supported\" near \"159\"\n[29] button \"3.1 - 17.4 : Not supported\" near \"3.1 - 17.4\"\n[30] button \"17.5 - 27.2 : Supported\" near \"17.5 - 27.2\"\n[31] button \"27.3 : Supported\" near \"27.3\"\n[32] button \"27.4 - TP : Supported\" near \"27.4 - TP\"\n[33] button \"2 - 120 : Not supported\" near \"2 - 120\"\n[34] button \"121 - 161 : Supported\" near \"121 - 161\"\n[35] button \"162 : Supported\" near \"162\"\n[36] button \"163 - 165 : Supported\" near \"163 - 165\"\n[37] button \"10 - 98 : Not supported\" near \"10 - 98\"\n[38] button \"99 - 115 : Partial support See notes: 1\" near \"99 - 115\"\n[39] button \"116 - 141 : Supported\" near \"116 - 141\"\n[40] button \"142 : Supported\" near \"142\"\n[41] button \"6 - 10 : Not supported\" near \"6 - 10\"\n[42] button \"11 : Not supported\" near \"11\"\n[43] button \"159 : Supported\" near \"159\"\n[44] button \"3.2 - 17.4 : Not supported\" near \"3.2 - 17.4\"\n[45] button \"17.5 - 27.2 : Supported\" near \"17.5 - 27.2\"\n[46] button \"27.3 : Supported\" near \"27.3\"\n[47] button \"4 - 22 : Not supported\" near \"4 - 22\"\n[48] button \"23 - 30 : Partial support See notes: 1\" near \"23 - 30\"\n[49] button \"31 : Partial support See notes: 1\" near \"31\"\n[50] button \"all : Not supported\" near \"all\"\n[51] button \"12 - 12.1 : Not supported\" near \"12 - 12.1\"\n[52] button \"80 : Partial support See notes: 1\" near \"80\"\n[53] button \"15.5 : Not supported\" near \"15.5\"\n[54] button \"2.1 - 4.4.4 : Not supported\" near \"2.1 - 4.4.4\"\n[55] button \"159 : Supported\" near \"159\"\n[56] button \"162 : Supported\" near \"162\"\n[57] button \"14.9 : Not supported\" near \"14.9\"\n[58] button \"13.52 : Not supported\" near \"13.52\"\n[59] button \"2.5 : Not supported\" near \"2.5\"\n[60] button \"3.1 : Not supported\" near \"3.1\"\n[66] link \"Learn more about Baseline\" href=https://web-platform-dx.github.io/web-features/\n[67] link \"@Fyrd\"\n[75] link \"Home\" href=/\nPAGE TEXT:\nSearch\n ?  Settings\nCan I use...\nBrowser support tables for modern web technologies\nCreated & maintained by @Fyrd, design by @Lensco.\nSupport data contributions by the GitHub community.\nUsage share statistics by StatCounter GlobalStats for November, 2026\nLocation detection provided by ipinfo.io.\nBro\n…\nLINES THAT SAY \"Firefox\":\n*\nSafari\nFirefox\nOpera\nIE\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nBaidu Browser\n(19 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "91ab5d560217adc6",
+   "answer": "121",
+   "evidence": "121 - 161 : Supported"
+  },
+  "s": 0.18,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"121\",\"evidence\":\"121 - 161 : Supported\",\"url\":\"https://caniuse.com/css-text-wrap-balance\",\"by\":\"you\",\"saved\":true}"
+ }
+]

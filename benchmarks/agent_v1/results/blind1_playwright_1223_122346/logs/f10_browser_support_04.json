@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://caniuse.com/css-cascade-layers"
+  },
+  "s": 1.37,
+  "chars": 406,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://caniuse.com/css-cascade-layers');\n```\n### Page\n- Page URL: https://caniuse.com/css-cascade-layers\n- Page Title: CSS Cascade Layers | Can I use... Support tables for HTML5, CSS3, etc\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-13-093Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-26-11-734Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "97",
+   "maxResults": 4
+  },
+  "s": 0.05,
+  "chars": 2106,
+  "text": "### Result\nFound 4 matches for \"97\":\n\n- generic [ref=f18e2]:\n  - main [ref=f18e25]:\n    - generic [ref=f18e27]:\n      - generic [ref=f18e33]:\n        - generic [ref=f18e36]:\n          - generic [ref=f18e56]:\n            - list [ref=f18e62]:\n              - listitem [ref=f18e63]:\n                - heading \"Global\" [level=4] [ref=f18e64]\n                - generic \"97.05% Supported\" [ref=f18e66]: 97.05%\n        - generic [ref=f18e67]:\n          - generic [ref=f18e68]:\n            - button \"Current aligned\" [ref=f18e69]\n\n----\n\n- generic [ref=f18e2]:\n  - main [ref=f18e25]:\n    - generic [ref=f18e27]:\n      - generic [ref=f18e33]:\n        - generic [ref=f18e77]:\n          - generic [ref=f18e93]:\n            - heading \"Edge *\" [level=4] [ref=f18e94]:\n              - text: Edge\n              - generic: \"*\"\n            - generic [ref=f18e95]:\n              - generic [ref=f18e97] [cursor=pointer]:\n                - text: 12 - 95\n                - generic: \": Not supported\"\n              - generic [ref=f18e99] [cursor=pointer]:\n\n----\n\n- generic [ref=f18e2]:\n  - main [ref=f18e25]:\n    - generic [ref=f18e27]:\n      - generic [ref=f18e33]:\n        - generic [ref=f18e77]:\n          - generic [ref=f18e117]:\n            - generic [ref=f18e119]:\n              - generic [ref=f18e123] [cursor=pointer]:\n                ...\n                - list [ref=f18e124]:\n                  - listitem [ref=f18e125]: \"1\"\n              - generic [ref=f18e127] [cursor=pointer]:\n                - text: 97 - 161\n                - generic: \": Supported\"\n              - generic [ref=f18e129] [cursor=pointer]:\n                - text: \"162\"\n\n----\n\n- generic [ref=f18e2]:\n  - contentinfo [ref=f18e258]:\n    - generic [ref=f18e282]:\n      ...\n      - list [ref=f18e284]:\n        ...\n        - listitem [ref=f18e293]:\n          - link \"Caniuse data on GitHub\" [ref=f18e294] [cursor=pointer]:\n            - /url: https://github.com/fyrd/caniuse\n    - generic [ref=f18e296]:\n      - heading \"Legend\" [level=2] [ref=f18e297]\n      - list [ref=f18e298]:\n        - listitem [ref=f18e299]:\n          - generic [ref=f18e300]: Green"
+ }
+]

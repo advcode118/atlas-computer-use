@@ -1,0 +1,39 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Count excluded public holidays excluding weekends in United Kingdom nationwide from 1 April 2027 to 31 December 2027 inclusive",
+   "start_url": "https://www.timeanddate.com/date/workdays.html?d1=1&m1=4&y1=2027&d2=31&m2=12&y2=2027&ti=on&c1=9",
+   "look": "public holidays"
+  },
+  "s": 1.23,
+  "chars": 4139,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9010385cfdc8abe5\"}\nURL: https://www.timeanddate.com/date/workdays.html?d1=1&m1=4&y1=2027&d2=31&m2=12&y2=2027&ti=on&c1=9\nTITLE: Business Days Calculator – Count Workdays\nELEMENTS (use the number in `el`):\n[0] img \"timeanddate logo\" in dialog\n[1] link \"Open Privacy Policy\" href=/information/privacy.html in dialog\n[2] button \"Vendor list\" near \"Privacy Policy Vendor list\" in dialog\n[3] button \"Manage Settings\" near \"Deny all\" in dialog\n[4] button \"Deny all\" near \"Manage Settings\" in dialog\n[5] button \"Accept all\" near \"Manage Settings\" in dialog\n[6] link \"Home page timeanddate.com\" href=/\n[7] button \"Search\" near \"News\"\n[8] link \"News\"\n[9] link \"World Clock\"\n[10] link \"Time Zones\" href=/time/\n[11] link \"Calendar\"\n[12] link \"Weather\"\n[13] link \"Sun, Moon & Space\" href=/astronomy/\n[14] link \"Timers\" href=/counters/\n[15] link \"Calculators\" href=/date/\n[16] link \"My Account\" href=/custom/\n[17] link \"Home\" href=/\n[18] link \"Calculators\" near \"Home Calculators Business Days Calculator\" href=/date/\n[19] link \"public holidays\" href=/holidays/\n[20] link \"Count Days\" href=/date/duration.html?y1=2027&m1=4&d1=1&y2=2027&m2=12&d2=31\n[21] link \"Add Days\" href=/date/dateadd.html?y1=2027&m1=4&d1=1\n[22] link \"Workdays\" href=/date/workdays.html?y1=2027&m1=4&d1=1&y2=2027&m2=12&d2=31\n[26] textbox \"Day:\" near \"Month:\" value=\"1\"\n[27] textbox \"Month:\" near \"Day:\" value=\"4\"\n[28] textbox \"Year:\" near \"Day:\" value=\"2027\"\n[29] button \"Select date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Date:\"\n[31] textbox \"Day:\" near \"Month:\" value=\"31\"\n[32] textbox \"Month:\" near \"Day:\" value=\"12\"\n[33] textbox \"Year:\" near \"Day:\" value=\"2027\"\n[34] button \"Select date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Date:\"\n[36] checkbox \"Include end date in calculation (1 day is added)\" type=checkbox near \"Start Date\" value=\"on\" checked\n[37] combobox \"Days in Results:\" near \"Exclude\" value=\"Exclude\" options=[\"Exclude\", \"Include only\"]\n[38] combobox \"ach\" near \"Days in Results:\" value=\"Weekends and public holidays\" options=[\"Weekends and public holidays\", \"Weekends\", \"Public holidays (not in weekends)\", \"All days\", \"No days\", \"Custom\"]\n[39] link \"Change Country\" near \"Holidays for United Kingdom – Nationwide. Change Country / C\" href=/custom/site.html\n[40] link \"Change Constituent Country\" near \"Holidays for United Kingdom – Nationwide. Change Country / C\" href=/custom/site.html\n[43] button \"Calculate Duration\" near \"Start Date\" value=\"Calculate Duration\"\n[44] link \"Change Country\" near \"From and including: Thursday, 1 April 2027\" href=/custom/site.html\n[45] link \"Change Constituent Country\" near \"From and including: Thursday, 1 April 2027\" href=/custom/site.html\n[62] link \"Calendar & Holidays Overview\" near \"Calendar & Holidays Overview – Explore calendar tools\" href=/calendar/info.html\n[65] link \"Countdown to Any Date\" near \"Countdown to Any Date – Create your own countdown\" href=/countdown/create\nPAGE TEXT:\nBox \"Day:\": 1\nBox \"Month:\": 4\nBox \"Year:\": 2027\nBox \"Day:\": 31\nBox \"Month:\": 12\nBox \"Year:\": 2027\nNews\nWorld Clock\nTime Zones\nCalendar\nWeather\nSun, Moon & Space\nTimers\nCalculators\nMy Account\nHome   Calculators   Business Days Calculator\nWorking Days Calculator: Business Days Between Two Dates\nHow ma\n…\nLINES THAT SAY \"public holidays\":\nHome   Calculators   Business Days Calculator\nWorking Days Calculator: Business Days Between Two Dates\nHow many business days or non-working days are there between two dates, including or excluding weekends or public holidays?\nCount Days\nAdd Days\n…\nExclude\nInclude only\nWeekends and public holidays\nWeekends\nPublic holidays (not in weekends)\nAll days\nNo days\n…\nFrom and including: Thursday, 1 April 2027\nTo and including: Friday, 31 December 2027\nExcluding Weekends and public holidays\nin United Kingdom – Nationwide. Change Country / Change Constituent Country\nResult: 193 days\n(61 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9010385cfdc8abe5",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "excluded | holidays"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 1503,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9010385cfdc8abe5\"}\n[19] link \"public holidays\" href=/holidays/\n[38] combobox \"ach\" near \"Days in Results:\" value=\"Weekends and public holidays\" options=[\"Weekends and public holidays\", \"Weekends\", \"Public holidays (not in weekends)\", \"All days\", \"No days\", \"Custom\"]\n[62] link \"Calendar & Holidays Overview\" href=/calendar/info.html\nHome   Calculators   Business Days Calculator\nWorking Days Calculator: Business Days Between Two Dates\nHow many business days or non-working days are there between two dates, including or excluding weekends or public holidays?\nCount Days\nAdd Days\n…\nExclude\nInclude only\nWeekends and public holidays\nWeekends\nPublic holidays (not in weekends)\nAll days\nNo days\nCustom\nHolidays for United Kingdom – Nationwide. Change Country / Change Constituent Country\nDate to Date Calculator\nAdd time fields\nFrom and including: Thursday, 1 April 2027\nTo and including: Friday, 31 December 2027\nExcluding Weekends and public holidays\nin United Kingdom – Nationwide. Change Country / Change Constituent Country\nResult: 193 days\n275 calendar days – 82 days skipped:\nExcluded 39 Saturdays\nExcluded 39 Sundays\nExcluded 4 holidays:\nEarly May Bank Holiday (Monday, 3 May 2027)\nSpring Bank Holiday (Monday, 31 May 2027)\n…\nWeek Number Calculator – Find the week number for any date\nRelated Links\nCalendar & Holidays Overview – Explore calendar tools\nCalendar Generator – Create a calendar for any year\nThe World Clock – Current time all over the world"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9010385cfdc8abe5",
+   "answer": "4",
+   "evidence": "Excluded 4 holidays:"
+  },
+  "s": 0.17,
+  "chars": 206,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"4\",\"evidence\":\"Excluded 4 holidays:\",\"url\":\"https://www.timeanddate.com/date/workdays.html?d1=1&m1=4&y1=2027&d2=31&m2=12&y2=2027&ti=on&c1=9\",\"by\":\"you\",\"saved\":true}"
+ }
+]

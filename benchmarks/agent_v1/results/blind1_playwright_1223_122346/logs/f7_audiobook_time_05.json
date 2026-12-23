@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://librivox.org/the-grand-babylon-hotel-by-arnold-bennett/"
+  },
+  "s": 2.06,
+  "chars": 328,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://librivox.org/the-grand-babylon-hotel-by-arnold-bennett/');\n```\n### Page\n- Page URL: https://librivox.org/the-grand-babylon-hotel-by-arnold-bennett/\n- Page Title: The Grand Babylon Hotel | LibriVox\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-25-59-738Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "catalog date"
+  },
+  "s": 0.07,
+  "chars": 493,
+  "text": "### Result\nFound 1 match for \"catalog date\":\n\n- generic [active] [ref=f8e1]:\n  - generic [ref=f8e49]:\n    - generic [ref=f8e50]:\n      - generic [ref=f8e70]:\n        - generic [ref=f8e72]:\n          - definition [ref=f8e74]: 6:44:38\n          - term [ref=f8e75]: \"Zip file size:\"\n          - definition [ref=f8e76]: 189.7MB\n          - term [ref=f8e77]: \"Catalog date:\"\n          - definition [ref=f8e78]: 2008-08-30\n          - term [ref=f8e79]: \"Read by:\"\n          - definition [ref=f8e80]:"
+ }
+]

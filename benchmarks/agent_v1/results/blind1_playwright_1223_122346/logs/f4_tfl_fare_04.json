@@ -1,0 +1,56 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder"
+  },
+  "s": 0.37,
+  "chars": 443,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://tfl.gov.uk/fares/find-fares/single-fare-finder');\n```\n### Page\n- Page URL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\n- Page Title: Single fare finder - Transport for London\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-39-598Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-24-39-244Z.log#L1-L11"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "textbox|cookie"
+  },
+  "s": 0.07,
+  "chars": 3441,
+  "text": "### Result\nFound 9 matches for /textbox|cookie/:\n\n- generic [active] [ref=f15e1]:\n  - generic [ref=f15e8]:\n    - generic [ref=f15e9]:\n      - generic \"Search TfL\":\n        - generic:\n          - generic:\n            - generic:\n              - generic: Search TfL\n              - generic:\n                - textbox \"Search TfL\"\n    - main [ref=f15e37]:\n      - navigation \"Transport for London breadcrumb navigation.\" [ref=f15e39]:\n        - generic [ref=f15e40]: \"You are here:\"\n\n----\n\n- generic [active] [ref=f15e1]:\n  - generic [ref=f15e8]:\n    - contentinfo [ref=f15e86]:\n      - generic [ref=f15e145]:\n        - list \"Legal information\" [ref=f15e161]:\n          - listitem [ref=f15e162]:\n            - link \"Terms and conditions\" [ref=f15e163] [cursor=pointer]:\n              - /url: https://tfl.gov.uk/corporate/terms-and-conditions/\n          - listitem [ref=f15e164]:\n            - link \"Privacy and cookies\" [ref=f15e165] [cursor=pointer]:\n              - /url: https://tfl.gov.uk/corporate/privacy-and-cookies/\n          - listitem [ref=f15e166]:\n            - link \"Digital accessibility\" [ref=f15e167] [cursor=pointer]:\n              - /url: https://tfl.gov.uk/corporate/website-accessibility/\n\n----\n\n- generic [active] [ref=f15e1]:\n  - dialog \"Favourites\":\n    - generic [aria-hidden] [ref=f15e173]:\n      - generic [ref=f15e182]:\n        - generic [ref=f15e257]:\n          - generic [ref=f15e258]:\n            - heading [level=2] [ref=f15e260]: Add favourites for quick access to live status, journeys and places\n            - paragraph [ref=f15e680]: Favourites is disabled due to your cookie preferences.\n            - generic [ref=f15e681]: Accept functionality cookies to use this feature\n          - link [ref=f15e263] [cursor=pointer]:\n            - /url: javascript:void(0);\n            - generic [ref=f15e264]: Lines\n\n----\n\n- generic [active] [ref=f15e1]:\n  - dialog \"Favourites\":\n    - generic [aria-hidden] [ref=f15e285]:\n      - button [ref=f15e289] [cursor=pointer]:\n        - generic [ref=f15e290]: Close edit Favourites\n      - generic [ref=f15e292]:\n        - paragraph [ref=f15e683]: Favourites is disabled due to your cookie preferences.\n        - generic [ref=f15e684]: Accept functionality cookies to use this feature\n        - generic [ref=f15e293]:\n          - heading [level=2] [ref=f15e295]: Favourite lines\n          - button [ref=f15e297] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f15e1]:\n  - dialog \"Favourites\":\n    - generic [aria-hidden] [ref=f15e285]:\n      - generic [ref=f15e292]:\n        - generic [ref=f15e627]:\n          - list [ref=f15e636]:\n            - listitem [ref=f15e637] [cursor=pointer]:\n              - generic [ref=f15e638]:\n                - generic [ref=f15e640]: Edit label\n                - textbox [ref=f15e642]:\n                  - /placeholder: Add label\n          - generic [ref=f15e648]:\n            - heading [level=2] [ref=f15e650]: Add new place\n\n----\n\n- generic [active] [ref=f15e1]:\n  - dialog \"Favourites\":\n    - generic [aria-hidden] [ref=f15e285]:\n      - generic [ref=f15e292]:\n        - generic [ref=f15e627]:\n          - link [ref=f15e671] [cursor=pointer]:\n            ...\n            - generic [ref=f15e672]:\n              - text: Places\n              - generic [ref=f15e673]: Choose postcodes, stations and places for quick journey planning\n  - iframe [aria-hidden] [ref=f15e674]\n  - button \"Open cookie settings widget\" [ref=f15e686] [cursor=pointer]"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>document.querySelector('main').innerText"
+  },
+  "s": 0.51,
+  "chars": 1121,
+  "text": "### Result\n\"You are here:\\nHome\\nFares\\nFind fares\\nSingle fare finder\\nSingle fare finder\\n\\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\\n\\nFrom\\nTo\\nPassenger type\\nAdult\\nApprentice\\n18+ Student\\n16+\\n11-15\\n5-10\\nJobcentre Plus\\nNational Railcards & Gold Cards\\nDisabled Persons Railcard\\n\\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\\n\\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\\n\\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\\n\\nFor journeys outside the London zones, check the National Rail website for the prices of caps and Travelcards.\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>document.querySelector(\\'main\\').innerText');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('main input')].map(x=>x.outerHTML)"
+  },
+  "s": 0.52,
+  "chars": 1230,
+  "text": "### Result\n[\n  \"<input data-val=\\\"true\\\" data-val-required=\\\"The From field is required.\\\" id=\\\"From\\\" name=\\\"From\\\" placeholder=\\\"From\\\" role=\\\"combobox\\\" type=\\\"text\\\" value=\\\"\\\" autocomplete=\\\"off\\\" class=\\\"tt-input\\\" spellcheck=\\\"false\\\" dir=\\\"auto\\\" style=\\\"position: relative; vertical-align: top;\\\">\",\n  \"<input id=\\\"FromId\\\" name=\\\"FromId\\\" type=\\\"hidden\\\" value=\\\"\\\">\",\n  \"<input data-val=\\\"true\\\" data-val-required=\\\"The To field is required.\\\" id=\\\"To\\\" name=\\\"To\\\" placeholder=\\\"To\\\" role=\\\"combobox\\\" type=\\\"text\\\" value=\\\"\\\" autocomplete=\\\"off\\\" class=\\\"tt-input\\\" spellcheck=\\\"false\\\" dir=\\\"auto\\\" style=\\\"position: relative; vertical-align: top;\\\">\",\n  \"<input id=\\\"ToId\\\" name=\\\"ToId\\\" type=\\\"hidden\\\" value=\\\"\\\">\",\n  \"<input data-val=\\\"true\\\" data-val-date=\\\"The field OverrideViewableDate must be a date.\\\" id=\\\"OverrideViewableDate\\\" name=\\\"OverrideViewableDate\\\" type=\\\"hidden\\\" value=\\\"\\\">\",\n  \"<input id=\\\"GetFutureFares\\\" name=\\\"GetFutureFares\\\" type=\\\"hidden\\\" value=\\\"False\\\">\",\n  \"<input class=\\\"primary-button\\\" id=\\\"submit\\\" type=\\\"submit\\\" value=\\\"Show single fares\\\">\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'main input\\')].map(x=>x.outerHTML)');\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.locator('#From').fill('Shenfield');await p.getByText('Shenfield Rail Station',{exact:true}).click();await p.locator('#To').fill('Ealing Broadway');await p.getByText('Ealing Broadway Underground Station',{exact:true}).click();await p.locator('#submit').click();return await p.locator('main').innerText();}"
+  },
+  "s": 2.82,
+  "chars": 1462,
+  "text": "### Result\n\"You are here:\\nHome\\nFares\\nFind fares\\nSingle fare finder\\nSingle fare finder\\n\\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\\n\\nFrom\\nClear From\\nThere is one suggestion.\\nTo\\nClear To\\nThere are 6 suggestions.\\nPassenger type\\nAdult\\nApprentice\\n18+ Student\\n16+\\n11-15\\n5-10\\nJobcentre Plus\\nNational Railcards & Gold Cards\\nDisabled Persons Railcard\\n\\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\\n\\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\\n\\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\\n\\nFor journeys outside the London zones, check the National Rail website for the prices of caps and Travelcards.\"\n### Ran Playwright code\n```js\nawait (async p=>{await p.locator('#From').fill('Shenfield');await p.getByText('Shenfield Rail Station',{exact:true}).click();await p.locator('#To').fill('Ealing Broadway');await p.getByText('Ealing Broadway Underground Station',{exact:true}).click();await p.locator('#submit').click();return await p.locator('main').innerText();})(page);\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Off Peak"
+  },
+  "s": 0.07,
+  "chars": 1754,
+  "text": "### Result\nFound 2 matches for \"Off Peak\":\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e8]:\n    - main [ref=f15e37]:\n      - generic [ref=f15e54]:\n        - generic [ref=f15e55]:\n          - generic [ref=f15e693]:\n            - generic [ref=f15e694]:\n              - generic [ref=f15e699]:\n                - generic [ref=f15e705]:\n                  - paragraph [ref=f15e706]:\n                    - strong [ref=f15e707]: \"Peak: £15.00\"\n                    - generic [ref=f15e708]: Monday to Friday from 0630 to 0930 and from 1600 to 1900.\n                  - paragraph [ref=f15e709]:\n                    - strong [ref=f15e710]: \"Off Peak: £11.90\"\n                    - generic [ref=f15e711]: At all other times including public holidays.\n            - generic [ref=f15e712]:\n              - heading \"Alternative fares\" [level=2] [ref=f15e714]\n\n----\n\n- generic [ref=f15e1]:\n  - generic [ref=f15e8]:\n    - main [ref=f15e37]:\n      - generic [ref=f15e54]:\n        - generic [ref=f15e55]:\n          - generic [ref=f15e693]:\n            - generic [ref=f15e712]:\n              - generic [ref=f15e715]:\n                - generic [ref=f15e717]:\n                  - generic [ref=f15e718]:\n                    - generic [ref=f15e724]:\n                      - paragraph [ref=f15e725]:\n                        - strong [ref=f15e726]: \"Peak: £11.20\"\n                        - generic [ref=f15e727]: Monday to Friday from 0630 to 0930 and from 1600 to 1900.\n                      - paragraph [ref=f15e728]:\n                        - strong [ref=f15e729]: \"Off Peak: £8.20\"\n                        - generic [ref=f15e730]: At all other times including public holidays.\n                  - generic [ref=f15e731]:\n                    - paragraph [ref=f15e733]: Pink reader"
+ }
+]

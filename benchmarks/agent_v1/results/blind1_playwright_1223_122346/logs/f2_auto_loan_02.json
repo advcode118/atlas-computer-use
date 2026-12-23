@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=> (32900*(.059/12)/(1-(1+.059/12)**-72)).toFixed(2)"
+  },
+  "s": 0.52,
+  "chars": 132,
+  "text": "### Result\n\"543.70\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=> (32900*(.059/12)/(1-(1+.059/12)**-72)).toFixed(2)');\n```"
+ }
+]

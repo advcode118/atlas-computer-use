@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.calculator.net/auto-loan-calculator.html"
+  },
+  "s": 1.87,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.calculator.net/auto-loan-calculator.html');\n```\n### Page\n- Page URL: https://www.calculator.net/auto-loan-calculator.html\n- Page Title: Auto Loan Calculator\n- Console: 0 errors, 3 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-23-52-280Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-23-51-211Z.log#L1-L6"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('form input, form select')).map(x=>[x.name,x.value,x.type,x.checked])"
+  },
+  "s": 0.52,
+  "chars": 245,
+  "text": "### Result\n[\n  [\n    \"calcSearchTerm\",\n    \"\",\n    \"text\",\n    false\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'form input, form select\\')).map(x=>[x.name,x.value,x.type,x.checked])');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('input,select')].map(x=>[x.name,x.value,x.type,x.checked])"
+  },
+  "s": 0.54,
+  "chars": 1130,
+  "text": "### Result\n[\n  [\n    \"csaleprice\",\n    \"50,000\",\n    \"text\",\n    false\n  ],\n  [\n    \"cmonthlypay\",\n    \"750\",\n    \"text\",\n    false\n  ],\n  [\n    \"cloanterm\",\n    \"60\",\n    \"text\",\n    false\n  ],\n  [\n    \"cinterestrate\",\n    \"5\",\n    \"text\",\n    false\n  ],\n  [\n    \"cincentive\",\n    \"0\",\n    \"text\",\n    false\n  ],\n  [\n    \"cdownpayment\",\n    \"10,000\",\n    \"text\",\n    false\n  ],\n  [\n    \"ctradeinvalue\",\n    \"0\",\n    \"text\",\n    false\n  ],\n  [\n    \"ctradeinowned\",\n    \"0\",\n    \"text\",\n    false\n  ],\n  [\n    \"cstate\",\n    \"\",\n    \"select-one\",\n    null\n  ],\n  [\n    \"csaletax\",\n    \"7\",\n    \"text\",\n    false\n  ],\n  [\n    \"ctitlereg\",\n    \"2,000\",\n    \"text\",\n    false\n  ],\n  [\n    \"cttrinloan\",\n    \"1\",\n    \"checkbox\",\n    false\n  ],\n  [\n    \"printit\",\n    \"0\",\n    \"hidden\",\n    false\n  ],\n  [\n    \"ctype\",\n    \"standard\",\n    \"hidden\",\n    false\n  ],\n  [\n    \"x\",\n    \"Calculate\",\n    \"submit\",\n    false\n  ],\n  [\n    \"calcSearchTerm\",\n    \"\",\n    \"text\",\n    false\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'input,select\\')].map(x=>[x.name,x.value,x.type,x.checked])');\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async page=>{for(const [k,v] of Object.entries({csaleprice:'27450',cloanterm:'48',cinterestrate:'6.4',cdownpayment:'3500',ctitlereg:'850'})) await page.locator(`[name=${k}]`).fill(v); await page.locator('input[value=Calculate]').click(); return (await page.locator('body').innerText()).match(/Monthly Pay.{0,50}/g)?.slice(0,5)}"
+  },
+  "s": 1.03,
+  "chars": 1012,
+  "text": "### Result\n[\"Monthly Payment\",\"Monthly Pay:   $566.87\",\"Monthly Payments tab (reverse auto loan) to calculate the act\",\"Monthly Payments—Paying with cash relinquishes a person of th\"]\n### Ran Playwright code\n```js\nawait (async page=>{for(const [k,v] of Object.entries({csaleprice:'27450',cloanterm:'48',cinterestrate:'6.4',cdownpayment:'3500',ctitlereg:'850'})) await page.locator(`[name=${k}]`).fill(v); await page.locator('input[value=Calculate]').click(); return (await page.locator('body').innerText()).match(/Monthly Pay.{0,50}/g)?.slice(0,5)})(page);\n```\n### Page\n- Page URL: https://www.calculator.net/auto-loan-calculator.html?csaleprice=27%2C450&cmonthlypay=750&cloanterm=48&cinterestrate=6.4&cincentive=0&cdownpayment=3%2C500&ctradeinvalue=0&ctradeinowned=0&cstate=&csaletax=7&ctitlereg=850&printit=0&ctype=standard&x=Calculate#autoloanresult\n- Page Title: Auto Loan Calculator\n- Console: 0 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-23-51-211Z.log#L7-L8"
+ }
+]

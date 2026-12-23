@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=> (36200*.004/(1-1.004**-60)).toFixed(2)"
+  },
+  "s": 0.52,
+  "chars": 121,
+  "text": "### Result\n\"679.83\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=> (36200*.004/(1-1.004**-60)).toFixed(2)');\n```"
+ }
+]

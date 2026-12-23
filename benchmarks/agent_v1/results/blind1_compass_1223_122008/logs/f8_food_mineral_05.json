@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search SR Legacy for Millet, raw and find Manganese in mg per 100 g",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "values": {
+    "food": "Millet, raw",
+    "nutrient": "Manganese",
+    "type": "SR Legacy",
+    "basis": "100 g"
+   },
+   "look": "Manganese",
+   "allow_sends": true
+  },
+  "s": 0.06,
+  "chars": 708,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_3407c57ee2a05e58\",\"task\":\"Find copper in mg per 100 g for SR Legacy {food}\",\"params\":[\"food\"]},{\"skill_id\":\"act_49eddf4d73fdcd00\",\"task\":\"Find copper in mg per 100 g for SR Legacy {food}\",\"params\":[\"food\"]},{\"skill_id\":\"act_ace4acf34d83ea9b\",\"task\":\"Find copper in mg per 100 g for SR Legacy {food}\",\"params\":[\"food\"]},{\"skill_id\":\"act_6f7bb5acc10a4739\",\"task\":\"Find copper in mg per 100 g for SR Legacy {food}\",\"params\":[\"food\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find manganese in mg per 100 g for SR Legacy Millet, raw",
+   "start_url": "https://fdc.nal.usda.gov/food-details/169702/nutrients",
+   "values": {
+    "food": "Millet, raw",
+    "nutrient": "manganese"
+   },
+   "look": "Manganese",
+   "skill_id": "new"
+  },
+  "s": 2.16,
+  "chars": 1700,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1e4c12f9ff771038\"}\nURL: https://fdc.nal.usda.gov/food-details/169702/nutrients\nTITLE: Millet, raw - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[16] presentation \"Nutrients\" near \"Measures\"\n[17] presentation \"Measures\" near \"Nutrients\"\n[18] presentation \"Other Information\" near \"Nutrients\"\n[19] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 cup (200 g)\"]\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nFoodData Central Food Details\nARS HOMEFOODDATA CENTRALMILLET, RAW (SR LEGACY, 169702)\nMillet, raw\nSR Legacy, released\n…\nLINES THAT SAY \"Manganese\":\nCopper, Cu\t0.75\tmg\t\t\t\t\t\t\t\n\t10/1/1989\nManganese, Mn\t1.63\tmg\t\t\t\t\t\t\t\n\t10/1/1989\nSelenium, Se\t2.7\tµg\tAnalytical\t1\t\t\t\t\t\n(27 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1e4c12f9ff771038",
+   "answer": "1.63 mg",
+   "evidence": "Manganese, Mn\t1.63\tmg"
+  },
+  "s": 0.26,
+  "chars": 172,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.63 mg\",\"evidence\":\"Manganese, Mn 1.63 mg\",\"url\":\"https://fdc.nal.usda.gov/food-details/169702/nutrients\",\"by\":\"you\",\"saved\":true}"
+ }
+]

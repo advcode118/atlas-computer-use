@@ -1,0 +1,74 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.timeanddate.com/date/workdays.html"
+  },
+  "s": 0.34,
+  "chars": 301,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.timeanddate.com/date/workdays.html');\n```\n### Page\n- Page URL: https://www.timeanddate.com/date/workdays.html\n- Page Title: Business Days Calculator – Count Workdays\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-22-962Z.yml)"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "depth": 5
+  },
+  "s": 0.05,
+  "chars": 4171,
+  "text": "### Page\n- Page URL: https://www.timeanddate.com/date/workdays.html\n- Page Title: Business Days Calculator – Count Workdays\n### Snapshot\n```yaml\n- generic [active] [ref=f12e1]:\n  - generic [ref=f12e3]:\n    - link \"timeanddate.com\" [ref=f12e7] [cursor=pointer]:\n      - /url: /\n      - img \"timeanddate.com\" [ref=f12e8]\n    - navigation [ref=f12e9]:\n      - generic [ref=f12e10]:\n        - text: \n        - button \"Search\" [ref=f12e12] [cursor=pointer]:\n          - generic [ref=f12e13]: \n        - generic [ref=f12e15]:\n          - text: \n          - list [ref=f12e16]\n  - generic [ref=f12e37]:\n    - banner [ref=f12e38]:\n      - generic [ref=f12e41]:\n        - link \"Home /\" [ref=f12e42] [cursor=pointer]:\n          - /url: /\n        - link \"Calculators /\" [ref=f12e43] [cursor=pointer]:\n          - /url: /date/\n        - text: Business Days Calculator\n      - generic [ref=f12e47]:\n        - 'heading \"Working Days Calculator: Business Days Between Two Dates\" [level=1] [ref=f12e48]'\n        - paragraph [ref=f12e49]:\n          - text: How many business days or non-working days are there between two dates, including or excluding weekends or\n          - link \"public holidays\" [ref=f12e50] [cursor=pointer]:\n            - /url: /holidays/\n          - text: \"?\"\n      - navigation [ref=f12e54]:\n        - link \"Count Days\" [ref=f12e55] [cursor=pointer]:\n          - /url: /date/duration.html\n        - link \"Add Days\" [ref=f12e56] [cursor=pointer]:\n          - /url: /date/dateadd.html\n        - link \"Workdays\" [ref=f12e57]:\n          - /url: /date/workdays.html\n        - link \"Add Workdays\" [ref=f12e58] [cursor=pointer]:\n          - /url: /date/weekdayadd.html\n        - link \"Weekday\" [ref=f12e59] [cursor=pointer]:\n          - /url: /date/weekday.html\n        - link \"Week №\" [ref=f12e60] [cursor=pointer]:\n          - /url: /date/weeknumber.html\n    - main [ref=f12e61]:\n      - article [ref=f12e62]:\n        - generic [ref=f12e67]:\n          - generic [ref=f12e68]\n          - generic \"To calculate the duration of something, e.g. a week from Monday to Friday (5 days) - check this box. To calculate an age, uncheck this box.\" [ref=f12e110] [cursor=pointer]\n          - generic [ref=f12e113]\n          - generic [ref=f12e121]\n          - button \"Calculate Duration\" [ref=f12e127] [cursor=pointer]\n        - paragraph [ref=f12e129]:\n          - link \" Need some help?\" [ref=f12e130] [cursor=pointer]:\n            - /url: /date/workdays-help.html\n        - generic [ref=f12e131]:\n          - generic [ref=f12e132]\n          - generic [ref=f12e149]\n      - complementary\n  - contentinfo [ref=f12e180]:\n    - generic [ref=f12e182]:\n      - generic [ref=f12e183]:\n        - text: How was your experience?\n        - link \"Vote for having a good experience\" [ref=f12e184] [cursor=pointer]:\n          - /url: \"#\"\n        - link \"Vote for having a bad experience\" [ref=f12e188] [cursor=pointer]:\n          - /url: \"#\"\n      - link \"Contact Us\" [ref=f12e193] [cursor=pointer]:\n        - /url: https://www.timeanddate.com/information/feedback.html?url=/date/workdays.html\n    - generic [ref=f12e197]:\n      - generic [ref=f12e198]:\n        - article [ref=f12e199]:\n          - link \"Illustration of a pink shield with a white heart.\" [ref=f12e200] [cursor=pointer]:\n            - /url: /services/supporter.html\n          - generic [ref=f12e202]\n        - generic [ref=f12e212]:\n          - link \"Home\" [ref=f12e213] [cursor=pointer]:\n            - /url: /\n          - paragraph [ref=f12e215]\n      - generic [ref=f12e218]:\n        - navigation \"Company\" [ref=f12e219]:\n          - heading \"Company\" [level=4] [ref=f12e220]\n          - list [ref=f12e221]\n        - navigation \"Legal\" [ref=f12e234]:\n          - heading \"Legal\" [level=4] [ref=f12e235]\n          - list [ref=f12e236]\n        - navigation \"Services\" [ref=f12e249]:\n          - heading \"Services\" [level=4] [ref=f12e250]\n          - list [ref=f12e251]\n        - navigation \"Sites\" [ref=f12e272]:\n          - heading \"Sites\" [level=4] [ref=f12e273]\n          - list [ref=f12e274]\n        - generic [ref=f12e279]:\n          - heading \"Follow Us\" [level=4] [ref=f12e280]\n          - generic [ref=f12e281]\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('main input,main select')].map(e=>[e.name,e.value,e.checked,[...(e.options||[])].filter(o=>/United Kingdom|nationwide/i.test(o.text)).map(o=>[o.value,o.text])])"
+  },
+  "s": 0.53,
+  "chars": 1206,
+  "text": "### Result\n[\n  [\n    \"mode\",\n    \"workdays\",\n    false,\n    []\n  ],\n  [\n    \"d1\",\n    \"\",\n    false,\n    []\n  ],\n  [\n    \"m1\",\n    \"\",\n    false,\n    []\n  ],\n  [\n    \"y1\",\n    \"\",\n    false,\n    []\n  ],\n  [\n    \"d2\",\n    \"\",\n    false,\n    []\n  ],\n  [\n    \"m2\",\n    \"\",\n    false,\n    []\n  ],\n  [\n    \"y2\",\n    \"\",\n    false,\n    []\n  ],\n  [\n    \"ti\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"atyp\",\n    \"0\",\n    null,\n    []\n  ],\n  [\n    \"ach\",\n    \"3\",\n    null,\n    []\n  ],\n  [\n    \"ach_o9\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"ach_o10\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"ach_o11\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"ach_o12\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"ach_o13\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"ach_o14\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"ach_o8\",\n    \"on\",\n    false,\n    []\n  ],\n  [\n    \"ach_o1\",\n    \"on\",\n    true,\n    []\n  ],\n  [\n    \"\",\n    \"Calculate Duration\",\n    false,\n    []\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'main input,main select\\')].map(e=>[e.name,e.value,e.checked,[...(e.options||[])].filter(o=>/United Kingdom|nationwide/i.test(o.text)).map(o=>[o.value,o.text])])');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('form')].map(f=>[f.action,[...f.querySelectorAll('select')].map(s=>[s.name,s.options[s.selectedIndex]?.text,[...s.options].slice(0,12).map(o=>[o.value,o.text])])])"
+  },
+  "s": 0.52,
+  "chars": 1146,
+  "text": "### Result\n[\n  [\n    \"https://www.timeanddate.com/search/results.html\",\n    []\n  ],\n  [\n    \"https://www.timeanddate.com/scripts/godate.php\",\n    [\n      [\n        \"atyp\",\n        \"Exclude\",\n        [\n          [\n            \"0\",\n            \"Exclude\"\n          ],\n          [\n            \"1\",\n            \"Include only\"\n          ]\n        ]\n      ],\n      [\n        \"ach\",\n        \"Weekends and public holidays\",\n        [\n          [\n            \"3\",\n            \"Weekends and public holidays\"\n          ],\n          [\n            \"1\",\n            \"Weekends\"\n          ],\n          [\n            \"2\",\n            \"Public holidays (not in weekends)\"\n          ],\n          [\n            \"0\",\n            \"All days\"\n          ],\n          [\n            \"4\",\n            \"No days\"\n          ],\n          [\n            \"-1\",\n            \"Custom\"\n          ]\n        ]\n      ]\n    ]\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'form\\')].map(f=>[f.action,[...f.querySelectorAll(\\'select\\')].map(s=>[s.name,s.options[s.selectedIndex]?.text,[...s.options].slice(0,12).map(o=>[o.value,o.text])])])');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>document.querySelector('main').innerText.slice(0,1700)"
+  },
+  "s": 0.53,
+  "chars": 1479,
+  "text": "### Result\n\"Start Date\\nDay:\\n / \\nMonth:\\n / \\nYear:\\nDate:\\n \\n\\nToday\\n\\nEnd Date\\nDay:\\n / \\nMonth:\\n / \\nYear:\\nDate:\\n \\n\\nToday\\n\\nInclude end date in calculation (1 day is added)\\nDays in Results:\\nExclude\\nInclude only\\n \\nWeekends and public holidays\\nWeekends\\nPublic holidays (not in weekends)\\nAll days\\nNo days\\nCustom\\n\\nHolidays for United Kingdom – Nationwide. Change Country / Change Constituent Country\\n\\nDate to Date Calculator\\nAdd time fields\\n\\nNeed some help?\\n\\nCalendar with Logo (PDF)\\n\\nAdd your company logo to our printable calendars.\\n\\nDate Calculator API\\n\\nFind a specific business date and calculate the working days in a given period.\\n\\nHelp and Example Use\\nSome typical uses for the Date Calculators\\nAPI Services for Developers\\nAPI for Business Date Calculators\\nDate Calculators\\nDuration Between Two Dates – Calculates number of days\\nTime and Date Duration – Calculate duration, with both date and time included\\nDate Calculator – Add or subtract days, months, years\\nBirthday Calculator – Find when you are 1 billion seconds old\\nWeek Number Calculator – Find the week number for any date\\nRelated Links\\nCalendar & Holidays Overview – Explore calendar tools\\nCalendar Generator – Create a calendar for any year\\nThe World Clock – Current time all over the world\\nCountdown to Any Date – Create your own countdown\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>document.querySelector(\\'main\\').innerText.slice(0,1700)');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>{let f=document.querySelector('main form'); for(let [k,v] of Object.entries({d1:5,m1:1,y1:2027,d2:28,m2:5,y2:2027}))f.elements[k].value=v;f.elements.ti.checked=true;f.querySelector('[type=submit]').click()}"
+  },
+  "s": 1.02,
+  "chars": 293,
+  "text": "### Result\nundefined\n### Ran Playwright code\n```js\nawait page.evaluate('()=>{let f=document.querySelector(\\'main form\\'); for(let [k,v] of Object.entries({d1:5,m1:1,y1:2027,d2:28,m2:5,y2:2027}))f.elements[k].value=v;f.elements.ti.checked=true;f.querySelector(\\'[type=submit]\\').click()}');\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "\\d+ (business|working) days"
+  },
+  "s": 0.06,
+  "chars": 62,
+  "text": "### Result\nNo matches found for /\\d+ (business|working) days/."
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[location.href,document.querySelector('main')?.innerText.slice(0,1300)]"
+  },
+  "s": 0.52,
+  "chars": 1664,
+  "text": "### Result\n[\n  \"https://www.timeanddate.com/date/workdays.html\",\n  \"Start Date\\nDay:\\n / \\nMonth:\\n / \\nYear:\\nDate:\\n \\n\\nToday\\n\\nEnd Date\\nDay:\\n / \\nMonth:\\n / \\nYear:\\nDate:\\n \\n\\nToday\\n\\nInclude end date in calculation (1 day is added)\\nDays in Results:\\nExclude\\nInclude only\\n \\nWeekends and public holidays\\nWeekends\\nPublic holidays (not in weekends)\\nAll days\\nNo days\\nCustom\\n\\nHolidays for United Kingdom – Nationwide. Change Country / Change Constituent Country\\n\\nDate to Date Calculator\\nAdd time fields\\n\\nFrom and including: Tuesday, 5 January 2027\\nTo and including: Friday, 28 May 2027\\nExcluding Weekends and public holidays\\nin United Kingdom – Nationwide. Change Country / Change Constituent Country\\n\\nResult: 102 days\\n144 calendar days – 42 days skipped:\\nExcluded 20 Saturdays\\nExcluded 20 Sundays\\nExcluded 2 holidays:\\nGood Friday (Friday, 26 March 2027)\\nEarly May Bank Holiday (Monday, 3 May 2027)\\n\\n◀ Make adjustment and calculate again\\nStart Again ▶\\n\\nJanuary 2027\\n19 days included\\nMon\\tTue\\tWed\\tThu\\tFri\\tSat\\tSun\\n \\t \\t \\t \\t1\\t2\\t3\\n4\\t5\\t6\\t7\\t8\\t9\\t10\\n11\\t12\\t13\\t14\\t15\\t16\\t17\\n18\\t19\\t20\\t21\\t22\\t23\\t24\\n25\\t26\\t27\\t28\\t29\\t30\\t31\\n\\nFebruary 2027\\n20 days included\\nMon\\tTue\\tWed\\tThu\\tFri\\tSat\\tSun\\n1\\t2\\t3\\t4\\t5\\t6\\t7\\n8\\t9\\t10\\t11\\t12\\t13\\t14\\n15\\t16\\t17\\t18\\t19\\t20\\t21\\n22\\t23\\t24\\t25\\t26\\t27\\t28\\n\\nMarch 2027–April 2027\\nMarch 2027: 22 days included\\nApril 2027: 22 days included\\n\\nMay 2027\\n19 days included\\nMon\\tTue\\tWed\\tThu\\tFri\\tSat\\tSun\\n \\t \\t \\t \\t \\t1\\t\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[location.href,document.querySelector(\\'main\\')?.innerText.slice(0,1300)]');\n```"
+ }
+]

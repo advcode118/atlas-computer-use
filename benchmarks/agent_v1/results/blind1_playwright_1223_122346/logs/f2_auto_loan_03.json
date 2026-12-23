@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.calculator.net/auto-loan-calculator.html"
+  },
+  "s": 0.66,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.calculator.net/auto-loan-calculator.html');\n```\n### Page\n- Page URL: https://www.calculator.net/auto-loan-calculator.html\n- Page Title: Auto Loan Calculator\n- Console: 0 errors, 3 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-05-817Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-24-05-225Z.log#L1-L6"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>await p.locator('input').evaluateAll(a=>a.map(x=>[x.name,x.value,x.checked]))"
+  },
+  "s": 0.53,
+  "chars": 549,
+  "text": "### Result\n[[\"csaleprice\",\"50,000\",false],[\"cmonthlypay\",\"750\",false],[\"cloanterm\",\"60\",false],[\"cinterestrate\",\"5\",false],[\"cincentive\",\"0\",false],[\"cdownpayment\",\"10,000\",false],[\"ctradeinvalue\",\"0\",false],[\"ctradeinowned\",\"0\",false],[\"csaletax\",\"7\",false],[\"ctitlereg\",\"2,000\",false],[\"cttrinloan\",\"1\",false],[\"printit\",\"0\",false],[\"ctype\",\"standard\",false],[\"x\",\"Calculate\",false],[\"calcSearchTerm\",\"\",false]]\n### Ran Playwright code\n```js\nawait (async p=>await p.locator('input').evaluateAll(a=>a.map(x=>[x.name,x.value,x.checked])))(page);\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{for(const [k,v] of Object.entries({csaleprice:19750,cloanterm:36,cinterestrate:7.25,cdownpayment:2000,ctradeinvalue:4000,csaletax:6,ctitlereg:500}))await p.locator(`[name=${k}]`).fill(String(v));await p.locator('[value=Calculate]').click();return (await p.locator('body').innerText()).match(/Monthly Pay[^\\n]*/g)?.slice(0,4)}"
+  },
+  "s": 1.12,
+  "chars": 1354,
+  "text": "### Result\n[\"Monthly Payment\",\"Monthly Pay:   $426.13\",\"Monthly Payments tab (reverse auto loan) to calculate the actual vehicle purchase price and other auto loan information.\",\"Monthly Payments—Paying with cash relinquishes a person of the responsibility of making monthly payments. This can be a huge emotional benefit for anyone who would prefer not to have a large loan looming over their head for the next few years. In addition, the possibility of late fees for late monthly payments no longer exists.\"]\n### Ran Playwright code\n```js\nawait (async p=>{for(const [k,v] of Object.entries({csaleprice:19750,cloanterm:36,cinterestrate:7.25,cdownpayment:2000,ctradeinvalue:4000,csaletax:6,ctitlereg:500}))await p.locator(`[name=${k}]`).fill(String(v));await p.locator('[value=Calculate]').click();return (await p.locator('body').innerText()).match(/Monthly Pay[^\\n]*/g)?.slice(0,4)})(page);\n```\n### Page\n- Page URL: https://www.calculator.net/auto-loan-calculator.html?csaleprice=19%2C750&cmonthlypay=750&cloanterm=36&cinterestrate=7.25&cincentive=0&cdownpayment=2%2C000&ctradeinvalue=4%2C000&ctradeinowned=0&cstate=&csaletax=6&ctitlereg=500&printit=0&ctype=standard&x=Calculate#autoloanresult\n- Page Title: Auto Loan Calculator\n- Console: 0 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-24-05-225Z.log#L7-L8"
+ }
+]

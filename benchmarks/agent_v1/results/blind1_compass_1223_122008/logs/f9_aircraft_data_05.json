@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find LANDING DISTANCE in metres for ICAO type code BCS3 (Airbus A220-300)",
+   "start_url": "https://doc8643.com/aircraft/BCS3",
+   "values": {
+    "code": "BCS3",
+    "aircraft": "Airbus A220-300"
+   },
+   "look": "LANDING DISTANCE"
+  },
+  "s": 0.0,
+  "chars": 375,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_d65b0037d0f0e665\",\"task\":\"Find {aircraft} ({code}) max range in Nm\",\"params\":[\"aircraft\",\"code\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find LANDING DISTANCE in metres for ICAO type code BCS3 (Airbus A220-300)",
+   "start_url": "https://doc8643.com/aircraft/BCS3",
+   "values": {
+    "code": "BCS3",
+    "aircraft": "Airbus A220-300"
+   },
+   "look": "LANDING DISTANCE",
+   "skill_id": "new"
+  },
+  "s": 0.81,
+  "chars": 1896,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c0ec9ff8d34fa4bc\"}\nURL: https://doc8643.com/aircraft/BCS3\nTITLE: AIRBUS A-220-300 BCS3 — ICAO Type Designator L2J M/D\nELEMENTS (use the number in `el`):\n[0] link \"DOC8643\" href=/index\n[1] textbox \"Search ICAO or model (/)...\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[4] link \"HOME\" href=/index\n[5] link \"AIRCRAFT\" href=/aircrafts\n[6] link \"COMPARE\"\n[7] link \"QUIZ\"\n[8] link \"REFERENCE\"\n[9] link \"GALLERY\"\n[10] link \"NEWS\"\n[11] link \"FAQ\"\n[12] link \"CONTACT\"\n[13] link \"Home\" near \"Aircraft\" href=/index\n[14] link \"Aircraft\" near \"Home\" href=/aircrafts\n[15] button \"Animation\" near \"BCS3\"\n[16] link \"L2J\" near \"M/D\" href=/reference#classification\n[17] link \"M/D\" near \"L2J\" href=/reference#wtc\n[18] link \"Code C\" href=/reference#aerodrome-code\n[19] link \"Codes guide →\" href=/reference\n[20] img \"AIRBUS A-220-300 BOMBARDIER BD-500 CSeries CS300 BCS3 aircraft photograph\"\n[21] img \"AIRBUS A-220-300 BOMBARDIER BD-500 CSeries CS300 BCS3 3D view\"\n[22] link \"Code C (24 m to < 36 m)\" near \"Aerodrome Reference Code\" href=/reference#aerodrome-code\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare BCS3 as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"BCS3\": AIRBUS A-220-300 BOMBARDIER BD-500 CSeries CS300 BCS3 aircraft photograph\nPicture \"BCS3\": AIRBUS A-220-300 BOMBARDIER BD-500 CSeries CS300 BCS3 3D view\nDOC8643\nSEARCH\n☾\nBCS3\nBCS3\nL2J\nM/D\nCode C\nClassification: Landplane · 2 engines · Jet\nWake: Medium · Group D — Upper Medium\nAerodrom\n…\nLINES THAT SAY \"LANDING DISTANCE\":\nTake Off Distance (m)\n1500\nLanding Distance (m)\n1400\nAbsolute Ceiling (x100ft)\n(0 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c0ec9ff8d34fa4bc",
+   "answer": "1400",
+   "evidence": "1400"
+  },
+  "s": 0.12,
+  "chars": 131,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1400\",\"evidence\":\"1400\",\"url\":\"https://doc8643.com/aircraft/BCS3\",\"by\":\"you\",\"saved\":true}"
+ }
+]

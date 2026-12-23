@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://sheldonbrown.com/gear-calc.html"
+  },
+  "s": 1.19,
+  "chars": 553,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://sheldonbrown.com/gear-calc.html');\n```\n### Open tabs\n- 0: [Sheldon Brown's Bicycle Gear Calculator](https://sheldonbrown.com/gear-calc.html)\n- 1: (current) [Sheldon Brown's Bicycle Gear Calculator](https://sheldonbrown.com/gear-calc.html)\n- 2: [Sheldon Brown's Bicycle Gear Calculator Sticker](about:blank)\n### Page\n- Page URL: https://sheldonbrown.com/gear-calc.html\n- Page Title: Sheldon Brown's Bicycle Gear Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-25-24-443Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('select')).map(s=>[s.name,s.options.length,Array.from(s.options).filter(o=>/54.*559|559.*54|gear inches/i.test(o.text)).map(o=>o.text)])"
+  },
+  "s": 0.53,
+  "chars": 478,
+  "text": "### Result\n[\n  [\n    \"diameter\",\n    51,\n    []\n  ],\n  [\n    \"crankdiam\",\n    25,\n    []\n  ],\n  [\n    \"modeval\",\n    15,\n    [\n      \"Gear inches\"\n    ]\n  ],\n  [\n    \"cassette\",\n    194,\n    []\n  ],\n  [\n    \"hubmodel\",\n    114,\n    []\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'select\\')).map(s=>[s.name,s.options.length,Array.from(s.options).filter(o=>/54.*559|559.*54|gear inches/i.test(o.text)).map(o=>o.text)])');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelector('[name=diameter]').options).filter(o=>/26|559/.test(o.text)).map(o=>[o.text,o.value])"
+  },
+  "s": 1.04,
+  "chars": 678,
+  "text": "### Result\n[\n  [\n    \"599: 26 x 1.25, x 1.375 -- old US size\",\n    \"23.58\"\n  ],\n  [\n    \"597: British 26 x 1 1/4, Schwinn 26 x 1 3/8 (S-6)\",\n    \"23.50\"\n  ],\n  [\n    \"590: British 26 x 1 3/8 (E.A.3), 650 A\",\n    \"23.23\"\n  ],\n  [\n    \"584: 650B, 26 x 1 1/2, \\\"27 five\\\", some 26\\\" tubulars, 599mm OD\",\n    \"22.99\"\n  ],\n  [\n    \"571: 26 x 1, 26 x 1 3/4, 650 C, some 26\\\" tubulars, 586mm OD\",\n    \"22.48\"\n  ],\n  [\n    \"559: 26 x 1.00- x 2.125, fatbike tires up to 5 inches wide\",\n    \"22.01\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelector(\\'[name=diameter]\\').options).filter(o=>/26|559/.test(o.text)).map(o=>[o.text,o.value])');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.scripts].map(s=>s.text).join('').split('\\n').filter(l=>/tire|tyre|toFixed/.test(l)).slice(0,40)"
+  },
+  "s": 0.52,
+  "chars": 1013,
+  "text": "### Result\n[\n  \"\\t\\ttirewidth=parseFloat(nWidth) \",\n  \"<!-- Following is the actual calculation of drive ratio for each item in the two-dimensional array, separating the tire width from the rim diameter, ccange this to something like this. 25.4 converts to inches-->\\t0.99 reflects the usual diameter measured by a rollout test for a road tire. \",\n  \"//\\t\\tringData[n][c]=mphmult*(rings[n]/rears[c])* ((0.99 * wheelval) +  2 * (tirewidth/25.4))/nMode;\",\n  \"var lastWidth = null;   // new: remembers the tire width last used to compute rollout\",\n  \"    tiresize=document.ringform.diameter.options[viewInteger].text        \",\n  \"        alert(\\\"Please enter a number 1 to 999 for tire width in mm.\\\");\",\n  \"        gearwin.document.write(\\\"<CENTER><i><h3>For \\\"+tiresize+\\\" tire with \\\"+cranklength+\\\" cranks<\\\\/h3><\\\\/i><\\\\/CENTER>\\\") \"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.scripts].map(s=>s.text).join(\\'\\').split(\\'\\\\n\\').filter(l=>/tire|tyre|toFixed/.test(l)).slice(0,40)');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.scripts].flatMap(s=>s.text.split('\\n')).filter(l=>/ringData\\[n\\]\\[c\\]=|Math.round|2 \\*.*Width/.test(l))"
+  },
+  "s": 0.53,
+  "chars": 742,
+  "text": "### Result\n[\n  \"    ringData[n][c]=mphmult*(rings[n]/rears[c])* 0.99 * nRollout/(Math.PI * 25.4 * nMode);\",\n  \"//\\t\\tringData[n][c]=mphmult*(rings[n]/rears[c])* ((0.99 * wheelval) +  2 * (tirewidth/25.4))/nMode;\",\n  \"        // tjl - Do rounding at printout instead - ringData[n][c]=rounder(mphmult*(rings[n]/rears[c])*wheelval/nMode);\",\n  \"        nRollout = parseFloat(Math.PI * (0.99 * 2 * parseFloat(nWidth) + nWheel * 25.4));\",\n  \"        strGearTemp = String(Math.round(n*10) / 10.0);\",\n  \"        strGearTemp = String(Math.round(n*100) / 100.0);\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.scripts].flatMap(s=>s.text.split(\\'\\\\n\\')).filter(l=>/ringData\\\\[n\\\\]\\\\[c\\\\]=|Math.round|2 \\\\*.*Width/.test(l))');\n```"
+ }
+]

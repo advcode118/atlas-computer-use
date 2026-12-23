@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=10270-1"
+  },
+  "s": 0.87,
+  "chars": 351,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.bricklink.com/v2/catalog/catalogitem.page?S=10270-1');\n```\n### Page\n- Page URL: https://www.bricklink.com/v2/catalog/catalogitem.page?S=10270-1#T=S&O={%22iconly%22:0}\n- Page Title: Bookshop : Set 10270-1 | BrickLink\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-13-350Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Weight"
+  },
+  "s": 0.13,
+  "chars": 3075,
+  "text": "### Result\nFound 3 matches for \"Weight\":\n\n- generic [active] [ref=f1e1]:\n  - table [ref=f1e55]:\n    - rowgroup [ref=f1e56]:\n      - row [ref=f1e57]:\n        - cell [ref=f1e58]:\n          - generic [ref=f1e60]:\n            - generic [ref=f1e72]:\n              - table [ref=f1e73]:\n                - rowgroup [ref=f1e74]:\n                  - row [ref=f1e86]:\n                    - cell [ref=f1e113]:\n                      - table [ref=f1e115]:\n                        - rowgroup [ref=f1e116]:\n                          - row [ref=f1e117]:\n                            - cell [ref=f1e118]:\n                              - table [ref=f1e119]:\n                                - rowgroup [ref=f1e120]:\n                                  - row [ref=f1e121]:\n                                    - cell [ref=f1e122]:\n                                      - generic [ref=f1e123]:\n                                        - text: \"Year Released:\"\n                                        - link \"2020\" [ref=f1e125] [cursor=pointer]:\n                                          - /url: //www.bricklink.com/catalogList.asp?catType=S&itemYear=2020\n                                        - text: \"Weight: 2932g Item Dim.: 57.6 x 37.4 x 9.4 cm Instructions: 2 Booklets\"\n                                    - cell [ref=f1e126]:\n                                      - generic [ref=f1e127]:\n                                        - strong [ref=f1e128]: Item Consists Of\n\n----\n\n- generic [active] [ref=f1e1]:\n  - table [ref=f1e55]:\n    - rowgroup [ref=f1e56]:\n      - row [ref=f1e57]:\n        - cell [ref=f1e58]:\n          - generic [ref=f1e60]:\n            - generic [ref=f1e72]:\n              - generic [ref=f1e182]:\n                - generic [ref=f1e217]:\n                  - table [ref=f1e222]:\n                    - rowgroup [ref=f1e223]:\n                      - row [ref=f1e532]:\n                        - cell [ref=f1e536] [cursor=pointer]:\n                          - link \"Bookshop\" [ref=f1e537]:\n                            - /url: //store.bricklink.com/Laci?itemID=563048768\n                          - text: \"100% complete, good condition. With instruction, and BOX. Weight: 2885g\"\n                        - cell \"Used (1)\" [ref=f1e538]\n                        - cell [ref=f1e539]:\n                          - link \"Suburban Store\" [ref=f1e540] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f1e1]:\n  - table [ref=f1e55]:\n    - rowgroup [ref=f1e56]:\n      - row [ref=f1e57]:\n        - cell [ref=f1e58]:\n          - generic [ref=f1e60]:\n            - generic [ref=f1e72]:\n              - generic [ref=f1e709]:\n                - generic [ref=f1e710]:\n                  - text: supplied large image\n                  - link \"NelisSolis\" [ref=f1e714] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=NelisSolis\n                  - text: supplied weight\n                  - link \"NelisSolis\" [ref=f1e715] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=NelisSolis\n                  - text: supplied item dimensions"
+ }
+]

@@ -1,0 +1,68 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find whole recording length (h:mm:ss) for A. E. W. Mason's At the Villa Rose",
+   "start_url": "https://librivox.org/search",
+   "values": {
+    "title": "At the Villa Rose",
+    "author": "A. E. W. Mason"
+   },
+   "look": "Total running time",
+   "allow_sends": true
+  },
+  "s": 2.6,
+  "chars": 2239,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"eadb10c3ace55bd8\"}\nURL: https://librivox.org/search?primary_key=0&search_category=author&search_page=1&search_form=get_results&search_order=alpha\nTITLE: Browse Catalog | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nBrowsing Author\nArthur William à Beckett (1844 - 1909)\nCompleted: 0 books | In progress: 0 books\nmore results\nGilbert Arthur à Beckett (1837 - 1891)\nCompleted: 1 book | In progress: 0 books\nmore results\nA Daughter of St. Joseph\nCompleted: 1 book | In progress: 0 books\nmore results\nA Member of the Order of Mercy\nCompleted: 1 book | In progress: 0 books\nmore results\nA Sister of Notre Dame\nCompleted: 2 books | In progress: 0 books\nmore results\nA-No.1 (1872 - 1944)\nCompleted: 0 books | In progress: 0 books\nmore results\nA. B.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. C. W.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. E. (1867 - 1935)\nCompleted: 0 books | In progress: 0 books\nmore results\nA. G. Spalding & Bros.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. H.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. L. O. \n…(more text below)\n(No line says \"Total running time\".)\n(57 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "eadb10c3ace55bd8",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "At the Villa Rose"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 2.03,
+  "chars": 1770,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"eadb10c3ace55bd8\",\"did\":[\"- fill textbox \\\"Search LibriVox\\\" = \\\"At the Villa Rose\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://librivox.org/search?q=At%20the%20Villa%20Rose&search_form=advanced\"]}\nURL: https://librivox.org/search?q=At%20the%20Villa%20Rose&search_form=advanced\nTITLE: Browse Catalog | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\" value=\"At the Villa Rose\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[18] link \"At the Villa Rose\" near \"A. E. W. Mason (1865 - 1948)\" href=/at-the-villa-rose-by-a-e-w-mason/\n[19] link \"A. E. W. Mason (1865 - 1948)\" near \"At the Villa Rose\" href=/author/2117\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nTitle\t\nAt the Villa Rose\nA. E. W. Mason (1865 - 1948)\nComplete | Solo | English\nDownload\n212.3MB\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "eadb10c3ace55bd8",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 18
+    },
+    {
+     "verb": "look",
+     "value": "running time"
+    }
+   ]
+  },
+  "s": 0.91,
+  "chars": 1926,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"eadb10c3ace55bd8\",\"did\":[\"- click link \\\"At the Villa Rose\\\" -> ok; now at https://librivox.org/at-the-villa-rose-by-a-e-w-mason/\"]}\nURL: https://librivox.org/at-the-villa-rose-by-a-e-w-mason/\nTITLE: At the Villa Rose | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[28] link \"Wikipedia - A. E. W. Mason\" href=http://en.wikipedia.org/wiki/A._E._W._Mason\n[29] link \"Wikipedia - At the Villa Rose\" href=https://en.wikipedia.org/wiki/At_the_Villa_Rose_(novel)\n[31] img \"book-cover-large\" near \"Download cover art\"\n[34] link \"A. E. W. Mason (1865 - 1948)\" href=/author/2117\n[48] link \"04 - At the Villa Rose\" near \"04 04 - At the Villa Rose Nicholas Clifford (1930-2019)\" href=https://www.archive.org/download/at_villa_rose_1112_librivox/atthevillarose_04_mason.mp3\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you ma\n…\nLINES THAT SAY \"running time\":\nTorrent\nProduction details\nRunning Time:\n7:22:17\nZip file size:\n(81 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "eadb10c3ace55bd8",
+   "answer": "7:22:17",
+   "evidence": "7:22:17"
+  },
+  "s": 0.1,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"7:22:17\",\"evidence\":\"7:22:17\",\"url\":\"https://librivox.org/at-the-villa-rose-by-a-e-w-mason/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

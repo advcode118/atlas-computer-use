@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://doc8643.com/aircraft/AT76"
+  },
+  "s": 1.87,
+  "chars": 284,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://doc8643.com/aircraft/AT76');\n```\n### Page\n- Page URL: https://doc8643.com/aircraft/AT76\n- Page Title: ATR ATR-72-600 AT76 — ICAO Type Designator L2T M/F\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-25-49-899Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "range"
+  },
+  "s": 0.02,
+  "chars": 495,
+  "text": "### Result\nFound 1 match for \"range\":\n\n- generic [active] [ref=e1]:\n  - main [ref=e30]:\n    - generic [ref=e61]:\n      - generic [ref=e63]:\n        - generic [ref=e65]:\n          - generic [ref=e85]:\n            - generic [ref=e86]: Fuel Capacity (ltr)\n            - generic [ref=e87]: \"5700\"\n          - generic [ref=e88]:\n            - generic [ref=e89]: Maximum Range (Nm)\n            - generic [ref=e90]: \"890\"\n          - generic [ref=e91]:\n            - generic [ref=e92]: Persons On Board"
+ }
+]
