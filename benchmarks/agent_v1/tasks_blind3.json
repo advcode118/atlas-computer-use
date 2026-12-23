@@ -1,0 +1,484 @@
+{
+  "blind": [
+    {
+      "id": "h1_cidr_01",
+      "family": "h1_cidr",
+      "role": "learn",
+      "start_url": "https://cidr.xyz/",
+      "task": "Use the IPv4 CIDR calculator at https://cidr.xyz/ to find the Broadcast IP for the subnet 192.168.40.0/26. Return only the dotted-decimal IPv4 address.",
+      "expected": "192.168.40.63"
+    },
+    {
+      "id": "h1_cidr_02",
+      "family": "h1_cidr",
+      "role": "sibling",
+      "start_url": "https://cidr.xyz/",
+      "task": "Use the IPv4 CIDR calculator at https://cidr.xyz/ to find the Broadcast IP for the subnet 172.16.8.0/23. Return only the dotted-decimal IPv4 address.",
+      "expected": "172.16.9.255"
+    },
+    {
+      "id": "h1_cidr_03",
+      "family": "h1_cidr",
+      "role": "reworded",
+      "start_url": "https://cidr.xyz/",
+      "task": "Navigate to https://cidr.xyz/, enter the IPv4 CIDR block 10.20.30.128/27, and report the resulting Broadcast IP address in standard dotted-decimal notation.",
+      "expected": "10.20.30.159"
+    },
+    {
+      "id": "h1_cidr_04",
+      "family": "h1_cidr",
+      "role": "casual",
+      "start_url": "https://cidr.xyz/",
+      "task": "Pop over to https://cidr.xyz/ and plug in 198.51.100.64/28 — what's the Broadcast IP it shows? Just give me the IPv4 address.",
+      "expected": "198.51.100.79"
+    },
+    {
+      "id": "h1_cidr_05",
+      "family": "h1_cidr",
+      "role": "related",
+      "start_url": "https://cidr.xyz/",
+      "task": "On https://cidr.xyz/, enter the IPv4 CIDR block 10.44.0.0/21 and report the dotted-decimal Netmask displayed by the calculator.",
+      "expected": "255.255.248.0"
+    },
+    {
+      "id": "h2_colorhexa_01",
+      "family": "h2_colorhexa",
+      "role": "learn",
+      "start_url": "https://www.colorhexa.com/",
+      "task": "Search for the hex color #2a9d8f on https://www.colorhexa.com/ and find its closest websafe color. Return only the lowercase 6-digit hex code with a leading # (for example, #3366cc).",
+      "expected": "#339999"
+    },
+    {
+      "id": "h2_colorhexa_02",
+      "family": "h2_colorhexa",
+      "role": "sibling",
+      "start_url": "https://www.colorhexa.com/",
+      "task": "Search for the hex color #e76f51 on https://www.colorhexa.com/ and find its closest websafe color. Return only the lowercase 6-digit hex code with a leading # (for example, #3366cc).",
+      "expected": "#ff6666"
+    },
+    {
+      "id": "h2_colorhexa_03",
+      "family": "h2_colorhexa",
+      "role": "reworded",
+      "start_url": "https://www.colorhexa.com/",
+      "task": "Look up the hexadecimal color code #264653 on https://www.colorhexa.com/ and report the closest websafe color listed on its page as a lowercase 6-digit hex code starting with #.",
+      "expected": "#333366"
+    },
+    {
+      "id": "h2_colorhexa_04",
+      "family": "h2_colorhexa",
+      "role": "casual",
+      "start_url": "https://www.colorhexa.com/",
+      "task": "Head to https://www.colorhexa.com/ and look up #f4a261 — what closest websafe hex color does it give? Reply with just the lowercase #xxxxxx code.",
+      "expected": "#ff9966"
+    },
+    {
+      "id": "h2_colorhexa_05",
+      "family": "h2_colorhexa",
+      "role": "related",
+      "start_url": "https://www.colorhexa.com/",
+      "task": "Look up the hex color #6a4c93 on https://www.colorhexa.com/ and find its decimal value in the Color Conversion section. Return only the integer with no commas.",
+      "expected": "6966419"
+    },
+    {
+      "id": "h3_amortization_01",
+      "family": "h3_amortization",
+      "role": "learn",
+      "start_url": "https://www.amortization-calc.com/",
+      "task": "Use the loan amortization calculator at https://www.amortization-calc.com/ to calculate the Total Monthly Payment for a $180,000 loan at 5.5% interest over 15 years. Return only the exact dollar amount shown, including the $ sign, comma if any, and two decimal places.",
+      "expected": "$1,470.75"
+    },
+    {
+      "id": "h3_amortization_02",
+      "family": "h3_amortization",
+      "role": "sibling",
+      "start_url": "https://www.amortization-calc.com/",
+      "task": "Use the loan amortization calculator at https://www.amortization-calc.com/ to calculate the Total Monthly Payment for a $320,000 loan at 6.25% interest over 30 years. Return only the exact dollar amount shown, including the $ sign, comma if any, and two decimal places.",
+      "expected": "$1,970.30"
+    },
+    {
+      "id": "h3_amortization_03",
+      "family": "h3_amortization",
+      "role": "reworded",
+      "start_url": "https://www.amortization-calc.com/",
+      "task": "Open https://www.amortization-calc.com/, compute the amortization for a 20-year loan of $150,000 with a 4.75% annual interest rate, and state the resulting Total Monthly Payment formatted with a leading $ and two decimal places.",
+      "expected": "$969.34"
+    },
+    {
+      "id": "h3_amortization_04",
+      "family": "h3_amortization",
+      "role": "casual",
+      "start_url": "https://www.amortization-calc.com/",
+      "task": "Check https://www.amortization-calc.com/ for a $400,000 loan at 7% for 30 years — how much is the Total Monthly Payment? Just give the exact dollar figure with $ and cents.",
+      "expected": "$2,661.21"
+    },
+    {
+      "id": "h3_amortization_05",
+      "family": "h3_amortization",
+      "role": "related",
+      "start_url": "https://www.amortization-calc.com/",
+      "task": "On https://www.amortization-calc.com/, calculate a $225,000 loan at 6% interest for 15 years and find the total Interest paid over all 180 payments in the Summary table. Return only the exact whole-dollar figure shown, with the $ sign and comma.",
+      "expected": "$116,762"
+    },
+    {
+      "id": "h4_blscpi_01",
+      "family": "h4_blscpi",
+      "role": "learn",
+      "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl",
+      "task": "Use the BLS CPI Inflation Calculator at https://data.bls.gov/cgi-bin/cpicalc.pl to find how much money in January 2020 has the same buying power as $100 in January 1990. Return only the exact dollar amount shown, including the $ sign, comma if any, and two decimal places.",
+      "expected": "$202.49"
+    },
+    {
+      "id": "h4_blscpi_02",
+      "family": "h4_blscpi",
+      "role": "sibling",
+      "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl",
+      "task": "Use the BLS CPI Inflation Calculator at https://data.bls.gov/cgi-bin/cpicalc.pl to find how much money in June 2015 has the same buying power as $250 in June 1985. Return only the exact dollar amount shown, including the $ sign, comma if any, and two decimal places.",
+      "expected": "$554.46"
+    },
+    {
+      "id": "h4_blscpi_03",
+      "family": "h4_blscpi",
+      "role": "reworded",
+      "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl",
+      "task": "Go to https://data.bls.gov/cgi-bin/cpicalc.pl and determine the March 2010 purchasing-power equivalent of $500 from March 1975. Report only the exact formatted dollar result with $ and cents.",
+      "expected": "$2,064.81"
+    },
+    {
+      "id": "h4_blscpi_04",
+      "family": "h4_blscpi",
+      "role": "casual",
+      "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl",
+      "task": "Using https://data.bls.gov/cgi-bin/cpicalc.pl, what was $75 from October 1995 worth in October 2022? Just reply with the exact dollar amount including $ and cents.",
+      "expected": "$145.42"
+    },
+    {
+      "id": "h4_blscpi_05",
+      "family": "h4_blscpi",
+      "role": "related",
+      "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl",
+      "task": "Use https://data.bls.gov/cgi-bin/cpicalc.pl in reverse to find how much money in July 1980 had the same buying power as $1,000 in July 2020. Return only the exact dollar amount shown, with $ and two decimal places.",
+      "expected": "$319.18"
+    },
+    {
+      "id": "h5_oeis_01",
+      "family": "h5_oeis",
+      "role": "learn",
+      "start_url": "https://oeis.org/",
+      "task": "Search https://oeis.org/ for sequence A000081 and find the integer term immediately following 115 in the sequence. Return only that integer with no commas.",
+      "expected": "286"
+    },
+    {
+      "id": "h5_oeis_02",
+      "family": "h5_oeis",
+      "role": "sibling",
+      "start_url": "https://oeis.org/",
+      "task": "Search https://oeis.org/ for sequence A001006 and find the integer term immediately following 323 in the sequence. Return only that integer with no commas.",
+      "expected": "835"
+    },
+    {
+      "id": "h5_oeis_03",
+      "family": "h5_oeis",
+      "role": "reworded",
+      "start_url": "https://oeis.org/",
+      "task": "Look up OEIS sequence A000670 on https://oeis.org/ and identify the exact term that comes right after 545835 in the listed sequence data. Output only the plain integer.",
+      "expected": "7087261"
+    },
+    {
+      "id": "h5_oeis_04",
+      "family": "h5_oeis",
+      "role": "casual",
+      "start_url": "https://oeis.org/",
+      "task": "Pull up sequence A000055 on https://oeis.org/ — what number comes right after 47 in that sequence? Just give the whole number.",
+      "expected": "106"
+    },
+    {
+      "id": "h5_oeis_05",
+      "family": "h5_oeis",
+      "role": "related",
+      "start_url": "https://oeis.org/",
+      "task": "Look up OEIS sequence A000262 on https://oeis.org/ and report the exact OFFSET value listed on its entry (in the form a,b with no spaces).",
+      "expected": "0,3"
+    },
+    {
+      "id": "h6_pokemondb_01",
+      "family": "h6_pokemondb",
+      "role": "learn",
+      "start_url": "https://pokemondb.net/pokedex/all",
+      "task": "Look up Snorlax in the Pokédex table at https://pokemondb.net/pokedex/all and report its Base Stat Total (the Total column). Return only the whole number.",
+      "expected": "540"
+    },
+    {
+      "id": "h6_pokemondb_02",
+      "family": "h6_pokemondb",
+      "role": "sibling",
+      "start_url": "https://pokemondb.net/pokedex/all",
+      "task": "Look up Lapras in the Pokédex table at https://pokemondb.net/pokedex/all and report its Base Stat Total (the Total column). Return only the whole number.",
+      "expected": "535"
+    },
+    {
+      "id": "h6_pokemondb_03",
+      "family": "h6_pokemondb",
+      "role": "reworded",
+      "start_url": "https://pokemondb.net/pokedex/all",
+      "task": "Open https://pokemondb.net/pokedex/all, locate the entry for Cloyster, and state the value listed under the Total column as a whole number.",
+      "expected": "525"
+    },
+    {
+      "id": "h6_pokemondb_04",
+      "family": "h6_pokemondb",
+      "role": "casual",
+      "start_url": "https://pokemondb.net/pokedex/all",
+      "task": "Check https://pokemondb.net/pokedex/all for Volcarona — what's its Total base stat? Just reply with the number.",
+      "expected": "550"
+    },
+    {
+      "id": "h6_pokemondb_05",
+      "family": "h6_pokemondb",
+      "role": "related",
+      "start_url": "https://pokemondb.net/pokedex/all",
+      "task": "Find Ninjask in the Pokédex table at https://pokemondb.net/pokedex/all and report its base Speed stat (the Speed column) as a whole number.",
+      "expected": "160"
+    },
+    {
+      "id": "h7_metmuseum_01",
+      "family": "h7_metmuseum",
+      "role": "learn",
+      "start_url": "https://www.metmuseum.org/art/collection",
+      "task": "Search The Met Collection at https://www.metmuseum.org/art/collection for the painting \"Wheat Field with Cypresses\" by Vincent van Gogh and find its Object Number. Return only the exact Object Number.",
+      "expected": "1993.132"
+    },
+    {
+      "id": "h7_metmuseum_02",
+      "family": "h7_metmuseum",
+      "role": "sibling",
+      "start_url": "https://www.metmuseum.org/art/collection",
+      "task": "Search The Met Collection at https://www.metmuseum.org/art/collection for the painting \"Washington Crossing the Delaware\" by Emanuel Leutze and find its Object Number. Return only the exact Object Number.",
+      "expected": "97.34"
+    },
+    {
+      "id": "h7_metmuseum_03",
+      "family": "h7_metmuseum",
+      "role": "reworded",
+      "start_url": "https://www.metmuseum.org/art/collection",
+      "task": "Using the collection search at https://www.metmuseum.org/art/collection, locate Jacques Louis David's painting \"The Death of Socrates\" and report its exact Object Number from the artwork details.",
+      "expected": "31.45"
+    },
+    {
+      "id": "h7_metmuseum_04",
+      "family": "h7_metmuseum",
+      "role": "casual",
+      "start_url": "https://www.metmuseum.org/art/collection",
+      "task": "Look up Jackson Pollock's \"Autumn Rhythm (Number 30)\" on https://www.metmuseum.org/art/collection — what's its Object Number? Reply with just the number.",
+      "expected": "57.92"
+    },
+    {
+      "id": "h7_metmuseum_05",
+      "family": "h7_metmuseum",
+      "role": "related",
+      "start_url": "https://www.metmuseum.org/art/collection",
+      "task": "Search https://www.metmuseum.org/art/collection for John Singer Sargent's painting \"Madame X (Virginie Amélie Avegno Gautreau)\" and report its exact Curatorial Department as listed under Artwork Details.",
+      "expected": "The American Wing"
+    },
+    {
+      "id": "h8_wals_01",
+      "family": "h8_wals",
+      "role": "learn",
+      "start_url": "https://wals.info/languoid",
+      "task": "Search the language table at https://wals.info/languoid for Navajo and report its exact Genus from the Genus column. Return only the Genus name.",
+      "expected": "Athapaskan"
+    },
+    {
+      "id": "h8_wals_02",
+      "family": "h8_wals",
+      "role": "sibling",
+      "start_url": "https://wals.info/languoid",
+      "task": "Search the language table at https://wals.info/languoid for Tagalog and report its exact Genus from the Genus column. Return only the Genus name.",
+      "expected": "Greater Central Philippine"
+    },
+    {
+      "id": "h8_wals_03",
+      "family": "h8_wals",
+      "role": "reworded",
+      "start_url": "https://wals.info/languoid",
+      "task": "Filter the WALS language database at https://wals.info/languoid to locate Hungarian and state the value listed in its Genus column.",
+      "expected": "Ugric"
+    },
+    {
+      "id": "h8_wals_04",
+      "family": "h8_wals",
+      "role": "casual",
+      "start_url": "https://wals.info/languoid",
+      "task": "Look up Amharic on https://wals.info/languoid — what Genus is it listed under? Just give the Genus name.",
+      "expected": "Semitic"
+    },
+    {
+      "id": "h8_wals_05",
+      "family": "h8_wals",
+      "role": "related",
+      "start_url": "https://wals.info/languoid",
+      "task": "Find Georgian in the language table at https://wals.info/languoid and report its 3-letter code from the ISO 639-3 column.",
+      "expected": "kat"
+    },
+    {
+      "id": "h9_rfc_01",
+      "family": "h9_rfc",
+      "role": "learn",
+      "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+      "task": "Look up RFC 2616 using https://www.rfc-editor.org/search/rfc_search.php and find its publication month and year. Return only the Month and 4-digit Year (for example, January 2000).",
+      "expected": "June 1999"
+    },
+    {
+      "id": "h9_rfc_02",
+      "family": "h9_rfc",
+      "role": "sibling",
+      "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+      "task": "Look up RFC 1918 using https://www.rfc-editor.org/search/rfc_search.php and find its publication month and year. Return only the Month and 4-digit Year (for example, January 2000).",
+      "expected": "February 1996"
+    },
+    {
+      "id": "h9_rfc_03",
+      "family": "h9_rfc",
+      "role": "reworded",
+      "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+      "task": "Search the RFC Editor at https://www.rfc-editor.org/search/rfc_search.php for RFC 3339 and report its publication date as Month YYYY.",
+      "expected": "July 2002"
+    },
+    {
+      "id": "h9_rfc_04",
+      "family": "h9_rfc",
+      "role": "casual",
+      "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+      "task": "Check https://www.rfc-editor.org/search/rfc_search.php for RFC 4122 — what month and year was it published? Just give Month YYYY.",
+      "expected": "July 2005"
+    },
+    {
+      "id": "h9_rfc_05",
+      "family": "h9_rfc",
+      "role": "related",
+      "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+      "task": "Look up RFC 7519 via https://www.rfc-editor.org/search/rfc_search.php and report its exact document Title (without the \"RFC 7519:\" prefix).",
+      "expected": "JSON Web Token (JWT)"
+    },
+    {
+      "id": "h10_cwe_01",
+      "family": "h10_cwe",
+      "role": "learn",
+      "start_url": "https://cwe.mitre.org/",
+      "task": "Look up CWE-416 on https://cwe.mitre.org/ and report its exact official weakness name (without the \"CWE-416:\" prefix).",
+      "expected": "Use After Free"
+    },
+    {
+      "id": "h10_cwe_02",
+      "family": "h10_cwe",
+      "role": "sibling",
+      "start_url": "https://cwe.mitre.org/",
+      "task": "Look up CWE-787 on https://cwe.mitre.org/ and report its exact official weakness name (without the \"CWE-787:\" prefix).",
+      "expected": "Out-of-bounds Write"
+    },
+    {
+      "id": "h10_cwe_03",
+      "family": "h10_cwe",
+      "role": "reworded",
+      "start_url": "https://cwe.mitre.org/",
+      "task": "Navigate to https://cwe.mitre.org/, retrieve the definition for weakness ID 125 (CWE-125), and return only its exact official title without the CWE-125 prefix.",
+      "expected": "Out-of-bounds Read"
+    },
+    {
+      "id": "h10_cwe_04",
+      "family": "h10_cwe",
+      "role": "casual",
+      "start_url": "https://cwe.mitre.org/",
+      "task": "Head over to https://cwe.mitre.org/ and check CWE-476 — what's the exact official name for that weakness? Leave off the \"CWE-476:\" part.",
+      "expected": "NULL Pointer Dereference"
+    },
+    {
+      "id": "h10_cwe_05",
+      "family": "h10_cwe",
+      "role": "related",
+      "start_url": "https://cwe.mitre.org/",
+      "task": "Look up CWE-798 on https://cwe.mitre.org/ and report its listed Abstraction level (a single word such as Base, Class, or Variant).",
+      "expected": "Base"
+    },
+    {
+      "id": "h11_spdx_01",
+      "family": "h11_spdx",
+      "role": "learn",
+      "start_url": "https://spdx.org/licenses/",
+      "task": "Find the license with Identifier 0BSD in the SPDX License List at https://spdx.org/licenses/ and report its exact Full name.",
+      "expected": "BSD Zero Clause License"
+    },
+    {
+      "id": "h11_spdx_02",
+      "family": "h11_spdx",
+      "role": "sibling",
+      "start_url": "https://spdx.org/licenses/",
+      "task": "Find the license with Identifier ISC in the SPDX License List at https://spdx.org/licenses/ and report its exact Full name.",
+      "expected": "ISC License"
+    },
+    {
+      "id": "h11_spdx_03",
+      "family": "h11_spdx",
+      "role": "reworded",
+      "start_url": "https://spdx.org/licenses/",
+      "task": "Using the reference table at https://spdx.org/licenses/, locate the SPDX license identifier MPL-2.0 and return only its exact Full name.",
+      "expected": "Mozilla Public License 2.0"
+    },
+    {
+      "id": "h11_spdx_04",
+      "family": "h11_spdx",
+      "role": "casual",
+      "start_url": "https://spdx.org/licenses/",
+      "task": "Check the table at https://spdx.org/licenses/ for the identifier Zlib — what's the exact Full name listed for it?",
+      "expected": "zlib License"
+    },
+    {
+      "id": "h11_spdx_05",
+      "family": "h11_spdx",
+      "role": "related",
+      "start_url": "https://spdx.org/licenses/",
+      "task": "Locate \"Boost Software License 1.0\" in the SPDX License List at https://spdx.org/licenses/ and return only its exact SPDX Identifier.",
+      "expected": "BSL-1.0"
+    },
+    {
+      "id": "h12_iso3166_01",
+      "family": "h12_iso3166",
+      "role": "learn",
+      "start_url": "https://www.iban.com/country-codes",
+      "task": "Look up Australia in the ISO 3166 country codes table at https://www.iban.com/country-codes and report its exact 3-digit Numeric code (including any leading zero).",
+      "expected": "036"
+    },
+    {
+      "id": "h12_iso3166_02",
+      "family": "h12_iso3166",
+      "role": "sibling",
+      "start_url": "https://www.iban.com/country-codes",
+      "task": "Look up Brazil in the ISO 3166 country codes table at https://www.iban.com/country-codes and report its exact 3-digit Numeric code (including any leading zero).",
+      "expected": "076"
+    },
+    {
+      "id": "h12_iso3166_03",
+      "family": "h12_iso3166",
+      "role": "reworded",
+      "start_url": "https://www.iban.com/country-codes",
+      "task": "Consult the ISO 3166 reference table at https://www.iban.com/country-codes to find the 3-digit Numeric code assigned to Iceland. Return only the 3-digit code.",
+      "expected": "352"
+    },
+    {
+      "id": "h12_iso3166_04",
+      "family": "h12_iso3166",
+      "role": "casual",
+      "start_url": "https://www.iban.com/country-codes",
+      "task": "Pull up https://www.iban.com/country-codes and check Japan — what's its 3-digit Numeric country code? Just reply with the 3 digits.",
+      "expected": "392"
+    },
+    {
+      "id": "h12_iso3166_05",
+      "family": "h12_iso3166",
+      "role": "related",
+      "start_url": "https://www.iban.com/country-codes",
+      "task": "Look up Switzerland in the ISO 3166 table at https://www.iban.com/country-codes and return only its 3-letter Alpha-3 code.",
+      "expected": "CHE"
+    }
+  ]
+}
