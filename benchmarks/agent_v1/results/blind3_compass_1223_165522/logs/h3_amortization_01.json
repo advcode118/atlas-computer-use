@@ -1,0 +1,70 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use loan calculator to calculate Total Monthly Payment for $180,000 loan at 5.5% interest over 15 years",
+   "start_url": "https://www.amortization-calc.com/",
+   "values": {
+    "loan": "180000",
+    "interest": "5.5",
+    "years": "15"
+   },
+   "allow_sends": true
+  },
+  "s": 2.18,
+  "chars": 4772,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2c46633376efbdc7\"}\nURL: https://www.amortization-calc.com/\nTITLE: Amortization Calculator – Free Amortization Schedule\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Amortization chart: interest, principal and escrow per perio\" rect=(684,549,544x164)\nELEMENTS (use the number in `el`):\n[0] link \"Amortization-Calc\"\n[1] link \"Mortgage\" near \"Auto Loan\"\n[4] link \"Refinance\"\n[6] link \"Reverse Mortgage\"\n[7] link \"Payoff\"\n[8] button \"Light theme\"\n[9] button \"System theme\"\n[10] button \"Dark theme\"\n[11] combobox \"Loan Type\" near \"Choose...\" value=\"Choose...\" options=[\"Choose...\", \"Purchase\", \"Refinance\", \"Reverse\", \"Auto\", \"Personal\"] (7 in all)\n[12] textbox \"Loan Amount\" value=\"250,000\"\n[13] textbox \"Interest Rate\" value=\"6.5\"\n[14] textbox \"Loan Term\" near \"years\" value=\"30\"\n[15] combobox \"Loan term unit\" near \"years\" value=\"years\" options=[\"years\", \"months\", \"weeks\"]\n[16] button \"START DATE\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\")\n[17] button \"Calculate\"\n[18] button \"Download CSV\"\n[19] button \"Print / PDF\"\n[20] link \"Excel Template\" href=/amortization-schedule-excel/\n[21] button \"Show all 360 payments ▾\" near \"DATE INTEREST PRINCIPAL BALANCE\"\n[22] button \"Expand All\"\n[23] button \"What is amortization?\"\n[24] button \"What is an amortization schedule?\"\n[25] button \"What is an amortization table?\"\n[26] button \"How is my monthly payment calculated?\"\n[27] button \"How do I build an amortization schedule by hand?\"\n[28] button \"Why is so much of my early payment interest?\"\n[29] button \"Can I pay my loan off faster?\"\n[30] button \"Do biweekly payments really pay off a loan faster?\"\n[31] button \"What is negative amortization?\"\n[32] button \"Does my amortization schedule change if the interest rate changes?\"\n[33] button \"Can I get a schedule for a loan I'm already paying?\"\n[34] button \"What is the difference between amortization and depreciation?\"\n[35] button \"Expand All\"\n[36] button \"Loan Amount\"\n[37] button \"Interest Rate\"\n[38] button \"Loan Term\"\n[39] button \"Start Date\"\n[40] link \"loan calculator\" near \"Use it for a student loan, a personal loan or any other fixe\"\n[41] link \"mortgage calculator\" near \"Use it for a student loan, a personal loan or any other fixe\"\n[42] link \"auto loan amortization calculator\" near \"Use it for a student loan, a personal loan or any other fixe\" href=/auto-car-loan-calculator/\n[43] link \"what amortization is and how it works\"\n[44] link \"loan amortization schedule Excel template\" href=/amortization-schedule-excel/\n[45] link \"amortization schedule Excel template\"\n[46] link \"how we calculate\"\n[47] link \"mortgage refinance calculator\"\n[48] link \"mortgage payoff calculator\" near \"The mortgage payoff calculator does this arithmetic on your \"\n[50] link \"About Us\" near \"How We Calculate\"\nPAGE TEXT:\nPicture \"■ Principal: $6,962\": Amortization chart: interest, principal and escrow per period above, the remaining balance as bars below\nAuto Loan\nLoan\nRefinance\nBusiness Loan\nAmortization Schedule Calculator\nLoan Type\nLoan Amount\n$\nInterest Rate\n%\nLoan Term\nyears\nmonths\nweeks\nSTART DATE\nCalculate\nExample: $250,000 loan at 6.5% for 30 years\nEnter your own numbers in the form and press Calculate to get your schedule.\n$1,580.17\nMonthly Payment\n$318,861\nTotal Interest Paid\n$568,861\nTotal of 360 Payments\n2041\n■ Principal: $6,962\n■ Interest: $12,000\n■ Balance: $180,800\nDec, 2026\tNov, 2056\nLoan Closing\tLoan Payoff\nAmortization Schedule\nDownload CSV\nPrint / PDF\nExcel Template\nDATE\tINTEREST\tPRINCIPAL\tBALANCE\nDec, 2026\t$1,354\t$226\t$249,774\n2026\t$1,354\t$226\t$249,774\nJan, 2027\t$1,353\t$227\t$249,547\nFeb, 2027\t$1,352\t$228\t$249,318\nMar, 2027\t$1,350\t$230\t$249,089\nApr, 2027\t$1,349\t$231\t$248,858\nMay, 2027\t$1,348\t$232\t$248,625\nJun, 2027\t$1,347\t$233\t$248,392\nJul, 2027\t$1,345\t$235\t$248,157\nAug, 2027\t$1,344\t\n…(further down)\nM = P × (r(1+r)ⁿ) / ((1+r)ⁿ − 1)\nwhere P is the principal, r is the interest rate per period (the annual rate divided by 12 for a monthly loan) and n is the total number of payments.\nFor the loan above: P = 250,000, r = 0.065 / 12 = 0.00541667, n = 30 × 12 = 360. That gives (1+r)ⁿ = 6.991798, so M = 250,000 × 0.00541667 × 6.991798 / 5.991798 = $1,580.17.\n…(further down)\nTerm Payment Total interest Owed after 5 years Principal > interest from\n…(further down)\nCredit cards have no fixed end date at all — the minimum payment is a percentage of the balance, so it falls as the balance falls and the payoff stretches out.\nThis loan amortization calculator should only be used to estimate your repayments since it doesn't include taxes or insurance.\nWhat Is Amortization?\nHow We Calculate\n…(more text below)\n(10 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2c46633376efbdc7",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "180000"
+    },
+    {
+     "verb": "fill",
+     "el": 13,
+     "value": "5.5"
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "15"
+    },
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 1.74,
+  "chars": 3974,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2c46633376efbdc7\",\"did\":[\"- fill textbox \\\"Loan Amount\\\" = \\\"180000\\\" -> ok\",\"- fill textbox \\\"Interest Rate\\\" = \\\"5.5\\\" -> ok\",\"- fill textbox \\\"Loan Term\\\" = \\\"15\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.amortization-calc.com/mortgage-calculator/?p=180000-5500-15-1-2026-12-0-0-0-0-0-0\nTITLE: Mortgage Calculator with Amortization Schedule\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Amortization chart: interest, principal and escrow per perio\" rect=(652,165,576x164)\nELEMENTS (use the number in `el`):\n[2] link \"Auto Loan\" href=/auto-car-loan-calculator/\n[3] link \"Loan\" href=/loan-calculator/\n[5] link \"Business Loan\" href=/business-loan-calculator/\n[11] button \"Embed this calculator\" near \"Mortgage Amortization Calculator\"\n[12] textbox \"Home Price\" value=\"180,000\"\n[13] button \"$\" near \"Down Payment\"\n[14] textbox \"Down Payment\" value=\"0\"\n[15] button \"%\" near \"Down Payment\"\n[16] textbox \"Interest Rate\" value=\"5.5\"\n[17] combobox \"Loan term\" value=\"15 years\" options=[\"5 years\", \"10 years\", \"15 years\", \"20 years\", \"25 years\", \"30 years\"]\n[18] button \"TAXES, INS, HOA & PMI, EXTRA\"\n[19] button \"Calculate\"\n[20] button \"Download CSV\"\n[21] button \"Print / PDF\"\n[22] link \"Excel Template\" href=/amortization-schedule-excel/\n[23] button \"Show all 180 payments ▾\" near \"DATE INTEREST PRINCIPAL BALANCE\"\n[24] link \"reverse mortgage calculator\" near \"A home equity loan uses the value of your current property a\"\n[25] link \"the wider mortgage market\" near \"Interest rate, also known as a mortgage rate, is the rate of\"\n[26] link \"mortgage refinance calculator\" near \"The loan term is the number of years you will be making your\"\n[27] link \"what actually moves mortgage rates\"\n[28] link \"mortgage payoff calculator\"\n[29] link \"loan amortization schedule Excel template\" href=/amortization-schedule-excel/\n[31] link \"What Is Amortization?\"\n[32] link \"How We Calculate\"\n[34] link \"Mobile App\"\n[35] link \"Privacy Policy\"\n[36] link \"Terms of Use\"\nPAGE TEXT:\nBox \"<iframe src=\\\"https://www.amortization-calc.com/embed/mortgage-calculator/\\\" width\": <iframe src=\"https://www.amortization-calc.com/embed/mortgage-calculator/\" width=\"100%\" height=\"800\" style=\"border:0\" loading=\"lazy\" title=\"Mortgage Calculator with Amortization Schedule\"></iframe> <p><a href=\"https://www.amortization-calc.com/mortgage-calculator/\" rel=\"nofollow\">Mortgage Amortization Calculator</a> by Amortization-Calc.com</p>\nPicture \"■ Principal: $11,097\": Amortization chart: interest, principal and escrow per period above, the remaining balance as bars below\nPicture \"PITI\": Principal + Interest + Property Taxes + Home Insurance\nAuto Loan\nLoan\nBusiness Loan\nMortgage Amortization Calculator\nHome Price\n$\nDown Payment\n$\n%\nInterest Rate\n%\nLoan Term\nTAXES, INS, HOA & PMI, EXTRA\nCalculate\n$1,319.78\nTotal Monthly Payment\n102.07%\nLoan-To-Value Ratio (LTV)\n2033\n■ Principal: $11,097\n■ Interest: $6,552\n■ Balance: $113,069\nDec, 0630\t\tNov, 8642\nLoan Closing\t\tLoan Payoff\nSUMMARY\tMONTHLY\tANNU\n…(further down)\nPITI $1,736.02 $16,050 $261,783\nTotal $1,991.80 $10,180 $264,362\nAmortization Schedule\nDownload CSV\n…(further down)\nHow to calculate a mortgage payment?\nThere is a complex formula that allows you to calculate your mortgage loan. The formula is as follows:\n…(further down)\nP= Principal amount\nI= Monthly interest rate (yearly rate divided by 12 months)\nN= Number of monthly payments for the duration of the loan (15 years x 12 months = 180 payments)\nWe recommend using a mortgage calculator to easily calculate your mortgage payment.\nWhat is a jumbo mortgage/loan?\nA jumbo mortgage, commonly referred to as a jumbo loan, is used to finance amounts higher than the conventional loan limit. The amount financed is higher than the loan limit set by the Federal Housing Finance Agency.\nHow to pay off a mortgage faster?\n…(more text below)\n(10 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "2c46633376efbdc7",
+   "answer": "$1,319.78",
+   "evidence": "$1,319.78"
+  },
+  "s": 0.09,
+  "chars": 1709,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"2c46633376efbdc7\",\"error\":\"not proven: the line '$1,319.78' is not on the page\"}\nURL: https://www.amortization-calc.com/mortgage-calculator/?p=180000-5500-15-1-2026-12-0-0-0-0-0-0\nTITLE: Mortgage Calculator with Amortization Schedule\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: ELEMENTS (use the number in `el`):\n+ [0] link \"Amortization-Calc\"\n+ [1] link \"Mortgage\" near \"Auto Loan\"\nafter: [3] link \"Loan\" href=/loan-calculator/\n+ [4] link \"Refinance\"\nafter: [5] link \"Business Loan\" href=/business-loan-calculator/\n+ [6] link \"Reverse Mortgage\"\n+ [7] link \"Payoff\"\n+ [8] button \"Light theme\"\n+ [9] button \"System theme\"\n+ [10] button \"Dark theme\"\nafter: [29] link \"loan amortization schedule Excel template\" href=/amortization-schedule-excel/\n- [31] link \"What Is Amortization?\"\nafter: [32] link \"How We Calculate\"\n- [34] link \"Mobile App\"\n- [35] link \"Privacy Policy\"\nafter: Calculate\n- $1,319.78\n+ $1,470.75\nafter: Total Monthly Payment\n- 102.07%\n+ 100.00%\nafter: ■ Balance: $113,069\n- Dec, 0630\t\tNov, 8642\n+ Dec, 2026\t\tNov, 2041\nafter: …(further down)\n- PITI $1,736.02 $16,050 $261,783\n- Total $1,991.80 $10,180 $264,362\n+ PITI $1,470.75 $17,649 $264,735\n+ Total $1,470.75 $17,649 $264,735\nafter: …(more text below)\n- (10 more elements/text omitted; use look or steps=[])\n+ (5 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nLoan Closing\t\tLoan Payoff\nSUMMARY\tMONTHLY\tANNUAL\tTOTAL OF 180 PAYMENTS\nPrincipal\t$646 — $1,464\t$646 — $16,294\t$180,000\nInterest\t$7 — $825\t$436 — $9,665\t$84,735\nProperty Taxes\t$0.00\t$0\t$0\nHome Insurance\t$0.00\t$0\t$0\nHOA Fees\t$0.00\t$0\t$0\nPMI\t$0.00\t$0\t$0\nPrincipal & Interest\t$1,470.75\t$17,649\t$264,735"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "2c46633376efbdc7",
+   "answer": "$1,470.75",
+   "evidence": "$1,470.75"
+  },
+  "s": 0.21,
+  "chars": 201,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$1,470.75\",\"evidence\":\"$1,470.75\",\"url\":\"https://www.amortization-calc.com/mortgage-calculator/?p=180000-5500-15-1-2026-12-0-0-0-0-0-0\",\"by\":\"you\",\"saved\":true}"
+ }
+]

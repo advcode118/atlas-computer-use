@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Check what month and year RFC 4122 was published",
+   "start_url": "https://www.rfc-editor.org/info/rfc4122",
+   "values": {
+    "RFC": "4122"
+   },
+   "look": "July 2005"
+  },
+  "s": 1.97,
+  "chars": 3241,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c62f74cb19acf206\",\"saved_routes\":[{\"skill_id\":\"act_7e7f7700c1e54928\",\"task\":\"Look up RFC {rfc} and find its publication month and year.\",\"params\":[\"rfc\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.rfc-editor.org/info/rfc4122/\nTITLE: RFC 4122: A Universally Unique IDentifier (UUID) URN Namespace | RFC Editor\nELEMENTS (use the number in `el`):\n[0] link \"RFC Editor - Official home of RFCs\" href=/\n[1] button \"The RFC Series\"\n[2] button \"For Authors\"\n[3] button \"About Us\"\n[5] button \"User menu\"\n[11] button \"Subscribe\"\n[12] button \"Add to Set\"\n[13] button \"Read aloud\"\n[14] button \"Compact display\" near \"This RFC is now obsolete, see RFC 9562.\"\n[15] link \"RFC 9562\" near \"RFC 9562.\"\n[16] link \"RFC 4122\"\n[17] link \"1\"\n[18] link \"2\"\n[19] link \"2\"\n[20] link \"3\"\n[21] link \"3\"\n[22] link \"3\"\n[23] link \"4\"\n[24] link \"5\"\n[26] link \"5\"\n[28] link \"6\"\n[30] link \"6\"\n[32] link \"7\"\n[34] link \"8\"\n[36] link \"8\"\n[38] link \"9\"\n[40] link \"9\"\n[42] link \"9\"\n[44] link \"10\"\n[46] link \"12\"\n[48] link \"13\"\n[49] link \"14\"\n[51] link \"15\"\n[52] link \"5\"\n[53] link \"15\"\n[54] link \"6\"\n[55] link \"16\"\n[56] link \"7\"\n[57] link \"16\"\n[58] link \"8\"\n[59] link \"16\"\n[62] link \"18\"\n[65] link \"29\"\n[68] link \"30\"\n[69] link \"1\" near \"1. Introduction\"\n[70] link \"3\"\n[73] link \"2\" near \"2. Motivation\"\n[74] link \"3\" near \"3. Namespace Registration Template\"\n[77] link \"7\"\n[78] link \"1\"\n[82] link \"4\" near \"4. Specification\"\n[103] link \"RFC 1321\"\n[105] link \"RFC 4086\"\n[106] link \"RFC 2141\"\n[107] link \"RFC 2234\"\n[119] link \"RFC 1750\"\n[126] tab \"Contents\" near \"About this RFC\"\n[127] tab \"About this RFC\"\n[128] tab \"Errata 13\"\n[129] tab \"Participate\"\nPAGE TEXT:\nRFC 4122: A Universally Unique IDentifier (UUID) URN Namespace | RFC Editor\nThe RFC Series\nHomeRFC 4122\nView as: Plain T\n…\nLINES THAT SAY \"July 2005\":\nUUID\nURN\nJuly 2005.  P. Leach,  M. Mealling,  R. Salz\nPROPOSED STANDARD\nSubscribe\n…\n                                                                 R. Salz\n                                              DataPower Technology, Inc.\n                                                               July 2005\n          A Universally Unique IDentifier (UUID) URN Namespace\nStatus of This Memo\n…\n   incorporated into this document.\nLeach, et al.               Standards Track                     [Page 1]\nRFC 4122                  A UUID URN Namespace                 July 2005\nTable of Contents\n   1. Introduction . . . . . . . . . . . . . . . . . . . . . . . . .  2\n…\n   for details see <http://www.itu.int/ITU-T/asn1/uuid.html>.\nLeach, et al.               Standards Track                     [Page 2]\nRFC 4122                  A UUID URN Namespace                 July 2005\n2.  Motivation\n   One of the main reasons for using UUIDs is that no centralized\n…\n      lower case characters and are case insensitive on input.\nLeach, et al.               Standards Track                     [Page 3]\nRFC 4122                  A UUID URN Namespace                 July 2005\n      The formal definition of the UUID string representation is\n      provided by the following ABNF [7]:\n(100 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c62f74cb19acf206",
+   "answer": "July 2005",
+   "evidence": "RFC 4122                  A UUID URN Namespace                 July 2005"
+  },
+  "s": 0.41,
+  "chars": 178,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"July 2005\",\"evidence\":\"RFC 4122 A UUID URN Namespace July 2005\",\"url\":\"https://www.rfc-editor.org/info/rfc4122/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Ninjask and report its base Speed stat (Speed column) as a whole number",
+   "start_url": "https://pokemondb.net/pokedex/all",
+   "values": {
+    "name": "Ninjask",
+    "column": "Speed"
+   },
+   "look": "Ninjask"
+  },
+  "s": 3.96,
+  "chars": 1111,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fe51eaf6467aeb76\",\"saved_routes\":[{\"skill_id\":\"act_81a61abee4f5f7de\",\"task\":\"Look up {pokemon} in the Pokédex table and report its Base Stat Total (Total column).\",\"params\":[\"pokemon\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://pokemondb.net/pokedex/all\nTITLE: Pokémon Pokédex: list of Pokémon with stats | Pokémon Database\nELEMENTS (use the number in `el`):\n[0] link \"Pokemon Database logo\" href=/\n[1] textbox \"Search\" near \"Pokémon data\"\n[2] textbox \"Name:\" near \"Name: Type:\"\n[3] combobox \"Type:\" near \"Name: Type:\" value=\"- All -\" options=[\"- All -\", \"Normal\", \"Fire\", \"Water\", \"Electric\", \"Grass\"] (19 in all)\n[157] link \"Ninjask\" near \"0291 Ninjask BUG\"\nPAGE TEXT:\nPicture \"0386 Deoxys\": Deoxys (Speed Forme)\nComplete Pokémon Pokédex\nThis is a full list of every Pokémon from all 9 gen\n…\nLINES THAT SAY \"Ninjask\":\n0290\tNincada\tBUG\nGROUND\t266\t31\t45\t90\t30\t30\t40\n0291\tNinjask\tBUG\nFLYING\t456\t61\t90\t45\t50\t50\t160\n0292\tShedinja\tBUG\n(153 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "fe51eaf6467aeb76",
+   "answer": "160",
+   "evidence": "FLYING\t456\t61\t90\t45\t50\t50\t160"
+  },
+  "s": 2.98,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"160\",\"evidence\":\"FLYING 456 61 90 45 50 50 160\",\"url\":\"https://pokemondb.net/pokedex/all\",\"by\":\"you\",\"saved\":true}"
+ }
+]

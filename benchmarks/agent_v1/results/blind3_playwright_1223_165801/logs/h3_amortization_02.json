@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.amortization-calc.com/"
+  },
+  "s": 0.24,
+  "chars": 288,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.amortization-calc.com/');\n```\n### Page\n- Page URL: https://www.amortization-calc.com/\n- Page Title: Amortization Calculator – Free Amortization Schedule\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-15-029Z.yml)"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "depth": 5
+  },
+  "s": 0.03,
+  "chars": 3085,
+  "text": "### Page\n- Page URL: https://www.amortization-calc.com/\n- Page Title: Amortization Calculator – Free Amortization Schedule\n### Snapshot\n```yaml\n- generic [active] [ref=f12e1]:\n  - banner [ref=f12e2]:\n    - navigation [ref=f12e3]:\n      - link \"Amortization-Calc\" [ref=f12e4] [cursor=pointer]:\n        - /url: /\n      - generic [ref=f12e6]:\n        - link \"Mortgage\" [ref=f12e7] [cursor=pointer]:\n          - /url: /mortgage-calculator/\n        - link \"Auto Loan\" [ref=f12e8] [cursor=pointer]:\n          - /url: /auto-car-loan-calculator/\n        - link \"Loan\" [ref=f12e9] [cursor=pointer]:\n          - /url: /loan-calculator/\n        - link \"Refinance\" [ref=f12e10] [cursor=pointer]:\n          - /url: /mortgage-refinance-calculator/\n        - link \"Business Loan\" [ref=f12e11] [cursor=pointer]:\n          - /url: /business-loan-calculator/\n        - link \"Reverse Mortgage\" [ref=f12e12] [cursor=pointer]:\n          - /url: /reverse-mortgage-calculator/\n        - link \"Payoff\" [ref=f12e13] [cursor=pointer]:\n          - /url: /mortgage-payoff-calculator/\n        - group \"Theme\" [ref=f12e14]:\n          - button \"Light theme\" [ref=f12e15] [cursor=pointer]\n          - button \"System theme\" [ref=f12e18] [cursor=pointer]\n          - button \"Dark theme\" [ref=f12e21] [cursor=pointer]\n  - main [ref=f12e24]:\n    - generic [ref=f12e25]:\n      - heading \"Amortization Schedule Calculator\" [level=1] [ref=f12e26]\n      - generic [ref=f12e27]:\n        - generic [ref=f12e29]:\n          - generic [ref=f12e30]\n          - generic [ref=f12e33]\n          - generic [ref=f12e38]\n          - generic [ref=f12e43]\n          - button \"Start Date\" [ref=f12e49] [cursor=pointer]\n          - button \"Calculate\" [ref=f12e54]\n        - generic [ref=f12e55]:\n          - insertion [ref=f12e57]\n          - 'region \"Example: $250,000 loan at 6.5% for 30 years\" [ref=f12e58]'\n        - complementary [ref=f12e220]:\n          - insertion [ref=f12e222]\n          - generic [ref=f12e224]\n        - generic [ref=f12e265]:\n          - generic [ref=f12e266]\n          - generic [ref=f12e277]\n    - paragraph [ref=f12e418]: This loan amortization calculator should only be used to estimate your repayments since it doesn't include taxes or insurance.\n  - contentinfo [ref=f12e419]:\n    - generic [ref=f12e420]:\n      - generic [ref=f12e421]:\n        - link \"About Us\" [ref=f12e422] [cursor=pointer]:\n          - /url: /about-us/\n        - link \"What Is Amortization?\" [ref=f12e423] [cursor=pointer]:\n          - /url: /what-is-amortization/\n        - link \"How We Calculate\" [ref=f12e424] [cursor=pointer]:\n          - /url: /how-we-calculate/\n        - link \"Excel Template\" [ref=f12e425] [cursor=pointer]:\n          - /url: /amortization-schedule-excel/\n        - link \"Mobile App\" [ref=f12e426] [cursor=pointer]:\n          - /url: /apps/\n        - link \"Privacy Policy\" [ref=f12e427] [cursor=pointer]:\n          - /url: /privacy-policy/\n        - link \"Terms of Use\" [ref=f12e428] [cursor=pointer]:\n          - /url: /terms-of-use/\n      - paragraph [ref=f12e429]: © 2026 ARSIDIAN LLC. All rights reserved.\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async page => await page.locator('input').evaluateAll(es=>es.map(e=>[e.id,e.value]))"
+  },
+  "s": 0.53,
+  "chars": 415,
+  "text": "### Result\n[[\"\",\"\"],[\"\",\"\"],[\"\",\"\"],[\"\",\"\"],[\"\",\"1\"],[\"\",\"calculate\"],[\"\",\"2\"],[\"credit_score\",\"740\"],[\"points\",\"20\"],[\"state\",\"\"],[\"\",\"unset\"],[\"\",\"\"],[\"\",\"62500\"],[\"\",\"312500\"],[\"\",\"\"],[\"\",\"1\"],[\"principal\",\"250,000\"],[\"rate\",\"6.5\"],[\"term\",\"30\"],[\"start_date_native\",\"2026-12\"]]\n### Ran Playwright code\n```js\nawait (async page => await page.locator('input').evaluateAll(es=>es.map(e=>[e.id,e.value])))(page);\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.locator('#principal').fill('320000');await p.locator('#rate').fill('6.25');await p.getByRole('button',{name:'Calculate',exact:true}).click();return (await p.locator('main').innerText()).match(/Total Monthly Payment[\\s\\S]{0,60}/g)}"
+  },
+  "s": 0.86,
+  "chars": 576,
+  "text": "### Result\n[\"Total Monthly Payment\\n\\n876.75%\\n\\nLoan-To-Value Ratio (LTV)\\n2041\\n■ Principal: $9,02\"]\n### Ran Playwright code\n```js\nawait (async p=>{await p.locator('#principal').fill('320000');await p.locator('#rate').fill('6.25');await p.getByRole('button',{name:'Calculate',exact:true}).click();return (await p.locator('main').innerText()).match(/Total Monthly Payment[\\s\\S]{0,60}/g)})(page);\n```\n### Page\n- Page URL: https://www.amortization-calc.com/mortgage-calculator/?p=320000-6250-30-1-2026-12-0-0-0-0-0-0\n- Page Title: Mortgage Calculator with Amortization Schedule"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Total Monthly Payment",
+   "maxResults": 2
+  },
+  "s": 0.04,
+  "chars": 575,
+  "text": "### Result\nFound 1 match for \"Total Monthly Payment\":\n\n- generic [active] [ref=f23e1]:\n  - main [ref=f23e24]:\n    - generic [ref=f23e25]:\n      - generic [ref=f23e31]:\n        - generic [ref=f23e66]:\n          - generic [ref=f23e68]:\n            - generic [ref=f23e69]:\n              - generic [ref=f23e70]:\n                - paragraph [ref=f23e71]: $1,970.30\n                - generic [ref=f23e72]: Total Monthly Payment\n              - generic [ref=f23e73]:\n                - paragraph [ref=f23e74]: 100.00%\n                - generic [ref=f23e75]: Loan-To-Value Ratio (LTV)"
+ }
+]

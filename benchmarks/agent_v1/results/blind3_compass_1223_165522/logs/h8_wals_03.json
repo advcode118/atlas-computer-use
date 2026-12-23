@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Filter the WALS language database to locate Hungarian and state its Genus column",
+   "start_url": "https://wals.info/languoid",
+   "values": {
+    "language": "Hungarian"
+   },
+   "look": "Hungarian"
+  },
+  "s": 1.96,
+  "chars": 1445,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"08e606cc743c23d9\",\"saved_steps\":{\"for\":\"Search the language table for {language} and report its exact Genus from the Genus column.\",\"done_with\":{\"language\":\"Hungarian\"},\"its_answer\":\"Ugric\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://wals.info/languoid\nTITLE: WALS Online - Languages\nELEMENTS (use the number in `el`):\n[4] link \"Languages\" href=/languoid\n[9] link \"100-language Sample\" href=/languoid/samples/100\n[10] link \"200-language Sample\" href=/languoid/samples/200\n[12] textbox \"\" near \"search for a languoid\"\n[14] link \"1\"\n[16] textbox \"Search\" value=\"Hungarian\"\n[17] textbox \"Search\"\n[18] textbox \"Search\"\n[19] textbox \"Search\"\n[20] textbox \"Search\"\n[21] combobox \"macroarea\" value=\"--any--\" options=[\"--any--\", \"Africa\", \"Australia\", \"Eurasia\", \"North America\", \"Papunesia\"] (7 in all)\n[22] textbox \"Search\"\n[23] textbox \"Search\"\n[24] textbox \"Search\"\n[25] link \"Hungarian\" href=/languoid/lect/wals_code_hun\n[31] link \"1\"\nPAGE TEXT:\nHome\nFeatures\nChapters\nLanguages\nReferences\nAuthors\nBrowse\nGenealogy\n100-language Sample\n200-language Sample\nSearch a la\n…\nLINES THAT SAY \"Hungarian\":\nPapunesia\nSouth America\nHungarian\thun\thun\tUgric\tUralic\tEurasia\t47.00\t20.00\t\nHungary\nShowing 1 to 1 of 1 entries (filtered from 2,662 total entries)\n(23 more elements/text omitted; use look or steps=[])"
+ }
+]

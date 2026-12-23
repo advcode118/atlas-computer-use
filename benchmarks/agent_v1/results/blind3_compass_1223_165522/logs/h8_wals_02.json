@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search the language table for Tagalog and report its exact Genus from the Genus column",
+   "start_url": "https://wals.info/languoid",
+   "values": {
+    "language": "Tagalog"
+   },
+   "look": "Tagalog"
+  },
+  "s": 2.05,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Greater Central Philippine\",\"evidence\":\"Greater Central Philippine\",\"url\":\"https://wals.info/languoid\",\"by\":\"saved route\",\"skill_id\":\"act_cbc22f4b7500e5c3\"}"
+ }
+]

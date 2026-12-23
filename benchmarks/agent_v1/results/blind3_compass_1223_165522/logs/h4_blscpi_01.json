@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use BLS CPI Inflation Calculator to find buying power in January 2020 of $100 in January 1990",
+   "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl",
+   "values": {
+    "amount": "100",
+    "from_month": "January",
+    "from_year": "1990",
+    "to_month": "January",
+    "to_year": "2020"
+   },
+   "allow_sends": true
+  },
+  "s": 2.79,
+  "chars": 1766,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"24704244d5f40f02\"}\nURL: https://data.bls.gov/cgi-bin/cpicalc.pl\nTITLE: CPI Inflation Calculator\nELEMENTS (use the number in `el`):\n[0] textbox \"$\"\n[1] combobox \"year1 month\" near \"year1 year\" value=\"January\" options=[\"January\"] (12 in all)\n[2] combobox \"year1 year\" near \"year1 month\" value=\"2000\" options=[\"1990\", \"2020\"] (114 in all)\n[3] combobox \"year2 month\" near \"year2 year\" value=\"November\" options=[\"January\"] (12 in all)\n[4] combobox \"year2 year\" near \"year2 month\" value=\"2026\" options=[\"1990\", \"2020\"] (114 in all)\n[5] button \"Calculate\" value=\"Calculate\"\nPAGE TEXT:\nCPI Inflation Calculator\n$ \nin \nyear1 month\nyear1 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n1926\n1927\n1928\n1929\n1930\n1931\n1932\n1933\n1934\n1935\n1936\n1937\n1938\n1939\n1940\n1941\n1942\n1943\n1944\n1945\n1946\n1947\n1948\n1949\n1950\n1951\n1952\n1953\n1954\n1955\n1956\n1957\n1958\n1959\n1960\n1961\n1962\n1963\n1964\n1965\n1966\n1967\n1968\n1969\n1970\n1971\n1972\n1973\n1974\n1975\n1976\n1977\n1978\n1979\n1980\n1981\n1982\n1983\n1984\n1985\n1986\n1987\n1988\n1989\n1990\n1991\n1992\n1993\n1994\n1995\n1996\n1997\n1998\n1999\n2000\n2001\n2002\n2003\n2004\n2005\n2006\n2007\n2008\n2009\n2010\n2011\n2012\n2013\n2014\n2015\n2016\n2017\n2018\n2019\n2020\n2021\n2022\n2023\n2024\n2025\n2026\nhas the same buying power as\n$\nin \nyear2 month\nyear2 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n1926\n1927\n1928\n1929\n1930\n1931\n1932\n1933\n1934\n1935\n1936\n1937\n1938\n1939\n1940\n1941\n1942\n1943\n1944\n1945\n1946\n1947\n1948\n1949\n1950\n1951\n1952\n1953\n1954\n1955\n1956\n1957\n1958\n1959\n1960\n1961\n1962\n1963\n1964\n1965\n1966\n1967\n1968\n1969\n1970\n1971\n1972\n1973\n1974\n1975\n19\n…(further down)\n1989\n1990\n1991\n1992\n…(further down)\n2019\n2020\n2021\n2022\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "24704244d5f40f02",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 0,
+     "value": "100"
+    },
+    {
+     "verb": "choose",
+     "el": 2,
+     "value": "1990"
+    },
+    {
+     "verb": "choose",
+     "el": 3,
+     "value": "January"
+    },
+    {
+     "verb": "choose",
+     "el": 4,
+     "value": "2020"
+    },
+    {
+     "verb": "click",
+     "el": 5
+    }
+   ]
+  },
+  "s": 2.07,
+  "chars": 2093,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"24704244d5f40f02\",\"did\":[\"- fill textbox \\\"$\\\" = \\\"100\\\" -> ok\",\"- choose combobox \\\"year1 year\\\" = \\\"1990\\\" -> ok\",\"- choose combobox \\\"year2 month\\\" = \\\"January\\\" -> ok\",\"- choose combobox \\\"year2 year\\\" = \\\"2020\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=100&year1=199001&year2=202001\nTITLE: CPI Inflation Calculator\nELEMENTS (use the number in `el`):\n[0] textbox \"$\" value=\"100.00\"\n[1] combobox \"year1 month\" near \"year1 year\" value=\"January\" options=[\"January\"] (12 in all)\n[2] combobox \"year1 year\" near \"year1 month\" value=\"1990\" options=[\"1990\", \"2020\"] (114 in all)\n[3] combobox \"year2 month\" near \"year2 year\" value=\"January\" options=[\"January\"] (12 in all)\n[4] combobox \"year2 year\" near \"year2 month\" value=\"2020\" options=[\"1990\", \"2020\"] (114 in all)\n[5] button \"Calculate\" value=\"Calculate\"\nPAGE TEXT:\nCPI Inflation Calculator\n$ \nin \nyear1 month\nyear1 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n1926\n1927\n1928\n1929\n1930\n1931\n1932\n1933\n1934\n1935\n1936\n1937\n1938\n1939\n1940\n1941\n1942\n1943\n1944\n1945\n1946\n1947\n1948\n1949\n1950\n1951\n1952\n1953\n1954\n1955\n1956\n1957\n1958\n1959\n1960\n1961\n1962\n1963\n1964\n1965\n1966\n1967\n1968\n1969\n1970\n1971\n1972\n1973\n1974\n1975\n1976\n1977\n1978\n1979\n1980\n1981\n1982\n1983\n1984\n1985\n1986\n1987\n1988\n1989\n1990\n1991\n1992\n1993\n1994\n1995\n1996\n1997\n1998\n1999\n2000\n2001\n2002\n2003\n2004\n2005\n2006\n2007\n2008\n2009\n2010\n2011\n2012\n2013\n2014\n2015\n2016\n2017\n2018\n2019\n2020\n2021\n2022\n2023\n2024\n2025\n2026\nhas the same buying power as\n$202.49\nin \nyear2 month\nyear2 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n1926\n1927\n1928\n1929\n1930\n1931\n1932\n1933\n1934\n1935\n1936\n1937\n1938\n1939\n1940\n1941\n1942\n1943\n1944\n1945\n1946\n1947\n1948\n1949\n1950\n1951\n1952\n1953\n1954\n1955\n1956\n1957\n1958\n1959\n1960\n1961\n1962\n1963\n1964\n1965\n1966\n1967\n1968\n1969\n1970\n1971\n1972\n1973\n1974\n1\n…(further down)\n1989\n1990\n1991\n1992\n…(further down)\n2019\n2020\n2021\n2022\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"$\": 100.00"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "24704244d5f40f02",
+   "answer": "$202.49",
+   "evidence": "$202.49"
+  },
+  "s": 0.23,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$202.49\",\"evidence\":\"$202.49\",\"url\":\"https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=100&year1=199001&year2=202001\",\"by\":\"you\",\"saved\":true}"
+ }
+]

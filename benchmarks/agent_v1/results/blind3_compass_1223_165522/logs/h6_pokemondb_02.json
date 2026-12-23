@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Lapras in the Pokédex table and report its Base Stat Total (the Total column).",
+   "start_url": "https://pokemondb.net/pokedex/all",
+   "values": {
+    "pokemon": "Lapras"
+   },
+   "look": "Lapras"
+  },
+  "s": 6.29,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"535\",\"evidence\":\"535\",\"url\":\"https://pokemondb.net/pokedex/all\",\"by\":\"saved route\",\"skill_id\":\"act_81a61abee4f5f7de\"}"
+ }
+]

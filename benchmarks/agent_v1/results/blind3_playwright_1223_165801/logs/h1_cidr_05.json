@@ -1,0 +1,61 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://cidr.xyz/"
+  },
+  "s": 0.18,
+  "chars": 249,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://cidr.xyz/');\n```\n### Page\n- Page URL: https://cidr.xyz/\n- Page Title: Interactive visual CIDR and IP range calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-32-232Z.yml)"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {},
+  "s": 0.01,
+  "chars": 8526,
+  "text": "### Page\n- Page URL: https://cidr.xyz/\n- Page Title: Interactive visual CIDR and IP range calculator\n### Snapshot\n```yaml\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - navigation [ref=f4e4]:\n      - generic [ref=f4e5]:\n        - link [ref=f4e6] [cursor=pointer]:\n          - /url: /\n          - img \"CIDR.xyz logo\" [ref=f4e7]\n          - text: CIDR.xyz\n        - generic [ref=f4e8]:\n          - link \"CIDR Calculator\" [ref=f4e9] [cursor=pointer]:\n            - /url: /\n          - link \"Subnet Guide\" [ref=f4e10] [cursor=pointer]:\n            - /url: /subnet-guide/\n          - link \"Embed\" [ref=f4e11] [cursor=pointer]:\n            - /url: /embed-widget/\n          - link \"Github\" [ref=f4e12] [cursor=pointer]:\n            - /url: https://github.com/yuvadm/cidr.xyz\n    - generic [ref=f4e15]:\n      - banner [ref=f4e16]:\n        - generic [ref=f4e17]:\n          - heading \"CIDR Calculator\" [level=1] [ref=f4e18]\n          - paragraph [ref=f4e19]: Visualize and Calculate Network Ranges with IPv4 CIDR Blocks\n      - generic [ref=f4e21]:\n        - generic [ref=f4e22]:\n          - generic [ref=f4e23]:\n            - textbox \"Octet 1\" [ref=f4e24]: \"10\"\n            - text: .\n          - generic [ref=f4e25]:\n            - textbox \"Octet 2\" [ref=f4e26]: \"88\"\n            - text: .\n          - generic [ref=f4e27]:\n            - textbox \"Octet 3\" [ref=f4e28]: \"135\"\n            - text: .\n          - generic [ref=f4e29]:\n            - textbox \"Octet 4\" [ref=f4e30]: \"144\"\n            - text: /\n          - textbox \"Network bits\" [ref=f4e31]: \"28\"\n        - generic [ref=f4e32]:\n          - generic [ref=f4e33]:\n            - button \"Bit 1, current value 0, click to toggle\" [ref=f4e34] [cursor=pointer]: \"0\"\n            - button \"Bit 2, current value 0, click to toggle\" [ref=f4e35] [cursor=pointer]: \"0\"\n            - button \"Bit 3, current value 0, click to toggle\" [ref=f4e36] [cursor=pointer]: \"0\"\n            - button \"Bit 4, current value 0, click to toggle\" [ref=f4e37] [cursor=pointer]: \"0\"\n            - button \"Bit 5, current value 1, click to toggle\" [ref=f4e38] [cursor=pointer]: \"1\"\n            - button \"Bit 6, current value 0, click to toggle\" [ref=f4e39] [cursor=pointer]: \"0\"\n            - button \"Bit 7, current value 1, click to toggle\" [ref=f4e40] [cursor=pointer]: \"1\"\n            - button \"Bit 8, current value 0, click to toggle\" [ref=f4e41] [cursor=pointer]: \"0\"\n          - generic [ref=f4e42]:\n            - button \"Bit 9, current value 0, click to toggle\" [ref=f4e43] [cursor=pointer]: \"0\"\n            - button \"Bit 10, current value 1, click to toggle\" [ref=f4e44] [cursor=pointer]: \"1\"\n            - button \"Bit 11, current value 0, click to toggle\" [ref=f4e45] [cursor=pointer]: \"0\"\n            - button \"Bit 12, current value 1, click to toggle\" [ref=f4e46] [cursor=pointer]: \"1\"\n            - button \"Bit 13, current value 1, click to toggle\" [ref=f4e47] [cursor=pointer]: \"1\"\n            - button \"Bit 14, current value 0, click to toggle\" [ref=f4e48] [cursor=pointer]: \"0\"\n            - button \"Bit 15, current value 0, click to toggle\" [ref=f4e49] [cursor=pointer]: \"0\"\n            - button \"Bit 16, current value 0, click to toggle\" [ref=f4e50] [cursor=pointer]: \"0\"\n          - generic [ref=f4e51]:\n            - button \"Bit 17, current value 1, click to toggle\" [ref=f4e52] [cursor=pointer]: \"1\"\n            - button \"Bit 18, current value 0, click to toggle\" [ref=f4e53] [cursor=pointer]: \"0\"\n            - button \"Bit 19, current value 0, click to toggle\" [ref=f4e54] [cursor=pointer]: \"0\"\n            - button \"Bit 20, current value 0, click to toggle\" [ref=f4e55] [cursor=pointer]: \"0\"\n            - button \"Bit 21, current value 0, click to toggle\" [ref=f4e56] [cursor=pointer]: \"0\"\n            - button \"Bit 22, current value 1, click to toggle\" [ref=f4e57] [cursor=pointer]: \"1\"\n            - button \"Bit 23, current value 1, click to toggle\" [ref=f4e58] [cursor=pointer]: \"1\"\n            - button \"Bit 24, current value 1, click to toggle\" [ref=f4e59] [cursor=pointer]: \"1\"\n          - generic [ref=f4e60]:\n            - button \"Bit 25, current value 1, click to toggle\" [ref=f4e61] [cursor=pointer]: \"1\"\n            - button \"Bit 26, current value 0, click to toggle\" [ref=f4e62] [cursor=pointer]: \"0\"\n            - button \"Bit 27, current value 0, click to toggle\" [ref=f4e63] [cursor=pointer]: \"0\"\n            - button \"Bit 28, current value 1, click to toggle\" [ref=f4e64] [cursor=pointer]: \"1\"\n            - button \"Bit 29, current value 0, click to toggle\" [ref=f4e65] [cursor=pointer]: \"0\"\n            - button \"Bit 30, current value 0, click to toggle\" [ref=f4e66] [cursor=pointer]: \"0\"\n            - button \"Bit 31, current value 0, click to toggle\" [ref=f4e67] [cursor=pointer]: \"0\"\n            - button \"Bit 32, current value 0, click to toggle\" [ref=f4e68] [cursor=pointer]: \"0\"\n        - generic [ref=f4e69]:\n          - generic [ref=f4e70]:\n            - generic [ref=f4e71]: 255.255.255.240\n            - generic [ref=f4e72]: Netmask\n          - generic [ref=f4e73]:\n            - generic [ref=f4e74]: 10.88.135.144\n            - generic [ref=f4e75]: CIDR Base IP\n          - generic [ref=f4e76]:\n            - generic [ref=f4e77]: 10.88.135.159\n            - generic [ref=f4e78]: Broadcast IP\n          - generic [ref=f4e79]:\n            - generic [ref=f4e80]: \"16\"\n            - generic [ref=f4e81]: Count\n          - generic [ref=f4e82]:\n            - generic [ref=f4e83]: 10.88.135.145\n            - generic [ref=f4e84]: First Usable IP\n          - generic [ref=f4e85]:\n            - generic [ref=f4e86]: 10.88.135.158\n            - generic [ref=f4e87]: Last Usable IP\n        - generic [ref=f4e88]:\n          - button \"Copy CIDR\" [ref=f4e90]\n          - button \"Copy Share Link\" [ref=f4e92]\n      - generic [ref=f4e93]:\n        - heading \"CIDR & Subnetting FAQ\" [level=2] [ref=f4e94]\n        - generic [ref=f4e95]:\n          - group [ref=f4e96]:\n            - generic \"What is CIDR?\" [ref=f4e97] [cursor=pointer]\n          - group [ref=f4e100]:\n            - generic \"Why is CIDR notation useful?\" [ref=f4e101] [cursor=pointer]\n          - group [ref=f4e104]:\n            - generic \"How is an IP address structured?\" [ref=f4e105] [cursor=pointer]\n          - group [ref=f4e108]:\n            - generic \"What does the number after the slash mean?\" [ref=f4e109] [cursor=pointer]\n          - group [ref=f4e112]:\n            - generic \"How does this calculator help?\" [ref=f4e113] [cursor=pointer]\n  - contentinfo [ref=f4e116]:\n    - generic [ref=f4e118]:\n      - generic [ref=f4e119]:\n        - heading \"CIDR.xyz\" [level=3] [ref=f4e120]\n        - paragraph [ref=f4e121]: A modern CIDR calculator and subnet visualization tool.\n        - paragraph [ref=f4e122]: © 2026 Magic Monad. All rights reserved.\n      - generic [ref=f4e123]:\n        - heading \"Resources\" [level=3] [ref=f4e124]\n        - list [ref=f4e125]:\n          - listitem [ref=f4e126]:\n            - link \"Subnet Guide\" [ref=f4e127] [cursor=pointer]:\n              - /url: /subnet-guide/\n          - listitem [ref=f4e128]:\n            - link \"Embed Widget\" [ref=f4e129] [cursor=pointer]:\n              - /url: /embed-widget/\n          - listitem [ref=f4e130]:\n            - link \"Privacy Policy\" [ref=f4e131] [cursor=pointer]:\n              - /url: /privacy-policy/\n      - generic [ref=f4e132]:\n        - heading \"Links\" [level=3] [ref=f4e133]\n        - list [ref=f4e134]:\n          - listitem [ref=f4e135]:\n            - link \"Free Markdown Publishing\" [ref=f4e136] [cursor=pointer]:\n              - /url: https://markdown.page/\n          - listitem [ref=f4e137]:\n            - link \"AI Domain Name Search\" [ref=f4e138] [cursor=pointer]:\n              - /url: https://namekit.app/\n          - listitem [ref=f4e139]:\n            - link \"Immutable Document Timestamps\" [ref=f4e140] [cursor=pointer]:\n              - /url: https://eternitybits.com/\n      - generic [ref=f4e141]:\n        - heading \"About\" [level=3] [ref=f4e142]\n        - list [ref=f4e143]:\n          - listitem [ref=f4e144]:\n            - text: Source code on\n            - link \"Github\" [ref=f4e145] [cursor=pointer]:\n              - /url: https://github.com/yuvadm/cidr.xyz\n          - listitem [ref=f4e146]:\n            - text: Created by\n            - link \"Yuval Adam\" [ref=f4e147] [cursor=pointer]:\n              - /url: https://yuv.al/\n          - listitem [ref=f4e148]:\n            - text: Operated by\n            - link \"Magic Monad\" [ref=f4e149] [cursor=pointer]:\n              - /url: https://magicmonad.com/\n```"
+ },
+ {
+  "tool": "browser_fill_form",
+  "args": {
+   "fields": [
+    {
+     "target": "f4e26",
+     "name": "Octet 2",
+     "type": "textbox",
+     "value": "44"
+    },
+    {
+     "target": "f4e28",
+     "name": "Octet 3",
+     "type": "textbox",
+     "value": "0"
+    },
+    {
+     "target": "f4e30",
+     "name": "Octet 4",
+     "type": "textbox",
+     "value": "0"
+    },
+    {
+     "target": "f4e31",
+     "name": "Network bits",
+     "type": "textbox",
+     "value": "21"
+    }
+   ]
+  },
+  "s": 0.28,
+  "chars": 296,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Octet 2' }).fill('44');\nawait page.getByRole('textbox', { name: 'Octet 3' }).fill('0');\nawait page.getByRole('textbox', { name: 'Octet 4' }).fill('0');\nawait page.getByRole('textbox', { name: 'Network bits' }).fill('21');\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Netmask"
+  },
+  "s": 0.06,
+  "chars": 424,
+  "text": "### Result\nFound 1 match for \"Netmask\":\n\n- generic [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - generic [ref=f4e15]:\n      - generic [ref=f4e21]:\n        - generic [ref=f4e69]:\n          - generic [ref=f4e70]:\n            - generic [ref=f4e71]: 255.255.248.0\n            - generic [ref=f4e72]: Netmask\n          - generic [ref=f4e73]:\n            - generic [ref=f4e74]: 10.44.0.0\n            - generic [ref=f4e75]: CIDR Base IP"
+ }
+]

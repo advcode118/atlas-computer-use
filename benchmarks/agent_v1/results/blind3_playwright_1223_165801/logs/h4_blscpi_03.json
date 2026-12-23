@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://data.bls.gov/cgi-bin/cpicalc.pl"
+  },
+  "s": 0.35,
+  "chars": 270,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://data.bls.gov/cgi-bin/cpicalc.pl');\n```\n### Page\n- Page URL: https://data.bls.gov/cgi-bin/cpicalc.pl\n- Page Title: CPI Inflation Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-15-496Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('input,select,button')).map(x=>[x.tagName,x.name,x.value,x.textContent.slice(0,40)])"
+  },
+  "s": 0.52,
+  "chars": 889,
+  "text": "### Result\n[\n  [\n    \"INPUT\",\n    \"cost1\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"SELECT\",\n    \"year1\",\n    \"200001\",\n    \"\\n\\t\\t\\t\\t\\tJan-1913\\n\\t\\t\\t\\t\\tFeb-1913\\n\\t\\t\\t\\t\\tMar-19\"\n  ],\n  [\n    \"SELECT\",\n    \"\",\n    \"01\",\n    \"JanuaryFebruaryMarchAprilMayJuneJulyAugu\"\n  ],\n  [\n    \"SELECT\",\n    \"\",\n    \"2000\",\n    \"1913191419151916191719181919192019211922\"\n  ],\n  [\n    \"SELECT\",\n    \"year2\",\n    \"202611\",\n    \"\\n\\t\\t\\t\\t\\tJan-1913\\n\\t\\t\\t\\t\\tFeb-1913\\n\\t\\t\\t\\t\\tMar-19\"\n  ],\n  [\n    \"SELECT\",\n    \"\",\n    \"11\",\n    \"JanuaryFebruaryMarchAprilMayJuneJulyAugu\"\n  ],\n  [\n    \"SELECT\",\n    \"\",\n    \"2026\",\n    \"1913191419151916191719181919192019211922\"\n  ],\n  [\n    \"INPUT\",\n    \"\",\n    \"Calculate\",\n    \"\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'input,select,button\\')).map(x=>[x.tagName,x.name,x.value,x.textContent.slice(0,40)])');\n```"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=500&year1=197503&year2=201003"
+  },
+  "s": 0.34,
+  "chars": 342,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=500&year1=197503&year2=201003');\n```\n### Page\n- Page URL: https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=500&year1=197503&year2=201003\n- Page Title: CPI Inflation Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-19-281Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "\\$[0-9,]+\\.[0-9]{2}"
+  },
+  "s": 0.03,
+  "chars": 420,
+  "text": "### Result\nFound 1 match for /\\$[0-9,]+\\.[0-9]{2}/:\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e5]:\n    - paragraph [ref=f4e8]:\n      ...\n      - combobox \"year1 year\" [ref=f4e10]:\n        ...\n        - option \"2025\"\n        - option \"2026\"\n    - paragraph [ref=f4e11]: has the same buying power as\n    - paragraph [ref=f4e12]: $2,064.81\n    - paragraph [ref=f4e13]:\n      - text: in\n      - generic: year2 month"
+ }
+]

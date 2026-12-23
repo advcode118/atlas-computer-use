@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.iban.com/country-codes"
+  },
+  "s": 0.29,
+  "chars": 386,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.iban.com/country-codes');\n```\n### Page\n- Page URL: https://www.iban.com/country-codes\n- Page Title: List of country codes by alpha-2, alpha-3 code (ISO 3166)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-43-967Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-43-676Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Iceland",
+   "maxResults": 2
+  },
+  "s": 0.11,
+  "chars": 536,
+  "text": "### Result\nFound 1 match for \"Iceland\":\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e2]:\n    - main [ref=f2e53]:\n      - generic [ref=f2e58]:\n        - table [ref=f2e71]:\n          - rowgroup [ref=f2e78]:\n            - row [ref=f2e579]:\n              ...\n              - cell \"HUN\" [ref=f2e582]\n              - cell \"348\" [ref=f2e583]\n            - row [ref=f2e584]:\n              - cell \"Iceland\" [ref=f2e585]\n              - cell \"IS\" [ref=f2e586]\n              - cell \"ISL\" [ref=f2e587]\n              - cell \"352\" [ref=f2e588]"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Volcarona's Total base stat",
+   "start_url": "https://pokemondb.net/pokedex/all",
+   "values": {
+    "pokemon": "Volcarona"
+   },
+   "look": "Volcarona"
+  },
+  "s": 8.16,
+  "chars": 1142,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"af99e0e6361cd4aa\",\"saved_steps\":{\"for\":\"Look up {pokemon} in the Pokédex table and report its Base Stat Total (Total column).\",\"done_with\":{\"pokemon\":\"Volcarona\"},\"its_answer\":\"550\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://pokemondb.net/pokedex/all\nTITLE: Pokémon Pokédex: list of Pokémon with stats | Pokémon Database\nELEMENTS (use the number in `el`):\n[0] link \"Pokemon Database logo\" href=/\n[1] textbox \"Search\" near \"Pokémon data\"\n[2] textbox \"Name:\" near \"Name: Type:\"\n[3] combobox \"Type:\" near \"Name: Type:\" value=\"- All -\" options=[\"- All -\", \"Normal\", \"Fire\", \"Water\", \"Electric\", \"Grass\"] (19 in all)\n[157] link \"Volcarona\" near \"0637 Volcarona BUG\"\nPAGE TEXT:\nComplete Pokémon Pokédex\nThis is a full list of every Pokémon from all 9 generations of the Pokémon series, along with t\n…\nLINES THAT SAY \"Volcarona\":\n0636\tLarvesta\tBUG\nFIRE\t360\t55\t85\t55\t50\t55\t60\n0637\tVolcarona\tBUG\nFIRE\t550\t85\t60\t65\t135\t105\t100\n0638\tCobalion\tSTEEL\n(153 more elements/text omitted; use look or steps=[])"
+ }
+]

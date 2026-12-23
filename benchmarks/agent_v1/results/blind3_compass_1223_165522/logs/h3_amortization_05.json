@@ -1,0 +1,46 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate a $225,000 loan at 6% interest for 15 years and find total Interest paid over all 180 payments in the Summary table",
+   "start_url": "https://www.amortization-calc.com/",
+   "values": {
+    "loan": "225000",
+    "interest": "6",
+    "years": "15",
+    "payments": "180"
+   },
+   "allow_sends": true
+  },
+  "s": 4.52,
+  "chars": 3959,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a81cda70e1f576ec\",\"hint\":\"A saved route for a task like this already did 3 step(s) on this page:\\n  1. fill textbox \\\"Loan Amount\\\" = \\\"225000\\\"\\n  2. fill textbox \\\"Interest Rate\\\" = \\\"6\\\"\\n  3. fill textbox \\\"Loan Term\\\" = \\\"15\\\"\\nIts next step (click button \\\"Calculate\\\") failed its check: no_change.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.amortization-calc.com/mortgage-calculator/?p=225000-6000-15-1-2026-12-0-0-0-0-0-0\nTITLE: Mortgage Calculator with Amortization Schedule\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Amortization chart: interest, principal and escrow per perio\" rect=(652,165,576x164)\nELEMENTS (use the number in `el`):\n[2] link \"Auto Loan\" href=/auto-car-loan-calculator/\n[3] link \"Loan\" href=/loan-calculator/\n[5] link \"Business Loan\" href=/business-loan-calculator/\n[8] button \"Light theme\"\n[9] button \"System theme\"\n[10] button \"Dark theme\"\n[11] button \"Embed this calculator\"\n[12] textbox \"Home Price\" value=\"225,000\"\n[13] button \"$\" near \"Down Payment\"\n[14] textbox \"Down Payment\" value=\"0\"\n[15] button \"%\" near \"Down Payment\"\n[16] textbox \"Interest Rate\" value=\"6\"\n[17] combobox \"Loan term\" value=\"15 years\" options=[\"5 years\", \"10 years\", \"15 years\", \"20 years\", \"25 years\", \"30 years\"]\n[18] button \"TAXES, INS, HOA & PMI, EXTRA\"\n[19] button \"Calculate\"\n[20] button \"Download CSV\"\n[21] button \"Print / PDF\"\n[22] link \"Excel Template\" href=/amortization-schedule-excel/\n[23] button \"Show all 180 payments ▾\" near \"DATE INTEREST PRINCIPAL BALANCE\"\n[24] link \"reverse mortgage calculator\" near \"A home equity loan uses the value of your current property a\"\n[25] link \"the wider mortgage market\" near \"Interest rate, also known as a mortgage rate, is the rate of\"\n[26] link \"mortgage refinance calculator\" near \"The loan term is the number of years you will be making your\"\n[29] link \"loan amortization schedule Excel template\" href=/amortization-schedule-excel/\n[32] link \"How We Calculate\"\nPAGE TEXT:\nBox \"<iframe src=\\\"https://www.amortization-calc.com/embed/mortgage-calculator/\\\" width\": <iframe src=\"https://www.amortization-calc.com/embed/mortgage-calculator/\" width=\"100%\" height=\"800\" style=\"border:0\" loading=\"lazy\" title=\"Mortgage Calculator with Amortization Schedule\"></iframe> <p><a href=\"https://www.amortization-calc.com/mortgage-calculator/\" rel=\"nofollow\">Mortgage Amortization Calculator</a> by Amortization-Calc.com</p>\nPicture \"■ Principal: $13,735\": Amortization chart: interest, principal and escrow per period above, the remaining balance as bars below\nPicture \"PITI\": Principal + Interest + Property Taxes + Home Insurance\nAuto Loan\nLoan\nBusiness Loan\nMortgage Amortization Calculator\nHome Price\n$\nDown Payment\n$\n%\nInterest Rate\n%\nLoan Term\nTAXES, INS, HOA & PMI, EXTRA\nCalculate\n$1,898.68\nTotal Monthly Payment\n100.00%\nLoan-To-Value Ratio (LTV)\n2033\n■ Principal: $13,735\n■ Interest: $9,049\n■ Balance: $143,304\nDec, 2026\t\tNov, 2041\nLoan Closing\t\tLoan Payoff\nSUMMARY\tMONTHLY\tANNU\n…(further down)\nPITI $1,898.68 $22,784 $341,762\nTotal $1,898.68 $22,784 $341,762\nAmortization Schedule\nDownload CSV\n…(further down)\nWhat is a mortgage?\nA mortgage is a type of loan you use to buy a home or to refinance your existing home. By getting a mortgage, you do not need to pay the entire price of the property in one full payment but agree to make payments on that loan for a set number of years until the value of the home is paid off.\nHow to get a mortgage?\n…(further down)\nHow to calculate a mortgage payment?\n…(further down)\nI= Monthly interest rate (yearly rate divided by 12 months)\nN= Number of monthly payments for the duration of the loan (15 years x 12 months = 180 payments)\nWe recommend using a mortgage calculator to easily calculate your mortgage payment.\nWhat is a jumbo mortgage/loan?\n…(more text below)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a81cda70e1f576ec",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "116,762"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 254,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a81cda70e1f576ec\"}\nSUMMARY\tMONTHLY\tANNUAL\tTOTAL OF 180 PAYMENTS\nPrincipal\t$774 — $1,889\t$774 — $20,883\t$225,000\nInterest\t$9 — $1,125\t$613 — $13,193\t$116,762\nProperty Taxes\t$0.00\t$0\t$0\nHome Insurance\t$0.00\t$0\t$0"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a81cda70e1f576ec",
+   "answer": "$116,762",
+   "evidence": "Interest\t$9 — $1,125\t$613 — $13,193\t$116,762"
+  },
+  "s": 0.17,
+  "chars": 235,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$116,762\",\"evidence\":\"Interest $9 — $1,125 $613 — $13,193 $116,762\",\"url\":\"https://www.amortization-calc.com/mortgage-calculator/?p=225000-6000-15-1-2026-12-0-0-0-0-0-0\",\"by\":\"you\",\"saved\":true}"
+ }
+]

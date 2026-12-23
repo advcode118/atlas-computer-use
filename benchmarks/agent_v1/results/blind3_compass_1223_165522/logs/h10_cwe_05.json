@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up CWE-798 and report its listed Abstraction level",
+   "start_url": "https://cwe.mitre.org/data/definitions/798.html",
+   "values": {
+    "cwe": "CWE-798"
+   },
+   "look": "Abstraction"
+  },
+  "s": 1.89,
+  "chars": 3095,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"07cd68c5f793af69\"}\nURL: https://cwe.mitre.org/data/definitions/798.html\nTITLE: CWE - CWE-798: Use of Hard-coded Credentials (5.1)\nELEMENTS (use the number in `el`):\n[1] link \"New to CWE? click here!\" href=/about/new_to_cwe.html\n[2] link \"CWE Most Important Hardware Weaknesses\" href=/topHW/index.html\n[3] link \"CWE Top 25 Most Dangerous Weaknesses\" href=/top25/\n[5] link \"CWE List\" near \"Home > CWE List > CWE-798: Use of Hard-coded Credentials (5.\" href=/data/index.html\n[6] textbox \"Lookup:\" near \"ID Lookup:\"\n[7] button \"Go\" near \"ID Lookup:\" value=\"Go\"\n[9] button \"About ▼\"\n[10] button \"Learn ▼\"\n[11] button \"Access Content ▼\"\n[12] button \"Community ▼\"\n[13] button \"Search ▼\"\n[15] button \"Simple\"\n[16] button \"Conceptual\"\n[17] button \"Operational\"\n[18] button \"Mapping Friendly\"\n[19] button \"Complete\"\n[20] button \"Custom\"\n[22] link \"Diagram for CWE-798\" href=/data/images/CWE-798-Diagram.png\n[26] link \"CWE-320\" href=/data/definitions/320.html\n[32] link \"344\" href=/data/definitions/344.html\n[34] link \"671\" href=/data/definitions/671.html\n[36] link \"1391\" href=/data/definitions/1391.html\n[38] link \"259\" href=/data/definitions/259.html\n[40] link \"321\" href=/data/definitions/321.html\n[42] link \"257\" href=/data/definitions/257.html\n[45] link \"255\" href=/data/definitions/255.html\n[47] link \"320\" href=/data/definitions/320.html\n[50] link \"287\" href=/data/definitions/287.html\n[53] link \"1010\" href=/data/definitions/1010.html\n[69] link \"254\" href=/data/definitions/254.html\n[71] link \"724\" href=/data/definitions/724.html\n[73] link \"753\" href=/data/definitions/753.html\n[75] link \"803\" href=/data/definitions/803.html\n[77] link \"812\" href=/data/definitions/812.html\n[79] link \"861\" href=/data/definitions/861.html\n[81] link \"866\" href=/data/definitions/866.html\n[83] link \"884\" near \"MemberOf 884 CWE Cross-section\" href=/data/definitions/884.html\n[85] link \"1131\" href=/data/definitions/1131.html\n[87] link \"1152\" href=/data/definitions/1152.html\n[89] link \"1200\" near \"MemberOf 1200 Weaknesses in the 2019 CWE Top 25 Most Dangero\" href=/data/definitions/1200.html\n[91] link \"1308\" href=/data/definitions/1308.html\n[93] link \"1337\" near \"MemberOf 1337 Weaknesses in the 2021 CWE Top 25 Most Dangero\" href=/data/definitions/1337.html\n[95] link \"1340\" href=/data/definitions/1340.html\n[99] link \"1353\" href=/data/definitions/1353.html\n[123] link \"CWE on X\" href=https://x.com/CweCapec\n[124] link \"CWE on LinkedIn\" href=https://www.linkedin.com/showcase/cve-cwe-capec\n[125] link \"CWE on Bluesky\" href=https://bsky.app/profile/cweprogram.bsky.social\n[126] link \"CWE on Mastodon\" href=https://mastodon.social/@CWE_Program\n[128] link \"CWE Out-of-Bounds-Read Podcast\" href=/news/podcast.html\nPAGE TEXT:\nCommon Weakness Enumeration\nCelebrating 20 years of community-developed cybersecurity weakness knowledge!\nHome > CWE Lis\n…\nLINES THAT SAY \"Abstraction\":\nWeakness ID: 798\nVulnerability Mapping: ALLOWED (with careful review of mapping notes)\nAbstraction: Base\nView customized information:\nSimple\n(87 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "07cd68c5f793af69",
+   "answer": "Base",
+   "evidence": "Abstraction: Base"
+  },
+  "s": 0.2,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Base\",\"evidence\":\"Abstraction: Base\",\"url\":\"https://cwe.mitre.org/data/definitions/798.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Snorlax in the Pokédex table and report its Base Stat Total (Total column).",
+   "start_url": "https://pokemondb.net/pokedex/all",
+   "values": {
+    "pokemon": "Snorlax"
+   },
+   "look": "Snorlax"
+  },
+  "s": 4.27,
+  "chars": 841,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5e25a7b6a772e75e\"}\nURL: https://pokemondb.net/pokedex/all\nTITLE: Pokémon Pokédex: list of Pokémon with stats | Pokémon Database\nELEMENTS (use the number in `el`):\n[0] link \"Pokemon Database logo\" href=/\n[1] textbox \"Search\" near \"Pokémon data\"\n[2] textbox \"Name:\" near \"Name: Type:\"\n[3] combobox \"Type:\" near \"Name: Type:\" value=\"- All -\" options=[\"- All -\", \"Normal\", \"Fire\", \"Water\", \"Electric\", \"Grass\"] (19 in all)\n[157] link \"Snorlax\" near \"0143 Snorlax NORMAL\"\nPAGE TEXT:\nComplete Pokémon Pokédex\nThis is a full list of every Pokémon from all 9 generations of the Pokémon series, along with t\n…\nLINES THAT SAY \"Snorlax\":\nMega Aerodactyl\tROCK\nFLYING\t615\t80\t135\t85\t70\t95\t150\n0143\tSnorlax\tNORMAL\n\t540\t160\t110\t65\t65\t110\t30\n0144\tArticuno\tICE\n(153 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5e25a7b6a772e75e",
+   "answer": "540",
+   "evidence": "\t540\t160\t110\t65\t65\t110\t30"
+  },
+  "s": 2.77,
+  "chars": 150,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"540\",\"evidence\":\"540 160 110 65 65 110 30\",\"url\":\"https://pokemondb.net/pokedex/all\",\"by\":\"you\",\"saved\":true}"
+ }
+]

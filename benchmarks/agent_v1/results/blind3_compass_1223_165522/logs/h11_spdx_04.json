@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Check the table at https://spdx.org/licenses/ for the identifier Zlib — what's the exact Full name listed for it?",
+   "start_url": "https://spdx.org/licenses/",
+   "values": {
+    "identifier": "Zlib"
+   },
+   "look": "Zlib"
+  },
+  "s": 1.55,
+  "chars": 453,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"zlib License\",\"answers\":\"Using the reference table at https://spdx.org/licenses/, locate the SPDX license identifier Zlib and return only its exact Full name.\",\"evidence\":\"zlib License Zlib Y Y\",\"url\":\"https://spdx.org/licenses/\",\"by\":\"saved route\",\"skill_id\":\"act_c71b3751f78721b0\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

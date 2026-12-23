@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.colorhexa.com/6a4c93"
+  },
+  "s": 0.53,
+  "chars": 371,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.colorhexa.com/6a4c93');\n```\n### Page\n- Page URL: https://www.colorhexa.com/6a4c93\n- Page Title: #6a4c93 hex color\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-22-997Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-58-22-470Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Decimal"
+  },
+  "s": 0.09,
+  "chars": 1663,
+  "text": "### Result\nFound 3 matches for \"Decimal\":\n\n- generic [active] [ref=f49e1]:\n  - article [ref=f49e7]:\n    - generic [ref=f49e24]:\n      - generic [ref=f49e102]:\n        - generic:\n          - insertion:\n            - generic:\n              - iframe\n        - paragraph [ref=f49e105]: \"The hexadecimal color #6a4c93 has RGB values of R:106, G:76, B:147 and CMYK values of C:0.28, M:0.48, Y:0, K:0.42. Its decimal value is 6966419.\"\n        - generic [ref=f49e106]:\n          - table [ref=f49e107]:\n            - rowgroup [ref=f49e108]:\n\n----\n\n- generic [active] [ref=f49e1]:\n  - article [ref=f49e7]:\n    - generic [ref=f49e24]:\n      - generic [ref=f49e102]:\n        - generic [ref=f49e106]:\n          - table [ref=f49e107]:\n            - rowgroup [ref=f49e108]:\n              - row [ref=f49e109]:\n                ...\n                - cell [ref=f49e112]:\n                  - code [ref=f49e113]: \"#6a4c93\"\n              - row [ref=f49e114]:\n                - rowheader \"RGB Decimal\" [ref=f49e115]\n                - cell \"106, 76, 147\" [ref=f49e116]\n                - cell [ref=f49e117]:\n                  - code [ref=f49e118]: rgb(106,76,147)\n\n----\n\n- generic [active] [ref=f49e1]:\n  - article [ref=f49e7]:\n    - generic [ref=f49e24]:\n      - generic [ref=f49e251]:\n        - heading \"#6a4c93 Preview\" [level=1] [ref=f49e253]\n        - generic [ref=f49e254]:\n          - generic [ref=f49e255]:\n            - strong [ref=f49e256]: \"Text with hexadecimal color #6a4c93\"\n            - paragraph [ref=f49e257]:\n              - generic [ref=f49e258]: \"This text has a font color of #6a4c93.\"\n            - code [ref=f49e260]: <span style=\"color:#6a4c93;\">Text here</span>"
+ }
+]

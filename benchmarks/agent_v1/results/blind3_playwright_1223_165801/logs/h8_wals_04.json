@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://wals.info/languoid/lect/wals_code_amh"
+  },
+  "s": 0.57,
+  "chars": 288,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://wals.info/languoid/lect/wals_code_amh');\n```\n### Page\n- Page URL: https://wals.info/languoid/lect/wals_code_amh\n- Page Title: WALS Online - Language Amharic\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-44-541Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Genus",
+   "maxResults": 2
+  },
+  "s": 0.12,
+  "chars": 707,
+  "text": "### Result\nFound 2 matches for \"Genus\":\n\n- generic [active] [ref=f3e1]:\n  - generic [ref=f3e21]:\n    - generic [ref=f3e22]:\n      - generic [ref=f3e23]:\n        - list [ref=f3e24]:\n          - listitem [ref=f3e25]:\n            ...\n            - link \"Afro-Asiatic\" [ref=f3e26] [cursor=pointer]:\n              - /url: https://wals.info/languoid/family/afroasiatic\n            - text: /\n          - listitem [ref=f3e27]:\n            - text: \"Genus:\"\n            - link \"Semitic\" [ref=f3e28] [cursor=pointer]:\n              - /url: https://wals.info/languoid/genus/semitic\n        - heading \"Language Amharic\" [level=2] [ref=f3e29]\n        - generic [ref=f3e30]: \"WALS code: amh\"\n        - generic [ref=f3e31]:"
+ }
+]

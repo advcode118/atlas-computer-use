@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=1000&year1=202007&year2=198007"
+  },
+  "s": 0.38,
+  "chars": 344,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=1000&year1=202007&year2=198007');\n```\n### Page\n- Page URL: https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=1000&year1=202007&year2=198007\n- Page Title: CPI Inflation Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-27-149Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "buying power"
+  },
+  "s": 0.11,
+  "chars": 406,
+  "text": "### Result\nFound 1 match for \"buying power\":\n\n- generic [active] [ref=f6e1]:\n  - generic [ref=f6e5]:\n    - paragraph [ref=f6e8]:\n      ...\n      - combobox \"year1 year\" [ref=f6e10]:\n        ...\n        - option \"2024\"\n        - option \"2025\"\n        - option \"2026\"\n    - paragraph [ref=f6e11]: has the same buying power as\n    - paragraph [ref=f6e12]: $319.18\n    - paragraph [ref=f6e13]:\n      - text: in"
+ }
+]

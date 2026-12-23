@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search the RFC Editor for RFC 3339 and report publication date as Month YYYY",
+   "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+   "values": {
+    "rfc": "3339"
+   },
+   "allow_sends": true,
+   "look": "July 2002"
+  },
+  "s": 1.41,
+  "chars": 1669,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"804ac4a4cfcbcac4\",\"saved_routes\":[{\"skill_id\":\"act_7e7f7700c1e54928\",\"task\":\"Look up RFC {rfc} and find its publication month and year.\",\"params\":[\"rfc\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.rfc-editor.org/search/\nTITLE: Search | RFC Editor\nELEMENTS (use the number in `el`):\n[0] link \"RFC Editor - Official home of RFCs\" href=/\n[1] button \"The RFC Series\" disabled\n[2] button \"For Authors\" disabled\n[3] button \"About Us\" disabled\n[4] link \"Search\"\n[5] button \"User menu\" disabled\n[6] link \"Home\"\n[7] link \"Internet Engineering Task Force\" near \"rfc-editor.org is maintained by the Internet Engineering Tas\" href=https://www.ietf.org\n[8] link \"IETF\" near \"rfc-editor.org is maintained by the Internet Engineering Tas\" href=https://www.ietf.org\n[9] link \"System Status\" href=https://status.ietf.org\n[11] link \"IETF.org\" href=https://www.ietf.org\n[16] link \"RFC Editor\" near \"rfc-dist Info Page\" href=/about/contact/\n[17] link \"rfc-dist Info Page\" near \"RFC Editor\" href=https://mailman.rfc-editor.org/mailman/listinfo/rfc-dist\n[18] link \"rfc-interest Info Page\" near \"RFC Editor\" href=https://mailman.rfc-editor.org/mailman/listinfo/rfc-interest\nPAGE TEXT:\nSkip to content\nPrimary navigation\nThe RFC Series\nFor Authors\nAbout Us\nHomeSearch\nSearch\nFooter\nrfc-editor.org is maintained by the Internet Engineering Task Force\nSystem Status·Report a Bug·Version 1.190.2\nUseful links\nContact Us\nRFC Editor\nrfc-dist Info Page\nrfc-interest Info Page\n(No line says \"July 2002\".)\n(5 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up RFC 3339 and find its publication month and year.",
+   "skill_id": "act_7e7f7700c1e54928",
+   "values": {
+    "rfc": "3339"
+   },
+   "allow_sends": true
+  },
+  "s": 4.03,
+  "chars": 178,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"July 2002\",\"evidence\":\"July 2002\",\"url\":\"https://www.rfc-editor.org/search/?q=3339\",\"by\":\"saved route\",\"skill_id\":\"act_7e7f7700c1e54928\"}"
+ }
+]

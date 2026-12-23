@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Check CWE-476 — what's the exact official name for that weakness? Leave off the \"CWE-476:\" part.",
+   "start_url": "https://cwe.mitre.org/data/definitions/476.html",
+   "values": {
+    "weakness": "CWE-476"
+   },
+   "look": "NULL Pointer Dereference"
+  },
+  "s": 1.84,
+  "chars": 3982,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"51760600c9435b6f\",\"saved_routes\":[{\"skill_id\":\"act_475893461cfa4347\",\"task\":\"Look up {id} and report exact official weakness name without prefix\",\"params\":[\"id\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://cwe.mitre.org/data/definitions/476.html\nTITLE: CWE - CWE-476: NULL Pointer Dereference (5.1)\nELEMENTS (use the number in `el`):\n[0] link \"Common Weakness Enumeration Celebrating 20 years of community-developed cybersec\" href=/index.html\n[1] link \"New to CWE? click here!\" href=/about/new_to_cwe.html\n[2] link \"CWE Most Important Hardware Weaknesses\" href=/topHW/index.html\n[3] link \"CWE Top 25 Most Dangerous Weaknesses\" href=/top25/\n[5] link \"CWE List\" near \"Home > CWE List > CWE-476: NULL Pointer Dereference (5.1)\" href=/data/index.html\n[6] textbox \"Lookup:\" near \"ID Lookup:\"\n[7] button \"Go\" near \"ID Lookup:\" value=\"Go\"\n[9] button \"About ▼\"\n[10] button \"Learn ▼\"\n[11] button \"Access Content ▼\"\n[12] button \"Community ▼\"\n[13] button \"Search ▼\"\n[15] button \"Simple\"\n[16] button \"Conceptual\"\n[17] button \"Operational\"\n[18] button \"Mapping Friendly\"\n[19] button \"Complete\"\n[20] button \"Custom\"\n[22] link \"Diagram for CWE-476\" near \"The product dereferences a pointer that it expects to be val\" href=/data/images/CWE-476-Diagram.png\n[27] link \"CWE-362\" near \"Checking the return value of the function will typically be \" href=/data/definitions/362.html\n[28] link \"CWE-665\" near \"Checking the return value of the function will typically be \" href=/data/definitions/665.html\n[33] link \"710\" href=/data/definitions/710.html\n[35] link \"754\" href=/data/definitions/754.html\n[37] link \"252\" near \"CanFollow 252 Unchecked Return Value\" href=/data/definitions/252.html\n[39] link \"362\" href=/data/definitions/362.html\n[41] link \"789\" href=/data/definitions/789.html\n[43] link \"1325\" href=/data/definitions/1325.html\n[46] link \"465\" near \"MemberOf 465 Pointer Issues\" href=/data/definitions/465.html\n[55] link \"398\" href=/data/definitions/398.html\n[57] link \"730\" href=/data/definitions/730.html\n[59] link \"737\" href=/data/definitions/737.html\n[61] link \"742\" href=/data/definitions/742.html\n[63] link \"808\" near \"MemberOf 808 2010 Top 25 - Weaknesses On the Cusp\" href=/data/definitions/808.html\n[65] link \"867\" near \"MemberOf 867 2011 Top 25 - Weaknesses On the Cusp\" href=/data/definitions/867.html\n[67] link \"871\" href=/data/definitions/871.html\n[69] link \"876\" href=/data/definitions/876.html\n[71] link \"884\" near \"MemberOf 884 CWE Cross-section\" href=/data/definitions/884.html\n[73] link \"971\" near \"MemberOf 971 SFP Secondary Cluster: Faulty Pointer Use\" href=/data/definitions/971.html\n[75] link \"1136\" href=/data/definitions/1136.html\n[77] link \"1157\" href=/data/definitions/1157.html\n[79] link \"1200\" near \"MemberOf 1200 Weaknesses in the 2019 CWE Top 25 Most Dangero\" href=/data/definitions/1200.html\n[81] link \"1306\" href=/data/definitions/1306.html\n[89] link \"1412\" href=/data/definitions/1412.html\nPAGE TEXT:\nPicture \"Common Weakness Enumeration\": Section Help\nPicture \"ChildOf 754 Improper Check for Unusual or Exceptional Condi\n…\nLINES THAT SAY \"NULL Pointer Dereference\":\nCommon Weakness Enumeration\nCelebrating 20 years of community-developed cybersecurity weakness knowledge!\nHome > CWE List > CWE-476: NULL Pointer Dereference (5.1)  \t\nID Lookup:  \nHome\n…\nCommunity ▼\nSearch ▼\nCWE-476: NULL Pointer Dereference\nWeakness ID: 476\nVulnerability Mapping: ALLOWED\n…\nDoS: Crash, Exit, or Restart\n\tScope: Availability\nNULL pointer dereferences usually result in the failure of the process unless exception handling (on some platforms) is available and implemented. Even when exception handling is being used, it can still be very difficult to return the software to a safe state of operation.\nExecute Unauthorized Code or Commands; Read Memory; Modify Memory\n\tScope: Integrity, Confidentiality\n(81 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "51760600c9435b6f",
+   "answer": "NULL Pointer Dereference",
+   "evidence": "CWE-476: NULL Pointer Dereference"
+  },
+  "s": 0.18,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"NULL Pointer Dereference\",\"evidence\":\"CWE-476: NULL Pointer Dereference\",\"url\":\"https://cwe.mitre.org/data/definitions/476.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

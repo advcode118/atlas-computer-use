@@ -1,0 +1,79 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up RFC 2616 and find its publication month and year",
+   "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+   "values": {
+    "RFC": "2616"
+   },
+   "allow_sends": true
+  },
+  "s": 3.23,
+  "chars": 5820,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"15a9934fdc9e17fa\"}\nURL: https://www.rfc-editor.org/search/\nTITLE: Search | RFC Editor\nELEMENTS (use the number in `el`):\n[0] link \"RFC Editor - Official home of RFCs\" href=/\n[1] button \"The RFC Series\"\n[4] link \"Search\"\n[6] link \"Home\"\n[7] textbox \"Search RFCs\" type=search\n[8] button \"Submit search\" near \"Search RFCs\"\n[10] checkbox \"Search only Metadata and Abstract\" type=checkbox near \"Search also Obsoleted / Historic\" value=\"on\" unchecked\n[11] checkbox \"Search also Obsoleted / Historic\" type=checkbox near \"Search only Metadata and Abstract\" value=\"on\" checked\n[12] checkbox \"Internet Standard133\" type=checkbox value=\"Internet Standard\" unchecked\n[13] checkbox \"Best Current Practice340\" type=checkbox value=\"Best Current Practice\" unchecked\n[14] checkbox \"Proposed Standard4,457\" type=checkbox value=\"Proposed Standard\" unchecked\n[15] checkbox \"Draft Standard138\" type=checkbox value=\"Draft Standard\" unchecked\n[16] checkbox \"Informational3,016\" type=checkbox value=\"Informational\" unchecked\n[17] checkbox \"Experimental561\" type=checkbox value=\"Experimental\" unchecked\n[18] checkbox \"Historic353\" type=checkbox value=\"Historic\" unchecked\n[19] checkbox \"Unknown887\" type=checkbox value=\"Unknown\" unchecked\n[20] combobox \"Stream\" near \"IETF (7,291)\" value=\"All\" options=[\"All\", \"IETF (7,291)\", \"Legacy (1,893)\", \"Independent Stream (435)\", \"IAB (134)\", \"IRTF (128)\"] (7 in all)\n[21] combobox \"Area\" near \"gen - General Area (2,003)\" value=\"All\" options=[\"rfceditor - RFC Editor (4)\"] (20 in all)\n[22] textbox \"Search working group\" type=search\n[23] checkbox \"Individual Submissions2,233\" type=checkbox value=\"Individual Submissions\" unchecked\n[24] checkbox \"Applications Area291\" type=checkbox value=\"Applications Area\" unchecked\n[25] checkbox \"Multiprotocol Label Switching197\" type=checkbox value=\"Multiprotocol Label Switching\" unchecked\n[26] checkbox \"General Area189\" type=checkbox value=\"General Area\" unchecked\n[27] checkbox \"Security Area185\" type=checkbox value=\"Security Area\" unchecked\n[29] textbox \"Search author\" type=search\n[30] checkbox \"J. Postel205\" type=checkbox value=\"J. Postel\" unchecked\n[31] checkbox \"R. Housley127\" type=checkbox value=\"R. Housley\" unchecked\n[32] checkbox \"D. Eastlake 3rd103\" type=checkbox value=\"D. Eastlake 3rd\" unchecked\n[33] checkbox \"H. Tschofenig99\" type=checkbox value=\"H. Tschofenig\" unchecked\n[34] checkbox \"M. Boucadair98\" type=checkbox value=\"M. Boucadair\" unchecked\n[36] combobox \"From year\" near \"From:\" value=\"Any year\" options=[\"Any year\"] (59 in all)\n[37] combobox \"From month\" near \"From:\" value=\"Any month\" options=[\"Any month\"] (13 in all)\n[38] combobox \"To year\" near \"To:\" value=\"Any year\" options=[\"Any year\"] (59 in all)\n[39] combobox \"To month\" near \"To:\" value=\"Any month\" options=[\"Any month\"] (13 in all)\n[40] combobox \"Sort by\" near \"Relevance\" value=\"Relevance\" options=[\"Relevance\", \"Newest first\", \"Oldest first\", \"RFC number (ascending)\", \"RFC number (descending)\", \"Most popular\"]\n[41] link \"RFC 10107:\" near \"Text in RFCs\"\n[42] button \"Subscribe\"\n[43] button \"Add to Set\"\n[44] link \"RFC 10102:\"\n[45] link \"BCP 250:\"\n[46] button \"Subscribe\"\n[47] button \"Add to Set\"\n[48] link \"RFC 10101:\"\n[49] button \"Subscribe\"\n[50] button \"Add to Set\"\n[51] link \"RFC 10099:\"\n[52] button \"Subscribe\"\n[54] link \"RFC 10097:\"\n[57] link \"RFC 10096:\"\n[60] link \"RFC 10095:\"\n[61] link \"BCP 249:\"\n[64] link \"RFC 10094:\"\n[67] link \"RFC 10093:\"\n[70] link \"RFC 10092:\"\n[73] link \"Page 1\"\n[74] link \"Page 2\"\n[75] link \"Page 3\"\n[76] link \"Page 4\"\n[77] link \"Page 5\"\n[78] link \"Page 6\"\n[79] link \"Page 7\"\n[92] link \"RFC Editor\" near \"rfc-dist Info Page\" href=/about/contact/\n[93] link \"rfc-dist Info Page\" near \"RFC Editor\" href=https://mailman.rfc-editor.org/mailman/listinfo/rfc-dist\n[94] link \"rfc-interest Info Page\" near \"RFC Editor\" href=https://mailman.rfc-editor.org/mailman/listinfo/rfc-interest\nPAGE TEXT:\nSearch | RFC Editor\nThe RFC Series\nHomeSearch\nSearch\nSearch RFCs\nFind an RFC (number, subseries, title, author, etc.)\nFilters\nRESET\nSearch only Metadata and Abstract\nSearch also Obsoleted / Historic\nStatus\nInternet Standard\n133\nBest Current Practice\n340\nProposed Standard\n4,457\nDraft Standard\n138\nInformational\n3,016\nExperimental\n561\nHistoric\n353\nUnknown\n887\nStream\nArea\nAll\ngen - General Area (2,003)\nrtg - Routing Area (1,405)\nops - Operations and Management Area (938)\nint - Internet Area (909)\niesg - Internet Engineering Steering Group (832)\nsec - Security Area (813)\napp - Applications Area (552)\nart - Applications and Real-Time Area (430)\nrai - Real-time Applications and Infrastructure Area (415)\nwit - Web and Internet Transport (385)\ntsv - Transport Area (357)\nmgt - Network Management Area (59)\nusv - User Services Area (34)\nsub - Sub-IP Area (20)\nietf - IETF (15)\nops-old - Operational Requirements Area (11)\nosi - OSI Integration Area (4)\nrfceditor - RFC Editor (4)\nipng - IP: Next Gene\n…(further down)\nShow more\nPublication date\nFrom:\nFrom year\nFrom month\nTo:\nTo year\nTo month\nSearch results\n9,885 results\n…(further down)\nRFC 10107:\nText in RFCs\nINFORMATIONAL\nP. Hoffman\nDecember 2026Editorial publicationRFC Editor\nAbstract\nThis document sets policy for the inclusion of characters in the\ndefinitive versions and publication formats of RFCs. The policy for\nthe RFC Series is that all displayable text is allowed as long as\nthere is a high expectation that readers of an RFC will be able to\n…(further down)\nBCP 250: Guidance to Avoid Carrying Resource Public Key Infrastructure (RPKI) Validation States in BGP Path Attributes\n…(further down)\nThe immutable flag is descriptive, documenting an existing behavior, not prescriptive, dictating server behaviors.\nThis document updates RFCs 8040 and 8526.\nSubscribe\nAdd to Set\n…(more text below)\n(31 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "15a9934fdc9e17fa",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "2616"
+    },
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 0.89,
+  "chars": 301,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"15a9934fdc9e17fa\",\"did\":[\"- fill textbox \\\"Search RFCs\\\" = \\\"2616\\\" -> ok\",\"- click button \\\"Submit search\\\" -> ok\"]}\nURL: https://www.rfc-editor.org/search/\nTITLE: Search | RFC Editor\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "15a9934fdc9e17fa",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "June 1999 | RFC 2616"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 2177,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"15a9934fdc9e17fa\"}\n[0] link \"RFC Editor - Official home of RFCs\" href=/\n[1] button \"The RFC Series\" near \"For Authors\"\n[2] button \"For Authors\" near \"The RFC Series\"\n[3] button \"About Us\" near \"The RFC Series\"\n[5] button \"User menu\" near \"The RFC Series\"\n[7] textbox \"Search RFCs\" type=search\n[8] button \"Submit search\" near \"Search RFCs\"\n[41] link \"RFC 10107:\"\n[44] link \"RFC 10102:\"\n[48] link \"RFC 10101:\"\n[51] link \"RFC 10099:\"\n[54] link \"RFC 10097:\"\n[57] link \"RFC 10096:\"\n[60] link \"RFC 10095:\"\n[64] link \"RFC 10094:\"\n[67] link \"RFC 10093:\"\n[70] link \"RFC 10092:\"\n[92] link \"RFC Editor\" href=/about/contact/\n[93] link \"rfc-dist Info Page\" href=https://mailman.rfc-editor.org/mailman/listinfo/rfc-dist\n[94] link \"rfc-interest Info Page\" href=https://mailman.rfc-editor.org/mailman/listinfo/rfc-interest\nSearch | RFC Editor\nSkip to content\nPrimary navigation\nThe RFC Series\nFor Authors\nAbout Us\nHomeSearch\nSearch\nSearch RFCs\nFind an RFC (number, subseries, title, author, etc.)\nFilters\nRESET\n…\nops-old - Operational Requirements Area (11)\nosi - OSI Integration Area (4)\nrfceditor - RFC Editor (4)\nipng - IP: Next Generation Area (2)\nWorking group\n…\n2001\n2000\n1999\n1998\n1997\n…\nApril\nMay\nJune\nJuly\nAugust\n…\n2001\n2000\n1999\n1998\n1997\n…\nApril\nMay\nJune\nJuly\nAugust\n…\nNewest first\nOldest first\nRFC number (ascending)\nRFC number (descending)\nMost popular\nDisplay results as\n…\nDense Display\nCompact Display\nRFC 10107:\n Text in RFCs\nINFORMATIONAL\nP. Hoffman\nDecember 2026Editorial publicationRFC Editor\nAbstract\nThis document sets policy for the inclusion of characters in the\ndefinitive versions and publication formats of RFCs. The policy for\nthe RFC Series is that all displayable text is allowed as long as\nthere is a high expectation that readers of an RFC will be able to\ninterpret its text as intended. This document obsoletes RFC 7997.\nSubscribe\nAdd to Set\nRFC 10102:\n BCP 250: Guidance to Avoid Carrying Resource Public Key Infrastructure (RPKI) Validation States in BGP Path Attributes\nBEST CURRENT PRACTICE\n…\nSubscribe\nAdd to Set\nRFC 10101:\n Virtual Private Network (VPN) Prefix Outbound Route Filter (ORF) for BGP-4\nEXPERIMENTAL"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "15a9934fdc9e17fa",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.rfc-editor.org/info/rfc2616"
+    }
+   ]
+  },
+  "s": 1.55,
+  "chars": 3966,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"15a9934fdc9e17fa\",\"did\":[\"- goto = \\\"https://www.rfc-editor.org/info/rfc2616\\\" -> ok\"]}\nURL: https://www.rfc-editor.org/info/rfc2616/\nTITLE: RFC 2616: Hypertext Transfer Protocol -- HTTP/1.1 | RFC Editor\nELEMENTS (use the number in `el`):\n[0] link \"RFC Editor - Official home of RFCs\" href=/\n[1] button \"The RFC Series\" disabled\n[2] button \"For Authors\" disabled\n[3] button \"About Us\" disabled\n[5] button \"User menu\" disabled\n[7] link \"Plain Text\" href=/rfc/rfc2616.txt\n[8] link \"Compact HTML\"\n[9] link \"PDF\" href=/rfc/rfc2616.pdf\n[10] link \"PS\" near \"Plain Text, Compact HTML, PDF, PS\" href=/rfc/rfc2616.ps\n[11] link \"HTTP\"\n[12] button \"Subscribe\"\n[13] button \"Add to Set\"\n[14] button \"Read aloud\"\n[15] button \"Compact display\" near \"This RFC is now obsolete, see RFC 7230, RFC 7231, RFC 7232, \"\n[16] link \"RFC 7230\" near \"RFC 7230,\"\n[17] link \"RFC 7231\" near \"RFC 7231,\"\n[18] link \"RFC 7232\" near \"RFC 7232,\"\n[19] link \"RFC 7233\" near \"RFC 7233,\"\n[20] link \"RFC 7234\" near \"RFC 7234,\"\n[21] link \"RFC 7235\" near \"RFC 7235.\"\n[22] button \"Compact display\" near \"This RFC was updated, see RFC 2817, RFC 5785, RFC 6266, RFC \"\n[23] link \"RFC 2817\" near \"RFC 2817,\"\n[24] link \"RFC 5785\" near \"RFC 5785,\"\n[25] link \"RFC 6266\" near \"RFC 6266,\"\n[26] link \"RFC 6585\" near \"RFC 6585.\"\n[27] link \"2068\" href=/info/rfc2068/\n[28] link \"47\"\n[29] link \"RFC 2068\"\n[30] link \"33\"\n[31] link \"RFC 2616\"\n[32] link \"1\"\n[33] link \"7\"\n[34] link \"1.1\"\n[35] link \"7\"\n[36] link \"1.2\"\n[37] link \"8\"\n[38] link \"1.3\"\n[39] link \"8\"\n[40] link \"1.4\"\n[41] link \"12\"\n[42] link \"2\"\n[43] link \"14\"\n[44] link \"2.1\"\n[45] link \"14\"\n[46] link \"2.2\"\n[47] link \"15\"\n[48] link \"3\"\n[49] link \"17\"\n[50] link \"3.1\"\n[51] link \"17\"\n[52] link \"3.2\"\n[53] link \"18\"\n[55] link \"19\"\n[57] link \"19\"\n[59] link \"20\"\n[61] link \"20\"\n[63] link \"20\"\n[65] link \"21\"\n[67] link \"21\"\n[69] link \"22\"\n[71] link \"23\"\n[73] link \"24\"\n[75] link \"25\"\n[77] link \"26\"\n[118] tab \"Contents\" near \"About this RFC\" disabled\n[119] tab \"About this RFC\" disabled\n[120] tab \"Errata 17\" disabled\n[121] tab \"Participate\" disabled\nPAGE TEXT:\nThe RFC Series\nHomeRFC 2616\nView as: Plain Text, Compact HTML, PDF, PS\nRFC 2616: Hypertext Transfer Protocol -- HTTP/1.1\nHTTP\nJune 1999.  R. Fielding,  J. Gettys,  J. Mogul,  H. Frystyk,  L. Masinter,  P. Leach,  T. Berners-Lee\nDRAFT STANDARD\nSubscribe\n27 subscribed\nAdd to Set\nAdded to 5 Sets\nRead aloud\nThis RFC is now obsolete, see RFC 7230, RFC 7231, RFC 7232, RFC 7233, RFC 7234, RFC 7235.\nThis RFC was updated, see RFC 2817, RFC 5785, RFC 6266, RFC 6585.\nNetwork Working Group                                      R. Fielding\nRequest for Comments: 2616                                   UC Irvine\nObsoletes: 2068                                              J. Gettys\nCategory: Standards Track                                   Compaq/W3C\n                                                              J. Mogul\n                                                                Compaq\n                                                            H. Frystyk\n                                          \n…(further down)\nURL syntax and semantics, see \"Uniform Resource Identifiers (URI):\nGeneric Syntax and Semantics,\" RFC 2396 [42] (which replaces RFCs\n1738 [4] and RFC 1808 [11]). This specification adopts the\ndefinitions of \"URI-reference\", \"absoluteURI\", \"relativeURI\", \"port\",\n…(further down)\nRFC 822 [9]). The second format is in common use, but is based on the\nobsolete RFC 850 [12] date format and lacks a four-digit year.\nHTTP/1.1 clients and servers that parse the date value MUST accept\nall three formats (for compatibility with HTTP/1.0), though they MUST\n…(further down)\ndate1 = 2DIGIT SP month SP 4DIGIT\n; day month year (e.g., 02 Jun 1982)\ndate2 = 2DIGIT \"-\" month \"-\" 2DIGIT\n; day-month-year (e.g., 02-Jun-82)\ndate3 = month SP ( 2DIGIT | ( SP 1DIGIT ))\n; month day (e.g., Jun 2)\n…(more text below)\n(92 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "15a9934fdc9e17fa",
+   "answer": "June 1999",
+   "evidence": "June 1999.  R. Fielding,  J. Gettys,  J. Mogul,  H. Frystyk,  L. Masinter,  P. Leach,  T. Berners-Lee"
+  },
+  "s": 2.3,
+  "chars": 233,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"June 1999\",\"evidence\":\"June 1999. R. Fielding, J. Gettys, J. Mogul, H. Frystyk, L. Masinter, P. Leach, T. Berners-Lee\",\"url\":\"https://www.rfc-editor.org/info/rfc2616/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

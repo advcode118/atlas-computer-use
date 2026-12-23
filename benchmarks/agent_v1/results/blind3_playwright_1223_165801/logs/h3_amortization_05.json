@@ -1,0 +1,76 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.amortization-calc.com/"
+  },
+  "s": 0.37,
+  "chars": 288,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.amortization-calc.com/');\n```\n### Page\n- Page URL: https://www.amortization-calc.com/\n- Page Title: Amortization Calculator – Free Amortization Schedule\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-48-003Z.yml)"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "depth": 5
+  },
+  "s": 0.07,
+  "chars": 3085,
+  "text": "### Page\n- Page URL: https://www.amortization-calc.com/\n- Page Title: Amortization Calculator – Free Amortization Schedule\n### Snapshot\n```yaml\n- generic [active] [ref=f79e1]:\n  - banner [ref=f79e2]:\n    - navigation [ref=f79e3]:\n      - link \"Amortization-Calc\" [ref=f79e4] [cursor=pointer]:\n        - /url: /\n      - generic [ref=f79e6]:\n        - link \"Mortgage\" [ref=f79e7] [cursor=pointer]:\n          - /url: /mortgage-calculator/\n        - link \"Auto Loan\" [ref=f79e8] [cursor=pointer]:\n          - /url: /auto-car-loan-calculator/\n        - link \"Loan\" [ref=f79e9] [cursor=pointer]:\n          - /url: /loan-calculator/\n        - link \"Refinance\" [ref=f79e10] [cursor=pointer]:\n          - /url: /mortgage-refinance-calculator/\n        - link \"Business Loan\" [ref=f79e11] [cursor=pointer]:\n          - /url: /business-loan-calculator/\n        - link \"Reverse Mortgage\" [ref=f79e12] [cursor=pointer]:\n          - /url: /reverse-mortgage-calculator/\n        - link \"Payoff\" [ref=f79e13] [cursor=pointer]:\n          - /url: /mortgage-payoff-calculator/\n        - group \"Theme\" [ref=f79e14]:\n          - button \"Light theme\" [ref=f79e15] [cursor=pointer]\n          - button \"System theme\" [ref=f79e18] [cursor=pointer]\n          - button \"Dark theme\" [ref=f79e21] [cursor=pointer]\n  - main [ref=f79e24]:\n    - generic [ref=f79e25]:\n      - heading \"Amortization Schedule Calculator\" [level=1] [ref=f79e26]\n      - generic [ref=f79e27]:\n        - generic [ref=f79e29]:\n          - generic [ref=f79e30]\n          - generic [ref=f79e33]\n          - generic [ref=f79e38]\n          - generic [ref=f79e43]\n          - button \"Start Date\" [ref=f79e49] [cursor=pointer]\n          - button \"Calculate\" [ref=f79e54]\n        - generic [ref=f79e55]:\n          - insertion [ref=f79e57]\n          - 'region \"Example: $250,000 loan at 6.5% for 30 years\" [ref=f79e58]'\n        - complementary [ref=f79e220]:\n          - insertion [ref=f79e222]\n          - generic [ref=f79e224]\n        - generic [ref=f79e265]:\n          - generic [ref=f79e266]\n          - generic [ref=f79e277]\n    - paragraph [ref=f79e418]: This loan amortization calculator should only be used to estimate your repayments since it doesn't include taxes or insurance.\n  - contentinfo [ref=f79e419]:\n    - generic [ref=f79e420]:\n      - generic [ref=f79e421]:\n        - link \"About Us\" [ref=f79e422] [cursor=pointer]:\n          - /url: /about-us/\n        - link \"What Is Amortization?\" [ref=f79e423] [cursor=pointer]:\n          - /url: /what-is-amortization/\n        - link \"How We Calculate\" [ref=f79e424] [cursor=pointer]:\n          - /url: /how-we-calculate/\n        - link \"Excel Template\" [ref=f79e425] [cursor=pointer]:\n          - /url: /amortization-schedule-excel/\n        - link \"Mobile App\" [ref=f79e426] [cursor=pointer]:\n          - /url: /apps/\n        - link \"Privacy Policy\" [ref=f79e427] [cursor=pointer]:\n          - /url: /privacy-policy/\n        - link \"Terms of Use\" [ref=f79e428] [cursor=pointer]:\n          - /url: /terms-of-use/\n      - paragraph [ref=f79e429]: © 2026 ARSIDIAN LLC. All rights reserved.\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "textbox|spinbutton"
+  },
+  "s": 0.07,
+  "chars": 943,
+  "text": "### Result\nFound 3 matches for /textbox|spinbutton/:\n\n- generic [active] [ref=f79e1]:\n  - main [ref=f79e24]:\n    - generic [ref=f79e25]:\n      - generic [ref=f79e27]:\n        - generic [ref=f79e29]:\n          - generic [ref=f79e33]:\n            - generic [ref=f79e34]: Loan Amount\n            - generic [ref=f79e35]:\n              - generic [ref=f79e36]: $\n              - textbox \"Loan Amount\" [ref=f79e37]: 250,000\n          - generic [ref=f79e38]:\n            - generic [ref=f79e39]: Interest Rate\n            - generic [ref=f79e40]:\n              - textbox \"Interest Rate\" [ref=f79e41]: \"6.5\"\n              - generic [ref=f79e42]: \"%\"\n          - generic [ref=f79e43]:\n            - generic [ref=f79e44]: Loan Term\n            - generic [ref=f79e45]:\n              - textbox \"Loan Term\" [ref=f79e46]: \"30\"\n              - combobox \"Loan term unit\" [ref=f79e47]:\n                - option \"years\" [selected]\n                - option \"months\""
+ },
+ {
+  "tool": "browser_fill_form",
+  "args": {
+   "fields": [
+    {
+     "name": "Loan Amount",
+     "target": "f79e37",
+     "type": "textbox",
+     "value": "225000"
+    },
+    {
+     "name": "Interest Rate",
+     "target": "f79e41",
+     "type": "textbox",
+     "value": "6"
+    },
+    {
+     "name": "Loan Term",
+     "target": "f79e46",
+     "type": "textbox",
+     "value": "15"
+    }
+   ]
+  },
+  "s": 0.14,
+  "chars": 243,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Loan Amount' }).fill('225000');\nawait page.getByRole('textbox', { name: 'Interest Rate' }).fill('6');\nawait page.getByRole('textbox', { name: 'Loan Term' }).fill('15');\n```"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f79e54"
+  },
+  "s": 0.98,
+  "chars": 349,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Calculate' }).click();\n```\n### Page\n- Page URL: https://www.amortization-calc.com/mortgage-calculator/?p=225000-6000-15-1-2026-12-0-0-0-0-0-0\n- Page Title: Mortgage Calculator with Amortization Schedule\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-54-955Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "180|116,|117,",
+   "maxResults": 8
+  },
+  "s": 0.1,
+  "chars": 3605,
+  "text": "### Result\nFound 5 matches for /180|116,|117,/:\n\n- generic [active] [ref=f92e1]:\n  - main [ref=f92e24]:\n    - generic [ref=f92e25]:\n      - generic [ref=f92e31]:\n        - generic [ref=f92e66]:\n          - generic [ref=f92e113]:\n            - table [ref=f92e115]:\n              - rowgroup [ref=f92e116]:\n                - row [ref=f92e117]:\n                  - cell \"Summary\" [ref=f92e118]\n                  - cell \"Monthly\" [ref=f92e119]\n                  - cell \"Annual\" [ref=f92e120]\n                  - cell \"Total of 180 Payments\" [ref=f92e121]\n              - rowgroup [ref=f92e122]:\n                - row [ref=f92e123]:\n                  - cell \"Principal\" [ref=f92e124]\n\n----\n\n- generic [active] [ref=f92e1]:\n  - main [ref=f92e24]:\n    - generic [ref=f92e25]:\n      - generic [ref=f92e31]:\n        - generic [ref=f92e66]:\n          - generic [ref=f92e113]:\n            - table [ref=f92e115]:\n              - rowgroup [ref=f92e122]:\n                - row [ref=f92e128]:\n                  - cell \"Interest\" [ref=f92e129]\n                  - cell \"$9 — $1,125\" [ref=f92e130]\n                  - cell \"$613 — $13,193\" [ref=f92e131]\n                  - cell \"$116,762\" [ref=f92e132]\n                - row [ref=f92e133]:\n                  - cell \"Property Taxes\" [ref=f92e134]\n                  - cell \"$0.00\" [ref=f92e135]\n\n----\n\n- generic [active] [ref=f92e1]:\n  - main [ref=f92e24]:\n    - generic [ref=f92e25]:\n      - generic [ref=f92e31]:\n        - generic [ref=f92e66]:\n          - generic [ref=f92e113]:\n            - generic [ref=f92e168]:\n              - generic [ref=f92e169]:\n                - generic [ref=f92e171]:\n                  - button \"Download CSV\" [ref=f92e172]\n                  - button \"Print / PDF\" [ref=f92e176]\n                  - link \"Excel Template\" [ref=f92e180] [cursor=pointer]:\n                    - /url: /amortization-schedule-excel/\n              - generic [ref=f92e181]:\n                - table [ref=f92e182]:\n\n----\n\n- generic [active] [ref=f92e1]:\n  - main [ref=f92e24]:\n    - generic [ref=f92e25]:\n      - generic [ref=f92e31]:\n        - generic [ref=f92e66]:\n          - generic [ref=f92e113]:\n            - generic [ref=f92e168]:\n              - generic [ref=f92e181]:\n                - table [ref=f92e182]:\n                  ...\n                  - rowgroup [ref=f92e189]:\n                    ...\n                    - row [ref=f92e260]:\n                      ...\n                      - cell \"$13,193\" [ref=f92e262]\n                      - cell \"$9,591\" [ref=f92e263]\n                      - cell \"$214,635\" [ref=f92e264]\n                - button \"Show all 180 payments ▾\" [ref=f92e265] [cursor=pointer]\n      - generic [ref=f92e267]:\n        - generic [ref=f92e268]:\n          - heading \"Frequently Asked Questions\" [level=2] [ref=f92e269]\n\n----\n\n- generic [active] [ref=f92e1]:\n  - main [ref=f92e24]:\n    - generic [ref=f92e25]:\n      - generic [ref=f92e267]:\n        - generic [ref=f92e268]:\n          - generic [ref=f92e295]:\n            - generic [ref=f92e298]:\n              - paragraph [ref=f92e302]: M= Mortgage\n              - paragraph [ref=f92e303]: P= Principal amount\n              - paragraph [ref=f92e304]: I= Monthly interest rate (yearly rate divided by 12 months)\n              - paragraph [ref=f92e305]: N= Number of monthly payments for the duration of the loan (15 years x 12 months = 180 payments)\n              - paragraph [ref=f92e306]: We recommend using a mortgage calculator to easily calculate your mortgage payment.\n          - generic [ref=f92e307]:\n            - heading \"What is a jumbo mortgage/loan?\" [level=3] [ref=f92e308]"
+ }
+]

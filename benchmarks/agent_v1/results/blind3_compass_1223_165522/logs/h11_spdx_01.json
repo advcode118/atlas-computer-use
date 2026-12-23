@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the license with Identifier 0BSD in the SPDX License List and report its exact Full name.",
+   "start_url": "https://spdx.org/licenses/",
+   "values": {
+    "Identifier": "0BSD"
+   },
+   "look": "0BSD"
+  },
+  "s": 2.09,
+  "chars": 1514,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e8f0d470c07fc12f\"}\nURL: https://spdx.org/licenses/\nTITLE: SPDX License List | Software Package Data Exchange (SPDX)\nELEMENTS (use the number in `el`):\n[2] link \"License Exceptions\" near \"License Exceptions are commonly found exceptions to free and\" href=./exceptions-index.html\n[3] link \"License Expression\" near \"License Exceptions are commonly found exceptions to free and\" href=https://spdx.github.io/spdx-spec/latest/annexes/spdx-license-expressions/\n[6] link \"License inclusion principles\" near \"License inclusion principles for adding new licenses or exce\" href=https://github.com/spdx/license-list-XML/blob/master/DOCS/license-inclusion-principles.md\n[8] link \"short identifiers in your source code\" near \"Use short identifiers in your source code\" href=https://spdx.dev/ids\n[11] link \"BSD Zero Clause License\" near \"BSD Zero Clause License 0BSD Y\" href=./0BSD.html\n[12] link \"3D Slicer License v1.0\" near \"3D Slicer License v1.0 3D-Slicer-1.0\" href=./3D-Slicer-1.0.html\nPAGE TEXT:\nLinux Foundation Collaborative Projects\nSPDX License List\nThe SPDX License List is an integral part of the SPDX Specific\n…\nLINES THAT SAY \"0BSD\":\nNote: You can sort by each column by clicking on the column header. By default, the table sorts by the Identifier column.\nFull name\tIdentifier\tFSF Free/Libre?\tOSI Approved?\nBSD Zero Clause License\t0BSD\t\tY\n3D Slicer License v1.0\t3D-Slicer-1.0\t\t\nAttribution Assurance License\tAAL\t\tY\n(154 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e8f0d470c07fc12f",
+   "answer": "BSD Zero Clause License",
+   "evidence": "BSD Zero Clause License\t0BSD\t\tY"
+  },
+  "s": 0.35,
+  "chars": 169,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"BSD Zero Clause License\",\"evidence\":\"BSD Zero Clause License 0BSD Y\",\"url\":\"https://spdx.org/licenses/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://cwe.mitre.org/data/definitions/416.html"
+  },
+  "s": 2.52,
+  "chars": 297,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://cwe.mitre.org/data/definitions/416.html');\n```\n### Page\n- Page URL: https://cwe.mitre.org/data/definitions/416.html\n- Page Title: CWE - CWE-416: Use After Free (5.1)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-17-457Z.yml)"
+ }
+]

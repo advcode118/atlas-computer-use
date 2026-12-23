@@ -1,0 +1,89 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://wals.info/languoid"
+  },
+  "s": 0.18,
+  "chars": 243,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://wals.info/languoid');\n```\n### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-27-007Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Hungarian"
+  },
+  "s": 0.17,
+  "chars": 44,
+  "text": "### Result\nNo matches found for \"Hungarian\"."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "filter|search|textbox",
+   "maxResults": 10
+  },
+  "s": 0.13,
+  "chars": 2437,
+  "text": "### Result\nFound 11 matches for /filter|search|textbox/ (showing first 10):\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e21]:\n    - generic [ref=f2e23]:\n      - list [ref=f2e24]:\n        ...\n        - listitem [ref=f2e31]:\n          - link \"200-language Sample\" [ref=f2e32] [cursor=pointer]:\n            - /url: https://wals.info/languoid/samples/200\n      - generic [ref=f2e33]:\n        - paragraph [ref=f2e34]: Search a languoid by name. Matching names are formatted in bold font for languages, in italics for genera and underlined for families. This search does also take alternative names into account.\n        - generic [ref=f2e35]:\n          - link \"search for a languoid\" [ref=f2e36] [cursor=pointer]:\n            - /url: javascript:void(0)\n          - textbox [ref=f2e40]\n      - heading \"Languages\" [level=2] [ref=f2e41]\n      - generic [ref=f2e43]:\n        - generic [ref=f2e44]:\n\n----\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e21]:\n    - generic [ref=f2e23]:\n      - generic [ref=f2e43]:\n        - grid [ref=f2e57]:\n          - rowgroup [ref=f2e69]:\n            - row [ref=f2e70]:\n              - columnheader [ref=f2e71]:\n                - textbox \"Search\" [ref=f2e72]\n              - columnheader [ref=f2e73]:\n                - textbox \"Search\" [ref=f2e74]\n              - columnheader [ref=f2e75]:\n                - textbox \"Search\" [ref=f2e76]\n              - columnheader [ref=f2e77]:\n                - textbox \"Search\" [ref=f2e78]\n              - columnheader [ref=f2e79]:\n                - textbox \"Search\" [ref=f2e80]\n              - columnheader \"--any--\" [ref=f2e81]:\n                - combobox [ref=f2e82] [cursor=pointer]:\n                  - option \"--any--\" [selected]\n\n----\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e21]:\n    - generic [ref=f2e23]:\n      - generic [ref=f2e43]:\n        - grid [ref=f2e57]:\n          - rowgroup [ref=f2e69]:\n            - row [ref=f2e70]:\n              - columnheader \"--any--\" [ref=f2e81]:\n                - combobox [ref=f2e82] [cursor=pointer]:\n                  ...\n                  - option \"Papunesia\"\n                  - option \"South America\"\n              - columnheader [ref=f2e83]:\n                - textbox \"Search\" [ref=f2e84]\n              - columnheader [ref=f2e85]:\n                - textbox \"Search\" [ref=f2e86]\n              - columnheader [ref=f2e87]:\n                - textbox \"Search\" [ref=f2e88]\n          - rowgroup [ref=f2e127]:"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f2e74",
+   "text": "Hungarian",
+   "submit": true
+  },
+  "s": 1.18,
+  "chars": 303,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('#dt-filter-id').fill('Hungarian');\nawait page.locator('#dt-filter-id').press('Enter');\n```\n### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-32-841Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('input')].map(x=>x.id)"
+  },
+  "s": 0.59,
+  "chars": 355,
+  "text": "### Result\n[\n  \"s2id_autogen1\",\n  \"\",\n  \"languoid\",\n  \"\",\n  \"dt-filter-name\",\n  \"dt-filter-id\",\n  \"dt-filter-iso_codes\",\n  \"dt-filter-genus\",\n  \"dt-filter-family\",\n  \"dt-filter-latitude\",\n  \"dt-filter-longitude\",\n  \"dt-filter-countries\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'input\\')].map(x=>x.id)');\n```"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "#dt-filter-id",
+   "text": ""
+  },
+  "s": 0.07,
+  "chars": 79,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('#dt-filter-id').fill('');\n```"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "#dt-filter-name",
+   "text": "Hungarian",
+   "submit": true
+  },
+  "s": 1.11,
+  "chars": 307,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('#dt-filter-name').fill('Hungarian');\nawait page.locator('#dt-filter-name').press('Enter');\n```\n### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-39-141Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Hungarian"
+  },
+  "s": 0.02,
+  "chars": 972,
+  "text": "### Result\nFound 2 matches for \"Hungarian\":\n\n- generic [ref=f2e1]:\n  - generic [ref=f2e21]:\n    - generic [ref=f2e23]:\n      - generic [ref=f2e43]:\n        - grid [ref=f2e57]:\n          - rowgroup [ref=f2e69]:\n            - row [ref=f2e1858]:\n              - columnheader [ref=f2e1863]:\n                - textbox \"Search\" [active] [ref=f2e72]: Hungarian\n              - columnheader [ref=f2e1864]:\n                - textbox \"Search\" [ref=f2e74]\n              - columnheader [ref=f2e75]:\n\n----\n\n- generic [ref=f2e1]:\n  - generic [ref=f2e21]:\n    - generic [ref=f2e23]:\n      - generic [ref=f2e43]:\n        - grid [ref=f2e57]:\n          - rowgroup [ref=f2e127]:\n            - row [ref=f2e1865]:\n              - gridcell [ref=f2e1866]:\n                - link \"Hungarian\" [ref=f2e1867] [cursor=pointer]:\n                  - /url: https://wals.info/languoid/lect/wals_code_hun\n              - gridcell [ref=f2e1868]:\n                - link \"hun\" [ref=f2e1869] [cursor=pointer]:"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f2e1865"
+  },
+  "s": 0.02,
+  "chars": 1008,
+  "text": "### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n```yaml\n- row [ref=f2e1865]:\n  - gridcell [ref=f2e1866]:\n    - link \"Hungarian\" [ref=f2e1867] [cursor=pointer]:\n      - /url: https://wals.info/languoid/lect/wals_code_hun\n  - gridcell [ref=f2e1868]:\n    - link \"hun\" [ref=f2e1869] [cursor=pointer]:\n      - /url: https://wals.info/languoid/lect/wals_code_hun\n  - gridcell \"hun\" [ref=f2e1870]\n  - gridcell [ref=f2e1871]:\n    - link \"Ugric\" [ref=f2e1872] [cursor=pointer]:\n      - /url: https://wals.info/languoid/genus/ugric\n  - gridcell [ref=f2e1873]:\n    - link \"Uralic\" [ref=f2e1874] [cursor=pointer]:\n      - /url: https://wals.info/languoid/family/uralic\n  - gridcell \"Eurasia\" [ref=f2e1875]\n  - gridcell \"47.00\" [ref=f2e1876]\n  - gridcell \"20.00\" [ref=f2e1877]\n  - gridcell [ref=f2e1878]:\n    - list [ref=f2e1879]:\n      - listitem [ref=f2e1880]:\n        - link \"Hungary\" [ref=f2e1881] [cursor=pointer]:\n          - /url: https://wals.info/country/HU\n```"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Amharic and give its Genus name",
+   "values": {
+    "language": "Amharic"
+   },
+   "start_url": "https://wals.info/languoid/lect/wals_code_amh",
+   "look": "Genus"
+  },
+  "s": 2.75,
+  "chars": 1237,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f1a470b2c78d607b\",\"saved_steps\":{\"for\":\"Search the language table for {language} and report its exact Genus from the Genus column.\",\"done_with\":{\"language\":\"Amharic\"},\"its_answer\":\"Semitic\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://wals.info/languoid\nTITLE: WALS Online - Languages\nELEMENTS (use the number in `el`):\n[12] textbox \"\" near \"search for a languoid\"\n[14] link \"1\"\n[16] textbox \"Search\" value=\"Amharic\"\n[17] textbox \"Search\"\n[18] textbox \"Search\"\n[19] textbox \"Search\"\n[20] textbox \"Search\"\n[21] combobox \"macroarea\" value=\"--any--\" options=[\"--any--\", \"Africa\", \"Australia\", \"Eurasia\", \"North America\", \"Papunesia\"] (7 in all)\n[22] textbox \"Search\"\n[23] textbox \"Search\"\n[24] textbox \"Search\"\n[25] link \"Amharic\" href=/languoid/lect/wals_code_amh\n[31] link \"1\"\nPAGE TEXT:\nSearch a languoid by name. Matching names are formatted in bold font for languages, in italics for genera and underlined\n…\nLINES THAT SAY \"Genus\":\n1\nNext →\nName\tWALS code\tISO 639-3\tGenus\tFamily\tMacroarea\tLatitude\tLongitude\tCountries\n--any--\nAfrica\n(26 more elements/text omitted; use look or steps=[])"
+ }
+]

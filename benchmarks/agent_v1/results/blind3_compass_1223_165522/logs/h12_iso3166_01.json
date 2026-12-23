@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Australia in the ISO 3166 country codes table and report its exact 3-digit Numeric code (including any leading zero).",
+   "start_url": "https://www.iban.com/country-codes",
+   "values": {
+    "country": "Australia"
+   },
+   "look": "Australia"
+  },
+  "s": 1.86,
+  "chars": 685,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cb58c8c1454dd560\"}\nURL: https://www.iban.com/country-codes\nTITLE: List of country codes by alpha-2, alpha-3 code (ISO 3166)\nELEMENTS (use the number in `el`):\n[11] link \"IBAN examples by country\" href=/structure\n[13] link \"Currency codes\"\n[53] button \"Accept\" near \"This website uses cookies in order to improve your web exper\"\nPAGE TEXT:\nCOUNTRY CODES ALPHA-2 & ALPHA-3\nRelated tools:\nIBAN Checker\nIBAN examples by country\nSearch BIC\nCurrency codes\nThis is a\n…\nLINES THAT SAY \"Australia\":\nArmenia\tAM\tARM\t051\nAruba\tAW\tABW\t533\nAustralia\tAU\tAUS\t036\nAustria\tAT\tAUT\t040\nAzerbaijan\tAZ\tAZE\t031\n(51 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "cb58c8c1454dd560",
+   "answer": "036",
+   "evidence": "Australia\tAU\tAUS\t036"
+  },
+  "s": 0.18,
+  "chars": 147,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"036\",\"evidence\":\"Australia AU AUS 036\",\"url\":\"https://www.iban.com/country-codes\",\"by\":\"you\",\"saved\":true}"
+ }
+]

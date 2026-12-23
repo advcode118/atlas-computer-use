@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up CWE-787 and report its exact official weakness name without the CWE-787: prefix",
+   "start_url": "https://cwe.mitre.org/data/definitions/787.html",
+   "values": {
+    "id": "CWE-787"
+   },
+   "look": "Out-of-bounds Write"
+  },
+  "s": 2.2,
+  "chars": 213,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Out-of-bounds Write\",\"evidence\":\"CWE-787: Out-of-bounds Write\",\"url\":\"https://cwe.mitre.org/data/definitions/787.html\",\"by\":\"saved route\",\"skill_id\":\"act_475893461cfa4347\"}"
+ }
+]

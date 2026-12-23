@@ -1,0 +1,76 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://wals.info/languoid"
+  },
+  "s": 2.99,
+  "chars": 243,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://wals.info/languoid');\n```\n### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-58-917Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Navajo"
+  },
+  "s": 0.19,
+  "chars": 41,
+  "text": "### Result\nNo matches found for \"Navajo\"."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Search"
+  },
+  "s": 0.14,
+  "chars": 2316,
+  "text": "### Result\nFound 10 matches for \"Search\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e21]:\n    - generic [ref=e23]:\n      - list [ref=e24]:\n        ...\n        - listitem [ref=e31]:\n          - link \"200-language Sample\" [ref=e32] [cursor=pointer]:\n            - /url: https://wals.info/languoid/samples/200\n      - generic [ref=e33]:\n        - paragraph [ref=e34]: Search a languoid by name. Matching names are formatted in bold font for languages, in italics for genera and underlined for families. This search does also take alternative names into account.\n        - generic [ref=e35]:\n          - link \"search for a languoid\" [ref=e36] [cursor=pointer]:\n            - /url: javascript:void(0)\n          - textbox [ref=e40]\n      - heading \"Languages\" [level=2] [ref=e41]\n\n----\n\n- generic [active] [ref=e1]:\n  - generic [ref=e21]:\n    - generic [ref=e23]:\n      - generic [ref=e43]:\n        - grid [ref=e57]:\n          - rowgroup [ref=e69]:\n            - row [ref=e70]:\n              - columnheader [ref=e71]:\n                - textbox \"Search\" [ref=e72]\n              - columnheader [ref=e73]:\n                - textbox \"Search\" [ref=e74]\n              - columnheader [ref=e75]:\n                - textbox \"Search\" [ref=e76]\n              - columnheader [ref=e77]:\n                - textbox \"Search\" [ref=e78]\n              - columnheader [ref=e79]:\n                - textbox \"Search\" [ref=e80]\n              - columnheader \"--any--\" [ref=e81]:\n                - combobox [ref=e82] [cursor=pointer]:\n                  - option \"--any--\" [selected]\n\n----\n\n- generic [active] [ref=e1]:\n  - generic [ref=e21]:\n    - generic [ref=e23]:\n      - generic [ref=e43]:\n        - grid [ref=e57]:\n          - rowgroup [ref=e69]:\n            - row [ref=e70]:\n              - columnheader \"--any--\" [ref=e81]:\n                - combobox [ref=e82] [cursor=pointer]:\n                  ...\n                  - option \"Papunesia\"\n                  - option \"South America\"\n              - columnheader [ref=e83]:\n                - textbox \"Search\" [ref=e84]\n              - columnheader [ref=e85]:\n                - textbox \"Search\" [ref=e86]\n              - columnheader [ref=e87]:\n                - textbox \"Search\" [ref=e88]\n          - rowgroup [ref=e127]:\n            - row [ref=e128]:\n              - gridcell [ref=e129]:"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('thead th')].map(x=>x.innerText)"
+  },
+  "s": 0.55,
+  "chars": 392,
+  "text": "### Result\n[\n  \"Name\",\n  \"WALS code\",\n  \"ISO 639-3\",\n  \"Genus\",\n  \"Family\",\n  \"Macroarea\",\n  \"Latitude\",\n  \"Longitude\",\n  \"Countries\",\n  \"\",\n  \"\",\n  \"\",\n  \"\",\n  \"\",\n  \"--any--\\nAfrica\\nAustralia\\nEurasia\\nNorth America\\nPapunesia\\nSouth America\",\n  \"\",\n  \"\",\n  \"\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'thead th\\')].map(x=>x.innerText)');\n```"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "e72",
+   "text": "Navajo"
+  },
+  "s": 0.08,
+  "chars": 87,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('#dt-filter-name').fill('Navajo');\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Navajo",
+   "maxResults": 4
+  },
+  "s": 0.13,
+  "chars": 452,
+  "text": "### Result\nFound 1 match for \"Navajo\":\n\n- generic [ref=e1]:\n  - generic [ref=e21]:\n    - generic [ref=e23]:\n      - generic [ref=e43]:\n        - grid [ref=e57]:\n          - rowgroup [ref=e69]:\n            - row [ref=e1858]:\n              - columnheader [ref=e1859]:\n                - textbox \"Search\" [active] [ref=e72]: Navajo\n              - columnheader [ref=e73]:\n                - textbox \"Search\" [ref=e74]\n              - columnheader [ref=e75]:"
+ },
+ {
+  "tool": "browser_press_key",
+  "args": {
+   "key": "Enter"
+  },
+  "s": 1.13,
+  "chars": 247,
+  "text": "### Ran Playwright code\n```js\n// Press Enter\nawait page.keyboard.press('Enter');\n```\n### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-09-477Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('tbody tr')].filter(x=>x.innerText.includes('Navajo')).map(x=>x.innerText)"
+  },
+  "s": 0.52,
+  "chars": 275,
+  "text": "### Result\n[\n  \"Navajo\\tnav\\tnav\\tAthapaskan\\tNa-Dene\\tNorth America\\t36.33\\t-109.38\\t\\nUnited States\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'tbody tr\\')].filter(x=>x.innerText.includes(\\'Navajo\\')).map(x=>x.innerText)');\n```"
+ }
+]

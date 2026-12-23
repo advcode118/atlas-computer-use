@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://spdx.org/licenses/"
+  },
+  "s": 0.9,
+  "chars": 277,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://spdx.org/licenses/');\n```\n### Page\n- Page URL: https://spdx.org/licenses/\n- Page Title: SPDX License List | Software Package Data Exchange (SPDX)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-35-465Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "ISC License",
+   "maxResults": 2
+  },
+  "s": 0.33,
+  "chars": 461,
+  "text": "### Result\nFound 1 match for /ISC License/:\n\n- generic [active] [ref=f1e1]:\n  - generic [ref=f1e9]:\n    - table [ref=f1e43]:\n      - rowgroup [ref=f1e50]:\n        - row [ref=f1e2634]:\n          ...\n          - cell \"Y\" [ref=f1e2640]\n        - row [ref=f1e2641]:\n          - cell [ref=f1e2642]:\n            - link \"ISC License\" [ref=f1e2643] [cursor=pointer]:\n              - /url: ./ISC.html\n          - cell [ref=f1e2644]:\n            - code [ref=f1e2645]: ISC"
+ }
+]

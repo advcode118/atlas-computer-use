@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up #f4a261 on ColorHexa and find the closest websafe hex color",
+   "start_url": "https://www.colorhexa.com/f4a261",
+   "values": {
+    "hex": "#f4a261"
+   },
+   "look": "websafe"
+  },
+  "s": 3.87,
+  "chars": 2848,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2e628cbde22728e8\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (goto = \\\"https://www.colorhexa.com/e76f51\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.colorhexa.com/e76f51\nTITLE: #e76f51 hex color\nELEMENTS (use the number in `el`):\n[0] link \"ColorHexa\" near \"#e76f51 hex color\" href=/\n[1] textbox \"search\" value=\"#e76f51\"\n[2] button \"Search\" value=\"Search\"\n[3] link \"Information\"\n[11] link \"#ffdea2\" near \"In a RGB color space, hex #e76f51 is composed of 90.6% red, \"\n[12] link \"#cf0000\" near \"In a RGB color space, hex #e76f51 is composed of 90.6% red, \" href=/cf0000\n[13] link \"#ff6666\" near \"In a RGB color space, hex #e76f51 is composed of 90.6% red, \" href=/ff6666\n[14] img \"#e76f51 color image\" near \"91\"\n[18] link \"Facebook\" href=https://www.facebook.com/sharer/sharer.php?u=https://www.col…\nPAGE TEXT:\nPicture \"RGB color chart\": #e76f51 color image\nPicture \"RGB color chart\": Red\nPicture \"RGB color chart\": Green\nPicture \"RGB color chart\": Blue\nPicture \"CMYK color chart\": Cyan\nPicture \"CMYK color chart\": Magenta\nPicture \"CMYK color chart\": Yellow\nPicture \"CMYK color chart\": Key (Black)\nPicture \"#e76f51 Color Conversion\": Hexadecimal\nPicture \"#e76f51 Color Conversion\": Red Green Blue\nPicture \"#e76f51 Color Conversion\": Cyan Magenta Yellow Key\nPicture \"#e76f51 Color Conversion\": Hue Saturation Lightness\nColorHexa\n#e76f51 hex color\n#e76f51 Color Information\nIn a RGB color space, hex #e76f51 is composed of 90.6% red, 43.5% green and 31.8% blue. Whereas in a CMYK color space, it is composed of 0% cyan, 51.9% magenta, 64.9% yellow and 9.4% black. It has a hue angle of 12 degrees, a saturation of 75.8% and a lightness of 61.2%. #e76f51 color hex could be obtained by blending #ffdea2 with #cf0000. Closest websafe color is: #ff6666.\nR\n91\nG\n44\nB\n32\nRGB color chart\nC\n0\nM\n52\nY\n65\nK\n9\nCMYK color ch\n…(further down)\n● #e76f51 color description : Soft red.\n#e76f51 Color Conversion\nThe hexadecimal color #e76f51 has RGB values of R:231, G:111, B:81 and CMYK values of C:0, M:0.52, Y:0.65, K:0.09. Its decimal value is 15167313.\nHex triplet e76f51\n#e76f51\n…(further down)\nBinary 11100111, 01101111, 01010001\nColor Schemes with #e76f51\n#e76f51\n#51c9e7\nComplementary Color\n#e7517e\n#e76f51\n#e7ba51\nAnalogous Color\n#517ee7\n…(further down)\nAlternatives to #e76f51\nBelow, you can see some colors close to #e76f51. Having a set of related colors can be useful if you need an inspirational alternative to your original color choice.\n#e75159\n#e75651\n…(further down)\n#e76f51 Preview\nText with hexadecimal color #e76f51\nThis text has a font color of #e76f51.\n<span style=\"color:#e76f51;\">Text here</span>\n…(more text below)\n(11 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2e628cbde22728e8",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.colorhexa.com/f4a261"
+    }
+   ]
+  },
+  "s": 0.51,
+  "chars": 967,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2e628cbde22728e8\",\"did\":[\"- goto = \\\"https://www.colorhexa.com/f4a261\\\" -> ok\"]}\nURL: https://www.colorhexa.com/f4a261\nTITLE: #f4a261 hex color\nELEMENTS (use the number in `el`):\n[0] link \"ColorHexa\" near \"#f4a261 hex color\" href=/\n[1] textbox \"search\" value=\"#f4a261\"\n[2] button \"Search\" value=\"Search\"\nPAGE TEXT:\nPicture \"RGB color chart\": #f4a261 color image\nPicture \"RGB color chart\": Red\nPicture \"RGB color chart\": Green\nPicture \"\n…\nLINES THAT SAY \"websafe\":\nTones\nBlindness Simulator\nIn a RGB color space, hex #f4a261 is composed of 95.7% red, 63.5% green and 38% blue. Whereas in a CMYK color space, it is composed of 0% cyan, 33.6% magenta, 60.2% yellow and 4.3% black. It has a hue angle of 26.5 degrees, a saturation of 87% and a lightness of 66.9%. #f4a261 color hex could be obtained by blending #ffffc2 with #e94500. Closest websafe color is: #ff9966.\nR\n96\n(17 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "2e628cbde22728e8",
+   "answer": "#ff9966",
+   "evidence": "In a RGB color space, hex #f4a261 is composed of 95.7% red, 63.5% green and 38% blue. Whereas in a CMYK color space, it is composed of 0% cyan, 33.6% magenta, 60.2% yellow and 4.3% black. It has a hue angle of 26.5 degrees, a saturation of 87% and a lightness of 66.9%. #f4a261 color hex could be obtained by blending #ffffc2 with #e94500. Closest websafe color is: #ff9966."
+  },
+  "s": 0.13,
+  "chars": 369,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"#ff9966\",\"evidence\":\"In a RGB color space, hex #f4a261 is composed of 95.7% red, 63.5% green and 38% blue. Whereas in a CMYK color space, it is composed of 0% cyan, 33.6% magenta, 60.2% yellow and 4.3% black. It has a hue angle of 26.5 degrees, a saturation of \",\"url\":\"https://www.colorhexa.com/f4a261\",\"by\":\"you\",\"saved\":true}"
+ }
+]

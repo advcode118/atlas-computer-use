@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.rfc-editor.org/search/rfc_search.php?rfc=2616"
+  },
+  "s": 1.7,
+  "chars": 285,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.rfc-editor.org/search/rfc_search.php?rfc=2616');\n```\n### Page\n- Page URL: https://www.rfc-editor.org/search/?q=2616\n- Page Title: Search | RFC Editor\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-04-437Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "June 1999",
+   "maxResults": 2
+  },
+  "s": 0.08,
+  "chars": 1161,
+  "text": "### Result\nFound 1 match for \"June 1999\":\n\n- generic [ref=e2]:\n  - generic [ref=e4]:\n    - main [ref=e38]:\n      - generic [ref=e39]:\n        - search \"RFC search\" [ref=e49]:\n          - generic [ref=e50]:\n            - generic [ref=e209]:\n              - list [ref=e235]:\n                - listitem [ref=e236]:\n                  - generic [ref=e237]:\n                    - generic [ref=e238]:\n                      - generic [ref=e246]:\n                        - generic [ref=e247]:\n                          - list [ref=e250]:\n                            ...\n                            - listitem [ref=e268]:\n                              - generic [ref=e270]: T. Berners-Lee\n                          - list [ref=e271]:\n                            - listitem [ref=e272]: June 1999\n                            - listitem [ref=e273]: IETF publication\n                            - listitem [ref=e275]: Applications Area\n                          - paragraph [ref=e277]:\n### Page\n- Page URL: https://www.rfc-editor.org/search/?q=2616\n- Page Title: Search | RFC Editor\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-03-734Z.log#L1-L3"
+ }
+]

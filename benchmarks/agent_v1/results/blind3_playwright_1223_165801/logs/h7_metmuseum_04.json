@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.metmuseum.org/art/collection/search/488978"
+  },
+  "s": 0.86,
+  "chars": 450,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.metmuseum.org/art/collection/search/488978');\n```\n### Page\n- Page URL: https://www.metmuseum.org/art/collection/search/488978\n- Page Title: Jackson Pollock - Autumn Rhythm: Number 30, 1950 - The Metropolitan Museum of Art\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-02-659Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-01-844Z.log#L1-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Object Number"
+  },
+  "s": 0.1,
+  "chars": 591,
+  "text": "### Result\nFound 1 match for \"Object Number\":\n\n- generic [active] [ref=f12e1]:\n  - generic [ref=f12e11]:\n    - main [ref=f12e66]:\n      - generic [ref=f12e144]:\n        - generic [ref=f12e146]:\n          - list [ref=f12e171]:\n            - listitem [ref=f12e185]:\n              - strong [ref=f12e186]: \"Credit Line:\"\n              - text: George A. Hearn Fund, 1957\n            - listitem [ref=f12e187]:\n              - strong [ref=f12e188]: \"Object Number:\"\n              - text: \"57.92\"\n            - listitem [ref=f12e189]:\n              - strong [ref=f12e190]: \"Rights and Reproduction:\""
+ }
+]
