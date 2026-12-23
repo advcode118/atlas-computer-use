@@ -66,11 +66,13 @@ def test_expand_months_strip_sign_and_code_number_loosely():
 def test_straight_there_collapses_noop_search_click_before_parameterized_goto():
     steps = [
         {"verb": "fill", "value": "{rfc}", "target": {"name": "Search"}, "after": {}},
-        {"verb": "click", "value": "", "target": {"name": "Submit"}, "after": {}},
+        {"verb": "click", "value": "", "target": {"name": "Submit search"}, "after": {}},
         {"verb": "goto", "value": "https://example.test/info/rfc{rfc}", "after": {"url": "/info/rfc{rfc}"}},
     ]
     out = straight_there(steps, "https://example.test/search/")
     assert len(out) == 1 and out[0]["verb"] == "goto"
+    cart = [steps[0], {"verb": "click", "value": "", "target": {"name": "Add to cart"}}, steps[2]]
+    assert straight_there(cart, "https://example.test/search/") == cart
 
 
 def test_select_options_stripped_even_when_reordered_and_large_numeric_links_stay_links():

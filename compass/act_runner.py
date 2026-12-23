@@ -295,7 +295,7 @@ def straight_there(steps: list[dict], start_url: str) -> list[dict]:
             s.get("sends") or s.get("commits") or (s.get("target") or {}).get("type") == "password" or not (
                 s["verb"] in ("fill", "press", "wait", "scroll", "hover")
                 or DISMISS.search(str((s.get("target") or {}).get("name") or ""))
-                or s["verb"] == "click" and not (s.get("after") or {}).get("url"))
+                or s["verb"] == "click" and not s.get("after") and re.search(r"\b(?:search|find|look ?up|go)\b", str((s.get("target") or {}).get("name") or ""), re.I))
             for s in before) or not gaps([s.get("value") for s in before]) <= gaps(steps[at]["value"]):
         return steps
     return [{**steps[at], "before": ""}, *steps[at + 1:]]
