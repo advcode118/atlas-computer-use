@@ -65,8 +65,13 @@ def kind_of(value: str) -> str:
     return "code" if re.search(r"\d", v) else "words"
 
 
+def _code_parts(value: str) -> list[str]:
+    s = str(value)
+    return re.findall(r"\d+", s) if s.count(".") >= 2 else re.findall(r"\d+(?:\.\d+)?", s)
+
+
 def _numbers(n: int, of: int) -> Callable[[str], str]:
-    return lambda v: got[n] if kind_of(v) == "code" and len(got := re.findall(r"\d+(?:\.\d+)?", str(v))) == of else ""  # not of "27,450" or a date
+    return lambda v: got[n] if kind_of(v) == "code" and len(got := _code_parts(v)) == of else ""  # not of "27,450" or a date
 
 
 _WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
@@ -239,7 +244,7 @@ _TIME_BOXES: dict[str, dict[str, Callable[[int, int], str]]] = {
     "minute": {"minute2": lambda h, m: f"{m:02d}", "minute": lambda h, m: str(m)}, "half": {"half": lambda h, m: _HALF(h)}}
 PART_FORMS: dict[str, Callable[[str], str]] = {
     **{form: lambda v, say=say, form=form: say(d) if (d := when(v) or form[0] in "my" and month_of(v)) else "" for kinds in _BOXES.values() for form, say in kinds.items()},
-    **{f"n{n + 1}of{of}": _numbers(n, of) for of in (2, 3, 4) for n in range(of)},  # 65 of 215/65R16
+    **{f"n{n + 1}of{of}": _numbers(n, of) for of in (2, 3, 4, 5, 6) for n in range(of)},  # 65 of 215/65R16, 40 of 192.168.40.0/26
     **{form: lambda v, say=say: say(int(at[:2]), int(at[3:])) if (at := clock(v)) else "" for kinds in _TIME_BOXES.values() for form, say in kinds.items()}}
 _CALLED = {"day": r"day|dd?|jour|tag|d[i\u00ed]a|giorno|dag", "month": r"month|mm?|mois|monat|mes|mese|maand", "year": r"year|yy(?:yy)?|ann[e\u00e9]e|jahr|a[n\u00f1]o|anno|jaar",
            "hour": r"hours?|hh?|heure|stunde|hora|ora|uur", "minute": r"min(?:ute)?s?|mm", "half": r"am ?/? ?pm|meridiem|period"}
@@ -251,8 +256,8 @@ def in_boxes(rows: list[dict], params: dict[str, str]) -> list[dict]:
     rows, done = list(rows), set()
     typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip()]
     for name, said in params.items():
-        got = [] if kind_of(said) != "code" else re.findall(r"\d+(?:\.\d+)?", said)
-        for at in range(len(typed) - len(got) + 1) if 1 < len(got) < 5 and not (clock(said) and len(got) == 2) else ():
+        got = [] if kind_of(said) != "code" else _code_parts(said)
+        for at in range(len(typed) - len(got) + 1) if 1 < len(got) < 7 and not (clock(said) and len(got) == 2) else ():
             these = typed[at:at + len(got)]  # each number of "215/65R16" into a box of its own, one after the other
             if not done & set(these) and [str(rows[n]["value"]).strip() for n in these] == got and (name, "done") not in done:
                 for k, n in enumerate(these, 1):

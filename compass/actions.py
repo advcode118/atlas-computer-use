@@ -297,8 +297,8 @@ const findAll = (spec) => {
     const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
   const all = listed().filter(vis);
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
-  hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
   if (spec.near && !((spec.firm || {}).near || []).length) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
+  hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
   // The task names the link, and what stood near it was about the first one ("FC Bayern Munich"): every link of that name
   // leads to the same place (a picture and a name in one card).
   if (((spec.firm || {}).name || []).length && spec.role === 'link' && !((spec.firm || {}).near || []).length) {
@@ -398,7 +398,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (['input', 'textarea'].includes(t)) { o.value = sp.type === 'password' ? (e.value ? '(filled)' : '') : (e.value || '').slice(0, 60); }
     if (['checkbox', 'radio'].includes(sp.role) || sp.role === 'switch') o.checked = !!(e.checked || e.getAttribute('aria-checked') === 'true');
     if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
-      o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.last = all[all.length - 1]; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
+      o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.first_opts = all.slice(0, 8); o.many = all.length; o.last = all[all.length - 1]; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
     if (sp.role === 'slider' && t !== 'input') o.value = e.getAttribute('aria-valuenow') || '';
     if (t === 'select' && e.multiple) o.value = [...e.selectedOptions].map(x => norm(x.text)).join('; ');
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
@@ -982,7 +982,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "id": lambda v: "",  # the site's own number for it: only an address the client gives has another one's
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
-    "digits": lambda v: (re.fullmatch(r"[^\W\d_]{1,5}[-\u2010\u2011 ]?(\d+)", v.strip()) or ("", ""))[1],  # a code; never "5.5 years"
+    "digits": lambda v: (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
+    "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else "",  # "#2a9d8f" -> "2a9d8f", "$250" -> "250"
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
     "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
@@ -1008,6 +1009,8 @@ def part_of(typed: str, params: dict[str, str]) -> str:
             return ""
         if AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
             got.append("{" + name + ":joined}")
+        elif _PARTS["plain"](v) and _low(_PARTS["plain"](v)) == _low(typed):
+            got.append("{" + name + ":plain}")
         elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
         elif len(v.split()) > 1 and len(typed) > 2:
@@ -1101,6 +1104,10 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
                                                         "{" + name + "}", x))
             continue
         forms = [(f, "{" + name + "}") for f in (*_written(v), *_written(v.lower()), *_written(v.upper()))]  # /file-extension/EPUB for "epub"
+        if plain := _PARTS["plain"](v):  # /2a9d8f for "#2a9d8f"
+            forms += [(f, "{" + name + ":plain}") for f in (*_written(plain), *_written(plain.lower()), *_written(plain.upper()))]
+        if (digits := _PARTS["digits"](v)) and digits != v and len(digits) >= 2:  # /416.html for "CWE-416"
+            forms.append((digits, "{" + name + ":digits}"))
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
             forms.append((_clean(v), "{" + name + ":clean}"))
@@ -1109,10 +1116,17 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
             forms.append((v.lower().replace(" ", "_"), "{" + name + ":under}"))
             forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
             forms += [(x.replace(" ", "/"), "{" + name + ":path}") for x in (v, v.lower())]
+        before_rest = rest
         for f, gap in forms:
             if f and f in rest:  # also right after a sign that is written as a code (%27Varanus)
                 rx = _bounded(f).replace("(?<![A-Za-z0-9])", "(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))", 1)
                 rest = _outside_gaps(rest, lambda x, rx=rx, gap=gap: re.sub(rx, lambda _m: gap, x))
+        if rest == before_rest and v.isdigit() and len(v) >= 3:
+            # /info/rfc2616 when param is {"rfc": "2616"}
+            pref = re.sub(r"[^a-z]", "", name.lower())
+            if len(pref) >= 2:
+                rx = rf"(?<=[/_-]{re.escape(pref)}){re.escape(v)}(?=$|[/&?#._-])"
+                rest = _outside_gaps(rest, lambda x, rx=rx, gap="{" + name + "}": re.sub(rx, lambda _m: gap, x, flags=re.I))
     return head + date_gaps(rest, params, url=True)
 
 
@@ -2139,7 +2153,12 @@ class Tab:
                 self.chose_in = sel
             elif verb == "fill":
                 try:
-                    typed = as_field(self._of(loc, "e => e.tagName === 'INPUT' ? e.type : ''"), str(value))
+                    raw_val = str(value)
+                    if len(raw_val) > 1 and raw_val[0] in "$£€¥" and re.fullmatch(r"\d[\d.,]*", raw_val[1:].strip()):
+                        lbl = self._of(loc, "e => (e.getAttribute('aria-label') || (e.labels && e.labels[0] ? e.labels[0].innerText : '') || '').trim()") or ""
+                        if lbl == raw_val[0]:
+                            raw_val = raw_val[1:].strip()
+                    typed = as_field(self._of(loc, "e => e.tagName === 'INPUT' ? e.type : ''"), raw_val)
                 except ValueError as exc:
                     raise PageError(str(exc)) from None
                 keys = contextlib.suppress(Exception)  # fill types no keys: pages that wait for one would not notice

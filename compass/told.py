@@ -19,7 +19,7 @@ RESULT_CONTROLS = 1200  # on a result page saved steps already reached
 ALIKE = ("close", "?", "\u00d7", "x", "more", "share", "read more", "")  # told once
 _SKIP_LINK = re.compile(r"^\s*skip to (?:main |the )?(?:content|navigation|footer|search|about)\b", re.I)
 _NAV_KEEP = re.compile(
-    r"^(?:next(?:\s+page)?|prev(?:ious)?(?:\s+page)?|back|continue|more|load more|show more|view all|see all|page\s+\d+|\d+|[<>«»←→‹›])$",
+    r"^(?:next(?:\s+page)?|prev(?:ious)?(?:\s+page)?|back|continue|more|load more|show more|view all|see all|page\s+\d+|[1-9]\d?|[<>«»←→‹›])$",
     re.I,
 )
 _STATEFUL_CHROME = re.compile(
@@ -71,7 +71,7 @@ def _cut(
     room = {
         "link": 0 if (found or result) else LINK_CHARS,
         "about": NEAR_CHARS,
-        "control": RESULT_CONTROLS if result else CONTROL_CHARS,
+        "control": RESULT_CONTROLS if (found or result) else CONTROL_CHARS,
     }
     els = [_few(e, words) for e in els]
     beside = Counter(e.get("near") for e in els)
@@ -159,7 +159,8 @@ def _cut(
             if (name, raw_href) in seen:
                 continue  # the same way to the same page
             seen.add((name, raw_href))
-        kind = "control" if e["role"] != "link" or _NAV_KEEP.match(name) else "about" if about else "link"
+        nav_link = bool(_NAV_KEEP.match(name)) and not ((found or result) and name.isdigit())
+        kind = "control" if e["role"] != "link" or nav_link else "about" if about else "link"
         size = 20 + len(e.get("name") or "") + len(e.get("href") or "") + len(str(e.get("options") or "")) + len(e.get("near") or "")
         if room[kind] >= size:
             room[kind] -= size
@@ -171,7 +172,7 @@ def _listed(els: list[dict], lines: list[str]) -> set[int]:
     """The lines of the page that are only what a closed list offers, which is told with the list."""
     at: set[int] = set()
     for e in els:
-        some = [_low(x) for x in e.get("options") or []]
+        some = [_low(x) for x in (e.get("first_opts") or e.get("options") or [])]
         many = max(len(some), e.get("many") or 0)
         starts = [n for n, x in enumerate(lines) if x == some[0] and lines[n:n + len(some)] == some] if len(some) >= MENU else []
         for n in starts:  # those not known by name only up to the last one, or a price below the list goes with them

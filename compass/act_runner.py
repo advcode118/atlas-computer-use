@@ -293,7 +293,9 @@ def straight_there(steps: list[dict], start_url: str) -> list[dict]:
     before, gaps = steps[:at], lambda x: set(re.findall(r"\{(\w+)", json.dumps(x)))  # noqa: E731
     if not at or site_of(str(steps[at]["value"])) != site_of(start_url) or any(
             s.get("sends") or s.get("commits") or (s.get("target") or {}).get("type") == "password" or not (
-                s["verb"] in ("fill", "press", "wait", "scroll", "hover") or DISMISS.search(str((s.get("target") or {}).get("name") or "")))
+                s["verb"] in ("fill", "press", "wait", "scroll", "hover")
+                or DISMISS.search(str((s.get("target") or {}).get("name") or ""))
+                or s["verb"] == "click" and not s.get("after") and re.search(r"\b(?:search|find|look ?up|go)\b", str((s.get("target") or {}).get("name") or ""), re.I))
             for s in before) or not gaps([s.get("value") for s in before]) <= gaps(steps[at]["value"]):
         return steps
     return [{**steps[at], "before": ""}, *steps[at + 1:]]
@@ -2061,6 +2063,15 @@ class ActionRunner:
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
+            if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:
+                after_u = (step.get("after") or {}).get("url") or ""
+                if not after_u:
+                    # capture composed query params (e.g. year1=199001 from year=1990) when the form submits later
+                    for nxt in (out.get("recorded") or [])[at + 1:]:
+                        nxt_u = (nxt.get("after") or {}).get("url") or ""
+                        if "?" in nxt_u:
+                            fields |= {k for k, v in parse_qsl(urlsplit(nxt_u).query) if str(value) in v and str(value) != v}
+                            break
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
                 said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
                 fields |= {k for k in mirrored(row.get("before") or "", now) if "{" not in said.get(k, "")}
