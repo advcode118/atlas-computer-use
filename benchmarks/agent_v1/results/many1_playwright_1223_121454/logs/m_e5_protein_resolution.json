@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>await Promise.all(['7K00','5T4O','3NIR','2RH1'].map(async id=>{let r=await p.request.get('https://data.rcsb.org/rest/v1/core/entry/'+id);return [id,(await r.json()).rcsb_entry_info.resolution_combined]}))"
+  },
+  "s": 1.33,
+  "chars": 370,
+  "text": "### Result\n[[\"7K00\",[1.98]],[\"5T4O\",[6.9]],[\"3NIR\",[0.48]],[\"2RH1\",[2.4]]]\n### Ran Playwright code\n```js\nawait (async p=>await Promise.all(['7K00','5T4O','3NIR','2RH1'].map(async id=>{let r=await p.request.get('https://data.rcsb.org/rest/v1/core/entry/'+id);return [id,(await r.json()).rcsb_entry_info.resolution_combined]})))(page);\n```\n### Page\n- Page URL: about:blank"
+ }
+]

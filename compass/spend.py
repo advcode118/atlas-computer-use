@@ -18,7 +18,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -111,6 +111,18 @@ def _is_reasoning_model(model: str) -> bool:
     return m.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4"))
 
 
+def _patiently(do: Callable[[], Any], for_s: float = 5.0) -> Any:
+    """On Windows another program (a virus scanner, a backup) may hold a file for a moment: try again for a while."""
+    end = time.monotonic() + for_s
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.02)
+
+
 class SpendLedger:
     """File-locked JSON spend ledger enforcing a hard USD cap across processes and threads."""
 
@@ -147,18 +159,18 @@ class SpendLedger:
                     with contextlib.suppress(OSError):
                         os.close(fd)
                 with contextlib.suppress(OSError):
-                    os.remove(lock_path)
+                    _patiently(lambda: os.remove(lock_path))
 
     def _read(self) -> dict[str, Any]:
         if self.path.exists():
-            return json.loads(self.path.read_text(encoding="utf-8"))
+            return json.loads(_patiently(lambda: self.path.read_text(encoding="utf-8")))
         return {"cap_usd": self.cap_usd, "spent_usd": 0.0, "reservations": {}, "calls": []}
 
     def _write(self, data: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp")
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        tmp.replace(self.path)
+        _patiently(lambda: tmp.replace(self.path))
 
     def summary(self) -> dict[str, Any]:
         with self._locked():

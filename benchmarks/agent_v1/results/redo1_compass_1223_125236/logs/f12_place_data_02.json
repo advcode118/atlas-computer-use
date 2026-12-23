@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find population of exact populated place class P Kalundborg in Denmark",
+   "start_url": "https://www.geonames.org/search.html?q=Kalundborg&country=DK",
+   "values": {
+    "place": "Kalundborg",
+    "country": "Denmark"
+   },
+   "look": "population | populated place"
+  },
+  "s": 1.21,
+  "chars": 3167,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"34092bf194877438\"}\nURL: https://www.geonames.org/search.html?q=Kalundborg&country=DK\nTITLE: Kalundborg — Search — GeoNames UI\nELEMENTS (use the number in `el`):\n[1] button \"About\" near \"Browse\"\n[2] button \"Browse\" near \"About\"\n[3] button \"Download\" near \"About\"\n[4] button \"API\" near \"About\"\n[5] button \"Help\" near \"About\"\n[6] textbox \"Search\" near \"About\"\n[7] button \"Search\" near \"About\"\n[8] button \"Account\" near \"About\"\n[9] textbox \"Name\" type=search near \"Country\" value=\"Kalundborg\"\n[10] textbox \"Country\" near \"Name\" value=\"DK\"\n[11] button \"Search\" near \"Name\"\n[12] combobox \"Feature class\" near \"A · country, state, region\" value=\"all\" options=[\"all\", \"A · country, state, region\", \"H · stream, lake\", \"L · parks, area\", \"P · city, village\", \"R · road, railroad\"]\n[13] combobox \"Continent\" near \"Africa\" value=\"all\" options=[\"all\", \"Africa\", \"Asia\", \"Europe\", \"North America\", \"South America\"]\n[14] checkbox \"fuzzy search\" type=checkbox near \"Feature class\" value=\"0.6\" unchecked\n[15] link \"Search the postal codes for “Kalundborg”\" href=/postalcode-search.html?q=Kalundborg&country=DK\n[16] link \"Kalundborg\" href=/2619154/kalundborg.html\n[28] link \"Kalundborg Kommune\" href=/2619152/kalundborg-kommune.html\n[31] link \"Kalundborg Airport\" href=/2619155/kalundborg-airport.html\n[34] link \"Kalundborg Port\" href=/9828932/kalundborg-port.html\n[91] link \"Kalundborg Slots Ladegård\" href=/2619151/kalundborg-slots-ladegard.html\nPAGE TEXT:\nBox \"Name\": Kalundborg\nBox \"Country\": DK\nSearch results for \"Kalundborg\"\nName\nCountry\nSearch\nFeature class\nall\nA · count\n…\nLINES THAT SAY \"population | populated place\":\nP\nPPL\nPopulated place\npostal code 4270\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\npostal code 4281\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\npostal code 4470\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\npostal code 4593\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 45 m\n…\nP\nPPL\nPopulated place\npostal code 4460\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\npostal code 4490\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\npostal code 4480\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\npop. 510\n…\nP\nPPL\nPopulated place\npostal code 4591\nKalundborg Kommune326,Zealand20,Denmark\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 28 m\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 9 m\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 7 m\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 27 m\n…\nP\nPPLX\nSection of populated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 8 m\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 35 m\n…\nP\nPPL\nPopulated place\nKalundborg Kommune326,Zealand20,Denmark\nelev. ca. 18 m\n(129 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "34092bf194877438",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 1.47,
+  "chars": 1624,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"34092bf194877438\",\"did\":[\"- click link \\\"Kalundborg\\\" -> ok; now at https://www.geonames.org/2619154/kalundborg.html\"]}\nURL: https://www.geonames.org/2619154/kalundborg.html\nTITLE: Kalundborg, Denmark\nELEMENTS (use the number in `el`):\n[1] button \"About\" near \"Browse\"\n[2] button \"Browse\" near \"About\"\n[3] button \"Download\" near \"About\"\n[4] button \"API\" near \"About\"\n[5] button \"Help\" near \"About\"\n[6] textbox \"Search\" near \"About\"\n[7] button \"Search\" near \"About\"\n[8] button \"Account\" near \"About\"\n[11] link \"Denmark\" href=/2623032/denmark.html\n[13] link \"Kalundborg Kommune\" href=/2619152/kalundborg-kommune.html\n[16] tab \"Feature\" near \"Map\"\n[17] tab \"Map\" near \"Feature\"\n[18] tab \"Hierarchy\" near \"Feature\"\n[19] tab \"History\" near \"Feature\"\n[20] tab \"Alternate names\" near \"Feature\"\n[21] button \"Move\" near \"55.67954, 11.08864 Move\"\n[22] button \"Previous day\" near \"08:44 / 15:45\"\n[23] button \"Next day\" near \"08:44 / 15:45\"\n[25] link \"https://www.geonames.org/2619154/kalundborg.html\" near \"Permalink: https://www.geonames.org/2619154/kalundborg.html\" href=/2619154/kalundborg.html\n[30] button \"Edit\" near \"GEONAMEID\"\n[31] button \"Delete this place\" near \"GEONAMEID\"\nPAGE TEXT:\nHome›Europe›DenmarkDK›Zealand20›Kalundborg Kommune326›Kalundborg326\nKalundborg \nP\nPPLA2\nSeat of a second-order administr\n…\nLINES THAT SAY \"population | populated place\":\n55.67954, 11.08864 Move\nN 55°40′46″, E 11°05′19″\nPOPULATION\n16,211\nELEVATION\n(20 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "34092bf194877438",
+   "answer": "16,211",
+   "evidence": "16,211"
+  },
+  "s": 0.07,
+  "chars": 150,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"16,211\",\"evidence\":\"16,211\",\"url\":\"https://www.geonames.org/2619154/kalundborg.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

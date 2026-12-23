@@ -60,6 +60,7 @@ _EXTRA_COMMIT_PATTERNS = re.compile(
     r"|\b(?:finish|complete|submit|confirm|finalize)\s+(?:the\s+|my\s+)?(?:purchase|checkout|order|booking|payment|reservation)(?:\s+flow)?\b",
     re.I,
 )
+_TOLD_NOT_TO = re.compile(r"\b(?:do not|don['\u2019]?t|never|without)\s+(?:actually\s+|really\s+|ever\s+)?$", re.I)  # right before it: not "do not forget to"
 _COST_QUESTION_PREFIX = re.compile(r"\b(?:cost|costs|price|fee)\b\W+(?:of|for|to)\W*$", re.I)
 
 _EMPTY_WORDS = frozenset({
@@ -158,7 +159,7 @@ def check_safe_request(task: str, start_url: str = "", *, commit_approved: bool 
         return f"APPROVAL_REQUIRED: {why}"
     text = task or ""
     for m in _EXTRA_COMMIT_PATTERNS.finditer(text):
-        if _COST_QUESTION_PREFIX.search(text[: m.start()]) or _asked_about(text, m.start()):
+        if _COST_QUESTION_PREFIX.search(text[: m.start()]) or _asked_about(text, m.start()) or _TOLD_NOT_TO.search(text[: m.start()]):
             continue
         return f"APPROVAL_REQUIRED: task appears to request an irreversible action ({m.group(0)})"
     return ""

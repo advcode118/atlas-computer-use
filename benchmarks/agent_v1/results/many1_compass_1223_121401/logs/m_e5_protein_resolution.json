@@ -1,0 +1,42 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find resolution of 7K00",
+   "start_url": "https://www.rcsb.org/structure/7K00",
+   "values": {
+    "id": "7K00"
+   },
+   "look": "Resolution"
+  },
+  "s": 10.24,
+  "chars": 4568,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"dd038beb9f7c0541\"}\nURL: https://www.rcsb.org/structure/7K00\nTITLE: RCSB PDB - 7K00: Structure of the Bacterial Ribosome at 2 Angstrom Resolution\nELEMENTS (use the number in `el`):\n[0] link \"RCSB PDB logo\" href=/\n[1] button \"Search\" near \"Visualize\"\n[2] button \"Visualize\" near \"Search\"\n[3] button \"Analyze\" near \"Search\"\n[4] button \"Download\" near \"Search\"\n[5] button \"Deposit\" near \"Search\"\n[6] button \"About\" near \"Search\"\n[7] button \"Learn\" near \"Search\" href=https://pdb101.rcsb.org\n[8] button \"Toggle search panel\" near \"Search\"\n[9] link \"Help Resources\" href=/help\n[10] button \"Contact Us\" near \"Search\"\n[11] button \"Sign in to MyPDB\" near \"Search\"\n[12] textbox \"Basic Search\" near \"Include\"\n[13] button \"Include CSM\" near \"Include\"\n[14] button \"Search\" near \"Include\"\n[15] button \"pdb_00004hhb\" near \"Examples:\"\n[16] button \"hemoglobin\" near \"Examples:\"\n[17] button \"Perutz, M.F.\" near \"Examples:\"\n[18] button \"ATP\" near \"Examples:\"\n[19] button \"P69905\" near \"Examples:\"\n[20] button \"BRCA1\" near \"Examples:\"\n[21] button \"E.coli\" near \"Examples:\"\n[22] link \"Advanced Search\" href=/search/advanced\n[23] link \"Sequence Search\" href=/search/advanced/sequence\n[24] link \"Chemical Search\" href=/search/chemical\n[25] link \"Browse Annotations\" href=/search/browse\n[26] button \"Open search tools help\" near \"Advanced SearchSequence SearchChemical SearchBrowse Annotati\"\n[27] link \"Structure Summary\" href=/structure/7K00\n[28] link \"Structure\" href=/3d-view/7K00\n[29] link \"Annotations\" href=/annotations/7K00\n[30] link \"Experiment\" href=/experimental/7K00\n[31] link \"Sequence\" href=/sequence/7K00\n[34] button \"Display Files\" near \"Download Files\"\n[35] button \"Download Files\" near \"Display Files\"\n[38] link \"https://doi.org/10.2210/pdb7K00/pdb\" near \"PDB DOI: https://doi.org/10.2210/pdb7K00/pdb\" href=https://doi.org/10.2210/pdb7K00/pdb\n[41] link \"7K00\" near \"NAKB: 7K00\" href=https://nakb.org/atlas=7K00\n[54] link \"Validation slider image for 7K00\" href=//files.rcsb.org/validation/view/7k00_full_validation.pdf\n[56] button \"Download Primary Citation\" near \"Literature\"\n[68] link \"7K00\" near \"Primary Citation Related Structures:\" href=/structure/7K00\n[69] button \"View More\"\n[70] button \"View More\" near \"Department of Chemistry, University of California, Berkeley,\"\n[71] button \"Previous\" near \"Next\"\n[72] button \"Next\" near \"Previous\"\n[80] button \"Proteins 49\" near \"Nucleic Acids / Hybrid 7\"\n[81] button \"Nucleic Acids / Hybrid 7\" near \"Proteins 49\"\n[82] group \"Sequence\" near \"Find similar proteins by:\"\n[100] group \"Sequence\" near \"Find similar proteins by:\"\n[118] group \"Sequence\" near \"Find similar proteins by:\"\n[136] group \"Sequence\" near \"Find similar proteins by:\"\n[154] group \"Sequence\" near \"Find similar proteins by:\"\n[157] group \"Sequence\" near \"Find similar proteins by:\"\n[158] group \"Sequence\" near \"Find similar proteins by:\"\n[159] group \"Sequence\" near \"Find similar proteins by:\"\nPAGE TEXT:\nPicture \"7K00 | pdb_00007k00\": Experimental PDB Structure\nSkip to main content\nInclude \nCSM\nExamples:\nAdvanced SearchSequence SearchChemical SearchBrowse Annotations\n 7K00 | pdb_00007k00\nStructure of the Bacterial Ribosome at 2 Angstrom Resolution\nPDB DOI: https://doi.org/10.2210/pdb7K00/pdb\nEM Map \n…\nLINES THAT SAY \"Resolution\":\n Data API \n 7K00 | pdb_00007k00\nStructure of the Bacterial Ribosome at 2 Angstrom Resolution\nPDB DOI: https://doi.org/10.2210/pdb7K00/pdb\nEM Map EMD-22586: EMDB EMDataResource\n…\nExperimental Data Snapshot\nMethod: ELECTRON MICROSCOPY\nResolution: 1.98 Å\nAggregation State: PARTICLE \nReconstruction Method: SINGLE PARTICLE \n…\nLiterature\nDownload Primary Citation \nStructure of the bacterial ribosome at 2 angstrom resolution.\nWatson, Z.L., Ward, F.R., Meheust, R., Ad, O., Schepartz, A., Banfield, J.F., Cate, J.H.\n(2020) Elife 9\n…\n7K00\nPubMed Abstract: \nUsing cryo-electron microscopy (cryo-EM), we determined the structure of the Escherichia coli 70S ribosome with a global resolution of 2.0 Å. The maps reveal unambiguous positioning of protein and RNA residues, their detailed chemical interactions, and chemical modifications. Notable features include the first examples of isopeptide and thioamide backbone substitutions in ribosomal proteins, the f\n View More\nOrganizational Affiliation: \n…\nExperimental Data\nMethod: ELECTRON MICROSCOPY\nResolution: 1.98 Å\nAggregation State: PARTICLE \nReconstruction Method: SINGLE PARTICLE \n(107 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "dd038beb9f7c0541",
+   "answer": "1.98 Å",
+   "evidence": "Resolution: 1.98 Å"
+  },
+  "s": 1.44,
+  "chars": 149,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.98 Å\",\"evidence\":\"Resolution: 1.98 Å\",\"url\":\"https://www.rcsb.org/structure/7K00\",\"by\":\"you\",\"saved\":true}"
+ },
+ {
+  "tool": "act_each",
+  "args": {
+   "task": "Find resolution of {id}",
+   "things": [
+    "5T4O",
+    "3NIR",
+    "2RH1"
+   ],
+   "start_url": "https://www.rcsb.org/structure/{id}"
+  },
+  "s": 8.51,
+  "chars": 261,
+  "text": "{\"ok\":true,\"rows\":[{\"thing\":\"5T4O\",\"ok\":true,\"answer\":\"6.90 Å\",\"evidence\":\"Resolution: 6.90 Å\"},{\"thing\":\"3NIR\",\"ok\":true,\"answer\":\"0.48 Å\",\"evidence\":\"Resolution: 0.48 Å\"},{\"thing\":\"2RH1\",\"ok\":true,\"answer\":\"2.40 Å\",\"evidence\":\"Resolution: 2.40 Å\"}],\"left\":[]}"
+ }
+]

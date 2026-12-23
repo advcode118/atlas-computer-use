@@ -1,0 +1,41 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find signature count for closed petition Make hedgehog highways mandatory on all new fencing",
+   "start_url": "https://petition.parliament.uk/petitions?state=closed&q=Make+hedgehog+highways+mandatory+on+all+new+fencing",
+   "values": {
+    "title": "Make hedgehog highways mandatory on all new fencing"
+   },
+   "others": [
+    {
+     "title": "Allow motorcycles in bus lanes as default",
+     "start_url": "https://petition.parliament.uk/petitions?state=closed&q=Allow+motorcycles+in+bus+lanes+as+default"
+    },
+    {
+     "title": "Make school libraries statutory in all secondary schools",
+     "start_url": "https://petition.parliament.uk/petitions?state=closed&q=Make+school+libraries+statutory+in+all+secondary+schools"
+    },
+    {
+     "title": "Review how ebooks could be made cheaper for libraries",
+     "start_url": "https://petition.parliament.uk/petitions?state=closed&q=Review+how+ebooks+could+be+made+cheaper+for+libraries"
+    }
+   ],
+   "look": "signatures"
+  },
+  "s": 1.06,
+  "chars": 2240,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"61e60e9af24dffb9\",\"hint\":\"Do this one; act_done then does the 3 other(s) the same way and gives you all the answers.\"}\nURL: https://petition.parliament.uk/petitions?state=closed&q=Make+hedgehog+highways+mandatory+on+all+new+fencing\nTITLE: View all petitions - Petitions\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Petitions\" rect=(85,353,214x41)\nELEMENTS (use the number in `el`):\n[1] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[2] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[3] button \"Cookie settings\" near \"Accept additional cookies\"\n[7] link \"Browse petitions\" href=/petitions?state=open\n[8] link \"How petitions work\" near \"Home\" href=/help\n[9] link \"Petition standards\" near \"Home\" href=/standards\n[10] textbox \"Search\" near \"Lists of petitions\" value=\"Make hedgehog highways mandatory on all new fencing\"\n[11] button \"Search\" near \"Lists of petitions\"\n[12] link \"All petitions\" near \"Open petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=all\n[13] link \"Open petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=open\n[14] link \"Recent petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=recent\n[15] link \"Closed petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=closed\n[16] link \"Rejected petitions\" href=/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=rejected\n[22] link \"View archived petitions from previous Parliaments\" near \"Lists of petitions\" href=/archived/petitions?state=published\n[23] link \"Make hedgehog highways mandatory on all new fencing.\" href=/petitions/701939\n[26] link \"How petitions work\" href=/help\n[27] link \"Petition standards\" href=/standards\nPAGE TEXT:\nBox \"Search\": Make hedgehog highways mandatory on all new fencing\nOur use of cookies\nWe use essential cookies to make ou\n…\nLINES THAT SAY \"signatures\":\nStatus\nClosed\nTotal signatures\n770\nClosed on\n(18 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "61e60e9af24dffb9",
+   "answer": "770",
+   "evidence": "770"
+  },
+  "s": 1.6,
+  "chars": 452,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"770\",\"evidence\":\"770\",\"url\":\"https://petition.parliament.uk/petitions?state=closed&q=Make+hedgehog+highways+mandatory+on+all+new+fencing\",\"by\":\"you\",\"others\":[{\"title\":\"Allow motorcycles in bus lanes as default\",\"answer\":\"27,090\"},{\"title\":\"Make school libraries statutory in all secondary schools\",\"answer\":\"1,674\"},{\"title\":\"Review how ebooks could be made cheaper for libraries\",\"answer\":\"93\"}],\"saved\":true}"
+ }
+]

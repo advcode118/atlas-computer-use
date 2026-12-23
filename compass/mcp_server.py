@@ -1,7 +1,7 @@
 """Compass v1 MCP server for Claude Code, Cursor, Codex, Grok Bot, and any MCP client.
 
 Model-free by default (zero LLM calls inside the server, no API keys required):
-- `act_start`, `act_step`, `act_done`, `act_each`, `act_forget` and `act_close`: the client's model drives a browser task or a lookup; Compass
+- `act_start`, `act_step`, `act_done`, `act_forget` and `act_close`: the client's model drives a browser task or a lookup; Compass
   records, checks and saves the route. `compass_stats`, plus optional `compass_run` and `compass_act` when `--enable-llm` is passed.
 - With `--lookup-tools` also the 9 older tools for lookups whose steps the client writes itself (`session_open`, `page_read`,
   `page_act`, `save_skill`, `find_skill`, `run_skill`, `get_site_map`, `report_failure`, `trace_get`).
@@ -34,19 +34,9 @@ from compass.store import CompassStore, default_db_path
 from compass.told import as_text, brief
 
 
-INSTRUCTIONS = """Compass does things and looks things up on websites in a real browser, and remembers the way: the next task like it is one call.
-
-1. act_start(task, start_url, values, look): always first. Go straight to a deeper address if you know it. `values` names every word of the task
-   that a similar task would change, copied from it: {"product": "Kettle"}. `look`: words you expect next to the answer.
-   If the way is saved you get the answer at once: tell the user. Else you get the page (numbered elements, text) and a session_id.
-2. act_step(session_id, steps): several steps on one page in one call. Not needed when the page already shows the answer.
-3. act_done(session_id, answer, evidence): evidence is one whole line of the page that shows the answer. This saves the way.
-For many things of one kind, do one like this and then call act_each.
-
-Sending data (signing in, submitting, adding to a cart) needs allow_sends=true. A step that commits to something (buy, pay, post, send,
-delete, book) also needs the user's own yes: Compass asks them itself, in this app. If it cannot, `note` says what to do. After "declined",
-do not try again unless the user asks. For the user's own account pass session="<name>" (only when they asked for that): they make it with
-`compass login <address>` in their terminal; never ask them for a password to do it for them.
+# Short: some model APIs charge for these words in full in every turn, while the tools below are read from their cache.
+INSTRUCTIONS = """Compass does things and looks things up on websites in a real browser and remembers the way, so the next task like it is one call.
+Always begin with act_start. What buys, posts, sends or deletes needs the user's own yes, which Compass asks for itself.
 """
 
 LOOKUP_INSTRUCTIONS = """
@@ -54,11 +44,11 @@ Also here: find_skill, run_skill and save_skill, lookups whose steps you write y
 """
 
 ACT_STEPS_HELP = (
-    "Up to 6 steps: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
+    "Up to 20 steps in order: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
     "look (value = words to find on the page, \"a | b\" for either: shows the lines and elements that say them), "
     "Verbs: click (value = the text for a prompt() that its 'Dialog:' line asked for, else empty), double_click, right_click, "
     "fill (value replaces the text; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), "
-    "choose (value = option label, in a select or anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, "
+    "choose (value = option label, in a select, anything that opens a list, or a box that suggests names as one types: it types and picks for you; in a list that takes several, each further choose adds one), check, uncheck, "
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
     "switch_tab (value = tab number, el -1), close_tab (el -1), upload (el = a file input or the button that opens the file box; value = a file path named in the task), "
@@ -67,7 +57,7 @@ ACT_STEPS_HELP = (
     "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
     "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
-    "A step that opens another page must be the last one."
+    "Send all the steps for the page you see in one call: every field and the button after them. A step that opens another page must be the last one."
 )
 
 TABLE_HELP = (
@@ -172,7 +162,6 @@ class Asker:
         return out
 
 
-EACH_S = 50.0  # an MCP client waits about a minute for one call
 NO_SESSIONS = {"ok": False, "status": "error", "error": "this server is shared over HTTP and was not started with "
                "--allow-sessions, so it does not use anyone's saved sign-in"}
 
@@ -304,32 +293,40 @@ def build_mcp(
     @mcp.tool(structured_output=False)
     def act_start(
         ctx: Context,
-        task: Annotated[str, Field(description="What to do on the site, with every value it needs (names, search words, credentials)")],
-        start_url: Annotated[str, Field(description="Address to start from")] = "",
-        allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (submitting a "
-                                                       "form, logging in, adding to a cart)")] = False,
-        values: Annotated[dict[str, str], Field(description="Every word or number of the task that a similar task would change, by name, "
-                                                            "copied from the task: {\"city\": \"Leeds\", \"year\": \"2024\"}")] = {},  # noqa: B006
+        task: Annotated[str, Field(description="What to do on the site, in the user's own words, with every value it needs (names, search words, credentials)")],
+        start_url: Annotated[str, Field(description="Address to start from. Go straight to a deeper one if you know it")] = "",
+        allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (signing in, submitting a form, adding to a cart). A step "
+                                                       "that commits to something (buy, pay, post, send, delete, book) also needs the user's own yes: Compass "
+                                                       "asks them itself, in this app. If it cannot, `note` says what to do. After \"declined\", do not try "
+                                                       "again unless the user asks")] = False,
+        values: Annotated[dict[str, str], Field(description="Every name, word and number of the task that a similar task would change, copied from it, "
+                                                            "also the name beside a code: {\"airport\": \"LBA\", \"name\": \"Leeds Bradford\", \"year\": \"2024\"}")] = {},  # noqa: B006
+        others: Annotated[list[dict[str, str]], Field(description="The same task for more things: the `values` of each, [{\"airport\": \"LHR\", ...}, ...]. Add its "
+                                                                  "start_url when each has a page of its own whose address you know")] = [],  # noqa: B006
         look: Annotated[str, Field(description="Words you expect beside the answer (\"a | b\" for either): the page is searched for them")] = "",
         skill_id: Annotated[str, Field(description="Only from saved_routes: the one that does exactly this task, or \"new\" when none does")] = "",
         pieces: Annotated[list[dict[str, Any]], Field(description="Optional: [{piece_id, values}] from saved_pieces, in order, that do "
                                                                   "the first steps of this task; values holds one for each input, copied "
                                                                   "from the task")] = [],  # noqa: B006
         session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
-                                                  "login`. Use it only when the user asked to act from their account")] = "",
+                                                  "login <address>` in their terminal. Use it only when the user asked to act from their "
+                                                  "account; never ask them for a password to do it for them")] = "",
         confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
         continue_session: Annotated[str, Field(description="Optional: session_id kept open by a prior act_done(keep_open=True) "
                                                            "to continue on the exact live page without restarting")] = "",
         picture: Annotated[bool, Field(description="True when the user wants a picture of the page that shows the answer: the result's "
                                                    "metadata.picture is the path of a .png in the downloads folder")] = False,
     ) -> str | InputRequiredResult:
-        """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
+        """Do something or look something up on a website: always the first call. If the way is saved you get the answer at once: tell the user.
+        Else you get the page (numbered elements, text) and a session_id: act_step until the page shows the answer, if it does not yet, then
+        act_done, which saves the way. The same about several things ("the price of A, B and C") is one call, never one for each: the first in
+        task and `values`, the rest in `others`; their answers come with the first one's."""
         if session and not allow_sessions:
             return said(dict(NO_SESSIONS))
         def go(_held, **yes):
             return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
-                         pieces=pieces, continue_session=continue_session, picture=picture, look=look, **yes)
-        return said(asker.run(ctx, ["act_start", task, start_url, skill_id, values, session], go, confirmed=confirmed, task=task))
+                         pieces=pieces, continue_session=continue_session, picture=picture, look=look, others=others, **yes)
+        return said(asker.run(ctx, ["act_start", task, start_url, skill_id, values, session, others], go, confirmed=confirmed, task=task))
 
     @mcp.tool(structured_output=False)
     def act_step(
@@ -340,7 +337,7 @@ def build_mcp(
         resume: Annotated[bool, Field(description="Only when the hint of act_start offers it: steps is the one click the saved route could not "
                                                   "do, and the route then does the rest")] = False,
     ) -> str | InputRequiredResult:
-        """Do steps on the open page; Compass records and checks each one and returns the page as it is now, or only what changed on it."""
+        """Do steps on the open page, several in one call; Compass records and checks each one and returns the page as it is now, or only what changed on it."""
         def go(held, **yes):
             return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), resume=resume, **yes)
         return said(asker.run(ctx, ["act_step", session_id, steps], go, confirmed=confirmed))
@@ -361,32 +358,6 @@ def build_mcp(
     def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> str:
         """Give up on a session and close its browser."""
         return said(_safe(_acts().close, session_id))
-
-    @mcp.tool(structured_output=False)
-    def act_each(
-        task: Annotated[str, Field(description="The task with the thing as a gap, e.g. \"open the page of {product} and tell me its price\"")],
-        things: Annotated[list[Any], Field(description="One value for each run ([\"Kettle\", \"Toaster\"]), or an object with every gap's value")],
-        start_url: Annotated[str, Field(description="Address to start from")] = "",
-        session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass login`")] = "",
-    ) -> str:
-        """The same reading task for many things in one call, by a saved route: do the first with act_start and act_done, then give all the
-        others here. It never sends or buys. Things listed under `left` were not begun: call again with those."""
-        if session and not allow_sessions:
-            return said(dict(NO_SESSIONS))
-
-        def go() -> dict[str, Any]:
-            got = _acts().eng.act_each(task, things, start_url, session=session, saved_only=True, total_s=EACH_S)
-            rows = [{"thing": r.metadata["thing"], "ok": r.ok, **({"answer": r.answer, "evidence": r.evidence[0].snippet if r.evidence else "",
-                                                                    **({"data": r.metadata["data"]} if r.metadata.get("data") else {})} if r.ok else {"error": r.reason})}
-                    for r in got if r.status != "skipped"]
-            left = [r.metadata["thing"] for r in got if r.status == "skipped"]
-            out = {"ok": bool(rows) and all(r["ok"] for r in rows) and not left, "rows": rows, "left": left}
-            if any(r.source == "no_route" for r in got):
-                out["hint"] = "No saved route does this yet. Do one of them with act_start and act_done (the task in exactly these words, the thing in params), then call act_each with the rest."
-            elif not all(r["ok"] for r in rows):
-                out["hint"] = "Do those that failed one by one with act_start."
-            return out
-        return said(_safe(go))
 
     @mcp.tool(structured_output=False)
     def act_forget(skill_id: Annotated[str, Field(description="skill_id of the saved route, from the act_start result that replayed it")]) -> str:

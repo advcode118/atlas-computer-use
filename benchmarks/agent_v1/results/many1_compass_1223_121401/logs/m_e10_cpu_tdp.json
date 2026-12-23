@@ -1,0 +1,87 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find typical TDP of AMD Ryzen 5 5600G",
+   "start_url": "https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325",
+   "values": {
+    "cpu": "AMD Ryzen 5 5600G"
+   },
+   "look": "Typical TDP"
+  },
+  "s": 3.86,
+  "chars": 4338,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ec1aa936f622b402\"}\nURL: https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\nTITLE: AMD Ryzen 5 5600G Benchmark\nELEMENTS (use the number in `el`):\n[0] button \"Software\" near \"Hardware\"\n[1] button \"Hardware\" near \"Software\"\n[2] button \"Benchmarks\" near \"Software\"\n[3] button \"Services\" near \"Software\"\n[4] button \"Store\" near \"Software\"\n[5] link \"Support\" href=https://passmark.com/support/index.php\n[6] button \"About Us\" near \"Software\"\n[7] link \"Forums\" href=https://passmark.com/forum/index.php\n[8] button \"Submit Search\" near \"Software\"\n[9] link \"Contact Us\" href=https://www.passmark.com/about/contact_us.php\n[10] link \"0\" href=/singleCompare.php?redirect\n[11] link \"CPU Benchmarks\" href=//www.cpubenchmark.net/\n[12] link \"Video Card Benchmarks\" href=//www.videocardbenchmark.net/\n[13] link \"Hard Drive Benchmarks\" href=//www.harddrivebenchmark.net/\n[14] link \"Memory Benchmarks\" href=//www.memorybenchmark.net/\n[15] link \"PC Benchmarks\" href=//www.pcbenchmarks.net/\n[16] link \"Software Marketshare\" href=//www.softwaremarketshare.net/\n[17] link \"Database Benchmarks\" href=//www.databasebenchmarks.net/\n[35] button \"Best Value XY Scatter\" near \"Best Value (On Market)\"\n[53] link \"AMD vs Intel Market Share\" href=/market_share.html\n[56] img \"rating\" near \"Average CPU Mark\"\n[58] button \"+ COMPARE\" near \"Average CPU Mark\"\n[64] img \"AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB M.2 NVMe SSD, Windo\" near \"AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB\"\n[65] link \"AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB M.2 NVMe SSD, Windo\" near \"AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB\" href=https://www.amazon.com/dp/B0DMLK5F4X?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[66] img \"AVGPC Q-Box Series Gaming PC - AMD Ryzen 5 5600GT 6-Core 3.9 GHz with AMD Radeon\" near \"AVGPC Q-Box Series Gaming PC - AMD Ryzen 5 5600GT 6-Core 3.9\"\n[67] link \"AVGPC Q-Box Series Gaming PC - AMD Ryzen 5 5600GT 6-Core 3.9 GHz with AMD Radeon\" near \"AVGPC Q-Box Series Gaming PC - AMD Ryzen 5 5600GT 6-Core 3.9\" href=https://www.amazon.com/dp/B099CHPW9T?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[68] img \"SKYESEV Prebuilt Gaming Desktop PC, AMD Ryzen 5 5600, GeForce RTX 3050 6GB,32GB \" near \"SKYESEV Prebuilt Gaming Desktop PC, AMD Ryzen 5 5600, GeForc\"\n[69] link \"SKYESEV Prebuilt Gaming Desktop PC, AMD Ryzen 5 5600, GeForce RTX 3050 6GB,32GB \" near \"SKYESEV Prebuilt Gaming Desktop PC, AMD Ryzen 5 5600, GeForc\" href=https://www.amazon.com/dp/B0FH43KBHL?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[70] img \"LXZ Desktop PC Computer AMD Ryzen 5 5600G 6 core 3.9GHz, 16G DDR4 RAM, 512G NVME\" near \"LXZ Desktop PC Computer AMD Ryzen 5 5600G 6 core 3.9GHz, 16G\"\n[71] link \"LXZ Desktop PC Computer AMD Ryzen 5 5600G 6 core 3.9GHz, 16G DDR4 RAM, 512G NVME\" near \"LXZ Desktop PC Computer AMD Ryzen 5 5600G 6 core 3.9GHz, 16G\" href=https://www.amazon.com/dp/B0DKXLS1VS?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[72] img \"HP Victus 15L Gaming Desktop PC, AMD Ryzen 5 5600G, AMD RX6400, 8GB RAM, 512GB S\" near \"HP Victus 15L Gaming Desktop PC, AMD Ryzen 5 5600G, AMD RX64\"\n[73] link \"HP Victus 15L Gaming Desktop PC, AMD Ryzen 5 5600G, AMD RX6400, 8GB RAM, 512GB S\" near \"HP Victus 15L Gaming Desktop PC, AMD Ryzen 5 5600G, AMD RX64\" href=https://www.amazon.com/dp/B0CBQ3NQ64?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[80] link \"AMD Ryzen 7 7800X3D\" href=/cpu.php?cpu=AMD+Ryzen+7+7800X3D&id=5299\n[86] link \"AMD Ryzen 5 5600X\" near \"21,821\" href=/cpu.php?cpu=AMD+Ryzen+5+5600X&id=3859\n[95] link \"AMD Ryzen 5 3600\" href=/cpu.php?cpu=AMD+Ryzen+5+3600&id=3481\n[104] link \"AMD Ryzen 5 5600X\" near \"173.19\" href=/cpu.php?cpu=AMD+Ryzen+5+5600X&id=3859\nPAGE TEXT:\nPicture \"Machines with this CPU (or similar)\": AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB M.2 NVMe SSD, Windows 11, WiFi\nOver 1,000,000 CPUs Benchmarked\nAMD Ryzen 5 5600G\nBenchmarks for the AMD Ryzen 5 5600G can be found below. Release dates, price and performance comparisons are a\n…\nLINES THAT SAY \"Typical TDP\":\nTurbo Speed: 4.4 GHz\nCores: 6 Threads: 12\nTypical TDP: 65 W\nTDP Down: 45 W\nCache per CPU Package:\n(124 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ec1aa936f622b402",
+   "answer": "65 W",
+   "evidence": "Typical TDP: 65 W"
+  },
+  "s": 0.2,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"65 W\",\"evidence\":\"Typical TDP: 65 W\",\"url\":\"https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\",\"by\":\"you\",\"saved\":true}"
+ },
+ {
+  "tool": "act_each",
+  "args": {
+   "task": "Find typical TDP of {cpu}",
+   "things": [
+    "AMD Ryzen 7 4800H",
+    "AMD Ryzen 9 7945HX",
+    "Intel Core i7-6700K"
+   ],
+   "start_url": "https://www.cpubenchmark.net/"
+  },
+  "s": 0.01,
+  "chars": 461,
+  "text": "{\"ok\":false,\"rows\":[{\"thing\":\"AMD Ryzen 7 4800H\",\"ok\":false,\"error\":\"no saved route does this task yet\"},{\"thing\":\"AMD Ryzen 9 7945HX\",\"ok\":false,\"error\":\"no saved route does this task yet\"},{\"thing\":\"Intel Core i7-6700K\",\"ok\":false,\"error\":\"no saved route does this task yet\"}],\"left\":[],\"hint\":\"No saved route does this yet. Do one of them with act_start and act_done (the task in exactly these words, the thing in params), then call act_each with the rest.\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Compare typical TDP of AMD Ryzen 5 5600G, AMD Ryzen 7 4800H, AMD Ryzen 9 7945HX and Intel Core i7-6700K",
+   "start_url": "https://www.cpubenchmark.net/compare/4325vs3676vs5232vs2565/AMD-Ryzen-5-5600G-vs-AMD-Ryzen-7-4800H-vs-AMD-Ryzen-9-7945HX-vs-Intel-i7-6700K",
+   "look": "Typical TDP"
+  },
+  "s": 2.03,
+  "chars": 5821,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e83107f8471c4922\"}\nURL: https://www.cpubenchmark.net/compare/4325vs3676vs5232vs2565/AMD-Ryzen-5-5600G-vs-AMD-Ryzen-7-4800H-vs-AMD-Ryzen-9-7945HX-vs-Intel-i7-6700K\nTITLE: AMD Ryzen 5 5600G vs Ryzen 7 4800H vs Ryzen 9 7945HX vs Intel i7-6700K [cpubenchmark.net] by PassMark Software\nELEMENTS (use the number in `el`):\n[0] button \"Software\" near \"Hardware\"\n[1] button \"Hardware\" near \"Software\"\n[2] button \"Benchmarks\" near \"Software\"\n[3] button \"Services\" near \"Software\"\n[4] button \"Store\" near \"Software\"\n[5] link \"Support\" href=https://passmark.com/support/index.php\n[6] button \"About Us\" near \"Software\"\n[7] link \"Forums\" href=https://passmark.com/forum/index.php\n[8] button \"Submit Search\" near \"Software\"\n[9] link \"Contact Us\" href=https://www.passmark.com/about/contact_us.php\n[10] link \"4\" href=/singleCompare.php?redirect\n[11] link \"CPU Benchmarks\" href=//www.cpubenchmark.net/\n[12] link \"Video Card Benchmarks\" href=//www.videocardbenchmark.net/\n[13] link \"Hard Drive Benchmarks\" href=//www.harddrivebenchmark.net/\n[14] link \"Memory Benchmarks\" href=//www.memorybenchmark.net/\n[15] link \"PC Benchmarks\" href=//www.pcbenchmarks.net/\n[16] link \"Software Marketshare\" href=//www.softwaremarketshare.net/\n[17] link \"Database Benchmarks\" href=//www.databasebenchmarks.net/\n[33] button \"Best Value XY Scatter\" near \"Best Value (On Market)\"\n[48] link \"Compare 4\" near \"Compare\" href=/singleCompare.php\n[51] link \"AMD vs Intel Market Share\" href=/market_share.html\n[54] link \"AMD Ryzen 5 5600G\" href=/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\n[56] link \"AMD Ryzen 7 4800H\" href=/cpu.php?cpu=AMD+Ryzen+7+4800H&id=3676\n[58] link \"AMD Ryzen 9 7945HX\" href=/cpu.php?cpu=AMD+Ryzen+9+7945HX&id=5232\n[60] link \"Intel Core i7-6700K @ 4.00GHz\" href=/cpu.php?cpu=Intel+Core+i7-6700K+%40+4.00GHz&id=2565\n[68] link \"AMD Ryzen 5 5600G\" near \"19,612\" href=/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\n[71] link \"AMD Ryzen 7 4800H\" near \"17,745\" href=/cpu.php?cpu=AMD+Ryzen+7+4800H&id=3676\n[74] link \"AMD Ryzen 9 7945HX\" near \"53,679\" href=/cpu.php?cpu=AMD+Ryzen+9+7945HX&id=5232\n[77] link \"Intel Core i7-6700K @ 4.00GHz\" near \"8,936\" href=/cpu.php?cpu=Intel+Core+i7-6700K+%40+4.00GHz&id=2565\n[80] link \"AMD Ryzen 5 5600G\" near \"81.7\" href=/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\n[83] link \"AMD Ryzen 7 4800H\" near \"NA\" href=/cpu.php?cpu=AMD+Ryzen+7+4800H&id=3676\n[86] link \"AMD Ryzen 9 7945HX\" near \"NA\" href=/cpu.php?cpu=AMD+Ryzen+9+7945HX&id=5232\n[89] link \"Intel Core i7-6700K @ 4.00GHz\" near \"135.3\" href=/cpu.php?cpu=Intel+Core+i7-6700K+%40+4.00GHz&id=2565\n[92] link \"AMD Ryzen 5 5600G\" near \"3,178\" href=/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\n[95] link \"AMD Ryzen 7 4800H\" near \"2,576\" href=/cpu.php?cpu=AMD+Ryzen+7+4800H&id=3676\n[98] link \"AMD Ryzen 9 7945HX\" near \"4,008\" href=/cpu.php?cpu=AMD+Ryzen+9+7945HX&id=5232\n[104] slider \"HoursUse\" type=range near \"25\" value=\"8\"\n[105] slider \"LoadPct\" type=range near \"25\" value=\"25\"\n[106] textbox \"PwrCost\" near \"25\" value=\"0.25\"\nPAGE TEXT:\nBox \"PwrCost\": 0.25\nOver 1,000,000 CPUs benchmarked\nAMD Ryzen 5 5600G vs Ryzen 7 4800H vs Ryzen 9 7945HX vs Intel i7-6700K\nThe CPUs selected in this comparison belong in different CPU Classes: Desktop, Laptop. Consider, selecting CPUs from simliar CPU Class for more apt comparison. The values below were tabulated from a combined 46848 benchmarks submitted from our PerformanceTest software and results and are updated daily to include new submissions.\nThe first section will show basic information for each CPU selected.\nThe additional graphs shows the CPU Mark and Single Thread values of each CPU selected.\nAn accompany graph, if price data is available, will shows the value for money, in terms of the CPU Mark/Thread Rating per dollar.\nThe last section will show approximate yearly running costs for the CPUs.\nCPUS\nMultithread\nPage: \nPage: \nCompare\n4\nCommon\nMost Benchmarked\nAMD vs Intel Market Share\nYear on Year Performance\n×\nAMD Ryzen 5 5600G\t\n×\nAMD Ryzen 7 4800H\t\n×\nAMD Ryzen 9 7945HX\t\n×\nIntel Core i7-6700K @ 4.00GHz\t\n+ ADD\nPrice\t$239.99 - BUY \tSearch Online \tSearch Online \t$66.04 - BUY \t\nSocket Type\tAM4\tFP6\tFL1\tLGA1151\t\nCPU Class\tDesktop\tLaptop\tLaptop\tDesktop\t\nClockspeed\t3.9 GHz\t2.9 GH\n…(further down)\nTurbo Speed Up to 4.4 GHz Up to 4.2 GHz Up to 5.4 GHz Up to 4.2 GHz\n# of Physical Cores 6 (Threads: 12) 8 (Threads: 16) 16 (Threads: 32) 4 (Threads: 8)\nCache L1: 384KB, L2: 3.0MB, L3: 16MB L1: 512KB, L2: 4.0MB, L3: 8MB L1: 1,024KB, L2: 16.0MB, L3: 64MB L1: 256KB, L2: 1.0MB, L3: 8MB\nTDP 65W 45W 55W 95W\n…(further down)\nAs of 23rd of December 2026 - Higher results represent better performance\nAMD Ryzen 5 5600G\n19,612\nAMD Ryzen 7 4800H\n17,745\nAMD Ryzen 9 7945HX\n53,679\nIntel Core i7-6700K @ 4.00GHz\n8,936\nPassMark Software © 2008-2026\n…(further down)\nAs of 23rd of December 2026 - Higher results represent better value\nAMD Ryzen 5 5600G\n81.7\nAMD Ryzen 7 4800H\nNA\nAMD Ryzen 9 7945HX\nNA\nIntel Core i7-6700K @ 4.00GHz\n135.3\nPassMark Software © 2008-2026\n…(further down)\nAs of 23rd of December 2026 - Higher results represent better performance\nAMD Ryzen 5 5600G\n3,178\nAMD Ryzen 7 4800H\n2,576\nAMD Ryzen 9 7945HX\n4,008\nIntel Core i7-6700K @ 4.00GHz\n2,494\nPassMark Software © 2008-2026\n…(further down)\n25\n1Average user usage is typically low and can vary from task to task. An estimate load 25% is nominal.\n2Typical power costs vary around the world. Check your last power bill for details. Values of $0.15 to $0.45 per kWh are typical.\nAMD Ryzen 5 5600G AMD Ryzen 7 4800H AMD Ryzen 9 7945HX Intel Core i7-6700K @ 4.00GHz\nMax TDP 65W 45W 55W 95W\nPower consumption per day (kWh) 0.13 0.09 0.11 0.19\n…(more text below)\n(No line says \"Typical TDP\".)\n(116 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e83107f8471c4922",
+   "evidence": "TDP 65W 45W 55W 95W",
+   "table": {
+    "names": [
+     "CPU",
+     "TDP"
+    ],
+    "rows": [
+     [
+      "AMD Ryzen 5 5600G",
+      "65W"
+     ],
+     [
+      "AMD Ryzen 7 4800H",
+      "45W"
+     ],
+     [
+      "AMD Ryzen 9 7945HX",
+      "55W"
+     ],
+     [
+      "Intel Core i7-6700K @ 4.00GHz",
+      "95W"
+     ]
+    ]
+   }
+  },
+  "s": 0.1,
+  "chars": 556,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"AMD Ryzen 5 5600G, 65W\\nAMD Ryzen 7 4800H, 45W\\nAMD Ryzen 9 7945HX, 55W\\nIntel Core i7-6700K @ 4.00GHz, 95W\",\"data\":[{\"CPU\":\"AMD Ryzen 5 5600G\",\"TDP\":\"65W\"},{\"CPU\":\"AMD Ryzen 7 4800H\",\"TDP\":\"45W\"},{\"CPU\":\"AMD Ryzen 9 7945HX\",\"TDP\":\"55W\"},{\"CPU\":\"Intel Core i7-6700K @ 4.00GHz\",\"TDP\":\"95W\"}],\"evidence\":\"AMD Ryzen 5 5600G | TDP 65W 45W 55W 95W\",\"url\":\"https://www.cpubenchmark.net/compare/4325vs3676vs5232vs2565/AMD-Ryzen-5-5600G-vs-AMD-Ryzen-7-4800H-vs-AMD-Ryzen-9-7945HX-vs-Intel-i7-6700K\",\"by\":\"you\",\"saved\":true}"
+ }
+]

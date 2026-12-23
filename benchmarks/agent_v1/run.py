@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -104,7 +105,7 @@ def chat(srv: Server, task: str, model: str, effort: str, ledger: SpendLedger, h
              for t in srv.tools]
     head = SYSTEM + (f"\n\n# The browser server says\n{srv.instructions}" if srv.instructions else "")
     items: list[dict] = [{"role": "user", "content": task}]
-    out = {"answer": None, "turns": 0, "tool_calls": 0, "in": 0, "cached": 0, "out": 0, "usd": 0.0, "model_s": 0.0, "tool_s": 0.0, "tools": []}
+    out = {"answer": None, "turns": 0, "tool_calls": 0, "in": 0, "cached": 0, "out": 0, "usd": 0.0, "model_s": 0.0, "tool_s": 0.0, "tools": [], "each_turn": []}
     key = resolve_openai_key()
     began = time.time()
     while out["turns"] < max_turns and time.time() - began < 300:
@@ -133,6 +134,7 @@ def chat(srv: Server, task: str, model: str, effort: str, ledger: SpendLedger, h
         out["turns"] += 1
         for k, v in (("in", n_in), ("cached", cached), ("out", n_out), ("usd", usd)):
             out[k] += v
+        out["each_turn"].append([n_in, cached, written, n_out])
         items += data["output"]
         calls = [o for o in data["output"] if o["type"] == "function_call"]
         said = "".join(c.get("text") or "" for o in data["output"] if o["type"] == "message" for c in o["content"])
@@ -158,6 +160,11 @@ def chat(srv: Server, task: str, model: str, effort: str, ledger: SpendLedger, h
     return out
 
 
+def says_it(answer: str | None, value: str) -> bool:
+    rest = (answer or "").replace(",", "").casefold()
+    return bool(re.search(rf"(?<![\w.]){re.escape(value.casefold())}(?![\w]|\.\d)", rest))
+
+
 def family_run(tasks: list[dict], a, outdir: Path, ledger: SpendLedger) -> list[dict]:
     rows: list[dict] = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home, httpx.Client() as http:
@@ -174,7 +181,11 @@ def family_run(tasks: list[dict], a, outdir: Path, ledger: SpendLedger) -> list[
                 except Exception as exc:  # noqa: BLE001
                     got = {"answer": None, "error": f"{type(exc).__name__}: {exc}", "s": 0.0, "usd": 0.0}
                 row = {"id": t["id"], "family": t["family"], "role": t["role"], "server": a.server, "expected": t["expected"], **got}
-                row["grade"] = grade(row["answer"], t["expected"], "")
+                if isinstance(t["expected"], list):  # one task for several things: right when each value is in the answer
+                    row["found"] = sum(says_it(row["answer"], x) for x in t["expected"])
+                    row["grade"] = "correct" if row["found"] == len(t["expected"]) else "wrong" if row["answer"] else "none"
+                else:
+                    row["grade"] = grade(row["answer"], t["expected"], "")
                 rows.append(row)
                 (outdir / "logs" / f"{t['id']}.json").write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf-8")
                 with LOCK:

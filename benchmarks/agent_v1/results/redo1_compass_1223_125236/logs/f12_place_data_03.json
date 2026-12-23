@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find population of populated place exactly Hamar in Norway, not municipality",
+   "start_url": "https://www.geonames.org/3154084/hamar.html",
+   "values": {
+    "town": "Hamar",
+    "country": "Norway"
+   },
+   "look": "population"
+  },
+  "s": 1.2,
+  "chars": 1824,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9a1a39247c7b0f8e\",\"saved_routes\":[{\"skill_id\":\"act_40f58b271ccbaf41\",\"task\":\"Find population of exact populated place class P {place} in {country}\",\"params\":[\"country\",\"place\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://www.geonames.org/3154084/hamar.html\nTITLE: Hamar, Norway\nELEMENTS (use the number in `el`):\n[1] button \"About\" near \"Browse\"\n[2] button \"Browse\" near \"About\"\n[3] button \"Download\" near \"About\"\n[4] button \"API\" near \"About\"\n[5] button \"Help\" near \"About\"\n[6] textbox \"Search\" near \"About\"\n[7] button \"Search\" near \"About\"\n[8] button \"Account\" near \"About\"\n[11] link \"Norway\" href=/3144096/norway.html\n[13] link \"Hamar\" href=/6453351/hamar.html\n[15] tab \"Feature\" near \"Map\"\n[16] tab \"Map\" near \"Feature\"\n[17] tab \"Hierarchy\" near \"Feature\"\n[18] tab \"History\" near \"Feature\"\n[19] tab \"Alternate names\" near \"Feature\"\n[20] button \"Move\" near \"60.79450, 11.06798 Move\"\n[21] button \"Previous day\" near \"09:26 / 15:03\"\n[22] button \"Next day\" near \"09:26 / 15:03\"\n[23] link \"https://www.geonames.org/3154084/hamar.html\" near \"Permalink: https://www.geonames.org/3154084/hamar.html\" href=/3154084/hamar.html\n[28] button \"Edit\" near \"GEONAMEID\"\n[29] button \"Delete this place\" near \"GEONAMEID\"\nPAGE TEXT:\nHome›Europe›NorwayNO›Innlandet34›Hamar3403›Hamar3403\nHamar\nP\nPPLA\nSeat of a first-order administrative division ·\nGEONAM\n…\nLINES THAT SAY \"population\":\n60.79450, 11.06798 Move\nN 60°47′40″, E 11°04′05″\nPOPULATION\n29,479\nELEVATION\n(18 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9a1a39247c7b0f8e",
+   "answer": "29,479",
+   "evidence": "29,479"
+  },
+  "s": 0.06,
+  "chars": 145,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"29,479\",\"evidence\":\"29,479\",\"url\":\"https://www.geonames.org/3154084/hamar.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

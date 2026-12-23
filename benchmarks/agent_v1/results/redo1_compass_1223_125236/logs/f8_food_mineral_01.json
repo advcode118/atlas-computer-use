@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Copper per 100 g for SR Legacy Lentils, raw",
+   "start_url": "https://fdc.nal.usda.gov/food-details/172420/nutrients",
+   "values": {
+    "food": "Lentils, raw",
+    "nutrient": "Copper",
+    "type": "SR Legacy"
+   },
+   "look": "Copper",
+   "allow_sends": true
+  },
+  "s": 2.52,
+  "chars": 1057,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"020aa81f25cd3c46\"}\nURL: https://fdc.nal.usda.gov/food-details/172420/nutrients\nTITLE: Lentils, raw - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[16] presentation \"Nutrients\" near \"Measures\"\n[17] presentation \"Measures\" near \"Nutrients\"\n[18] presentation \"Other Information\" near \"Nutrients\"\n[19] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 tablespoon (12 g)\", \"1 cup (192 g)\"]\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULT\n…\nLINES THAT SAY \"Copper\":\nZinc, Zn\t3.27\tmg\tAnalytical\t38\t\t2.07\t6.99\t\t\n\t4/1/2014\nCopper, Cu\t0.754\tmg\tAnalytical\t28\t\t0.57\t1.1\t\t\n\t4/1/2014\nManganese, Mn\t1.39\tmg\tAnalytical\t28\t\t0.885\t2.56\t\t\n(41 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "020aa81f25cd3c46",
+   "answer": "0.754 mg",
+   "evidence": "Copper, Cu\t0.754\tmg\tAnalytical\t28\t\t0.57\t1.1\t\t"
+  },
+  "s": 0.23,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.754 mg\",\"evidence\":\"Copper, Cu 0.754 mg Analytical 28 0.57 1.1\",\"url\":\"https://fdc.nal.usda.gov/food-details/172420/nutrients\",\"by\":\"you\",\"saved\":true}"
+ }
+]

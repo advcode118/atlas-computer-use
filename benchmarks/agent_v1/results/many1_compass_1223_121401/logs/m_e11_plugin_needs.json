@@ -1,0 +1,117 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find minimum WordPress version for {plugin}",
+   "start_url": "https://wordpress.org/plugins/redirection/",
+   "values": {
+    "plugin": "Redirection"
+   },
+   "look": "WordPress version"
+  },
+  "s": 2.63,
+  "chars": 2548,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8c39d1c169337623\"}\nURL: https://wordpress.org/plugins/redirection/\nTITLE: Redirection – WordPress plugin | WordPress.org\nELEMENTS (use the number in `el`):\n[0] link \"WordPress.org\" href=/\n[1] link \"Showcase\"\n[2] link \"Plugins\" href=/plugins/\n[3] link \"Themes\"\n[4] link \"Hosting\"\n[5] link \"News\"\n[6] button \"Resources submenu\" near \"Resources\"\n[7] button \"About submenu\" near \"About\"\n[8] link \"Merch ↗︎\" href=https://mercantile.wordpress.org/?utm_source=wordpress.org&u…\n[9] button \"Open Search\" near \"Resources\"\n[10] link \"Get WordPress\" href=/download/\n[11] link \"Plugin Directory\" near \"Submit a plugin\" href=/plugins/\n[12] link \"Submit a plugin\" href=/plugins/developers/\n[13] link \"My favorites\" near \"Submit a plugin\" href=/plugins/browse/favorites/\n[14] link \"Log in\" near \"Submit a plugin\" href=https://login.wordpress.org/?redirect_to=https%3A%2F%2Fwordp…\n[15] textbox \"Search plugins\" type=search invalid=\"Please fill out this field.\"\n[16] button \"Search plugins\"\n[17] link \"John Godley\" href=https://profiles.wordpress.org/johnny5/\n[18] link \"Download\" href=https://downloads.wordpress.org/plugin/redirection.5.10.1.zip\n[19] link \"Details\" href=/plugins/redirection/#description\n[27] link \"https://translate.wordpress.org/projects/wp-plugins/redirection\" href=https://translate.wordpress.org/projects/wp-plugins/redirection\n[28] button \"Why would I want to use this instead of .htaccess?\" near \"What is the performance of this plugin?\"\n[29] button \"What is the performance of this plugin?\" near \"Why would I want to use this instead of .htaccess?\"\n[31] button \"See all 33\" near \"Languages\"\n[46] link \"Donate to this plugin\" href=https://redirection.me/donation/\n[53] link \"Plugins\" near \"Patterns\" href=/plugins/\n[58] link \"WordPress.tv ↗\"\n[63] link \"WordPress.com ↗\" href=https://wordpress.com/?ref=wporg-footer\n[67] link \"WordPress.org\" near \"The WordPress® trademark is the intellectual property of the\" href=/\nPAGE TEXT:\nSkip to content\nShowcase\nPlugins\nThemes\nHosting\nNews\nResources\nAbout\nMerch ↗︎\nGet WordPress\nPlugin Directory\nSubmit a plugin\nMy favorites\nLog in\nSearch plugins\nRedirection\nBy John Godley\nDescription\nRedirection is the most popular redirect manager for WordPress. With it you can easily manage 301 red\n…\nLINES THAT SAY \"WordPress version\":\n Active installations\n2+ million\n WordPress version\n6.7 or higher\n Tested up to\n(49 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8c39d1c169337623",
+   "answer": "6.7 or higher",
+   "evidence": "6.7 or higher"
+  },
+  "s": 0.09,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6.7 or higher\",\"evidence\":\"6.7 or higher\",\"url\":\"https://wordpress.org/plugins/redirection/\",\"by\":\"you\",\"saved\":true}"
+ },
+ {
+  "tool": "act_each",
+  "args": {
+   "task": "Find minimum WordPress version for {plugin}",
+   "things": [
+    "UpdraftPlus",
+    "WP Super Cache",
+    "WP Mail SMTP"
+   ],
+   "start_url": "https://wordpress.org/plugins/"
+  },
+  "s": 0.01,
+  "chars": 444,
+  "text": "{\"ok\":false,\"rows\":[{\"thing\":\"UpdraftPlus\",\"ok\":false,\"error\":\"no saved route does this task yet\"},{\"thing\":\"WP Super Cache\",\"ok\":false,\"error\":\"no saved route does this task yet\"},{\"thing\":\"WP Mail SMTP\",\"ok\":false,\"error\":\"no saved route does this task yet\"}],\"left\":[],\"hint\":\"No saved route does this yet. Do one of them with act_start and act_done (the task in exactly these words, the thing in params), then call act_each with the rest.\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find minimum WordPress version for UpdraftPlus",
+   "start_url": "https://wordpress.org/plugins/updraftplus/",
+   "values": {
+    "plugin": "UpdraftPlus"
+   },
+   "look": "WordPress version"
+  },
+  "s": 1.39,
+  "chars": 2685,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9744c5871f74d72d\"}\nURL: https://wordpress.org/plugins/updraftplus/\nTITLE: UpdraftPlus: WP Backup & Migration Plugin – WordPress plugin | WordPress.org\nELEMENTS (use the number in `el`):\n[0] link \"WordPress.org\" href=/\n[1] link \"Showcase\"\n[2] link \"Plugins\"\n[3] link \"Themes\"\n[4] link \"Hosting\"\n[5] link \"News\"\n[6] button \"Resources submenu\" near \"Resources\"\n[7] button \"About submenu\" near \"About\"\n[8] link \"Merch ↗︎\" href=https://mercantile.wordpress.org/?utm_source=wordpress.org&u…\n[9] button \"Open Search\" near \"Resources\"\n[10] link \"Get WordPress\" href=/download/\n[11] link \"Plugin Directory\" href=/plugins/\n[12] link \"Submit a plugin\" href=/plugins/developers/\n[13] link \"My favorites\" href=/plugins/browse/favorites/\n[14] link \"Log in\" href=https://login.wordpress.org/?redirect_to=https%3A%2F%2Fwordp…\n[15] textbox \"Search plugins\" type=search invalid=\"Please fill out this field.\"\n[16] button \"Search plugins\"\n[23] link \"The UpdraftPlus Backup & Migration Plugin\" near \"The UpdraftPlus Backup & Migration Plugin is trusted by the \" href=https://teamupdraft.com/updraftplus/\n[30] link \"UpdraftPlus\" near \"UpdraftPlus.\"\n[33] link \"WP Overnight\" href=https://wpovernight.com\n[37] button \"How do I install the UpdraftPlus backup & migration plugin?\" near \"What if I have a problem / need support ?\"\n[38] button \"What if I have a problem / need support ?\" near \"How do I install the UpdraftPlus backup & migration plugin?\"\n[39] button \"When it comes to migration, what does the premium plugin do that the free plugin\" near \"When it comes to migration, what does the premium plugin do \"\n[40] button \"UpdraftPlus runs out of time when it’s trying to backup, after I have left it fo\" near \"UpdraftPlus runs out of time when it’s trying to backup, aft\"\n[42] link \"Backup with UpdraftPlus\"\n[47] button \"See all 40\" near \"Languages\"\n[52] link \"wordpress backup\"\n[74] link \"WordPress.tv ↗\"\n[79] link \"WordPress.com ↗\" href=https://wordpress.com/?ref=wporg-footer\n[83] link \"WordPress.org\" near \"The WordPress® trademark is the intellectual property of the\" href=/\nPAGE TEXT:\nSkip to content\nResources\nAbout\nMerch ↗︎\nGet WordPress\nPlugin Directory\nSubmit a plugin\nMy favorites\nLog in\nSearch plugins\nUpdraftPlus: WP Backup & Migration Plugin\nBy David Anderson / Team Updraft\nDescription\nThe UpdraftPlus Backup & Migration Plugin is trusted by the WordPress community to backup,\n…\nLINES THAT SAY \"WordPress version\":\n Active installations\n4+ million\n WordPress version\n3.9 or higher\n Tested up to\n(64 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find minimum WordPress version for WP Super Cache",
+   "start_url": "https://wordpress.org/plugins/wp-super-cache/",
+   "values": {
+    "plugin": "WP Super Cache"
+   },
+   "look": "WordPress version"
+  },
+  "s": 2.75,
+  "chars": 3758,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"da2390823307554f\"}\nURL: https://wordpress.org/plugins/wp-super-cache/\nTITLE: WP Super Cache – WordPress plugin | WordPress.org\nELEMENTS (use the number in `el`):\n[0] link \"WordPress.org\" href=/\n[1] link \"Showcase\"\n[2] link \"Plugins\"\n[3] link \"Themes\"\n[4] link \"Hosting\"\n[5] link \"News\"\n[6] button \"Resources submenu\" near \"Resources\"\n[7] button \"About submenu\" near \"About\"\n[8] link \"Merch ↗︎\" href=https://mercantile.wordpress.org/?utm_source=wordpress.org&u…\n[9] button \"Open Search\" near \"Resources\"\n[10] link \"Get WordPress\" href=/download/\n[11] link \"Plugin Directory\" href=/plugins/\n[12] link \"Submit a plugin\" href=/plugins/developers/\n[13] link \"My favorites\" href=/plugins/browse/favorites/\n[14] link \"Log in\" href=https://login.wordpress.org/?redirect_to=https%3A%2F%2Fwordp…\n[15] textbox \"Search plugins\" type=search invalid=\"Please fill out this field.\"\n[16] button \"Search plugins\"\n[31] button \"How do I know my blog is being cached?\"\n[32] button \"How do I disable Supercaching?\"\n[33] button \"WP-Cache vs Supercache files\"\n[34] button \"Will comments and other dynamic parts of my blog update immediately?\"\n[35] button \"Will the Super Cache compression slow down my server?\"\n[36] button \"How do I make certain parts of the page stay dynamic?\"\n[37] button \"How do I delay serving the cache until the “init” action fires?\"\n[38] button \"Why don’t WP UserOnline, Popularity Contest, WP Postratings or plugin X not work\" near \"Why don’t WP UserOnline, Popularity Contest, WP Postratings \"\n[39] button \"Why do my WP Super Cache plugins disappear when I upgrade the plugin?\"\n[40] button \"What does the Cache Rebuild feature do?\"\n[41] button \"Why doesn’t the plugin cache requests by search engine bots by default?\"\n[42] button \"A category page is showing instead of my homepage\"\n[43] button \"Why do I get warnings about caching from http://ismyblogworking.com/\"\n[44] button \"How should I best use the utm_source tracking tools in Google Analytics with thi\" near \"How should I best use the utm_source tracking tools in Googl\"\n[45] button \"The plugin complains that wp-content is writable! htdocs is writable!\"\n[46] button \"How do I delete the WP_CACHE define from wp-config.php?\"\n[47] button \"How do I delete the Super Cache rules from the .htaccess file?\"\n[48] button \"How do I change file permissions?\"\n[49] button \"Why do I get load spikes when new posts are made?\"\n[50] button \"How many pages can I cache?\"\n[51] button \"How do I use WP Super Cache on a multisite network?\"\n[52] button \"I can see that the www version of my site is cached separately. How do I stop th\" near \"I can see that the www version of my site is cached separate\"\n[53] button \"How do I serve cached mobile pages to clients on small screens like phones and t\" near \"How do I serve cached mobile pages to clients on small scree\"\n[61] button \"See all 36\" near \"Languages\"\n[62] link \"cache\"\n[65] link \"WP Cache\"\n[66] link \"WP Super Cache\"\n[76] link \"About\"\n[87] link \"WordPress.tv ↗\"\n[92] link \"WordPress.com ↗\" href=https://wordpress.com/?ref=wporg-footer\n[96] link \"WordPress.org\" near \"The WordPress® trademark is the intellectual property of the\" href=/\nPAGE TEXT:\nSkip to content\nResources\nAbout\nMerch ↗︎\nGet WordPress\nPlugin Directory\nSubmit a plugin\nMy favorites\nLog in\nSearch plugins\nWP Super Cache\nBy Automattic\nDescription\nThis plugin generates static html files from your dynamic WordPress blog. After a html file is generated your webserver will serve that \n…\nLINES THAT SAY \"WordPress version\":\n Active installations\n1+ million\n WordPress version\n6.8 or higher\n Tested up to\n(59 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find minimum WordPress version for WP Mail SMTP",
+   "start_url": "https://wordpress.org/plugins/wp-mail-smtp/",
+   "values": {
+    "plugin": "WP Mail SMTP"
+   },
+   "look": "WordPress version"
+  },
+  "s": 2.94,
+  "chars": 5766,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3f51d64fca020b4d\"}\nURL: https://wordpress.org/plugins/wp-mail-smtp/\nTITLE: WP Mail SMTP by WPForms – SMTP for Reliable Email Delivery with Gmail, Outlook, Amazon SES, Brevo, Other SMTP & More – WordPress plugin | WordPress.org\nELEMENTS (use the number in `el`):\n[0] link \"WordPress.org\" href=/\n[1] link \"Showcase\"\n[2] link \"Plugins\"\n[3] link \"Themes\"\n[4] link \"Hosting\"\n[5] link \"News\"\n[6] button \"Resources submenu\" near \"Resources\"\n[7] button \"About submenu\" near \"About\"\n[8] link \"Merch ↗︎\" href=https://mercantile.wordpress.org/?utm_source=wordpress.org&u…\n[9] button \"Open Search\" near \"Resources\"\n[10] link \"Get WordPress\" href=/download/\n[11] link \"Plugin Directory\" href=/plugins/\n[12] link \"Submit a plugin\" href=/plugins/developers/\n[13] link \"My favorites\" href=/plugins/browse/favorites/\n[14] link \"Log in\" href=https://login.wordpress.org/?redirect_to=https%3A%2F%2Fwordp…\n[15] textbox \"Search plugins\" type=search invalid=\"Please fill out this field.\"\n[16] button \"Search plugins\"\n[24] link \"WP Mail SMTP Pro\" near \"WP Mail SMTP Pro adds even more powerful features like email\" href=https://wpmailsmtp.com/?utm_source=wprepo&utm_medium=link&utm_campaign=liteplugin&utm_content=readme\n[26] link \"WordPress hosting companies\" near \"But most WordPress hosting companies don’t have their server\" href=https://www.wpbeginner.com/wordpress-hosting/\n[27] link \"WordPress not sending email\" near \"This helps you fix common WordPress not sending email issues\" href=https://wpmailsmtp.com/wordpress-not-sending-email/?utm_source=wprepo&utm_medium=link&utm_campaign=l\n[31] link \"Complete Guide to WP Mail SMTP Mailers\" near \"If you don’t know which mailer to choose, see our Complete G\" href=https://wpmailsmtp.com/docs/a-complete-guide-to-wp-mail-smtp-mailers/?utm_source=wprepo&utm_medium=l\n[33] link \"SMTP.com documentation\" near \"Read our SMTP.com documentation for more details.\" href=https://wpmailsmtp.com/docs/how-to-set-up-the-smtp-com-mailer-in-wp-mail-smtp/?utm_source=wprepo&utm\n[35] link \"Click here to purchase WP Mail SMTP Pro now!\" href=https://wpmailsmtp.com/?utm_source=wprepo&utm_medium=link&utm_campaign=liteplugin&utm_content=readme\n[36] link \"WordPress email logs\" near \"Our WordPress email logs also include:\" href=https://wpmailsmtp.com/log-emails-wordpress/?utm_source=wprepo&utm_medium=link&utm_campaign=liteplug\n[37] link \"View open and click stats for WordPress emails\" near \"View open and click stats for WordPress emails, grouped by s\" href=https://wpmailsmtp.com/enable-wordpress-email-tracking/?utm_source=wprepo&utm_medium=link&utm_campai\n[39] link \"WP Mail SMTP Pro\" near \"We provide limited support on the WordPress.org forums. One-\" href=https://wpmailsmtp.com/?utm_source=wprepo&utm_medium=link&utm_campaign=liteplugin&utm_content=readme\n[52] button \"Which email providers does WP Mail SMTP support?\" near \"Can I use this plugin to send email via Gmail, G Suite, Outl\"\n[53] button \"Can I use this plugin to send email via Gmail, G Suite, Outlook.com, Office 365,\" near \"Can I use this plugin to send email via Gmail, G Suite, Outl\"\n[54] button \"Help! I need support or have an issue.\" near \"Which email providers does WP Mail SMTP support?\"\n[55] button \"How can I migrate from a different SMTP plugin to WP Mail SMTP?\" near \"Which email providers does WP Mail SMTP support?\"\n[56] button \"Is WP Mail SMTP available in other languages?\" near \"Which email providers does WP Mail SMTP support?\"\n[57] button \"How can I increase plugin security?\" near \"Which email providers does WP Mail SMTP support?\"\n[58] button \"I found a bug, now what?\" near \"Which email providers does WP Mail SMTP support?\"\n[59] button \"Can you add feature x, y or z to the plugin?\" near \"Which email providers does WP Mail SMTP support?\"\n[63] button \"See all 41\" near \"Languages\"\n[78] link \"About\"\n[109] button \"Play video\" near \"WP Mail SMTP Overview\" in frame \"/embed/QYJuPyiKKZc?version=3&rel=1&shows~5f2adff7\"\n[110] button \"Hide player controls\" near \"WP Mail SMTP Overview\" in frame \"/embed/QYJuPyiKKZc?version=3&rel=1&shows~5f2adff7\"\n[113] button \"thumbnail-image\" near \"15.7K subscribers\" in frame \"/embed/QYJuPyiKKZc?version=3&rel=1&shows~5f2adff7\"\n[114] button \"Share\" near \"Watch on\" in frame \"/embed/QYJuPyiKKZc?version=3&rel=1&shows~5f2adff7\"\nPAGE TEXT:\nSkip to content\nResources\nAbout\nMerch ↗︎\nGet WordPress\nPlugin Directory\nSubmit a plugin\nMy favorites\nLog in\nSearch plugins\nWP Mail SMTP by WPForms – SMTP for Reliable Email Delivery with Gmail, Outlook, Amazon SES, Brevo, Other SMTP & More\nBy Syed Balkhi\nDescription\nWordPress Mail SMTP Plugin\nIs you\n…\nLINES THAT SAY \"WordPress version\":\nYou can try the free version of WPForms plugin to give your visitors an easy way to contact you.\nExternal services\nWP Mail SMTP connects to the external services listed below. Each entry explains what is sent and when. Unless an entry says otherwise, requests to WP Mail SMTP services identify only the plugin version (for example WPMailSMTP/4.10.0). If you turn on usage tracking, they also include your WordPress version, site URL and license type.\nEmail sending providers\nYour emails are sent through the mailer you choose in WP Mail SMTP > Settings. When WordPress sends an email, the message (recipients, subject, content, headers and attachments) and the credentials you entered are sent to that provider. Connecting an account (for example SendLayer Quick Connect or signing in with Google) and checking your mailer settings in the Setup Wizard also contact the provid\n…\n Active installations\n4+ million\n WordPress version\n5.5 or higher\n Tested up to\n(76 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9744c5871f74d72d",
+   "answer": "3.9 or higher",
+   "evidence": "3.9 or higher"
+  },
+  "s": 0.18,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3.9 or higher\",\"evidence\":\"3.9 or higher\",\"url\":\"https://wordpress.org/plugins/updraftplus/\",\"by\":\"you\",\"saved\":true}"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "da2390823307554f",
+   "answer": "6.8 or higher",
+   "evidence": "6.8 or higher"
+  },
+  "s": 0.14,
+  "chars": 161,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6.8 or higher\",\"evidence\":\"6.8 or higher\",\"url\":\"https://wordpress.org/plugins/wp-super-cache/\",\"by\":\"you\",\"saved\":true}"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "3f51d64fca020b4d",
+   "answer": "5.5 or higher",
+   "evidence": "5.5 or higher"
+  },
+  "s": 0.18,
+  "chars": 159,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5.5 or higher\",\"evidence\":\"5.5 or higher\",\"url\":\"https://wordpress.org/plugins/wp-mail-smtp/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

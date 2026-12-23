@@ -1,0 +1,24 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find USDA FoodData Central SR Legacy Chickpeas (garbanzo beans, bengal gram), mature seeds, raw copper in mg per 100 g",
+   "start_url": "https://fdc.nal.usda.gov/food-details/173756/nutrients",
+   "look": "Copper"
+  },
+  "s": 1.82,
+  "chars": 1969,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"996310390808746a\",\"saved_routes\":[{\"skill_id\":\"act_1fc345929b4faca4\",\"task\":\"In USDA FoodData Central, search the {dataset} foods for '{food}'. How much copper does it contain per 100 g, in mg?\",\"params\":[\"dataset\",\"food\"],\"steps\":[\"fill textbox \\\"Food Search\\\" = \\\"{food}\\\"\",\"click button \\\"Search\\\"\",\"click presentation \\\"{dataset} ...\\\"\",\"click link \\\"{food}\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://fdc.nal.usda.gov/food-details/173756/nutrients\nTITLE: Chickpeas (garbanzo beans, bengal gram), mature seeds, raw - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[15] link \"FOODDATA CENTRAL\" near \"ARS HOMEFOODDATA CENTRALCHICKPEAS (GARBANZO BEANS, BENGAL GR\" href=/\n[16] presentation \"Nutrients\" near \"Measures\"\n[17] presentation \"Measures\" near \"Nutrients\"\n[18] presentation \"Other Information\" near \"Nutrients\"\n[19] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 tbsp (12.5 g)\", \"1 cup (200 g)\"]\n[32] link \"Contact FoodData Central\" href=/contact\n[33] link \"AskUSDA\" near \"USDA.gov\" href=https://ask.usda.gov/s/\n[34] link \"USDA.gov\" href=https://www.usda.gov/\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULT\n…\nLINES THAT SAY \"Copper\":\nZinc, Zn\t2.76\tmg\tAnalytical\t35\t\t2.03\t4.54\t\t\n\t4/1/2014\nCopper, Cu\t0.656\tmg\tAnalytical\t19\t\t0.453\t0.968\t\t\n\t4/1/2014\nManganese, Mn\t4.15\tmg\tAnalytical\t19\t\t2.95\t5.54\t\t\n(36 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "996310390808746a",
+   "answer": "0.656 mg",
+   "evidence": "Copper, Cu\t0.656\tmg\tAnalytical\t19\t\t0.453\t0.968\t\t"
+  },
+  "s": 0.1,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.656 mg\",\"evidence\":\"Copper, Cu 0.656 mg Analytical 19 0.453 0.968\",\"url\":\"https://fdc.nal.usda.gov/food-details/173756/nutrients\",\"by\":\"you\",\"saved\":true}"
+ }
+]

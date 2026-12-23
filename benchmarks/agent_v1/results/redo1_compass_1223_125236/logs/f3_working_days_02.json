@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find working days from 12 April 2027 to 17 September 2027 inclusive excluding weekends and United Kingdom (nationwide) holidays",
+   "start_url": "https://www.timeanddate.com/date/workdays.html?d1=12&m1=4&y1=2027&d2=17&m2=9&y2=2027&ti=on&",
+   "values": {
+    "start": "12 April 2027",
+    "end": "17 September 2027",
+    "country": "United Kingdom (nationwide)"
+   },
+   "look": "working days",
+   "allow_sends": true
+  },
+  "s": 3.56,
+  "chars": 520,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"113 days\",\"answers\":\"Calculate working days from 12 April 2027 through 17 September 2027 inclusive excluding weekends and United Kingdom (nationwide) public holidays\",\"evidence\":\"Result: 113 days\",\"url\":\"https://www.timeanddate.com/date/workdays.html?d1=12&m1=4&y1=2027&d2=17&m2=9&y2=2027&ti=on&\",\"by\":\"saved route\",\"skill_id\":\"act_2196c0a9a6a66a53\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

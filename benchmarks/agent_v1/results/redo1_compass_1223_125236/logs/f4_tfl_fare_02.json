@@ -1,0 +1,112 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find adult off-peak pay as you go single fare for main route from Chesham Underground Station to Upminster Underground Station, pounds number only",
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "values": {
+    "from": "Chesham Underground Station",
+    "to": "Upminster Underground Station"
+   },
+   "allow_sends": true,
+   "look": "Off Peak | Off-peak"
+  },
+  "s": 4.21,
+  "chars": 3957,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a504dbcdaf5c8b93\",\"hint\":\"A saved route for a task like this already did 3 step(s) on this page:\\n  1. click button \\\"Accept only essential cookies\\\"\\n  2. fill combobox \\\"From\\\" = \\\"Chesham\\\"\\n  3. fill combobox \\\"To\\\" = \\\"Upminster\\\"\\nIts next step (click option \\\"{to}\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): the saved route then does the other 6 step(s) and reads the answer.\"}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"Contact us\"\n[1] link \"About TfL\"\n[2] link \"Home page\" href=/\n[3] link \"Status updates\" href=/tube-dlr-overground/status/\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[9] link \"Home\" near \"Fares\" href=/\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Chesham\"\n[13] link \"Clear From\"\n[14] combobox \"To\" near \"Stations, stops and piers\" value=\"Upminster\" expanded\n[15] option \"Upminster Underground Station\" near \"Upminster Bridge Underground Station\"\n[16] option \"Upminster Bridge Underground Station\" near \"Upminster Underground Station\"\n[17] option \"Upminster Rail Station\" near \"Upminster Underground Station\"\n[18] link \"Clear To\" near \"Stations, stops and piers\"\n[19] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[20] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[21] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\n[22] link \"map\" near \"Oyster is only valid for journeys within the Oyster pay as y\" href=https://content.tfl.gov.uk/london-rail-and-tube-services-map.pdf\n[32] link \"Museum shop\" href=https://shop.ltmuseum.co.uk/\n[58] button \"Open cookie settings widget\"\nPAGE TEXT:\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nStatus updates\nPlan a journey\nHelp with travel\nHow to pay\nSearch\nAccount\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\nFrom\nClear From\nTo\nStations, stops and piers\nUpminster Underground Station\nUpminster Bridge Underground Station\nUpminster Rail Station\nClear To\nThere are 3 suggestions.\nPassenger type\nAdult\nApprentice\n18+ Student\n16+\n11-15\n5-10\nJobcentre Plus\nNational Railcards & Gold Cards\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is acce\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourites is disabled due to your cookie preferences.\n…(further down)\nBlackwall Tunnel\nCentral London Red Routes\nNorth Circular (A406)\nSouth Circular (A205)\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(34 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a504dbcdaf5c8b93",
+   "resume": true,
+   "steps": [
+    {
+     "verb": "click",
+     "el": 15
+    }
+   ]
+  },
+  "s": 1.82,
+  "chars": 531,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"a504dbcdaf5c8b93\",\"did\":[\"- click option \\\"Upminster Underground Station\\\" -> FAILED: covered by 'a box': close that first\"],\"note\":\"nothing to resume: carry on with act_step, then act_done\"}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\nafter: …(more text below)\n+ (No line says \"Off Peak | Off-peak\".)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a504dbcdaf5c8b93",
+   "steps": [
+    {
+     "verb": "press",
+     "el": 14,
+     "value": "ArrowDown"
+    },
+    {
+     "verb": "press",
+     "el": 14,
+     "value": "Enter"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "Chesham"
+    }
+   ]
+  },
+  "s": 2.06,
+  "chars": 3263,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a504dbcdaf5c8b93\",\"did\":[\"- press combobox \\\"To\\\" = \\\"ArrowDown\\\" -> ok\",\"- press combobox \\\"To\\\" = \\\"Enter\\\" -> ok\",\"- fill combobox \\\"From\\\" = \\\"Chesham\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"Contact us\"\n[1] link \"About TfL\"\n[2] link \"Home page\" href=/\n[3] link \"Status updates\" href=/tube-dlr-overground/status/\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[9] link \"Home\" near \"Fares\" href=/\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Chesham\" expanded\n[13] link \"Clear From\"\n[14] combobox \"To\" near \"Clear To\" value=\"Upminster Underground Station\"\n[15] link \"Clear To\"\n[16] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[17] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[18] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\n[19] link \"map\" near \"Oyster is only valid for journeys within the Oyster pay as y\" href=https://content.tfl.gov.uk/london-rail-and-tube-services-map.pdf\n[25] link \"Careers\"\n[55] button \"Open cookie settings widget\"\nPAGE TEXT:\nBox \"To\": Upminster Underground Station\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nStatus updates\nPlan a journey\nHelp with travel\nHow to pay\nSearch\nAccount\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\nFrom\nClear From\nTo\nClear To\nThere are 3 suggestions.\nPassenger type\nAdult\nApprentice\n18+ Student\n16+\n11-15\n5-10\nJobcentre Plus\nNational Railcards & Gold Cards\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\nFor journeys outside the Lon\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourites is disabled due to your cookie preferences.\n…(further down)\nBlackwall Tunnel\nCentral London Red Routes\nNorth Circular (A406)\nSouth Circular (A205)\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Off Peak | Off-peak\".)\n(34 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a504dbcdaf5c8b93",
+   "steps": [
+    {
+     "verb": "press",
+     "el": 12,
+     "value": "ArrowDown"
+    },
+    {
+     "verb": "press",
+     "el": 12,
+     "value": "Enter"
+    },
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 2.77,
+  "chars": 1113,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"a504dbcdaf5c8b93\",\"did\":[\"- press combobox \\\"From\\\" = \\\"ArrowDown\\\" -> ok\",\"- press combobox \\\"From\\\" = \\\"Enter\\\" -> ok\",\"- click button \\\"Show single fares\\\" -> FAILED: covered by 'a box': close that first\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\nafter: TITLE: Single fare finder - Transport for London\n+ ALERTS: Did you mean...\nafter: [19] link \"map\" near \"Oyster is only valid for journeys within the Oyster pay as y\" href=https://con\n- [25] link \"Careers\"\n- [55] button \"Open cookie settings widget\"\n+ [21] link \"Chesham Underground Station Tube\" near \"Chesham Underground Station\" href=/fares/single-fare-finder?From=Chesham Underground Station&FromId=940GZZLUCSM&To=Upminster%20Undergr\n+ [26] link \"Careers\"\n+ [56] button \"Open cookie settings widget\"\nafter: …(further down)\n+ Did you mean...\n+ Chesham Underground Station\n+ Tube\n+ Stay updated by email\n+ …(further down)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a504dbcdaf5c8b93",
+   "steps": [
+    {
+     "verb": "press",
+     "el": 21,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 0.67,
+  "chars": 2364,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a504dbcdaf5c8b93\",\"did\":[\"- press link \\\"Chesham Underground Station Tube\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Chesham Underground Station\"\n[14] combobox \"To\" near \"Clear To\" value=\"Upminster Underground Station\"\n[16] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[17] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[55] button \"Open cookie settings widget\"\nPAGE TEXT:\nBox \"From\": Chesham Underground Station\nBox \"To\": Upminster Underground Station\nSkip to navigation\nSkip to content\nSkip \n…\nLINES THAT SAY \"Off Peak | Off-peak\":\nPeak: £8.80\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £5.30\nAt all other times including public holidays.\nCash\n…\nPeak: £5.90\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £3.80\nAt all other times including public holidays.\nPink reader\n(44 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nFares\nOyster\nContactless\nCash\n£10.30\nAt any time.\nAlternative fares\nAvoiding Zone 1 via West Hampstead (or Finchley Road/Finchley Road & Frognal) and Stratford (or Gospel Oak and Barking)\nOyster\nContactless\nPink reader\n\tTo ensure you are charged the appropriate fare you must touch on the pink card reader if interchanging at Stratford or Gospel Oak\nWhen you pay as you go, you must touch your card on a yellow card reader at the start and end of your journey. If you do not, you may be charged a maximum fare.\nSome journeys are charged via Zone 1 irrespective of the route taken.\nPaper single and return tickets are valid for travel only on the date shown on the ticket and up to 04:29 the next day.\nWhere a fare for a paper ticket is shown, a return journey will be double the equivalent single fare. In some cases a Day Travelcard may be cheaper.\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a504dbcdaf5c8b93",
+   "answer": "5.30",
+   "evidence": "Off Peak: £5.30"
+  },
+  "s": 0.55,
+  "chars": 163,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5.30\",\"evidence\":\"Off Peak: £5.30\",\"url\":\"https://tfl.gov.uk/fares/find-fares/single-fare-finder\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://exoplanet.eu/catalog/"
+  },
+  "s": 1.09,
+  "chars": 249,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://exoplanet.eu/catalog/');\n```\n### Page\n- Page URL: https://exoplanet.eu/catalog/\n- Page Title: Catalogue of Exoplanets\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-15-15-617Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "async()=>await Promise.all(['trappist_1_e','kepler_186_f','proxima_centauri_b'].map(async n=>{let r=await fetch('/catalog/'+n+'--/');return [n,r.status]}))"
+  },
+  "s": 1.11,
+  "chars": 568,
+  "text": "### Result\n[\n  [\n    \"trappist_1_e\",\n    404\n  ],\n  [\n    \"kepler_186_f\",\n    404\n  ],\n  [\n    \"proxima_centauri_b\",\n    404\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('async()=>await Promise.all([\\'trappist_1_e\\',\\'kepler_186_f\\',\\'proxima_centauri_b\\'].map(async n=>{let r=await fetch(\\'/catalog/\\'+n+\\'--/\\');return [n,r.status]}))');\n```\n### Page\n- Page URL: https://exoplanet.eu/catalog/\n- Page Title: Catalogue of Exoplanets\n- Console: 3 errors, 0 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-15-14-985Z.log#L1-L3"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('a')].map(a=>a.href).filter(x=>/csv|--/.test(x)).slice(0,12)"
+  },
+  "s": 0.51,
+  "chars": 803,
+  "text": "### Result\n[\n  \"https://exoplanet.eu/catalog/bd_70_0503_b--13170/\",\n  \"https://exoplanet.eu/catalog/toi_402_ac--7047/\",\n  \"https://exoplanet.eu/catalog/hd_102272_c--13166/\",\n  \"https://exoplanet.eu/catalog/ltt_9779_b--7171/\",\n  \"https://exoplanet.eu/catalog/tic_9066956_b--13150/\",\n  \"https://exoplanet.eu/catalog/toi_4499_ab--12470/\",\n  \"https://exoplanet.eu/catalog/toi_4642_bb--12830/\",\n  \"https://exoplanet.eu/catalog/gaia_10_b--13161/\",\n  \"https://exoplanet.eu/catalog/gaia_9_b--13160/\",\n  \"https://exoplanet.eu/catalog/gaia_8_b--13159/\",\n  \"https://exoplanet.eu/catalog/gaia_7_b--13158/\",\n  \"https://exoplanet.eu/catalog/hd_25311_b--13157/\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'a\\')].map(a=>a.href).filter(x=>/csv|--/.test(x)).slice(0,12)');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('tr')].filter(t=>/^(trappist-1 e|kepler-186 f|proxima centauri b)/i.test(t.innerText.trim())).map(t=>t.innerText)"
+  },
+  "s": 0.51,
+  "chars": 221,
+  "text": "### Result\n[]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'tr\\')].filter(t=>/^(trappist-1 e|kepler-186 f|proxima centauri b)/i.test(t.innerText.trim())).map(t=>t.innerText)');\n```"
+ },
+ {
+  "tool": "browser_network_requests",
+  "args": {
+   "static": false
+  },
+  "s": 0.0,
+  "chars": 371,
+  "text": "### Result\n28. [POST] https://exoplanet.eu/catalog/json/ => [200] OK\n33. [GET] https://exoplanet.eu/catalog/trappist_1_e--/ => [404] Not Found\n34. [GET] https://exoplanet.eu/catalog/kepler_186_f--/ => [404] Not Found\n35. [GET] https://exoplanet.eu/catalog/proxima_centauri_b--/ => [404] Not Found\n\nNote: 31 static requests not shown, run with \"static\" option to see them."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "search|filter",
+   "maxResults": 5
+  },
+  "s": 0.06,
+  "chars": 960,
+  "text": "### Result\nFound 2 matches for /search|filter/:\n\n- generic [active] [ref=e1]:\n  - main [ref=e32]:\n    - generic [ref=e34]:\n      - heading \"Catalogue of Exoplanets\" [level=1] [ref=e35]\n      - paragraph [ref=e38]: Sortable and filterable catalogue of the exoplanet discovered so far.\n      - generic [ref=e39]:\n        - button \"Planet catalogue\" [ref=e40] [cursor=pointer]\n        - button \"Disk catalogue\" [ref=e41] [cursor=pointer]\n\n----\n\n- generic [active] [ref=e1]:\n  - main [ref=e32]:\n    - generic [ref=e45]:\n      - generic [ref=e60]:\n        - generic [ref=e61]:\n          - generic [ref=e82]:\n            - generic [ref=e88]:\n              - generic [ref=e92]:\n                ...\n                - text: entries\n              - generic [ref=e95]:\n                - text: Object Search\n                - searchbox \"Object Search\" [ref=e96]\n              - generic [ref=e97]:\n                - grid [ref=e100]:\n                  - rowgroup [ref=e101]:"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async page=>{let out=[];for(let n of ['TRAPPIST-1 e','Kepler-186 f','Proxima']){await page.getByRole('searchbox').fill(n);await page.waitForTimeout(850);out.push(await page.locator('tbody').innerText());}return out}"
+  },
+  "s": 3.64,
+  "chars": 587,
+  "text": "### Result\n[\"TRAPPIST-1 e\\t0.002177\\t0.08208\\t6.101013\\t0.02925\\t0.005\\t89.8\\t—\\t2017\\t2026-09-02\",\"Kepler-186 f\\t—\\t0.104\\t129.9441\\t0.432\\t0.04\\t89.96\\t—\\t2014\\t2021-02-05\",\"Proxima Centauri b\\t—\\t—\\t11.1881\\t0.04856\\t0.02\\t—\\t—\\t2016\\t2024-06-16\\nProxima Centauri d\\t—\\t—\\t5.167\\t0.02885\\t0.04\\t—\\t—\\t2020\\t2022-07-29\"]\n### Ran Playwright code\n```js\nawait (async page=>{let out=[];for(let n of ['TRAPPIST-1 e','Kepler-186 f','Proxima']){await page.getByRole('searchbox').fill(n);await page.waitForTimeout(850);out.push(await page.locator('tbody').innerText());}return out})(page);\n```"
+ }
+]

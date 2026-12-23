@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find maximum range in nautical miles for Embraer E190 ICAO E190 on doc8643.com",
+   "start_url": "https://doc8643.com/aircraft/E190",
+   "values": {
+    "code": "E190",
+    "name": "Embraer E190"
+   },
+   "look": "range"
+  },
+  "s": 1.31,
+  "chars": 385,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"2500\",\"answers\":\"Look up aircraft ICAO type code E190 (Embraer E190) maximum range in nautical miles\",\"evidence\":\"2500\",\"url\":\"https://doc8643.com/aircraft/E190\",\"by\":\"saved route\",\"skill_id\":\"act_a9185d6b7d5d9a2b\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

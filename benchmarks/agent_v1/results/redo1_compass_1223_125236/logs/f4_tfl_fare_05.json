@@ -1,0 +1,83 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find adult CASH single fare from Amersham Underground Station to Wimbledon Underground Station",
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "values": {
+    "from": "Amersham Underground Station",
+    "to": "Wimbledon Underground Station"
+   },
+   "look": "Cash",
+   "allow_sends": true
+  },
+  "s": 1.2,
+  "chars": 5916,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b6ed51b81c85280c\",\"saved_routes\":[{\"skill_id\":\"act_919969594b1b4b25\",\"task\":\"Find adult off-peak pay as you go single fare for main route from {from} Underground Station to {to}\",\"params\":[\"from\",\"to\"],\"here\":false},{\"skill_id\":\"act_b37b425fe55c9c99\",\"task\":\"Find adult off peak Oyster/contactless fare from {from} to {to}\",\"params\":[\"from\",\"to\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_e18a80da00\",\"steps\":[\"click button \\\"Accept only essential cookies\\\"\",\"fill combobox \\\"From\\\" = \\\"{from:first}\\\"\",\"fill combobox \\\"To\\\" = \\\"{to:first}\\\"\",\"press combobox \\\"To\\\" = \\\"ArrowDown\\\"\",\"press combobox \\\"To\\\" = \\\"Enter\\\"\",\"fill combobox \\\"From\\\" = \\\"{from}\\\"\",\"press combobox \\\"From\\\" = \\\"ArrowDown\\\"\",\"press combobox \\\"From\\\" = \\\"Enter\\\"\",\"press link \\\"{from} Underground Station Tube\\\" = \\\"Enter\\\"\"],\"inputs\":[\"from\",\"to\"],\"starts_on\":\"/fares/find-fares/single-fare-finder\",\"ends_on\":\"/fares/find-fares/single-fare-finder\"},{\"piece_id\":\"p_842dabda80\",\"steps\":[\"click button \\\"Accept only essential cookies\\\"\",\"fill combobox \\\"From\\\" = \\\"Watford Junction\\\"\",\"press combobox \\\"From\\\" = \\\"ArrowDown\\\"\",\"press combobox \\\"From\\\" = \\\"Enter\\\"\",\"fill combobox \\\"To\\\" = \\\"{to:first}\\\"\",\"click option \\\"{to}\\\"\",\"click button \\\"Show single fares\\\"\"],\"inputs\":[\"from\",\"to\"],\"starts_on\":\"/fares/find-fares/single-fare-finder\",\"ends_on\":\"/fares/find-fares/single-fare-finder\"},{\"piece_id\":\"p_38ee787842\",\"steps\":[\"choose combobox \\\"Passenger type\\\" = \\\"Adult\\\"\",\"click button \\\"Accept only essential cookies\\\"\",\"fill combobox \\\"From\\\" = \\\"{from:first}\\\"\",\"press combobox \\\"From\\\" = \\\"ArrowDown\\\"\",\"press combobox \\\"From\\\" = \\\"Enter\\\"\",\"fill combobox \\\"To\\\" = \\\"Ealing Broadway\\\"\",\"click option \\\"{to}\\\"\",\"fill combobox \\\"From\\\" = \\\"Shenfield Rail\\\"\",\"click option \\\"{from}\\\"\",\"click button \\\"Show single fares\\\"\"],\"inputs\":[\"from\",\"to\"],\"starts_on\":\"/fares/find-fares/single-fare-finder\",\"ends_on\":\"/fares/find-fares/single-fare-finder\"}]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"View our partners to find out more.\"\n[1] link \"use of cookies on our websites\" href=/corporate/privacy-and-cookies/cookies\n[2] button \"Manage cookies\" near \"Accept only essential cookies\"\n[3] button \"Accept only essential cookies\" near \"Manage cookies\"\n[4] button \"Accept all cookies\" near \"Manage cookies\"\n[5] link \"Contact us\"\n[6] link \"About TfL\"\n[7] link \"Home page\" href=/\n[8] link \"Status updates\" href=/tube-dlr-overground/status/\n[9] button \"Plan a journey\" near \"Status updates\"\n[10] button \"Help with travel\" near \"Status updates\"\n[11] button \"How to pay\" near \"Status updates\"\n[12] button \"Search\" near \"Account\"\n[13] button \"Account\" near \"Search\"\n[14] link \"Home\" near \"Fares\" href=/\n[15] link \"Fares\"\n[16] link \"Find fares\"\n[17] combobox \"From\" near \"To\"\n[18] combobox \"To\" near \"From\"\n[19] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[20] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[21] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\nPAGE TEXT:\nYour cookie settings\nWe and our partners use cookies and similar technologies to help you with your payments and journeys, remember your login, use webchat, understand how our websites are used and show you content and adverts you might be interested in.\nSome of our partners rely on legitimate interests to use your personal data, instead of your consent. You have the right to reject this. View our partners to find out more.\nFind out more about the use of cookies on our websites. If this page is blocked by a cookie pop-up, choose ‘Accept only essential cookies’ to then see the page.\nWe use essential cookies to ensure our websites work properly. Any other cookies will only be set if you select ‘Accept all cookies’ below or by clicking ‘Manage cookies’ to learn more.\nManage cookies\nAccept only essential cookies\nAccept all cookies\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where p\n…(further down)\nPassenger type\nAdult\nApprentice\n18+ Student\n…(further down)\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\nFor journeys outside the London zones, check the National Rail website for the prices of caps and Travelcards.\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourite lines\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Cash\".)\n(36 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b6ed51b81c85280c",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 3
+    },
+    {
+     "verb": "fill",
+     "el": 17,
+     "value": "Amersham"
+    },
+    {
+     "verb": "press",
+     "el": 17,
+     "value": "ArrowDown"
+    },
+    {
+     "verb": "press",
+     "el": 17,
+     "value": "Enter"
+    },
+    {
+     "verb": "fill",
+     "el": 18,
+     "value": "Wimbledon Underground"
+    }
+   ]
+  },
+  "s": 4.05,
+  "chars": 3880,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b6ed51b81c85280c\",\"did\":[\"- click button \\\"Accept only essential cookies\\\" -> ok\",\"- fill combobox \\\"From\\\" = \\\"Amersham\\\" -> ok\",\"- press combobox \\\"From\\\" = \\\"ArrowDown\\\" -> ok\",\"- press combobox \\\"From\\\" = \\\"Enter\\\" -> ok\",\"- fill combobox \\\"To\\\" = \\\"Wimbledon Underground\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"Contact us\"\n[1] link \"About TfL\"\n[2] link \"Home page\" href=/\n[3] link \"Status updates\" href=/tube-dlr-overground/status/\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[9] link \"Home\" near \"Fares\" href=/\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Amersham Underground Station\"\n[13] link \"Clear From\"\n[14] combobox \"To\" near \"Stations, stops and piers\" value=\"Wimbledon Underground\" expanded\n[15] option \"Wimbledon Underground Station\" near \"South Wimbledon Underground Station\"\n[16] option \"South Wimbledon Underground Station\" near \"Wimbledon Underground Station\"\n[17] option \"Wimbledon Park Underground Station\" near \"Wimbledon Underground Station\"\n[18] option \"Wimbledon Chase Rail Station\" near \"Wimbledon Underground Station\"\n[19] option \"Wimbledon Rail Station\" near \"Wimbledon Underground Station\"\n[20] link \"Clear To\" near \"Stations, stops and piers\"\n[21] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[22] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[23] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\n[24] link \"map\" href=https://content.tfl.gov.uk/london-rail-and-tube-services-map.pdf\n[60] button \"Open cookie settings widget\"\nPAGE TEXT:\nBox \"From\": Amersham Underground Station\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\nFrom\nClear From\nThere are 2 suggestions.\nTo\nStations, stops and piers\nWimbledon Underground Station\nSouth Wimbledon Underground Station\nWimbledon Park Underground Station\nWimbledon Chase Rail Station\nWimbledon Rail Station\nClear To\nThere are 5 suggestions.\nPassenger type\nAdult\nApprentice\n18+ Student\n16+\n11-15\n5-10\nJobcentre Plus\nNational Railcards & Gold Cards\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourites is disabled due to your cookie preferences.\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Cash\".)\n(35 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nFavourites is disabled due to your cookie preferences.\nAccept functionality cookies to use this feature\nFavourites is disabled due to your cookie preferences.\nAccept functionality cookies to use this feature"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b6ed51b81c85280c",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 15
+    },
+    {
+     "verb": "click",
+     "el": 22
+    }
+   ]
+  },
+  "s": 1.22,
+  "chars": 2167,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b6ed51b81c85280c\",\"did\":[\"- click option \\\"Wimbledon Underground Station\\\" -> ok\",\"- click button \\\"Show single fares\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Amersham Underground Station\"\n[14] combobox \"To\" near \"Clear To\" value=\"Wimbledon Underground Station\"\n[16] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[17] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[55] button \"Open cookie settings widget\"\nPAGE TEXT:\nBox \"From\": Amersham Underground Station\nBox \"To\": Wimbledon Underground Station\nSkip to navigation\nSkip to content\nSkip\n…\nLINES THAT SAY \"Cash\":\nOff Peak: £5.30\nAt all other times including public holidays.\nCash\n£10.30\nAt any time.\n(44 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nFares\nOyster\nContactless\nPeak: £8.80\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nAt any time.\nAlternative fares\nChanging between London Underground and National Rail at Blackfriars or Waterloo (or Cannon Street, Charing Cross, London Bridge, Victoria or Waterloo East)\nOyster\nContactless\nPeak: £10.40\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £7.00\nAt all other times including public holidays.\nChanging between London Underground and National Rail at Elephant & Castle (or Battersea Power Station/Battersea Park or Battersea Power Station/Queenstown Road or Vauxhall)\nOyster\nContactless\nPeak: £10.40\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £7.00\nAt all other times including public holidays.\nAvoiding Zone 1 via Harrow-on-the-Hill, Rayners Lane and Earl's Court\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b6ed51b81c85280c",
+   "answer": "£10.30",
+   "evidence": "£10.30"
+  },
+  "s": 0.32,
+  "chars": 156,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"£10.30\",\"evidence\":\"£10.30\",\"url\":\"https://tfl.gov.uk/fares/find-fares/single-fare-finder\",\"by\":\"you\",\"saved\":true}"
+ }
+]

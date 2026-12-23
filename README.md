@@ -229,9 +229,11 @@ rows = compass.act_each("Open the {category} category and tell me the title of i
 - **A site that is down or limits requests** is named as that. The saved route isn't blamed for it.
 - **A wrong route:** `compass forget <id>` deletes it (`compass skills` lists them).
 
-Agents get the same: tables and `pick` in `act_done`, `act_each`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. While an agent stays on a page it is only told what changed on it.
+Agents get the same: tables and `pick` in `act_done`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. While an agent stays on a page it is only told what changed on it.
 
 An agent names the values of a task when it starts (`values={"from": "miles", "amount": "12"}`), so the next task finds the saved route by those values, whatever words it is in. If a saved route fits but may answer a slightly different question, the status is `likely` instead of `verified` and `answers` says which question it answered, and the agent can ask for a fresh start with `skill_id="new"`. If several fit, it gets the list and nothing is opened.
+
+Asked about several things ("the resolution of 7K00, 5T4O and 3NIR"), an agent starts with the first and puts the others in `others`. The call that finishes the first one does all the others by the same steps, side by side, and checks each on its own page. It only reads for them, whatever you approved. If the steps don't work for one of them, that one comes back open with what its page says, and no answer.
 
 ### New tasks start from steps it already knows
 

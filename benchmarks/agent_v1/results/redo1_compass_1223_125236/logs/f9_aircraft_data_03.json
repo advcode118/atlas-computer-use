@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find maximum range in nautical miles for Embraer E190 ICAO E190",
+   "start_url": "https://doc8643.com/aircraft/E190",
+   "values": {
+    "code": "E190"
+   },
+   "look": "Range"
+  },
+  "s": 1.08,
+  "chars": 935,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b68add1f327056d9\"}\nURL: https://doc8643.com/aircraft/E190\nTITLE: EMBRAER ERJ-190 Lineage 1000 E190 — ICAO Type Designator L2J M/E\nELEMENTS (use the number in `el`):\n[1] textbox \"Search ICAO or model (/)...\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[15] button \"Animation\" near \"E190\"\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare E190 as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"E190\": EMBRAER ERJ-190 Lineage 1000 EMBRAER 190 EMBRAER ERJ-190-100 E190 aircraft photograph\nPicture \"E190\": EM\n…\nLINES THAT SAY \"Range\":\nFuel Capacity (ltr)\n12900\nMaximum Range (Nm)\n2500\nPersons On Board\n(19 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b68add1f327056d9",
+   "answer": "2500",
+   "evidence": "2500"
+  },
+  "s": 0.05,
+  "chars": 131,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2500\",\"evidence\":\"2500\",\"url\":\"https://doc8643.com/aircraft/E190\",\"by\":\"you\",\"saved\":true}"
+ }
+]

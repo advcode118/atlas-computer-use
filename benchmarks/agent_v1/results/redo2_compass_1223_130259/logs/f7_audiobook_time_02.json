@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On LibriVox, search for 'Kai Lung's Golden Hours' by Ernest Bramah. What is the total running time of the recording as shown (hours:minutes:seconds)?",
+   "start_url": "https://librivox.org/search",
+   "allow_sends": true,
+   "values": {
+    "title": "Kai Lung's Golden Hours",
+    "author": "Ernest Bramah"
+   }
+  },
+  "s": 3.55,
+  "chars": 405,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"09:35:46\",\"answers\":\"Find total running time of Kai Lung's Golden Hours by Ernest Bramah\",\"evidence\":\"09:35:46\",\"url\":\"https://librivox.org/kai-lungs-golden-hours-by-ernest-bramah/\",\"by\":\"saved route\",\"skill_id\":\"act_116938972b861428\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

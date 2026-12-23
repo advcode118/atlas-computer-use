@@ -1,0 +1,41 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find typical TDP of AMD Ryzen 5 5600G",
+   "values": {
+    "cpu": "AMD Ryzen 5 5600G"
+   },
+   "start_url": "https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325",
+   "others": [
+    {
+     "cpu": "AMD Ryzen 7 4800H",
+     "start_url": "https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+7+4800H&id=3676"
+    },
+    {
+     "cpu": "AMD Ryzen 9 7945HX",
+     "start_url": "https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+9+7945HX&id=5232"
+    },
+    {
+     "cpu": "Intel Core i7-6700K",
+     "start_url": "https://www.cpubenchmark.net/cpu.php?cpu=Intel+Core+i7-6700K+%40+4.00GHz&id=2565"
+    }
+   ],
+   "look": "Typical TDP"
+  },
+  "s": 2.79,
+  "chars": 2726,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1cd26553c7ab22c6\",\"hint\":\"Do this one; act_done then does the 3 other(s) the same way and gives you all the answers.\"}\nURL: https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\nTITLE: AMD Ryzen 5 5600G Benchmark\nELEMENTS (use the number in `el`):\n[0] button \"Software\" near \"Hardware\"\n[1] button \"Hardware\" near \"Software\"\n[2] button \"Benchmarks\" near \"Software\"\n[3] button \"Services\" near \"Software\"\n[4] button \"Store\" near \"Software\"\n[6] button \"About Us\" near \"Software\"\n[8] button \"Submit Search\" near \"Software\"\n[35] button \"Best Value XY Scatter\" near \"Best Value (On Market)\"\n[53] link \"AMD vs Intel Market Share\" href=/market_share.html\n[58] button \"+ COMPARE\" near \"Average CPU Mark\"\n[65] link \"AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB M.2 NVMe SSD, Windo\" near \"AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB\" href=https://www.amazon.com/dp/B0DMLK5F4X?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[67] link \"AVGPC Q-Box Series Gaming PC - AMD Ryzen 5 5600GT 6-Core 3.9 GHz with AMD Radeon\" near \"AVGPC Q-Box Series Gaming PC - AMD Ryzen 5 5600GT 6-Core 3.9\" href=https://www.amazon.com/dp/B099CHPW9T?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[69] link \"SKYESEV Prebuilt Gaming Desktop PC, AMD Ryzen 5 5600, GeForce RTX 3050 6GB,32GB \" near \"SKYESEV Prebuilt Gaming Desktop PC, AMD Ryzen 5 5600, GeForc\" href=https://www.amazon.com/dp/B0FH43KBHL?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[71] link \"LXZ Desktop PC Computer AMD Ryzen 5 5600G 6 core 3.9GHz, 16G DDR4 RAM, 512G NVME\" near \"LXZ Desktop PC Computer AMD Ryzen 5 5600G 6 core 3.9GHz, 16G\" href=https://www.amazon.com/dp/B0DKXLS1VS?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[73] link \"HP Victus 15L Gaming Desktop PC, AMD Ryzen 5 5600G, AMD RX6400, 8GB RAM, 512GB S\" near \"HP Victus 15L Gaming Desktop PC, AMD Ryzen 5 5600G, AMD RX64\" href=https://www.amazon.com/dp/B0CBQ3NQ64?tag=cpubenchmark-20&linkCode=osi&th=1&psc=1\n[80] link \"AMD Ryzen 7 7800X3D\" href=/cpu.php?cpu=AMD+Ryzen+7+7800X3D&id=5299\n[86] link \"AMD Ryzen 5 5600X\" near \"21,821\" href=/cpu.php?cpu=AMD+Ryzen+5+5600X&id=3859\n[95] link \"AMD Ryzen 5 3600\" href=/cpu.php?cpu=AMD+Ryzen+5+3600&id=3481\n[104] link \"AMD Ryzen 5 5600X\" near \"173.19\" href=/cpu.php?cpu=AMD+Ryzen+5+5600X&id=3859\nPAGE TEXT:\nPicture \"Machines with this CPU (or similar)\": AVGPC Max Gaming PC - AMD Ryzen 5 5600GT, 16GB DDR4 RAM, 1TB M.2 NVMe SSD\n…\nLINES THAT SAY \"Typical TDP\":\nTurbo Speed: 4.4 GHz\nCores: 6 Threads: 12\nTypical TDP: 65 W\nTDP Down: 45 W\nCache per CPU Package:\n(141 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1cd26553c7ab22c6",
+   "answer": "65 W",
+   "evidence": "Typical TDP: 65 W"
+  },
+  "s": 3.04,
+  "chars": 416,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"65 W\",\"evidence\":\"Typical TDP: 65 W\",\"url\":\"https://www.cpubenchmark.net/cpu.php?cpu=AMD+Ryzen+5+5600G&id=4325\",\"by\":\"you\",\"others\":[{\"cpu\":\"AMD Ryzen 7 4800H\",\"answer\":\"45 W\",\"evidence\":\"Typical TDP: 45 W\"},{\"cpu\":\"AMD Ryzen 9 7945HX\",\"answer\":\"55 W\",\"evidence\":\"Typical TDP: 55 W\"},{\"cpu\":\"Intel Core i7-6700K\",\"answer\":\"95 W\",\"evidence\":\"Typical TDP: 95 W\"}],\"saved\":true}"
+ }
+]

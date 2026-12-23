@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "According to caniuse.com, from which Firefox (desktop) version onwards is the WebCodecs API fully supported?",
+   "start_url": "https://caniuse.com/webcodecs",
+   "values": {
+    "feature": "WebCodecs API",
+    "browser": "Firefox"
+   },
+   "look": "Firefox"
+  },
+  "s": 2.57,
+  "chars": 2954,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"109b205e95230af5\"}\nURL: https://caniuse.com/webcodecs\nTITLE: WebCodecs API | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[0] button \"filter\"\n[3] link \"Compare browsers\" href=/ciu/comparison\n[7] textbox \"Search\" near \"Can I use\"\n[8] button \"Settings\" near \"Can I use\"\n[10] button \"☆\"\n[14] combobox \"\" near \"all users\" value=\"all users\" options=[\"all users\", \"all tracked\", \"tracked desktop\", \"tracked mobile\"]\n[16] button \"Current aligned\" near \"Usage relative\"\n[17] button \"Usage relative\" near \"Current aligned\"\n[18] button \"Date relative\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Current aligned\"\n[19] button \"Filtered\" near \"All\"\n[20] button \"All\" near \"Filtered\"\n[22] button \"4 - 93 : Not supported\"\n[23] button \"94 - 158 : Supported\"\n[24] button \"159 : Supported\"\n[25] button \"160 - 162 : Supported\"\n[26] button \"12 - 93 : Not supported\"\n[27] button \"94 - 158 : Supported\"\n[28] button \"159 : Supported\"\n[29] button \"3.1 - 16.3 : Not supported\"\n[30] button \"16.4 - 18.7 : Partial support See notes: 1\"\n[31] button \"26.0 - 27.2 : Supported\"\n[32] button \"27.3 : Supported\"\n[33] button \"27.4 - TP : Supported\"\n[34] button \"2 - 129 : Not supported\"\n[35] button \"130 - 161 : Supported\"\n[36] button \"162 : Supported\"\n[37] button \"163 - 165 : Supported\"\n[38] button \"10 - 79 : Not supported\"\n[39] button \"80 - 141 : Supported\"\n[40] button \"142 : Supported\"\n[41] button \"6 - 10 : Not supported\"\n[42] button \"11 : Not supported\"\n[43] button \"159 : Supported\"\n[44] button \"3.2 - 16.3 : Not supported\"\n[46] button \"26.0 - 27.2 : Supported\"\n[47] button \"27.3 : Supported\"\n[48] button \"4 - 16.0 : Not supported\"\n[49] button \"17.0 - 30 : Supported\"\n[50] button \"31 : Supported\"\n[51] button \"all : Not supported\"\n[52] button \"12 - 12.1 : Not supported\"\n[53] button \"80 : Supported\"\n[54] button \"15.5 : Supported\"\n[55] button \"2.1 - 4.4.4 : Not supported\"\n[56] button \"159 : Supported\"\n[57] button \"162 : Not supported\"\n[58] button \"14.9 : Not supported\"\n[59] button \"13.52 : Supported\"\n[60] button \"2.5 : Not supported\"\n[61] button \"3.1 : Not supported\"\n[62] tab \"Notes\" near \"Notes Test on a real browser Known issues (0) Resources (8) \"\n[69] link \"community\" near \"Support data contributions by the GitHub community.\" href=https://github.com/Fyrd/caniuse/graphs/contributors\n[73] link \"Become a Patron!\" href=https://www.patreon.com/join/caniuse\n[79] link \"Caniuse data on GitHub\" href=https://github.com/fyrd/caniuse\nPAGE TEXT:\nHome\nNews\nCompare browsers\nAbout\nMarch 5, 2026 - New feature: Lazy loading via attribute for video & audio\nCan I use \nSe\n…\nLINES THAT SAY \"Firefox\":\n*\nSafari\nFirefox\nOpera\nIE\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nBaidu Browser\n(27 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "109b205e95230af5",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "130 - 161"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 165,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"109b205e95230af5\"}\n[35] button \"130 - 161 : Supported\" near \"130 - 161\"\n2 - 129\n: Not supported\n130 - 161\n: Supported\n162"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "109b205e95230af5",
+   "answer": "130",
+   "evidence": "130 - 161\n: Supported"
+  },
+  "s": 0.09,
+  "chars": 143,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"130\",\"evidence\":\"130 - 161 : Supported\",\"url\":\"https://caniuse.com/webcodecs\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the first Firefox version with full support for CSS Cascade Layers",
+   "start_url": "https://caniuse.com/css-cascade-layers",
+   "look": "Firefox",
+   "values": {
+    "feature": "CSS Cascade Layers",
+    "browser": "Firefox"
+   }
+  },
+  "s": 2.32,
+  "chars": 3253,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"10020aac39a278a3\"}\nURL: https://caniuse.com/css-cascade-layers\nTITLE: CSS Cascade Layers | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[0] button \"filter\"\n[7] textbox \"Search\" near \"Can I use\"\n[8] button \"Settings\" near \"Can I use\"\n[10] button \"☆\"\n[13] combobox \"\" near \"all users\" value=\"all users\" options=[\"all users\", \"all tracked\", \"tracked desktop\", \"tracked mobile\"]\n[14] button \"?\" near \"% of ?\"\n[15] button \"Current aligned\" near \"Usage relative\"\n[16] button \"Usage relative\" near \"Current aligned\"\n[17] button \"Date relative\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Current aligned\"\n[18] button \"Filtered\" near \"All\"\n[19] button \"All\" near \"Filtered\"\n[21] button \"4 - 95 : Not supported\" near \"4 - 95\"\n[22] button \"96 - 98 : Not supported See notes: 2\" near \"96 - 98\"\n[23] button \"99 - 158 : Supported\" near \"99 - 158\"\n[24] button \"159 : Supported\" near \"159\"\n[25] button \"160 - 162 : Supported\" near \"160 - 162\"\n[26] button \"12 - 95 : Not supported\" near \"12 - 95\"\n[27] button \"96 - 98 : Not supported See notes: 2\" near \"96 - 98\"\n[28] button \"99 - 158 : Supported\" near \"99 - 158\"\n[29] button \"159 : Supported\" near \"159\"\n[30] button \"3.1 - 15.3 : Not supported\" near \"3.1 - 15.3\"\n[31] button \"15.4 - 27.2 : Supported\" near \"15.4 - 27.2\"\n[32] button \"27.3 : Supported\" near \"27.3\"\n[33] button \"27.4 - TP : Supported\" near \"27.4 - TP\"\n[34] button \"2 - 93 : Not supported\" near \"2 - 93\"\n[35] button \"94 - 96 : Not supported See notes: 1\" near \"94 - 96\"\n[36] button \"97 - 161 : Supported\" near \"97 - 161\"\n[37] button \"162 : Supported\" near \"162\"\n[38] button \"163 - 165 : Supported\" near \"163 - 165\"\n[39] button \"10 - 85 : Not supported\" near \"10 - 85\"\n[40] button \"86 - 141 : Supported\" near \"86 - 141\"\n[41] button \"142 : Supported\" near \"142\"\n[42] button \"6 - 10 : Not supported\" near \"6 - 10\"\n[43] button \"11 : Not supported\" near \"11\"\n[44] button \"159 : Supported\" near \"159\"\n[45] button \"3.2 - 15.3 : Not supported\" near \"3.2 - 15.3\"\n[46] button \"15.4 - 27.2 : Supported\" near \"15.4 - 27.2\"\n[47] button \"27.3 : Supported\" near \"27.3\"\n[48] button \"4 - 17.0 : Not supported\" near \"4 - 17.0\"\n[49] button \"18.0 - 30 : Supported\" near \"18.0 - 30\"\n[50] button \"31 : Supported\" near \"31\"\n[51] button \"all : Not supported\" near \"all\"\n[52] button \"12 - 12.1 : Not supported\" near \"12 - 12.1\"\n[53] button \"80 : Supported\" near \"80\"\n[54] button \"15.5 : Supported\" near \"15.5\"\n[55] button \"2.1 - 4.4.4 : Not supported\" near \"2.1 - 4.4.4\"\n[56] button \"159 : Supported\" near \"159\"\n[57] button \"162 : Supported\" near \"162\"\n[58] button \"14.9 : Not supported\" near \"14.9\"\n[59] button \"13.52 : Not supported\" near \"13.52\"\n[60] button \"2.5 : Not supported\" near \"2.5\"\n[61] button \"3.1 : Not supported\" near \"3.1\"\nPAGE TEXT:\nSearch\n ?  Settings\nCan I use...\nBrowser support tables for modern web technologies\nCreated & maintained by @Fyrd, desig\n…\nLINES THAT SAY \"Firefox\":\n*\nSafari\nFirefox\nOpera\nIE\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nBaidu Browser\n(30 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "10020aac39a278a3",
+   "answer": "97",
+   "evidence": "97 - 161 : Supported"
+  },
+  "s": 0.1,
+  "chars": 150,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"97\",\"evidence\":\"97 - 161 : Supported\",\"url\":\"https://caniuse.com/css-cascade-layers\",\"by\":\"you\",\"saved\":true}"
+ }
+]

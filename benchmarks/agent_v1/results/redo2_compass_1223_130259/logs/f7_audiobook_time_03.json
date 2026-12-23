@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total audiobook duration of At the Villa Rose by A. E. W. Mason",
+   "start_url": "https://librivox.org/at-the-villa-rose-by-a-e-w-mason/",
+   "look": "Total running time",
+   "values": {
+    "title": "At the Villa Rose",
+    "author": "A. E. W. Mason"
+   }
+  },
+  "s": 1.24,
+  "chars": 3956,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"84112989490efced\",\"saved_routes\":[{\"skill_id\":\"act_116938972b861428\",\"task\":\"Find total running time of {title} by {authors}\",\"params\":[\"authors\",\"title\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://librivox.org/at-the-villa-rose-by-a-e-w-mason/\nTITLE: At the Villa Rose | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[28] link \"Wikipedia - A. E. W. Mason\" href=http://en.wikipedia.org/wiki/A._E._W._Mason\n[29] link \"Wikipedia - At the Villa Rose\" href=https://en.wikipedia.org/wiki/At_the_Villa_Rose_(novel)\n[31] img \"book-cover-large\" near \"Download cover art\"\n[34] link \"A. E. W. Mason (1865 - 1948)\" href=/author/2117\n[48] link \"04 - At the Villa Rose\" near \"04 04 - At the Villa Rose Nicholas Clifford (1930-2019)\" href=https://www.archive.org/download/at_villa_rose_1112_librivox/atthevillarose_04_mason.mp3\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nListen/Download (help?)\nWhole book (zip file)\nDownload\nSubscribe by iTunes\niTunes\nRSS Feed\nRSS\nDownload torrent\nTorrent\nProduction details\nRunning Time:\n7:22:17\nZip file size:\n212.3MB\nCatalog date:\n2011-12-12\nRead by:\nNicholas Clifford (1930-2019)\nBook Coordinator:\nNicholas Clifford (1930-2019)\nMeta Coordinator:\nAnnise\nProof Listener:\nBarry Eads\nLinks\nInternet Archive Page\nOnline text\nWikipedia - A. E. W. Mason\nWikipedia - At the Villa Rose\nDownload M4B (202MB)\nDownload cover art\nDownload CD case insert\nAt the Villa Rose\nA. E. W. Mason (1865 - 1948)\nHarry Wethermill, the brilliant young scientist, a graduate of Oxford and Munich, has made a fortune from his inventions, and is taking a vacation at Aix-les-Bains. There he meets, and immediately falls in love with, the young and beautiful Celia Harland, who serves as companion to the aging but warm-hearted Mad\n…(further down)\nImplored to do so by Wethermill, Ricardo asks his friend Inspector Hanaud, the great detective of the Paris Sûreté (who is also vacationing in Aix) to involve himself in the case so that the truth may come out. Hanaud agrees to do so (with the permission of the Aix police, of course), and goes to work. Will he be up to the job? And will Harry Wethermill ultimately be glad that he called in the great man? We can only wait to find out. But surely Hanaud will exercise his powerful little grey cells – one of several characteristics he shares with a famous Belgian detective of later decades, and in\n(Introduction by Nicholas Clifford)\nGenre(s): Detective Fiction\n…(further down)\nKeyword(s): fiction (1623), romance (1132), Mystery (849)\nSECTION CHAPTER READER TIME\nPlay\n01 01 - Summer Lightning Nicholas Clifford (1930-2019)\n…(further down)\nPlay\n04 04 - At the Villa Rose Nicholas Clifford (1930-2019)\n00:23:22\nPlay\n…(more text below)\n(No line says \"Total running time\".)\n(81 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "84112989490efced",
+   "answer": "7:22:17",
+   "evidence": "7:22:17"
+  },
+  "s": 0.07,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"7:22:17\",\"evidence\":\"7:22:17\",\"url\":\"https://librivox.org/at-the-villa-rose-by-a-e-w-mason/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

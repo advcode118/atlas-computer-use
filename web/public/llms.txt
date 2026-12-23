@@ -29,7 +29,7 @@ The short version, for Claude Code:
 
 ## Good to know
 
-- For tasks and for lookups, call `act_start`, then `act_step` if more is needed, then `act_done`.
+- For tasks and for lookups, call `act_start`, then `act_step` if more is needed, then `act_done`. For the same question about several things, give the first to `act_start` and the rest in its `others`: one call answers them all.
 - It stops before sending anything (a form, a login, an order, a booking) unless the user approved it. Only set `allow_sends` when they did.
 - Before it buys, pays, posts, sends, deletes or books anything, Compass asks the user itself, in their app. You can't answer for them. **If the app can't show the question (it needs MCP elicitation), the step is refused.** The user can do that step themselves, use an app that can ask, or choose to add `--trust-agent-confirm` to Compass's arguments. Never add it without asking them. (New after 1.2.0, which doesn't know that setting.)
 - It opens a clean browser with none of the user's logins. It can type a password the user put in the task, and never saves it.

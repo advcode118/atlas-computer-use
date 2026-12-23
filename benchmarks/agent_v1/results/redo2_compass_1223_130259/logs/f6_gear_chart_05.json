@@ -1,0 +1,100 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On Sheldon Brown's gear calculator choose wheel size 622 mm (700C), tyre width 38 mm, crank length 170 mm, chainrings 48 and 32, custom sprockets 11, 21, 36, and show MPH @ 90 RPM. What is the speed in mph for the 48-tooth chainring with the 21-tooth sprocket?",
+   "start_url": "https://sheldonbrown.com/gear-calc.html",
+   "allow_sends": true
+  },
+  "s": 1.43,
+  "chars": 10160,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0d5f3439a1c272f9\",\"saved_routes\":[{\"skill_id\":\"act_839e786f849f20fe\",\"task\":\"On Sheldon Brown's gear calculator, choose wheel size 622 mm (700C), tyre width {nwidth} mm, crank length 170 mm, chainrings 46 and {ring2}, custom sprockets {rear1}, 19, {rear3}, and show Gear Inches. What is the value for the 46-tooth chainring with the 19-tooth sprocket?\",\"params\":[\"nwidth\",\"rear1\",\"rear3\",\"ring2\"],\"steps\":[\"fill textbox \\\"nWidth\\\" = \\\"{nwidth}\\\"\",\"choose combobox \\\"modeval\\\" = \\\"Gear inches\\\"\",\"fill textbox \\\"ring1\\\" = \\\"46\\\"\",\"fill textbox \\\"ring2\\\" = \\\"{ring2}\\\"\",\"fill textbox \\\"rear1\\\" = \\\"{rear1}\\\"\",\"fill textbox \\\"rear2\\\" = \\\"19\\\"\",\"fill textbox \\\"rear3\\\" = \\\"{rear3}\\\"\",\"click button \\\"Calculate\\\"\",\"click button \\\"Calculate\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_b1b7d220a2\",\"steps\":[\"fill textbox \\\"nWidth\\\" = \\\"28\\\"\",\"choose combobox \\\"crankdiam\\\" = \\\"{crank}\\\"\",\"choose combobox \\\"modeval\\\" = \\\"{units}\\\"\",\"fill textbox \\\"ring1\\\" = \\\"50\\\"\",\"fill textbox \\\"ring2\\\" = \\\"{target_chainring}\\\"\",\"fill textbox \\\"rear1\\\" = \\\"11\\\"\",\"fill textbox \\\"rear2\\\" = \\\"{target_sprocket}\\\"\",\"fill textbox \\\"rear3\\\" = \\\"28\\\"\",\"click button \\\"Calculate\\\"\",\"click button \\\"Calculate\\\"\"],\"inputs\":[\"crank\",\"units\",\"target_chainring\",\"target_sprocket\"],\"starts_on\":\"/gear-calc.html\",\"ends_on\":\"/gear-calc.html\"},{\"piece_id\":\"p_b9d51433f0\",\"steps\":[\"fill textbox \\\"nWidth\\\" = \\\"{nwidth}\\\"\",\"choose combobox \\\"modeval\\\" = \\\"Gear inches\\\"\",\"fill textbox \\\"ring1\\\" = \\\"46\\\"\",\"fill textbox \\\"ring2\\\" = \\\"{ring2}\\\"\",\"fill textbox \\\"rear1\\\" = \\\"{rear1}\\\"\",\"fill textbox \\\"rear2\\\" = \\\"19\\\"\",\"fill textbox \\\"rear3\\\" = \\\"{rear3}\\\"\",\"click button \\\"Calculate\\\"\",\"click button \\\"Calculate\\\"\"],\"inputs\":[\"nwidth\",\"ring2\",\"rear1\",\"rear3\"],\"starts_on\":\"/gear-calc.html\",\"ends_on\":\"/gear-calc.html\"},{\"piece_id\":\"p_ac5d1cfde5\",\"steps\":[\"choose combobox \\\"diameter\\\" = \\\"559: 26 x 1.00- x 2.125, fatbike tires up to 5 inches wide\\\"\",\"fill textbox \\\"nWidth\\\" = \\\"54\\\"\",\"choose combobox \\\"crankdiam\\\" = \\\"{crank}\\\"\",\"choose combobox \\\"modeval\\\" = \\\"Gear inches\\\"\",\"fill textbox \\\"ring1\\\" = \\\"38\\\"\",\"fill textbox \\\"ring2\\\" = \\\"24\\\"\",\"fill textbox \\\"rear1\\\" = \\\"12\\\"\",\"fill textbox \\\"rear2\\\" = \\\"21\\\"\",\"fill textbox \\\"rear3\\\" = \\\"36\\\"\",\"click button \\\"Calculate\\\"\"],\"inputs\":[\"crank\"],\"starts_on\":\"/gear-calc.html\",\"ends_on\":\"/gear-calc.html\"},{\"piece_id\":\"p_631481a060\",\"steps\":[\"choose combobox \\\"diameter\\\" = \\\"584: 650B, 26 x 1 1/2, \\\\\\\"27 five\\\\\\\", some 26\\\\\\\" tubulars, 599mm OD\\\"\",\"fill textbox \\\"nWidth\\\" = \\\"{tyre}\\\"\",\"choose combobox \\\"crankdiam\\\" = \\\"{cranks} mm\\\"\",\"choose combobox \\\"modeval\\\" = \\\"{units}\\\"\",\"fill textbox \\\"ring1\\\" = \\\"{ring}\\\"\",\"fill textbox \\\"rear1\\\" = \\\"10\\\"\",\"fill textbox \\\"rear2\\\" = \\\"18\\\"\",\"fill textbox \\\"rear3\\\" = \\\"44\\\"\",\"click button \\\"Calculate\\\"\",\"click button \\\"Calculate\\\"\"],\"inputs\":[\"tyre\",\"cranks\",\"units\",\"ring\"],\"starts_on\":\"/gear-calc.html\",\"ends_on\":\"/gear-calc.html\"}]}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator\nELEMENTS (use the number in `el`):\n[0] textbox \"q\"\n[1] button \"Search\" value=\"Search\"\n[2] link \"French\" href=https://www.sheldonbrown.com/braquets/index.html\n[3] link \"German\" href=https://www.sheldonbrown.com/gaenge-rechnen.html\n[4] link \"find us on FB\" href=https://www.facebook.com/pages/sheldonbrowncom/244713488907207\n[5] button \"PayPal - The safer, easier way to pay online!\" type=image near \"Translation of this article:\"\n[6] link \"Sheldon Brown photo\" near \"Sheldon Brown's\" href=https://www.sheldonbrown.com/eagle.html\n[7] link \"Sheldon \\\"Gain Ratio\\\" Brown\" near \"by Sheldon \\\"Gain Ratio\\\" Brown\" href=https://www.sheldonbrown.com/home.html\n[8] img \"Spoke Divider\" near \"Sheldon Brown's\"\n[9] link \"Many internal-gear hubs\" href=https://www.sheldonbrown.com/internal-gears.html\n[10] link \"some of the cassettes\" href=https://www.sheldonbrown.com/harris/k7.html\n[11] link \"cassette page\" near \"The selection of internal-gear hubs in the Calculator is up \" href=https://www.sheldonbrown.com/k7.html\n[12] link \"run a rollout test or calibrate by riding a measured distance\" href=https://www.sheldonbrown.com/cyclecomputer-calibration.html\n[14] combobox \"diameter\" value=\"622: 700C, \\\"29 inch\\\", \\\"28 x...\\\", tubulars, 28 x 1 1/2 F.13 C\" options=[\"622: 700C, \\\"29 inch\\\", \\\"28 x...\\\", tubulars, 28 x 1 1/2 F.13 Canada\", \"609: Rare Danish size, 27 x 1 1/2\", \"599: 26 x 1.25, x 1.375 -- old US size\", \"583: 700 D -- oddball size made by GT. 584 rim will work.\"] (51 in all)\n[15] textbox \"nWidth\" near \"Tire Width in mm\"\n[16] textbox \"nRollout\" near \"Rollout in mm, editable\"\n[17] combobox \"crankdiam\" near \"100 mm\" value=\"170 mm\" options=[\"170 mm\"] (25 in all)\n[18] combobox \"modeval\" near \"MPH @ 40 RPM\" value=\"Gain Ratios\" options=[\"Gear inches\", \"MPH @ 40 RPM\", \"MPH @ 60 RPM\", \"MPH @ 80 RPM\", \"MPH @ 90 RPM\", \"MPH @ 100 RPM\"] (15 in all)\n[19] textbox \"ring1\" near \"Chainring(s)\"\n[20] textbox \"ring2\" near \"Chainring(s)\"\n[21] textbox \"ring3\" near \"Chainring(s)\"\n[22] combobox \"cassette\" value=\"Custom Sprocket(s)\" options=[\"Custom Sprocket(s)\"] (194 in all)\n[23]-[35] textboxs \"rear1\", one by one up to \"rear13\" (so [29] is \"rear7\")\n[36] combobox \"hubmodel\" value=\"----- No planetary (internal) gears -----\" options=[\"Sturmey-Archer 3-speed fixed gear ASC\", \"Sturmey-Archer 3-speed fixed gear S3X\", \"----- No planetary (internal) gears -----\"] (114 in all)\n[37] button \"Calculate\" value=\"Calculate\"\n[38] img \"Spoke Divider\"\n[40] link \"internal-gear hubs\" href=https://www.sheldonbrown.com/internal-gears.html\n[44] img \"Spoke Divider\"\n[46] img \"Spoke Divider\"\n[48] link \"Gear Inches\" href=https://www.sheldonbrown.com/gloss_g.html#gearinch\n[51] img \"Spoke Divider\"\n[52] img \"Spoke Divider\"\n[53] img \"Spoke Divider\"\n[56] link \"SRAM/Sachs internal-gear hubs\" href=https://www.sheldonbrown.com/sachs-internal.html\n[57] link \"Shimano internal-gear hubs\" href=https://www.sheldonbrown.com/nexus-mech.html\n[60] link \"Mike Sherman's gear calculator\" near \"Mike Sherman's gear calculator.\" href=https://mike-sherman.github.io/shift/\n[62] link \"\\\"Rabbit, A Singlespeed and Fixed-gear Calculator\\\"\" href=http://software.bareknucklebrigade.com/\n[63] link \"\\\"Drive ratios of bicycle hub gears\\\"\" href=http://john-s-allen.com/gears/hubratios.htm\n[64] img \"Spoke Divider\"\n[65] img \"Spoke Divider\"\n[67] link \"Sheldon Brown on Facebook\" near \"What's New Sheldon Brown on Facebook Site Feedback & Questio\" href=https://www.facebook.com/shelbroco/\n[69] link \"Sheldon Brown\" near \"Articles by Sheldon Brown and Others\" href=https://www.sheldonbrown.com/home.html\n[79] link \"Fixed-Gear\" href=https://www.sheldonbrown.com/fixed/index.html\nPAGE TEXT:\nPicture \"Sheldon \\\"Gain Ratio\\\" Brown\": Spoke Divider\nSheldon Brown's\nDerailer Gear/Internal-Gear Calculator\nTranslation of this article:\nFrench \nGerman \nby Sheldon \"Gain Ratio\" Brown\nYou need to enter data for at least one chainring, and at least\none sprocket unless you choose a stock cassette.\nListing of internal hubs is A to Z by manufacturer, then by number of speeds, type and age.\nFichtel & Sachs, Sachs and SRAM are the same series of hubs, shown together under Sachs.\nThis page covers most internal hubs back to the original 1902 Sturmey-Archer.\nMany internal-gear hubs listed and some of the cassettes are no longer in production.\nThe calculator works in any Internet broswer whcih supports Javascript. Turn a cell phone horizontal. The outlines of data-entry fields may be faint on a phone but they are there.\nClicking on \"calculate\" generates two new output pages: a full-size one, and a small one which you might print out and tape to your bicycle's handlebar stem for reference. The small one may overlay the large one in a browser which supports tabs.You may have to adjust browser settings to allow display of popups to display both tabs.\nIf you do a calculation, then bring those to\n…(further down)\nThe selection of internal-gear hubs in the Calculator is up to date as of August 2026 for all models which are widely known,, and some rare antiques. The selection of cassettes is up to date as of February 2018 for Shimano, SRAM, SunRace and recent Campagnolo models. For brands and models not covered, or if building up a custom cassette, you will need to count sprocket teeth and enter the tooth counts under \"custom sprockets.\" Our cassette page links to additional information on cassette tooth counts.\nResults will generally be within 1% for tires with thin tread. They vary depending on air pressure and tread type. Surprisingly, tires with deep, knobby tread typically measure about 1% smaller than those with thin tread -- probably due to the relatively narrow rims commonly used with them. Fatbike tires running at very low pressure measure smaller yet, as much as 4% low compared with rollout tests.\n…(further down)\nPeter Heinle has an Excel spreadsheet online with the tooth counts of a large number of 10-through 13-speed cassettes\nWheel Size\n787: 36 in/\n686: 32 in\n…(further down)\n630: 27 x anything except \"27 five\" (584mm) and 609 mm\n622: 700C, \"29 inch\", \"28 x...\", tubulars, 28 x 1 1/2 F.13 Canada\n609: Rare Danish size, 27 x 1 1/2\n599: 26 x 1.25, x 1.375 -- old US size\n…(further down)\nRollout in mm, editable\nCrank Length\n100 mm\n105 mm\n…(further down)\nArticles by Sheldon Brown and Others\nWhat's New Beginners Bicycle Glossary Brakes Commuting Cyclecomputers Do-It-Yourself Essays and Fiction Family Cycling Fixed-Gear Frames Gears and Drivetrains Humor Old Bikes Repair Tips Singlespeed Tandems Touring Video Wheels Translations Sheldon - the man\nCopyright © 1998, 2008 Sheldon Brown\nHarris Cyclery Home Page\n…(more text below)\n(39 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "0d5f3439a1c272f9",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "38"
+    },
+    {
+     "verb": "choose",
+     "el": 18,
+     "value": "MPH @ 90 RPM"
+    },
+    {
+     "verb": "fill",
+     "el": 19,
+     "value": "48"
+    },
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "32"
+    },
+    {
+     "verb": "fill",
+     "el": 23,
+     "value": "11"
+    },
+    {
+     "verb": "fill",
+     "el": 24,
+     "value": "21"
+    }
+   ]
+  },
+  "s": 1.93,
+  "chars": 1782,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0d5f3439a1c272f9\",\"did\":[\"- fill textbox \\\"nWidth\\\" = \\\"38\\\" -> ok\",\"- choose combobox \\\"modeval\\\" = \\\"MPH @ 90 RPM\\\" -> ok\",\"- fill textbox \\\"ring1\\\" = \\\"48\\\" -> ok\",\"- fill textbox \\\"ring2\\\" = \\\"32\\\" -> ok\",\"- fill textbox \\\"rear1\\\" = \\\"11\\\" -> ok\",\"- fill textbox \\\"rear2\\\" = \\\"21\\\" -> ok\"]}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\nafter: [14] combobox \"diameter\" value=\"622: 700C, \\\"29 inch\\\", \\\"28 x...\\\", tubulars, 28 x 1 1/2 F.13 C\" op\n- [15] textbox \"nWidth\" near \"Tire Width in mm\"\n+ [15] textbox \"nWidth\" near \"Tire Width in mm\" value=\"38\"\nafter: [17] combobox \"crankdiam\" near \"100 mm\" value=\"170 mm\" options=[\"170 mm\"] (25 in all)\n- [18] combobox \"modeval\" near \"MPH @ 40 RPM\" value=\"Gain Ratios\" options=[\"Gear inches\", \"MPH @ 40 RPM\", \"MPH @ 60 RPM\", \"MPH @ 80 RPM\", \"MPH @ 90 RPM\", \"MPH @ 100 RPM\"] (15 in all)\n- [19] textbox \"ring1\" near \"Chainring(s)\"\n- [20] textbox \"ring2\" near \"Chainring(s)\"\n+ [18] combobox \"modeval\" near \"MPH @ 40 RPM\" value=\"MPH @ 90 RPM\" options=[\"Gear inches\", \"MPH @ 40 RPM\", \"MPH @ 60 RPM\", \"MPH @ 80 RPM\", \"MPH @ 90 RPM\", \"MPH @ 100 RPM\"] (15 in all)\n+ [19] textbox \"ring1\" near \"Chainring(s)\" value=\"48\"\n+ [20] textbox \"ring2\" near \"Chainring(s)\" value=\"32\"\nafter: [22] combobox \"cassette\" value=\"Custom Sprocket(s)\" options=[\"Custom Sprocket(s)\"] (194 in all)\n- [23]-[35] textboxs \"rear1\", one by one up to \"rear13\" (so [29] is \"rear7\")\n+ [23] textbox \"rear1\" near \"(1 or more)\" value=\"11\"\n+ [24] textbox \"rear2\" near \"(1 or more)\" value=\"21\"\n+ [25]-[35] textboxs \"rear3\", one by one up to \"rear13\" (so [30] is \"rear8\")"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "0d5f3439a1c272f9",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 25,
+     "value": "36"
+    },
+    {
+     "verb": "click",
+     "el": 37
+    }
+   ]
+  },
+  "s": 0.55,
+  "chars": 1206,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0d5f3439a1c272f9\",\"did\":[\"- fill textbox \\\"rear3\\\" = \\\"36\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\nafter: [15] textbox \"nWidth\" near \"Tire Width in mm\" value=\"38\"\n- [16] textbox \"nRollout\" near \"Rollout in mm, editable\"\n+ [16] textbox \"nRollout\" near \"Rollout in mm, editable\" value=\"2190.6\"\nafter: [24] textbox \"rear2\" near \"(1 or more)\" value=\"21\"\n- [25]-[35] textboxs \"rear3\", one by one up to \"rear13\" (so [30] is \"rear8\")\n+ [25] textbox \"rear3\" near \"(1 or more)\" value=\"36\"\n+ [26]-[35] textboxs \"rear4\", one by one up to \"rear13\" (so [31] is \"rear9\")\nafter: PAGE TEXT:\n+ Box \"nRollout\": 2190.6\nafter: Clicking on \"calculate\" generates two new output pages: a full-size one, and a small one which you m\n- If you do a calculation, then bring those to\n+ If you do a calculati\nNEW ON THE PAGE:\nLast Updated: 12/23/2026 13:05:17 by John Allen\nDialog: Rollout has been calculated. Adjust it if you like, then click Calculate again to continue."
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "0d5f3439a1c272f9",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 37
+    }
+   ]
+  },
+  "s": 0.72,
+  "chars": 651,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0d5f3439a1c272f9\",\"did\":[\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator Sticker\nTABS (switch_tab value = number): [0] https://sheldonbrown.com/gear-calc.html; [1] about:blank; [2] (current) about:blank\nELEMENTS (use the number in `el`):\n[0] button \"PRINT\" near \"31.8 21.2\" value=\"PRINT\"\nPAGE TEXT:\nThis small version of the chart can be printed, cut out, and taped to your bicycle for reference.\n31.8\t21.2\n16.6\t11.1\n9.7\t6.5\nDialog: Rollout has been calculated. Adjust it if you like, then click Calculate again to continue."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0d5f3439a1c272f9",
+   "answer": "16.6",
+   "evidence": "16.6\t11.1"
+  },
+  "s": 0.06,
+  "chars": 142,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"16.6\",\"evidence\":\"16.6 11.1\",\"url\":\"https://sheldonbrown.com/gear-calc.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

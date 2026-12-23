@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, span, when
@@ -395,7 +395,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (['input', 'textarea'].includes(t)) { o.value = sp.type === 'password' ? (e.value ? '(filled)' : '') : (e.value || '').slice(0, 60); }
     if (['checkbox', 'radio'].includes(sp.role) || sp.role === 'switch') o.checked = !!(e.checked || e.getAttribute('aria-checked') === 'true');
     if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
-      o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
+      o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.last = all[all.length - 1]; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
     if (sp.role === 'slider' && t !== 'input') o.value = e.getAttribute('aria-valuenow') || '';
     if (t === 'select' && e.multiple) o.value = [...e.selectedOptions].map(x => norm(x.text)).join('; ');
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
@@ -737,6 +737,15 @@ OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elem
   if (!t || t === document.body) return '';
   return (t.innerText || (t.shadowRoot ? [...t.shadowRoot.children].map(x => x.innerText || '').join(' ').trim() : '') || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
 
+# The empty layer that some cookie notices leave over the whole page once they are answered: it takes no more clicks. Not while
+# any box is open, and never a layer that says something.
+VEIL_JS = """(e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  const seen = x => { const q = x.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(x).visibility !== 'hidden'; };
+  if (!t || e.contains(t) || t.contains(e) || (t.innerText || '').trim() || t.shadowRoot || ['aria-label', 'aria-labelledby', 'title', 'role'].some(a => t.getAttribute(a)) || !/cookie|consent|gdpr/i.test(t.id + ' ' + t.className) || [...t.querySelectorAll('*')].some(seen)) return false;
+  const b = t.getBoundingClientRect(); if (getComputedStyle(t).position !== 'fixed' || b.width < innerWidth * .95 || b.height < innerHeight * .95) return false;
+  if ([...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],iframe')].some(x => seen(x) && getComputedStyle(x).position === 'fixed')) return false;
+  t.style.pointerEvents = 'none'; return true; }"""
+
 # The button that closes the cookie notice (or the call to subscribe) lying over an element, numbered so it can be clicked:
 # first one that refuses, then one that only closes, then one that accepts. Any other box over the page is not touched.
 WAY_OUT_JS = "(e, i) => {" + _PRELUDE + r"""
@@ -829,7 +838,7 @@ def _low(s: Any) -> str:
 
 
 def _mask(s: Any) -> str:
-    return re.sub(r"\d+", "#", _low(s))
+    return re.sub(r"\d{1,3}(?:,\d{3})+|\d+", "#", _low(s))
 
 
 def _lines(text: str) -> list[str]:
@@ -878,21 +887,84 @@ def is_id(name: str, value: str) -> bool:
                 or re.fullmatch(r"(?=\w*\d)[0-9a-f-]{8,}|\d{5,}", value, re.I))
 
 
+_NUMBER = re.compile(r"(?=\w*\d)[0-9a-f-]{8,}|[A-Za-z]{0,3}\d{3,}|(?=[A-Z]*\d)[A-Z0-9]{8,12}")  # 00502851, tt0111161, B08N5WRWNW
+
+
+def by_number(start: str, params: dict[str, str], head: str) -> str:
+    """The address of a page that is about one value of the task but has only the site's own number for it ("/company/00502851"),
+    with a gap that nothing can fill but another address the client gives: ``/company/{company:id}``."""
+    at = urlsplit(start)
+    parts, about = at.path.split("/"), [n for n, v in params.items() if re.search(r"[^\W\d_]{3}", str(v)) and value_in(head, {n: v})]
+    nth = [i for i, p in enumerate(parts) if _NUMBER.fullmatch(p)]
+    if "{" in at.path + at.query or len(about) != 1 or len(nth) != 1:
+        return start
+    parts[nth[0]] = "{" + about[0] + ":id}"
+    return urlunsplit(at._replace(path="/".join(parts)))
+
+
+_VERSUS = re.compile(r"(?<![^\W_])(?:vs|versus|compar(?:e|ed|ing|ison)|differences? between)(?![^\W_])")
+_ANOTHER = re.compile(r"[ ,:-]{1,3}(?:\d+|[ivx]{1,4}|jr|sr|junior|senior|(?:vol|volume|part|book|season)[ .]*(?:\d+|[ivx]+|one|two|three)|pro|plus|max|mini|ultra|lite|xl)(?![^\W_])")
+
+
+def names_page(value: str, head: str) -> bool:
+    """Does a page's title or heading have every word of ``value`` in it: "Dash 8-400" in "DHC-8-400 Dash 8 DH8D"?"""
+    words = re.findall(r"[^\W_]+", _low(value))
+    if not words or _VERSUS.search(_low(head)) and not _VERSUS.search(_low(value)):
+        return False  # "Lentils vs Quinoa" is about neither
+    after = [_low(head)[m.end():] for m in re.finditer(r"(?<![^\W_])" + r"[\W_]+".join(map(re.escape, words)) + r"(?![^\W_])", _low(head))]
+    if after and all(_ANOTHER.match(x) for x in after):
+        return False  # "Golden Hours 2" for "Golden Hours"
+    return set(words) <= set(re.findall(r"[^\W_]+", _low(head)))
+
+
+def is_title(value: str, head: str) -> bool:
+    """Is ``value`` all that a heading says, or a part of the title between its bars: "Dune", never "Dune Messiah" or "Dune and Arrakis"?"""
+    words = lambda x: re.findall(r"[^\W_]+", _low(x))  # noqa: E731
+    return bool(words(value)) and any(words(x) == words(value) for x in re.split(r"\n|\s[|\u2013\u2014\u00b7-]\s", head))
+
+
+def whole_in(value: str, path: str) -> bool:
+    """Does an address have ``value`` as a part of its own: Ernest Bramah in "/golden-hours-by-ernest-bramah/", not in "...-bramah-jr/"?"""
+    v = _clean(value)
+    return len(v) > 3 and bool(re.search(rf"(?:/|-(?:by|and|with|in|of|from)-){re.escape(v)}(?:$|[/.]|-(?:by|and|with|in|of|from)-)", path.lower()))
+
+
 def own_page(skill: dict) -> bool:
     """Does a route start on the page of the thing itself, at an address with more in it than the task says
     ("/paintings/jan-van-eyck-{painting:slug}", "?cpu={cpu}&id=4325")? Only the client can tell the address of another one's."""
     at = urlsplit(skill.get("start_url") or "")
-    return any("{" in p and re.search(r"[^\W\d_]{2}|\d{3}", re.sub(r"\{[^{}]*\}|\.(?:html?|php|aspx?|jsp)$", "", p)) for p in at.path.split("/")) or (
+    return ":id}" in at.path or any("{" in p and re.search(r"[^\W\d_]{2}|\d{3}", re.sub(r"\{[^{}]*\}|\.(?:html?|php|aspx?|jsp)$", "", p)) for p in at.path.split("/")) or (
         "{" in at.path + at.query and any("{" not in v and is_id(k, v) for k, v in parse_qsl(at.query)))
+
+
+_CODE = re.compile(r"[A-Z]{2,3}|[a-z]{2}")  # ?q={town}&country=GB
+
+
+def same_kind(saved: str, url: str) -> bool:
+    """Is ``url`` the page of another thing of the kind a saved route starts on: ``/dog-breeds/{breed:slug}/`` and ``/dog-breeds/samoyed/``?"""
+    a, b = urlsplit(saved), urlsplit(url)
+    x, y = a.path.strip("/").split("/"), b.path.strip("/").split("/")
+    q, r = parse_qsl(a.query, keep_blank_values=True), parse_qsl(b.query, keep_blank_values=True)
+    return ("{" in a.path or own_page({"start_url": saved})) and site_of(saved) == site_of(url) and len(x) == len(y) and all(
+        _NUMBER.fullmatch(t) if ":id}" in p else "{" in p or p.lower() == t.lower() for p, t in zip(x, y)) and len(q) == len(r) and all(
+        k == m and ("{" in v or is_id(k, v) or v == w or "{" in a.query and _CODE.fullmatch(v) and _CODE.fullmatch(w)) for (k, v), (m, w) in zip(q, r))
 
 
 def _slug(v: str) -> str:
     return str(v).lower().replace(" ", "-")
 
 
+def _clean(v: str) -> str:
+    """"Kai Lung's Golden Hours" as most sites write it in an address: kai-lungs-golden-hours."""
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"['\u2019]", "", str(v).lower())).strip("-")
+
+
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
+AMOUNT = re.compile(r"\d+(?:[.,]\d+)? ?[^\W\d_]{1,5}")  # with its unit
 _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
+    "clean": _clean,
+    "id": lambda v: "",  # the site's own number for it: only an address the client gives has another one's
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
     "digits": lambda v: (re.fullmatch(r"[^\W\d_]{1,5}[-\u2010\u2011 ]?(\d+)", v.strip()) or ("", ""))[1],  # a code; never "5.5 years"
@@ -901,6 +973,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
+    "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
     **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
 }
@@ -918,7 +991,9 @@ def part_of(typed: str, params: dict[str, str]) -> str:
         v = str(value)
         if _low(v) == _low(typed):
             return ""
-        if typed.isdigit() and _PARTS["digits"](v) == typed:
+        if AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
+            got.append("{" + name + ":joined}")
+        elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
         elif len(v.split()) > 1 and len(typed) > 2:
             got += ["{" + name + ":" + k + "}" for k in ("last", "first") if _low(_PARTS[k](v)) == _low(typed)]
@@ -954,12 +1029,18 @@ def also_called(value: str) -> list[str]:
     return [value, it, it[:3], *(["sept"] if it == "september" else [])] if it else [value]
 
 
+def _written(v: str) -> list[str]:
+    """How an address writes a value: as Python would, as a form sends it, and as a page's own script does ("Lentils,%20raw")."""
+    return list(dict.fromkeys([v, quote(v), quote_plus(v), quote_plus(v, safe="*"), quote(v, safe="!*'()~"), quote(v, safe="!*'()~;,/?:@&=+$"),
+                               quote_plus(v, safe="!*'()~;,/?:@$")]))
+
+
 def value_in(text: str, params: dict[str, str]) -> bool:
     """Does a parameter's value occur in ``text`` as a whole piece (not inside a longer word: "user" in "#username")?"""
     for v in (str(x) for x in params.values()):
         if len(v) < 2:
             continue
-        for f in {v, quote(v), quote_plus(v), _slug(v), v.replace(" ", "_")}:
+        for f in {*_written(v), _slug(v), v.replace(" ", "_")}:
             if re.search(_bounded(f), text, flags=re.I):
                 return True
     return False
@@ -1004,10 +1085,11 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
             rest = _outside_gaps(rest, lambda x: re.sub(r"(?<=[=/])" + re.escape(quote_plus(v)) + r"(?=$|[&/#?])",
                                                         "{" + name + "}", x))
             continue
-        forms = [(f, "{" + name + "}") for f in (v, quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()),
-                                                    quote(v.upper()), quote_plus(v.upper()))]  # /file-extension/EPUB for "epub"
+        forms = [(f, "{" + name + "}") for f in (*_written(v), *_written(v.lower()), *_written(v.upper()))]  # /file-extension/EPUB for "epub"
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
+            forms.append((_clean(v), "{" + name + ":clean}"))
+            forms += [(x, "{" + name + ":joined}") for x in _written(_PARTS["joined"](v)) if x]
             forms.append((v.replace(" ", "-"), "{" + name + ":dashed}"))
             forms.append((v.lower().replace(" ", "_"), "{" + name + ":under}"))
             forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
@@ -1136,7 +1218,7 @@ def _taken(want: str, have: str) -> str:
 def open_words(url: str, words: set[str]) -> str:
     """Let what a suggestion said of the thing it names ("Czech Republic" beside "Prague") be another thing's, in an address
     or in the line of the answer."""
-    forms = sorted({f for w in words for f in (w, quote(w), quote_plus(w), _slug(w), w.replace(" ", "_"))}, key=len, reverse=True)
+    forms = sorted({f for w in words for f in (*_written(w), _slug(w), w.replace(" ", "_"))}, key=len, reverse=True)
     if not forms:
         return url
     rx = re.compile(r"(\{[^{}]*\})|(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))(?:" + "|".join(map(re.escape, forms)) + r")(?![A-Za-z0-9=])", re.I)
@@ -1151,6 +1233,13 @@ def open_fields(url: str, fields: set[str]) -> str:
         return url
     return head + "?" + "&".join(k + "={*}" if eq and "{" not in v and unquote_plus(k) in fields else k + eq + v
                                  for k, eq, v in (kv.partition("=") for kv in query.split("&")))
+
+
+def mirrored(before: str, after: str) -> set[str]:
+    """The parts of a page's address that changed while it stayed the same page: where it notes what is in its boxes."""
+    a, b = urlsplit(before), urlsplit(after)
+    old = parse_qsl(a.query, keep_blank_values=True)
+    return {k for k, v in parse_qsl(b.query, keep_blank_values=True) if (k, v) not in old} if a.path == b.path else set()
 
 
 def _shown(needle: str, text: str, *, loose: bool = True) -> bool:
@@ -1245,7 +1334,7 @@ def _scrub(obj: Any, hide: list[str], *, redact_tokens: bool = False) -> Any:
     """A form sent by GET puts the password in the address (``?password=...``): no copy of it may reach a trace."""
     if isinstance(obj, str):
         for v in sorted({str(h) for h in hide if h}, key=len, reverse=True):
-            for f in {v, quote(v), quote_plus(v)}:
+            for f in _written(v):
                 obj = re.sub(r"(?<![A-Za-z0-9])" + re.escape(f) + r"(?![A-Za-z0-9])", "(secret)", obj)
         if redact_tokens:
             obj = _SECRET_TOKEN_RE.sub("(redacted)", obj)
@@ -1365,6 +1454,7 @@ class Tab:
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
+        self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
@@ -2050,7 +2140,7 @@ class Tab:
             elif verb == "choose" and self._of(loc, "e => e.tagName !== 'SELECT'"):
                 from compass.lists import pick_option
                 if why := pick_option(self._in(tab, sel), loc, str(value), tab.wait_for_timeout,
-                                      lambda option: commits("click", "", self._of(option, STAKES_JS))):
+                                      lambda option: commits("click", "", self._of(option, STAKES_JS)), self.begins):
                     raise PageError(why)
                 self.chose_in = sel
             elif verb == "choose":
@@ -2290,6 +2380,9 @@ class Tab:
             if "performing click" in msg:
                 raise  # it may have been clicked: never twice
             if "intercepts pointer events" in msg:
+                if loc.evaluate(VEIL_JS):
+                    loc.click(timeout=1500)
+                    return
                 over = loc.evaluate(OVER_JS)
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
@@ -2491,9 +2584,16 @@ class Tab:
     TITLE_JS = "() => { const of = (tag) => [...document.querySelectorAll(tag)].map(e => e.innerText.trim()).filter(Boolean); return [document.title, ...(of('h1').length ? of('h1').slice(0, 4) : of('h2').slice(0, 1))]; }"
     HEAD_JS = "() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"
 
+    def head(self) -> str:
+        """The page's title and its main heading. Those below it also name others ("compare with ...")."""
+        try:
+            return "\n".join(self.on(lambda tab: tab.evaluate(self.TITLE_JS)))
+        except Exception:  # noqa: BLE001
+            return ""
+
     def is_headed(self, values: list[str]) -> bool:
-        """Does the page's title or its main heading say what the task names? Those below it also name others ("compare with ...")."""
-        head = "\n".join(self.on(lambda tab: tab.evaluate(self.TITLE_JS)))
+        """Does the page's title or its main heading say what the task names?"""
+        head = self.head()
         return any(value_in(head, {"v": v}) for v in [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values)
 
     def is_about(self, values: list[str]) -> bool:
@@ -2625,6 +2725,9 @@ class Tab:
             self._download_dir = None
 
 
+_TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
+
+
 def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
     """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
     the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
@@ -2650,6 +2753,9 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     for hits in said.values():
         for i in set(hits):
             worth[i] = worth.get(i, 0.0) + 1 / len(set(hits))
+    brief = more < MORE_CHARS
+    if brief:  # an essay about loans says every word of the task: a short line that says one is worth more
+        worth = {i: v / max(1.0, len(low[i]) / 150) for i, v in worth.items()}
     room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
     at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
@@ -2661,8 +2767,10 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
             part = add(i, part)
         room -= more // 2 - part
     for i in sorted(worth, key=lambda n: (-worth[n], n)):
+        if brief and keep and len(low[i]) > 300 and not _TELLS.search(lines[i]):
+            continue
         for k in (i, i + 1, i - 1, i + 2):
-            if room > 0:
+            if room > 0 and not (brief and k != i and 0 <= k < len(low) and len(low[k]) > 300):
                 room = add(k, room)
     out, last = [text[:most]], -1
     for i in sorted(keep):
@@ -2772,7 +2880,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         if "checked" in e:
             bits.append("checked" if e["checked"] else "unchecked")
         if e.get("options"):
-            bits.append("options=" + says(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > 12 else ""))
+            bits.append("options=" + says(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > len(e["options"][:12]) else ""))
         if href:
             bits.append(f"href={href}")
         if e.get("disabled"):
@@ -2925,12 +3033,12 @@ def acting_params(skill: dict) -> set[str]:
     A parameter that only shows up in what the page says afterwards does not steer anything, so a route with one
     replays only the task it was learned on (an exact repeat), never one with another value.
     """
-    used: set[str] = set()
+    used: set[str] = set(skill.get("about") or [])  # those have to be in the heading of the page the answer is read from
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
     tied = False
     for st in skill.get("steps") or []:
         if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):
-            used.clear()  # whatever the values chose so far, this goes to the same one thing every time
+            used = set(skill.get("about") or [])  # whatever the values chose so far, this goes to the same one thing every time
             tied = True
             continue
         t, t2 = st.get("target") or {}, st.get("target2") or {}
@@ -3598,6 +3706,22 @@ def section_of(line: str, text: str, heads: list, task: str, params: dict[str, s
                     any(_mask(x) == _mask(head) and _low(x) != _low(head) for _, _, x in parts)) and (best is None or b - a < best[0]):
                 best = (b - a, [kind, templatize(head, params)])
     return best and best[1]
+
+
+def own_part(spec: dict[str, Any], line: str, text: str, heads: list, params: dict[str, str]) -> list[str] | None:
+    """The part the answer's line stands in, when several parts have a line like it and this one has it once: the "Off Peak: £4.00"
+    under "Fares", not one of those under "Alternative fares". The heading must be the page's own words. [kind, heading]."""
+    alike = lambda part: (every := [], read_answer({**spec, "fresh": False}, part, params, every_one=every))[0]  # noqa: E731
+    if spec.get("kind") != "pattern" or len({_low(x) for x in alike(text)}) < 2:
+        return None
+    lines = _lines(text)
+    for kind in sorted({k for k, _ in heads if k[0] == "H"}, reverse=True):  # the closest heading first
+        parts = _parts(text, heads, kind)
+        for a, b, head in parts:
+            if _low(line) in [_low(x) for x in lines[a + 1:b]] and len(alike("\n".join(lines[a + 1:b]))) == 1:
+                plain = not re.search(r"\d", head) and re.search(r"[^\W\d_]{3}", head) and not value_in(head, params)
+                return [kind, head] if plain and [_low(x) for _, x in heads].count(_low(head)) == 1 and any(alike("\n".join(lines[c + 1:d])) for c, d, _ in parts if c != a) else None
+    return None
 
 
 def in_section(section: list[str], text: str, heads: list, values: dict[str, str]) -> str | None:

@@ -13,7 +13,7 @@ import re
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
@@ -22,10 +22,12 @@ from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, moves, times_in
 from compass import fields
 from compass.actions import (
+    AMOUNT,
     ALL_VERBS,
     DISMISS,
     NO_TARGET,
     Gone,
+    by_number,
     counted_fact,
     cuts_a_word,
     drop_text,
@@ -44,6 +46,7 @@ from compass.actions import (
     numbered_page,
     other_question,
     own_page,
+    own_part,
     part_of,
     likeliest,
     lines_around,
@@ -87,6 +90,11 @@ from compass.actions import (
     turned_away,
     route_skill,
     run_step,
+    mirrored,
+    is_title,
+    names_page,
+    whole_in,
+    same_kind,
     same_step,
     same_place_asked,
     says_fixed,
@@ -497,7 +505,7 @@ class ActionRunner:
                 t_rep = time.monotonic()
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
-                                                                 exact=how == "exact",
+                                                                 exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
@@ -751,6 +759,8 @@ class ActionRunner:
 
     @staticmethod
     def _start_ok(skill: dict, url: str, values: dict) -> bool:
+        if ":id}" in (skill.get("start_url") or ""):
+            return same_kind(skill["start_url"], url)
         return _low(_path_key(fill_in(skill.get("start_url") or "", values))) == _low(_path_key(url)) and \
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
@@ -778,7 +788,13 @@ class ActionRunner:
             tab.ready()
         if begin:
             told = _low(" ".join(tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", tab.url()))
-            if not all(re.search(_bounded(_low(v)), told) for v in values.values()) or headed and not tab.is_headed(list(values.values())):
+            here = [v for n, v in values.items() if n not in (skill.get("about") or [])]  # for those see _is_about
+            at, path = urlsplit(skill["start_url"]).path, unquote(urlsplit(begin).path)
+            # an address that is not just what the route's own would be ("...-by-ernest-bramah-jr") may be another one's
+            other = [] if _low(unquote(fill_in(at, values))) == _low(path) else [v for n, v in values.items() if "{" + n in at and "{" + n + ":id}" not in at]
+            if not all(re.search(_bounded(_low(v)), told) for v in here) or headed and here and not tab.is_headed(here) or not all(
+                    names_page(v, tab.head()) or whole_in(v, path) for v in other) or skill.get("titled") and (headed or other) and not any(
+                    is_title(v, tab.head()) for v in values.values()):
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
         if not start:
@@ -903,7 +919,7 @@ class ActionRunner:
                     trace.steps[-1].update(ok=False, check=str(exc))
             trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
             if tab.strayed:  # in the middle of the list: whoever carries on starts afresh
-                tab.act("goto", "", fill_in(skill["start_url"], values))
+                tab.act("goto", "", begin or fill_in(skill["start_url"], values))
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
@@ -917,7 +933,7 @@ class ActionRunner:
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
-                if answer is not None and (reacted or how == "beside"):
+                if answer is not None and (reacted or how == "beside") and self._is_about(tab, cand, values):
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
                     return tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
@@ -926,6 +942,14 @@ class ActionRunner:
                 break
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
+
+    @staticmethod
+    def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
+        """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
+        instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
+        head, path = tab.head(), unquote(urlsplit(tab.state()[0]).path)
+        said = [str(values.get(n) or "") for n in skill.get("about") or []]
+        return not said or any((is_title if skill.get("titled") else names_page)(v, head) for v in values.values() if v) and all(names_page(v, head) or whole_in(v, path) for v in said)
 
     @staticmethod
     def _named_by(step: dict, values: dict[str, str]) -> str:
@@ -1071,8 +1095,11 @@ class ActionRunner:
     def _not_needed(tab: Tab, steps: list[dict], i: int, why: str, values: dict, follow: bool) -> bool:
         """A failed step that the route can do without: closing a banner that is not there, or a step that went straight
         to the address the next one (closing an advert) was recorded to reach."""
-        if why == "target_missing":
-            return bool(DISMISS.search((steps[i].get("target") or {}).get("name") or "")) and i + 1 < len(steps)
+        name = (steps[i].get("target") or {}).get("name") or ""
+        if why == "off_route" and _path_key(tab.state()[0]).partition("?")[0] != str(steps[i].get("before") or "").partition("?")[0]:
+            return False
+        if why in ("target_missing", "off_route"):  # the last step only when it answers a cookie notice: "Close" may be what was asked for
+            return bool(DISMISS.search(name)) and (i + 1 < len(steps) or bool(re.search(r"cookie|consent|^(?:accept|reject|allow|decline) all$", name, re.I)))
         if why != "no_change" or i + 1 >= len(steps) or not DISMISS.search((steps[i + 1].get("target") or {}).get("name") or ""):
             return False
         goal = (steps[i + 1].get("after") or {}).get("url")
@@ -1104,7 +1131,7 @@ class ActionRunner:
             old = set()  # another page: a price that the start page also shows is this page's own here
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
-                    "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or []):
+                    "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
             text = in_section(spec["section"], text, tab.sections(), values)
@@ -1152,6 +1179,8 @@ class ActionRunner:
         gaps = lambda *xs: set(re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
         acting = acting_params({**skill, "answer": {}})
         alike = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
+        if alike and skill.get("read_at"):
+            return None, "", ""  # another page, where nothing says which of them is meant
         if spec.get("head") and (answer is None or alike):  # several lines begin like the heading ("425 Too Early"), or it has another first name
             kind, nth, count = spec["head"]
             said = said_in_heads(spec, tab.heads(), kind, values)
@@ -1489,8 +1518,8 @@ class ActionRunner:
         return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"]), "table": data.get("table")}
 
     def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],
-                   history: list[str]) -> tuple[bool, dict | None]:
-        """Do up to 6 steps on the page as ``obs`` showed it, recording each; stop at the first failure or new page.
+                   history: list[str], most: int = 6) -> tuple[bool, dict | None]:
+        """Do up to ``most`` steps on the page as ``obs`` showed it, recording each; stop at the first failure or new page.
 
         Returns (all done, a result to stop with: approval needed)."""
         els = {e["i"]: e for e in obs.get("els") or []}
@@ -1498,7 +1527,7 @@ class ActionRunner:
         batch_ok = bool(steps)
         t_batch = time.monotonic()
         try:
-            for step_pos, st in enumerate(steps[:6]):
+            for step_pos, st in enumerate(steps[:most]):
                 verb, idx, value = st.get("verb"), st.get("el"), str(st.get("value") or "")
                 if verb not in ALL_VERBS:
                     history.append(f"- {verb!r}: unknown verb; nothing done")
@@ -1582,7 +1611,7 @@ class ActionRunner:
                     break
                 recorded.append(row)
                 if row.get("url_after") != start_url:
-                    ahead = steps[step_pos + 1] if step_pos + 1 < len(steps[:6]) else {}
+                    ahead = steps[step_pos + 1] if step_pos + 1 < len(steps[:most]) else {}
                     if urlsplit(str(row.get("url_after")))[:3] != urlsplit(start_url)[:3] or not tab.still_there(ahead.get("el")):
                         break
                     start_url = row["url_after"]  # the page only wrote the choice into its own address
@@ -1674,6 +1703,7 @@ class ActionRunner:
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
             sent_before = len(tab.sent)
+            tab.begins = []
             try:
                 tab.act(verb, sel, value, sel2)
             except Gone:  # drawn again a moment ago: nothing was done yet
@@ -1681,6 +1711,10 @@ class ActionRunner:
                 if not got.get("ok"):
                     raise
                 tab.act(verb, got["sel"], value, sel2)
+            finally:
+                chosen, tab.begins = tab.begins, None
+            if chosen:
+                row["value"] = value = chosen[-1]
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
@@ -1866,7 +1900,7 @@ class ActionRunner:
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
-                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "sections": tab.sections()}
+                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
 
     def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict], about: list[str], text: str) -> dict[str, Any] | None:
         """Where one value of a table came from: a page noted earlier, the page now, or the task's own words. ``about``: the other
@@ -1940,7 +1974,7 @@ class ActionRunner:
                 target2["cands"] = [c for c in target2.get("cands") or [] if not value_in(c, params)]
             box = (target or {}).get("tag") in ("input", "textarea", "select") and (target or {}).get("role") != "button"
             v_name = _param_for(value, params, password=is_secret, used=used) if value and not row.get("gap") else None
-            part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not box or row["verb"] != "fill" or len(value) < 2 else part_of(value, params)
+            part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) or len(value) < 2 else part_of(value, params)
             if part and not row.get("gap"):
                 parts[value] = part
             if v_name:
@@ -2017,6 +2051,9 @@ class ActionRunner:
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
+            if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
+                said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
+                fields |= {k for k in mirrored(row.get("before") or "", now) if "{" not in said.get(k, "")}
             if row["verb"] == "click" and target and target.get("role") == "option" and "{" in str(target.get("name") or ""):
                 beside.update(w.strip() for k in ("name", "near") for w in re.split(r"\{[^{}]*\}|,| [-\u2013] ", str(target.get(k) or "")) if len(re.findall(r"[^\W\d_]", w)) > 2)
             for where in (step, step["after"]):
@@ -2080,6 +2117,13 @@ class ActionRunner:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
+        if not moved and not any((s.get("after") or {}).get("url") for s in steps):
+            skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
+        if any(n not in secret and is_title(v, out.get("head") or "") for n, v in params.items()):
+            skill["titled"] = True  # so is the page of another one: "Dune Messiah" is not the page of "Dune"
+        about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "")]
+        if about and ("{" in templatize(out.get("final_url") or "", params, url=True) or ":id}" in skill["start_url"]):
+            skill["about"] = about  # it steers nothing, but the page of another one has that one's name in its heading
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
                 s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):
             return False  # "next Friday" was typed as a date that is another one next week
@@ -2111,6 +2155,8 @@ class ActionRunner:
                 answer_spec.update(kind="pattern", pre="", post="")
             answer_spec["above"] = templatize(under[0], params)
             answer_spec.pop("row", None)
+        if answer_spec.get("row") and not re.search(r"[\d{]", answer_spec["pre"]) and names_it(answer_spec["pre"], task, params):
+            del answer_spec["row"]  # "Copper, Cu | 0.754 mg | ...": the row is headed by what the task asks for, not by data
         if answer_spec["kind"] == "pattern" and not answer_spec.get("row") and re.fullmatch(r"\d[\d.,]*", answer_spec["answer"]) and \
                 re.fullmatch(r"\s*\([^(){}]*\)", answer_spec["post"]) and asked_for(answer_spec["pre"], task, params):
             answer_spec["note"] = True  # what stands in the brackets is about this one answer
@@ -2172,7 +2218,8 @@ class ActionRunner:
             answer_spec["cross"] = got["cross"]
             return answer_spec, under
         own_card = answer_spec.get("card") or answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))
-        if "acting" in out and not own_card and (part := section_of(got["evidence"], out.get("final_text") or "", out.get("sections") or [], task, params, out["acting"])):
+        if "acting" in out and not own_card and (part := section_of(got["evidence"], out.get("final_text") or "", out.get("sections") or [], task, params, out["acting"]) or (
+                None if under or answer_spec.get("el") else own_part(answer_spec, got["evidence"], out.get("final_text") or "", out.get("sections") or [], params))):
             answer_spec["section"] = part
             for k in ("beside", "place", "head", "newest"):
                 answer_spec.pop(k, None)

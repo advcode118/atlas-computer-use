@@ -4,6 +4,7 @@ Opens the list, finds the one option of that name (scrolling the list, or typing
 clicks it. Nothing else is clicked, and an option whose name would send, buy or delete something is not chosen this way."""
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, Callable
 
@@ -55,8 +56,13 @@ def _called(opts: list, value: str) -> list[int]:
     return whole or [n for n, (_, own, _) in enumerate(opts) if any(same_option(x, value) for x in own)]
 
 
-def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], stakes: Callable[[Any], str]) -> str:
-    """Chooses ``value`` in the list that ``loc`` opens. Returns "" or why it could not."""
+def _begins(text: str, value: str) -> bool:
+    return bool(re.match(re.escape(_low(value)) + r"(?![^\W_])", _low(text)))
+
+
+def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], stakes: Callable[[Any], str], begins: list[str] | None = None) -> str:
+    """Chooses ``value`` in the list that ``loc`` opens. Returns "" or why it could not. ``begins``: the only option that begins
+    with it will do ("Epping Underground Station" for "Epping"), and its name is put in there."""
     if not _low(value):
         return "no option was named"
     look = lambda how="": loc.evaluate(OPTIONS_JS, how)  # noqa: E731
@@ -95,7 +101,7 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
         opts = shows(2500 if typed else 400)
         look("top") and wait(80)
         end = time.monotonic() + ((2.5 if opts else 0.3) if typed else 8)
-        more = True
+        more, same, since = True, [], time.monotonic()
         while True:
             opts = look()
             seen += [text for text, _, _ in opts if text not in seen]
@@ -105,6 +111,10 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
             if types and not typed:
                 break  # the name typed into it finds it sooner than the whole list read
             if typed:  # what it looks up may still be on its way
+                if (now := [text for text, _, _ in opts if _begins(text, value)]) != same:
+                    same, since = now, time.monotonic()
+                elif now and begins is not None and time.monotonic() - since > 0.8:
+                    break  # it has answered, with longer names
                 look("down")
                 wait(100)
                 continue
@@ -114,6 +124,11 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
             seen += [text for text in dict.fromkeys(names) if text not in seen]
         if at:
             break
+    if not at and begins is not None and len(part := {_low(x) for x in seen if _begins(x, value)}) == 1:
+        at = [n for n, (text, _, _) in enumerate(opts) if _low(text) in part]
+        if len(at) == 1:
+            value = opts[at[0]][0]
+            begins.append(value)
     why = ""
     if not at:
         part = [text for text in seen if _low(text).startswith(_low(value) + " ")]

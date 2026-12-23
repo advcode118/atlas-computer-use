@@ -1,0 +1,99 @@
+{
+ "note": "One task for several things. Development set, from the retired tasks of tasks_dev.json and tasks_dev2.json.",
+ "blind": [
+  {
+   "id": "m_e11_plugin_needs",
+   "family": "m_e11_plugin_needs",
+   "role": "many",
+   "task": "Which WordPress version do these plugins need at least: Redirection, UpdraftPlus, WP Super Cache, WP Mail SMTP? Take it from each plugin's page on https://wordpress.org/plugins/ and give me one line for each",
+   "expected": [
+    "6.7",
+    "3.9",
+    "6.8",
+    "5.5"
+   ]
+  },
+  {
+   "id": "m_e3_alpine_version",
+   "family": "m_e3_alpine_version",
+   "role": "many",
+   "task": "Give me the x86_64 versions of these Alpine packages from https://pkgs.alpinelinux.org/packages: ripgrep in v3.20, tmux in v3.19, nano in v3.21, jq in v3.20",
+   "expected": [
+    "14.1.0-r0",
+    "3.3a_git20230428-r0",
+    "8.2-r0",
+    "1.7.1-r0"
+   ]
+  },
+  {
+   "id": "m_e2_petition_signatures",
+   "family": "m_e2_petition_signatures",
+   "role": "many",
+   "task": "I need the total signatures of four closed petitions on https://petition.parliament.uk/petitions: \"Make hedgehog highways mandatory on all new fencing\", \"Allow motorcycles in bus lanes as default\", \"Make school libraries statutory in all secondary schools\" and \"Review how ebooks could be made cheaper for libraries\"",
+   "expected": [
+    "770",
+    "27090",
+    "1674",
+    "93"
+   ]
+  },
+  {
+   "id": "m_e9_fuel_cost",
+   "family": "m_e9_fuel_cost",
+   "role": "many",
+   "task": "With https://www.gigacalculator.com/calculators/fuel-calculator.php work out the gas cost of four trips: 437 miles at 38 mpg and 3.79 a gallon; 612 miles at 29 mpg and 4.15; 1043 miles at 44 mpg and 3.35; 290 miles at 31 mpg and 3.59",
+   "expected": [
+    "43.59",
+    "87.58",
+    "79.41",
+    "33.58"
+   ]
+  },
+  {
+   "id": "m_e5_protein_resolution",
+   "family": "m_e5_protein_resolution",
+   "role": "many",
+   "task": "List the resolution of the structures 7K00, 5T4O, 3NIR and 2RH1 from https://www.rcsb.org/",
+   "expected": [
+    "1.98",
+    "6.90",
+    "0.48",
+    "2.40"
+   ]
+  },
+  {
+   "id": "m_e10_cpu_tdp",
+   "family": "m_e10_cpu_tdp",
+   "role": "many",
+   "task": "Compare the typical TDP of the AMD Ryzen 5 5600G, AMD Ryzen 7 4800H, AMD Ryzen 9 7945HX and Intel Core i7-6700K on https://www.cpubenchmark.net/",
+   "expected": [
+    "65",
+    "45",
+    "55",
+    "95"
+   ]
+  },
+  {
+   "id": "m_b7_planet_period",
+   "family": "m_b7_planet_period",
+   "role": "many",
+   "task": "From https://exoplanet.eu/catalog/ tell me the orbital periods in days of TRAPPIST-1 e, Kepler-186 f and Proxima Centauri b",
+   "expected": [
+    "6.101013",
+    "129.9441",
+    "11.1881"
+   ]
+  },
+  {
+   "id": "m_a4_company_date",
+   "family": "m_a4_company_date",
+   "role": "many",
+   "task": "When were GREGGS PLC, TESCO PLC and J D WETHERSPOON PLC incorporated? Look each up on https://find-and-update.company-information.service.gov.uk/",
+   "expected": [
+    "29 December 1951",
+    "27 November 1947",
+    "25 March 1983"
+   ]
+  }
+ ]
+}

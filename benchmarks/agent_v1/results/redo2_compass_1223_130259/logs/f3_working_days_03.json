@@ -1,0 +1,82 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate business days from 5 January 2027 through 28 May 2027 inclusive with UK nationwide holidays",
+   "start_url": "https://www.timeanddate.com/date/workdays.html",
+   "allow_sends": true
+  },
+  "s": 0.85,
+  "chars": 5412,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"596b69d4073749db\",\"saved_pieces\":[{\"piece_id\":\"p_f966b7288e\",\"steps\":[\"click button \\\"Deny all\\\"\"],\"inputs\":[],\"starts_on\":\"/date/workdays.html\",\"ends_on\":\"/date/workdays.html\"},{\"piece_id\":\"p_f9ed208811\",\"steps\":[\"fill button \\\"Select date\\\" = \\\"{start:date7}\\\"\",\"fill textbox \\\"Day:\\\" = \\\"{end:day}\\\"\",\"fill textbox \\\"Month:\\\" = \\\"{end:month}\\\"\",\"fill textbox \\\"Year:\\\" = \\\"{end:year}\\\"\",\"check checkbox \\\"Include end date in calculation (1 day is added)\\\"\"],\"inputs\":[\"start\",\"end\"],\"starts_on\":\"/date/workdays.html\",\"ends_on\":\"/date/workdays.html?d1=12&m1=4&y1=2027&d2={*}&m2={*}&y2={*}&ti=on&\"},{\"piece_id\":\"p_cbf4dc1c28\",\"steps\":[\"click button \\\"Calculate Duration\\\"\"],\"inputs\":[],\"starts_on\":\"/date/workdays.html?d1=12&m1=4&y1=2027&d2={*}&m2={*}&y2={*}&ti=on&\",\"ends_on\":\"/date/workdays.html?d1=12&m1=4&y1=2027&d2={*}&m2={*}&y2={*}&ti=on&\"}],\"hint\":\"If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\"}\nURL: https://www.timeanddate.com/date/workdays.html\nTITLE: Business Days Calculator – Count Workdays\nELEMENTS (use the number in `el`):\n[0] img \"timeanddate logo\" in dialog\n[1] link \"Open Privacy Policy\" href=/information/privacy.html in dialog\n[2] button \"Vendor list\" near \"Privacy Policy Vendor list\" in dialog\n[3] button \"Manage Settings\" near \"Deny all\" in dialog\n[4] button \"Deny all\" near \"Manage Settings\" in dialog\n[5] button \"Accept all\" near \"Manage Settings\" in dialog\n[6] link \"Home page timeanddate.com\" href=/\n[7] button \"Search\" near \"News\"\n[8] link \"News\"\n[9] link \"World Clock\"\n[10] link \"Time Zones\" href=/time/\n[11] link \"Calendar\"\n[12] link \"Weather\"\n[13] link \"Sun, Moon & Space\" href=/astronomy/\n[14] link \"Timers\" href=/counters/\n[15] link \"Calculators\" href=/date/\n[16] link \"My Account\" href=/custom/\n[17] link \"Home\" near \"Home Calculators Business Days Calculator\" href=/\n[18] link \"Calculators\" near \"Home Calculators Business Days Calculator\" href=/date/\n[19] link \"public holidays\" near \"How many business days or non-working days are there between\" href=/holidays/\n[20] link \"Count Days\" near \"Add Days\" href=/date/duration.html\n[21] link \"Add Days\" href=/date/dateadd.html\n[22] link \"Workdays\" href=/date/workdays.html\n[23] link \"Add Workdays\" href=/date/weekdayadd.html\n[24] link \"Weekday\" href=/date/weekday.html\n[25] link \"Week №\" href=/date/weeknumber.html\n[26] textbox \"Day:\" near \"Month:\"\n[27] textbox \"Month:\" near \"Day:\"\n[28] textbox \"Year:\" near \"Day:\"\n[29] button \"Select date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Date:\"\n[31] textbox \"Day:\" near \"Month:\"\n[32] textbox \"Month:\" near \"Day:\"\n[33] textbox \"Year:\" near \"Day:\"\n[34] button \"Select date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Date:\"\n[36] checkbox \"Include end date in calculation (1 day is added)\" type=checkbox near \"Start Date\" value=\"on\" unchecked\n[37] combobox \"Days in Results:\" near \"Exclude\" value=\"Exclude\" options=[\"Exclude\", \"Include only\"]\n[38] combobox \"ach\" near \"Days in Results:\" value=\"Weekends and public holidays\" options=[\"Weekends and public holidays\", \"Weekends\", \"Public holidays (not in weekends)\", \"All days\", \"No days\", \"Custom\"]\n[43] button \"Calculate Duration\" near \"Start Date\" value=\"Calculate Duration\"\n[48] link \"API for Business Date Calculators\" href=https://dev.timeanddate.com/calculator/\n[54] link \"Calendar & Holidays Overview\" near \"Calendar & Holidays Overview – Explore calendar tools\" href=/calendar/info.html\nPAGE TEXT:\nPicture \"Working Days Calculator: Business Days Between Two Dates\": timeanddate logo\nHome   Calculators   Business Days Calculator\nWorking Days Calculator: Business Days Between Two Dates\nHow many business days or non-working days are there between two dates, including or excluding weekends or public holidays?\nCount Days\nAdd Days\nWorkdays\nAdd Workdays\nWeekday\nWeek №\nStart Date\nDay:\n / \nMonth:\n / \nYear:\nDate:\nToday\nEnd Date\nDay:\n / \nMonth:\n / \nYear:\nDate:\nToday\nInclude end date in calculation (1 day is added)\nDays in Results:\nExclude\nInclude only\nWeekends and public holidays\nWeekends\nPublic holidays (not in weekends)\nAll days\nNo days\nCustom\nHolidays for United Kingdom – Nationwide. Change Country / Change Constituent Country\nDate to Date Calculator\nAdd time fields\nNeed some help?\nCalendar with Logo (PDF)\nAdd your company logo to our printable calendars.\nDate Calculator API\nFind a specific business date and calculate the working days in a given period.\nHelp and Example Use\nSome typical uses for the Date Calculators\nAPI Services for Developers\nAPI for Business Date Calculators\nDate Calculators\nDuration Between Two Dates – Calculates number of days\nTime and Date Duration – Calculate du\n…(further down)\nDate Calculator – Add or subtract days, months, years\nBirthday Calculator – Find when you are 1 billion seconds old\nWeek Number Calculator – Find the week number for any date\nRelated Links\nCalendar & Holidays Overview – Explore calendar tools\nCalendar Generator – Create a calendar for any year\nThe World Clock – Current time all over the world\n…(more text below)\n(54 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "596b69d4073749db",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 4
+    },
+    {
+     "verb": "fill",
+     "el": 29,
+     "value": "5 January 2027"
+    },
+    {
+     "verb": "fill",
+     "el": 31,
+     "value": "28"
+    },
+    {
+     "verb": "fill",
+     "el": 32,
+     "value": "5"
+    },
+    {
+     "verb": "fill",
+     "el": 33,
+     "value": "2027"
+    },
+    {
+     "verb": "check",
+     "el": 36
+    }
+   ]
+  },
+  "s": 2.82,
+  "chars": 4828,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"596b69d4073749db\",\"did\":[\"- click button \\\"Deny all\\\" -> ok\",\"- fill button \\\"Select date\\\" = \\\"5 January 2027\\\" -> ok; now at https://www.timeanddate.com/date/workdays.html?d1=5&m1=1&y1=2027&d2=&m2=&y2=&ti=on&\",\"- fill textbox \\\"Day:\\\" = \\\"28\\\" -> ok\",\"- fill textbox \\\"Month:\\\" = \\\"5\\\" -> ok; now at https://www.timeanddate.com/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=&y2=&ti=on&\",\"- fill textbox \\\"Year:\\\" = \\\"2027\\\" -> ok; now at https://www.timeanddate.com/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=&ti=on&\",\"- check checkbox \\\"Include end date in calculation (1 day is added)\\\" -> ok; now at https://www.timeanddate.com/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027&ti=on&\"]}\nURL: https://www.timeanddate.com/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027&ti=on&\nTITLE: Business Days Calculator – Count Workdays\nELEMENTS (use the number in `el`):\n[0] link \"Home page timeanddate.com\" href=/\n[1] button \"Search\" near \"News\"\n[2] link \"News\"\n[3] link \"World Clock\"\n[4] link \"Time Zones\" href=/time/\n[5] link \"Calendar\"\n[6] link \"Weather\"\n[7] link \"Sun, Moon & Space\" href=/astronomy/\n[8] link \"Timers\" href=/counters/\n[9] link \"Calculators\" href=/date/\n[10] link \"My Account\" href=/custom/\n[11] link \"Home\" near \"Home Calculators Business Days Calculator\" href=/\n[12] link \"Calculators\" near \"Home Calculators Business Days Calculator\" href=/date/\n[13] link \"public holidays\" near \"How many business days or non-working days are there between\" href=/holidays/\n[14] link \"Count Days\" near \"Add Days\" href=/date/duration.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027\n[15] link \"Add Days\" href=/date/dateadd.html?d1=5&m1=1&y1=2027\n[16] link \"Workdays\" href=/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027\n[17] link \"Add Workdays\" href=/date/weekdayadd.html?d1=5&m1=1&y1=2027\n[18] link \"Weekday\" href=/date/weekday.html?year=2027&month=1&day=5\n[19] link \"Week №\" href=/date/weeknumber.html?d1=5&m1=1&y1=2027\n[20] textbox \"Day:\" near \"Month:\" value=\"5\"\n[21] textbox \"Month:\" near \"Day:\" value=\"1\"\n[22] textbox \"Year:\" near \"Day:\" value=\"2027\"\n[23] button \"Select date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Date:\"\n[24] link \"Today\"\n[25] textbox \"Day:\" near \"Month:\" value=\"28\"\n[26] textbox \"Month:\" near \"Day:\" value=\"5\"\n[27] textbox \"Year:\" near \"Day:\" value=\"2027\"\n[28] button \"Select date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Date:\"\n[30] checkbox \"Include end date in calculation (1 day is added)\" type=checkbox near \"Start Date\" value=\"on\" checked\n[31] combobox \"Days in Results:\" near \"Exclude\" value=\"Exclude\" options=[\"Exclude\", \"Include only\"]\n[32] combobox \"ach\" near \"Days in Results:\" value=\"Weekends and public holidays\" options=[\"Weekends and public holidays\", \"Weekends\", \"Public holidays (not in weekends)\", \"All days\", \"No days\", \"Custom\"]\n[37] button \"Calculate Duration\" near \"Start Date\" value=\"Calculate Duration\"\n[42] link \"API for Business Date Calculators\" href=https://dev.timeanddate.com/calculator/\n[48] link \"Calendar & Holidays Overview\" near \"Calendar & Holidays Overview – Explore calendar tools\" href=/calendar/info.html\nPAGE TEXT:\nBox \"Month:\": 1\nHome   Calculators   Business Days Calculator\nWorking Days Calculator: Business Days Between Two Dates\nHow many business days or non-working days are there between two dates, including or excluding weekends or public holidays?\nCount Days\nAdd Days\nWorkdays\nAdd Workdays\nWeekday\nWeek №\nStart Date\nDay:\n / \nMonth:\n / \nYear:\nDate:\nToday\nEnd Date\nDay:\n / \nMonth:\n / \nYear:\nDate:\nToday\nInclude end date in calculation (1 day is added)\nDays in Results:\nExclude\nInclude only\nWeekends and public holidays\nWeekends\nPublic holidays (not in weekends)\nAll days\nNo days\nCustom\nHolidays for United Kingdom – Nationwide. Change Country / Change Constituent Country\nDate to Date Calculator\nAdd time fields\nNeed some help?\nCalendar with Logo (PDF)\nAdd your company logo to our printable calendars.\nDate Calculator API\nFind a specific business date and calculate the working days in a given period.\nHelp and Example Use\nSome typical uses for the Date Calculators\nAPI Services for Developers\nAPI for Business Date Calculators\nDate Calculators\nDuration Between Two Dates – Calculates number of days\nTime and Date Duration – Calculate duration, with both date and time included\nDate Calculator – Add or sub\n…(further down)\nRelated Links\nCalendar & Holidays Overview – Explore calendar tools\nCalendar Generator – Create a calendar for any year\nThe World Clock – Current time all over the world\n…(more text below)\n(53 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "596b69d4073749db",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 37
+    },
+    {
+     "verb": "look",
+     "value": "business days"
+    }
+   ]
+  },
+  "s": 0.53,
+  "chars": 3396,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"596b69d4073749db\",\"did\":[\"- click button \\\"Calculate Duration\\\" -> ok\"]}\nURL: https://www.timeanddate.com/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027&ti=on&\nTITLE: Business Days Calculator – Count Workdays\nELEMENTS (use the number in `el`):\n[1] button \"Search\" near \"News\"\n[13] link \"public holidays\" near \"How many business days or non-working days are there between\" href=/holidays/\n[14] link \"Count Days\" near \"Add Days\" href=/date/duration.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027\n[15] link \"Add Days\" href=/date/dateadd.html?d1=5&m1=1&y1=2027\n[16] link \"Workdays\" href=/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027\n[17] link \"Add Workdays\" href=/date/weekdayadd.html?d1=5&m1=1&y1=2027\n[20] textbox \"Day:\" near \"Month:\" value=\"5\"\n[21] textbox \"Month:\" near \"Day:\" value=\"1\"\n[22] textbox \"Year:\" near \"Day:\" value=\"2027\"\n[23] button \"Select date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Date:\"\n[25] textbox \"Day:\" near \"Month:\" value=\"28\"\n[26] textbox \"Month:\" near \"Day:\" value=\"5\"\n[27] textbox \"Year:\" near \"Day:\" value=\"2027\"\n[30] checkbox \"Include end date in calculation (1 day is added)\" type=checkbox near \"Start Date\" value=\"on\" checked\n[31] combobox \"Days in Results:\" near \"Exclude\" value=\"Exclude\" options=[\"Exclude\", \"Include only\"]\n[32] combobox \"ach\" near \"Days in Results:\" value=\"Weekends and public holidays\" options=[\"Weekends and public holidays\", \"Weekends\", \"Public holidays (not in weekends)\", \"All days\", \"No days\", \"Custom\"]\n[37] button \"Calculate Duration\" near \"Start Date\" value=\"Calculate Duration\"\n[41] link \"Early May Bank Holiday\" near \"Early May Bank Holiday (Monday, 3 May 2027)\"\n[42] link \"◀ Make adjustment and calculate again\" href=/date/workdays.html\n[48] link \"API for Business Date Calculators\" href=https://dev.timeanddate.com/calculator/\n[54] link \"Calendar & Holidays Overview\" near \"Calendar & Holidays Overview – Explore calendar tools\" href=/calendar/info.html\nPAGE TEXT:\nBox \"Month:\": 1\nHome   Calculators   Business Days Calculator\nWorking Days Calculator: Business Days Between Two Dates\nH\n…\nLINES THAT SAY \"business days\":\nCalculators\nMy Account\nHome   Calculators   Business Days Calculator\nWorking Days Calculator: Business Days Between Two Dates\nHow many business days or non-working days are there between two dates, including or excluding weekends or public holidays?\nCount Days\nAdd Days\n(73 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nAdd time fields\nFrom and including: Tuesday, 5 January 2027\nTo and including: Friday, 28 May 2027\nExcluding Weekends and public holidays\nin United Kingdom – Nationwide. Change Country / Change Constituent Country\nResult: 102 days\n144 calendar days – 42 days skipped:\nExcluded 20 Saturdays\nExcluded 20 Sundays\nExcluded 2 holidays:\nGood Friday (Friday, 26 March 2027)\n◀ Make adjustment and calculate again\nStart Again ▶\nJanuary 2027\n19 days included\nMon\tTue\tWed\tThu\tFri\tSat\tSun\n \t \t \t \t1\t2\t3\n4\t5\t6\t7\t8\t9\t10\n11\t12\t13\t14\t15\t16\t17\n18\t19\t20\t21\t22\t23\t24\n25\t26\t27\t28\t29\t30\t31\nFebruary 2027\n20 days included\nMon\tTue\tWed\tThu\tFri\tSat\tSun\n1\t2\t3\t4\t5\t6\t7\n8\t9\t10\t11\t12\t13\t14\n15\t16\t17\t18\t19\t20\t21\n22\t23\t24\t25\t26\t27\t28\nMarch 2027–April 2027\nMarch 2027: 22 days included\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "596b69d4073749db",
+   "answer": "102 days",
+   "evidence": "Result: 102 days"
+  },
+  "s": 0.18,
+  "chars": 204,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"102 days\",\"evidence\":\"Result: 102 days\",\"url\":\"https://www.timeanddate.com/date/workdays.html?d1=5&m1=1&y1=2027&d2=28&m2=5&y2=2027&ti=on&\",\"by\":\"you\",\"saved\":true}"
+ }
+]

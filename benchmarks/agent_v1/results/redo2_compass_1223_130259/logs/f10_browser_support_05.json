@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for CSS Nesting and find the first desktop Safari version with full support, using the entry titled exactly CSS Nesting",
+   "start_url": "https://caniuse.com/css-nesting",
+   "values": {
+    "feature": "CSS Nesting",
+    "browser": "Safari"
+   },
+   "look": "Safari"
+  },
+  "s": 2.25,
+  "chars": 2448,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ad7ec0fe616862c6\"}\nURL: https://caniuse.com/css-nesting\nTITLE: CSS Nesting | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[0] button \"filter\"\n[21] button \"4 - 108 : Not supported\"\n[22] button \"109 - 111 : Not supported See notes: 1\"\n[23] button \"112 - 119 : Partial support See notes: 3\"\n[24] button \"120 - 158 : Supported\"\n[25] button \"159 : Supported\"\n[26] button \"160 - 162 : Supported\"\n[27] button \"12 - 108 : Not supported\"\n[28] button \"109 - 111 : Not supported See notes: 1\"\n[29] button \"112 - 119 : Partial support See notes: 3\"\n[30] button \"120 - 158 : Supported\"\n[31] button \"159 : Supported\"\n[32] button \"3.1 - 16.4 : Not supported\"\n[33] button \"16.5 - 17.1 : Partial support See notes: 3\"\n[34] button \"17.2 - 27.2 : Supported\"\n[35] button \"27.3 : Supported\"\n[36] button \"27.4 - TP : Supported\"\n[37] button \"2 - 114 : Not supported\"\n[38] button \"115 - 116 : Not supported See notes: 2\"\n[39] button \"117 - 161 : Supported\"\n[40] button \"162 : Supported\"\n[41] button \"163 - 165 : Supported\"\n[42] button \"10 - 94 : Not supported\"\n[43] button \"95 - 97 : Not supported See notes: 1\"\n[44] button \"98 - 105 : Partial support See notes: 3\"\n[45] button \"106 - 141 : Supported\"\n[46] button \"142 : Supported\"\n[47] button \"6 - 10 : Not supported\"\n[48] button \"11 : Not supported\"\n[49] button \"159 : Supported\"\n[50] button \"3.2 - 16.4 : Not supported\"\n[51] button \"16.5 - 17.1 : Partial support See notes: 3\"\n[52] button \"17.2 - 27.2 : Supported\"\n[53] button \"27.3 : Supported\"\n[54] button \"4 - 22 : Not supported\"\n[55] button \"23 - 24 : Partial support See notes: 3\"\n[56] button \"25 - 30 : Supported\"\n[57] button \"31 : Supported\"\n[58] button \"all : Not supported\"\n[59] button \"12 - 12.1 : Not supported\"\n[60] button \"80 : Supported\"\n[61] button \"15.5 : Not supported\"\n[62] button \"2.1 - 4.4.4 : Not supported\"\n[63] button \"159 : Supported\"\n[64] button \"162 : Supported\"\n[65] button \"14.9 : Not supported\"\n[66] button \"13.52 : Not supported\"\n[67] button \"2.5 : Not supported\"\nPAGE TEXT:\nSearch\n ?  Settings\nCan I use...\nBrowser support tables for modern web technologies\nCreated & maintained by @Fyrd, desig\n…\nLINES THAT SAY \"Safari\":\nEdge\n*\nSafari\nFirefox\nOpera\nIE\nChrome for Android\nSafari on iOS\n*\nSamsung Internet\n(43 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ad7ec0fe616862c6",
+   "answer": "17.2",
+   "evidence": "17.2 - 27.2 : Supported"
+  },
+  "s": 0.09,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"17.2\",\"evidence\":\"17.2 - 27.2 : Supported\",\"url\":\"https://caniuse.com/css-nesting\",\"by\":\"you\",\"saved\":true}"
+ }
+]

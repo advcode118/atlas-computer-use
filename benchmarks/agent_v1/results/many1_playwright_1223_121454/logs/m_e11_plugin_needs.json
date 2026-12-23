@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>await Promise.all(['redirection','updraftplus','wp-super-cache','wp-mail-smtp'].map(async s=>{let q=await p.context().newPage();await q.goto('https://wordpress.org/plugins/'+s+'/');return [s,await q.getByText('WordPress Version:',{exact:true}).locator('..').innerText({timeout:5000})]}))"
+  },
+  "s": 7.4,
+  "chars": 166,
+  "text": "### Error\nTimeoutError: locator.innerText: Timeout 5000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('WordPress Version:', { exact: true }).locator('..')\u001b[22m\n"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>await Promise.all(p.context().pages().map(async q=>[q.url(),(await q.locator('body').innerText()).match(/WordPress Version.{0,10}\\s*.{1,45}/i)?.[0]]))"
+  },
+  "s": 0.55,
+  "chars": 1199,
+  "text": "### Result\n[[\"about:blank\",null],[\"https://wordpress.org/plugins/redirection/\",\"WordPress version\\n6.7 or higher\"],[\"https://wordpress.org/plugins/updraftplus/\",\"WordPress version\\n3.9 or higher\"],[\"https://wordpress.org/plugins/wp-super-cache/\",\"WordPress version\\n6.8 or higher\"],[\"https://wordpress.org/plugins/wp-mail-smtp/\",\"WordPress version, site URL and license type.\"]]\n### Ran Playwright code\n```js\nawait (async p=>await Promise.all(p.context().pages().map(async q=>[q.url(),(await q.locator('body').innerText()).match(/WordPress Version.{0,10}\\s*.{1,45}/i)?.[0]])))(page);\n```\n### Open tabs\n- 0: (current) [](about:blank)\n- 1: [Redirection – WordPress plugin | WordPress.org](https://wordpress.org/plugins/redirection/)\n- 2: [UpdraftPlus: WP Backup & Migration Plugin – WordPress plugin | WordPress.org](https://wordpress.org/plugins/updraftplus/)\n- 3: [WP Super Cache – WordPress plugin | WordPress.org](https://wordpress.org/plugins/wp-super-cache/)\n- 4: [WP Mail SMTP by WPForms – SMTP for Reliable Email Delivery with Gmail, Outlook, Amazon SES, Brevo, Other SMTP & More – WordPress plugin | WordPress.org](https://wordpress.org/plugins/wp-mail-smtp/)\n### Page\n- Page URL: about:blank"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>(await p.context().pages()[4].locator('body').innerText()).match(/WordPress version\\n[^\\n]+/gi)"
+  },
+  "s": 0.53,
+  "chars": 201,
+  "text": "### Result\n[\"WordPress version\\n5.5 or higher\"]\n### Ran Playwright code\n```js\nawait (async p=>(await p.context().pages()[4].locator('body').innerText()).match(/WordPress version\\n[^\\n]+/gi))(page);\n```"
+ }
+]

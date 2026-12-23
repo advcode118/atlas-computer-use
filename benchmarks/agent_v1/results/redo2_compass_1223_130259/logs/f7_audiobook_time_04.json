@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "librivox - how long is napoleon of notting hill (chesterton)? h:mm:ss",
+   "start_url": "https://librivox.org/search",
+   "values": {
+    "title": "napoleon of notting hill",
+    "author": "chesterton"
+   },
+   "allow_sends": true
+  },
+  "s": 2.37,
+  "chars": 2770,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1944a7f7399b3f17\",\"saved_routes\":[{\"skill_id\":\"act_116938972b861428\",\"task\":\"Find total running time of {title} by {authors}\",\"params\":[\"authors\",\"title\"],\"steps\":[\"fill textbox \\\"Search LibriVox\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\",\"click link \\\"{title}\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://librivox.org/search?primary_key=0&search_category=author&search_page=1&search_form=get_results&search_order=alpha\nTITLE: Browse Catalog | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\" near \"Search LibriVox\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[16] link \"Thank a reader\" near \"Donate to LibriVox\"\n[18] link \"more results\" href=/author/10886\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nAuthor\nTitle\nGenre/Subject\nLanguage\nDonate to LibriVox\nThank a reader\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nBrowsing Author\nArthur William à Beckett (1844 - 1909)\nCompleted: 0 books | In progress: 0 books\nmore results\nGilbert Arthur à Beckett (1837 - 1891)\nCompleted: 1 book | In progress: 0 books\nmore results\nA Daughter of St. Joseph\nCompleted: 1 book | In progress: 0 books\nmore results\nA Member of the Order of Mercy\nCompleted: 1 book | In progress: 0 books\nmore results\nA Sister of Notre Dame\nCompleted: 2 books | In progress: 0 books\nmore results\nA-No.1 (1872 - 1944)\nCompleted: 0 books | In progress: 0 books\nmore results\nA. B.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. C. W.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. E. (1867 - 1935)\nCompleted: 0 books | In progress: 0 books\nmore results\nA. G. Spalding & Bros.\nCompleted: 0 books | In progress: 0 books\nmore results\n\n…(more text below)\n(55 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total running time of Napoleon of Notting Hill by Chesterton",
+   "skill_id": "act_116938972b861428",
+   "values": {
+    "title": "Napoleon of Notting Hill",
+    "authors": "Chesterton"
+   },
+   "allow_sends": true
+  },
+  "s": 4.27,
+  "chars": 193,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5:56:47\",\"evidence\":\"5:56:47\",\"url\":\"https://librivox.org/napoleon-of-notting-hill-by-chesterton/\",\"by\":\"saved route\",\"skill_id\":\"act_116938972b861428\"}"
+ }
+]

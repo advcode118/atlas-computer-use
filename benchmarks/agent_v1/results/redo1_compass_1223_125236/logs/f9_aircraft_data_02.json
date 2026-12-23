@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up maximum range in nautical miles in technical data for ICAO type code DH8D (Dash 8-400).",
+   "start_url": "https://doc8643.com/aircraft/DH8D",
+   "values": {
+    "code": "DH8D",
+    "aircraft": "Dash 8-400"
+   },
+   "look": "Range"
+  },
+  "s": 1.3,
+  "chars": 383,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"1290\",\"answers\":\"Find maximum range in nautical miles in technical data for ICAO DH8D (Dash 8-400)\",\"evidence\":\"1290\",\"url\":\"https://doc8643.com/aircraft/DH8D\",\"by\":\"saved route\",\"skill_id\":\"act_8f79c5e3e1082265\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

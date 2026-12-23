@@ -1,0 +1,41 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the minimum WordPress version required by Redirection on its WordPress.org plugin page.",
+   "start_url": "https://wordpress.org/plugins/redirection/",
+   "values": {
+    "plugin": "Redirection"
+   },
+   "others": [
+    {
+     "plugin": "UpdraftPlus",
+     "start_url": "https://wordpress.org/plugins/updraftplus/"
+    },
+    {
+     "plugin": "WP Super Cache",
+     "start_url": "https://wordpress.org/plugins/wp-super-cache/"
+    },
+    {
+     "plugin": "WP Mail SMTP",
+     "start_url": "https://wordpress.org/plugins/wp-mail-smtp/"
+    }
+   ],
+   "look": "WordPress version"
+  },
+  "s": 1.67,
+  "chars": 2132,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"843050393980c98c\",\"hint\":\"Do this one; act_done then does the 3 other(s) the same way and gives you all the answers.\"}\nURL: https://wordpress.org/plugins/redirection/\nTITLE: Redirection – WordPress plugin | WordPress.org\nELEMENTS (use the number in `el`):\n[0] link \"WordPress.org\" href=/\n[2] link \"Plugins\" href=/plugins/\n[6] button \"Resources submenu\" near \"Resources\"\n[7] button \"About submenu\" near \"About\"\n[9] button \"Open Search\" near \"Resources\"\n[10] link \"Get WordPress\" href=/download/\n[11] link \"Plugin Directory\" near \"Submit a plugin\" href=/plugins/\n[12] link \"Submit a plugin\" href=/plugins/developers/\n[15] textbox \"Search plugins\" type=search invalid=\"Please fill out this field.\"\n[16] button \"Search plugins\"\n[24] link \"https://redirection.me\" near \"Full documentation can be found at https://redirection.me\" href=https://redirection.me\n[26] link \"https://github.com/johngodley/redirection\" href=https://github.com/johngodley/redirection\n[27] link \"https://translate.wordpress.org/projects/wp-plugins/redirection\" href=https://translate.wordpress.org/projects/wp-plugins/redirection\n[28] button \"Why would I want to use this instead of .htaccess?\" near \"What is the performance of this plugin?\"\n[29] button \"What is the performance of this plugin?\" near \"Why would I want to use this instead of .htaccess?\"\n[31] button \"See all 33\" near \"Languages\"\n[46] link \"Donate to this plugin\" href=https://redirection.me/donation/\n[53] link \"Plugins\" near \"Patterns\" href=/plugins/\n[58] link \"WordPress.tv ↗\"\n[63] link \"WordPress.com ↗\" href=https://wordpress.com/?ref=wporg-footer\n[67] link \"WordPress.org\" near \"The WordPress® trademark is the intellectual property of the\" href=/\nPAGE TEXT:\nSkip to content\nShowcase\nPlugins\nThemes\nHosting\nNews\nResources\nAbout\nMerch ↗︎\nGet WordPress\nPlugin Directory\nSubmit a pl\n…\nLINES THAT SAY \"WordPress version\":\n Active installations\n2+ million\n WordPress version\n6.7 or higher\n Tested up to\n(57 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "843050393980c98c",
+   "answer": "6.7 or higher",
+   "evidence": "6.7 or higher"
+  },
+  "s": 2.5,
+  "chars": 323,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6.7 or higher\",\"evidence\":\"6.7 or higher\",\"url\":\"https://wordpress.org/plugins/redirection/\",\"by\":\"you\",\"others\":[{\"plugin\":\"UpdraftPlus\",\"answer\":\"3.9 or higher\"},{\"plugin\":\"WP Super Cache\",\"answer\":\"6.8 or higher\"},{\"plugin\":\"WP Mail SMTP\",\"answer\":\"5.5 or higher\"}],\"saved\":true}"
+ }
+]

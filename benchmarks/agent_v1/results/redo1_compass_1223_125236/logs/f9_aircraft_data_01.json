@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find maximum range in nautical miles in technical data for ICAO AT76 (ATR 72-600)",
+   "start_url": "https://doc8643.com/aircraft/AT76",
+   "values": {
+    "code": "AT76",
+    "aircraft": "ATR 72-600"
+   },
+   "look": "range"
+  },
+  "s": 1.54,
+  "chars": 919,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8fa647a2463f3232\"}\nURL: https://doc8643.com/aircraft/AT76\nTITLE: ATR ATR-72-600 AT76 — ICAO Type Designator L2T M/F\nELEMENTS (use the number in `el`):\n[1] textbox \"Search ICAO or model (/)...\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[15] button \"Animation\" near \"AT76\"\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare AT76 as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"AT76\": ATR ATR-72-600 ATR ATR-72-212A (600) ATR ATR P-72 AT76 aircraft photograph\nPicture \"AT76\": ATR ATR-72-60\n…\nLINES THAT SAY \"range\":\nFuel Capacity (ltr)\n5700\nMaximum Range (Nm)\n890\nPersons On Board\n(19 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8fa647a2463f3232",
+   "answer": "890",
+   "evidence": "890"
+  },
+  "s": 0.06,
+  "chars": 129,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"890\",\"evidence\":\"890\",\"url\":\"https://doc8643.com/aircraft/AT76\",\"by\":\"you\",\"saved\":true}"
+ }
+]

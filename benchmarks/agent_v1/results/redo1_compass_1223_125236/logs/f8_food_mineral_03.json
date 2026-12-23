@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find copper in mg per 100 g for SR Legacy Chickpeas (garbanzo beans, bengal gram), mature seeds, raw",
+   "start_url": "https://fdc.nal.usda.gov/food-details/173756/nutrients",
+   "values": {
+    "food": "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw"
+   },
+   "look": "Copper",
+   "allow_sends": true
+  },
+  "s": 1.81,
+  "chars": 2890,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b08f6e9c647fbe55\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://fdc.nal.usda.gov/food-details/173756/nutrients\nTITLE: Chickpeas (garbanzo beans, bengal gram), mature seeds, raw - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[16] presentation \"Nutrients\" near \"Measures\"\n[17] presentation \"Measures\" near \"Nutrients\"\n[18] presentation \"Other Information\" near \"Nutrients\"\n[19] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 tbsp (12.5 g)\", \"1 cup (200 g)\"]\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nFoodData Central Food Details\nARS HOMEFOODDATA CENTRALCHICKPEAS (GARBANZO BEANS, BENGAL GRAM), MATURE SEEDS, RAW (SR LEGACY, 173756)\nChickpeas (garbanzo beans, bengal gram), mature seeds, raw\nSR Legacy, released in April 2018, is the final release of this data type and will not be updated. For more recent data, users should search other data types in FoodData Central.\nData Type:SR LegacyFood Category:Legumes and Legume ProductsFDC ID:173756NDB Number:16056\nFDC Published:4/1/2019\nNutrients\nMeasures\nOther Information\nPortion:  \nPortion selection:\n100 g\n1 tbsp (12.5 g)\n1 cup (200 g)\nName\tAmount\tUnit\tDeriv. By\tn\tSamples\tMin\tMax\tMedian\tFootnote\tLast Updated\nWater\t7.68\tg\tAnalytical\t54\t\t4.55\t9.42\t\t\n\t4/1/2014\nEnergy\t378\tkcal\tCalculated\t\t\t\t\t\t\n\t4/1/2014\nEnergy\t1580\tkJ\tCalculated\t\t\t\t\t\t\n\t4/1/2014\nProtein\t20.5\tg\tAnalytical\t54\t\t2.45\t25.8\t\t\n\t4/1/2014\nTotal lipid (fat)\t6.04\tg\t\t\t\t\t\t\t\n\t12/1/1986\nAsh\t2.85\tg\tAnalytical\t38\t\t1.82\t3.13\t\t\n\t4/1/2014\nCarbohydrate, by difference\t63\tg\tCalculated\t\t\t\t\t\t\n\t4/1/2014\nFiber, total dieta\n…(further down)\n4/1/2014\nCopper, Cu 0.656 mg Analytical 19 0.453 0.968\n4/1/2014\nManganese, Mn 4.15 mg Analytical 19 2.95 5.54\n…(more text below)\n(28 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b08f6e9c647fbe55",
+   "answer": "0.656 mg",
+   "evidence": "Copper, Cu 0.656 mg Analytical 19 0.453 0.968"
+  },
+  "s": 0.19,
+  "chars": 338,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.656 mg\",\"evidence\":\"Copper, Cu 0.656 mg Analytical 19 0.453 0.968\",\"url\":\"https://fdc.nal.usda.gov/food-details/173756/nutrients\",\"by\":\"you\",\"note\":\"the route was not saved: a step could not be pinned to one element, or a password was not in the task (passwords are never stored)\",\"saved\":false}"
+ }
+]

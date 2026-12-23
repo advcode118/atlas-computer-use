@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find first Firefox version with full support for Declarative Shadow DOM",
+   "start_url": "https://caniuse.com/declarative-shadow-dom",
+   "values": {
+    "feature": "Declarative Shadow DOM",
+    "browser": "Firefox"
+   },
+   "look": "Firefox"
+  },
+  "s": 2.74,
+  "chars": 448,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"123\",\"answers\":\"Search for Declarative Shadow DOM and find first Firefox version with full support in the entry titled Declarative Shadow DOM\",\"evidence\":\"123 - 161\",\"url\":\"https://caniuse.com/?search=Declarative+Shadow+DOM\",\"by\":\"saved route\",\"skill_id\":\"act_0a977dfc605ee71d\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]
