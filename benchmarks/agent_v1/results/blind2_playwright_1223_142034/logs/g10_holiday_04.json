@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.mom.gov.sg/employment-practices/public-holidays"
+  },
+  "s": 1.09,
+  "chars": 428,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.mom.gov.sg/employment-practices/public-holidays');\n```\n### Page\n- Page URL: https://www.mom.gov.sg/employment-practices/public-holidays\n- Page Title: Public holidays\n- Console: 15 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-30-634Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-29-550Z.log#L1-L16"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Hari Raya Puasa"
+  },
+  "s": 0.03,
+  "chars": 820,
+  "text": "### Result\nFound 2 matches for \"Hari Raya Puasa\":\n\n- generic [active] [ref=f12e1]:\n  - generic [ref=f12e2]:\n    - main [ref=f12e60]:\n      - generic [ref=f12e63]:\n        - generic [ref=f12e66]:\n          - generic [ref=f12e77]:\n            - generic [ref=f12e82]:\n              - table \"RptHoliday Tab content\" [ref=f12e83]:\n                - rowgroup [ref=f12e95]:\n                  - row [ref=f12e108]:\n                    - cell \"21 March 2026\" [ref=f12e109]\n                    - cell \"Saturday\" [ref=f12e110]\n                    - cell [ref=f12e111]:\n                      - img \"Hari Raya Puasa\" [ref=f12e112]\n                    - cell \"Hari Raya Puasa\" [ref=f12e113]\n                  - row [ref=f12e114]:\n                    - cell \"3 April 2026\" [ref=f12e115]\n                    - cell \"Friday\" [ref=f12e116]"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "2027",
+   "maxResults": 3
+  },
+  "s": 0.04,
+  "chars": 678,
+  "text": "### Result\nFound 2 matches for \"2027\":\n\n- generic [active] [ref=f12e1]:\n  - generic [ref=f12e2]:\n    - main [ref=f12e60]:\n      - generic [ref=f12e63]:\n        - generic [ref=f12e66]:\n          - generic [ref=f12e77]:\n            - navigation \"RptHoliday\" [ref=f12e78]:\n              - link \"2025\" [ref=f12e79] [cursor=pointer]:\n                - /url: \"#Year-2025\"\n              - link \"2026\" [ref=f12e80] [cursor=pointer]:\n                - /url: \"#Year-2026\"\n              - link \"2027\" [ref=f12e81] [cursor=pointer]:\n                - /url: \"#Year-2027\"\n            - text:  \n            - generic [ref=f12e82]:\n              - table \"RptHoliday Tab content\" [ref=f12e83]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f12e81"
+  },
+  "s": 1.14,
+  "chars": 310,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: '2027' }).click();\n```\n### Page\n- Page URL: https://www.mom.gov.sg/employment-practices/public-holidays\n- Page Title: Public holidays\n- Console: 15 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-37-605Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Hari Raya Puasa"
+  },
+  "s": 0.09,
+  "chars": 816,
+  "text": "### Result\nFound 2 matches for \"Hari Raya Puasa\":\n\n- generic [ref=f12e1]:\n  - generic [ref=f12e2]:\n    - main [ref=f12e60]:\n      - generic [ref=f12e63]:\n        - generic [ref=f12e66]:\n          - generic [ref=f12e77]:\n            - generic [ref=f12e212]:\n              - table \"RptHoliday Tab content\" [ref=f12e215]:\n                - rowgroup [ref=f12e227]:\n                  - row [ref=f12e241]:\n                    - cell \"10 March 2027\" [ref=f12e242]\n                    - cell \"Wednesday\" [ref=f12e243]\n                    - cell [ref=f12e244]:\n                      - img \"Hari Raya Puasa\" [ref=f12e245]\n                    - cell \"Hari Raya Puasa\" [ref=f12e246]\n                  - row [ref=f12e247]:\n                    - cell \"26 March 2027\" [ref=f12e248]\n                    - cell \"Friday\" [ref=f12e249]"
+ }
+]

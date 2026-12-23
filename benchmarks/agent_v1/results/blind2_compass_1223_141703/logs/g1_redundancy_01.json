@@ -1,0 +1,136 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate statutory redundancy pay in England for redundancy on 14 March 2024, age 47, 13 full years, £540 weekly before tax",
+   "start_url": "https://www.gov.uk/calculate-your-redundancy-pay",
+   "allow_sends": true,
+   "values": {
+    "country": "England",
+    "date": "14 March 2024",
+    "age": "47",
+    "years": "13",
+    "weekly pay": "540"
+   }
+  },
+  "s": 1.88,
+  "chars": 2881,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ff27302dc7540b52\"}\nURL: https://www.gov.uk/calculate-your-redundancy-pay\nTITLE: Calculate your statutory redundancy pay - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[1] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"Go to the GOV.UK homepage\" href=/\n[4] button \"Show navigation menu\"\n[5] button \"Show search menu\" near \"Search GOV.UK\"\n[6] link \"Home\" href=/\n[7] link \"Working, jobs and pensions\" href=/browse/working\n[8] link \"Redundancies, dismissals and disciplinaries\" href=/browse/working/redundancies-dismissals\n[9] button \"Start now\" near \"Calculate how much statutory redundancy you can get. It’s ba\" href=/calculate-your-redundancy-pay/y\n[11] link \"Redundancy payments helplines\" near \"Redundancy: your rights\" href=/redundancy-payments-helpline\n[12] link \"Redundancy: your rights\" near \"Redundancy payments helplines\"\n[13] link \"Being made redundant: finding work, claiming benefits and managing debts\" near \"Redundancy payments helplines\" href=/guidance/redundancy-help-finding-work-and-claiming-benefits\n[14] button \"Yes this page is useful\"\n[15] button \"No this page is not useful\"\n[16] button \"Report a problem with this page\" near \"Is this page useful?\"\n[18] link \"Births, death, marriages and care\" href=/browse/births-deaths-marriages\n[29] link \"Money and tax\" href=/browse/tax\n[41] link \"Help\"\nPAGE TEXT:\nCookies on GOV.UK\nWe use some essential cookies to make this website work.\nWe’d like to set additional cookies to understand how you use GOV.UK, remember your settings and improve government services.\nWe also use cookies set by other sites to help us deliver content from their services.\nAccept additional cookies\nReject additional cookies\nView cookies\nSkip to main content\n Navigation menu \nMenu\n Search GOV.UK \nHome\nWorking, jobs and pensions\nRedundancies, dismissals and disciplinaries\nCalculate your statutory redundancy pay\nCalculate how much statutory redundancy you can get. It’s based on age, weekly pay and number of years in the job.\nYour weekly pay is the average you earned per week over the 12 weeks before the day you got your redundancy notice.\nYou have 6 months from the date your job ends to apply for statutory redundancy pay.\nYou only qualify for statutory redundancy pay if you’ve worked for your employer for at least 2 years.\nStart now\nExplore the topic\nRedundancies, dismissals and disciplinaries\nRelated content\nRedundancy payments helplines\nRedundancy: your rights\nBeing made redundant: finding work, claiming benefits and managing debts\nIs this page useful?\nYes\nthis page is\n…(more text below)\n(32 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ff27302dc7540b52",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 0.59,
+  "chars": 2709,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ff27302dc7540b52\",\"did\":[\"- click button \\\"Start now\\\" -> ok; now at https://www.gov.uk/calculate-your-redundancy-pay/y\"]}\nURL: https://www.gov.uk/calculate-your-redundancy-pay/y\nTITLE: What date were you made redundant? - Calculate your statutory redundancy pay - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[1] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"Go to the GOV.UK homepage\" href=/\n[4] button \"Show navigation menu\"\n[5] button \"Show search menu\" near \"Search GOV.UK\"\n[6] textbox \"Day\" near \"Month\"\n[7] textbox \"Month\" near \"Day\"\n[8] textbox \"Year\" near \"Day\"\n[9] button \"Continue\" near \"Calculate your statutory redundancy pay\"\n[10] button \"Yes this page is useful\"\n[11] button \"No this page is not useful\"\n[12] button \"Report a problem with this page\" near \"Is this page useful?\"\n[13] link \"Benefits\"\n[14] link \"Births, death, marriages and care\" href=/browse/births-deaths-marriages\n[15] link \"Business and self-employed\" href=/browse/business\n[16] link \"Childcare and parenting\" href=/browse/childcare-parenting\n[17] link \"Citizenship and living in the UK\" href=/browse/citizenship\n[25] link \"Money and tax\" href=/browse/tax\nPAGE TEXT:\nCookies on GOV.UK\nWe use some essential cookies to make this website work.\nWe’d like to set additional cookies to understand how you use GOV.UK, remember your settings and improve government services.\nWe also use cookies set by other sites to help us deliver content from their services.\nAccept additional cookies\nReject additional cookies\nView cookies\nSkip to main content\n Navigation menu \nMenu\n Search GOV.UK \nCalculate your statutory redundancy pay\nWhat date were you made redundant?\nUse the original redundancy date even if your notice is brought forward, you’re paid in lieu of notice or made redundant after trialing a new job.\nDay\nMonth\nYear\nContinue\nIs this page useful?\nYes\nthis page is useful\nNo\nthis page is not useful\nReport a problem with this page\nServices and information\nBenefits Births, death, marriages and care Business and self-employed Childcare and parenting Citizenship and living in the UK Crime, justice and the law Disabled people Driving and transport Education and learning Employing people Environment and countryside Housing and local services Money and tax Passports, travel and living abroad Visas and immigration Working, jobs and pensions\nGovernment activity\nDepart\n…(more text below)\n(28 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ff27302dc7540b52",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 6,
+     "value": "14"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "3"
+    },
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "2024"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 1.31,
+  "chars": 2983,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ff27302dc7540b52\",\"did\":[\"- fill textbox \\\"Day\\\" = \\\"14\\\" -> ok\",\"- fill textbox \\\"Month\\\" = \\\"3\\\" -> ok\",\"- fill textbox \\\"Year\\\" = \\\"2024\\\" -> ok\",\"- click button \\\"Continue\\\" -> ok; now at https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14\"]}\nURL: https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14\nTITLE: How old were you on the date you were made redundant? - Calculate your statutory redundancy pay - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[1] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"Go to the GOV.UK homepage\" href=/\n[4] button \"Show navigation menu\"\n[5] button \"Show search menu\" near \"Search GOV.UK\"\n[6] textbox \"How old were you on the date you were made redundant?\" near \"Calculate your statutory redundancy pay\"\n[7] button \"Continue\" near \"Calculate your statutory redundancy pay\"\n[8] link \"Start again\" near \"Calculate your statutory redundancy pay\" href=/calculate-your-redundancy-pay\n[9] link \"Change What date were you made redundant?\" href=/calculate-your-redundancy-pay/y?previous_response=2024-03-14\n[10] button \"Yes this page is useful\"\n[11] button \"No this page is not useful\"\n[12] button \"Report a problem with this page\" near \"Is this page useful?\"\n[13] link \"Benefits\"\n[14] link \"Births, death, marriages and care\" href=/browse/births-deaths-marriages\n[15] link \"Business and self-employed\" href=/browse/business\n[25] link \"Money and tax\" href=/browse/tax\nPAGE TEXT:\nCookies on GOV.UK\nWe use some essential cookies to make this website work.\nWe’d like to set additional cookies to understand how you use GOV.UK, remember your settings and improve government services.\nWe also use cookies set by other sites to help us deliver content from their services.\nAccept additional cookies\nReject additional cookies\nView cookies\nSkip to main content\n Navigation menu \nMenu\n Search GOV.UK \nCalculate your statutory redundancy pay\nHow old were you on the date you were made redundant?\nContinue\nYour answers\nStart again\nWhat date were you made redundant?\t14 March 2024\tChange\n What date were you made redundant?\nIs this page useful?\nYes\nthis page is useful\nNo\nthis page is not useful\nReport a problem with this page\nServices and information\nBenefits Births, death, marriages and care Business and self-employed Childcare and parenting Citizenship and living in the UK Crime, justice and the law Disabled people Driving and transport Education and learning Employing people Environment and countryside Housing and local services Money and tax Passports, travel and living abroad Visas and immigration Working, jobs and pensions\nGovernment activity\nDepartments News Guidance and re\n…(more text below)\n(30 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ff27302dc7540b52",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 6,
+     "value": "47"
+    },
+    {
+     "verb": "click",
+     "el": 7
+    }
+   ]
+  },
+  "s": 0.92,
+  "chars": 3029,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ff27302dc7540b52\",\"did\":[\"- fill textbox \\\"How old were you on the date you were made redundant?\\\" = \\\"47\\\" -> ok\",\"- click button \\\"Continue\\\" -> ok; now at https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47\"]}\nURL: https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47\nTITLE: How many years have you worked for your employer? - Calculate your statutory redundancy pay - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[1] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"Go to the GOV.UK homepage\" href=/\n[4] button \"Show navigation menu\"\n[5] button \"Show search menu\" near \"Search GOV.UK\"\n[6] textbox \"How many years have you worked for your employer?\" near \"Only count full years of service. For example, 3 years and 9\"\n[7] button \"Continue\" near \"Calculate your statutory redundancy pay\"\n[8] link \"Start again\" near \"Calculate your statutory redundancy pay\" href=/calculate-your-redundancy-pay\n[9] link \"Change What date were you made redundant?\" href=/calculate-your-redundancy-pay/y?previous_response=2024-03-14\n[10] link \"Change How old were you on the date you were made redundant?\" href=/calculate-your-redundancy-pay/y/2024-03-14?previous_response=47\n[11] button \"Yes this page is useful\"\n[12] button \"No this page is not useful\"\n[13] button \"Report a problem with this page\" near \"Is this page useful?\"\n[15] link \"Births, death, marriages and care\" href=/browse/births-deaths-marriages\n[26] link \"Money and tax\" href=/browse/tax\nPAGE TEXT:\nCookies on GOV.UK\nWe use some essential cookies to make this website work.\nWe’d like to set additional cookies to understand how you use GOV.UK, remember your settings and improve government services.\nWe also use cookies set by other sites to help us deliver content from their services.\nAccept additional cookies\nReject additional cookies\nView cookies\nSkip to main content\n Navigation menu \nMenu\n Search GOV.UK \nCalculate your statutory redundancy pay\nHow many years have you worked for your employer?\nOnly count full years of service. For example, 3 years and 9 months count as 3 years.\nContinue\nYour answers\nStart again\nWhat date were you made redundant?\t14 March 2024\tChange\n What date were you made redundant?\nHow old were you on the date you were made redundant?\t47\tChange\n How old were you on the date you were made redundant?\nIs this page useful?\nYes\nthis page is useful\nNo\nthis page is not useful\nReport a problem with this page\nServices and information\nBenefits Births, death, marriages and care Business and self-employed Childcare and parenting Citizenship and living in the UK Crime, justice and the law Disabled people Driving and transport Education and learning Employing people Envir\n…(more text below)\n(32 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ff27302dc7540b52",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 6,
+     "value": "13"
+    },
+    {
+     "verb": "click",
+     "el": 7
+    }
+   ]
+  },
+  "s": 1.01,
+  "chars": 3149,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ff27302dc7540b52\",\"did\":[\"- fill textbox \\\"How many years have you worked for your employer?\\\" = \\\"13\\\" -> ok\",\"- click button \\\"Continue\\\" -> ok; now at https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47/13.0\"]}\nURL: https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47/13.0\nTITLE: What is your weekly pay before tax and any other deductions? - Calculate your statutory redundancy pay - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[1] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"Go to the GOV.UK homepage\" href=/\n[4] button \"Show navigation menu\"\n[5] button \"Show search menu\" near \"Search GOV.UK\"\n[6] textbox \"What is your weekly pay before tax and any other deductions?\" near \"per week\"\n[7] button \"Continue\" near \"Calculate your statutory redundancy pay\"\n[8] link \"Start again\" near \"Calculate your statutory redundancy pay\" href=/calculate-your-redundancy-pay\n[9] link \"Change What date were you made redundant?\" href=/calculate-your-redundancy-pay/y?previous_response=2024-03-14\n[10] link \"Change How old were you on the date you were made redundant?\" href=/calculate-your-redundancy-pay/y/2024-03-14?previous_response=47\n[11] link \"Change How many years have you worked for your employer?\" href=/calculate-your-redundancy-pay/y/2024-03-14/47?previous_response=13.0\n[12] button \"Yes this page is useful\"\n[13] button \"No this page is not useful\"\n[14] button \"Report a problem with this page\" near \"Is this page useful?\"\n[16] link \"Births, death, marriages and care\" href=/browse/births-deaths-marriages\n[27] link \"Money and tax\" href=/browse/tax\nPAGE TEXT:\nCookies on GOV.UK\nWe use some essential cookies to make this website work.\nWe’d like to set additional cookies to understand how you use GOV.UK, remember your settings and improve government services.\nWe also use cookies set by other sites to help us deliver content from their services.\nAccept additional cookies\nReject additional cookies\nView cookies\nSkip to main content\n Navigation menu \nMenu\n Search GOV.UK \nCalculate your statutory redundancy pay\nWhat is your weekly pay before tax and any other deductions?\nExamples of other deductions include student loans and child maintenance.\n£\nper week\nContinue\nYour answers\nStart again\nWhat date were you made redundant?\t14 March 2024\tChange\n What date were you made redundant?\nHow old were you on the date you were made redundant?\t47\tChange\n How old were you on the date you were made redundant?\nHow many years have you worked for your employer?\t13.0\tChange\n How many years have you worked for your employer?\nIs this page useful?\nYes\nthis page is useful\nNo\nthis page is not useful\nReport a problem with this page\nServices and information\nBenefits Births, death, marriages and care Business and self-employed Childcare and parenting Citizenship and livi\n…(more text below)\n(32 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ff27302dc7540b52",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 6,
+     "value": "540"
+    },
+    {
+     "verb": "click",
+     "el": 7
+    }
+   ]
+  },
+  "s": 0.9,
+  "chars": 4088,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ff27302dc7540b52\",\"did\":[\"- fill textbox \\\"What is your weekly pay before tax and any other deductions?\\\" = \\\"540\\\" -> ok\",\"- click button \\\"Continue\\\" -> ok; now at https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47/13.0/540.0\"]}\nURL: https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47/13.0/540.0\nTITLE: Your statutory redundancy payment is £8,640 (£8,640 in Northern Ireland). - Calculate your statutory redundancy pay - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept additional cookies\" near \"Reject additional cookies\"\n[1] button \"Reject additional cookies\" near \"Accept additional cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"Go to the GOV.UK homepage\" href=/\n[4] button \"Show navigation menu\"\n[5] button \"Show search menu\" near \"Search GOV.UK\"\n[6] link \"Read the guide to Redundancy: your rights\" href=/redundant-your-rights\n[7] link \"Start again\" href=/calculate-your-redundancy-pay\n[8] link \"Change What date were you made redundant?\" href=/calculate-your-redundancy-pay/y?previous_response=2024-03-14\n[9] link \"Change How old were you on the date you were made redundant?\" href=/calculate-your-redundancy-pay/y/2024-03-14?previous_response=47\n[10] link \"Change How many years have you worked for your employer?\" href=/calculate-your-redundancy-pay/y/2024-03-14/47?previous_response=13.0\n[11] link \"Change What is your weekly pay before tax and any other deductions?\" href=/calculate-your-redundancy-pay/y/2024-03-14/47/13.0?previous_response=540.0\n[12] link \"Redundancy payments helplines\" near \"Redundancy: your rights\" href=/redundancy-payments-helpline\n[13] link \"Redundancy: your rights\" near \"Redundancy payments helplines\"\n[15] button \"Yes this page is useful\"\n[16] button \"No this page is not useful\"\n[17] button \"Report a problem with this page\" near \"Is this page useful?\"\n[19] link \"Births, death, marriages and care\" href=/browse/births-deaths-marriages\n[42] link \"Help\"\nPAGE TEXT:\nCookies on GOV.UK\nWe use some essential cookies to make this website work.\nWe’d like to set additional cookies to understand how you use GOV.UK, remember your settings and improve government services.\nWe also use cookies set by other sites to help us deliver content from their services.\nAccept additional cookies\nReject additional cookies\nView cookies\nSkip to main content\n Navigation menu \nMenu\n Search GOV.UK \nCalculate your statutory redundancy pay:\nInformation based on your answers\nYour statutory redundancy payment is £8,640 (£8,640 in Northern Ireland).\nHow it’s worked out\nPay is capped at £643 (£669 in Northern Ireland) per week. Length of service is capped at 20 years.\nThe maximum amount of statutory redundancy pay is £19,290 (£20,070 in Northern Ireland)\nYears of service or earnings over these amounts aren’t included in the calculation.\nYou can’t get less than the statutory amount but you may get more if your employer has a redundancy scheme. Redundancy pay up to £30,000 is tax-free.\nYour entitlement is 16.0 weeks.\nYou get:\n0.5 week’s pay for each full year worked when you’re under 22\n1 week’s pay for each full year worked when you’re between 22 and 40\n1.5 week’s pay for each \n…(further down)\nNext steps\nRead the guide to Redundancy: your rights\nYour answers\nStart again\nWhat date were you made redundant? 14 March 2024 Change\nWhat date were you made redundant?\nHow old were you on the date you were made redundant? 47 Change\nHow old were you on the date you were made redundant?\nHow many years have you worked for your employer? 13.0 Change\nHow many years have you worked for your employer?\nWhat is your weekly pay before tax and any other deductions? £540 Change\nWhat is your weekly pay before tax and any other deductions?\nRelated content\nRedundancy payments helplines\nRedundancy: your rights\nBeing made redundant: finding work, claiming benefits and managing debts\nIs this page useful?\n…(more text below)\n(33 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ff27302dc7540b52",
+   "answer": "£8,640",
+   "evidence": "Your statutory redundancy payment is £8,640 (£8,640 in Northern Ireland)."
+  },
+  "s": 0.37,
+  "chars": 244,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"£8,640\",\"evidence\":\"Your statutory redundancy payment is £8,640 (£8,640 in Northern Ireland).\",\"url\":\"https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47/13.0/540.0\",\"by\":\"you\",\"saved\":true}"
+ }
+]

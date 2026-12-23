@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.olympedia.org/search?query=Ulrike+Meyfarth"
+  },
+  "s": 0.1,
+  "chars": 466,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.olympedia.org/search?query=Ulrike+Meyfarth');\n```\n### Page\n- Page URL: https://www.olympedia.org/search?query=Ulrike+Meyfarth\n- Page Title: The page you were looking for doesn't exist (404)\n- HTTP status: 404\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-21-43-389Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-21-43-297Z.log#L1"
+ }
+]

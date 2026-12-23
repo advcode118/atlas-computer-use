@@ -1,0 +1,83 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the registration number for Designed for Active Service poster by New Zealand Railways Publicity Branch, early 1940s",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "allow_sends": true,
+   "look": "Registration number"
+  },
+  "s": 2.22,
+  "chars": 6923,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"98bd6a3463f5536f\",\"saved_routes\":[{\"skill_id\":\"act_2bffc7dae2dc751b\",\"task\":\"Find height in mm of the '{title}' poster by {artist}\",\"params\":[\"artist\",\"title\"],\"steps\":[\"click button \\\"Accept | Whakaaetia\\\"\",\"fill textbox \\\"Search the collection\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\",\"click link \\\"OBJECT Poster, '{title}' {artist} 1930s-1950s GH017271\\\"\"]},{\"skill_id\":\"act_6b5b5a3ba29883ab\",\"task\":\"Find original height in mm of {title}, {maker}, about {year}\",\"params\":[\"maker\",\"title\",\"year\"],\"steps\":[\"click button \\\"Accept | Whakaaetia\\\"\",\"goto = \\\"https://collections.tepapa.govt.nz/object/212473\\\"\",\"fill textbox \\\"Search the collection\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\",\"click link \\\"OBJECT {title} {maker} circa {year}\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_6048c6c418\",\"steps\":[\"click button \\\"Accept | Whakaaetia\\\"\",\"fill textbox \\\"Search the collection\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\"],\"inputs\":[\"title\"],\"starts_on\":\"\",\"ends_on\":\"/search/{title}/results?wi=false&wdi=false&q={title}&page=1\"},{\"piece_id\":\"p_700d117c0a\",\"steps\":[\"click button \\\"Accept | Whakaaetia\\\"\",\"fill textbox \\\"Search the collection\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\",\"goto = \\\"https://collections.tepapa.govt.nz/object/212473\\\"\"],\"inputs\":[\"title\"],\"starts_on\":\"\",\"ends_on\":\"/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"},{\"piece_id\":\"p_320555c4cf\",\"steps\":[\"click button \\\"Accept | Whakaaetia\\\"\",\"fill textbox \\\"Search the collection\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\",\"click link \\\"OBJECT {title} {maker} 193\\\"\"],\"inputs\":[\"title\",\"maker\"],\"starts_on\":\"\",\"ends_on\":\"/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"},{\"piece_id\":\"p_bfef205c24\",\"steps\":[\"click button \\\"Accept | Whakaaetia\\\"\",\"goto = \\\"https://collections.tepapa.govt.nz/object/212473\\\"\"],\"inputs\":[],\"starts_on\":\"\",\"ends_on\":\"/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"},{\"piece_id\":\"p_dcc5072e58\",\"steps\":[\"click link \\\"OBJECT Poster, '{title}' {artist} 1930s-1950s GH017271\\\"\"],\"inputs\":[\"title\",\"artist\"],\"starts_on\":\"/search/{title}/results?wi=false&wdi=false&q={title}&page=1\",\"ends_on\":\"/object/1230627?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"},{\"piece_id\":\"p_af375f55b3\",\"steps\":[\"click link \\\"OBJECT Poster, '{title}' {maker} circa 1\\\"\"],\"inputs\":[\"title\",\"maker\"],\"starts_on\":\"/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\",\"ends_on\":\"/object/771123?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"},{\"piece_id\":\"p_8adda09c8c\",\"steps\":[\"fill textbox \\\"Search the collection\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\"],\"inputs\":[\"title\"],\"starts_on\":\"/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\",\"ends_on\":\"/search/{title}/results?wi=false&wdi=false&q={title}&page=1\"},{\"piece_id\":\"p_d0e3600e7a\",\"steps\":[\"click link \\\"OBJECT {title} {maker} circa {year}\\\"\"],\"inputs\":[\"title\",\"maker\",\"year\"],\"starts_on\":\"/search/{title}/results?wi=false&wdi=false&q={title}&page=1\",\"ends_on\":\"/object/605717?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"}]}\nURL: https://collections.tepapa.govt.nz/\nTITLE: Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"read our privacy policy.\" href=https://www.tepapa.govt.nz/privacy in dialog\n[1] link \"pānuitia te kaupapahere tūmataiti.\" href=https://www.tepapa.govt.nz/privacy in dialog\n[2] button \"Accept | Whakaaetia\" near \"Cookie consent\" in dialog\n[3] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[4] button \"VISIT Toro mai\"\n[5] button \"DIGITAL MUSEUM Te Papa Huia\"\n[6] button \"LEARN Ako\"\n[7] button \"ABOUT Mō Te Papa\"\n[8] link \"SHOP Wharehoko\" href=https://tepapastore.co.nz/\n[9] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[10] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[11] button \"\" type=image near \"DONATE\"\n[12] link \"Facebook logo\" href=https://www.facebook.com/TePapa\n[13] link \"Linkedin logo\" href=https://www.linkedin.com/company/museum-of-new-zealand-te-pa…\n[20] textbox \"Search the collection\" near \"With images\"\n[21] button \"Search\" near \"With images\"\n[22] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[23] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[53] link \"National Services Te Paerangi\"\n[58] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[63] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[64] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nCookie consent\nWe use cookies to help us understand how you use our site, and make your experience better. To find out more read our privacy policy.\nWhakamahia ai mātou ngā pihikete ki te rapu māramatanga ki te āhua o tō whakamahi i tēnei paetukutuku, ki te whakapai hoki i tō whai wāhi mai. Ki te rapu kōrero anō pānuitia te kaupapahere tūmataiti.\nAccept | Whakaaetia\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWharehoko\nSUPPORT & JOIN\nTautokotia, kuhu mai\nDONATE\nOpen every day 10am-6pm\n(except Christmas Day)\n55 Cable Street, Wellington\nFree museum entry for New Zealanders and people living in New Zealand\nCollection highlights\nOBJECT\nCorner chair\nUnknown\n1900-1920\nGH024095\nOBJECT\nIntersection of Johnstone and Featherston Street, Wellington\nGordon Burt\ncirca 1935\nC.024888\nOBJECT\n'All Blacks' Football Song' sheet music\nPaul Gregory\n1956\nGH013388\nOBJECT\nTongariro National Park, August 1925 : Whakapapa\nLeslie Adkin\n17 August 1925\nA.006038\nOBJECT\nIndian summer\nGretchen Albrecht\n1974\n1975-0009-1\nCollections Online\nKohinga Ipurangi\nWelcome to Te Papa’s Collections Online.\nCollections Online has information on over 1,000,\n…(further down)\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\nCharges may apply to international visitors, and paid exhibitions and experiences.\nMuseum of New Zealand\nTe Papa Tongarewa\n55 Cable Street\nWellington, 6011\nNew Zealand\nPhone: +64 (04) 381 7000\nContact us\n…(further down)\nTe Papa Venues\nNational Services Te Paerangi\nCorporate partnerships\nTe reo Māori glossary\n…(further down)\nPrivacy\nMuseum of New Zealand Te Papa Tongarewa\n…(more text below)\n(No line says \"Registration number\".)\n(43 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "98bd6a3463f5536f",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 2
+    },
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "Designed for Active Service"
+    },
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 4.07,
+  "chars": 3540,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"98bd6a3463f5536f\",\"did\":[\"- click button \\\"Accept | Whakaaetia\\\" -> ok\",\"- fill textbox \\\"Search the collection\\\" = \\\"Designed for Active Service\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://collections.tepapa.govt.nz/search/Designed%20for%20Active%20Service/results?wi=false&wdi=false&q=Designed%20for%20Active%20Service&page=1\"]}\nURL: https://collections.tepapa.govt.nz/search/Designed%20for%20Active%20Service/results?wi=false&wdi=false&q=Designed%20for%20Active%20Service&page=1\nTITLE: Search Results for \"Designed%20for%20Active%20Service\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[1] button \"VISIT Toro mai\"\n[2] button \"DIGITAL MUSEUM Te Papa Huia\"\n[3] button \"LEARN Ako\"\n[4] button \"ABOUT Mō Te Papa\"\n[5] link \"SHOP Wharehoko\" href=https://tepapastore.co.nz/\n[6] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[7] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[8] button \"\" type=image near \"DONATE\"\n[9] link \"Facebook logo\" href=https://www.facebook.com/TePapa\n[10] link \"Linkedin logo\" href=https://www.linkedin.com/company/museum-of-new-zealand-te-pa…\n[11] link \"Instagram logo\" href=https://www.instagram.com/te_papa/\n[12] link \"Youtube logo\" href=https://www.youtube.com/@tepapa\n[13] link \"Tiktok logo\" href=https://www.tiktok.com/@tepapamuseum\n[14] link \"DONATE\" href=https://www.tepapa.govt.nz/support-join/donate-to-te-papa/ma…\n[18] textbox \"Search the collection\" near \"With images\" value=\"Designed for Active Service\"\n[19] button \"Search\" near \"With images\"\n[20] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[21] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[35] link \"National Services Te Paerangi\"\n[40] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[45] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[46] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWharehoko\nSUPPORT & JOIN\nTautokotia, kuhu mai\nDONATE\nOpen every day 10am-6pm\n(except Christmas Day)\n55 Cable Street, Wellington\nFree museum entry for New Zealanders and people living in New Zealand\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\nCharges may apply to international visitors, and paid exhibitions and experiences.\nMuseum of New Zealand\nTe Papa Tongarewa\n55 Cable Street\nWellington, 6011\nNew Zealand\nPhone: +64 (04) 381 7000\nContact us\nJobs\nMedia enquiries\nMedia sales and licensing\nGuided tours\nTouring exhibitions\nTe Papa Store\nTe Papa Press\nTravel trade information\nTe Papa Venues\nNational Services Te Paerangi\nCorporate partnerships\nTe reo Māori glossary\nTe Papa is proudly supported by our founding partners:\nPhotography and conduct\nCopyright and terms of use\nPrivacy\nMuseum of New Zealand Te Papa Tongarewa\nSearch Results for \"Designed%20for%20Active%20Service\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\n(No line says \"Registration number\".)\n(24 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "98bd6a3463f5536f",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "Designed for Active Service"
+    }
+   ]
+  },
+  "s": 0.11,
+  "chars": 441,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"98bd6a3463f5536f\"}\n[18] textbox \"Search the collection\" near \"With images\" value=\"Designed for Active Service\"\n[60] link \"OBJECT Designed for Active Service poster New Zealand Railways Publicity Branch \" href=/object/1156415\nInsects (559)\nGeology (1)\nShowing 55,681 results for Designed for Active Service\nOBJECT\nDesigned for Active Service poster\nNew Zealand Railways Publicity Branch\nearly 1940s"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "98bd6a3463f5536f",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 60
+    },
+    {
+     "verb": "look",
+     "value": "Registration number"
+    }
+   ]
+  },
+  "s": 1.35,
+  "chars": 2182,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"98bd6a3463f5536f\",\"did\":[\"- click link \\\"OBJECT Designed for Active Service poster New Zealand Railways Publicity Branch \\\" -> ok; now at https://collections.tepapa.govt.nz/object/1156415?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"]}\nURL: https://collections.tepapa.govt.nz/object/1156415?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\nTITLE: Designed for Active Service poster | Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[1] button \"VISIT Toro mai\"\n[2] button \"DIGITAL MUSEUM Te Papa Huia\"\n[3] button \"LEARN Ako\"\n[4] button \"ABOUT Mō Te Papa\"\n[6] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[7] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[18] textbox \"Search the collection\" near \"With images\"\n[19] button \"Search\" near \"With images\"\n[20] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[21] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[24] button \"Associated places\"\n[25] link \"OBJECT Jockey underwear instruction card Canterbury of New Zealand Ltd 1960s GH0\" href=/object/708525\n[29] link \"posters\" near \"political posters\" href=/category/303854\n[30] link \"political posters\" href=/category/308561\n[38] link \"New Zealand\" href=/place/2000066\n[40] link \"New Zealand Railways Publicity Branch\" href=/agent/23303\n[53] link \"National Services Te Paerangi\"\n[58] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[63] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\nPAGE TEXT:\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWhare\n…\nLINES THAT SAY \"Registration number\":\nDimensions\nOverall: 1010mm (width), 1700mm (height)\nRegistration Number\nGH017130\nCredit line\n(45 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "98bd6a3463f5536f",
+   "answer": "GH017130",
+   "evidence": "GH017130"
+  },
+  "s": 0.12,
+  "chars": 195,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"GH017130\",\"evidence\":\"GH017130\",\"url\":\"https://collections.tepapa.govt.nz/object/1156415?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\",\"by\":\"you\",\"saved\":true}"
+ }
+]

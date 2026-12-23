@@ -1,0 +1,172 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the index calculator with Verbraucherpreisindex 2010 to convert 1200 euros from January 2015 to October 2022",
+   "start_url": "https://www.statistik.at/Indexrechner/",
+   "values": {
+    "series": "Verbraucherpreisindex 2010",
+    "amount": "1200",
+    "from": "January 2015",
+    "to": "October 2022"
+   }
+  },
+  "s": 1.06,
+  "chars": 2747,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de861293a5209175\"}\nURL: https://www.statistik.at/Indexrechner/#/\nTITLE: Wertsicherungsrechner - STATISTIK AUSTRIA\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"a\" rect=(21,0,521x135)\nELEMENTS (use the number in `el`):\n[0] link \".b,.c,.d{stroke-width:0px;}.c{fill:#4b4b4b;}.d{fill:#b0063d;}\"\n[1] button \"Info über die Indexes\"\n[2] radio \"Verbraucherpreisindex\" type=radio near \"Agrarpreisindex\" value=\"vpi\" unchecked\n[3] radio \"Agrarpreisindex\" type=radio near \"Verbraucherpreisindex\" value=\"api\" unchecked\n[4] radio \"Baupreisindex\" type=radio near \"Verbraucherpreisindex\" value=\"bpi\" unchecked\n[5] radio \"Baukostenindex\" type=radio near \"Verbraucherpreisindex\" value=\"bki\" unchecked\n[6] radio \"Erzeugerpreisindex Dienstleistungen\" type=radio near \"Verbraucherpreisindex\" value=\"epidl\" unchecked\n[7] radio \"Großhandelspreisindex\" type=radio near \"Verbraucherpreisindex\" value=\"ghpi\" unchecked\n[8] radio \"Importpreisindex\" type=radio near \"Kraftfahrzeughaftpflicht - Versicherungsleistungspreisindex\" value=\"imp\" unchecked\n[9] radio \"Kraftfahrzeughaftpflicht - Versicherungsleistungspreisindex\" type=radio near \"Importpreisindex\" value=\"kvlpi\" unchecked\n[10] radio \"Maschinenpreisindex\" type=radio near \"Importpreisindex\" value=\"mpi\" unchecked\n[11] radio \"Preisindex für Ausrüstungsinvestitionen\" type=radio near \"Importpreisindex\" value=\"invpi\" unchecked\n[12] radio \"Tariflohnindex\" type=radio near \"Importpreisindex\" value=\"tli\" unchecked\n[13] button \"Info Art der Berechnung auswählen\"\n[14] button \"Zum Wertsicherungsrechner chevron_right\" disabled\n[15] button \"Zum Schwellenwertrechner chevron_right\" near \"Zum Wertsicherungsrechner\" disabled\n[16] link \"download Kurzanleitung für den Wertsicherungsrechner (.pdf)\" href=/fileadmin/pages/214/Kurzanleitung_W…\n[17] link \"Impressum\" href=/ueber-uns/aufgaben-und-grundsaetze/…\n[18] link \"Rechtlicher Hinweis\" href=/ueber-uns/aufgaben-und-grundsaetze/…\nPAGE TEXT:\nWertsicherungsrechner\nIndex auswählen\ninfo\nVerbraucherpreisindex\nAgrarpreisindex\nBaupreisindex\nBaukostenindex\nErzeugerpreisindex Dienstleistungen\nGroßhandelspreisindex\nImportpreisindex\nKraftfahrzeughaftpflicht - Versicherungsleistungspreisindex\nMaschinenpreisindex\nPreisindex für Ausrüstungsinvestitionen\nTariflohnindex\nArt der Berechnung auswählen\ninfo\nZum Wertsicherungsrechner\nchevron_right\nZum Schwellenwertrechner\nchevron_right\ndownload\nKurzanleitung für den Wertsicherungsrechner (.pdf)\nImpressumRechtlicher HinweisDatenschutzinformationBarrierefreiheitserklärungAGB© Statistik Austria 2026\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de861293a5209175",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 2
+    },
+    {
+     "verb": "click",
+     "el": 14
+    }
+   ]
+  },
+  "s": 1.13,
+  "chars": 2370,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de861293a5209175\",\"did\":[\"- click radio \\\"Verbraucherpreisindex\\\" -> ok\",\"- click button \\\"Zum Wertsicherungsrechner chevron_right\\\" -> ok; now at https://www.statistik.at/Indexrechner/#/vpi/wsr\"]}\nURL: https://www.statistik.at/Indexrechner/#/vpi/wsr\nTITLE: Wertsicherungsrechner - STATISTIK AUSTRIA\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"a\" rect=(21,0,521x135)\nELEMENTS (use the number in `el`):\n[0] link \".b,.c,.d{stroke-width:0px;}.c{fill:#4b4b4b;}.d{fill:#b0063d;}\"\n[1] combobox \"Indexreihe\" (opens a list: choose from it) near \"Bitte Indexreihe auswählen\" invalid=\"error Bitte zuerst eine Indexreihe auswählen\"\n[2] button \"Info über die Indexes\"\n[3] combobox \"Ausgangsmonat\" (opens a list: choose from it) near \"Bitte Ausgangsmonat auswählen\" disabled\n[4] combobox \"Ausgangsjahr\" (opens a list: choose from it) near \"Bitte Ausgangsjahr auswählen\" disabled\n[5] combobox \"Vergleichsmonat\" (opens a list: choose from it) near \"Bitte Vergleichsmonat auswählen\" disabled\n[6] combobox \"Vergleichsjahr\" (opens a list: choose from it) near \"Bitte Vergleichsjahr auswählen\" disabled\n[7] textbox \"Betrag\" near \"Währung\"\n[8] combobox \"Währung\" (opens a list: choose from it) near \"EUR\"\n[9] button \"Zurück\" near \"Berechnen\"\n[10] button \"Berechnen\" near \"Zurück\" disabled\n[11] link \"download Berechnungsbeispiele mit Anleitung (.pdf)\" href=/fileadmin/pages/46/Handbuch_Wertsic…\n[12] link \"Impressum\" href=/ueber-uns/aufgaben-und-grundsaetze/…\n[13] link \"Rechtlicher Hinweis\" href=/ueber-uns/aufgaben-und-grundsaetze/…\nPAGE TEXT:\nWertsicherungsrechner - Daten zur Berechnung\nBitte wählen Sie die Daten zur Berechnung aus und geben Sie den Betrag ein.\nVerbraucherpreisindex\nIndexreihe\nBitte Indexreihe auswählen\nerror\n Bitte zuerst eine Indexreihe auswählen\ninfo\nAusgangsmonat\nBitte Ausgangsmonat auswählen\nAusgangsjahr\nBitte Ausgangsjahr auswählen\nVergleichsmonat\nBitte Vergleichsmonat auswählen\nVergleichsjahr\nBitte Vergleichsjahr auswählen\nBetrag\nWährung\nEUR\nZurück\nBerechnen\ndownload\nBerechnungsbeispiele mit Anleitung (.pdf)\nImpressumRechtlicher HinweisDatenschutzinformationBarrierefreiheitserklärungAGB© Statistik Austria 2026\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de861293a5209175",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 1,
+     "value": "Verbraucherpreisindex 2010"
+    },
+    {
+     "verb": "choose",
+     "el": 3,
+     "value": "Januar"
+    },
+    {
+     "verb": "choose",
+     "el": 4,
+     "value": "2015"
+    },
+    {
+     "verb": "choose",
+     "el": 5,
+     "value": "Oktober"
+    },
+    {
+     "verb": "choose",
+     "el": 6,
+     "value": "2022"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "1200"
+    },
+    {
+     "verb": "click",
+     "el": 10
+    }
+   ]
+  },
+  "s": 1.71,
+  "chars": 3152,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"de861293a5209175\",\"did\":[\"- choose combobox \\\"Indexreihe\\\" = \\\"Verbraucherpreisindex 2010\\\" -> ok\",\"- choose combobox \\\"Ausgangsmonat\\\" = \\\"Januar\\\" -> FAILED: no option is called 'Januar'; it offers: 'Jahresdurchschnitt', 'Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November'\"]}\nURL: https://www.statistik.at/Indexrechner/#/vpi/wsr\nTITLE: Wertsicherungsrechner - STATISTIK AUSTRIA\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"a\" rect=(21,0,521x135)\nELEMENTS (use the number in `el`):\n[0] link \".b,.c,.d{stroke-width:0px;}.c{fill:#4b4b4b;}.d{fill:#b0063d;}\"\n[1] combobox \"Indexreihe\" (opens a list: choose from it) near \"Verbraucherpreisindex 2010\"\n[2] button \"Info über die Indexes\"\n[3] combobox \"Ausgangsmonat\" (opens a list: choose from it) near \"Jahresdurchschnitt\" invalid=\"error Bitte Ausgangsmonat auswählen\"\n[4] option \"Jahresdurchschnitt\" near \"Jänner\"\n[5] option \"Jänner\" near \"Jahresdurchschnitt\"\n[6] option \"Februar\" near \"Jahresdurchschnitt\"\n[7] option \"März\" near \"Jahresdurchschnitt\"\n[8] option \"April\" near \"Jahresdurchschnitt\"\n[9] option \"Mai\" near \"Jahresdurchschnitt\"\n[10] option \"Juni\" near \"Jahresdurchschnitt\"\n[11] option \"Juli\" near \"Jahresdurchschnitt\"\n[12] option \"August\" near \"Jahresdurchschnitt\"\n[13] option \"September\" near \"Jahresdurchschnitt\"\n[14] option \"Oktober\" near \"Jahresdurchschnitt\"\n[15] option \"November\" near \"Jahresdurchschnitt\"\n[16] option \"Dezember\" near \"Jahresdurchschnitt\"\n[17] combobox \"Ausgangsjahr\" (opens a list: choose from it) near \"Bitte Ausgangsjahr auswählen\"\n[18] combobox \"Vergleichsmonat\" (opens a list: choose from it) near \"Bitte Vergleichsmonat auswählen\"\n[19] combobox \"Vergleichsjahr\" (opens a list: choose from it) near \"Bitte Vergleichsjahr auswählen\"\n[20] textbox \"Betrag\" near \"Währung\"\n[21] combobox \"Währung\" (opens a list: choose from it) near \"EUR\"\n[22] button \"Zurück\" near \"Berechnen\"\n[23] button \"Berechnen\" near \"Zurück\" disabled\n[24] link \"download Berechnungsbeispiele mit Anleitung (.pdf)\" href=/fileadmin/pages/46/Handbuch_Wertsic…\n[25] link \"Impressum\" href=/ueber-uns/aufgaben-und-grundsaetze/…\n[26] link \"Rechtlicher Hinweis\" href=/ueber-uns/aufgaben-und-grundsaetze/…\nPAGE TEXT:\nWertsicherungsrechner - Daten zur Berechnung\nBitte wählen Sie die Daten zur Berechnung aus und geben Sie den Betrag ein.\nVerbraucherpreisindex\nIndexreihe\nVerbraucherpreisindex 2010\ninfo\nAusgangsmonat\nBitte Ausgangsmonat auswählen\nJahresdurchschnitt\nJänner\nFebruar\nMärz\nApril\nMai\nJuni\nJuli\nAugust\nSeptember\nOktober\nNovember\nDezember\nerror\n Bitte Ausgangsmonat auswählen\nAusgangsjahr\nBitte Ausgangsjahr auswählen\nVergleichsmonat\nBitte Vergleichsmonat auswählen\nVergleichsjahr\nBitte Vergleichsjahr auswählen\nBetrag\nWährung\nEUR\nZurück\nBerechnen\ndownload\nBerechnungsbeispiele mit Anleitung (.pdf)\nImpressumRechtlicher HinweisDatenschutzinformationBarrierefreiheitserklärungAGB© Statistik Austria 2026\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de861293a5209175",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 5
+    },
+    {
+     "verb": "choose",
+     "el": 17,
+     "value": "2015"
+    },
+    {
+     "verb": "choose",
+     "el": 18,
+     "value": "Oktober"
+    },
+    {
+     "verb": "choose",
+     "el": 19,
+     "value": "2022"
+    },
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "1200"
+    },
+    {
+     "verb": "click",
+     "el": 23
+    }
+   ]
+  },
+  "s": 0.19,
+  "chars": 2525,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"de861293a5209175\",\"did\":[\"- click option \\\"Jänner\\\" -> FAILED: the element is gone from the page\"]}\nURL: https://www.statistik.at/Indexrechner/#/vpi/wsr\nTITLE: Wertsicherungsrechner - STATISTIK AUSTRIA\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"a\" rect=(21,0,521x135)\nELEMENTS (use the number in `el`):\n[0] link \".b,.c,.d{stroke-width:0px;}.c{fill:#4b4b4b;}.d{fill:#b0063d;}\"\n[1] combobox \"Indexreihe\" (opens a list: choose from it) near \"Verbraucherpreisindex 2010\"\n[2] button \"Info über die Indexes\"\n[3] combobox \"Ausgangsmonat\" (opens a list: choose from it) near \"Bitte Ausgangsmonat auswählen\" invalid=\"error Bitte Ausgangsmonat auswählen\"\n[4] combobox \"Ausgangsjahr\" (opens a list: choose from it) near \"Bitte Ausgangsjahr auswählen\"\n[5] combobox \"Vergleichsmonat\" (opens a list: choose from it) near \"Bitte Vergleichsmonat auswählen\"\n[6] combobox \"Vergleichsjahr\" (opens a list: choose from it) near \"Bitte Vergleichsjahr auswählen\"\n[7] textbox \"Betrag\" near \"Währung\"\n[8] combobox \"Währung\" (opens a list: choose from it) near \"EUR\"\n[9] button \"Zurück\" near \"Berechnen\"\n[10] button \"Berechnen\" near \"Zurück\" disabled\n[11] link \"download Berechnungsbeispiele mit Anleitung (.pdf)\" href=/fileadmin/pages/46/Handbuch_Wertsic…\n[12] link \"Impressum\" href=/ueber-uns/aufgaben-und-grundsaetze/…\n[13] link \"Rechtlicher Hinweis\" href=/ueber-uns/aufgaben-und-grundsaetze/…\nPAGE TEXT:\nWertsicherungsrechner - Daten zur Berechnung\nBitte wählen Sie die Daten zur Berechnung aus und geben Sie den Betrag ein.\nVerbraucherpreisindex\nIndexreihe\nVerbraucherpreisindex 2010\ninfo\nAusgangsmonat\nBitte Ausgangsmonat auswählen\nerror\n Bitte Ausgangsmonat auswählen\nAusgangsjahr\nBitte Ausgangsjahr auswählen\nVergleichsmonat\nBitte Vergleichsmonat auswählen\nVergleichsjahr\nBitte Vergleichsjahr auswählen\nBetrag\nWährung\nEUR\nZurück\nBerechnen\ndownload\nBerechnungsbeispiele mit Anleitung (.pdf)\nImpressumRechtlicher HinweisDatenschutzinformationBarrierefreiheitserklärungAGB© Statistik Austria 2026\nJahresdurchschnitt Jänner Februar März April Mai Juni Juli August September Oktober November Dezember\nJahresdurchschnitt Jänner Februar März April Mai Juni Juli August September Oktober November Dezember\nJahresdurchschnitt Jänner Februar März April Mai Juni Juli August September Oktober November Dezember\n(4 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de861293a5209175",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 3,
+     "value": "Jänner"
+    },
+    {
+     "verb": "choose",
+     "el": 4,
+     "value": "2015"
+    },
+    {
+     "verb": "choose",
+     "el": 5,
+     "value": "Oktober"
+    },
+    {
+     "verb": "choose",
+     "el": 6,
+     "value": "2022"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "1200"
+    },
+    {
+     "verb": "click",
+     "el": 10
+    }
+   ]
+  },
+  "s": 3.45,
+  "chars": 3043,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de861293a5209175\",\"did\":[\"- choose combobox \\\"Ausgangsmonat\\\" = \\\"J\\\\u00e4nner\\\" -> ok\",\"- choose combobox \\\"Ausgangsjahr\\\" = \\\"2015\\\" -> ok\",\"- choose combobox \\\"Vergleichsmonat\\\" = \\\"Oktober\\\" -> ok\",\"- choose combobox \\\"Vergleichsjahr\\\" = \\\"2022\\\" -> ok\",\"- fill textbox \\\"Betrag\\\" = \\\"1200\\\" -> ok\",\"- click button \\\"Berechnen\\\" -> ok; now at https://www.statistik.at/Indexrechner/#/vpi/wsr/result?startMonth=1&startYear=2015&endMonth=10&endYear=2022&yearIndex=2010&art=GESAMT&yearIndexErstMonat=01.2011&inputAmount=1200&currency=EUR&withMonthlySteps=0&withYearlySteps=0\"]}\nURL: https://www.statistik.at/Indexrechner/#/vpi/wsr/result?startMonth=1&startYear=2015&endMonth=10&endYear=2022&yearIndex=2010&art=GESAMT&yearIndexErstMonat=01.2011&inputAmount=1200&currency=EUR&withMonthlySteps=0&withYearlySteps=0\nTITLE: Wertsicherungsrechner - STATISTIK AUSTRIA\nVISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"a\" rect=(21,0,521x135)\nELEMENTS (use the number in `el`):\n[0] link \".b,.c,.d{stroke-width:0px;}.c{fill:#4b4b4b;}.d{fill:#b0063d;}\"\n[1] button \"download Download als .ods\"\n[2] button \"print Drucken\" near \"download\"\n[3] button \"Zurück\" near \"Neue Berechnung starten\"\n[4] button \"Neue Berechnung starten\" near \"Zurück\"\n[5] link \"Impressum\" href=/ueber-uns/aufgaben-und-grundsaetze/…\n[6] link \"Rechtlicher Hinweis\" href=/ueber-uns/aufgaben-und-grundsaetze/…\n[7] link \"Datenschutzinformation\" href=/ueber-uns/aufgaben-und-grundsaetze/…\nPAGE TEXT:\nErgebnis der Berechnung\nVerbraucherpreisindex\nZeitpunkt\tIndexwert Basis 2010\tVeränderungsrate\tWert in EUR\nJänner 2015\t109,1\t-\t1 200,00\nOktober 2022\t138,5\t26,9\t1 522,80\nDer Indexwert Basis 2010 hat sich von Jänner 2015 bis Oktober 2022 um 26,9% verändert.\nAusgehend von einem Betrag in der Höhe von 1 200,00 EUR im Jänner 2015 beträgt dieser 1 522,80 EUR im Oktober 2022.\nAnmerkung\nSämtliche Werte sind kaufmännisch gerundet.\nBeim Vergleich mit früheren Basisjahren sind Rundungsdifferenzen nicht ausgeschlossen.\ndownload\nDownload als .ods\nprint\nDrucken\nStatistik Austria kann bei Auskünften in Wertsicherungsangelegenheiten nur die mitgeteilten Wertsicherungsvereinbarungen rechnerisch nachvollziehen. Es kann jedoch nicht festgestellt werden, ob ein Vertrag oder die Höhe eines Mietzinses (oder Unterhaltszahlungen, o.ä.) der geltenden Gesetzeslage entspricht. Es kann auch keine Aussage darüber getroffen werden, wie lange und ob überhaupt die errechneten Beträge rückwirkend nachverrechnet werden dürfen.\nZurück\nNeue Berechnung starten\nImpressumRechtlicher HinweisDatenschutzinformationBarrierefreiheitserklärungAGB© Statistik Austria 2026\n2026 2025 2024 2023 2022 2021 2020 2019 2018 2017 2016 20\n…(further down)\n2026 2025 2024 2023 2022 2021 2020 2019 2018 2017 2016 2015\n2026 2025 2024 2023 2022 2021 2020 2019 2018 2017 2016 2015\n…(more text below)\n(3 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "de861293a5209175",
+   "answer": "1 522,80",
+   "evidence": "Oktober 2022\t138,5\t26,9\t1 522,80"
+  },
+  "s": 0.16,
+  "chars": 357,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1 522,80\",\"evidence\":\"Oktober 2022 138,5 26,9 1 522,80\",\"url\":\"https://www.statistik.at/Indexrechner/#/vpi/wsr/result?startMonth=1&startYear=2015&endMonth=10&endYear=2022&yearIndex=2010&art=GESAMT&yearIndexErstMonat=01.2011&inputAmount=1200&currency=EUR&withMonthlySteps=0&withYearlySteps=0\",\"by\":\"you\",\"saved\":true}"
+ }
+]

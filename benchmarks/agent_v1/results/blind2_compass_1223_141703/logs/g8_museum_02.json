@@ -1,0 +1,100 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find overall height in millimetres of Poster, 'For Your Holidays' by New Zealand Railways Publicity Branch, about 1940",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "allow_sends": true,
+   "values": {
+    "title": "For Your Holidays",
+    "maker": "New Zealand Railways Publicity Branch",
+    "year": "1940"
+   },
+   "look": "Overall"
+  },
+  "s": 2.39,
+  "chars": 4098,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e5afe76d7918a8b6\",\"saved_pieces\":[{\"piece_id\":\"p_320555c4cf\",\"steps\":[\"click button \\\"Accept | Whakaaetia\\\"\",\"fill textbox \\\"Search the collection\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\",\"click link \\\"OBJECT {title} {maker} 193\\\"\"],\"inputs\":[\"title\",\"maker\"],\"starts_on\":\"\",\"ends_on\":\"/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"}],\"hint\":\"If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\"}\nURL: https://collections.tepapa.govt.nz/\nTITLE: Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"read our privacy policy.\" href=https://www.tepapa.govt.nz/privacy in dialog\n[1] link \"pānuitia te kaupapahere tūmataiti.\" href=https://www.tepapa.govt.nz/privacy in dialog\n[2] button \"Accept | Whakaaetia\" near \"Cookie consent\" in dialog\n[3] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[4] button \"VISIT Toro mai\"\n[5] button \"DIGITAL MUSEUM Te Papa Huia\"\n[6] button \"LEARN Ako\"\n[7] button \"ABOUT Mō Te Papa\"\n[8] link \"SHOP Wharehoko\" href=https://tepapastore.co.nz/\n[9] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[10] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[11] button \"\" type=image near \"DONATE\"\n[12] link \"Facebook logo\" href=https://www.facebook.com/TePapa\n[13] link \"Linkedin logo\" href=https://www.linkedin.com/company/museum-of-new-zealand-te-pa…\n[20] textbox \"Search the collection\" near \"With images\"\n[21] button \"Search\" near \"With images\"\n[22] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[23] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[26] link \"OBJECT 'Those cops are heading towards us!!' poster Wellington Media Collective \" href=/object/1433751\n[58] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[63] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[64] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nCookie consent\nWe use cookies to help us understand how you use our site, and make your experience better. To find out more read our privacy policy.\nWhakamahia ai mātou ngā pihikete ki te rapu māramatanga ki te āhua o tō whakamahi i tēnei paetukutuku, ki te whakapai hoki i tō whai wāhi mai. Ki te rapu kōrero anō pānuitia te kaupapahere tūmataiti.\nAccept | Whakaaetia\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWharehoko\nSUPPORT & JOIN\nTautokotia, kuhu mai\nDONATE\nOpen every day 10am-6pm\n(except Christmas Day)\n55 Cable Street, Wellington\nFree museum entry for New Zealanders and people living in New Zealand\nCollection highlights\nOBJECT\n'Those cops are heading towards us!!' poster\nWellington Media Collective\n1983\nGH024645\nOBJECT\nPūtātara (shell trumpet)\nUnknown\n1800-1900\nME003937\nOBJECT\nTā Moko panel\nTene Waitere\n1896-1899\nME004211\nOBJECT\nWahaika (short-bladed weapon)\nUnknown\n1500-1777\nOL000061\nOBJECT\nKōhatu inanga (inanga stone)\nUnknown\nME023836\nCollections Online\nKohinga Ipurangi\nWelcome to Te Papa’s Collections Online.\nCollections Online has information on over 1,000,000 artworks, objects and specimens from Te Pap\n…(further down)\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\nCharges may apply to international visitors, and paid exhibitions and experiences.\nMuseum of New Zealand\nTe Papa Tongarewa\n55 Cable Street\nWellington, 6011\nNew Zealand\nPhone: +64 (04) 381 7000\nTe Papa is proudly supported by our founding partners:\n…(further down)\nPrivacy\nMuseum of New Zealand Te Papa Tongarewa\n…(more text below)\n(No line says \"Overall\".)\n(43 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e5afe76d7918a8b6",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 2
+    },
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "For Your Holidays"
+    },
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 1.45,
+  "chars": 3795,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e5afe76d7918a8b6\",\"did\":[\"- click button \\\"Accept | Whakaaetia\\\" -> ok\",\"- fill textbox \\\"Search the collection\\\" = \\\"For Your Holidays\\\" -> ok\",\"- click button \\\"Search\\\" -> ok\"]}\nURL: https://collections.tepapa.govt.nz/\nTITLE: Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[1] button \"VISIT Toro mai\"\n[2] button \"DIGITAL MUSEUM Te Papa Huia\"\n[3] button \"LEARN Ako\"\n[4] button \"ABOUT Mō Te Papa\"\n[5] link \"SHOP Wharehoko\" href=https://tepapastore.co.nz/\n[6] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[7] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[8] button \"\" type=image near \"DONATE\"\n[9] link \"Facebook logo\" href=https://www.facebook.com/TePapa\n[10] link \"Linkedin logo\" href=https://www.linkedin.com/company/museum-of-new-zealand-te-pa…\n[11] link \"Instagram logo\" href=https://www.instagram.com/te_papa/\n[12] link \"Youtube logo\" href=https://www.youtube.com/@tepapa\n[13] link \"Tiktok logo\" href=https://www.tiktok.com/@tepapamuseum\n[14] link \"DONATE\" href=https://www.tepapa.govt.nz/support-join/donate-to-te-papa/ma…\n[17] textbox \"Search the collection\" near \"With images\" value=\"For Your Holidays\"\n[18] button \"Search\" near \"With images\"\n[19] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[20] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[23] link \"OBJECT 'Those cops are heading towards us!!' poster Wellington Media Collective \" href=/object/1433751\n[55] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[60] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[61] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nMUSEUM OF NEW ZEALAND\nTE PAPA TONGAREWA\nVISIT\nToro mai\nDIGITAL MUSEUM\nTe Papa Huia\nLEARN\nAko\nABOUT\nMō Te Papa\nSHOP\nWharehoko\nSUPPORT & JOIN\nTautokotia, kuhu mai\nDONATE\nOpen every day 10am-6pm\n(except Christmas Day)\n55 Cable Street, Wellington\nFree museum entry for New Zealanders and people living in New Zealand\nCollection highlights\nOBJECT\n'Those cops are heading towards us!!' poster\nWellington Media Collective\n1983\nGH024645\nOBJECT\nPūtātara (shell trumpet)\nUnknown\n1800-1900\nME003937\nOBJECT\nTā Moko panel\nTene Waitere\n1896-1899\nME004211\nOBJECT\nWahaika (short-bladed weapon)\nUnknown\n1500-1777\nOL000061\nOBJECT\nKōhatu inanga (inanga stone)\nUnknown\nME023836\nCollections Online\nKohinga Ipurangi\nWelcome to Te Papa’s Collections Online.\nCollections Online has information on over 1,000,000 artworks, objects and specimens from Te Papa’s collections; from dinosaur teeth to contemporary art, & buzzy bee to Xena. Collection areas cover Taonga Māori, Pacific Cultures, History, Photography, Art, Botany and Zoology. These items are complemented by over 400,000 images, with over 200,000 available for high resolution download. There’s also a wealth of information on related people, places, topics, speci\n…(further down)\nOpen every day 10am-6pm (except Christmas Day)\nFree museum entry for New Zealanders and people living in New Zealand.\nCharges may apply to international visitors, and paid exhibitions and experiences.\nMuseum of New Zealand\nTe Papa Tongarewa\n55 Cable Street\nWellington, 6011\nNew Zealand\nPhone: +64 (04) 381 7000\nTe Papa is proudly supported by our founding partners:\n…(further down)\nPrivacy\nMuseum of New Zealand Te Papa Tongarewa\n…(more text below)\n(No line says \"Overall\".)\n(39 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e5afe76d7918a8b6",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "For Your Holidays"
+    }
+   ]
+  },
+  "s": 0.06,
+  "chars": 144,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e5afe76d7918a8b6\"}\n[18] textbox \"Search the collection\" near \"With images\" value=\"For Your Holidays\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e5afe76d7918a8b6",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://collections.tepapa.govt.nz/object/212473"
+    }
+   ]
+  },
+  "s": 1.52,
+  "chars": 2396,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e5afe76d7918a8b6\",\"did\":[\"- goto = \\\"https://collections.tepapa.govt.nz/object/212473\\\" -> ok; now at https://collections.tepapa.govt.nz/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"]}\nURL: https://collections.tepapa.govt.nz/object/212473?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\nTITLE: New Zealand Christchurch poster | Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[1] button \"VISIT Toro mai\"\n[2] button \"DIGITAL MUSEUM Te Papa Huia\"\n[3] button \"LEARN Ako\"\n[4] button \"ABOUT Mō Te Papa\"\n[6] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[7] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[18] textbox \"Search the collection\" near \"With images\"\n[19] button \"Search\" near \"With images\"\n[20] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[21] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[25] button \"Open image in IIIF viewer\" near \"Image 1 of 1: GH015812; Poster, 'New Zealand'; 1930s; Railwa\"\n[27] button \"DOWNLOAD IMAGE\" near \"This image has a rights statement of No Known Copyright Rest\"\n[28] button \"Associated places\"\n[30] link \"OBJECT Poster, 'For Your Holidays' New Zealand Railways Publicity Branch circa 1\" href=/object/771123\n[34] link \"posters\" href=/category/303854\n[45] link \"New Zealand\" href=/place/2000066\n[46] link \"Wellington (New Zealand)\" href=/place/2792613\n[47] link \"Christchurch (New Zealand)\" href=/place/2792618\n[48] link \"New Zealand Railways Publicity Branch\" href=/agent/23303\n[65] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[70] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[71] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nPicture \"New Zealand Christchurch poster\": GH015812; Poster, 'New Zealand'; 1930s; Railways Studios ; without frame\nMUSE\n…\nLINES THAT SAY \"Overall\":\nscreen printing\nDimensions\nOverall: 1006mm (height), 582mm (length)\nRegistration Number\nGH015812\n(49 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e5afe76d7918a8b6",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 30
+    }
+   ]
+  },
+  "s": 2.3,
+  "chars": 2400,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e5afe76d7918a8b6\",\"did\":[\"- click link \\\"OBJECT Poster, 'For Your Holidays' New Zealand Railways Publicity Branch circa 1\\\" -> ok; now at https://collections.tepapa.govt.nz/object/771123?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\"]}\nURL: https://collections.tepapa.govt.nz/object/771123?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\nTITLE: Poster, 'For Your Holidays' | Collections Online - Museum of New Zealand Te Papa Tongarewa\nELEMENTS (use the number in `el`):\n[0] link \"MUSEUM OF NEW ZEALAND TE PAPA TONGAREWA\" href=https://www.tepapa.govt.nz/\n[1] button \"VISIT Toro mai\"\n[2] button \"DIGITAL MUSEUM Te Papa Huia\"\n[3] button \"LEARN Ako\"\n[4] button \"ABOUT Mō Te Papa\"\n[6] button \"SUPPORT & JOIN Tautokotia, kuhu mai\"\n[7] textbox \"Search\" near \"DONATE\" invalid=\"Please fill out this field.\"\n[18] textbox \"Search the collection\" near \"With images\"\n[19] button \"Search\" near \"With images\"\n[20] checkbox \"With images\" type=checkbox near \"With downloadable images\" value=\"on\" unchecked\n[21] checkbox \"With downloadable images\" type=checkbox near \"With images\" value=\"on\" unchecked\n[25] button \"Open image in IIIF viewer\" near \"Image 1 of 1: GH015813; Poster, 'For Your Holidays'; 1940s; \"\n[27] button \"DOWNLOAD IMAGE\" near \"This image has a rights statement of No Known Copyright Rest\"\n[28] button \"Associated places\"\n[30] link \"OBJECT New Zealand Christchurch poster New Zealand Railways Publicity Branch 193\" href=/object/212473\n[34] link \"posters\" href=/category/303854\n[41] link \"New Zealand\" near \"Wellington (New Zealand)\" href=/place/2000066\n[42] link \"Wellington (New Zealand)\" href=/place/2792613\n[44] link \"New Zealand Railways Publicity Branch\" href=/agent/23303\n[62] link \"Earth Sciences New Zealand, Te Whatu Ao\" href=https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#gns\n[67] link \"Museum of New Zealand Te Papa Tongarewa\" href=https://www.tepapa.govt.nz\n[68] link \"New Zealand Government\" href=https://www.govt.nz/\nPAGE TEXT:\nPicture \"Poster, 'For Your Holidays'\": GH015813; Poster, 'For Your Holidays'; 1940s; Publicity and Advertising Branch, N\n…\nLINES THAT SAY \"Overall\":\nscreen printing\nDimensions\nOverall: 884mm (height), 567mm (length)\nRegistration Number\nGH015813\n(47 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e5afe76d7918a8b6",
+   "answer": "884mm",
+   "evidence": "Overall: 884mm (height), 567mm (length)"
+  },
+  "s": 0.21,
+  "chars": 222,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"884mm\",\"evidence\":\"Overall: 884mm (height), 567mm (length)\",\"url\":\"https://collections.tepapa.govt.nz/object/771123?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\",\"by\":\"you\",\"saved\":true}"
+ }
+]

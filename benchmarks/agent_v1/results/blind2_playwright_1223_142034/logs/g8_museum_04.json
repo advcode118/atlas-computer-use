@@ -1,0 +1,86 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/search/winter%20sports"
+  },
+  "s": 1.83,
+  "chars": 423,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/search/winter%20sports');\n```\n### Page\n- Page URL: https://www.tepapa.govt.nz/search/winter%20sports\n- Page Title: Search results | Te Papa\n- Console: 2 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-02-391Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-00-564Z.log#L1-L5"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/search?searchTerm=Winter%20Sports"
+  },
+  "s": 0.17,
+  "chars": 454,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/search?searchTerm=Winter%20Sports');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search?searchTerm=Winter%20Sports\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-03-783Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-03-619Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Winter Sports"
+  },
+  "s": 0.01,
+  "chars": 338,
+  "text": "### Result\nNo matches found for \"Winter Sports\".\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search?searchTerm=Winter%20Sports\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-03-619Z.log#L2-L3"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "depth": 3
+  },
+  "s": 0.01,
+  "chars": 940,
+  "text": "### Page\n- Page URL: https://collections.tepapa.govt.nz/search?searchTerm=Winter%20Sports\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n```yaml\n- generic [active] [ref=f14e1]:\n  - generic [ref=f14e3]:\n    - generic [ref=f14e4]:\n      - heading \"Page not found (404)\" [level=1] [ref=f14e5]\n      - paragraph [ref=f14e6]: We can’t find the page you’re looking for. It might be an old link, or it may have moved.\n      - generic [ref=f14e7]\n    - generic [ref=f14e10]:\n      - generic [ref=f14e11]: Search Collections Online\n      - generic [ref=f14e12]\n  - contentinfo [ref=f14e15]:\n    - generic [ref=f14e17]:\n      - generic [ref=f14e18]\n      - generic [ref=f14e23]\n      - generic [ref=f14e26]\n      - generic [ref=f14e30]\n      - generic [ref=f14e36]\n    - generic [ref=f14e42]:\n      - generic [ref=f14e43]\n      - generic [ref=f14e55]\n  - alert [ref=f14e62]\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "textbox"
+  },
+  "s": 0.04,
+  "chars": 348,
+  "text": "### Result\nFound 1 match for \"textbox\":\n\n- generic [active] [ref=f14e1]:\n  - generic [ref=f14e3]:\n    - generic [ref=f14e10]:\n      - generic [ref=f14e11]: Search Collections Online\n      - generic [ref=f14e12]:\n        - textbox \"Search\" [ref=f14e13]\n        - button \"Submit\" [ref=f14e14]\n  - contentinfo [ref=f14e15]:\n    - generic [ref=f14e17]:"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f14e13",
+   "text": "Winter Sports",
+   "submit": true
+  },
+  "s": 2.1,
+  "chars": 604,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Search' }).fill('Winter Sports');\nawait page.getByRole('textbox', { name: 'Search' }).press('Enter');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search/Winter%20Sports/results?q=Winter%20Sports&page=1\n- Page Title: Search Results for \"Winter%20Sports\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-10-815Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-03-619Z.log#L4-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Winter Sports",
+   "maxResults": 8
+  },
+  "s": 0.06,
+  "chars": 1869,
+  "text": "### Result\nFound 11 matches for \"Winter Sports\" (showing first 8):\n\n- generic [active] [ref=f14e1]:\n  - generic [ref=f14e140]:\n    - generic [ref=f14e141]:\n      - link \"Collections home page\" [ref=f14e142] [cursor=pointer]:\n        - /url: /\n      - generic [ref=f14e145]:\n        - textbox \"Search the collection\" [ref=f14e146]: Winter Sports\n        - button \"Search\" [ref=f14e147]\n    - generic [ref=f14e148]:\n      - generic [ref=f14e149]:\n\n----\n\n- generic [active] [ref=f14e1]:\n  - generic [ref=f14e160]:\n    - generic [ref=f14e162]:\n      ...\n      - generic [ref=f14e224]:\n        ...\n        - list [ref=f14e226]:\n          ...\n          - listitem [ref=f14e295]:\n            - generic [ref=f14e296]:\n              - checkbox \"Molluscs (121)\" [ref=f14e297]\n              - generic [ref=f14e298] [cursor=pointer]: Molluscs (121)\n    - generic [ref=f14e300]:\n      - heading \"Showing 9,821 results for Winter Sports\" [level=2] [ref=f14e301]\n      - generic [ref=f14e302]:\n        - link \"Alexandra Winter Sports Club Organisation Alexandra Winter Sports Club\" [ref=f14e303] [cursor=pointer]:\n          - /url: /agent/70500\n          - img \"Alexandra Winter Sports Club\" [ref=f14e306]\n          - generic [ref=f14e307]:\n            - generic [ref=f14e308]: Organisation\n            - heading \"Alexandra Winter Sports Club\" [level=3] [ref=f14e309]\n        - link \"Poster, 'Winter Sports' Object Poster, 'Winter Sports' Marcus King 1930s-1950s GH017271\" [ref=f14e310] [cursor=pointer]:\n          - /url: /object/1230627\n          - img \"Poster, 'Winter Sports'\" [ref=f14e313]\n          - generic [ref=f14e314]:\n            - generic [ref=f14e315]: Object\n            - heading \"Poster, 'Winter Sports'\" [level=3] [ref=f14e316]\n            - generic [ref=f14e318]:\n              - generic [ref=f14e319]: Marcus King\n              - generic [ref=f14e320]: 1930s-1950s"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f14e310"
+  },
+  "s": 0.96,
+  "chars": 524,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: 'Poster, \\'Winter Sports\\'' }).click();\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/object/1230627?page=1&rtp=1&ros=1&asr=1&assoc=all&mb=c\n- Page Title: Poster, 'Winter Sports' | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-14-208Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-03-619Z.log#L6-L8"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "mm"
+  },
+  "s": 0.03,
+  "chars": 1561,
+  "text": "### Result\nFound 3 matches for \"mm\":\n\n- generic [active] [ref=f15e1]:\n  - main [ref=f15e105]:\n    - generic [ref=f15e106]:\n      - generic [ref=f15e108]:\n        - generic [ref=f15e118]:\n          - strong [ref=f15e119]: Materials\n          - generic [ref=f15e120]: paper, ink\n        - generic [ref=f15e121]:\n          - strong [ref=f15e122]: Materials Summary\n          - generic [ref=f15e123]: Silk screen print on paper\n        - generic [ref=f15e124]:\n          - strong [ref=f15e125]: Techniques\n          - generic [ref=f15e126]: screen printing\n        - generic [ref=f15e127]:\n          - strong [ref=f15e128]: Dimensions\n          - generic [ref=f15e129]: \"Overall: 580mm (width), 830mm (height)\"\n        - generic [ref=f15e130]:\n          - strong [ref=f15e131]: Registration Number\n          - generic [ref=f15e132]: GH017271\n\n----\n\n- generic [active] [ref=f15e1]:\n  - contentinfo [ref=f15e235]:\n    - generic [ref=f15e262]:\n      - generic [ref=f15e263]:\n        - generic [ref=f15e265]:\n          - link [ref=f15e270] [cursor=pointer]:\n            ...\n            - img \"Earth Sciences New Zealand, Te Whatu Ao\" [ref=f15e271]\n          - link [ref=f15e272] [cursor=pointer]:\n            - /url: https://www.tepapa.govt.nz/support-join/corporate-partnerships/current-partners#eqc\n            - img \"Natural Hazards Commission, Toka Tū Ake\" [ref=f15e273]\n      - generic [ref=f15e275]:\n        - link \"Photography and conduct\" [ref=f15e276] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/visit/plan-your-visit/photography-and-conduct"
+ }
+]

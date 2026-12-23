@@ -1,0 +1,73 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find course code for Marine Archaeology in Archaeology",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "values": {
+    "course": "Marine Archaeology",
+    "subject": "Archaeology"
+   },
+   "look": "Marine Archaeology"
+  },
+  "s": 4.83,
+  "chars": 2260,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ea777524b9faba19\"}\nURL: https://www.drps.ed.ac.uk/25-26/\nTITLE: Degree Regulations and Programmes of Study\nELEMENTS (use the number in `el`):\n[0] link \"The University of Edinburgh\" href=http://www.ed.ac.uk\n[1] link \"\" href=http://www.ed.ac.uk\n[2] link \"University Homepage\" href=http://www.ed.ac.uk\n[4] link \"DRPS Homepage\" href=../index.php\n[6] link \"DRPS Search\" href=http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n[8] link \"DRPS Contact\" href=http://www.drps.ed.ac.uk/25-26/contact.php\n[19] link \"Course Timetable Browser\" near \"Course Timetable Browser (A system to help students and staf\" href=https://browser.ted.is.ed.ac.uk/\n[25] link \"Search DPTs and Courses\" href=http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n[34] link \"Course Timetable Browser\" href=https://browser.ted.is.ed.ac.uk\nPAGE TEXT:\nTHE UNIVERSITY of EDINBURGH\nDEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\nUniversity Homepage\nDRPS Homepage\nDRPS Search\nDRPS Contact\nIndex Page\nIntroduction\nIntroduction to the DRPS\nGeneral Disclaimer\nGlossary of terms used in the DRPS for 25-26 : Under review - to be published pending approval of by Senatus Curriculum and Student Progression Committee.\nStudent Guide to the DRPS\nRegulations\nUndergraduate Degree Programme Regulations\nPostgraduate Degree Programme Regulations\nDegree Programmes\nIntroduction\nBrowse Degree Programme Tables (DPTs)\nCourses\nIntroduction\nBrowse by School\nBrowse by Subject Area\nHelp & Other Information\nCourse Timetable Browser (A system to help students and staff devise curricula of timetable compatible courses)\nProspectuses\nImportant Information for all students\nNavigation\nHelp & Information\nHome\nIntroduction\nGlossary\nSearch DPTs and Courses\nStudent's Guide to the DRPS\nRegulations\nRegulations\nDegree Programmes\nIntroduction\nBrowse DPTs\nCourses\nIntroduction\nHumanities and Social Science\nScience and Engineering\nMedicine and Veterinary Medicine\nOther Information\nCourse Timetable Browser\nProspectuses\nImportant Information\nPrivacy & cookies\n© Copyright 2025 \n…(more text below)\n(No line says \"Marine Archaeology\".)\n(29 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ea777524b9faba19",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "Browse by Subject Area"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 343,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ea777524b9faba19\"}\n[18] link \"Browse by Subject Area\" href=http://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm\nIntroduction\nBrowse by School\nBrowse by Subject Area\nHelp & Other Information\nCourse Timetable Browser (A system to help students and staff devise curricula of timetable compatible courses)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ea777524b9faba19",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 18
+    }
+   ]
+  },
+  "s": 0.69,
+  "chars": 3969,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ea777524b9faba19\",\"did\":[\"- click link \\\"Browse by Subject Area\\\" -> ok; now at https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm\"]}\nURL: https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm\nTITLE: Course Catalogue - Subject Index\nELEMENTS (use the number in `el`):\n[0] link \"The University of Edinburgh\" href=http://www.ed.ac.uk\n[1] link \"\" href=http://www.ed.ac.uk\n[2] link \"University Homepage\" href=http://www.ed.ac.uk\n[4] link \"DRPS Homepage\" href=../index.php\n[6] link \"DRPS Search\" href=cx_search.htm\n[8] link \"DRPS Contact\" href=../contact.php\n[9] link \"DRPS\" near \"DRPS : Course Catalogue - Subjects\" href=../index.php\n[14] link \"Common Courses (Edinburgh College of Art)\" href=cx_sb_cace.htm\n[18] link \"Biblical Studies\" href=cx_sb_bist.htm\n[29] link \"Archaeology\" href=cx_sb_arca.htm\n[30] link \"Classical Art/Classical Archaeology\" href=cx_sb_caca.htm\n[31] link \"Common Course (History, Classics and Archaeology)\" href=cx_sb_chca.htm\n[38] link \"Postgraduate (History, Classics and Archaeology)\" href=cx_sb_pghc.htm\n[43] link \"Common Courses (School of Lit, Lang and Cult)\" href=cx_sb_cllc.htm\n[44] link \"European Languages and Cultures - Common Courses\" href=cx_sb_elcc.htm\n[57] link \"Common Courses (Management School)\" href=cx_sb_cmse.htm\n[77] link \"History, Classics and Archaeology\" href=cx_sb_llle.htm\n[101] link \"Service Courses for Biology\" href=cx_sb_scbi.htm\n[111] link \"Environmental Courses\" href=cx_sb_envi.htm\nPAGE TEXT:\nTHE UNIVERSITY of EDINBURGH\nDEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\nTimetable information in the Course Catalogue may be subject to change.\nUniversity Homepage\nDRPS Homepage\nDRPS Search\nDRPS Contact\nDRPS : Course Catalogue - Subjects\nClick on a subject to view courses in that subject area\nCollege of Arts, Humanities and Social Sciences\nEdinburgh College of Art (Schedule A)\nArchitecture and Landscape Architecture\nArchitecture - History\nArchitecture - Heriot-Watt University\nArt\nCommon Courses (Edinburgh College of Art)\nDesign\nHistory of Art\nMusic\nSchool of Divinity (Schedule B)\nBiblical Studies\nDivinity\nMoray House School of Education and Sport (Schedule C)\nEducation\nResearch (EDU)\nSport\nSchool of Health in Social Science (Schedule D)\nSchool of History, Classics and Archaeology (Schedule E)\nAncient History\nArchaeology\nClassical Art/Classical Archaeology\nCommon Course (History, Classics and Archaeology)\nClassics General\nClassical Literature in Translation\nEconomic and Social History\nGreek\nHistory\nLatin\nPostgraduate (History, Classics and Archaeology)\nScottish History\nSchool of Law (Schedule F)\nLaw\nSchool of Literatures, Languages and Cultures (Schedule G)\nAsian Studies\nCelt\n…(further down)\nCommon Courses (School of Lit, Lang and Cult)\nEuropean Languages and Cultures - Common Courses\nEuropean Languages and Cultures - French\nEuropean Languages and Cultures - German\n…(further down)\nBusiness Studies\nCommon Courses (Management School)\nSchool of Philosophy, Psychology and Language Sciences (Schedule I)\nLanguage Sciences\n…(further down)\nCreative Arts\nHistory, Classics and Archaeology\nLiterature, Languages and Cultures\nSocial and Political Science\n…(further down)\nChemical Physics\nService Courses for Biology\nSchool of Engineering (Schedule M)\nSchool of Geosciences (Schedule N)\n…(further down)\nEcological Science\nEnvironmental Courses\nGeography\nGeosciences\nMeteorology\nPostgraduate Courses (School of GeoSciences)\nPostgrad Research Courses (School of GeoSciences)\nSchool of Informatics (Schedule O)\nEPCC on-campus\n…(further down)\nGlobal Health\nGeneral Courses (Medicine)\nHealth Information\nIntegrative Biomedical Sciences (Zhejiang)\n…(further down)\nGlossary\nSearch DPTs and Courses\nRegulations\nRegulations\n…(further down)\nCourses\nIntroduction\n…(more text below)\n(No line says \"Marine Archaeology\".)\n(141 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ea777524b9faba19",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 29
+    }
+   ]
+  },
+  "s": 0.53,
+  "chars": 1877,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ea777524b9faba19\",\"did\":[\"- click link \\\"Archaeology\\\" -> ok; now at https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm\"]}\nURL: https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm\nTITLE: Course Catalogue - Archaeology\nELEMENTS (use the number in `el`):\n[12] link \"School of History, Classics and Archaeology\" href=cx_s_su792.htm\n[14] link \"Archaeology 1A\" near \"ARCA08004 SV1 Archaeology 1A Semester 1 20\" href=cxarca08004.htm\n[15] link \"Archaeology 1B\" near \"ARCA08005 SV1 Archaeology 1B Semester 2 20\" href=cxarca08005.htm\n[16] link \"Archaeology 2A: Scotland before History\" near \"ARCA08013 SV1 Archaeology 2A: Scotland before History Semest\" href=cxarca08013.htm\n[17] link \"Archaeology 2B: Archaeology in Action\" near \"ARCA08012 SV1 Archaeology 2B: Archaeology in Action Semester\" href=cxarca08012.htm\n[18] link \"The Human Skeleton in Archaeology and Forensic Science: Investigating Death and \" href=cxarca08014.htm\n[24] link \"Archaeology Dissertation\" near \"ARCA10040 SS1 Archaeology Dissertation Full Year 40\" href=cxarca10040.htm\n[59] link \"Search DPTs and Courses\" href=cx_search.htm\nPAGE TEXT:\nPicture \"Code\": SV: Available to all students; SS: Not available to visiting students; VV: Part-year visiting students o\n…\nLINES THAT SAY \"Marine Archaeology\":\nARCA10100\tSV1\tIsland Worlds in Mediterranean Prehistory\tSemester 1\t20\nARCA10074\t\tLate Hunter-Gatherers in Europe\tNot delivered this year\t20\nARCA10097\tSV1\tMarine Archaeology\tSemester 2\t20\nARCA10096\t\tMariners, Monks and Mobility: the archaeology of the early medieval Atlantic Archipelago\tNot delivered this year\t20\nARCA10095\t\tOn the move: Human migrations from the beginnings to the 21st century\tNot delivered this year\t20\n(63 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ea777524b9faba19",
+   "answer": "ARCA10097",
+   "evidence": "ARCA10097\tSV1\tMarine Archaeology\tSemester 2\t20"
+  },
+  "s": 0.15,
+  "chars": 195,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"ARCA10097\",\"evidence\":\"ARCA10097 SV1 Marine Archaeology Semester 2 20\",\"url\":\"https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

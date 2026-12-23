@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.wood-database.com/european-hornbeam/"
+  },
+  "s": 2.51,
+  "chars": 438,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.wood-database.com/european-hornbeam/');\n```\n### Page\n- Page URL: https://www.wood-database.com/european-hornbeam/\n- Page Title: European Hornbeam | The Wood Database (Hardwood)\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-47-193Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-44-686Z.log#L1-L19"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Janka Hardness",
+   "maxResults": 2
+  },
+  "s": 0.14,
+  "chars": 823,
+  "text": "### Result\nFound 1 match for \"Janka Hardness\":\n\n- generic [active] [ref=f31e1]:\n  - generic [ref=f31e2]:\n    - generic [ref=f31e45]:\n      - generic [ref=f31e46]:\n        - main [ref=f31e47]:\n          - article [ref=f31e48]:\n            - generic [ref=f31e50]:\n              - table [ref=f31e51]:\n                - rowgroup [ref=f31e52]:\n                  - row [ref=f31e53]:\n                    - cell [ref=f31e62]:\n                      - paragraph [ref=f31e83]:\n                        - link [ref=f31e84] [cursor=pointer]:\n                          - /url: https://www.wood-database.com/wood-articles/janka-hardness/\n                          - strong [ref=f31e85]: \"Janka Hardness:\"\n                        - text: 1,630 lb\n                        - subscript [ref=f31e86]: f\n                        - text: (7,260 N)"
+ }
+]

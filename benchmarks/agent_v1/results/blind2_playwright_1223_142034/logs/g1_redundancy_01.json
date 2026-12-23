@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gov.uk/calculate-your-redundancy-pay"
+  },
+  "s": 1.93,
+  "chars": 402,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.gov.uk/calculate-your-redundancy-pay');\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay\n- Page Title: Calculate your statutory redundancy pay - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-20-41-457Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-41-110Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Start now"
+  },
+  "s": 0.03,
+  "chars": 795,
+  "text": "### Result\nFound 1 match for \"Start now\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e44]:\n    - main [ref=e55]:\n      - generic [ref=e60]:\n        - generic [ref=e61]:\n          - article [ref=e62]:\n            - generic [ref=e63]:\n              - generic [ref=e64]:\n                ...\n                - note \"Information\" [ref=e67]:\n                  - paragraph [ref=e68]: You have 6 months from the date your job ends to apply for statutory redundancy pay.\n                - paragraph [ref=e69]: You only qualify for statutory redundancy pay if you’ve worked for your employer for at least 2 years.\n              - button \"Start now\" [ref=e70] [cursor=pointer]\n          - navigation [ref=e76]:\n            - heading \"Explore the topic\" [level=2] [ref=e77]\n            - list [ref=e78]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "e70"
+  },
+  "s": 0.71,
+  "chars": 435,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Start now' }).click();\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay/y\n- Page Title: What date were you made redundant? - Calculate your statutory redundancy pay - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-20-45-095Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-41-110Z.log#L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "textbox|Continue|spinbutton"
+  },
+  "s": 0.03,
+  "chars": 761,
+  "text": "### Result\nFound 4 matches for /textbox|Continue|spinbutton/:\n\n- generic [active] [ref=f1e1]:\n  - main [ref=f1e45]:\n    - generic [ref=f1e49]:\n      - group [ref=f1e52]:\n        - generic [ref=f1e55]:\n          - generic [ref=f1e57]:\n            - generic [ref=f1e59]:\n              - generic [ref=f1e60]: Day\n              - textbox \"Day\" [ref=f1e61]\n            - generic [ref=f1e63]:\n              - generic [ref=f1e64]: Month\n              - textbox \"Month\" [ref=f1e65]\n            - generic [ref=f1e67]:\n              - generic [ref=f1e68]: Year\n              - textbox \"Year\" [ref=f1e69]\n      - button \"Continue\" [ref=f1e70] [cursor=pointer]\n  - generic [ref=f1e74]:\n    - generic [ref=f1e76]:\n      - heading \"Is this page useful?\" [level=2] [ref=f1e77]"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{for(const [k,v] of Object.entries({Day:'14',Month:'3',Year:'2024'})) await p.getByRole('textbox',{name:k}).fill(v); for(const v of ['47','13','540']){await p.getByRole('button',{name:'Continue'}).click(); await p.getByRole('textbox').fill(v);} await p.getByRole('button',{name:'Continue'}).click(); return await p.locator('main').innerText();}"
+  },
+  "s": 0.99,
+  "chars": 2316,
+  "text": "### Result\n\"Calculate your statutory redundancy pay:\\nInformation based on your answers\\nYour statutory redundancy payment is £8,640 (£8,640 in Northern Ireland).\\nHow it’s worked out\\n\\nPay is capped at £643 (£669 in Northern Ireland) per week. Length of service is capped at 20 years.\\n\\nThe maximum amount of statutory redundancy pay is £19,290 (£20,070 in Northern Ireland)\\n\\nYears of service or earnings over these amounts aren’t included in the calculation.\\n\\nYou can’t get less than the statutory amount but you may get more if your employer has a redundancy scheme. Redundancy pay up to £30,000 is tax-free.\\n\\nYour entitlement is 16.0 weeks.\\n\\nYou get:\\n\\n0.5 week’s pay for each full year worked when you’re under 22\\n1 week’s pay for each full year worked when you’re between 22 and 40\\n1.5 week’s pay for each full year worked when you’re 41 or older\\nNext steps\\n\\nRead the guide to Redundancy: your rights\\n\\nYour answers\\n\\nStart again\\n\\nWhat date were you made redundant?\\t14 March 2024\\tChange\\n What date were you made redundant?\\n\\nHow old were you on the date you were made redundant?\\t47\\tChange\\n How old were you on the date you were made redundant?\\n\\nHow many years have you worked for your employer?\\t13.0\\tChange\\n How many years have you worked for your employer?\\n\\nWhat is your weekly pay before tax and any other deductions?\\t£540\\tChange\\n What is your weekly pay before tax and any other deductions?\\nRelated content\\nRedundancy payments helplines\\nRedundancy: your rights\\nBeing made redundant: finding work, claiming benefits and managing debts\"\n### Ran Playwright code\n```js\nawait (async p=>{for(const [k,v] of Object.entries({Day:'14',Month:'3',Year:'2024'})) await p.getByRole('textbox',{name:k}).fill(v); for(const v of ['47','13','540']){await p.getByRole('button',{name:'Continue'}).click(); await p.getByRole('textbox').fill(v);} await p.getByRole('button',{name:'Continue'}).click(); return await p.locator('main').innerText();})(page);\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay/y/2024-03-14/47/13.0/540.0\n- Page Title: Your statutory redundancy payment is £8,640 (£8,640 in Northern Ireland). - Calculate your statutory redundancy pay - GOV.UK\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-41-110Z.log#L3-L6"
+ }
+]

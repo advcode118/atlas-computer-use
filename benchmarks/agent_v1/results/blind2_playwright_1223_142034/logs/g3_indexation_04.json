@@ -1,0 +1,81 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.statistik.at/Indexrechner/"
+  },
+  "s": 0.13,
+  "chars": 375,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.statistik.at/Indexrechner/');\n```\n### Page\n- Page URL: https://www.statistik.at/Indexrechner/\n- Page Title: Wertsicherungsrechner - STATISTIK AUSTRIA\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-04-254Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-04-132Z.log#L1"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {},
+  "s": 0.06,
+  "chars": 5361,
+  "text": "### Page\n- Page URL: https://www.statistik.at/Indexrechner/#/\n- Page Title: Wertsicherungsrechner - STATISTIK AUSTRIA\n### Snapshot\n```yaml\n- generic [ref=f3e2]:\n  - banner [ref=f3e3]:\n    - generic [ref=f3e5]:\n      - link [ref=f3e7] [cursor=pointer]:\n        - /url: \"#/\"\n        - img \"Statistik Austria Wertsicherungsrechner\" [ref=f3e9]\n      - heading \"Wertsicherungsrechner\" [active] [level=1] [ref=f3e76]\n  - main [ref=f3e77]:\n    - generic [ref=f3e79]:\n      - heading [level=2] [ref=f3e80]:\n        - text: Index auswählen\n        - button \"Info über die Indexes\" [ref=f3e82] [cursor=pointer]:\n          - img [aria-hidden] [ref=f3e83]: info\n      - separator [ref=f3e86]\n      - generic [ref=f3e87]:\n        - radiogroup \"Index auswählen\" [ref=f3e89]:\n          - generic [ref=f3e90]:\n            - generic [ref=f3e92]:\n              - generic [ref=f3e94]:\n                - radio \"Verbraucherpreisindex\" [ref=f3e97] [cursor=pointer]\n                - generic [ref=f3e100] [cursor=pointer]: Verbraucherpreisindex\n              - generic [ref=f3e102]:\n                - radio \"Agrarpreisindex\" [ref=f3e105] [cursor=pointer]\n                - generic [ref=f3e108] [cursor=pointer]: Agrarpreisindex\n              - generic [ref=f3e110]:\n                - radio \"Baupreisindex\" [ref=f3e113] [cursor=pointer]\n                - generic [ref=f3e116] [cursor=pointer]: Baupreisindex\n              - generic [ref=f3e118]:\n                - radio \"Baukostenindex\" [ref=f3e121] [cursor=pointer]\n                - generic [ref=f3e124] [cursor=pointer]: Baukostenindex\n              - generic [ref=f3e126]:\n                - radio \"Erzeugerpreisindex Dienstleistungen\" [ref=f3e129] [cursor=pointer]\n                - generic [ref=f3e132] [cursor=pointer]: Erzeugerpreisindex Dienstleistungen\n              - generic [ref=f3e134]:\n                - radio \"Großhandelspreisindex\" [ref=f3e137] [cursor=pointer]\n                - generic [ref=f3e140] [cursor=pointer]: Großhandelspreisindex\n            - generic [ref=f3e142]:\n              - generic [ref=f3e144]:\n                - radio \"Importpreisindex\" [ref=f3e147] [cursor=pointer]\n                - generic [ref=f3e150] [cursor=pointer]: Importpreisindex\n              - generic [ref=f3e152]:\n                - radio \"Kraftfahrzeughaftpflicht - Versicherungsleistungspreisindex\" [ref=f3e155] [cursor=pointer]\n                - generic [ref=f3e158] [cursor=pointer]: Kraftfahrzeughaftpflicht - Versicherungsleistungspreisindex\n              - generic [ref=f3e160]:\n                - radio \"Maschinenpreisindex\" [ref=f3e163] [cursor=pointer]\n                - generic [ref=f3e166] [cursor=pointer]: Maschinenpreisindex\n              - generic [ref=f3e168]:\n                - radio \"Preisindex für Ausrüstungsinvestitionen\" [ref=f3e171] [cursor=pointer]\n                - generic [ref=f3e174] [cursor=pointer]: Preisindex für Ausrüstungsinvestitionen\n              - generic [ref=f3e176]:\n                - radio \"Tariflohnindex\" [ref=f3e179] [cursor=pointer]\n                - generic [ref=f3e182] [cursor=pointer]: Tariflohnindex\n        - heading [level=2] [ref=f3e183]:\n          - text: Art der Berechnung auswählen\n          - button \"Info Art der Berechnung auswählen\" [ref=f3e185] [cursor=pointer]:\n            - img [aria-hidden] [ref=f3e186]: info\n        - separator [ref=f3e189]\n        - generic [ref=f3e190]:\n          - button \"Zum Wertsicherungsrechner\" [disabled]:\n            - img [aria-hidden]: chevron_right\n          - button \"Zum Schwellenwertrechner\" [disabled]:\n            - img [aria-hidden]: chevron_right\n      - link \"Kurzanleitung für den Wertsicherungsrechner (.pdf)\" [ref=f3e192] [cursor=pointer]:\n        - /url: https://www.statistik.at/fileadmin/pages/214/Kurzanleitung_Wertsicherungsrechner.pdf\n        - img [aria-hidden] [ref=f3e193]: download\n  - contentinfo [ref=f3e195]:\n    - navigation [ref=f3e197]:\n      - list [ref=f3e198]:\n        - listitem [ref=f3e199]:\n          - link \"Impressum\" [ref=f3e200] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/impressum\n          - text: /\n        - listitem [ref=f3e201]:\n          - link \"Rechtlicher Hinweis\" [ref=f3e202] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/rechtlicher-hinweis\n          - text: /\n        - listitem [ref=f3e203]:\n          - link \"Datenschutzinformation\" [ref=f3e204] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/datenschutzinformation\n          - text: /\n        - listitem [ref=f3e205]:\n          - link \"Barrierefreiheitserklärung\" [ref=f3e206] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/barrierefreiheitserklaerung\n          - text: /\n        - listitem [ref=f3e207]:\n          - link \"AGB\" [ref=f3e208] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/allgemeine-geschaeftsbedingungen\n          - text: /\n        - listitem [ref=f3e209]:\n          - link \"© Statistik Austria 2026\" [ref=f3e210] [cursor=pointer]:\n            - /url: https://www.statistik.at\n```\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-04-132Z.log#L2"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.getByText('Verbraucherpreisindex',{exact:true}).click();await p.getByRole('button',{name:'Zum Wertsicherungsrechner'}).click();return await p.locator('main').ariaSnapshot()}"
+  },
+  "s": 30.1,
+  "chars": 123,
+  "text": "### Error\nTimeoutError: locator.ariaSnapshot: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('main')\u001b[22m\n"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "depth": 8
+  },
+  "s": 0.07,
+  "chars": 4002,
+  "text": "### Page\n- Page URL: https://www.statistik.at/Indexrechner/#/vpi/wsr\n- Page Title: Wertsicherungsrechner - STATISTIK AUSTRIA\n### Snapshot\n```yaml\n- generic [ref=f3e2]:\n  - banner [ref=f3e3]:\n    - generic [ref=f3e5]:\n      - link [ref=f3e7] [cursor=pointer]:\n        - /url: \"#/\"\n        - img \"Statistik Austria Wertsicherungsrechner\" [ref=f3e9]\n      - heading \"Wertsicherungsrechner - Daten zur Berechnung\" [active] [level=1] [ref=f3e211]\n  - main [ref=f3e77]:\n    - generic [ref=f3e213]:\n      - paragraph [ref=f3e214]: Bitte wählen Sie die Daten zur Berechnung aus und geben Sie den Betrag ein.\n      - heading \"Verbraucherpreisindex\" [level=2] [ref=f3e215]\n      - separator [ref=f3e216]\n      - generic [ref=f3e217]:\n        - generic [ref=f3e218]:\n          - generic [ref=f3e222]:\n            - generic [ref=f3e223]: Indexreihe\n            - generic [ref=f3e225]:\n              - generic [ref=f3e226]:\n                - combobox \"Indexreihe\" [invalid] [ref=f3e230] [cursor=pointer]\n                - generic [ref=f3e240]\n              - button \"Info über die Indexes\" [ref=f3e243] [cursor=pointer]:\n                - img [aria-hidden] [ref=f3e244]: info\n          - generic [ref=f3e248]:\n            - generic [ref=f3e249]:\n              - generic [ref=f3e250]:\n                - generic [ref=f3e251]: Ausgangsmonat\n                - generic [ref=f3e253]\n              - generic [ref=f3e254]:\n                - generic [ref=f3e255]: Ausgangsjahr\n                - generic [ref=f3e257]\n            - generic [ref=f3e258]:\n              - generic [ref=f3e259]:\n                - generic [ref=f3e260]: Vergleichsmonat\n                - generic [ref=f3e262]\n              - generic [ref=f3e263]:\n                - generic [ref=f3e264]: Vergleichsjahr\n                - generic [ref=f3e266]\n            - generic [ref=f3e267]:\n              - generic [ref=f3e268]:\n                - generic [ref=f3e269]: Betrag\n                - textbox \"Betrag\" [ref=f3e275]:\n                  - /placeholder: Bitte Betrag eingeben\n              - generic [ref=f3e276]:\n                - generic [ref=f3e277]: Währung\n                - combobox \"Währung\" [ref=f3e283] [cursor=pointer]\n        - separator [ref=f3e292]\n        - generic [ref=f3e293]:\n          - button \"Zurück\" [ref=f3e294]\n          - button \"Berechnen\" [disabled]\n      - link \"Berechnungsbeispiele mit Anleitung (.pdf)\" [ref=f3e299] [cursor=pointer]:\n        - /url: https://www.statistik.at/fileadmin/pages/46/Handbuch_Wertsicherungsrechner_VPI.pdf\n        - img [aria-hidden] [ref=f3e300]: download\n  - contentinfo [ref=f3e195]:\n    - navigation [ref=f3e197]:\n      - list [ref=f3e198]:\n        - listitem [ref=f3e199]:\n          - link \"Impressum\" [ref=f3e200] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/impressum\n          - text: /\n        - listitem [ref=f3e201]:\n          - link \"Rechtlicher Hinweis\" [ref=f3e202] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/rechtlicher-hinweis\n          - text: /\n        - listitem [ref=f3e203]:\n          - link \"Datenschutzinformation\" [ref=f3e204] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/datenschutzinformation\n          - text: /\n        - listitem [ref=f3e205]:\n          - link \"Barrierefreiheitserklärung\" [ref=f3e206] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/barrierefreiheitserklaerung\n          - text: /\n        - listitem [ref=f3e207]:\n          - link \"AGB\" [ref=f3e208] [cursor=pointer]:\n            - /url: https://www.statistik.at/ueber-uns/aufgaben-und-grundsaetze/rechtsgrundlagen/allgemeine-geschaeftsbedingungen\n          - text: /\n        - listitem [ref=f3e209]:\n          - link \"© Statistik Austria 2026\" [ref=f3e210] [cursor=pointer]:\n            - /url: https://www.statistik.at\n```"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f3e230"
+  },
+  "s": 0.62,
+  "chars": 301,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('combobox', { name: 'Indexreihe' }).click();\n```\n### Page\n- Page URL: https://www.statistik.at/Indexrechner/#/vpi/wsr\n- Page Title: Wertsicherungsrechner - STATISTIK AUSTRIA\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-40-995Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "2010"
+  },
+  "s": 0.06,
+  "chars": 932,
+  "text": "### Result\nFound 1 match for \"2010\":\n\n- generic [ref=f3e2]:\n  - main [ref=f3e77]:\n    - generic [ref=f3e213]:\n      - generic [ref=f3e217]:\n        - generic [ref=f3e218]:\n          - generic [ref=f3e222]:\n            - generic [ref=f3e225]:\n              - generic [ref=f3e226]:\n                - combobox \"Indexreihe\" [expanded] [active] [invalid] [ref=f3e230] [cursor=pointer]:\n                  - listbox \"Indexreihe\" [ref=f3e305]:\n                    - option \"Verbraucherpreisindex 2025\" [ref=f3e306]\n                    - option \"Verbraucherpreisindex 2020\" [ref=f3e308]\n                    - option \"Verbraucherpreisindex 2015\" [ref=f3e310]\n                    - option \"Verbraucherpreisindex 2010\" [ref=f3e312]\n                    - option \"Verbraucherpreisindex 2005\" [ref=f3e314]\n                    - option \"Verbraucherpreisindex 2000\" [ref=f3e316]\n                    - option \"Verbraucherpreisindex 1996\" [ref=f3e318]"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.getByRole('option',{name:'Verbraucherpreisindex 2010'}).click();let c=p.getByRole('combobox',{name:'Ausgangsmonat'});await c.click();return await p.getByRole('option').allTextContents()}"
+  },
+  "s": 0.75,
+  "chars": 420,
+  "text": "### Result\n[\" Jahresdurchschnitt \",\" Jänner \",\" Februar \",\" März \",\" April \",\" Mai \",\" Juni \",\" Juli \",\" August \",\" September \",\" Oktober \",\" November \",\" Dezember \"]\n### Ran Playwright code\n```js\nawait (async p=>{await p.getByRole('option',{name:'Verbraucherpreisindex 2010'}).click();let c=p.getByRole('combobox',{name:'Ausgangsmonat'});await c.click();return await p.getByRole('option').allTextContents()})(page);\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{let o=n=>p.getByRole('option',{name:n,exact:true}).click();await o('Februar');for(let [a,b] of [['Ausgangsjahr','2012'],['Vergleichsmonat','Juni'],['Vergleichsjahr','2020']]){await p.getByRole('combobox',{name:a}).click();await o(b)}await p.getByRole('textbox',{name:'Betrag'}).fill('975');await p.getByRole('button',{name:'Berechnen',exact:true}).click();}"
+  },
+  "s": 2.42,
+  "chars": 719,
+  "text": "### Ran Playwright code\n```js\nawait (async p=>{let o=n=>p.getByRole('option',{name:n,exact:true}).click();await o('Februar');for(let [a,b] of [['Ausgangsjahr','2012'],['Vergleichsmonat','Juni'],['Vergleichsjahr','2020']]){await p.getByRole('combobox',{name:a}).click();await o(b)}await p.getByRole('textbox',{name:'Betrag'}).fill('975');await p.getByRole('button',{name:'Berechnen',exact:true}).click();})(page);\n```\n### Page\n- Page URL: https://www.statistik.at/Indexrechner/#/vpi/wsr/result?startMonth=2&startYear=2012&endMonth=6&endYear=2020&yearIndex=2010&art=GESAMT&yearIndexErstMonat=01.2011&inputAmount=975&currency=EUR&withMonthlySteps=0&withYearlySteps=0\n- Page Title: Wertsicherungsrechner - STATISTIK AUSTRIA"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "EUR|€"
+  },
+  "s": 0.02,
+  "chars": 1278,
+  "text": "### Result\nFound 2 matches for /EUR|€/:\n\n- generic [ref=f3e2]:\n  - main [ref=f3e77]:\n    - generic [ref=f3e335]:\n      - generic [ref=f3e337]:\n        - table \"Ergebnis der Berechnung\" [ref=f3e340]:\n          - rowgroup [ref=f3e341]:\n            - row [ref=f3e342]:\n              - columnheader \"Zeitpunkt\" [ref=f3e343]\n              - columnheader \"Indexwert Basis 2010\" [ref=f3e344]\n              - columnheader \"Veränderungsrate\" [ref=f3e345]\n              - columnheader \"Wert in EUR\" [ref=f3e346]\n          - rowgroup [ref=f3e348]:\n            - row [ref=f3e349]:\n              - cell \"Februar 2012\" [ref=f3e350]\n\n----\n\n- generic [ref=f3e2]:\n  - main [ref=f3e77]:\n    - generic [ref=f3e335]:\n      - generic [ref=f3e337]:\n        - generic [ref=f3e361]:\n          - generic [ref=f3e362]:\n            - generic [ref=f3e363]:\n              - generic [ref=f3e364]: Der Indexwert Basis 2010 hat sich von Februar 2012 bis Juni 2020 um 14,7% verändert.\n              - generic [ref=f3e365]: Ausgehend von einem Betrag in der Höhe von 975,00 EUR im Februar 2012 beträgt dieser 1 118,33 EUR im Juni 2020.\n            - generic [ref=f3e366]:\n              - heading \"Anmerkung\" [level=3] [ref=f3e367]\n              - generic [ref=f3e368]: Sämtliche Werte sind kaufmännisch gerundet."
+ }
+]

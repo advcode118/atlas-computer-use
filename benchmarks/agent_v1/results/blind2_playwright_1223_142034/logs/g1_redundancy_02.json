@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gov.uk/calculate-your-redundancy-pay"
+  },
+  "s": 0.13,
+  "chars": 402,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.gov.uk/calculate-your-redundancy-pay');\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay\n- Page Title: Calculate your statutory redundancy pay - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-20-52-026Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-51-906Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Start now"
+  },
+  "s": 0.06,
+  "chars": 825,
+  "text": "### Result\nFound 1 match for \"Start now\":\n\n- generic [active] [ref=f6e1]:\n  - generic [ref=f6e44]:\n    - main [ref=f6e55]:\n      - generic [ref=f6e60]:\n        - generic [ref=f6e61]:\n          - article [ref=f6e62]:\n            - generic [ref=f6e63]:\n              - generic [ref=f6e64]:\n                ...\n                - note \"Information\" [ref=f6e67]:\n                  - paragraph [ref=f6e68]: You have 6 months from the date your job ends to apply for statutory redundancy pay.\n                - paragraph [ref=f6e69]: You only qualify for statutory redundancy pay if you’ve worked for your employer for at least 2 years.\n              - button \"Start now\" [ref=f6e70] [cursor=pointer]\n          - navigation [ref=f6e76]:\n            - heading \"Explore the topic\" [level=2] [ref=f6e77]\n            - list [ref=f6e78]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f6e70"
+  },
+  "s": 0.66,
+  "chars": 435,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Start now' }).click();\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay/y\n- Page Title: What date were you made redundant? - Calculate your statutory redundancy pay - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-20-55-512Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-51-906Z.log#L2"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{for(const vals of [['20','11','2023'],['52'],['9'],['475']]){let a=p.locator('main input:not([type=hidden]):visible'); if(await a.count()!=vals.length)return await p.locator('main').innerText();for(let i=0;i<vals.length;i++)await a.nth(i).fill(vals[i]);await p.getByRole('button',{name:'Continue'}).click();}return await p.locator('main').innerText();}"
+  },
+  "s": 1.02,
+  "chars": 2338,
+  "text": "### Result\n\"Calculate your statutory redundancy pay:\\nInformation based on your answers\\nYour statutory redundancy payment is £6,412.50 (£6,412.50 in Northern Ireland).\\nHow it’s worked out\\n\\nPay is capped at £643 (£669 in Northern Ireland) per week. Length of service is capped at 20 years.\\n\\nThe maximum amount of statutory redundancy pay is £19,290 (£20,070 in Northern Ireland)\\n\\nYears of service or earnings over these amounts aren’t included in the calculation.\\n\\nYou can’t get less than the statutory amount but you may get more if your employer has a redundancy scheme. Redundancy pay up to £30,000 is tax-free.\\n\\nYour entitlement is 13.5 weeks.\\n\\nYou get:\\n\\n0.5 week’s pay for each full year worked when you’re under 22\\n1 week’s pay for each full year worked when you’re between 22 and 40\\n1.5 week’s pay for each full year worked when you’re 41 or older\\nNext steps\\n\\nRead the guide to Redundancy: your rights\\n\\nYour answers\\n\\nStart again\\n\\nWhat date were you made redundant?\\t20 November 2023\\tChange\\n What date were you made redundant?\\n\\nHow old were you on the date you were made redundant?\\t52\\tChange\\n How old were you on the date you were made redundant?\\n\\nHow many years have you worked for your employer?\\t9.0\\tChange\\n How many years have you worked for your employer?\\n\\nWhat is your weekly pay before tax and any other deductions?\\t£475\\tChange\\n What is your weekly pay before tax and any other deductions?\\nRelated content\\nRedundancy payments helplines\\nRedundancy: your rights\\nBeing made redundant: finding work, claiming benefits and managing debts\"\n### Ran Playwright code\n```js\nawait (async p=>{for(const vals of [['20','11','2023'],['52'],['9'],['475']]){let a=p.locator('main input:not([type=hidden]):visible'); if(await a.count()!=vals.length)return await p.locator('main').innerText();for(let i=0;i<vals.length;i++)await a.nth(i).fill(vals[i]);await p.getByRole('button',{name:'Continue'}).click();}return await p.locator('main').innerText();})(page);\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay/y/2023-11-20/52/9.0/475.0\n- Page Title: Your statutory redundancy payment is £6,412.50 (£6,412.50 in Northern Ireland). - Calculate your statutory redundancy pay - GOV.UK\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-20-51-906Z.log#L3-L6"
+ }
+]

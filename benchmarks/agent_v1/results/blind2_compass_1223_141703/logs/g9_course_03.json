@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the 2025/2026 course code for Geomorphology in Geography",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "values": {
+    "course": "Geomorphology",
+    "subject": "Geography",
+    "year": "2025/2026"
+   }
+  },
+  "s": 0.66,
+  "chars": 3297,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"823b29f6dbd3b6bb\",\"saved_routes\":[{\"skill_id\":\"act_ef3673d53587e3d1\",\"task\":\"Find course code for {course} in {subject}\",\"params\":[\"course\",\"subject\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_747503e0e1\",\"steps\":[\"click link \\\"Browse by Subject Area\\\"\"],\"inputs\":[],\"starts_on\":\"/25-26\",\"ends_on\":\"/25-26/dpt/cx_subindex.htm\"},{\"piece_id\":\"p_aacec0fe97\",\"steps\":[\"click link \\\"Music\\\"\"],\"inputs\":[],\"starts_on\":\"/25-26/dpt/cx_subindex.htm\",\"ends_on\":\"/25-26/dpt/cx_sb_arca.htm\"},{\"piece_id\":\"p_c96dcb2d8b\",\"steps\":[\"click link \\\"{subject}\\\"\"],\"inputs\":[\"subject\"],\"starts_on\":\"/25-26/dpt/cx_subindex.htm\",\"ends_on\":\"/25-26/dpt/cx_sb_arca.htm\"}]}\nURL: https://www.drps.ed.ac.uk/25-26/\nTITLE: Degree Regulations and Programmes of Study\nELEMENTS (use the number in `el`):\n[0] link \"The University of Edinburgh\" near \"DEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\" href=http://www.ed.ac.uk\n[1] link \"\" href=http://www.ed.ac.uk\n[2] link \"University Homepage\" href=http://www.ed.ac.uk\n[4] link \"DRPS Homepage\" href=../index.php\n[6] link \"DRPS Search\" href=http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n[8] link \"DRPS Contact\" href=http://www.drps.ed.ac.uk/25-26/contact.php\n[19] link \"Course Timetable Browser\" near \"Course Timetable Browser (A system to help students and staf\" href=https://browser.ted.is.ed.ac.uk/\n[25] link \"Search DPTs and Courses\" href=http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n[34] link \"Course Timetable Browser\" href=https://browser.ted.is.ed.ac.uk\nPAGE TEXT:\nTHE UNIVERSITY of EDINBURGH\nDEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\nUniversity Homepage\nDRPS Homepage\nDRPS Search\nDRPS Contact\nIndex Page\nIntroduction\nIntroduction to the DRPS\nGeneral Disclaimer\nGlossary of terms used in the DRPS for 25-26 : Under review - to be published pending approval of by Senatus Curriculum and Student Progression Committee.\nStudent Guide to the DRPS\nRegulations\nUndergraduate Degree Programme Regulations\nPostgraduate Degree Programme Regulations\nDegree Programmes\nIntroduction\nBrowse Degree Programme Tables (DPTs)\nCourses\nIntroduction\nBrowse by School\nBrowse by Subject Area\nHelp & Other Information\nCourse Timetable Browser (A system to help students and staff devise curricula of timetable compatible courses)\nProspectuses\nImportant Information for all students\nNavigation\nHelp & Information\nHome\nIntroduction\nGlossary\nSearch DPTs and Courses\nStudent's Guide to the DRPS\nRegulations\nRegulations\nDegree Programmes\nIntroduction\nBrowse DPTs\nCourses\nIntroduction\nHumanities and Social Science\nScience and Engineering\nMedicine and Veterinary Medicine\nOther Information\nCourse Timetable Browser\nProspectuses\nImportant Information\nPrivacy & cookies\n© Copyright 2025 \n…(more text below)\n(29 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find course code for Geomorphology in Geography",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "skill_id": "act_ef3673d53587e3d1",
+   "values": {
+    "course": "Geomorphology",
+    "subject": "Geography"
+   }
+  },
+  "s": 2.65,
+  "chars": 219,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"GEGR08002\",\"evidence\":\"GEGR08002 SV1 Geomorphology Semester 2 20\",\"url\":\"https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_gegr.htm\",\"by\":\"saved route\",\"skill_id\":\"act_ef3673d53587e3d1\"}"
+ }
+]

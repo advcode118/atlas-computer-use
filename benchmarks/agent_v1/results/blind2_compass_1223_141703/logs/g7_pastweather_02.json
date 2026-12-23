@@ -1,0 +1,71 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total precipitation in the table of monthly values for Fukuoka (福岡) station, Fukuoka Prefecture, July 2009, in millimetres with one decimal.",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=",
+   "values": {
+    "station": "福岡",
+    "prefecture": "Fukuoka",
+    "year": "2009",
+    "month": "7"
+   },
+   "look": "降水量"
+  },
+  "s": 1.74,
+  "chars": 2656,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5edd8ed9a54b4b75\"}\nURL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=\nTITLE: 気象庁｜過去の気象データ検索\nELEMENTS (use the number in `el`):\n[0] link \"気象庁\" href=//www.jma.go.jp/jma/index.html\n[1] link \"Other Languages\" href=//www.jma.go.jp/jma/kokusai/multi.html\n[2] link \"ENGLISH\" href=//www.jma.go.jp/jma/indexe.html\n[3] textbox \"q\" near \"Other Languages\"\n[4] button \"sa\" type=image near \"Other Languages\"\n[5] link \"ホーム\" href=//www.jma.go.jp/\n[6] link \"防災情報\" href=//www.jma.go.jp/jma/menu/menuflash.html\n[7] link \"各種データ・資料\" href=//www.jma.go.jp/jma/menu/menureport.html\n[8] link \"地域の情報\" href=//www.jma.go.jp/jma/menu/areas.html\n[9] link \"知識・解説\" href=//www.jma.go.jp/jma/menu/menuknowledge.html\n[14] img \"一覧表\"\n[15] img \"グラフ\"\n[18] img \"日平均気温\"\n[30] link \"降水量\" href=monthly_s3.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=p5\n[151] link \"2009\" near \"6.4 9.8 11.7 15.6 19.9 23.6 26.8 27.6 24.4 19.7 13.7 8.9 17.\" href=../view/monthly_s1.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=\nPAGE TEXT:\nホーム > \n各種データ・資料 > \n過去の気象データ検索 > \n観測開始からの毎月の値\n観測開始からの毎月の値\n福岡（福岡県)　日平均気温の月平均値（℃）\n年\t1月\t2月\t3月\t4月\t5月\t6月\t7月\t8月\t9月\t10月\t11月\t12月\t年の値\n1890\n\t5.6\t8.1\t9.0\t15.1\t17.1\t21.8\t25.3\t25.7\t23.2\t16.1\t12.1\t10.2\t15.8\n1891\n\t3.9\t5.5\t8.5\t12.5\t16.8\t20.2\t24.5\t25.8\t24.0\t16.9\t11.7\t7.0\t14.8\n1892\n\t4.8\t5.3\t6.4\t13.5\t16.5\t21.4\t26.5\t26.5\t22.8\t15.2\t10.9\t5.1\t14.6\n1893\n\t4.6\t3.2\t7.2\t12.5\t16.2\t20.5\t26.5\t26.2\t24.0\t16.4\t10.0\t6.2\t14.5\n1894\n\t4.9\t5.6\t8.7\t14.1\t17.0\t23.5\t27.0\t27.6\t22.5\t16.3\t12.1\t7.1\t15.5\n1895\n\t3.6\t5.1\t8.6\t13.1\t17.5\t21.3\t23.8\t26.7\t22.6\t16.9\t11.7\t6.9\t14.8\n1896\n\t4.9\t4.6\t6.1\t14.4\t16.4\t22.5\t24.9\t26.0\t21.3\t16.8\t11.8\t6.7\t14.7\n1897\n\t6.2\t4.1\t8.7\t12.4\t17.2\t20.6\t25.4\t27.0\t22.4\t15.4\t13.0\t5.2\t14.8\n1898\n\t7.2\t6.4\t8.2\t12.3\t17.8\t21.2\t26.8\t27.1\t23.4\t17.5\t13.1\t7.8\t15.7\n1899\n\t4.3\t5.9\t9.3\t13.0\t18.5\t23.1\t26.1\t26.1\t21.2\t14.2\t10.3\t8.5\t15.0\n1900\n\t3.7\t4.9\t8.2\t13.4\t17.6\t20.7\t24.5\t26.8\t23.3\t16.8\t12.0\t7.0\t14.9\n1901\n\t7.5\t3.4\t7.1\t13.9\t16.2\t20.8\t23.2\t26.3\t21.7\t17.9\t10.5\t5.7\t14.5\n1902\n\t5.2\t5.1\t10.0\t12.4\t17.4\t20.5\t24.6\t24.9\t21.5\t16.2\t13.4\t9.5\t15.1\n1903\n\t6.1\t6.0\t9.9\t13.4\t16.8\t20.6\t24.3\t27.2\t23.8\t16.7\t10.8\t5.8\t15.1\n1904\n\t4.1\t5.8\t8.2\t14.2\t16.6\t21.7\t26.0\t26.7\t21.5\t16.0\t10.3\t7.8\t14.9\n1905\n\t7.4\t4.5\t8.5\t12.0\t17.7\t20.9\t25.7\t24.8\t22.8\t16.8\t11.8\t9.6\t15.2\n19\n…(further down)\n7.5 6.3 10.7 15.0 19.4 22.2 29.0 27.6 25.0 20.3 13.4 9.1 17.1\n2009\n6.4 9.8 11.7 15.6 19.9 23.6 26.8 27.6 24.4 19.7 13.7 8.9 17.3\n2010\n…(more text below)\n(No line says \"降水量\".)\n(145 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5edd8ed9a54b4b75",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 30
+    }
+   ]
+  },
+  "s": 2.03,
+  "chars": 1851,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5edd8ed9a54b4b75\",\"did\":[\"- click link \\\"降水量\\\" -> ok; now at https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=p5\"]}\nURL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=p5\nTITLE: 気象庁｜過去の気象データ検索\nELEMENTS (use the number in `el`):\n[3] textbox \"q\" near \"Other Languages\"\n[4] button \"sa\" type=image near \"Other Languages\"\n[151] link \"2009\" near \"62.5 86.0 46.0 99.5 45.5 219.0 619.5 94.0 83.5 105.0 181.5 5\" href=../view/monthly_s1.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=\nPAGE TEXT:\nホーム > \n各種データ・資料 > \n過去の気象データ検索 > \n観測開始からの毎月の値\n観測開始からの毎月の値\n福岡（福岡県)　降水量の月合計値（mm）\n年\t1月\t2月\t3月\t4月\t5月\t6月\t7月\t8月\t9月\t10月\t11月\t12月\t年\n…\nLINES THAT SAY \"降水量\":\nPicture \"観測開始からの毎月の値\": 一覧表\nPicture \"観測開始からの毎月の値\": グラフ\nPicture \"観測開始からの毎月の値\": 降水量\n(157 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\n1890\n\t116.2\t106.9\t168.3\t215.8\t231.4\t190.4\t406.2\t68.2\t57.2\t112.7\t61.9\t195.6\t1930.8\n1891\n\t56.7\t84.8\t87.1\t83.0\t39.0\t134.4\t668.7\t212.4\t300.6\t32.6\t51.8\t59.6\t1810.7\n1892\n\t39.0\t90.8\t101.2\t144.2\t189.2\t186.8\t122.5\t87.0\t136.8\t111.1\t71.9\t35.8\t1316.3\n1893\n\t45.1\t66.6\t67.0\t77.5\t125.1\t135.9\t48.4\t209.0\t203.7\t228.5\t84.4\t25.3\t1316.5\n1894\n\t64.9\t64.6\t120.6\t142.5\t19.0\t181.4\t61.6\t4.6\t157.5\t9.2\t70.1\t129.1\t1025.1\n1895\n\t50.3\t87.3\t148.5\t56.9\t33.8\t259.6\t268.1\t21.7\t48.9\t64.1\t62.0\t94.0\t1195.2\n1896\n\t35.8\t60.6\t71.9\t173.2\t180.8\t262.9\t235.6\t205.2\t61.5\t66.3\t101.5\t95.5\t1550.8\n1897\n\t83.8\t59.6\t175.8\t81.9\t110.0\t54.1\t264.1\t166.9\t332.8\t29.4\t52.4\t43.2\t1454.0\n1898\n\t80.5\t101.5\t68.8\t23.7\t295.0\t126.5\t285.2\t107.7\t145.8\t79.4\t91.1\t135.5\t1540.7\n1899\n\t42.9\t159.0\t97.3\t106.2\t107.0\t251.4\t121.2\t207.6\t212.7\t55.3\t44.3\t73.7\t1478.6\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5edd8ed9a54b4b75",
+   "answer": "619.5",
+   "evidence": "[151] link \"2009\" near \"62.5 86.0 46.0 99.5 45.5 219.0 619.5 94.0 83.5 105.0 181.5 5\""
+  },
+  "s": 0.08,
+  "chars": 479,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"5edd8ed9a54b4b75\",\"error\":\"not proven: the line '[151] link \\\"2009\\\" near \\\"62.5 86.0 46.0 99.5 45.5 219.0 619.5 94.0 83.5 105.0 181' is not on the page\"}\nURL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=p5\nTITLE: 気象庁｜過去の気象データ検索\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5edd8ed9a54b4b75",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "619.5"
+    }
+   ]
+  },
+  "s": 0.06,
+  "chars": 295,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5edd8ed9a54b4b75\"}\n\t70.0\t52.0\t162.0\t120.0\t163.5\t386.0\t48.0\t419.0\t174.0\t16.5\t91.0\t78.5\t1780.5\n2009\n\t62.5\t86.0\t46.0\t99.5\t45.5\t219.0\t619.5\t94.0\t83.5\t105.0\t181.5\t50.0\t1692.0\n2010\n\t50.5\t70.0 )\t155.0\t199.5\t105.0\t203.0\t453.5\t69.5\t138.5\t78.5\t58.0\t148.0\t1729.0"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5edd8ed9a54b4b75",
+   "answer": "619.5",
+   "evidence": "\t62.5\t86.0\t46.0\t99.5\t45.5\t219.0\t619.5\t94.0\t83.5\t105.0\t181.5\t50.0\t1692.0"
+  },
+  "s": 0.33,
+  "chars": 279,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"619.5\",\"evidence\":\"62.5 86.0 46.0 99.5 45.5 219.0 619.5 94.0 83.5 105.0 181.5 50.0 1692.0\",\"url\":\"https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=82&block_no=47807&year=2009&month=7&day=&view=p5\",\"by\":\"you\",\"saved\":true}"
+ }
+]

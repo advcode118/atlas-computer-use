@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "In 2027 the second day of Chinese New Year is a Sunday. Which Monday is a public holiday instead for people whose rest day is that Sunday? Answer with day and month.",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "values": {
+    "year": "2027",
+    "holiday": "Chinese New Year"
+   },
+   "look": "8 February"
+  },
+  "s": 3.03,
+  "chars": 2389,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8be26812fe87174d\",\"saved_routes\":[{\"skill_id\":\"act_b80c416755e4ef5c\",\"task\":\"Find the date of the public holiday {holiday} in {year}, day and month\",\"params\":[\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_c405058098\",\"steps\":[\"click link \\\"{year}\\\"\"],\"inputs\":[\"year\",\"holiday\"],\"starts_on\":\"/employment-practices/public-holidays\",\"ends_on\":\"/employment-practices/public-holidays\"},{\"piece_id\":\"p_2c5e2aeb08\",\"steps\":[\"click link \\\"{year}\\\"\"],\"inputs\":[\"year\"],\"starts_on\":\"/employment-practices/public-holidays\",\"ends_on\":\"/employment-practices/public-holidays\"}]}\nURL: https://www.mom.gov.sg/employment-practices/public-holidays\nTITLE: Public holidays\nELEMENTS (use the number in `el`):\n[0] button \"How to identify\" near \"A Singapore Government Agency Website\"\n[9] combobox \"Search Bar\"\n[10] button \"Search\"\n[16] link \"2027\" near \"2025 2026 2027\"\n[27] link \"Add 2026 public holidays to your calendar\" href=/-/media/mom/documents/employment-practices/public-holidays/public-holidays-sg-2026.ics\n[28] link \"Public holidays: entitlement and pay\"\n[45] button \"SmartFinder widget, button. Use SmartFinder to search for keywords in this page \" near \"Find & Summarise\"\n[46] button \"Help us improve\"\nPAGE TEXT:\nPicture \"Public holidays\": RptHoliday Tab content\nPicture \"1 January 2026, Holiday image\": New Year\nPicture \"17 February\n…\nLINES THAT SAY \"8 February\":\nPicture \"Public holidays\": RptHoliday Tab content\nPicture \"1 January 2026, Holiday image\": New Year\nPicture \"17 February 2026 18 February 2026, Holiday image\": Chinese New Year\nPicture \"21 March 2026, Holiday image\": Hari Raya Puasa\nPicture \"3 April 2026, Holiday image\": Good Friday\n…\n1 January 2026\tThursday\t\tNew Year's Day\n17 February 2026\n18 February 2026\tTuesday\nWednesday\t\tChinese New Year\n21 March 2026\tSaturday\t\tHari Raya Puasa\n(39 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "8be26812fe87174d",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 0.57,
+  "chars": 2053,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8be26812fe87174d\",\"did\":[\"- click link \\\"2027\\\" -> ok\"]}\nURL: https://www.mom.gov.sg/employment-practices/public-holidays\nTITLE: Public holidays\nELEMENTS (use the number in `el`):\n[0] button \"How to identify\" near \"A Singapore Government Agency Website\"\n[9] combobox \"Search Bar\"\n[10] button \"Search\"\n[16] link \"2027\" near \"2025 2026 2027\"\n[27] link \"Add 2027 public holidays to your calendar\" near \"Date Day Holiday image Holiday name\" href=/-/media/mom/documents/employment-practices/public-holidays/public-holidays-sg-2027.ics\n[28] link \"Public holidays: entitlement and pay\"\n[45] button \"SmartFinder widget, button. Use SmartFinder to search for keywords in this page \" near \"Find & Summarise\"\n[46] button \"Help us improve\"\nPAGE TEXT:\nPicture \"Public holidays\": RptHoliday Tab content\nPicture \"1 January 2027, Holiday image\": New Year\nPicture \"6 February \n…\nLINES THAT SAY \"8 February\":\n7 February 2027\tSaturday\nSunday\t\tChinese New Year\nMonday, 8 February 2027, will be a public holiday if your rest day falls on 7 February 2027.\n10 March 2027\tWednesday\t\tHari Raya Puasa\n26 March 2027\tFriday\t\tGood Friday\n(39 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nPicture \"1 January 2027, Holiday image\": New Year\nPicture \"6 February 2027 7 February 2027, Holiday image\": Chinese New Year\nPicture \"10 March 2027, Holiday image\": Hari Raya Puasa\nPicture \"26 March 2027, Holiday image\": Good Friday\nPicture \"1 May 2027, Holiday image\": Labour Day\nPicture \"17 May 2027, Holiday image\": Hari Raya Haji\nPicture \"20 May 2027, Holiday image\": Vesak Day\nPicture \"9 August 2027, Holiday image\": National Day\nPicture \"28 October 2027, Holiday image\": Deepavali\nPicture \"25 December 2027, Holiday image\": Christmas\nDate\tDay\tHoliday image\tHoliday name\n1 January 2027\tFriday\t\tNew Year's Day\n6 February 2027\n26 March 2027\tFriday\t\tGood Friday\n1 May 2027\tSaturday\t\tLabour Day\n17 May 2027\tMonday\t\tHari Raya Haji\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8be26812fe87174d",
+   "answer": "8 February",
+   "evidence": "Monday, 8 February 2027, will be a public holiday if your rest day falls on 7 February 2027."
+  },
+  "s": 0.19,
+  "chars": 251,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"8 February\",\"evidence\":\"Monday, 8 February 2027, will be a public holiday if your rest day falls on 7 February 2027.\",\"url\":\"https://www.mom.gov.sg/employment-practices/public-holidays\",\"by\":\"you\",\"saved\":true}"
+ }
+]

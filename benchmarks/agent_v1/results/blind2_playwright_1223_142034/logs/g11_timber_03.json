@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.wood-database.com/iroko/"
+  },
+  "s": 3.29,
+  "chars": 366,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.wood-database.com/iroko/');\n```\n### Page\n- Page URL: https://www.wood-database.com/iroko/\n- Page Title: Iroko | The Wood Database (Hardwood)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-40-244Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-37-014Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Janka Hardness",
+   "maxResults": 1
+  },
+  "s": 0.27,
+  "chars": 850,
+  "text": "### Result\nFound 2 matches for \"Janka Hardness\" (showing first 1):\n\n- generic [active] [ref=f17e1]:\n  - generic [ref=f17e2]:\n    - generic [ref=f17e45]:\n      - generic [ref=f17e46]:\n        - main [ref=f17e47]:\n          - article [ref=f17e48]:\n            - generic [ref=f17e50]:\n              - generic [ref=f17e51]:\n                - generic [ref=f17e70]:\n                  - generic [ref=f17e79]:\n                    - generic [ref=f17e81]:\n                      - paragraph [ref=f17e107]:\n                        - link [ref=f17e108] [cursor=pointer]:\n                          - /url: https://www.wood-database.com/wood-articles/janka-hardness/\n                          - strong [ref=f17e109]: Janka Hardness\n                          - text: \n                        - text: \": 1,190 lb\"\n                        - subscript [ref=f17e110]: f"
+ }
+]

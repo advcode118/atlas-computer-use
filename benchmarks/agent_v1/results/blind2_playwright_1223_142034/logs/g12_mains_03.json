@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/"
+  },
+  "s": 1.56,
+  "chars": 362,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.worldstandards.eu/electricity/plug-voltage-by-country/');\n```\n### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-54-424Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Kenya"
+  },
+  "s": 0.29,
+  "chars": 911,
+  "text": "### Result\nFound 2 matches for \"Kenya\":\n\n- generic [active] [ref=f20e1]:\n  - generic [ref=f20e31]:\n    - main [ref=f20e40]:\n      - generic [ref=f20e41]:\n        - generic [ref=f20e84]:\n          - generic [ref=f20e92]:\n            - generic [ref=f20e119]:\n              - table [ref=f20e120]:\n                - rowgroup [ref=f20e144]:\n                  - row [ref=f20e1201]:\n                    ...\n                    - cell \"50 Hz\" [ref=f20e1208]\n                  - row [ref=f20e1209]:\n                    - cell [ref=f20e1210]:\n                      - link \"Kenya\" [ref=f20e1211] [cursor=pointer]:\n                        - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/kenya/\n                    - cell [ref=f20e1212]:\n                      - link \"G\" [ref=f20e1213] [cursor=pointer]:\n                        - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/g/"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f20e1209"
+  },
+  "s": 0.1,
+  "chars": 589,
+  "text": "### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n```yaml\n- row [ref=f20e1209]:\n  - cell [ref=f20e1210]:\n    - link \"Kenya\" [ref=f20e1211] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/kenya/\n  - cell [ref=f20e1212]:\n    - link \"G\" [ref=f20e1213] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/g/\n  - cell \"240 V\" [ref=f20e1214]\n  - cell \"50 Hz\" [ref=f20e1215]\n```"
+ }
+]

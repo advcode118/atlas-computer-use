@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.wood-database.com/merbau/"
+  },
+  "s": 2.33,
+  "chars": 369,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.wood-database.com/merbau/');\n```\n### Page\n- Page URL: https://www.wood-database.com/merbau/\n- Page Title: Merbau | The Wood Database (Hardwood)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-33-394Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-31-076Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Janka Hardness",
+   "maxResults": 2
+  },
+  "s": 0.15,
+  "chars": 808,
+  "text": "### Result\nFound 1 match for \"Janka Hardness\":\n\n- generic [active] [ref=f5e1]:\n  - generic [ref=f5e2]:\n    - generic [ref=f5e45]:\n      - generic [ref=f5e46]:\n        - main [ref=f5e47]:\n          - article [ref=f5e48]:\n            - generic [ref=f5e50]:\n              - table [ref=f5e51]:\n                - rowgroup [ref=f5e52]:\n                  - row [ref=f5e53]:\n                    - cell [ref=f5e62]:\n                      - paragraph [ref=f5e82]:\n                        - link [ref=f5e83] [cursor=pointer]:\n                          - /url: https://www.wood-database.com/wood-articles/janka-hardness/\n                          - strong [ref=f5e84]: \"Janka Hardness:\"\n                        - text: 1,840 lb\n                        - subscript [ref=f5e85]: f\n                        - text: (7,620 N)"
+ }
+]

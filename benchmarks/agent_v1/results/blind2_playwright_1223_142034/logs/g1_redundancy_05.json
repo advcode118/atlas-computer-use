@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gov.uk/calculate-your-redundancy-pay"
+  },
+  "s": 0.12,
+  "chars": 402,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.gov.uk/calculate-your-redundancy-pay');\n```\n### Page\n- Page URL: https://www.gov.uk/calculate-your-redundancy-pay\n- Page Title: Calculate your statutory redundancy pay - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-21-08-680Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-21-08-583Z.log#L1"
+ }
+]

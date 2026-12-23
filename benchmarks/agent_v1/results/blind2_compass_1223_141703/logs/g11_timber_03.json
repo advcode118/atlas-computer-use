@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the Janka hardness in lbf for iroko (Milicia excelsa)",
+   "start_url": "https://www.wood-database.com/iroko/",
+   "look": "Janka Hardness",
+   "values": {
+    "wood": "iroko",
+    "species": "Milicia excelsa"
+   }
+  },
+  "s": 2.25,
+  "chars": 2973,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f3c751d8df7cbbd6\"}\nURL: https://www.wood-database.com/iroko/\nTITLE: Iroko | The Wood Database (Hardwood)\nELEMENTS (use the number in `el`):\n[5] textbox \"Search\" type=search\n[6] button \"Search\"\n[19] link \"Janka Hardness\" near \"Janka Hardness: 1,190 lbf (5,310 N)\"\n[38] button \"[1]\" near \"Comments: Although the Milicia genus was first described bac\"\n[41] button \"[2]\" near \"Comments: Although the Milicia genus was first described bac\"\n[67] link \"Worldwide Woods, Ranked by Hardness Over 500 woods arranged into eight geographi\" href=/worldwide-woods/\n[70] button \"References\" near \"↑1 Sim, T. R. (1909) Forest Flora and Forest Researches of P\"\n[71] button \"↑1\" near \"↑1 Sim, T. R. (1909) Forest Flora and Forest Researches of P\"\n[72] button \"↑2\" near \"↑2 Berg, C. C. (1982). The reinstatement of the genus Milici\"\n[74] button \"Subscribe\" near \"{}\"\n[76] button \"Bold\" near \"{}\"\n[77] button \"Italic\" near \"{}\"\n[78] button \"Underline\" near \"{}\"\n[79] button \"Strike\" near \"{}\"\n[80] button \"Ordered List\" near \"{}\"\n[81] button \"Unordered List\" near \"{}\"\n[82] button \"Blockquote\" near \"{}\"\n[83] button \"Code Block\" near \"{}\"\n[84] button \"Link\" near \"{}\"\n[85] button \"{}\" near \"[+]\"\n[86] button \"[+]\" near \"{}\"\n[88] button \"Reply\" near \"Ricardo\"\n[90] button \"Read more »\" near \"… Read more »\"\n[154] textbox \"email address\" near \"These will be very occasional & infrequent updates, and your\" invalid=\"Please fill out this field.\"\n[155] button \"SUBMIT\" near \"These will be very occasional & infrequent updates, and your\"\n[156] textbox \"Your Email\" type=email near \"(This is a monthly update, and your email will be kept priva\"\n[157] textbox \"b_c96909314a2fe389fd2874d03_8bfc23b002\" near \"(This is a monthly update, and your email will be kept priva\"\n[158] button \"KEEP ME UPDATED\" near \"(This is a monthly update, and your email will be kept priva\" value=\"KEEP ME UPDATED\"\nPAGE TEXT:\nPicture \"IROKO\": guest\nHOME\nWOOD FILTER\nARTICLES\nABOUT\nIROKO\nSearch\n > Hardwoods > Moraceae > Milicia > excelsa\nDATA SOU\n…\nLINES THAT SAY \"Janka Hardness\":\nAverage Dried Weight: 41.2 lbs/ft3 (660 kg/m3)\nSpecific Gravity (Basic, 12% MC): 0.56, 0.66\nJanka Hardness: 1,190 lbf (5,310 N)\nModulus of Rupture: 14,080 lbf/in2 (97.1 MPa)\nElastic Modulus: 1,580,000 lbf/in2 (10.90 GPa)\n…\nRestricted and Endangered Wood Species From CITES appendices to IUCN status, what you need to know about today’s wood situation.\nPeriodic Table of Wood This wood species is included as one of 118 “elemental” woods on this nerdy poster.\nWorldwide Woods, Ranked by Hardness Over 500 woods arranged into eight geographic regions and ranked by Janka hardness—all on one 24″ x 36″ poster.\nWOOD! Identifying and Using Hundreds of Woods Worldwide All that makes The Wood Database unique, distilled into one potent book.\nReferences\n(131 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f3c751d8df7cbbd6",
+   "answer": "1,190 lbf",
+   "evidence": "Janka Hardness: 1,190 lbf (5,310 N)"
+  },
+  "s": 0.63,
+  "chars": 170,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1,190 lbf\",\"evidence\":\"Janka Hardness: 1,190 lbf (5,310 N)\",\"url\":\"https://www.wood-database.com/iroko/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

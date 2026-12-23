@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the single-phase mains voltage in Barbados? Answer in volts.",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "values": {
+    "country": "Barbados"
+   },
+   "look": "Barbados"
+  },
+  "s": 2.41,
+  "chars": 1596,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6f645b4fba59da4e\"}\nURL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\nTITLE: Full list: Plug, socket & voltage by country - World Standards\nELEMENTS (use the number in `el`):\n[18] link \"Plug, socket & voltage by country\" href=/electricity/plug-voltage-by-country/\n[22] link \"Why isn't there a standard voltage around the world?\" href=/electricity/history/why-no-standard-voltage/\n[24] link \"Three-phase electric power\"\n[46] link \"Internet country domains list\" href=/other/tlds/\n[48] button \"English\" near \"Español\" href=/electricity/plug-voltage-by-country/\n[54] textbox \"Search:\" type=search\n[55] button \"Country / state / territory: Activate to sort\"\n[56] button \"Plug type: Activate to sort\"\n[57] button \"Single-phase voltage (volts): Activate to sort\"\n[58] button \"Frequency (hertz): Activate to sort\"\n[61] button \"Single-phase voltage (volts): Activate to sort\"\n[132] link \"Barbados\" near \"Barbados A / B 115 V 50 Hz\"\nPAGE TEXT:\nSkip to main content\nElectricity\nPlug & socket types\nTypes A & B\nType C\nType D\nType E\nType F\nType G\nType H\nType I\nType J\n…\nLINES THAT SAY \"Barbados\":\nBalearic Islands (autonomous community of Spain)\tC / F\t230 V\t50 Hz\nBangladesh\tA / C / D / M / G (note: most sockets in Bangladesh are universal ones, which accept types A / B / C / D / E / F / G / I / O)\t230 V\t50 Hz\nBarbados\tA / B\t115 V\t50 Hz\nBelarus\tC / F\t230 V\t50 Hz\nBelgium\tC / E\t230 V\t50 Hz\n(148 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6f645b4fba59da4e",
+   "answer": "115 V",
+   "evidence": "Barbados\tA / B\t115 V\t50 Hz"
+  },
+  "s": 0.29,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"115 V\",\"evidence\":\"Barbados A / B 115 V 50 Hz\",\"url\":\"https://www.worldstandards.eu/electricity/plug-voltage-by-country/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

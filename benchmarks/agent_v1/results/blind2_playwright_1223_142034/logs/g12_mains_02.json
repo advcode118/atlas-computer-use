@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/"
+  },
+  "s": 1.56,
+  "chars": 362,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.worldstandards.eu/electricity/plug-voltage-by-country/');\n```\n### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-47-749Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Curaçao"
+  },
+  "s": 0.31,
+  "chars": 813,
+  "text": "### Result\nFound 1 match for \"Curaçao\":\n\n- generic [active] [ref=f10e1]:\n  - generic [ref=f10e31]:\n    - main [ref=f10e40]:\n      - generic [ref=f10e41]:\n        - generic [ref=f10e84]:\n          - generic [ref=f10e92]:\n            - generic [ref=f10e119]:\n              - table [ref=f10e120]:\n                - rowgroup [ref=f10e144]:\n                  - row [ref=f10e662]:\n                    ...\n                    - cell \"60 Hz\" [ref=f10e669]\n                  - row [ref=f10e670]:\n                    - cell [ref=f10e671]:\n                      - link \"Curaçao\" [ref=f10e672] [cursor=pointer]:\n                        - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/curacao/\n                    - cell [ref=f10e673]:\n                      - link \"A\" [ref=f10e674] [cursor=pointer]:"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f10e670"
+  },
+  "s": 0.1,
+  "chars": 726,
+  "text": "### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n```yaml\n- row [ref=f10e670]:\n  - cell [ref=f10e671]:\n    - link \"Curaçao\" [ref=f10e672] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/curacao/\n  - cell [ref=f10e673]:\n    - link \"A\" [ref=f10e674] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/\n    - text: /\n    - link \"B\" [ref=f10e675] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/\n  - cell \"127 V\" [ref=f10e676]\n  - cell \"50 Hz\" [ref=f10e677]\n```"
+ }
+]

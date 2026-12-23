@@ -1,0 +1,57 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=&day=&view="
+  },
+  "s": 1.12,
+  "chars": 404,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=&day=&view=');\n```\n### Page\n- Page URL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s3.php?prec_no=34&block_no=47590&year=2013&month=&day=&view=\n- Page Title: 気象庁｜過去の気象データ検索\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-21-54-768Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "row \"9 .*",
+   "maxResults": 2
+  },
+  "s": 0.12,
+  "chars": 44,
+  "text": "### Result\nNo matches found for /row \"9 .*/."
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('tr')].filter(r=>r.cells[0]?.textContent.trim()==='9').map(r=>r.innerText)"
+  },
+  "s": 0.51,
+  "chars": 184,
+  "text": "### Result\n[]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'tr\\')].filter(r=>r.cells[0]?.textContent.trim()===\\'9\\').map(r=>r.innerText)');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>document.body.innerText.slice(-3300)"
+  },
+  "s": 0.52,
+  "chars": 4148,
+  "text": "### Result\n\"982\\n\\t1.1\\t0.9\\t5.1\\t9.6\\t16.3\\t18.0\\t20.3\\t23.7\\t19.7\\t15.1\\t10.1\\t5.6\\t12.1\\n\\n1983\\n\\t2.2\\t0.6\\t4.3\\t12.4\\t15.3\\t16.4\\t19.9\\t24.0\\t20.4\\t13.7\\t8.1\\t2.8\\t11.7\\n\\n1984\\n\\t-0.5\\t-1.0\\t1.5\\t6.9\\t12.4\\t17.8\\t22.3\\t25.7\\t19.9\\t13.5\\t8.0\\t3.1\\t10.8\\n\\n1985\\n\\t-1.1\\t2.4\\t3.7\\t9.9\\t15.0\\t17.4\\t23.3\\t26.2\\t20.2\\t14.4\\t9.2\\t3.0\\t12.0\\n\\n1986\\n\\t0.1\\t-0.3\\t3.8\\t9.4\\t14.5\\t17.4\\t20.1\\t23.6\\t21.1\\t13.1\\t7.8\\t5.0\\t11.3\\n\\n1987\\n\\t1.0\\t1.9\\t4.5\\t9.3\\t14.9\\t18.8\\t23.1\\t23.3\\t20.3\\t15.3\\t9.0\\t4.8\\t12.2\\n\\n1988\\n\\t2.5\\t-0.1\\t4.1\\t10.2\\t14.3\\t18.2\\t18.6\\t24.5\\t19.8\\t14.2\\t7.2\\t4.4\\t11.5\\n\\n1989\\n\\t3.1\\t3.3\\t6.2\\t11.3\\t14.5\\t17.0\\t21.1\\t24.5\\t20.9\\t14.5\\t10.9\\t5.0\\t12.7\\n\\n1990\\n\\t0.8\\t4.3\\t6.2\\t10.4\\t16.1\\t20.1\\t22.2\\t25.9\\t22.1\\t16.2\\t11.5\\t7.2\\t13.6\\n\\n1991\\n\\t2.4\\t1.7\\t5.1\\t11.1\\t15.6\\t20.6\\t21.9\\t22.2\\t20.6\\t15.5\\t8.9\\t4.9\\t12.5\\n\\n1992\\n\\t2.7\\t2.4\\t5.0\\t10.1\\t13.3\\t17.3\\t22.5\\t23.4\\t19.9\\t14.7\\t9.7\\t5.0\\t12.2\\n\\n1993\\n\\t2.8\\t3.4\\t4.6\\t9.5\\t14.4\\t18.1\\t18.5\\t21.6\\t19.8\\t14.1\\t10.5\\t4.6\\t11.8\\n\\n1994\\n\\t1.8\\t2.8\\t4.0\\t11.0\\t15.5\\t18.6\\t24.2\\t26.6\\t22.2\\t16.6\\t9.6\\t4.4\\t13.1\\n\\n1995\\n\\t1.1\\t2.4\\t4.7\\t11.3\\t15.6\\t17.0\\t23.7\\t25.4\\t20.3\\t16.4\\t8.8\\t3.9\\t12.6\\n\\n1996\\n\\t1.3\\t1.8\\t4.3\\t8.5\\t13.9\\t18.0\\t22.5\\t22.9\\t20.0\\t15.1\\t8.9\\t5.4\\t11.9\\n\\n1997\\n\\t2.4\\t2.6\\t5.7\\t11.1\\t15.0\\t18.6\\t23.1\\t23.9\\t19.7\\t14.4\\t10.5\\t5.2\\t12.7\\n\\n1998\\n\\t0.5\\t2.4\\t6.1\\t11.6\\t16.5\\t17.6\\t21.6\\t23.1\\t21.9\\t16.8\\t9.0\\t5.2\\t12.7\\n\\n1999\\n\\t2.1\\t2.4\\t5.3\\t11.0\\t16.5\\t19.7\\t23.4\\t25.4\\t22.3\\t15.8\\t10.7\\t4.3\\t13.2\\n\\n2000\\n\\t3.6\\t1.8\\t4.6\\t10.0\\t15.9\\t19.6\\t24.3\\t25.3\\t22.0\\t15.5\\t9.1\\t3.6\\t12.9\\n\\n2001\\n\\t0.0\\t1.1\\t4.9\\t11.6\\t15.4\\t19.3\\t24.7\\t21.8\\t20.1\\t15.3\\t9.4\\t2.7\\t12.2\\n\\n2002\\n\\t3.2\\t3.6\\t7.5\\t11.9\\t14.6\\t17.9\\t23.3\\t24.4\\t20.5\\t15.6\\t7.0\\t3.2\\t12.7\\n\\n2003\\n\\t1.5\\t2.5\\t4.8\\t11.1\\t14.6\\t19.1\\t18.4\\t22.2\\t20.2\\t14.5\\t10.3\\t5.9\\t12.1\\n\\n2004\\n\\t1.7\\t3.1\\t5.4\\t10.9\\t15.3\\t19.9\\t23.8\\t23.6\\t21.2\\t14.5\\t11.8\\t5.4\\t13.1\\n\\n2005\\n\\t1.6\\t0.8\\t4.1\\t11.0\\t13.4\\t19.5\\t21.4\\t25.0\\t21.5\\t16.3\\t9.5\\t1.8\\t12.2\\n\\n2006\\n\\t0.7\\t2.2\\t5.0\\t9.0\\t15.2\\t18.9\\t21.5\\t24.5\\t20.4\\t15.5\\t10.1\\t4.8\\t12.3\\n\\n2007\\n\\t3.8\\t3.9\\t5.3\\t9.5\\t15.4\\t19.8\\t20.9\\t25.6\\t22.3\\t16.0\\t9.2\\t4.9\\t13.1\\n\\n2008\\n\\t1.3\\t1.6\\t6.6\\t11.1\\t14.8\\t18.5\\t22.9\\t23.1\\t21.0\\t16.2\\t9.4\\t5.5\\t12.7\\n\\n2009\\n\\t2.9\\t3.2\\t5.5\\t11.5\\t16.5\\t19.2\\t22.7\\t22.9\\t19.9\\t15.6\\t10.4\\t4.9\\t12.9\\n\\n2010\\n\\t2.8\\t2.1\\t4.4\\t8.2\\t14.7\\t20.4\\t25.3\\t27.2\\t21.7\\t16.2\\t10.1\\t5.7\\t13.2\\n\\n2011\\n\\t0.5\\t3.2\\t3.8 )\\t10.0\\t15.6\\t20.6\\t24.8\\t24.9\\t22.1\\t15.9\\t10.5\\t3.4\\t12.9\\n\\n2012\\n\\t0.4\\t0.3\\t4.5\\t9.8\\t15.9\\t18.2\\t22.8\\t26.2\\t23.9\\t16.6\\t9.7\\t3.3\\t12.6\\n\\n2013\\n\\t0.7\\t1.1\\t5.8\\t10.2\\t14.4\\t19.0\\t22.2\\t25.6\\t21.9\\t16.7\\t9.6\\t4.7\\t12.7\\n\\n2014\\n\\t1.9\\t1.4\\t5.5\\t10.9\\t16.5\\t20.6\\t23.7\\t24.6\\t20.5\\t15.3\\t10.0\\t2.8\\t12.8\\n\\n2015\\n\\t2.6\\t3.0\\t6.8\\t11.7\\t18.0\\t20.0\\t24.8\\t24.3\\t20.5\\t15.5\\t10.7\\t5.9\\t13.7\\n\\n2016\\n\\t2.4\\t3.5\\t7.0\\t11.9\\t17.0\\t19.8\\t23.0\\t25.7\\t22.1\\t15.7\\t8.6\\t5.7\\t13.5\\n\\n2017\\n\\t2.5\\t3.2\\t5.4\\t11.5\\t17.0\\t18.6\\t25.1\\t23.0\\t21.1\\t14.9\\t9.1\\t3.5\\t12.9\\n\\n2018\\n\\t1.4\\t1.4\\t7.5\\t12.5\\t17.0\\t20.3\\t25.5\\t24.9\\t20.8\\t16.5\\t10.7\\t4.3\\t13.6\\n\\n2019\\n\\t2.4\\t3.7\\t7.0\\t10.2\\t17.4\\t19.0\\t22.4\\t26.2\\t22.4\\t16.9\\t10.0\\t5.4\\t13.6\\n\\n2020\\n\\t4.0\\t4.4\\t7.5\\t10.1\\t16.8\\t21.2\\t21.3\\t26.6\\t22.5\\t15.6\\t10.8\\t3.9\\t13.7\\n\\n2021\\n\\t1.2\\t3.7\\t8.6\\t11.6\\t17.0\\t20.6\\t24.1\\t24.9\\t20.8\\t15.8\\t11.1\\t4.7\\t13.7\\n\\n2022\\n\\t1.7\\t1.9\\t6.4\\t11.8\\t16.5\\t20.2\\t24.9\\t25.1\\t22.2\\t15.5\\t11.9\\t4.2\\t13.5\\n\\n2023\\n\\t2.1\\t3.0\\t9.3\\t13.3\\t16.6\\t21.6\\t26.6\\t28.6\\t25.1\\t16.7\\t11.4\\t5.7\\t15.0\\n\\n2024\\n\\t4.2\\t4.7\\t6.0\\t14.8\\t17.8\\t21.5\\t26.1\\t27.4\\t23.5\\t18.0\\t10.9\\t4.3\\t14.9\\n\\n2025\\n\\t3.2\\t2.7\\t7.6\\t12.0\\t16.2\\t22.8\\t27.2\\t27.5\\t23.8\\t16.2\\t10.5\\t5.7\\t14.6\\n\\n2026\\n\\t1.8\\t4.7\\t6.8\\t12.7\\t17.4\\t19.6\\t24.6\\t24.6\\t21.4 )\\t16.8\\t9.7\\t6.2 ]\\t14.6 ]\\n値欄の記号の説明\\n赤線は、観測場所を移転した場合、観測装置を変更した場合または観測の時間間隔を変更した場合に、その前後のデータが均質でないことを示します。\\n赤実線の前後では観測データや観測史上1位などの極値を比較できませんが、赤点線の前後では極値を比較できます。\\n最新の月のデータは稀に更新されない場合があります。年の数字をクリックして表示される「月ごとの値」もご確認ください。\\n利用される方へ\\n\\t\\nよくある質問（FAQ）\\n\\t\\n気象観測統計の解説\\n\\t\\n年・季節・各月の天候\\n\\nこのページのトップへ\\n\\n気象庁ホームページについて\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>document.body.innerText.slice(-3300)');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.links].find(a=>a.textContent.trim()==='2013').href"
+  },
+  "s": 0.53,
+  "chars": 252,
+  "text": "### Result\n\"https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=34&block_no=47590&year=2013&month=&day=&view=\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.links].find(a=>a.textContent.trim()===\\'2013\\').href');\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.goto('https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=34&block_no=47590&year=2013&month=&day=&view=');return p.evaluate(()=>[...document.querySelectorAll('tr')].filter(r=>r.cells[0]?.textContent.trim()==='9').map(r=>r.innerText))}"
+  },
+  "s": 0.93,
+  "chars": 641,
+  "text": "### Result\n[\"9\\n\\t1010.2\\t1015.3\\t210.5\\t75.0\\t40.5\\t11.0\\t21.9\\t25.7\\t18.2\\t32.2\\t11.8\\t77\\t34\\t2.8\\t20.5\\t南南東\\t30.7\\t南南東\\t138.1\\t12.5\\t--\\t--\\t--\\t7.4\\t0\\t3\\t1\"]\n### Ran Playwright code\n```js\nawait (async p=>{await p.goto('https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=34&block_no=47590&year=2013&month=&day=&view=');return p.evaluate(()=>[...document.querySelectorAll('tr')].filter(r=>r.cells[0]?.textContent.trim()==='9').map(r=>r.innerText))})(page);\n```\n### Page\n- Page URL: https://www.data.jma.go.jp/stats/etrn/view/monthly_s1.php?prec_no=34&block_no=47590&year=2013&month=&day=&view=\n- Page Title: 気象庁｜過去の気象データ検索"
+ }
+]
