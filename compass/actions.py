@@ -608,7 +608,11 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   const out = { sel, attr }; const block = attr === 'text' && !pairOf(el) && !!blockOf(el) && wanted(word(blockOf(el)[0].innerText));
   const pair = attr === 'text' ? factOf(el, block) : null; const says_ = pair ? word(pair[0].innerText) : '';
   if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === want; if (block) out.block = true; }
-  if (attr === 'text' && !out.label) { const lead = leadOf(el); if (lead && wanted(lead)) out.lead = lead; else if (inText(el) === 1) out.alone = true; }
+  if (attr === 'text' && !out.label) { const lead = leadOf(el); if (lead && wanted(lead)) out.lead = lead; else if (inText(el) === 1) out.alone = true;
+    const tr = el.closest && el.closest('tr'); const sec = tr && tr.parentElement;
+    if (sec && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
+      const trs = [...sec.children].filter(x => x.tagName === 'TR' && x.getClientRects().length);
+      if (trs.length >= 2) out.rows = trs.length; } }
   if (seen.length && !hostOf(el) && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
@@ -629,6 +633,8 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
   const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
     if (spec.label) { const pair = factOf(e, spec.block); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
     if (spec.lead ? leadOf(e) !== low(spec.lead) : spec.alone && inText(e) > 1) return null;
+    if (spec.rows) { const tr = e.closest && e.closest('tr'); const sec = tr && tr.parentElement;
+      if (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows) return null; }
     const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
     return attr === 'text' ? whole(v, e) : v || null; };
   let a = text(get(spec.sel)), b = null;
