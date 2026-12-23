@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search OEIS for sequence A000081 and find the integer term immediately following 115. Return only that integer with no commas.",
+   "start_url": "https://oeis.org/A000081",
+   "values": {
+    "sequence": "A000081",
+    "term": "115"
+   },
+   "look": "115"
+  },
+  "s": 2.03,
+  "chars": 2425,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b09ff4459aa8e639\"}\nURL: https://oeis.org/A000081\nTITLE: A000081 - OEIS\nELEMENTS (use the number in `el`):\n[1] link \"the many generous donors to the OEIS Foundation\" near \"The OEIS is supported by the many generous donors to the OEI\" href=http://oeisf.org/#DONATE\n[2] link \"A000081 - OEIS\" near \"The OEIS is supported by the many generous donors to the OEI\" href=/\n[5] textbox \"Search Query\" near \"Hints\"\n[6] button \"Search\" near \"Hints\" value=\"Search\"\n[8] link \"The On-Line Encyclopedia of Integer Sequences\" near \"(Greetings from The On-Line Encyclopedia of Integer Sequence\" href=/welcome\n[31] link \"Resurgent Integer Sequences\" near \"David Broadhurst, Resurgent Integer Sequences, Rutgers Exper\" href=https://vimeo.com/1054325156?share=copy\n[55] link \"Evaluation of High Order Terms for the Hubbard Model in the Strong-Coupling Limi\" href=https://arxiv.org/abs/1106.4938\n[69] link \"Illustration of initial terms\" near \"N. J. A. Sloane, Illustration of initial terms.\" href=/A000081/a000081.html\nPAGE TEXT:\nPicture \"the many generous donors to the OEIS Foundation\": PayPal - The safer, easier way to pay online!\nlogin\nThe OEIS \n…\nLINES THAT SAY \"115\":\n(Formerly M1180 N0454)\n717\n0, 1, 1, 2, 4, 9, 20, 48, 115, 286, 719, 1842, 4766, 12486, 32973, 87811, 235381, 634847, 1721159, 4688676, 12826228, 35221832, 97055181, 268282855, 743724984, 2067174645, 5759636510, 16083734329, 45007066269, 126186554308, 354426847597, 997171512998\n(list; graph; refs; listen; history; text; internal format)\nOFFSET\n…\nIgor Pak, Complexity problems in enumerative combinatorics, arXiv:1803.06636 [math.CO], 2018.\nEdgar M. Palmer and Allen J. Schwenk, On the number of trees in a random forest, J. Combin. Theory, B 27 (1979), 109-121.\nNicholas Pippenger, Enumeration of equicolorable trees, SIAM J. Discrete Math., 14 (2001), 93-115.\nGeorge Pólya, Kombinatorische Anzahlbestimmungen für Gruppen, Graphen und chemische Verbindungen, Acta Mathematica, vol. 68, no. 1, pp. 145-254, (1937).\nRobert W. Robinson, Letter to N. J. A. Sloane, Jul 29 1980.\n…\nFor n > 1, a(n) = A123467(n-1). - Falk Hüffner, Nov 26 2015\nEXAMPLE\nG.f. = x + x^2 + 2*x^3 + 4*x^4 + 9*x^5 + 20*x^6 + 48*x^7 + 115*x^8 + ...\nFrom Joerg Arndt, Jun 29 2014: (Start)\nThe a(6) = 20 trees with 6 nodes have the following level sequences (with level of root = 0) and parenthesis words:\n(152 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b09ff4459aa8e639",
+   "answer": "286",
+   "evidence": "0, 1, 1, 2, 4, 9, 20, 48, 115, 286, 719, 1842, 4766, 12486, 32973, 87811, 235381, 634847, 1721159, 4688676, 12826228, 35221832, 97055181, 268282855, 743724984, 2067174645, 5759636510, 16083734329, 45007066269, 126186554308, 354426847597, 997171512998"
+  },
+  "s": 0.21,
+  "chars": 357,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"286\",\"evidence\":\"0, 1, 1, 2, 4, 9, 20, 48, 115, 286, 719, 1842, 4766, 12486, 32973, 87811, 235381, 634847, 1721159, 4688676, 12826228, 35221832, 97055181, 268282855, 743724984, 2067174645, 5759636510, 16083734329, 45007066269, 126186554308, 354426847597, 99\",\"url\":\"https://oeis.org/A000081\",\"by\":\"you\",\"saved\":true}"
+ }
+]

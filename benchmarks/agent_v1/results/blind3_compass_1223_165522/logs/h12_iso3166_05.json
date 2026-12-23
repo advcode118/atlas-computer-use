@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Switzerland in the ISO 3166 table and return its 3-letter Alpha-3 code",
+   "start_url": "https://www.iban.com/country-codes",
+   "values": {
+    "country": "Switzerland"
+   },
+   "look": "Switzerland"
+  },
+  "s": 2.21,
+  "chars": 1023,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fe7c1356829a3958\",\"saved_steps\":{\"for\":\"Look up {country} in the ISO 3166 country codes table and report its exact 3-digit Numeric code (including any leading zero).\",\"done_with\":{\"country\":\"Switzerland\"},\"its_answer\":\"756\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.iban.com/country-codes\nTITLE: List of country codes by alpha-2, alpha-3 code (ISO 3166)\nELEMENTS (use the number in `el`):\n[13] link \"Currency codes\"\n[53] button \"Accept\" near \"This website uses cookies in order to improve your web exper\"\nPAGE TEXT:\nCOUNTRY CODES ALPHA-2 & ALPHA-3\nRelated tools:\nIBAN Checker\nIBAN examples by country\nSearch BIC\nCurrency codes\nThis is a\n…\nLINES THAT SAY \"Switzerland\":\nSvalbard and Jan Mayen\tSJ\tSJM\t744\nSweden\tSE\tSWE\t752\nSwitzerland\tCH\tCHE\t756\nSyrian Arab Republic\tSY\tSYR\t760\nTaiwan (Province of China)\tTW\tTWN\t158\n(52 more elements/text omitted; use look or steps=[])"
+ }
+]

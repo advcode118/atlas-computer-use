@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Using https://data.bls.gov/cgi-bin/cpicalc.pl, what was $75 from October 1995 worth in October 2022?",
+   "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=75&year1=199510&year2=202210",
+   "values": {
+    "amount": "75",
+    "from": "October 1995",
+    "to": "October 2022"
+   },
+   "allow_sends": true
+  },
+  "s": 1.42,
+  "chars": 2273,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d636b23089460933\",\"saved_routes\":[{\"skill_id\":\"act_e3311a29386599ea\",\"task\":\"Determine the {from_month} {to_year} purchasing-power equivalent of ${amount} from {from_month} {from_year}.\",\"params\":[\"amount\",\"from_month\",\"from_year\",\"to_month\",\"to_year\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=75&year1=199510&year2=202210\nTITLE: CPI Inflation Calculator\nELEMENTS (use the number in `el`):\n[0] textbox \"$\" value=\"75.00\"\n[1] combobox \"year1 month\" near \"year1 year\" value=\"October\" options=[\"October\"] (12 in all)\n[2] combobox \"year1 year\" near \"year1 month\" value=\"1995\" options=[\"1995\", \"2022\"] (114 in all)\n[3] combobox \"year2 month\" near \"year2 year\" value=\"October\" options=[\"October\"] (12 in all)\n[4] combobox \"year2 year\" near \"year2 month\" value=\"2022\" options=[\"1995\", \"2022\"] (114 in all)\n[5] button \"Calculate\" value=\"Calculate\"\nPAGE TEXT:\nCPI Inflation Calculator\n$ \nin \nyear1 month\nyear1 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n1926\n1927\n1928\n1929\n1930\n1931\n1932\n1933\n1934\n1935\n1936\n1937\n1938\n1939\n1940\n1941\n1942\n1943\n1944\n1945\n1946\n1947\n1948\n1949\n1950\n1951\n1952\n1953\n1954\n1955\n1956\n1957\n1958\n1959\n1960\n1961\n1962\n1963\n1964\n1965\n1966\n1967\n1968\n1969\n1970\n1971\n1972\n1973\n1974\n1975\n1976\n1977\n1978\n1979\n1980\n1981\n1982\n1983\n1984\n1985\n1986\n1987\n1988\n1989\n1990\n1991\n1992\n1993\n1994\n1995\n1996\n1997\n1998\n1999\n2000\n2001\n2002\n2003\n2004\n2005\n2006\n2007\n2008\n2009\n2010\n2011\n2012\n2013\n2014\n2015\n2016\n2017\n2018\n2019\n2020\n2021\n2022\n2023\n2024\n2025\n2026\nhas the same buying power as\n$145.42\nin \nyear2 month\nyear2 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n1926\n1927\n1928\n1929\n1930\n1931\n1932\n1933\n1934\n1935\n1936\n1937\n1938\n1939\n1940\n1941\n1942\n1943\n1944\n1945\n1946\n1947\n1948\n1949\n1950\n1951\n1952\n1953\n1954\n1955\n1956\n1957\n1958\n1959\n1960\n1961\n1962\n1963\n1964\n1965\n1966\n1967\n1968\n1969\n1970\n1971\n1972\n1973\n1974\n1\n…(further down)\n1994\n1995\n1996\n1997\n…(further down)\n2021\n2022\n2023\n2024\n…(further down)\n2026\nCalculations using October 2025 data cannot be calculated due to a lapse in appropriations.\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d636b23089460933",
+   "answer": "$145.42",
+   "evidence": "$145.42"
+  },
+  "s": 0.14,
+  "chars": 178,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$145.42\",\"evidence\":\"$145.42\",\"url\":\"https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=75&year1=199510&year2=202210\",\"by\":\"you\",\"saved\":true}"
+ }
+]

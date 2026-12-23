@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.amortization-calc.com/"
+  },
+  "s": 0.23,
+  "chars": 288,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.amortization-calc.com/');\n```\n### Page\n- Page URL: https://www.amortization-calc.com/\n- Page Title: Amortization Calculator – Free Amortization Schedule\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-24-213Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('input,button')].slice(0,25).map(x=>[x.id,x.value,x.innerText])"
+  },
+  "s": 0.52,
+  "chars": 1073,
+  "text": "### Result\n[\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"  \"\n  ],\n  [\n    \"\",\n    \"\",\n    \"  Light\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"  System\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"  Dark\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"1\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"calculate\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"2\",\n    \"\"\n  ],\n  [\n    \"credit_score\",\n    \"740\",\n    \"\"\n  ],\n  [\n    \"points\",\n    \"20\",\n    \"\"\n  ],\n  [\n    \"state\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"unset\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"62500\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"312500\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"1\",\n    \"\"\n  ],\n  [\n    \"principal\",\n    \"250,000\",\n    \"\"\n  ],\n  [\n    \"rate\",\n    \"6.5\",\n    \"\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'input,button\\')].slice(0,25).map(x=>[x.id,x.value,x.innerText])');\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.locator('#principal').fill('150000');await p.locator('#rate').fill('4.75');return await p.locator('#rate').evaluate(e=>[...e.form.elements].map(x=>[x.id,x.name,x.value]).slice(-30))}"
+  },
+  "s": 0.69,
+  "chars": 990,
+  "text": "### Result\n[[\"\",\"param[has_summary]\",\"1\"],[\"\",\"param[action]\",\"calculate\"],[\"\",\"param[amort_schedule]\",\"2\"],[\"credit_score\",\"param[credit_score]\",\"740\"],[\"points\",\"param[points]\",\"20\"],[\"state\",\"param[state]\",\"\"],[\"\",\"param[context]\",\"unset\"],[\"\",\"param[loan_type]\",\"\"],[\"\",\"param[down_payment]\",\"62500\"],[\"\",\"param[property_value]\",\"312500\"],[\"\",\"param[cashout]\",\"\"],[\"\",\"param[term_type]\",\"1\"],[\"select_loan_type\",\"param[loan_type]\",\"unknown\"],[\"principal\",\"param[principal]\",\"150000\"],[\"rate\",\"param[interest_rate]\",\"4.75\"],[\"term\",\"param[term]\",\"30\"],[\"select_term_type\",\"param[term_type]\",\"1\"],[\"\",\"\",\"\"],[\"start_month\",\"param[start_month]\",\"12\"],[\"start_year\",\"param[start_year]\",\"2026\"],[\"start_date_native\",\"\",\"2026-12\"],[\"\",\"\",\"\"]]\n### Ran Playwright code\n```js\nawait (async p=>{await p.locator('#principal').fill('150000');await p.locator('#rate').fill('4.75');return await p.locator('#rate').evaluate(e=>[...e.form.elements].map(x=>[x.id,x.name,x.value]).slice(-30))})(page);\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.locator('#term').fill('20');await p.getByRole('button',{name:'Calculate',exact:true}).first().click();return (await p.locator('body').innerText()).match(/Total Monthly Payment.{0,40}/is)?.[0] }"
+  },
+  "s": 0.91,
+  "chars": 516,
+  "text": "### Result\n\"Total Monthly Payment\\n\\n410.54%\\n\\nLoan-To-Value Ratio (LTV)\\n203\"\n### Ran Playwright code\n```js\nawait (async p=>{await p.locator('#term').fill('20');await p.getByRole('button',{name:'Calculate',exact:true}).first().click();return (await p.locator('body').innerText()).match(/Total Monthly Payment.{0,40}/is)?.[0] })(page);\n```\n### Page\n- Page URL: https://www.amortization-calc.com/mortgage-calculator/?p=150000-4750-20-1-2026-12-0-0-0-0-0-0\n- Page Title: Mortgage Calculator with Amortization Schedule"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>document.body.innerText.split('Total Monthly Payment')[0].slice(-220)"
+  },
+  "s": 0.52,
+  "chars": 390,
+  "text": "### Result\n\"Loan\\nReverse Mortgage\\nPayoff\\nMortgage Amortization Calculator\\nHome Price\\n$\\nDown Payment\\n$\\n%\\nInterest Rate\\n%\\nLoan Term\\n5 years\\n10 years\\n15 years\\n20 years\\n25 years\\n30 years\\nTAXES, INS, HOA & PMI, EXTRA\\nCalculate\\n\\n$969.34\\n\\n\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>document.body.innerText.split(\\'Total Monthly Payment\\')[0].slice(-220)');\n```"
+ }
+]

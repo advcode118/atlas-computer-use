@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.rfc-editor.org/search/rfc_search.php?rfc=1918"
+  },
+  "s": 0.32,
+  "chars": 375,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.rfc-editor.org/search/rfc_search.php?rfc=1918');\n```\n### Page\n- Page URL: https://www.rfc-editor.org/search/?q=1918\n- Page Title: Search | RFC Editor\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-09-706Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-09-436Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "February"
+  },
+  "s": 0.15,
+  "chars": 2611,
+  "text": "### Result\nFound 3 matches for \"February\":\n\n- generic [ref=f1e2]:\n  - generic [ref=f1e4]:\n    - main [ref=f1e38]:\n      - generic [ref=f1e39]:\n        - search \"RFC search\" [ref=f1e49]:\n          - generic [ref=f1e50]:\n            - navigation \"search filters\" [ref=f1e115]:\n              - generic [ref=f1e116]:\n                - group \"Publication date\" [ref=f1e215]:\n                  - generic [ref=f1e217]:\n                    - combobox \"From month\" [ref=f1e222] [cursor=pointer]:\n                      - option \"Any month\" [selected]\n                      - option \"January\"\n                      - option \"February\"\n                      - option \"March\"\n                      - option \"April\"\n                      - option \"May\"\n\n----\n\n- generic [ref=f1e2]:\n  - generic [ref=f1e4]:\n    - main [ref=f1e38]:\n      - generic [ref=f1e39]:\n        - search \"RFC search\" [ref=f1e49]:\n          - generic [ref=f1e50]:\n            - navigation \"search filters\" [ref=f1e115]:\n              - generic [ref=f1e116]:\n                - group \"Publication date\" [ref=f1e215]:\n                  - generic [ref=f1e223]:\n                    - combobox \"To month\" [ref=f1e228] [cursor=pointer]:\n                      - option \"Any month\" [selected]\n                      - option \"January\"\n                      - option \"February\"\n                      - option \"March\"\n                      - option \"April\"\n                      - option \"May\"\n\n----\n\n- generic [ref=f1e2]:\n  - generic [ref=f1e4]:\n    - main [ref=f1e38]:\n      - generic [ref=f1e39]:\n        - search \"RFC search\" [ref=f1e49]:\n          - generic [ref=f1e50]:\n            - generic [ref=f1e229]:\n              - list [ref=f1e255]:\n                - listitem [ref=f1e256]:\n                  - generic [ref=f1e257]:\n                    - generic [ref=f1e258]:\n                      - generic [ref=f1e269]:\n                        - generic [ref=f1e270]:\n                          - list [ref=f1e273]:\n                            ...\n                            - listitem [ref=f1e285]:\n                              - generic [ref=f1e287]: E. Lear\n                          - list [ref=f1e288]:\n                            - listitem [ref=f1e289]: February 1996\n                            - listitem [ref=f1e290]: IETF publication\n                            - listitem [ref=f1e292]: Operational Requirements Area\n                        - generic [ref=f1e294]:\n### Page\n- Page URL: https://www.rfc-editor.org/search/?q=1918\n- Page Title: Search | RFC Editor\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-09-436Z.log#L2-L3"
+ }
+]

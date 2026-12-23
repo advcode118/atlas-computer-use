@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Pull up sequence A000055 on https://oeis.org/ — what number comes right after 47 in that sequence? Just give the whole number.",
+   "start_url": "https://oeis.org/A000055",
+   "values": {
+    "sequence": "A000055",
+    "number": "47"
+   },
+   "look": "47"
+  },
+  "s": 2.01,
+  "chars": 1618,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ef23dc0d90daa784\"}\nURL: https://oeis.org/A000055\nTITLE: A000055 - OEIS\nELEMENTS (use the number in `el`):\n[2] link \"A000055 - OEIS\" href=/\n[5] textbox \"Search Query\" near \"Hints\"\n[6] button \"Search\" near \"Hints\" value=\"Search\"\n[8] link \"The On-Line Encyclopedia of Integer Sequences\" near \"(Greetings from The On-Line Encyclopedia of Integer Sequence\" href=/welcome\n[37] link \"Sequences realized by oligomorphic permutation groups\" near \"Peter J. Cameron, Sequences realized by oligomorphic permuta\" href=https://cs.uwaterloo.ca/journals/JIS/VOL3/groups.html\n[55] link \"Integer sequence discovery from small graphs\" near \"Travis Hoppe and Anna Petrone, Integer sequence discovery fr\" href=https://arxiv.org/abs/1408.3644\n[75] link \"How to obtain an asymptotic expansion of a sequence from an analytic identity sa\" href=https://doi.org/10.1017/S1446788700034777\n[96] link \"A000055\" href=/A000055\n[109] link \"Index entries for sequences related to trees\" href=/index/Tra#trees\nPAGE TEXT:\nlogin\nThe OEIS is supported by the many generous donors to the OEIS Foundation.\nYear-end appeal: Please make a donation \n…\nLINES THAT SAY \"47\":\n(Formerly M0791 N0299)\n261\n1, 1, 1, 1, 2, 3, 6, 11, 23, 47, 106, 235, 551, 1301, 3159, 7741, 19320, 48629, 123867, 317955, 823065, 2144505, 5623756, 14828074, 39299897, 104636890, 279793450, 751065460, 2023443032, 5469566585, 14830871802, 40330829030, 109972410221, 300628862480, 823779631721, 2262366343746, 6226306037178\n(list; graph; refs; listen; history; text; internal format)\nOFFSET\n(151 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ef23dc0d90daa784",
+   "answer": "106",
+   "evidence": "1, 1, 1, 1, 2, 3, 6, 11, 23, 47, 106, 235, 551, 1301, 3159, 7741, 19320, 48629, 123867, 317955, 823065, 2144505, 5623756, 14828074, 39299897, 104636890, 279793450, 751065460, 2023443032, 5469566585, 14830871802, 40330829030, 109972410221, 300628862480, 823779631721, 2262366343746, 6226306037178"
+  },
+  "s": 0.23,
+  "chars": 357,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"106\",\"evidence\":\"1, 1, 1, 1, 2, 3, 6, 11, 23, 47, 106, 235, 551, 1301, 3159, 7741, 19320, 48629, 123867, 317955, 823065, 2144505, 5623756, 14828074, 39299897, 104636890, 279793450, 751065460, 2023443032, 5469566585, 14830871802, 40330829030, 109972410221, 3\",\"url\":\"https://oeis.org/A000055\",\"by\":\"you\",\"saved\":true}"
+ }
+]

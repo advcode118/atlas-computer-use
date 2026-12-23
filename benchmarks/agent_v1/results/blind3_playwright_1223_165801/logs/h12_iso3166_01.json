@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.iban.com/country-codes"
+  },
+  "s": 1.31,
+  "chars": 386,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.iban.com/country-codes');\n```\n### Page\n- Page URL: https://www.iban.com/country-codes\n- Page Title: List of country codes by alpha-2, alpha-3 code (ISO 3166)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-34-666Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-34-073Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Australia",
+   "maxResults": 3
+  },
+  "s": 0.12,
+  "chars": 512,
+  "text": "### Result\nFound 1 match for \"Australia\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e53]:\n      - generic [ref=e58]:\n        - table [ref=e71]:\n          - rowgroup [ref=e78]:\n            - row [ref=e134]:\n              ...\n              - cell \"ABW\" [ref=e137]\n              - cell \"533\" [ref=e138]\n            - row [ref=e139]:\n              - cell \"Australia\" [ref=e140]\n              - cell \"AU\" [ref=e141]\n              - cell \"AUS\" [ref=e142]\n              - cell \"036\" [ref=e143]"
+ }
+]

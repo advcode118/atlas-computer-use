@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.iban.com/country-codes"
+  },
+  "s": 0.33,
+  "chars": 386,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.iban.com/country-codes');\n```\n### Page\n- Page URL: https://www.iban.com/country-codes\n- Page Title: List of country codes by alpha-2, alpha-3 code (ISO 3166)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-39-787Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-39-485Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Brazil",
+   "maxResults": 2
+  },
+  "s": 0.1,
+  "chars": 534,
+  "text": "### Result\nFound 1 match for \"Brazil\":\n\n- generic [active] [ref=f1e1]:\n  - generic [ref=f1e2]:\n    - main [ref=f1e53]:\n      - generic [ref=f1e58]:\n        - table [ref=f1e71]:\n          - rowgroup [ref=f1e78]:\n            - row [ref=f1e224]:\n              ...\n              - cell \"BVT\" [ref=f1e227]\n              - cell \"074\" [ref=f1e228]\n            - row [ref=f1e229]:\n              - cell \"Brazil\" [ref=f1e230]\n              - cell \"BR\" [ref=f1e231]\n              - cell \"BRA\" [ref=f1e232]\n              - cell \"076\" [ref=f1e233]"
+ }
+]

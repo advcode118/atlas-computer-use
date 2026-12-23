@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the license with Identifier ISC in the SPDX License List and report its exact Full name.",
+   "start_url": "https://spdx.org/licenses/ISC.html",
+   "values": {
+    "identifier": "ISC"
+   },
+   "look": "Full name"
+  },
+  "s": 1.51,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"ISC License\",\"evidence\":\"ISC License\",\"url\":\"https://spdx.org/licenses/\",\"by\":\"saved route\",\"skill_id\":\"act_c47f9713747d9415\"}"
+ }
+]

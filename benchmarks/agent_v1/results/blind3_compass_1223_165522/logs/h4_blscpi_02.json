@@ -1,0 +1,72 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the BLS CPI Inflation Calculator to find how much money in June 2015 has the same buying power as $250 in June 1985. Return exact dollar amount shown.",
+   "start_url": "https://data.bls.gov/cgi-bin/cpicalc.pl",
+   "allow_sends": true,
+   "values": {
+    "amount": "$250",
+    "from_month": "June",
+    "from_year": "1985",
+    "to_month": "June",
+    "to_year": "2015"
+   },
+   "look": "buying power"
+  },
+  "s": 1.2,
+  "chars": 867,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8bb4e00ff5f30048\"}\nURL: https://data.bls.gov/cgi-bin/cpicalc.pl\nTITLE: CPI Inflation Calculator\nELEMENTS (use the number in `el`):\n[0] textbox \"$\"\n[1] combobox \"year1 month\" near \"year1 year\" value=\"January\" options=[\"June\"] (12 in all)\n[2] combobox \"year1 year\" near \"year1 month\" value=\"2000\" options=[\"1985\", \"2015\"] (114 in all)\n[3] combobox \"year2 month\" near \"year2 year\" value=\"November\" options=[\"June\"] (12 in all)\n[4] combobox \"year2 year\" near \"year2 month\" value=\"2026\" options=[\"1985\", \"2015\"] (114 in all)\n[5] button \"Calculate\" value=\"Calculate\"\nPAGE TEXT:\nCPI Inflation Calculator\n$ \nin \nyear1 month\nyear1 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n\n…\nLINES THAT SAY \"buying power\":\n2025\n2026\nhas the same buying power as\n$\nin \n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "8bb4e00ff5f30048",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 0,
+     "value": "250"
+    },
+    {
+     "verb": "choose",
+     "el": 1,
+     "value": "June"
+    },
+    {
+     "verb": "choose",
+     "el": 2,
+     "value": "1985"
+    },
+    {
+     "verb": "choose",
+     "el": 3,
+     "value": "June"
+    },
+    {
+     "verb": "choose",
+     "el": 4,
+     "value": "2015"
+    },
+    {
+     "verb": "click",
+     "el": 5
+    }
+   ]
+  },
+  "s": 2.24,
+  "chars": 1244,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8bb4e00ff5f30048\",\"did\":[\"- fill textbox \\\"$\\\" = \\\"250\\\" -> ok\",\"- choose combobox \\\"year1 month\\\" = \\\"June\\\" -> ok\",\"- choose combobox \\\"year1 year\\\" = \\\"1985\\\" -> ok\",\"- choose combobox \\\"year2 month\\\" = \\\"June\\\" -> ok\",\"- choose combobox \\\"year2 year\\\" = \\\"2015\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=250&year1=198506&year2=201506\nTITLE: CPI Inflation Calculator\nELEMENTS (use the number in `el`):\n[0] textbox \"$\" value=\"250.00\"\n[1] combobox \"year1 month\" near \"year1 year\" value=\"June\" options=[\"June\"] (12 in all)\n[2] combobox \"year1 year\" near \"year1 month\" value=\"1985\" options=[\"1985\", \"2015\"] (114 in all)\n[3] combobox \"year2 month\" near \"year2 year\" value=\"June\" options=[\"June\"] (12 in all)\n[4] combobox \"year2 year\" near \"year2 month\" value=\"2015\" options=[\"1985\", \"2015\"] (114 in all)\n[5] button \"Calculate\" value=\"Calculate\"\nPAGE TEXT:\nCPI Inflation Calculator\n$ \nin \nyear1 month\nyear1 year\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n\n…\nLINES THAT SAY \"buying power\":\n2025\n2026\nhas the same buying power as\n$554.46\nin \n(0 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"$\": 250.00"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8bb4e00ff5f30048",
+   "answer": "$554.46",
+   "evidence": "$554.46"
+  },
+  "s": 0.21,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$554.46\",\"evidence\":\"$554.46\",\"url\":\"https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=250&year1=198506&year2=201506\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Check Japan's 3-digit Numeric country code",
+   "start_url": "https://www.iban.com/country-codes",
+   "values": {
+    "country": "Japan"
+   },
+   "look": "Japan"
+  },
+  "s": 2.19,
+  "chars": 1057,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ef73d0db1aeabd4d\",\"saved_steps\":{\"for\":\"Look up {country} in the ISO 3166 country codes table and report its exact 3-digit Numeric code (including any leading zero).\",\"done_with\":{\"country\":\"Japan\"},\"its_answer\":\"392\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.iban.com/country-codes\nTITLE: List of country codes by alpha-2, alpha-3 code (ISO 3166)\nELEMENTS (use the number in `el`):\n[10] link \"IBAN Checker\"\n[11] link \"IBAN examples by country\" href=/structure\n[13] link \"Currency codes\"\n[17] link \"VAT Checker\"\n[53] button \"Accept\" near \"This website uses cookies in order to improve your web exper\"\nPAGE TEXT:\nCOUNTRY CODES ALPHA-2 & ALPHA-3\nRelated tools:\nIBAN Checker\nIBAN examples by country\nSearch BIC\nCurrency codes\nThis is a\n…\nLINES THAT SAY \"Japan\":\nItaly\tIT\tITA\t380\nJamaica\tJM\tJAM\t388\nJapan\tJP\tJPN\t392\nJersey\tJE\tJEY\t832\nJordan\tJO\tJOR\t400\n(49 more elements/text omitted; use look or steps=[])"
+ }
+]

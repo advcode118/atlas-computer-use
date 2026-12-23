@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.metmuseum.org/art/collection/search/436535"
+  },
+  "s": 1.69,
+  "chars": 447,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.metmuseum.org/art/collection/search/436535');\n```\n### Page\n- Page URL: https://www.metmuseum.org/art/collection/search/436535\n- Page Title: Vincent van Gogh - Wheat Field with Cypresses - The Metropolitan Museum of Art\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-46-469Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-58-45-573Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Object Number"
+  },
+  "s": 0.08,
+  "chars": 837,
+  "text": "### Result\nFound 1 match for \"Object Number\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e11]:\n    - main [ref=e66]:\n      - generic [ref=e157]:\n        - generic [ref=e159]:\n          - list [ref=e188]:\n            - listitem [ref=e202]:\n              - strong [ref=e203]: \"Credit Line:\"\n              - text: Purchase, The Annenberg Foundation Gift, 1993\n            - listitem [ref=e204]:\n              - strong [ref=e205]: \"Object Number:\"\n              - text: \"1993.132\"\n            - listitem [ref=e206]:\n              - strong [ref=e207]: \"Curatorial Department:\"\n### Page\n- Page URL: https://www.metmuseum.org/art/collection/search/436535\n- Page Title: Vincent van Gogh - Wheat Field with Cypresses - The Metropolitan Museum of Art\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-58-45-573Z.log#L3-L5"
+ }
+]

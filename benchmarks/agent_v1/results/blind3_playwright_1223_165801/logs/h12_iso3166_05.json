@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.iban.com/country-codes"
+  },
+  "s": 0.3,
+  "chars": 386,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.iban.com/country-codes');\n```\n### Page\n- Page URL: https://www.iban.com/country-codes\n- Page Title: List of country codes by alpha-2, alpha-3 code (ISO 3166)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-52-721Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T16-59-52-428Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Switzerland"
+  },
+  "s": 0.1,
+  "chars": 552,
+  "text": "### Result\nFound 1 match for \"Switzerland\":\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - main [ref=f4e53]:\n      - generic [ref=f4e58]:\n        - table [ref=f4e71]:\n          - rowgroup [ref=f4e78]:\n            - row [ref=f4e1144]:\n              ...\n              - cell \"SWE\" [ref=f4e1147]\n              - cell \"752\" [ref=f4e1148]\n            - row [ref=f4e1149]:\n              - cell \"Switzerland\" [ref=f4e1150]\n              - cell \"CH\" [ref=f4e1151]\n              - cell \"CHE\" [ref=f4e1152]\n              - cell \"756\" [ref=f4e1153]"
+ }
+]

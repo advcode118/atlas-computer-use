@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://spdx.org/licenses/"
+  },
+  "s": 0.59,
+  "chars": 277,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://spdx.org/licenses/');\n```\n### Page\n- Page URL: https://spdx.org/licenses/\n- Page Title: SPDX License List | Software Package Data Exchange (SPDX)\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-40-477Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "Mozilla Public License 2.0"
+  },
+  "s": 0.32,
+  "chars": 1002,
+  "text": "### Result\nFound 2 matches for /Mozilla Public License 2.0/:\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e9]:\n    - table [ref=f2e43]:\n      - rowgroup [ref=f2e50]:\n        - row [ref=f2e3236]:\n          ...\n          - cell \"Y\" [ref=f2e3242]\n        - row [ref=f2e3243]:\n          - cell [ref=f2e3244]:\n            - link \"Mozilla Public License 2.0\" [ref=f2e3245] [cursor=pointer]:\n              - /url: ./MPL-2.0.html\n          - cell [ref=f2e3246]:\n            - code [ref=f2e3247]: MPL-2.0\n\n----\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e9]:\n    - table [ref=f2e43]:\n      - rowgroup [ref=f2e50]:\n        - row [ref=f2e3243]:\n          - cell \"Y\" [ref=f2e3249]\n        - row [ref=f2e3250]:\n          - cell [ref=f2e3251]:\n            - link \"Mozilla Public License 2.0 (no copyleft exception)\" [ref=f2e3252] [cursor=pointer]:\n              - /url: ./MPL-2.0-no-copyleft-exception.html\n          - cell [ref=f2e3253]:\n            - code [ref=f2e3254]: MPL-2.0-no-copyleft-exception"
+ }
+]

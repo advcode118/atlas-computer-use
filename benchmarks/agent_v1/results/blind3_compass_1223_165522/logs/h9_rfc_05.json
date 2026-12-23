@@ -1,0 +1,84 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up RFC 7519 and report its exact document Title without the RFC 7519: prefix",
+   "start_url": "https://www.rfc-editor.org/search/rfc_search.php",
+   "values": {
+    "rfc": "7519"
+   },
+   "allow_sends": true
+  },
+  "s": 1.86,
+  "chars": 6027,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ebe42e66c54fa8aa\",\"saved_routes\":[{\"skill_id\":\"act_7e7f7700c1e54928\",\"task\":\"Look up RFC {rfc} and find its publication month and year.\",\"params\":[\"rfc\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.rfc-editor.org/search/\nTITLE: Search | RFC Editor\nELEMENTS (use the number in `el`):\n[0] link \"RFC Editor - Official home of RFCs\" href=/\n[1] button \"The RFC Series\"\n[4] link \"Search\"\n[6] link \"Home\"\n[7] textbox \"Search RFCs\" type=search\n[8] button \"Submit search\" near \"Search RFCs\"\n[10] checkbox \"Search only Metadata and Abstract\" type=checkbox near \"Search also Obsoleted / Historic\" value=\"on\" unchecked\n[11] checkbox \"Search also Obsoleted / Historic\" type=checkbox near \"Search only Metadata and Abstract\" value=\"on\" checked\n[12] checkbox \"Internet Standard133\" type=checkbox value=\"Internet Standard\" unchecked\n[13] checkbox \"Best Current Practice340\" type=checkbox value=\"Best Current Practice\" unchecked\n[14] checkbox \"Proposed Standard4,457\" type=checkbox value=\"Proposed Standard\" unchecked\n[15] checkbox \"Draft Standard138\" type=checkbox value=\"Draft Standard\" unchecked\n[16] checkbox \"Informational3,016\" type=checkbox value=\"Informational\" unchecked\n[17] checkbox \"Experimental561\" type=checkbox value=\"Experimental\" unchecked\n[18] checkbox \"Historic353\" type=checkbox value=\"Historic\" unchecked\n[19] checkbox \"Unknown887\" type=checkbox value=\"Unknown\" unchecked\n[20] combobox \"Stream\" near \"IETF (7,291)\" value=\"All\" options=[\"All\", \"IETF (7,291)\", \"Legacy (1,893)\", \"Independent Stream (435)\", \"IAB (134)\", \"IRTF (128)\"] (7 in all)\n[21] combobox \"Area\" near \"gen - General Area (2,003)\" value=\"All\" options=[\"rfceditor - RFC Editor (4)\"] (20 in all)\n[22] textbox \"Search working group\" type=search\n[23] checkbox \"Individual Submissions2,233\" type=checkbox value=\"Individual Submissions\" unchecked\n[24] checkbox \"Applications Area291\" type=checkbox value=\"Applications Area\" unchecked\n[25] checkbox \"Multiprotocol Label Switching197\" type=checkbox value=\"Multiprotocol Label Switching\" unchecked\n[26] checkbox \"General Area189\" type=checkbox value=\"General Area\" unchecked\n[27] checkbox \"Security Area185\" type=checkbox value=\"Security Area\" unchecked\n[29] textbox \"Search author\" type=search\n[30] checkbox \"J. Postel205\" type=checkbox value=\"J. Postel\" unchecked\n[31] checkbox \"R. Housley127\" type=checkbox value=\"R. Housley\" unchecked\n[32] checkbox \"D. Eastlake 3rd103\" type=checkbox value=\"D. Eastlake 3rd\" unchecked\n[33] checkbox \"H. Tschofenig99\" type=checkbox value=\"H. Tschofenig\" unchecked\n[34] checkbox \"M. Boucadair98\" type=checkbox value=\"M. Boucadair\" unchecked\n[36] combobox \"From year\" near \"From:\" value=\"Any year\" options=[\"Any year\", \"2026\", \"2025\", \"2024\", \"2023\", \"2022\"] (59 in all)\n[37] combobox \"From month\" near \"From:\" value=\"Any month\" options=[\"Any month\", \"January\", \"February\", \"March\", \"April\", \"May\"] (13 in all)\n[38] combobox \"To year\" near \"To:\" value=\"Any year\" options=[\"Any year\", \"2026\", \"2025\", \"2024\", \"2023\", \"2022\"] (59 in all)\n[39] combobox \"To month\" near \"To:\" value=\"Any month\" options=[\"Any month\", \"January\", \"February\", \"March\", \"April\", \"May\"] (13 in all)\n[40] combobox \"Sort by\" near \"Relevance\" value=\"Relevance\" options=[\"Relevance\", \"Newest first\", \"Oldest first\", \"RFC number (ascending)\", \"RFC number (descending)\", \"Most popular\"]\n[41] link \"RFC 10107:\" near \"Text in RFCs\"\n[42] button \"Subscribe\"\n[44] link \"RFC 10102:\"\n[45] link \"BCP 250:\"\n[48] link \"RFC 10101:\" near \"Virtual Private Network (VPN) Prefix Outbound Route Filter (\"\n[51] link \"RFC 10099:\"\n[54] link \"RFC 10097:\"\n[57] link \"RFC 10096:\"\n[60] link \"RFC 10095:\"\n[61] link \"BCP 249:\"\n[64] link \"RFC 10094:\"\n[67] link \"RFC 10093:\"\n[70] link \"RFC 10092:\"\n[73] link \"Page 1\"\n[74] link \"Page 2\"\n[75] link \"Page 3\"\n[76] link \"Page 4\"\n[77] link \"Page 5\"\n[78] link \"Page 6\"\n[79] link \"Page 7\"\n[92] link \"RFC Editor\" near \"rfc-dist Info Page\" href=/about/contact/\n[93] link \"rfc-dist Info Page\" near \"RFC Editor\" href=https://mailman.rfc-editor.org/mailman/listinfo/rfc-dist\nPAGE TEXT:\nSearch | RFC Editor\nThe RFC Series\nHomeSearch\nSearch\nSearch RFCs\nFind an RFC (number, subseries, title, author, etc.)\nFilters\nRESET\nSearch only Metadata and Abstract\nSearch also Obsoleted / Historic\nStatus\nInternet Standard\n133\nBest Current Practice\n340\nProposed Standard\n4,457\nDraft Standard\n138\nInformational\n3,016\nExperimental\n561\nHistoric\n353\nUnknown\n887\nStream\nArea\nAll\ngen - General Area (2,003)\nrtg - Routing Area (1,405)\nops - Operations and Management Area (938)\nint - Internet Area (909)\niesg - Internet Engineering Steering Group (832)\nsec - Security Area (813)\napp - Applications Area (552)\nart - Applications and Real-Time Area (430)\nrai - Real-time Applications and Infrastructure Area (415)\nwit - Web and Internet Transport (385)\ntsv - Transport Area (357)\nmgt - Network Management Area (59)\nusv - User Services Area (34)\nsub - Sub-IP Area (20)\nietf - IETF (15)\nops-old - Operational Requirements Area (11)\nosi - OSI Integration Area (4)\nrfceditor - RFC Editor (4)\nipng - IP: Next Gene\n…(further down)\nRFC 10107:\nText in RFCs\nINFORMATIONAL\nP. Hoffman\n…(further down)\nThis document sets policy for the inclusion of characters in the\ndefinitive versions and publication formats of RFCs. The policy for\nthe RFC Series is that all displayable text is allowed as long as\nthere is a high expectation that readers of an RFC will be able to\n…(further down)\nRFC 10101:\nVirtual Private Network (VPN) Prefix Outbound Route Filter (ORF) for BGP-4\nEXPERIMENTAL\nW. WangA. WangH. WangG. MishraJ. Dong\n…(further down)\nThe immutable flag is descriptive, documenting an existing behavior, not prescriptive, dictating server behaviors.\nThis document updates RFCs 8040 and 8526.\nSubscribe\nAdd to Set\n…(further down)\nRFC 10095:\nBCP 249: Protecting Credentials with HTTP APIs\nBEST CURRENT PRACTICE\nR. SalzM. BishopM. Kleidl\n…(more text below)\n(38 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ebe42e66c54fa8aa",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "7519"
+    },
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 0.68,
+  "chars": 301,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ebe42e66c54fa8aa\",\"did\":[\"- fill textbox \\\"Search RFCs\\\" = \\\"7519\\\" -> ok\",\"- click button \\\"Submit search\\\" -> ok\"]}\nURL: https://www.rfc-editor.org/search/\nTITLE: Search | RFC Editor\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ebe42e66c54fa8aa",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "JSON Web Token"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 398,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ebe42e66c54fa8aa\"}\nThis specification describes a mechanism for preserving identity and\nauthorization information across trust domains that use the OAuth 2.0\nFramework. A JSON Web Token (JWT) authorization grant, obtained\nthrough an intra-domain OAuth 2.0 Token Exchange, facilitates the\ncross-domain acquisition of an access token. The relevant identity"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ebe42e66c54fa8aa",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.rfc-editor.org/info/rfc7519"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "JSON Web Token"
+    }
+   ]
+  },
+  "s": 1.27,
+  "chars": 3632,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ebe42e66c54fa8aa\",\"did\":[\"- goto = \\\"https://www.rfc-editor.org/info/rfc7519\\\" -> ok\"]}\nURL: https://www.rfc-editor.org/info/rfc7519/\nTITLE: RFC 7519: JSON Web Token (JWT) | RFC Editor\nELEMENTS (use the number in `el`):\n[1] button \"The RFC Series\"\n[2] button \"For Authors\"\n[3] button \"About Us\"\n[5] button \"User menu\"\n[12] button \"Subscribe\"\n[13] button \"Add to Set\"\n[14] button \"Read aloud\"\n[15] button \"Compact display\" near \"This RFC was updated, see RFC 7797, RFC 8725.\"\n[16] link \"RFC 7797\" near \"RFC 7797,\"\n[17] link \"RFC 8725\" near \"RFC 8725.\"\n[18] link \"Section 2 of RFC 5741\" href=/info/rfc5741/#section-2\n[19] link \"http://www.rfc-editor.org/info/rfc7519\" href=/info/rfc7519\n[20] link \"RFC 7519\"\n[24] link \"1\"\n[25] link \"4\"\n[27] link \"4\"\n[28] link \"2\"\n[29] link \"4\"\n[30] link \"3\"\n[31] link \"6\"\n[33] link \"7\"\n[34] link \"4\"\n[35] link \"8\"\n[37] link \"9\"\n[39] link \"9\"\n[41] link \"9\"\n[43] link \"9\"\n[45] link \"9\"\n[47] link \"10\"\n[49] link \"10\"\n[51] link \"10\"\n[53] link \"10\"\n[55] link \"10\"\n[56] link \"5\"\n[57] link \"11\"\n[59] link \"11\"\n[61] link \"11\"\n[63] link \"12\"\n[64] link \"6\"\n[65] link \"12\"\n[67] link \"12\"\n[68] link \"7\"\n[69] link \"13\"\n[71] link \"13\"\n[73] link \"14\"\n[75] link \"15\"\n[76] link \"8\"\n[77] link \"16\"\n[78] link \"9\"\n[79] link \"17\"\n[95] link \"Section 4.1.1 of RFC 7519\" href=/info/rfc7519/#section-4.1.1\n[96] link \"Section 4.1.2 of RFC 7519\" href=/info/rfc7519/#section-4.1.2\n[97] link \"Section 4.1.3 of RFC 7519\" href=/info/rfc7519/#section-4.1.3\n[99] link \"Section 4.1.4 of RFC 7519\" href=/info/rfc7519/#section-4.1.4\n[100] link \"Section 4.1.5 of RFC 7519\" href=/info/rfc7519/#section-4.1.5\n[101] link \"Section 4.1.6 of RFC 7519\" href=/info/rfc7519/#section-4.1.6\n[102] link \"Section 4.1.7 of RFC 7519\" href=/info/rfc7519/#section-4.1.7\n[118] tab \"Contents\" near \"About this RFC\"\n[119] tab \"About this RFC\"\n[120] tab \"Errata 8\"\n[121] tab \"Participate\"\nPAGE TEXT:\nRFC 7519: JSON Web Token (JWT) | RFC Editor\nThe RFC Series\nHomeRFC 7519\nView as: Plain Text, Compact HTML\nRFC 7519: JSON\n…\nLINES THAT SAY \"JSON Web Token\":\nRFC 7519: JSON Web Token (JWT) | RFC Editor\nSkip to content\nPrimary navigation\n…\nHomeRFC 7519\nView as: Plain Text, Compact HTML\nRFC 7519: JSON Web Token (JWT)\nJSON\nJOSE\n…\n                                                                     NRI\n                                                                May 2015\n                          JSON Web Token (JWT)\nAbstract\n   JSON Web Token (JWT) is a compact, URL-safe means of representing\n   claims to be transferred between two parties.  The claims in a JWT\n   are encoded as a JSON object that is used as the payload of a JSON\n…\n   http://www.rfc-editor.org/info/rfc7519.\nJones, et al.                Standards Track                    [Page 1]\nRFC 7519                  JSON Web Token (JWT)                  May 2015\nCopyright Notice\n   Copyright (c) 2015 IETF Trust and the persons identified as the\n…\n   described in the Simplified BSD License.\nJones, et al.                Standards Track                    [Page 2]\nRFC 7519                  JSON Web Token (JWT)                  May 2015\nTable of Contents\n   1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   4\n     1.1.  Notational Conventions  . . . . . . . . . . . . . . . . .   4\n   2.  Terminology . . . . . . . . . . . . . . . . . . . . . . . . .   4\n   3.  JSON Web Token (JWT) Overview . . . . . . . . . . . . . . . .   6\n     3.1.  Example JWT . . . . . . . . . . . . . . . . . . . . . . .   7\n   4.  JWT Claims  . . . . . . . . . . . . . . . . . . . . . . . . .   8\n(99 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ebe42e66c54fa8aa",
+   "answer": "JSON Web Token (JWT)",
+   "evidence": "RFC 7519: JSON Web Token (JWT)"
+  },
+  "s": 0.2,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"JSON Web Token (JWT)\",\"evidence\":\"RFC 7519: JSON Web Token (JWT)\",\"url\":\"https://www.rfc-editor.org/info/rfc7519/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,68 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.amortization-calc.com/"
+  },
+  "s": 1.83,
+  "chars": 288,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.amortization-calc.com/');\n```\n### Page\n- Page URL: https://www.amortization-calc.com/\n- Page Title: Amortization Calculator – Free Amortization Schedule\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-06-558Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "Loan Amount|Interest Rate|Years|Calculate|textbox|spinbutton",
+   "maxResults": 25
+  },
+  "s": 0.04,
+  "chars": 3854,
+  "text": "### Result\nFound 11 matches for /Loan Amount|Interest Rate|Years|Calculate|textbox|spinbutton/:\n\n- generic [active] [ref=e1]:\n  - main [ref=e24]:\n    - generic [ref=e25]:\n      - generic [ref=e27]:\n        - generic [ref=e29]:\n          - generic [ref=e30]:\n            ...\n            - combobox \"Loan Type\" [ref=e32]:\n              ...\n              - option \"Personal\"\n              - option \"Business\"\n          - generic [ref=e33]:\n            - generic [ref=e34]: Loan Amount\n            - generic [ref=e35]:\n              - generic [ref=e36]: $\n              - textbox \"Loan Amount\" [ref=e37]: 250,000\n          - generic [ref=e38]:\n            - generic [ref=e39]: Interest Rate\n            - generic [ref=e40]:\n              - textbox \"Interest Rate\" [ref=e41]: \"6.5\"\n              - generic [ref=e42]: \"%\"\n          - generic [ref=e43]:\n            - generic [ref=e44]: Loan Term\n            - generic [ref=e45]:\n              - textbox \"Loan Term\" [ref=e46]: \"30\"\n              - combobox \"Loan term unit\" [ref=e47]:\n                - option \"years\" [selected]\n                - option \"months\"\n                - option \"weeks\"\n          - button \"Start Date\" [ref=e49] [cursor=pointer]\n          - button \"Calculate\" [ref=e54]\n        - generic [ref=e55]:\n          - insertion [ref=e57]\n          - region [ref=e58]:\n            - generic [ref=e59]:\n              - 'heading \"Example: $250,000 loan at 6.5% for 30 years\" [level=2] [ref=e60]'\n              - paragraph [ref=e61]: Enter your own numbers in the form and press Calculate to get your schedule.\n              - generic [ref=e62]:\n                - generic [ref=e63]:\n                  - generic [ref=e64]:\n\n----\n\n- generic [active] [ref=e1]:\n  - main [ref=e24]:\n    - generic [ref=e25]:\n      - generic [ref=e27]:\n        - complementary [ref=e220]:\n          - generic [ref=e224]:\n            - generic [ref=e253]:\n              - generic [ref=e254]:\n                - heading \"Definitions\" [level=2] [ref=e255]\n                - generic [ref=e256] [cursor=pointer]: Expand All\n              - heading \"Loan Amount\" [level=3] [ref=e258] [cursor=pointer]\n              - heading \"Interest Rate\" [level=3] [ref=e260] [cursor=pointer]\n              - heading \"Loan Term\" [level=3] [ref=e262] [cursor=pointer]\n              - heading \"Start Date\" [level=3] [ref=e264] [cursor=pointer]\n        - generic [ref=e265]:\n          - generic [ref=e266]:\n            - paragraph [ref=e267]: This amortization calculator lets you estimate your monthly loan or mortgage repayments in seconds. Enter your loan amount, interest rate, term and start date, click \"Calculate\", and you'll get your fixed monthly payment together with a complete amortization schedule — showing exactly how much of every payment goes toward the principal and how much is eaten by interest.\n            - paragraph [ref=e268]: Amortization is what turns the lump sum you borrowed into a series of equal payments. Each one covers the interest accrued since the last payment, and whatever is left reduces the balance. Because interest is charged on what you still owe, the early payments are mostly interest — the single most useful thing a schedule will tell you.\n            - paragraph [ref=e269]:\n              - text: Use it for a student loan, a personal loan or any other fixed-rate loan — the\n\n----\n\n- generic [active] [ref=e1]:\n  - contentinfo [ref=e419]:\n    - generic [ref=e420]:\n      - generic [ref=e421]:\n        - link \"About Us\" [ref=e422] [cursor=pointer]:\n          - /url: /about-us/\n        - link \"What Is Amortization?\" [ref=e423] [cursor=pointer]:\n          - /url: /what-is-amortization/\n        - link \"How We Calculate\" [ref=e424] [cursor=pointer]:\n          - /url: /how-we-calculate/\n        - link \"Excel Template\" [ref=e425] [cursor=pointer]:\n          - /url: /amortization-schedule-excel/"
+ },
+ {
+  "tool": "browser_fill_form",
+  "args": {
+   "fields": [
+    {
+     "name": "Loan Amount",
+     "target": "e37",
+     "type": "textbox",
+     "value": "180000"
+    },
+    {
+     "name": "Interest Rate",
+     "target": "e41",
+     "type": "textbox",
+     "value": "5.5"
+    },
+    {
+     "name": "Loan Term",
+     "target": "e46",
+     "type": "textbox",
+     "value": "15"
+    }
+   ]
+  },
+  "s": 0.09,
+  "chars": 245,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Loan Amount' }).fill('180000');\nawait page.getByRole('textbox', { name: 'Interest Rate' }).fill('5.5');\nawait page.getByRole('textbox', { name: 'Loan Term' }).fill('15');\n```"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "e54"
+  },
+  "s": 0.85,
+  "chars": 349,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Calculate' }).click();\n```\n### Page\n- Page URL: https://www.amortization-calc.com/mortgage-calculator/?p=180000-5500-15-1-2026-12-0-0-0-0-0-0\n- Page Title: Mortgage Calculator with Amortization Schedule\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-11-454Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Total Monthly Payment",
+   "maxResults": 2
+  },
+  "s": 0.03,
+  "chars": 575,
+  "text": "### Result\nFound 1 match for \"Total Monthly Payment\":\n\n- generic [active] [ref=f10e1]:\n  - main [ref=f10e24]:\n    - generic [ref=f10e25]:\n      - generic [ref=f10e31]:\n        - generic [ref=f10e66]:\n          - generic [ref=f10e68]:\n            - generic [ref=f10e69]:\n              - generic [ref=f10e70]:\n                - paragraph [ref=f10e71]: $1,470.75\n                - generic [ref=f10e72]: Total Monthly Payment\n              - generic [ref=f10e73]:\n                - paragraph [ref=f10e74]: 100.00%\n                - generic [ref=f10e75]: Loan-To-Value Ratio (LTV)"
+ }
+]

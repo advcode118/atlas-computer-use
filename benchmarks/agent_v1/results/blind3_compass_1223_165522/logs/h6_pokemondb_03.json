@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open https://pokemondb.net/pokedex/all, locate the entry for Cloyster, and state the value listed under the Total column as a whole number.",
+   "start_url": "https://pokemondb.net/pokedex/all",
+   "values": {
+    "name": "Cloyster",
+    "column": "Total"
+   },
+   "look": "Cloyster"
+  },
+  "s": 7.0,
+  "chars": 1095,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8831a101acb5ebf0\",\"saved_steps\":{\"for\":\"Look up {pokemon} in the Pokédex table and report its Base Stat Total (Total column).\",\"done_with\":{\"pokemon\":\"Cloyster\"},\"its_answer\":\"525\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://pokemondb.net/pokedex/all\nTITLE: Pokémon Pokédex: list of Pokémon with stats | Pokémon Database\nELEMENTS (use the number in `el`):\n[1] textbox \"Search\" near \"Pokémon data\"\n[2] textbox \"Name:\" near \"Name: Type:\"\n[3] combobox \"Type:\" near \"Name: Type:\" value=\"- All -\" options=[\"- All -\", \"Normal\", \"Fire\", \"Water\", \"Electric\", \"Grass\"] (19 in all)\n[157] link \"Cloyster\" near \"0091 Cloyster WATER\"\nPAGE TEXT:\nComplete Pokémon Pokédex\nThis is a full list of every Pokémon from all 9 generations of the Pokémon series, along with t\n…\nLINES THAT SAY \"Cloyster\":\n0090\tShellder\tWATER\n\t305\t30\t65\t100\t45\t25\t40\n0091\tCloyster\tWATER\nICE\t525\t50\t95\t180\t85\t45\t70\n0092\tGastly\tGHOST\n(154 more elements/text omitted; use look or steps=[])"
+ }
+]

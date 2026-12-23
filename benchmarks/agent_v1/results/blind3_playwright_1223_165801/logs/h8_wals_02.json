@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://wals.info/languoid"
+  },
+  "s": 0.24,
+  "chars": 243,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://wals.info/languoid');\n```\n### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-14-327Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Tagalog",
+   "maxResults": 3
+  },
+  "s": 0.18,
+  "chars": 42,
+  "text": "### Result\nNo matches found for \"Tagalog\"."
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('input')).map(x=>x.outerHTML)"
+  },
+  "s": 0.54,
+  "chars": 1642,
+  "text": "### Result\n[\n  \"<input class=\\\"select2-focusser select2-offscreen\\\" type=\\\"text\\\" id=\\\"s2id_autogen1\\\">\",\n  \"<input type=\\\"text\\\" autocomplete=\\\"off\\\" autocorrect=\\\"off\\\" autocapitalize=\\\"off\\\" spellcheck=\\\"false\\\" class=\\\"select2-input\\\">\",\n  \"<input type=\\\"hidden\\\" name=\\\"languoid\\\" id=\\\"languoid\\\" class=\\\"select2-offscreen\\\" tabindex=\\\"-1\\\" value=\\\"\\\" style=\\\"\\\">\",\n  \"<input type=\\\"search\\\" class=\\\"\\\" placeholder=\\\"\\\" aria-controls=\\\"Languages\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"name\\\" id=\\\"dt-filter-name\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-small control\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"id\\\" id=\\\"dt-filter-id\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-mini control\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"iso_codes\\\" id=\\\"dt-filter-iso_codes\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-small control\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"genus\\\" id=\\\"dt-filter-genus\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-small control\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"family\\\" id=\\\"dt-filter-family\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-small control\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"latitude\\\" id=\\\"dt-filter-latitude\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-small control\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"longitude\\\" id=\\\"dt-filter-longitude\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-small control\\\">\",\n  \"<input type=\\\"text\\\" name=\\\"countries\\\" id=\\\"dt-filter-countries\\\" value=\\\"\\\" placeholder=\\\"Search\\\" class=\\\"input-small control\\\">\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'input\\')).map(x=>x.outerHTML)');\n```"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "#dt-filter-name",
+   "text": "Tagalog",
+   "submit": true
+  },
+  "s": 1.13,
+  "chars": 305,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('#dt-filter-name').fill('Tagalog');\nawait page.locator('#dt-filter-name').press('Enter');\n```\n### Page\n- Page URL: https://wals.info/languoid\n- Page Title: WALS Online - Languages\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-20-645Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Tagalog",
+   "maxResults": 4
+  },
+  "s": 0.07,
+  "chars": 964,
+  "text": "### Result\nFound 2 matches for \"Tagalog\":\n\n- generic [ref=f1e1]:\n  - generic [ref=f1e21]:\n    - generic [ref=f1e23]:\n      - generic [ref=f1e43]:\n        - grid [ref=f1e57]:\n          - rowgroup [ref=f1e69]:\n            - row [ref=f1e1859]:\n              - columnheader [ref=f1e1860]:\n                - textbox \"Search\" [active] [ref=f1e72]: Tagalog\n              - columnheader [ref=f1e73]:\n                - textbox \"Search\" [ref=f1e74]\n              - columnheader [ref=f1e75]:\n\n----\n\n- generic [ref=f1e1]:\n  - generic [ref=f1e21]:\n    - generic [ref=f1e23]:\n      - generic [ref=f1e43]:\n        - grid [ref=f1e57]:\n          - rowgroup [ref=f1e127]:\n            - row [ref=f1e1861]:\n              - gridcell [ref=f1e1862]:\n                - link \"Tagalog\" [ref=f1e1863] [cursor=pointer]:\n                  - /url: https://wals.info/languoid/lect/wals_code_tag\n              - gridcell [ref=f1e1864]:\n                - link \"tag\" [ref=f1e1865] [cursor=pointer]:"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('tbody tr')].find(r=>r.cells[0].innerText==='Tagalog')?.innerText"
+  },
+  "s": 0.51,
+  "chars": 275,
+  "text": "### Result\n\"Tagalog\\ttag\\ttgl\\tGreater Central Philippine\\tAustronesian\\tPapunesia\\t15.00\\t121.00\\t\\nPhilippines\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'tbody tr\\')].find(r=>r.cells[0].innerText===\\'Tagalog\\')?.innerText');\n```"
+ }
+]

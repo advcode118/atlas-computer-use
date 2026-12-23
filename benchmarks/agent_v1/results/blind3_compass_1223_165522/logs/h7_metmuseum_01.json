@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search The Met Collection for the painting Wheat Field with Cypresses by Vincent van Gogh and find its Object Number",
+   "start_url": "https://www.metmuseum.org/art/collection/search/436535",
+   "values": {
+    "title": "Wheat Field with Cypresses",
+    "artist": "Vincent van Gogh"
+   },
+   "look": "Object Number"
+  },
+  "s": 3.76,
+  "chars": 3579,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5cfebee9ff34bb2c\"}\nURL: https://www.metmuseum.org/art/collection/search/436535\nTITLE: Vincent van Gogh - Wheat Field with Cypresses - The Metropolitan Museum of Art\nELEMENTS (use the number in `el`):\n[0] button \"Skip to main content\"\n[17] link \"Vincent van Gogh\" near \"Vincent van Gogh Dutch\" href=/art/collection/search?artist=Vincent+van+Gogh\n[19] button \"View more\" near \"Cypresses gained ground in Van Gogh’s work by late June 1889\"\n[20] button \"Wheat Field with Cypresses, Vincent van Gogh (Dutch, Zundert 1853–1890 Auvers-su\"\n[21] button \"Public Domain\"\n[22] button \"View in 3D\"\n[23] button \"Download Image\"\n[24] button \"Buy a print\"\n[26] button \"Enlarge Image\"\n[27] button \"Wheat Field with Cypresses, Vincent van Gogh (Dutch, Zundert 1853–1890 Auvers-su\"\n[28] button \"Wheat Field with Cypresses, Vincent van Gogh (Dutch, Zundert 1853–1890 Auvers-su\"\n[29] button \"Wheat Field with Cypresses, Vincent van Gogh (Dutch, Zundert 1853–1890 Auvers-su\"\n[30] button \"Wheat Field with Cypresses, Vincent van Gogh (Dutch, Zundert 1853–1890 Auvers-su\"\n[31] button \"Wheat Field with Cypresses, Vincent van Gogh (Dutch, Zundert 1853–1890 Auvers-su\"\n[32] radio \"Overview\" type=radio value=\"Overview\" checked\n[33] radio \"Technical Notes\" type=radio value=\"Technical Notes\" unchecked\n[34] radio \"Provenance\" type=radio value=\"Provenance\" unchecked\n[35] radio \"Exhibition History\" type=radio value=\"Exhibition History\" unchecked\n[36] radio \"References\" type=radio value=\"References\" unchecked\n[37] radio \"Notes\" type=radio value=\"Notes\" unchecked\n[38] link \"European Paintings\" near \"Curatorial Department: European Paintings\" href=/departments/european-paintings-1250-1800\n[39] button \"Play/Pause Toggle\"\n[40] button \"Skip backward 10 seconds\"\n[41] button \"Skip forward 10 seconds\"\n[42] button \"Show Transcript\"\n[43] button \"133. Wheat Field with Cypresses, Part 1\"\n[44] button \"5877. Wheat Field with Cypresses, Part 2\"\n[45] radio \"Visually similar\" type=radio near \"Curator’s picks\" value=\"Visually similar\" checked\n[46] button \"About Visually similar\"\n[47] radio \"Curator’s picks\" type=radio value=\"Curator’s picks\" unchecked\n[48] radio \"By Vincent van Gogh\" type=radio value=\"By Vincent van Gogh\" unchecked\n[49] radio \"In the same gallery\" type=radio value=\"In the same gallery\" unchecked\n[50] radio \"In the same medium\" type=radio value=\"In the same medium\" unchecked\n[51] radio \"From the same time and place\" type=radio value=\"From the same time and place\" unchecked\n[52] link \"Cypresses\" href=/art/collection/search/437980\n[64] link \"Poppy Fields near Argenteuil\" href=/art/collection/search/438004\n[82] link \"Wheat Fields\" near \"Jacob van Ruisdael\" href=/art/collection/search/437549\n[88] link \"Van Gogh’s Materials and Process\"\n[89] link \"Exhibition Tour—Van Gogh's Cypresses\" href=/perspectives/van-gogh-cypress-exhibition-tour\n[90] link \"In a Brilliant Light: Van Gogh in Arles, 1984\" href=/perspectives/from-the-vaults-vincent-van-gogh\n[102] button \"Load more\"\n[121] link \"About The Met\"\n[136] textbox \"Bring some culture to your inbox.\" type=email near \"Sign up for our newsletter to receive the latest news on exh\" invalid=\"Please fill out this field.\"\nPAGE TEXT:\nPicture \"More Artwork\": Cypresses, Vincent van Gogh Dutch, Oil on canvas\nPicture \"Cypresses\": Olive Trees, Vincent van G\n…\nLINES THAT SAY \"Object Number\":\nClassification: Paintings\nCredit Line: Purchase, The Annenberg Foundation Gift, 1993\nObject Number: 1993.132\nCuratorial Department: European Paintings\nAudio\n(107 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5cfebee9ff34bb2c",
+   "answer": "1993.132",
+   "evidence": "Object Number: 1993.132"
+  },
+  "s": 0.22,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1993.132\",\"evidence\":\"Object Number: 1993.132\",\"url\":\"https://www.metmuseum.org/art/collection/search/436535\",\"by\":\"you\",\"saved\":true}"
+ }
+]

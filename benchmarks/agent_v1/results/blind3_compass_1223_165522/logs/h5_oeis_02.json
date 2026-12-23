@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the integer term immediately following 323 in sequence A001006. Return only that integer with no commas.",
+   "start_url": "https://oeis.org/A001006",
+   "values": {
+    "sequence": "A001006",
+    "term": "323"
+   },
+   "look": "323"
+  },
+  "s": 3.07,
+  "chars": 3586,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f8bb69ec27da7e70\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://oeis.org/A001006\nTITLE: A001006 - OEIS\nELEMENTS (use the number in `el`):\n[0] link \"login\" href=/login?redirect=%2FA001006\n[1] link \"the many generous donors to the OEIS Foundation\" href=http://oeisf.org/#DONATE\n[2] link \"A001006 - OEIS\" href=/\n[3] img \"Donate with PayPal button\" near \"Other ways to Give\"\n[4] link \"Other ways to Give\" href=https://oeisf.org/donate/\n[5] textbox \"Search Query\" near \"Hints\"\n[6] button \"Search\" near \"Hints\" value=\"Search\"\n[7] link \"Hints\" near \"(Greetings from The On-Line Encyclopedia of Integer Sequence\"\n[8] link \"The On-Line Encyclopedia of Integer Sequences\" near \"(Greetings from The On-Line Encyclopedia of Integer Sequence\" href=/welcome\n[9] link \"list\"\n[10] link \"graph\"\n[11] link \"refs\" href=/search?q=A001006+-id:A001006\n[74] link \"Fixed Sequences for a Generalization of the Binomial Interpolated Operator and f\" href=https://cs.uwaterloo.ca/journals/JIS/VOL14/Barbero/barbero9.html\n[92] link \"Classical sequences revisited with permutations avoiding dotted pattern\" near \"Jean-Luc Baril, Classical sequences revisited with permutati\" href=https://doi.org/10.37236/665\n[97] link \"Dyck paths with a first return decomposition constrained by height\" href=https://jl.baril.u-bourgogne.fr/decreasing.pdf\n[143] link \"A001006\" near \"Anders Hyllengren, Four integer sequences, Oct 04 1985. Obse\" href=/A001006\nPAGE TEXT:\nlogin\nThe OEIS is supported by the many generous donors to the OEIS Foundation.\nYear-end appeal: Please make a donation to the OEIS Foundation to support ongoing development and maintenance of the OEIS. We are now in our 62nd year, we have over 400,000 sequences, and we’ve reached 13,400 citations (which often say “discovered thanks to the OEIS”).\nOther ways to Give\nHints\n(Greetings from The On-Line Encyclopedia of Integer Sequences!)\nA001006\nMotzkin numbers: number of ways of drawing any number of nonintersecting chords joining n (labeled) points on a circle.\n(Formerly M1184 N0456)\n611\n1, 1, 2, 4, 9, 21, 51, 127, 323, 835, 2188, 5798, 15511, 41835, 113634, 310572, 853467, 2356779, 6536382, 18199284, 50852019, 142547559, 400763223, 1129760415, 3192727797, 9043402501, 25669818476, 73007772802, 208023278209, 593742784829, 1697385471211\n(list; graph; refs; listen; history; text; internal format)\nOFFSET\n0,3\nCOMMENTS\nNumber of 4321-, (3412,2413)-, (3412,3142)- and 3412-avoiding involutions \n…(further down)\nFrom David Callan, Jul 15 2004: (Start)\nAlso number of Motzkin n-paths: paths from (0,0) to (n,0) in an n X n grid using only steps U = (1,1), F = (1,0) and D = (1,-1).\nNumber of Dyck n-paths with no UUU. (Given such a Dyck n-path, change each UUD to U, then change each remaining UD to F. This is a bijection to Motzkin n-paths. Example with n=5: U U D U D U U D D D -> U F U D D.)\n…(further down)\nThese are consequences of the transitions provided in Tables 4, 5 and 6 of the paper.\nThe 2024 paper by Nadav Kohen also proves the conjecture. Proposition 6 of the paper states that a prime p divides a(p-2) if and only if p = (1 mod 3). (End)\nFrom Peter Bala, Feb 10 2022: (Start)\nConjectures:\n…(further down)\nNaiomi Cameron, JE McLeod, Returns and Hills on Generalized Dyck Paths, Journal of Integer Sequences, Vol. 19, 2016, #16.6.1.\n…(more text below)\n(144 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f8bb69ec27da7e70",
+   "answer": "835",
+   "evidence": "1, 1, 2, 4, 9, 21, 51, 127, 323, 835, 2188, 5798, 15511, 41835, 113634, 310572, 853467, 2356779, 6536382, 18199284, 50852019, 142547559, 400763223, 1129760415, 3192727797, 9043402501, 25669818476, 73007772802, 208023278209, 593742784829, 1697385471211"
+  },
+  "s": 0.24,
+  "chars": 498,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"835\",\"evidence\":\"1, 1, 2, 4, 9, 21, 51, 127, 323, 835, 2188, 5798, 15511, 41835, 113634, 310572, 853467, 2356779, 6536382, 18199284, 50852019, 142547559, 400763223, 1129760415, 3192727797, 9043402501, 25669818476, 73007772802, 208023278209, 593742784829, 16\",\"url\":\"https://oeis.org/A001006\",\"by\":\"you\",\"note\":\"the route was not saved: a step could not be pinned to one element, or a password was not in the task (passwords are never stored)\",\"saved\":false}"
+ }
+]

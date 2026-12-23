@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search the language table for Navajo and report its exact Genus from the Genus column.",
+   "start_url": "https://wals.info/languoid",
+   "values": {
+    "language": "Navajo"
+   },
+   "look": "Navajo"
+  },
+  "s": 2.49,
+  "chars": 2683,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7d5e6d8045c1504e\"}\nURL: https://wals.info/languoid\nTITLE: WALS Online - Languages\nELEMENTS (use the number in `el`):\n[0] link \"\" href=/\n[1] link \"Home\" href=/\n[2] link \"Features\" href=/feature\n[3] link \"Chapters\" href=/chapter\n[4] link \"Languages\" href=/languoid\n[5] link \"References\" href=/refdb\n[6] link \"Authors\" href=/author\n[7] link \"Browse\" href=/languoid\n[9] link \"100-language Sample\" href=/languoid/samples/100\n[10] link \"200-language Sample\" href=/languoid/samples/200\n[11] link \"search for a languoid\"\n[12] textbox \"\" near \"search for a languoid\"\n[14] link \"1\"\n[15] link \"2\"\n[16] link \"3\"\n[17] link \"4\"\n[18] link \"5\"\n[20] textbox \"Search\"\n[21] textbox \"Search\"\n[22] textbox \"Search\"\n[23] textbox \"Search\"\n[24] textbox \"Search\"\n[25] combobox \"macroarea\" value=\"--any--\" options=[\"--any--\", \"Africa\", \"Australia\", \"Eurasia\", \"North America\", \"Papunesia\"] (7 in all)\n[26] textbox \"Search\"\n[27] textbox \"Search\"\n[28] textbox \"Search\"\n[157] link \"Adamorobe Sign Language\" near \"Adamorobe Sign Language ada ads Sign Languages other Africa \" href=/languoid/lect/wals_code_ada\n[158] link \"American Sign Language\" near \"American Sign Language asl ase Sign Languages other North Am\" href=/languoid/lect/wals_code_asl\nPAGE TEXT:\nHome\nFeatures\nChapters\nLanguages\nReferences\nAuthors\nBrowse\nGenealogy\n100-language Sample\n200-language Sample\nSearch a languoid by name. Matching names are formatted in bold font for languages, in italics for genera and underlined for families. This search does also take alternative names into account.\nsearch for a languoid\nLanguages\nShowing 1 to 100 of 2,662 entries\nName\tWALS code\tISO 639-3\tGenus\tFamily\tMacroarea\tLatitude\tLongitude\tCountries\n!Xun (Ekoka)\txun\tknw\tJu-Kung\tKxa\tAfrica\t-19.67\t18.00\t\nAngola\nNamibia\n!Xóõ\txoo\tnmn\tTu\tTu\tAfrica\t-24.00\t21.50\t\nBotswana\n'Are'are\tarx\talu\tOceanic\tAustronesian\tPapunesia\t-9.25\t161.17\t\nSolomon Islands\n//Ani\tani\thnh\tKhoe-Kwadi\tKhoe-Kwadi\tAfrica\t-18.92\t21.92\t\nBotswana\n/Xam\txam\txam\tTu\tTu\tAfrica\t-31.00\t21.00\t\nSouth Africa\n=|Hoan\thuc\thuc\t=|Hoan\tKxa\tAfrica\t-25.50\t25.00\t\nBotswana\nA-Pucikwar\tapk\tapq\tGreat Andamanese\tGreat Andamanese\tEurasia\t12.17\t92.83\t\nIndia\nAari\taar\taiw\tSouth Omotic\tAfro-Asiatic\tAfrica\t6.00\t36.58\t\nEthiopia\nAbau\taba\taau\tAbau\tSepik\tPapunesia\t-4\n…(further down)\nUnited States\nAdamorobe Sign Language ada ads Sign Languages other Africa 5.83 -0.17\nGhana\nAdang adg adn Alor-Pantar Greater West Bomberai Papunesia -8.20 124.00\n…(further down)\nPapua New Guinea\nAmerican Sign Language asl ase Sign Languages other North America 39.00 -78.00\nCanada\nUnited States\n…(more text below)\n(No line says \"Navajo\".)\n(131 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7d5e6d8045c1504e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "Navajo"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Navajo"
+    }
+   ]
+  },
+  "s": 1.14,
+  "chars": 1200,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7d5e6d8045c1504e\",\"did\":[\"- fill textbox \\\"Search\\\" = \\\"Navajo\\\" -> ok\"]}\nURL: https://wals.info/languoid\nTITLE: WALS Online - Languages\nELEMENTS (use the number in `el`):\n[4] link \"Languages\" href=/languoid\n[9] link \"100-language Sample\" href=/languoid/samples/100\n[10] link \"200-language Sample\" href=/languoid/samples/200\n[12] textbox \"\" near \"search for a languoid\"\n[14] link \"1\"\n[16] textbox \"Search\" value=\"Navajo\"\n[17] textbox \"Search\"\n[18] textbox \"Search\"\n[19] textbox \"Search\"\n[20] textbox \"Search\"\n[21] combobox \"macroarea\" value=\"--any--\" options=[\"--any--\", \"Africa\", \"Australia\", \"Eurasia\", \"North America\", \"Papunesia\"] (7 in all)\n[22] textbox \"Search\"\n[23] textbox \"Search\"\n[24] textbox \"Search\"\n[25] link \"Navajo\" href=/languoid/lect/wals_code_nav\n[31] link \"1\"\nPAGE TEXT:\nHome\nFeatures\nChapters\nLanguages\nReferences\nAuthors\nBrowse\nGenealogy\n100-language Sample\n200-language Sample\nSearch a la\n…\nLINES THAT SAY \"Navajo\":\nPapunesia\nSouth America\nNavajo\tnav\tnav\tAthapaskan\tNa-Dene\tNorth America\t36.33\t-109.38\t\nUnited States\nShowing 1 to 1 of 1 entries (filtered from 2,662 total entries)\n(23 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7d5e6d8045c1504e",
+   "answer": "Athapaskan",
+   "evidence": "Navajo\tnav\tnav\tAthapaskan\tNa-Dene\tNorth America\t36.33\t-109.38"
+  },
+  "s": 0.09,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Athapaskan\",\"evidence\":\"Navajo nav nav Athapaskan Na-Dene North America 36.33 -109.38\",\"url\":\"https://wals.info/languoid\",\"by\":\"you\",\"saved\":true}"
+ }
+]

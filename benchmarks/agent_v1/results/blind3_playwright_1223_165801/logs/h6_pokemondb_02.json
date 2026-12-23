@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://pokemondb.net/pokedex/all"
+  },
+  "s": 3.13,
+  "chars": 296,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://pokemondb.net/pokedex/all');\n```\n### Page\n- Page URL: https://pokemondb.net/pokedex/all\n- Page Title: Pokémon Pokédex: list of Pokémon with stats | Pokémon Database\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-52-145Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('a.ent-name')].find(a=>a.textContent==='Lapras').closest('tr').innerText"
+  },
+  "s": 0.54,
+  "chars": 238,
+  "text": "### Result\n\"0131\\tLapras\\tWATER\\nICE\\t535\\t130\\t85\\t80\\t85\\t95\\t60\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'a.ent-name\\')].find(a=>a.textContent===\\'Lapras\\').closest(\\'tr\\').innerText');\n```"
+ }
+]

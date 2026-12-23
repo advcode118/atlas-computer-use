@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search The Met Collection for the painting Washington Crossing the Delaware by Emanuel Leutze and find its Object Number.",
+   "start_url": "https://www.metmuseum.org/art/collection/search/11417",
+   "values": {
+    "title": "Washington Crossing the Delaware",
+    "artist": "Emanuel Leutze"
+   },
+   "look": "Object Number"
+  },
+  "s": 2.84,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"97.34\",\"evidence\":\"Object Number: 97.34\",\"url\":\"https://www.metmuseum.org/art/collection/search/11417\",\"by\":\"saved route\",\"skill_id\":\"act_081ebfab597b6066\"}"
+ }
+]

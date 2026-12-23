@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Locate Jacques Louis David's painting The Death of Socrates using The Met collection search and report its exact Object Number from the artwork details.",
+   "start_url": "https://www.metmuseum.org/art/collection/search/436105",
+   "values": {
+    "artist": "Jacques Louis David",
+    "title": "The Death of Socrates"
+   },
+   "look": "Object Number",
+   "allow_sends": true
+  },
+  "s": 2.84,
+  "chars": 454,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"31.45\",\"answers\":\"Search The Met Collection for the painting The Death of Socrates by Jacques Louis David and find its Object Number\",\"evidence\":\"Object Number: 31.45\",\"url\":\"https://www.metmuseum.org/art/collection/search/436105\",\"by\":\"saved route\",\"skill_id\":\"act_081ebfab597b6066\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

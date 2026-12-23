@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://data.bls.gov/cgi-bin/cpicalc.pl"
+  },
+  "s": 1.72,
+  "chars": 270,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://data.bls.gov/cgi-bin/cpicalc.pl');\n```\n### Page\n- Page URL: https://data.bls.gov/cgi-bin/cpicalc.pl\n- Page Title: CPI Inflation Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-06-183Z.yml)"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=100.00&year1=199001&year2=202001"
+  },
+  "s": 0.37,
+  "chars": 348,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=100.00&year1=199001&year2=202001');\n```\n### Page\n- Page URL: https://data.bls.gov/cgi-bin/cpicalc.pl?cost1=100.00&year1=199001&year2=202001\n- Page Title: CPI Inflation Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-58-08-080Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "buying power"
+  },
+  "s": 0.03,
+  "chars": 406,
+  "text": "### Result\nFound 1 match for \"buying power\":\n\n- generic [active] [ref=f1e1]:\n  - generic [ref=f1e5]:\n    - paragraph [ref=f1e8]:\n      ...\n      - combobox \"year1 year\" [ref=f1e10]:\n        ...\n        - option \"2024\"\n        - option \"2025\"\n        - option \"2026\"\n    - paragraph [ref=f1e11]: has the same buying power as\n    - paragraph [ref=f1e12]: $202.49\n    - paragraph [ref=f1e13]:\n      - text: in"
+ }
+]

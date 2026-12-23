@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Plug in 198.51.100.64/28 and read the Broadcast IP",
+   "start_url": "https://cidr.xyz/",
+   "values": {
+    "cidr": "198.51.100.64/28"
+   },
+   "look": "Broadcast IP",
+   "allow_sends": true
+  },
+  "s": 0.74,
+  "chars": 2115,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ccdd0e7bbeaa676\"}\nURL: https://cidr.xyz/\nTITLE: Interactive visual CIDR and IP range calculator\nELEMENTS (use the number in `el`):\n[5] textbox \"Octet 1\" value=\"10\"\n[6] textbox \"Octet 2\" value=\"88\"\n[7] textbox \"Octet 3\" value=\"135\"\n[8] textbox \"Octet 4\" value=\"144\"\n[9] textbox \"Network bits\" value=\"28\"\n[10] button \"Bit 1, current value 0, click to toggle\"\n[11] button \"Bit 2, current value 0, click to toggle\"\n[12] button \"Bit 3, current value 0, click to toggle\"\n[13] button \"Bit 4, current value 0, click to toggle\"\n[14] button \"Bit 5, current value 1, click to toggle\"\n[15] button \"Bit 6, current value 0, click to toggle\"\n[16] button \"Bit 7, current value 1, click to toggle\"\n[17] button \"Bit 8, current value 0, click to toggle\"\n[18] button \"Bit 9, current value 0, click to toggle\"\n[19] button \"Bit 10, current value 1, click to toggle\"\n[20] button \"Bit 11, current value 0, click to toggle\"\n[21] button \"Bit 12, current value 1, click to toggle\"\n[22] button \"Bit 13, current value 1, click to toggle\"\n[23] button \"Bit 14, current value 0, click to toggle\"\n[24] button \"Bit 15, current value 0, click to toggle\"\n[25] button \"Bit 16, current value 0, click to toggle\"\n[26] button \"Bit 17, current value 1, click to toggle\"\n[27] button \"Bit 18, current value 0, click to toggle\"\n[28] button \"Bit 19, current value 0, click to toggle\"\n[29] button \"Bit 20, current value 0, click to toggle\"\n[30] button \"Bit 21, current value 0, click to toggle\"\n[31] button \"Bit 22, current value 1, click to toggle\"\n[32] button \"Bit 23, current value 1, click to toggle\"\n[33] button \"Bit 24, current value 1, click to toggle\"\n[34] button \"Bit 25, current value 1, click to toggle\"\n[35] button \"Bit 26, current value 0, click to toggle\"\n[36] button \"Bit 27, current value 0, click to toggle\"\n[42] button \"Copy CIDR\"\nPAGE TEXT:\nVisualize and Calculate Network Ranges with IPv4 CIDR Blocks\n.\n.\n.\n/\n00001010\n01011000\n10000111\n10010000\n255.255.255.240\n…\nLINES THAT SAY \"Broadcast IP\":\nCIDR Base IP\n10.88.135.159\nBroadcast IP\n16\nCount\n(25 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4ccdd0e7bbeaa676",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "198"
+    },
+    {
+     "verb": "fill",
+     "el": 6,
+     "value": "51"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "100"
+    },
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "64"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Broadcast IP"
+    }
+   ]
+  },
+  "s": 1.64,
+  "chars": 2390,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ccdd0e7bbeaa676\",\"did\":[\"- fill textbox \\\"Octet 1\\\" = \\\"198\\\" -> ok\",\"- fill textbox \\\"Octet 2\\\" = \\\"51\\\" -> ok\",\"- fill textbox \\\"Octet 3\\\" = \\\"100\\\" -> ok\",\"- fill textbox \\\"Octet 4\\\" = \\\"64\\\" -> ok\"]}\nURL: https://cidr.xyz/\nTITLE: Interactive visual CIDR and IP range calculator\nELEMENTS (use the number in `el`):\n[5] textbox \"Octet 1\" value=\"198\"\n[6] textbox \"Octet 2\" value=\"51\"\n[7] textbox \"Octet 3\" value=\"100\"\n[8] textbox \"Octet 4\" value=\"64\"\n[9] textbox \"Network bits\" value=\"28\"\n[10] button \"Bit 1, current value 1, click to toggle\"\n[11] button \"Bit 2, current value 1, click to toggle\"\n[12] button \"Bit 3, current value 0, click to toggle\"\n[13] button \"Bit 4, current value 0, click to toggle\"\n[14] button \"Bit 5, current value 0, click to toggle\"\n[15] button \"Bit 6, current value 1, click to toggle\"\n[16] button \"Bit 7, current value 1, click to toggle\"\n[17] button \"Bit 8, current value 0, click to toggle\"\n[18] button \"Bit 9, current value 0, click to toggle\"\n[19] button \"Bit 10, current value 0, click to toggle\"\n[20] button \"Bit 11, current value 1, click to toggle\"\n[21] button \"Bit 12, current value 1, click to toggle\"\n[22] button \"Bit 13, current value 0, click to toggle\"\n[23] button \"Bit 14, current value 0, click to toggle\"\n[24] button \"Bit 15, current value 1, click to toggle\"\n[25] button \"Bit 16, current value 1, click to toggle\"\n[26] button \"Bit 17, current value 0, click to toggle\"\n[27] button \"Bit 18, current value 1, click to toggle\"\n[28] button \"Bit 19, current value 1, click to toggle\"\n[29] button \"Bit 20, current value 0, click to toggle\"\n[30] button \"Bit 21, current value 0, click to toggle\"\n[31] button \"Bit 22, current value 1, click to toggle\"\n[32] button \"Bit 23, current value 0, click to toggle\"\n[33] button \"Bit 24, current value 0, click to toggle\"\n[34] button \"Bit 25, current value 0, click to toggle\"\n[35] button \"Bit 26, current value 1, click to toggle\"\n[36] button \"Bit 27, current value 0, click to toggle\"\n[42] button \"Copy CIDR\"\nPAGE TEXT:\nVisualize and Calculate Network Ranges with IPv4 CIDR Blocks\n.\n.\n.\n/\n11000110\n00110011\n01100100\n01000000\n255.255.255.240\n…\nLINES THAT SAY \"Broadcast IP\":\nCIDR Base IP\n198.51.100.79\nBroadcast IP\n16\nCount\n(25 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nNetmask\n198.51.100.64\nCount\n198.51.100.65\nFirst Usable IP\n198.51.100.78"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4ccdd0e7bbeaa676",
+   "answer": "198.51.100.79",
+   "evidence": "198.51.100.79"
+  },
+  "s": 0.1,
+  "chars": 133,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"198.51.100.79\",\"evidence\":\"198.51.100.79\",\"url\":\"https://cidr.xyz/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

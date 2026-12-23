@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the decimal value in Color Conversion for hex color #6a4c93",
+   "start_url": "https://www.colorhexa.com/6a4c93",
+   "values": {
+    "hex": "#6a4c93"
+   },
+   "look": "Decimal"
+  },
+  "s": 3.91,
+  "chars": 2908,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2fea13cdbe03b773\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (goto = \\\"https://www.colorhexa.com/f4a261\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.colorhexa.com/f4a261\nTITLE: #f4a261 hex color\nELEMENTS (use the number in `el`):\n[0] link \"ColorHexa\" near \"#f4a261 hex color\" href=/\n[1] textbox \"search\" value=\"#f4a261\"\n[2] button \"Search\" value=\"Search\"\n[4] link \"Conversion\"\n[5] link \"Schemes\"\n[11] link \"#ffffc2\" near \"In a RGB color space, hex #f4a261 is composed of 95.7% red, \"\n[12] link \"#e94500\" near \"In a RGB color space, hex #f4a261 is composed of 95.7% red, \" href=/e94500\n[13] link \"#ff9966\" near \"In a RGB color space, hex #f4a261 is composed of 95.7% red, \" href=/ff9966\n[14] img \"#f4a261 color image\" near \"96\"\n[18] link \"Facebook\" href=https://www.facebook.com/sharer/sharer.php?u=https://www.col…\nPAGE TEXT:\nPicture \"RGB color chart\": #f4a261 color image\nPicture \"RGB color chart\": Red\nPicture \"RGB color chart\": Green\nPicture \"RGB color chart\": Blue\nPicture \"CMYK color chart\": Cyan\nPicture \"CMYK color chart\": Magenta\nPicture \"CMYK color chart\": Yellow\nPicture \"CMYK color chart\": Key (Black)\nPicture \"#f4a261 Color Conversion\": Hexadecimal\nPicture \"#f4a261 Color Conversion\": Red Green Blue\nPicture \"#f4a261 Color Conversion\": Cyan Magenta Yellow Key\nPicture \"#f4a261 Color Conversion\": Hue Saturation Lightness\nColorHexa\n#f4a261 hex color\n#f4a261 Color Information\nInformation\nConversion\nSchemes\nAlternatives\nPreview\nShades and Tints\nTones\nBlindness Simulator\nIn a RGB color space, hex #f4a261 is composed of 95.7% red, 63.5% green and 38% blue. Whereas in a CMYK color space, it is composed of 0% cyan, 33.6% magenta, 60.2% yellow and 4.3% black. It has a hue angle of 26.5 degrees, a saturation of 87% and a lightness of 66.9%. #f4a261 color hex could be obtained by blending #ffffc2 with #e94500. Clos\n…(further down)\n38\nRGB color chart\nC\n0\n…(further down)\n4\nCMYK color chart\n● #f4a261 color description : Soft orange.\n#f4a261 Color Conversion\nThe hexadecimal color #f4a261 has RGB values of R:244, G:162, B:97 and CMYK values of C:0, M:0.34, Y:0.6, K:0.04. Its decimal value is 16032353.\nHex triplet f4a261\n#f4a261\nRGB Decimal 244, 162, 97\nrgb(244,162,97)\nRGB Percent 95.7, 63.5, 38\n…(further down)\nBinary 11110100, 10100010, 01100001\nColor Schemes with #f4a261\n#f4a261\n…(further down)\n#f4a261 Preview\nText with hexadecimal color #f4a261\nThis text has a font color of #f4a261.\n<span style=\"color:#f4a261;\">Text here</span>\n…(further down)\nTwitter\nPicture \"#f4a261 Color Conversion\": Hue Saturation Value\nPicture \"#f4a261 Color Conversion\": Hue Saturation Brightness\nPicture \"#f4a261 Color Conversion\": Luminance Chromaticity Hue angle\n…(more text below)\n(10 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2fea13cdbe03b773",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.colorhexa.com/6a4c93"
+    }
+   ]
+  },
+  "s": 0.53,
+  "chars": 1295,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2fea13cdbe03b773\",\"did\":[\"- goto = \\\"https://www.colorhexa.com/6a4c93\\\" -> ok\"]}\nURL: https://www.colorhexa.com/6a4c93\nTITLE: #6a4c93 hex color\nELEMENTS (use the number in `el`):\n[0] link \"ColorHexa\" near \"#6a4c93 hex color\" href=/\n[1] textbox \"search\" value=\"#6a4c93\"\n[2] button \"Search\" value=\"Search\"\n[4] link \"Conversion\"\nPAGE TEXT:\nPicture \"RGB color chart\": #6a4c93 color image\nPicture \"RGB color chart\": Red\nPicture \"RGB color chart\": Green\nPicture \"\n…\nLINES THAT SAY \"Decimal\":\nPicture \"CMYK color chart\": Yellow\nPicture \"CMYK color chart\": Key (Black)\nPicture \"#6a4c93 Color Conversion\": Hexadecimal\nPicture \"#6a4c93 Color Conversion\": Red Green Blue\nPicture \"#6a4c93 Color Conversion\": Cyan Magenta Yellow Key\n…\n● #6a4c93 color description : Dark moderate violet.\n#6a4c93 Color Conversion\nThe hexadecimal color #6a4c93 has RGB values of R:106, G:76, B:147 and CMYK values of C:0.28, M:0.48, Y:0, K:0.42. Its decimal value is 6966419.\nHex triplet\t6a4c93\t\n#6a4c93\nRGB Decimal\t106, 76, 147\t\nrgb(106,76,147)\nRGB Percent\t41.6, 29.8, 57.6\t\n…\nSimilar Colors\n#6a4c93 Preview\nText with hexadecimal color #6a4c93\nThis text has a font color of #6a4c93.\n<span style=\"color:#6a4c93;\">Text here</span>\n(16 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "2fea13cdbe03b773",
+   "answer": "6966419",
+   "evidence": "The hexadecimal color #6a4c93 has RGB values of R:106, G:76, B:147 and CMYK values of C:0.28, M:0.48, Y:0, K:0.42. Its decimal value is 6966419."
+  },
+  "s": 0.19,
+  "chars": 273,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6966419\",\"evidence\":\"The hexadecimal color #6a4c93 has RGB values of R:106, G:76, B:147 and CMYK values of C:0.28, M:0.48, Y:0, K:0.42. Its decimal value is 6966419.\",\"url\":\"https://www.colorhexa.com/6a4c93\",\"by\":\"you\",\"saved\":true}"
+ }
+]

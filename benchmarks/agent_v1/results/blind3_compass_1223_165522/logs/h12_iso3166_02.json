@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Brazil in the ISO 3166 country codes table and report its exact 3-digit Numeric code",
+   "start_url": "https://www.iban.com/country-codes",
+   "values": {
+    "country": "Brazil"
+   },
+   "look": "Brazil"
+  },
+  "s": 1.23,
+  "chars": 423,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"076\",\"answers\":\"Look up Brazil in the ISO 3166 country codes table and report its exact 3-digit Numeric code (including any leading zero).\",\"evidence\":\"076\",\"url\":\"https://www.iban.com/country-codes\",\"by\":\"saved route\",\"skill_id\":\"act_e188b8325695c557\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

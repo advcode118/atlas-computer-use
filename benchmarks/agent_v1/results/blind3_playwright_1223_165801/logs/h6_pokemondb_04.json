@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://pokemondb.net/pokedex/all"
+  },
+  "s": 3.1,
+  "chars": 296,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://pokemondb.net/pokedex/all');\n```\n### Page\n- Page URL: https://pokemondb.net/pokedex/all\n- Page Title: Pokémon Pokédex: list of Pokémon with stats | Pokémon Database\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T16-59-12-193Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Volcarona",
+   "maxResults": 2
+  },
+  "s": 1.64,
+  "chars": 606,
+  "text": "### Result\nFound 4 matches for \"Volcarona\" (showing first 2):\n\n- generic [active] [ref=f3e1]:\n  - main [ref=f3e39]:\n    - generic [ref=f3e46]:\n      - table [ref=f3e51]:\n        - rowgroup [ref=f3e74]:\n          - row [ref=f3e13012]:\n            ...\n            - cell \"55\" [ref=f3e13027]\n            - cell \"60\" [ref=f3e13028]\n          - row [ref=f3e13029]:\n            - cell \"Volcarona 0637\" [ref=f3e13030]:\n              - img \"Volcarona\" [ref=f3e13032]\n              - generic [ref=f3e13033]: \"0637\"\n            - cell [ref=f3e13034]:\n              - link \"Volcarona\" [ref=f3e13035] [cursor=pointer]:"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f3e13029"
+  },
+  "s": 0.58,
+  "chars": 790,
+  "text": "### Page\n- Page URL: https://pokemondb.net/pokedex/all\n- Page Title: Pokémon Pokédex: list of Pokémon with stats | Pokémon Database\n### Snapshot\n```yaml\n- row [ref=f3e13029]:\n  - cell \"Volcarona 0637\" [ref=f3e13030]:\n    - img \"Volcarona\" [ref=f3e13032]\n    - generic [ref=f3e13033]: \"0637\"\n  - cell [ref=f3e13034]:\n    - link \"Volcarona\" [ref=f3e13035] [cursor=pointer]:\n      - /url: /pokedex/volcarona\n  - cell [ref=f3e13036]:\n    - link \"Bug\" [ref=f3e13037] [cursor=pointer]:\n      - /url: /type/bug\n    - link \"Fire\" [ref=f3e13038] [cursor=pointer]:\n      - /url: /type/fire\n  - cell \"550\" [ref=f3e13039]\n  - cell \"85\" [ref=f3e13040]\n  - cell \"60\" [ref=f3e13041]\n  - cell \"65\" [ref=f3e13042]\n  - cell \"135\" [ref=f3e13043]\n  - cell \"105\" [ref=f3e13044]\n  - cell \"100\" [ref=f3e13045]\n```"
+ }
+]
