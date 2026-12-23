@@ -16,6 +16,54 @@ def _month(word: str) -> int:
     return next((i for m, i in _MONTHS.items() if m == word or len(word) >= 3 and m.startswith(word) or word == "sept" and i == 9), 0)
 
 
+# The months as pages in other languages name them, January first; "/" between two names of one month.
+_ELSEWHERE = [{n: i for i, names in enumerate(row.split(), 1) for n in names.split("/")} for row in (
+    "januar/j\u00e4nner februar/feber m\u00e4rz april mai juni juli august september oktober november dezember",
+    "janvier f\u00e9vrier mars avril mai juin juillet ao\u00fbt septembre octobre novembre d\u00e9cembre",
+    "enero febrero marzo abril mayo junio julio agosto septiembre/setiembre octubre noviembre diciembre",
+    "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre",
+    "janeiro fevereiro mar\u00e7o abril maio junho julho agosto setembro outubro novembro dezembro",
+    "januari februari maart april mei juni juli augustus september oktober november december",
+    "januari februari mars april maj juni juli augusti september oktober november december",
+    "januar februar marts/mars april mai/maj juni juli august september oktober november december/desember",
+    "stycze\u0144 luty marzec kwiecie\u0144 maj czerwiec lipiec sierpie\u0144 wrzesie\u0144 pa\u017adziernik listopad grudzie\u0144",
+    "tammikuu helmikuu maaliskuu huhtikuu toukokuu kes\u00e4kuu hein\u00e4kuu elokuu syyskuu lokakuu marraskuu joulukuu")]
+
+
+def same_month(a: Any, b: Any) -> bool:
+    """"March" and "M\u00e4rz"."""
+    a, b = (str(x).strip().casefold() for x in (a, b))
+    of = lambda x: {t[x] for t in (_MONTHS, *_ELSEWHERE) if x in t}  # noqa: E731
+    return bool(of(a) & of(b))
+
+
+def month_of(text: str) -> date | None:
+    """The first day of a month that the task names with its year: "March 2021", "2021-03"."""
+    m = re.fullmatch(rf"{_WORD},? (\d{{4}})|(\d{{4}})[-/](\d{{1,2}})|(\d{{1,2}})/(\d{{4}})", str(text).strip())
+    if not m:
+        return None
+    n, year = (_month(m[1]), m[2]) if m[1] else (int(m[4]), m[3]) if m[3] else (int(m[5]), m[6])
+    return date(int(year), n, 1) if 1 <= n <= 12 and int(year) > 0 else None
+
+
+def kind_of(value: str) -> str:
+    """What a value is, to tell which box it belongs in: a "day", a "month", a "time", a "number", a "code" or "words"."""
+    v = str(value).strip()
+    if when(v):
+        return "day"
+    if month_of(v):
+        return "month"
+    if re.fullmatch(r"\d{1,2}(?::\d{2}){1,2}", v) or clock(v):
+        return "time"
+    if re.fullmatch(r"[$\u20ac\u00a3]? ?-?\d[\d.,]*(?: ?(?:%|[^\W\d_]{1,8}))?", v):
+        return "number"
+    return "code" if re.search(r"\d", v) else "words"
+
+
+def _numbers(n: int, of: int) -> Callable[[str], str]:
+    return lambda v: got[n] if len(got := re.findall(r"\d+(?:\.\d+)?", str(v))) == of else ""
+
+
 _WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 _COUNT = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten".split())} | {"a": 1, "an": 1}
 _NAMED = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
@@ -185,7 +233,8 @@ _TIME_BOXES: dict[str, dict[str, Callable[[int, int], str]]] = {
     "hour": {"hour": lambda h, m: str(h), "hour2": lambda h, m: f"{h:02d}", "hour12": lambda h, m: str(h % 12 or 12), "hour122": lambda h, m: f"{h % 12 or 12:02d}"},
     "minute": {"minute2": lambda h, m: f"{m:02d}", "minute": lambda h, m: str(m)}, "half": {"half": lambda h, m: _HALF(h)}}
 PART_FORMS: dict[str, Callable[[str], str]] = {
-    **{form: lambda v, say=say: say(d) if (d := when(v)) else "" for kinds in _BOXES.values() for form, say in kinds.items()},
+    **{form: lambda v, say=say, form=form: say(d) if (d := when(v) or form[0] in "my" and month_of(v)) else "" for kinds in _BOXES.values() for form, say in kinds.items()},
+    **{f"n{n + 1}of{of}": _numbers(n, of) for of in (2, 3, 4) for n in range(of)},  # 65 of 215/65R16
     **{form: lambda v, say=say: say(int(at[:2]), int(at[3:])) if (at := clock(v)) else "" for kinds in _TIME_BOXES.values() for form, say in kinds.items()}}
 _CALLED = {"day": r"day|dd?|jour|tag|d[i\u00ed]a|giorno|dag", "month": r"month|mm?|mois|monat|mes|mese|maand", "year": r"year|yy(?:yy)?|ann[e\u00e9]e|jahr|a[n\u00f1]o|anno|jaar",
            "hour": r"hours?|hh?|heure|stunde|hora|ora|uur", "minute": r"min(?:ute)?s?|mm", "half": r"am ?/? ?pm|meridiem|period"}
@@ -197,7 +246,14 @@ def in_boxes(rows: list[dict], params: dict[str, str]) -> list[dict]:
     rows, done = list(rows), set()
     typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip()]
     for name, said in params.items():
-        kinds, needs = (_BOXES, "month") if when(said) else (_TIME_BOXES, "hour") if clock(said) else ({}, "")
+        got = [] if when(said) or month_of(said) else re.findall(r"\d+(?:\.\d+)?", said)
+        for at in range(len(typed) - len(got) + 1) if 1 < len(got) < 5 and not (clock(said) and len(got) == 2) else ():
+            these = typed[at:at + len(got)]  # each number of "215/65R16" into a box of its own, one after the other
+            if not done & set(these) and [str(rows[n]["value"]).strip() for n in these] == got and (name, "done") not in done:
+                for k, n in enumerate(these, 1):
+                    rows[n] = {**rows[n], "gap": f"{{{name}:n{k}of{len(got)}}}"}
+                done |= {*these, (name, "done")}
+        kinds, needs = (_BOXES, "month") if when(said) else ({k: _BOXES[k] for k in ("month", "year")}, "month") if month_of(said) else (_TIME_BOXES, "hour") if clock(said) else ({}, "")
         for size in (3, 2) if kinds else ():
             for at in range(len(typed) - size + 1):
                 these = typed[at:at + size]
@@ -213,7 +269,7 @@ def in_boxes(rows: list[dict], params: dict[str, str]) -> list[dict]:
 
 
 def _is(want: str, typed: Any) -> bool:
-    return bool(want) and want.lower() == str(typed).strip().lower()
+    return bool(want) and (want.lower() == str(typed).strip().lower() or same_month(want, typed))
 
 
 def _fits(forms: dict, row: dict, said: str, kind: str) -> bool:

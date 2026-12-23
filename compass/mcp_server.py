@@ -299,7 +299,7 @@ def build_mcp(
                                                        "that commits to something (buy, pay, post, send, delete, book) also needs the user's own yes: Compass "
                                                        "asks them itself, in this app. If it cannot, `note` says what to do. After \"declined\", do not try "
                                                        "again unless the user asks")] = False,
-        values: Annotated[dict[str, str], Field(description="Every name, word and number of the task that a similar task would change, copied from it, "
+        values: Annotated[dict[str, str], Field(description="Always give these: every name, word and number of the task that a similar task would change, copied from it, "
                                                             "also the name beside a code: {\"airport\": \"LBA\", \"name\": \"Leeds Bradford\", \"year\": \"2024\"}")] = {},  # noqa: B006
         others: Annotated[list[dict[str, str]], Field(description="The same task for more things: the `values` of each, [{\"airport\": \"LHR\", ...}, ...]. Add its "
                                                                   "start_url when each has a page of its own whose address you know")] = [],  # noqa: B006
@@ -319,7 +319,7 @@ def build_mcp(
     ) -> str | InputRequiredResult:
         """Do something or look something up on a website: always the first call. If the way is saved you get the answer at once: tell the user.
         Else you get the page (numbered elements, text) and a session_id: act_step until the page shows the answer, if it does not yet, then
-        act_done, which saves the way. The same about several things ("the price of A, B and C") is one call, never one for each: the first in
+        act_done, which saves the way. With `saved_steps`, a similar task's steps were already done with your values: often the answer is on this page. The same about several things ("the price of A, B and C") is one call, never one for each: the first in
         task and `values`, the rest in `others`; their answers come with the first one's."""
         if session and not allow_sessions:
             return said(dict(NO_SESSIONS))

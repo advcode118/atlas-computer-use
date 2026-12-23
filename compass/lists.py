@@ -53,7 +53,12 @@ UNDER_JS = """e => { const r = e.getBoundingClientRect(), at = e.getRootNode().e
 def _called(opts: list, value: str) -> list[int]:
     """The options of that name: by all of the words that show, else by a name of its own or its first line."""
     whole = [n for n, (text, _, _) in enumerate(opts) if same_option(text, value)]
+    if len(whole) > 1 and len(just := [n for n in whole if _low(opts[n][0]) == _low(value)]) == 1:
+        return just  # "Malaga" beside "M\u00e1laga"
     return whole or [n for n, (_, own, _) in enumerate(opts) if any(same_option(x, value) for x in own)]
+
+
+_WAITS = re.compile(r"(?:searching|loading|please wait|fetching)\W*", re.I)  # no option yet
 
 
 def _begins(text: str, value: str) -> bool:
@@ -69,7 +74,7 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
 
     def shows(ms: int) -> list:
         end = time.monotonic() + ms / 1000
-        while not (opts := look()) and time.monotonic() < end:
+        while (not (opts := look()) or all(_WAITS.fullmatch(x[0]) for x in opts)) and time.monotonic() < end:
             wait(80)
         return opts
 
@@ -104,7 +109,7 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
         more, same, since = True, [], time.monotonic()
         while True:
             opts = look()
-            seen += [text for text, _, _ in opts if text not in seen]
+            seen += [text for text, _, _ in opts if text not in seen and not _WAITS.fullmatch(text)]
             at = _called(opts, value)
             if at or time.monotonic() > end:
                 break
