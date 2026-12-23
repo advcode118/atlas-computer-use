@@ -1,0 +1,164 @@
+"""A saved route is asked for something that only looks like what it was learned with: another currency, another kind of code, a page
+the site shows instead, a box that happened to hold the same number. It may say nothing, never another thing's answer."""
+from __future__ import annotations
+
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+import pytest
+
+from compass.act_agent import AgentActions
+from compass.act_runner import called_like, straight_there
+from compass.fields import in_boxes, makes, month_of, other_make
+from tests.test_compass_actions import Actor, _eng
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+
+BOX = "<label>{0} <input type={2} aria-label='{0}' value='{1}'></label>"
+DO = "<button onclick=\"const b=[...document.querySelectorAll('input')].map(x=>+x.value);o.textContent={}\">Work out</button><p id=o></p>"
+FORM = "<h1>Search</h1><form action=/r><label>Find <input name=q></label><button>Search</button></form>"
+
+
+def _hotel(path, q):
+    return "<h1>Hotel</h1>" + "".join(BOX.format(n, v, "number") for n, v in (("Children", 0), ("Adults", 1), ("Rooms", 2))) + DO.format("'Price: '+(b[0]*10+b[1]*50+b[2]*100)")
+
+
+def _subnet(path, q):
+    return "<h1>Subnet</h1>" + "".join(BOX.format(n, "", "text") for n in ("Octet 1", "Octet 2", "Octet 3", "Octet 4", "Prefix")) + DO.format("'Hosts: '+(2**(32-b[4])-2)")
+
+
+def _yen(path, q):
+    return FORM if path == "/" else f"<h1>Result</h1><p>In yen: {float(q['q'].replace(',', '')) * 150:.0f}</p>"
+
+
+def _papers(path, q):
+    said = {"2616": "Fielding", "2119": "Bradner", "793": "Postel"}
+    n = path.removeprefix("/doc/")
+    if path == "/r":
+        n = q["q"].split()[-1]
+        return f"<h1>Results</h1><p>{'Result' if n in said else 'No result'} for {q['q']}{'' if n in said else '. Did you mean RFC 2616?'}</p><p>Author: {said.get(n, 'Fielding')}</p>"
+    return FORM if path == "/" else f"<h1>Document {n if n in said else 2616}</h1><p>Author: {said.get(n, 'Fielding')}</p>" if n != "404" else None
+
+
+def _shop(path, q):
+    if path == "/":
+        return "<h1>Shop</h1><label>Postcode <input id=z aria-label=Postcode></label><button onclick=\"document.cookie='z='+z.value+';path=/'\">Find store</button><a href=/p/kettle>Kettle</a>"
+    here, web = {"kettle": (45, 30), "toaster": (70, 50)}[path.removeprefix("/p/")]
+    return f"<h1>{path[3:]}</h1><p id=o></p><script>o.textContent='Price: $'+(document.cookie.includes('10001')?{here}:{web})</script>"
+
+
+def _reviews(path, q):
+    cards = {"tea": [("Top rated", 3, 11, "Ada"), ("Best value", 8, 12, "Bob")], "jam": [("Top rated", 9, 21, "Cyd"), ("Best value", 3, 22, "Dan")]}
+    if path == "/r":
+        return "<h1>Results for " + q["q"] + "</h1>" + "".join(f"<div class=card><h3>{a}</h3><p><a href='/by/{i}'>{n} reviews</a></p></div>" for a, n, i, _ in cards[q["q"]])
+    return FORM if path == "/" else next(f"<h1>Reviews</h1><p>First reviewer: {who}</p>" for r in cards.values() for _, _, i, who in r if path == f"/by/{i}")
+
+
+def _index(path, q):
+    if path == "/":
+        return "<h1>Index</h1><form action=/r onsubmit=\"m.value=y.value+'01'\"><select id=y aria-label=Year>" + "".join(
+            f"<option>{y}" for y in range(1880, 2026)) + "</select><input type=hidden id=m name=year1><button>Search</button></form>"
+    year = int(q["year1"][:4])
+    return f"<h1>Result</h1><p>Index: {year * 3}</p>" if year >= 1913 else ("/r?year1=191301",)
+
+
+def _late(path, q):
+    return ("<h1>Loan</h1>" + BOX.format("Amount", 100, "text") + BOX.format("Years", 10, "text") + "<p id=o>Interest: 50</p><script>const [a,y]=document.querySelectorAll('input'),"
+            "f=t=>()=>{const n=a.value*y.value*0.05;setTimeout(()=>o.textContent='Interest: '+n,t)};a.oninput=f(50);y.oninput=f(1200)</script>")
+
+
+@pytest.fixture
+def site():
+    up = []
+
+    def start(pages):
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                at = urlsplit(self.path)
+                got = None if "favicon" in at.path else pages(unquote(at.path), dict(parse_qsl(at.query)))
+                if isinstance(got, tuple):
+                    self.send_response(302)
+                    self.send_header("Location", got[0])
+                    return self.end_headers()
+                body = f"<!doctype html><meta charset=utf-8><title>Page</title>{got or '<h1>Not found</h1><p>Author: Nobody</p>'}".encode()
+                self.send_response(200 if got else 404)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        up.append(srv)
+        return f"http://127.0.0.1:{srv.server_port}"
+    yield start
+    for srv in up:
+        srv.shutdown()
+
+
+OCTETS = [("fill", "Octet 1", "192"), ("fill", "Octet 2", "168"), ("fill", "Octet 3", "40"), ("fill", "Octet 4", "0"), ("fill", "Prefix", "26"), ("click", "Work out", "")]
+SEARCH = ("click", "Search", "")
+# pages, task, first values, the steps, the line that holds the answer, then other values with the answer or None for "say nothing"
+CASES = {
+    "the same number in two boxes": (_hotel, "Hotel price for {adults} adults and {children} children", {"adults": "2", "children": "2"}, [
+        ("fill", "Children", "2"), ("fill", "Adults", "2"), ("click", "Work out", "")], "Price: 320", [({"adults": "2", "children": "3"}, "330"), ({"adults": "4", "children": "1"}, "410")]),
+    "a currency": (_yen, "Convert {amount} to yen", {"amount": "$250"}, [("fill", "Find", "250"), SEARCH], "In yen: 37500", [
+        ({"amount": "$300"}, "45000"), ({"amount": "300"}, "45000"), ({"amount": "€300"}, None), ({"amount": "£300"}, None), ({"amount": "$700k"}, None)]),
+    "letters before a number": (_papers, "Find the author of {doc}", {"doc": "RFC 2119"}, [("goto", "", "/doc/2119")], "Author: Bradner", [
+        ({"doc": "RFC 793"}, "Postel"), ({"doc": "BCP 793"}, None), ({"doc": "RFC 9999"}, None), ({"doc": "RFC 404"}, None)]),
+    "did you mean": (_papers, "Find the author of {doc}", {"doc": "RFC 2119"}, [("fill", "Find", "RFC 2119"), SEARCH], "Author: Bradner", [({"doc": "RFC 793"}, "Postel"), ({"doc": "RFC 9999"}, None)]),
+    "a click that only set something": (_shop, "Price of the {thing} at the store near 10001", {"thing": "kettle"}, [
+        ("fill", "Postcode", "10001"), ("click", "Find store", ""), ("goto", "", "/p/kettle")], "Price: $45", [({"thing": "toaster"}, "$70"), ({"thing": "kettle"}, "$45")]),
+    "the same link in another card": (_reviews, "Who is the first reviewer of the top rated {thing}?", {"thing": "tea"}, [
+        ("fill", "Find", "tea"), SEARCH, ("click", "3 reviews", "")], "First reviewer: Ada", [({"thing": "jam"}, "Cyd")]),
+    "a year the site changes": (_index, "What was the index in {year}?", {"year": "1990"}, [("choose", "Year", "1990"), SEARCH], "Index: 5970", [({"year": "2001"}, "6003"), ({"year": "1890"}, None)]),
+    "what stands between numbers": (_subnet, "Find the usable hosts of {net}", {"net": "192.168.40.0/26"}, OCTETS, "Hosts: 62", [
+        ({"net": "10.0.0.0/24"}, "254"), ({"net": "10.0.0.0-26"}, None), ({"net": "v1.2.3-rc4.20"}, None)]),
+    "a result that comes late": (_late, "Interest on {amount} over {years} years", {"amount": "300", "years": "20"}, [("fill", "Amount", "300"), ("fill", "Years", "20"), ("wait", "", "2")], "Interest: 300", [
+        ({"amount": "500", "years": "30"}, "750")]),
+}
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_another_thing_never_gets_this_ones_answer(tmp_path, site, case):
+    pages, task, first, steps, line, asked = CASES[case]
+    url, acts = site(pages), AgentActions(_eng(tmp_path, Actor([])))
+    sid = acts.start(task.format(**first), f"{url}/", values=first)["session_id"]
+    for verb, name, value in steps:
+        el = next(iter(e["i"] for e in acts._sessions[sid].obs["els"] if name and e.get("name") == name), -1)
+        got = acts.step(sid, [{"verb": verb, "el": el, "value": url + value if verb == "goto" else value}])
+        assert got["ok"], got
+    assert acts.done(sid, line.split(": ")[1], line)["learned"]
+    for values, truth in asked:
+        out = acts.start(task.format(**values), f"{url}/", values=values)
+        ahead = (out.get("saved_steps") or {}).get("its_answer")  # the page is handed over, with nothing claimed
+        assert out.get("answer") in ((truth,) if truth and ahead is None else (None,)) and ahead in (None, truth), (values, out)
+        if out.get("session_id"):
+            acts.close(out["session_id"])
+        time.sleep(0.05)
+
+
+def test_how_a_value_is_written():
+    was = makes(["{doc:digits}"], {"doc": "RFC 2616"}, "")
+    assert not other_make(was, {"doc": "rfc-793"}, "") and not other_make(was, {"doc": "793"}, "the author of 793") and other_make(was, {"doc": "793"}, "the author of BCP 793") == "doc"
+    was = makes(["{n}"], {"n": "40"}, "twice 40")
+    assert not other_make(was, {"n": "55"}, "twice 55") and other_make(was, {"n": "55"}, "twice £55") and other_make(was, {"n": "55%"}, "twice 55%") and other_make(was, {"n": "1/2"}, "twice 1/2")
+    assert not other_make(makes(["{zip}"], {"zip": "59718", "city": "LA"}, "LA 59718"), {"zip": "10001", "city": "NYC"}, "NYC 10001")
+    assert month_of("2011/12") is None and month_of("2011/10").month == 10
+    assert called_like("children", "Number of children") and called_like("price", "Car price ($)") and not called_like("children", "Rooms") and not called_like("year", "Yield")
+
+
+def test_three_sizes_with_decimals_are_three_boxes():
+    rows = [{"verb": "fill", "value": v, "target": {"name": n, "tag": "input"}} for n, v in (("Length", "1.5"), ("Width", "2.5"), ("Height", "3"))]
+    assert [r.get("gap") for r in in_boxes(rows, {"size": "1.5x2.5x3 cm"})] == ["{size:n1of3}", "{size:n2of3}", "{size:n3of3}"]
+
+
+def test_a_search_that_typed_plain_words_is_not_left_out():
+    go = {"verb": "goto", "value": "https://a.com/p/{thing}"}
+    find = {"verb": "click", "target": {"name": "Find"}}
+    assert straight_there([{"verb": "fill", "value": "10001", "target": {}}, find, go], "https://a.com/")[0]["verb"] == "fill"
+    assert straight_there([{"verb": "fill", "value": "{thing}", "target": {}}, find, go], "https://a.com/")[0]["verb"] == "goto"

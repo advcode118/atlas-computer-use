@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
 from compass import choose, sessions, several
 from compass.calendars import with_days
-from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, moves, times_in
+from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
 from compass.actions import (
     AMOUNT,
@@ -59,6 +59,7 @@ from compass.actions import (
     _low,
     _mask,
     _one_thing,
+    _PARTS,
     _path_key,
     _path_matches,
     _scrub,
@@ -292,7 +293,8 @@ def straight_there(steps: list[dict], start_url: str) -> list[dict]:
     address is all the route needs. Only typing, waiting and closing banners before it may go, and nothing that sent."""
     at = next((i for i, s in reversed(list(enumerate(steps))) if s["verb"] == "goto" and "{" in str(s.get("value") or "")), 0)
     before, gaps = steps[:at], lambda x: set(re.findall(r"\{(\w+)", json.dumps(x)))  # noqa: E731
-    if not at or site_of(str(steps[at]["value"])) != site_of(start_url) or any(
+    if not at or site_of(str(steps[at]["value"])) != site_of(start_url) or any(  # what was typed as plain words (a postcode) may have set something
+            s["verb"] == "fill" and "{" not in str(s.get("value") or "") for s in before) or any(
             s.get("sends") or s.get("commits") or (s.get("target") or {}).get("type") == "password" or not (
                 s["verb"] in ("fill", "press", "wait", "scroll", "hover")
                 or DISMISS.search(str((s.get("target") or {}).get("name") or ""))
@@ -302,16 +304,38 @@ def straight_there(steps: list[dict], start_url: str) -> list[dict]:
     return [{**steps[at], "before": ""}, *steps[at + 1:]]
 
 
-def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[str]) -> str | None:
-    """Which parameter a typed value is. Two can share a value (user name "user", password "user"): a password box
-    takes the one named like a password, other boxes the others, and one not used yet before one that was."""
+# What a site says when it shows something else than what was asked for.
+NO_RESULT = re.compile(r"\bno (?:exact |matching |search )?(?:results?|match(?:es)?|items?|products?|entries|records?)\b(?! in\b)|\bnothing (?:was )?found\b|"
+                       r"\bdid you mean\b|\bshowing results for\b|\bcould ?n[o'\u2019]t find\b|\bpage (?:was )?not found\b", re.I)
+
+
+def says_number(text: str, value: str) -> bool:
+    """Does the page say the number of a code or id ("2616" of "RFC 2616")? One of two digits may stand anywhere."""
+    n = _PARTS["digits"](str(value))
+    return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
+
+
+def called_like(name: str, box: str) -> bool:
+    """Does a box go by the name a value was given: "children" and "Number of children", "price" and "Car price ($)"?"""
+    a, b = (re.findall(r"[a-z]{3,}", re.sub(r"([a-z])([A-Z])", r"\1 \2", str(x)).lower()) for x in (name, box))
+    return any(x[:4] == y[:4] and (x.startswith(y) or y.startswith(x) or len(x) > 4 < len(y)) for x in a for y in b)
+
+
+def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[str], box: str = "", alike: list | None = None) -> str | None:
+    """Which parameter a typed value is. Two can share a value (user name "user", password "user"; two adults and two children): a
+    password box takes the one named like a password, a box the one it is named like, and one not used yet goes before one that was.
+    Those that nothing tells apart are put in ``alike``."""
     names = [n for n, v in params.items() if v == value]
     if len(names) < 2:
         return names[0] if names else None
     def rank(n: str) -> tuple:
         pw = bool(re.search(r"pass|pwd|secret", n, re.I))
-        return (pw != password, n in used)
-    return sorted(names, key=rank)[0]
+        return (pw != password, not called_like(n, box))
+    names.sort(key=lambda n: (*rank(n), n in used))
+    same = [n for n in names if rank(n) == rank(names[0])]
+    if alike is not None and len(same) > 1:
+        alike.append(same)
+    return names[0]
 
 
 def _describe(step: dict) -> str:
@@ -724,6 +748,7 @@ class ActionRunner:
 
     def _also_said(self, skill: dict, task: str, values: dict[str, str]) -> None:
         """This wording led to the saved route and its answer was found there: next time it needs no model to see that."""
+        self._task = task
         said = templatize(task, values)
         words = re.findall(r"[^\W\d_]{3,}", re.sub(r"\{[^{}]*\}", " ", _URL_IN_TEXT.sub(" ", said)))
         if skill.get("secret_params") or len(words) < 2 or any(said.count("{" + n + "}") != 1 for n in skill.get("params") or []) or re.search(
@@ -806,11 +831,16 @@ class ActionRunner:
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
         if not start:
-            if no_such_part(skill, values):
+            if no_such_part(skill, values) or other_make(skill.get("makes") or {}, values, self._task) or any(
+                    len({_low(values.get(n)) for n in names}) > 1 for names in skill.get("alike") or []):
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
             tab.stood = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
         before, i = tab.stood, start
+        boxes = [n for n, s in enumerate(skill["steps"]) if s["verb"] in ("fill", "choose")]
+        shows = lambda text: [x for x in text.split("\n") if not any(x.startswith(f"Box {json.dumps(n, ensure_ascii=False)}:") for n in typed_in)]  # noqa: E731
+        typed_in = {fill_in((skill["steps"][n].get("target") or {}).get("name") or "", values) for n in boxes}
+        before_last = None  # what a page that works out its result at every box showed before the last one
         landed: tuple[str, str] | None = None  # the page a link was followed to: as recorded, as it is
         if start and (led := (skill["steps"][start - 1].get("after") or {}).get("url")):
             landed = (led, tab.url())
@@ -821,6 +851,9 @@ class ActionRunner:
             # other saved routes that did exactly this so far and this step too, but saw something else come of it
             twins = [a for a in alts if len(a["steps"]) > i and all(same_step(x, y) for x, y in zip(a["steps"][: i + 1], skill["steps"][: i + 1]))]
             t0 = time.monotonic()
+            if len(boxes) > 1 and i == boxes[-1] == len(skill["steps"]) - 1:
+                tab.wait_until(lambda _u, t: shows(t) != shows(tab.start_text), 0.6)
+                before_last = shows(tab.state()[1])
             who = self._named_by(step, values)
             if who and (known := (skill.get("picks") or {}).get(who, {}).get(str(i))):
                 step = {**step, "target": known, "picked": True}
@@ -916,6 +949,8 @@ class ActionRunner:
             # typing): it counts only once the page has answered what was typed, and has come to rest.
             reacted = tab.wait_until(lambda _u, t: t != tab.start_text, 3.0)
             tab.settle(quiet_ms=600)
+        if before_last not in (None, shows(tab.start_text)):  # it answered the boxes before: what it shows may still be their answer
+            tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
         trace.sent = list(tab.sent)
         if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
             tab.brisk = False
@@ -963,9 +998,12 @@ class ActionRunner:
     def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
         """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
-        head, path = tab.head(), unquote(urlsplit(tab.state()[0]).path)
+        head, path, text = tab.head(), unquote(urlsplit(tab.state()[0]).path), tab.state()[1]
+        if any(n in values and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
+                skill.get("says_none") is False and NO_RESULT.search(text)) or tab.status() >= 400:
+            return False
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
-        if skill.get("shown") and shows_other(skill, values, tab.state()[1]):
+        if skill.get("shown") and shows_other(skill, values, text):
             return False
         return not said or any((is_title if skill.get("titled") else names_page)(v, head) for v in values.values() if v) and all(names_page(v, head) or whole_in(v, path) for v in said)
 
@@ -1962,6 +2000,8 @@ class ActionRunner:
         typed_secrets = {str(r.get("value") or "") for r in out.get("recorded") or []
                          if (r.get("target") or {}).get("type") == "password"} - {""}
         parts: dict[str, str] = {}  # typed parts of a value, and the gap each stands for
+        alike: list[list[str]] = []  # names of values that were the same, in boxes that do not say which is which
+        composed: dict[str, str] = {}  # "year1" -> "{year}{*}", for year1=199001
         fixed_pages: set[str] = set()  # addresses that a number in them ties to one thing
 
         def address(u: str, own: bool = False) -> str:
@@ -1999,7 +2039,8 @@ class ActionRunner:
                 target2["near"] = templatize(target2.get("near") or "", params)
                 target2["cands"] = [c for c in target2.get("cands") or [] if not value_in(c, params)]
             box = (target or {}).get("tag") in ("input", "textarea", "select") and (target or {}).get("role") != "button"
-            v_name = _param_for(value, params, password=is_secret, used=used) if value and not row.get("gap") else None
+            v_name = _param_for(value, params, password=is_secret, used=used, alike=alike,
+                                box=" ".join(str((target or {}).get(k) or "") for k in ("name", "near")) if box else "") if value and not row.get("gap") else None
             part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) or len(value) < 2 else part_of(value, params)
             if part and not row.get("gap"):
                 parts[value] = part
@@ -2084,7 +2125,8 @@ class ActionRunner:
                     for nxt in (out.get("recorded") or [])[at + 1:]:
                         nxt_u = (nxt.get("after") or {}).get("url") or ""
                         if "?" in nxt_u:
-                            fields |= {k for k, v in parse_qsl(urlsplit(nxt_u).query) if str(value) in v and str(value) != v}
+                            composed |= {k: "".join(step["value"] if i % 2 else "{*}" if x else "" for i, x in enumerate(re.split(f"({re.escape(str(value))})", v, maxsplit=1)))
+                                         for k, v in parse_qsl(urlsplit(nxt_u).query) if str(value) in v and str(value) != v}
                             break
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
                 said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
@@ -2095,6 +2137,8 @@ class ActionRunner:
                 for k in ("before", "url"):
                     for unit, gap in units.items() if isinstance(where.get(k), str) else ():
                         where[k] = re.sub(r"(?<==)" + re.escape(unit) + r"(?=&|$)", lambda _m, gap=gap: gap, where[k], flags=re.I)
+                    for key, holds in composed.items() if isinstance(where.get(k), str) else ():
+                        where[k] = re.sub(rf"(?<=[?&]){re.escape(key)}=[^&]*", lambda _m, key=key, holds=holds: f"{key}={holds}", where[k])
                     if isinstance(where.get(k), str):
                         where[k] = open_words(open_fields(where[k], fields), beside)
             if row["verb"] == "fill" and v_name and len(value) > 2:
@@ -2153,6 +2197,15 @@ class ActionRunner:
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
+        used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
+        skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
+        if alike := [[n for n in names if n not in secret] for names in alike]:
+            skill["alike"] = alike
+        text = str(out.get("final_text") or "")
+        # the number that chose the page, where the page says it: another one's has that one's number
+        by_address = json.dumps([[s.get("value") if s["verb"] == "goto" else "", s.get("leads"), (s.get("after") or {}).get("url")] for s in steps] + [skill["start_url"]])
+        skill["says_number"] = [n for n in skill["makes"] if "{" + n in by_address and says_number(text, params[n])]
+        skill["says_none"] = bool(NO_RESULT.search(text))
         if not moved and not any((s.get("after") or {}).get("url") for s in steps):
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
         if any(n not in secret and is_title(v, out.get("head") or "") for n, v in params.items()):

@@ -297,8 +297,11 @@ const findAll = (spec) => {
     const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
   const all = listed().filter(vis);
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
-  if (spec.near && !((spec.firm || {}).near || []).length) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
-  hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
+  hit = all.filter(e => same(spec, e, true));  // the numbers in it may differ
+  // the one of just that name ("Octet 2"), but not where another stands beside what this one stood beside ("9 reviews" under "Top rated")
+  if (hit.length !== 1 && spec.near && !((spec.firm || {}).near || []).length) { const own = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+    if (own.length === 1 && (!hit.length || hit.includes(own[0]))) return [own, 'no-near']; }
+  if (hit.length) return [hit, 'loose'];
   // The task names the link, and what stood near it was about the first one ("FC Bayern Munich"): every link of that name
   // leads to the same place (a picture and a name in one card).
   if (((spec.firm || {}).name || []).length && spec.role === 'link' && !((spec.firm || {}).near || []).length) {
@@ -1026,6 +1029,8 @@ def _filled(m: re.Match, values: dict[str, str]) -> str:
     if m.group(1) not in values:
         return m.group(0)
     v = str(values[m.group(1)])
+    if m.group(2) == ":plain" and v.strip()[:1].isalnum():
+        return v.strip()  # it came without the sign
     return _PARTS[m.group(2)[1:]](v) if m.group(2) else v
 
 

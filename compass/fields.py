@@ -47,6 +47,8 @@ def month_of(text: str) -> date | None:
     m = re.fullmatch(rf"{_WORD},? (\d{{4}})|(\d{{4}})[-/](\d{{1,2}})|(\d{{1,2}})/(\d{{4}})", str(text).strip())
     if not m:
         return None
+    if m[3] and int(m[4]) == (int(m[3]) + 1) % 100:
+        return None  # "2011/12" is a season
     n, year = (_month(m[1]), m[2]) if m[1] else (int(m[4]), m[3]) if m[3] else (int(m[5]), m[6])
     return date(int(year), n, 1) if 1 <= n <= 12 and int(year) > 0 else None
 
@@ -67,7 +69,45 @@ def kind_of(value: str) -> str:
 
 def _code_parts(value: str) -> list[str]:
     s = str(value)
-    return re.findall(r"\d+", s) if s.count(".") >= 2 else re.findall(r"\d+(?:\.\d+)?", s)
+    return re.findall(r"\d+", s) if re.search(r"\d\.\d+\.\d", s) else re.findall(r"\d+(?:\.\d+)?", s)
+
+
+def _make(value: str, task: str, whole: bool = True) -> dict[str, str]:
+    """What a value is besides its number: the currency sign it has (or has in the task), the letters before it ("RFC"), and with
+    ``whole`` all that stands between its numbers ("#.#.#.#/#")."""
+    v = str(value).strip()
+    m = re.match(r"[$\u00a3\u20ac\u00a5]", v) or re.search(r"([$\u00a3\u20ac\u00a5])\s?" + re.escape(v) + r"(?![\w])(?![.,]\d)", task)
+    lead = re.fullmatch(r"([^\W\d_]{1,5})[-\u2010\u2011 ]?\d+", v) or re.search(  # "BCP 2616" in the task, with 2616 as the value
+        r"(?<![\w-])([A-Z]{2,5})[- ]?" + re.escape(v) + r"(?!\w)", task) if re.search(r"\d$", v) else None
+    return {"sign": "%" if v.endswith("%") else re.sub(r"[^$\u00a3\u20ac\u00a5]", "", m[0])[:1] if m else "", "lead": lead[1].casefold() if lead else "", "kind": kind_of(v),
+            **({"frame": re.sub(r"\s+", "", re.sub(r"\d+", "#", v.casefold()))} if whole else {})}
+
+
+def makes(steps: Any, values: dict[str, str], task: str) -> dict[str, dict[str, str]]:
+    """How the values that ``steps`` use were written when the route was learned, for ``other_make``. Numbers and codes only: a part of
+    them may be all that is typed, and what is left out then says nothing on the page."""
+    said, out = str(steps), {}
+    for n, v in values.items():
+        parts = set(re.findall(r"\{" + re.escape(n) + r"(?::(\w+))?\}", said))
+        if parts and re.search(r"\d", str(v)) and kind_of(v) in ("number", "code"):
+            out[n] = {**_make(v, task, any(re.fullmatch(r"n\d+of\d+", p) for p in parts)), "part": "plain" if "plain" in parts else ""}
+    return out
+
+
+def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task: str) -> str:
+    """The value that is no other one of the same sort: pounds for dollars, BCP 793 for RFC 2616, "v1.2.3-4" for an address. One
+    without the sign or the letters may be the same sort."""
+    for n, was in learned.items():
+        if n not in values:
+            continue
+        now = _make(values[n], task, "frame" in was)
+        if any(now["lead"] and now["lead"] in str(v).casefold().split() for k, v in values.items() if k != n):
+            now["lead"] = ""  # it is a value of its own ("NYC 10001")
+        if now["sign"] and now["sign"] != was["sign"] or was["lead"] and now["lead"] and now["lead"] != was["lead"] or now.get("frame") != was.get("frame") or (
+                now["kind"] not in ("number", was["kind"])) or was["part"] == "plain" and was["kind"] == "number" and not re.fullmatch(
+                r"[$\u00a3\u20ac\u00a5]? ?\d[\d.,]*", str(values[n]).strip()):
+            return n
+    return ""
 
 
 def _numbers(n: int, of: int) -> Callable[[str], str]:

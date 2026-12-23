@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions, several, told
-from compass.act_runner import ActionRunner, commit_steps
+from compass.act_runner import ActionRunner, called_like, commit_steps
 from compass.actions import (
     AMOUNT,
     _low,
@@ -218,19 +218,22 @@ def asks_two(task: str, other: frozenset[str]) -> bool:
     return any({_stem(w) for w in p} - other for p in pairs if not set(p) & (_PLAINLY | _LITTLE))
 
 
-def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str, Any]], done: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """The boxes of a form that already say what the task names ("Pea gravel" in a list), as steps of their own when the client
-    fills in the others: left out, the saved route would keep that value for a task with another one."""
+    fills in the others: left out, the saved route would keep that value for a task with another one. A number says little: the box
+    has to go by its name as well ("Rooms: 2" is not the two children). ``done``: the steps of this task before these."""
     if not any(x.get("verb") in ("fill", "choose") for x in steps):
         return []
     els = obs.get("els") or []
     want = Counter(squash(v).casefold() for v in given.values() if squash(v))
-    typed = Counter(squash(str(x.get("value") or "")).casefold() for x in steps if x.get("verb") in ("fill", "choose"))
+    typed = Counter(squash(str(x.get("value") or "")).casefold() for x in [*(done or []), *steps] if x.get("verb") in ("fill", "choose"))
     out = []
     for v_low, need in want.items():
         if typed[v_low] >= need:
             continue
         at = [i for i, e in enumerate(els) if e.get("role") in ("combobox", "textbox", "spinbutton", "listbox") and squash(str(e.get("value") or "")).casefold() == v_low and not any(x.get("el") == i for x in steps)]
+        if re.search(r"\d", v_low) or len(v_low) < 4:
+            at = [i for i in at if any(called_like(n, f"{els[i].get('name') or ''} {els[i].get('near') or ''}") for n, v in given.items() if squash(v).casefold() == v_low)]
         if len(at) == 1:
             out.append({"verb": "choose" if els[at[0]].get("options") else "fill", "el": at[0], "value": str(els[at[0]]["value"])})
     return out
@@ -675,7 +678,7 @@ class AgentActions:
             return self._seen(s, {"ok": True, "status": "driving", "session_id": s.sid}, sees[-1])
         steps = [x for x in steps if x.get("verb") not in ("look", "see")]
         s.look = looks[-1] if looks else s.look
-        steps = [*[x for x in set_already(s.obs, s.given, steps) if not any(
+        steps = [*[x for x in set_already(s.obs, s.given, steps, s.recorded) if not any(
             r.get("verb") in ("fill", "choose") and (r.get("target") or {}).get("name") == s.obs["els"][x["el"]].get("name") for r in s.recorded)], *steps]
         if not steps:
             s.shown = ""  # asks for the whole page
@@ -855,6 +858,7 @@ class AgentActions:
 
     def _replay(self, task, url, site, key, allow_sends, web, skill, values, how, look: str = "") -> dict[str, Any]:
         store = self.eng.store
+        self.runner._task = task
         login = getattr(web, "login", None)
         trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
                       planned_steps=len(skill["steps"]), private=login is not None)
