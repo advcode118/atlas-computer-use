@@ -40,7 +40,8 @@ def test_what_only_asks_may_post(agent, path, box, button):
 
 
 @pytest.mark.parametrize("path, box, button", [("/cart", "How many", "Calculate"), ("/x", "How many", "Submit"), ("/x", "How many", "Save"), ("/x", "E-mail", "Get it"), ("/x", "Your message", "Check"),
-                                               ("/x", "How many", "Get started"), ("/x", "How many", "Check out"), ("/x", "How many", "Add to cart")])
+                                               ("/x", "How many", "Get started"), ("/x", "How many", "Check out"), ("/x", "How many", "Add to cart"),
+                                               ("/api/searches", "Keyword", "Save this search"), ("/search/alerts", "Keyword", "Create an alert"), ("/apply", "How many", "Go ahead"), ("/apply", "How many", "Calculate"), ("/leads", "How many", "Get my result")])
 def test_what_sends_still_stops(agent, path, box, button):
     r = press(agent, "/page", FORM % (path, box, button), box, button)
     assert r["status"] == "approval_required" and "It is done" not in str(r), r

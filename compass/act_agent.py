@@ -45,7 +45,7 @@ from compass.actions import (
 )
 from compass.approvals import Yes, binding
 from compass.fields import kind_of
-from compass.guards import commits_request
+from compass.guards import commits_request, only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
@@ -304,10 +304,6 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
     return (out, left) if needed <= set(out) else None
 
 
-def only_reads(route: dict) -> bool:
-    return not any(x.get("sends") and not x.get("asks") or x.get("commits") for x in route["steps"])
-
-
 AT_ONCE, OTHERS_S, MOST = 4, 40.0, 50  # other things side by side, the seconds in which they begin (a client waits about a minute), and how many
 
 
@@ -449,10 +445,9 @@ class AgentActions:
             if blocked:
                 return {"ok": False, "status": "approval_required", "error": blocked}
             s.task = task
-            s.commit_approved = s.web._approved = bool(allow_sends)  # for this task; the last one's does not carry over
+            s.commit_approved = bool(allow_sends)  # for this task; the last one's does not carry over
             s.web.yes.turn()
-            s.web.confirm = s.tab.confirm = s.web.yes if allow_sends else None
-            s.web._stops = (lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)) if allow_sends else None
+            self._allow(s)
             s.tab.words = task_words(task)
             s.tab.start_url = cur_url or s.tab.start_url
             s.tab.start_text = cur_text
@@ -517,6 +512,8 @@ class AgentActions:
         if allow_sends:
             web.confirm = web.yes  # ordinary sends go; what commits needs its own yes from the user
         near: list[dict[str, Any]] = []
+        afresh = lambda: self._start(task, start_url, allow_sends=allow_sends, skill_id="new", values=values, confirmed=confirmed, ask=ask,  # noqa: E731
+                                     approved=approved, picture=picture, look=look)
         try:
             if skill_id:  # the page that was opened beside the offer of saved routes has done its work
                 for s in [x for x in list(self._sessions.values()) if x.offered and (x.task, x.url) == (task, url) and not x.history]:
@@ -528,14 +525,18 @@ class AgentActions:
                 if skill is None and other[0]:
                     skill, vals, how = other
                 if skill is None and guess and not skill_id and not pieces:
-                    out = self._replay(task, url, site, key, allow_sends, web, *guess, "likely")
+                    if (out := self._replay(task, url, site, key, allow_sends, web, *guess, "likely"))["status"] == "approval_required":
+                        return afresh()
                     if out["status"] == "verified":
                         out.update(ok=True, status="likely")
                         out["answers"] = fill_in(guess[0]["summary"], guess[1])
                         out["note"] = "This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\"new\""
                     return out
-                if skill is None and ahead and not skill_id and not pieces:
-                    return self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look)
+                if skill is None and ahead and not skill_id and not pieces and login is None:
+                    out = self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look)
+                    return afresh() if out["status"] == "approval_required" else out
+            if how == "ahead" and login is not None:
+                skill = None  # in someone's account a page may change something by being opened
             if skill_id not in ("", "new") and skill is None:
                 web.close()
                 return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
@@ -627,6 +628,8 @@ class AgentActions:
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
             return gone  # still signed out, or in the wrong account: do nothing there
+        if s.web._approved != s.commit_approved:
+            self._allow(s)  # these are the client's own steps again
         s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
         try:
             batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history, most=MOST_STEPS)
@@ -775,8 +778,7 @@ class AgentActions:
                 if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else
                     fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
-        guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and not any(
-            x.get("sends") and not x.get("asks") or x.get("commits") for x in fit[0][0]["steps"]) else None
+        guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and only_reads(fit[0][0]) else None
         return None, {}, "", [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [], "steps": len(r["steps"]),
                                "here": same_kind(r["start_url"], url) or reads_like(r, url, given)} for _, r in near[:6]], guess, step_ahead
 
@@ -795,6 +797,8 @@ class AgentActions:
         # an address the route's own does not lead to ("/breeds/list" for "/breeds/{breed}") may be another thing's: it or its heading has to name this one
         said = re.sub(r"[-_+./&=?]+", " ", unquote_plus(urlsplit(url).path + "?" + urlsplit(url).query)).casefold()
         headed = own_page(skill) or bool(begin) and not any(re.search(rf"(?<![^\W_]){re.escape(re.sub(r'[-_+./&=?]+', ' ', v).strip().casefold())}(?![^\W_])", said) for v in values.values())
+        if how in ("likely", "ahead"):  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
+            web._approved, web.confirm = False, None
         got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
         return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
@@ -865,7 +869,7 @@ class AgentActions:
         out = self._page(s, status="driving")
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
         at = trace.failed_at or 0
-        if how != "pieces" and why in ("target_missing", "target_ambiguous") and at < len(skill["steps"]) and self.runner._named_by(
+        if how not in ("pieces", "ahead", "likely") and why in ("target_missing", "target_ambiguous") and at < len(skill["steps"]) and self.runner._named_by(
                 skill["steps"][at], values) and not any(x.get("commits") for x in skill["steps"][at:]):
             s.rest = (skill, how)
             out["hint"] += (f"\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): "
@@ -909,6 +913,13 @@ class AgentActions:
         if kind == "wrong_account":
             return {"ok": False, "status": "wrong_account", "error": f"WRONG_ACCOUNT: {why}"}
         return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
+
+    @staticmethod
+    def _allow(s: _Session) -> None:
+        """What the user allowed for this task: ordinary sends go, what commits needs its own yes."""
+        s.web._approved = s.commit_approved
+        s.web.confirm = s.tab.confirm = s.web.yes if s.commit_approved else None
+        s.web._stops = (lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)) if s.commit_approved else None
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:
         tab.words = task_words(task)

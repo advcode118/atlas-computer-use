@@ -39,7 +39,7 @@ _STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?
 
 # Paths that do something for the user. Even a step that only asks a question does not post there without a yes.
 _ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(?:ments?)?|purchases?|subscri\w*|newsletter|log-?in|sign-?(?:in|up)|register|accounts?|password|contact|comments?"
-                   r"|reviews?|messages?|votes?|likes?|follow|favou?rites?|bookmarks?|delete|remove|upload|donat\w*|book(?:ings?)?|reserv\w*|transfer|auth\w*|token)(?![a-z])", re.I)
+                   r"|appl(?:y|ications?)|leads?|enquir\w*|inquir\w*|alerts?|saved?|reviews?|messages?|votes?|likes?|follow|favou?rites?|bookmarks?|delete|remove|upload|donat\w*|book(?:ings?)?|reserv\w*|transfer|auth\w*|token)(?![a-z])", re.I)
 
 
 # Hosts that only serve adverts. Nothing a task asks for comes from them, and pages with them never come to rest.
@@ -605,7 +605,7 @@ def _guard_for(web: Web, refused: list | None = None):
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.
             path, step = urlsplit(request.url).path, getattr(web, "_step", "")
-            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(path) and not (
+            if (web._acted or request.is_navigation_request()) and (not _SEARCHY.search(path) or getattr(web, "_does", False)) and not (
                     step == "asks" and request.method.upper() == "POST" and not _ACTS.search(path) and not _other_site(request)):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly,
                 # and so is whatever it posts when the step only opened a link.

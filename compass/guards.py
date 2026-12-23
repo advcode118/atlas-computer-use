@@ -12,6 +12,8 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from compass.verify import check_safe_request
+
 _COMMIT = re.compile(
     r"^\W*(?:yes\b\W*)?(?:(?:confirm|submit|complete|finish|i want to)\b\W*(?:and |& |to |my |your |the )*)?("
     r"buy|purchase|pay|place (?:my |your |the |an? )?(?:order|bid)|bid|order(?= now|$)|"
@@ -62,10 +64,11 @@ STAKES_JS = "(e) => {" + DEEP_JS + r"""
 
 # What a step is for, where sending is not allowed: it "asks" for something the page then shows, it only "looks", or neither is
 # beyond doubt. Pages post for all three; only a search or a sum may, and a page's own notes of what was looked at are dropped.
-_ASKS = re.compile(r"^\W*(?:search|find(?! out more)|go\b|look ?up|calc|comput|convert|count|encod|decod|encrypt|decrypt|translat|check(?! ?(?:out|in)\b)|show|view|get(?! (?:started|a quote|quote|in touch|the app|access))\b|"
+_ASKS = re.compile(r"^\W*(?:search|find(?! out more)|go(?=\W*$)|look ?up|calc|comput|convert|count|encod|decod|encrypt|decrypt|translat|check(?! ?(?:out|in)\b)|show|view|get(?! (?:started|a quote|quote|in touch|the app|access))\b|"
                    r"see\b|display|filter|appl(?:y|ied) (?:the )?filter|sort|factor|revers|generat|solve|evaluat|compar|analy[sz]|test\b|validat|format|"
                    r"such|recherch|chercher|busca|cerca\b|zoek|berechn|calcul|umrechn|c[oó]nvert)", re.I)
 _DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|join|subscribe|add|create|pay|buy|order|book|reserve|donate|continue|next|apply|reply|comment|upload|delete|remove|vote)\b", re.I)
+DOES_FOR_YOU = re.compile(r"^\W*(?:save|send|post|publish|(?:un)?subscribe|follow|delete|vote|donate|buy|pay|(?:create|set|add) (?:an? |my |new )*(?:\w+ )?(?:alert|account|list|reminder))\b", re.I)  # "Save this search" posts to an address that says "search"
 _ANSWERS = re.compile(r"^\W*(?:i )?(?:accept|agree|allow|reject|decline|deny|refuse|ok(?:ay)?|got it|only (?:necessary|essential)|(?:necessary|essential) only|continue without|save (?:my )?(?:choices|preferences|settings))\b", re.I)
 PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
   const txt = x => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim(), label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x).slice(0, 200)) || x.title || '').trim();
@@ -108,6 +111,29 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
     if verb in ("fill", "choose", "check", "uncheck"):
         return "asks" if about.get("search") or asks or not does and not about.get("long") else ""
     return ""
+
+
+_PERSONAL = re.compile(r"password|e-?mail|phone|\btel\b|\bname\b|surname|address|\bcard\b|\bcv[vc]\b|message|comment|review|feedback|question|birth", re.I)
+_MOVES_ON = re.compile(r"^\W*(?:next|continue|apply (?:the )?filters?)\W*$", re.I)
+
+
+def only_reads(route: dict[str, Any]) -> bool:
+    """May the steps of a saved route be done for a task that asks something else? Only when none of them can be taken for doing
+    something: in doubt it may not. A page may act without posting ("Unsubscribe" as a link), so the names count too."""
+    said = re.sub(r"^\W*(?:please|go to \S+ and|on \S+,?)\s+", "", str(route.get("summary") or ""), flags=re.I)
+    if _COMMIT.match(said) or DOES_FOR_YOU.match(said) or check_safe_request(said, str(route.get("start_url") or "")):
+        return False
+    for step in route["steps"]:
+        t = step.get("target") or {}
+        name = str(t.get("name") or "")
+        if step.get("commits") or step.get("sends") and not step.get("asks") or step["verb"] == "upload" or _REQUEST.search(urlsplit(str((step.get("after") or {}).get("url") or "")).path):
+            return False
+        if step["verb"] in ("fill", "choose", "check", "uncheck"):
+            if t.get("type") in ("password", "email", "tel", "file") or _PERSONAL.search(name):
+                return False
+        elif len(name) <= 80 and (_COMMIT.match(name) or _DOES.search(name)) and not (_ASKS.match(name) or _ANSWERS.match(name) or _MOVES_ON.match(name)):
+            return False
+    return True
 
 
 def commits(verb: str, value: str, about: dict[str, Any]) -> str:

@@ -5,6 +5,7 @@ import pytest
 
 from compass.act_agent import AgentActions, loosely, says
 from compass.actions import same_option
+from compass.guards import only_reads
 from compass.fields import in_boxes, kind_of, month_of, same_month
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_agent_routes import _files
@@ -50,15 +51,56 @@ def test_what_the_steps_had_no_use_for_is_named_and_nothing_is_said_to_be_proven
 
 
 def test_steps_that_may_do_something_are_not_done_ahead(tmp_path, shop, page):  # noqa: F811
-    route = lambda *steps: {"steps": [{"verb": "click", "target": {"name": "Go"}, **x} for x in steps]}  # noqa: E731
-    from compass.act_agent import only_reads
-    assert only_reads(route({}, {"sends": True, "asks": True})) and not only_reads(route({"sends": True})) and not only_reads(route({"commits": True, "sends": True, "asks": True}))
-    acts, url = _learn(tmp_path, shop, page)
-    skill = acts.eng.store.all_action_skills()[0]
-    skill["steps"][-1]["sends"] = True
-    acts.eng.store.save_action_skill(skill)
-    out = acts.start("What is the total interest on a $12,000 car paid off in 24 months?", url, values={"car price": "12000", "months": "24"})
-    assert "saved_steps" not in out and "Total interest" not in out["page"], out
+    def route(*steps, summary="Find the price of {thing}", start="https://a.com/"):
+        return {"summary": summary, "start_url": start, "steps": [{"verb": "click", **x, "target": {"name": "Search", **x.get("target", {})}} for x in steps]}
+    named = lambda name, **x: route({"target": {"name": name}, **x})  # noqa: E731
+    for name in ("Search", "Calculate", "Next", "Continue", "Accept all cookies", "Apply filters", "Show results", "Geography"):
+        assert only_reads(named(name)), name
+    for name in ("Unsubscribe", "Submit application", "Save this search", "Create alert", "Sign up", "Get a quote and send", "Delete", "Add to cart", "Book now", "Apply now", "Vote", "Register interest"):
+        assert not only_reads(named(name)), name
+    for bad in (named("Search", sends=True), named("Search", sends=True, asks=True, commits=True), route({"after": {"url": "/newsletter/unsubscribe"}}), route({"verb": "upload"}),
+                route({"verb": "fill", "target": {"name": "Your name"}}), route({"verb": "fill", "target": {"name": "Contact", "type": "email"}}), route({}, summary="Unsubscribe {name} from the newsletter")):
+        assert not only_reads(bad), bad
+    assert only_reads(named("Search", sends=True, asks=True))
+
+
+FORM = """<label>%s <input id=a aria-label='%s'></label><button onclick="fetch('/%s',{method:'POST',body:a.value});o.textContent='Result: '+a.value.length">%s</button><p id=o></p>"""
+
+
+@pytest.mark.parametrize(("box", "button", "to", "runs"), [("Amount", "Calculate", "count", True), ("Amount", "Register interest", "interest", False), ("Your e-mail", "Get price", "lead", False),
+                                                          ("Keyword", "Save search", "alerts", False), ("Amount", "Go ahead", "apply", False)])
+def test_a_route_learned_with_a_yes_sends_nothing_for_another_task(tmp_path, shop, page, box, button, to, runs):  # noqa: F811
+    at = _files(shop, page, [("/form", "Form", FORM % (box, box, to, button))])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    task = f"Fill in the form with {{}}, press {button} and tell me the result"
+    one = acts.start(task.format("alpha"), at("/form"), values={"what": "alpha"}, allow_sends=True)
+    n = {e.get("name"): i for i, e in enumerate(acts._sessions[one["session_id"]].obs["els"])}
+    acts.step(one["session_id"], [{"verb": "fill", "el": n[box], "value": "alpha"}, {"verb": "click", "el": n[button]}])
+    assert acts.done(one["session_id"], "5", "Result: 5")["learned"]
+    posts = lambda: [w for w in shop.writes if to in w["path"]]  # noqa: E731
+    before = len(posts())
+    for allow in (False, True):  # a yes for the new task is no yes to the steps of the old one
+        out = acts.start("What does the form say of the word gamma?", at("/form"), values={"word": "gamma"}, allow_sends=allow)
+        assert ("saved_steps" in out) is runs and out["status"] == "driving", out
+        assert runs or len(posts()) == before
+        acts.close(out["session_id"])
+
+
+def test_the_live_page_is_asked_again_whatever_was_saved(tmp_path, shop, page):  # noqa: F811
+    """The saved step says that it only asks. The page has changed: the same button now sends an application."""
+    form = "<form action='/count' method=post><label>Amount <input name=a></label>%s<button>Calculate</button></form><p>Result: 5</p>"
+    at = _files(shop, page, [("/sum", "Sum", FORM % ("Amount", "Amount", "count", "Calculate"))])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Work out the sum for 12345", at("/sum"), values={"amount": "12345"}, allow_sends=True)
+    n = {e.get("name"): i for i, e in enumerate(acts._sessions[one["session_id"]].obs["els"])}
+    acts.step(one["session_id"], [{"verb": "fill", "el": n["Amount"], "value": "12345"}, {"verb": "click", "el": n["Calculate"]}])
+    assert acts.done(one["session_id"], "5", "Result: 5")["learned"]
+    _files(shop, page, [("/sum", "Sum", form % "<label>Your e-mail <input name=e type=email></label>")])
+    before = len(shop.writes)
+    out = acts.start("What comes out for 678 on that page?", at("/sum"), values={"amount": "678"}, allow_sends=True)
+    assert out["status"] == "driving" and "saved_steps" not in out and len(shop.writes) == before, out
+    got = acts.step(out["session_id"], [{"verb": "look", "value": "Amount"}])
+    assert got["ok"], got
 
 
 def test_a_sum_that_is_posted_only_asks_also_when_sending_was_allowed(tmp_path, shop, page):  # noqa: F811

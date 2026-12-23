@@ -40,7 +40,7 @@ from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata,
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import DEEP_JS, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
+from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
@@ -2048,7 +2048,7 @@ class Tab:
     def _purpose(self, verb: str, sel: str, value: str) -> str:
         """What the page may post for this step when sending was not allowed: see ``compass.guards.purpose``."""
         web = self.session._web
-        self.only_asks = False
+        self.only_asks = web._does = False
         account = self.committed or getattr(web, "_state", None) or getattr(web, "basic", None)
         if account:
             return ""  # in someone's account, where a setting may save itself
@@ -2062,6 +2062,7 @@ class Tab:
             raise
         except Exception:  # noqa: BLE001 - when in doubt, sending needs a yes
             return ""
+        web._does = verb in ("click", "press") and bool(DOES_FOR_YOU.match(str(about.get("name") or ""))) and not about.get("cookies")
         what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
         self.only_asks = bool(what)  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
         return "" if web._approved else what
