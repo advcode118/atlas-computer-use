@@ -640,7 +640,7 @@ class AgentActions:
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
             return gone  # still signed out, or in the wrong account: do nothing there
-        if s.web._approved != s.commit_approved:
+        if s.web._sends_nothing:
             self._allow(s)  # these are the client's own steps again
         s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
         try:
@@ -810,7 +810,7 @@ class AgentActions:
         said = re.sub(r"[-_+./&=?]+", " ", unquote_plus(urlsplit(url).path + "?" + urlsplit(url).query)).casefold()
         headed = own_page(skill) or bool(begin) and not any(re.search(rf"(?<![^\W_]){re.escape(re.sub(r'[-_+./&=?]+', ' ', v).strip().casefold())}(?![^\W_])", said) for v in values.values())
         if how in ("likely", "ahead"):  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
-            web._approved, web.confirm = False, None
+            web._approved, web.confirm, web._sends_nothing = False, None, True
         got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
         return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
@@ -929,7 +929,7 @@ class AgentActions:
     @staticmethod
     def _allow(s: _Session) -> None:
         """What the user allowed for this task: ordinary sends go, what commits needs its own yes."""
-        s.web._approved = s.commit_approved
+        s.web._approved, s.web._sends_nothing = s.commit_approved, False
         s.web.confirm = s.tab.confirm = s.web.yes if s.commit_approved else None
         s.web._stops = (lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)) if s.commit_approved else None
 

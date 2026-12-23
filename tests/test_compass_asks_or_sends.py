@@ -117,3 +117,18 @@ def test_a_book_is_not_a_booking(task, asks):
                                        ("https://checkout.shop.co.uk/", True), ("https://www.booking.com/checkout", True), ("https://order.example.co.uk/", True)])
 def test_a_site_called_booking_may_be_read(url, asks):
     assert bool(check_safe_request("tell me the cheapest hotel in Bath", url)) is asks
+
+
+@pytest.mark.parametrize(("path", "body", "goes"), [("/search", "q=tea", True), ("/graphql", '{"query":"query { tea }"}', True), ("/search", "q=tea&save=1&subscribe=1", False),
+                                                    ("/graphql", '{"query":"mutation { subscribe }"}', False), ("/graphql", '{"query":"\\n  mutation Add($a: Int) { add }"}', False)])
+def test_a_search_that_also_does_something(agent, path, body, goes):
+    html = "<input aria-label=Keyword><button onclick='fetch(" + repr(path).replace("'", '"') + ", {method: \"POST\", body: this.dataset.b}).then(() => { o.innerText = \"It is done\" })' data-b='" + body + "'>Search</button><p id=o></p>"
+    r = press(agent, "/page", html, "Keyword", "Search")
+    assert ("It is done" in str(r)) is goes, r
+
+
+def test_an_address_that_ends_in_the_noun_pay_does_not_act_by_being_opened():
+    from atlas.compass.pageweb import OPENED_ACTS
+
+    assert not any(OPENED_ACTS.search(x) for x in ("/calculate-your-redundancy-pay/y/2020-01-02", "/holiday-pay", "/payments-explained", "/sending-parcels"))
+    assert all(OPENED_ACTS.search(x) for x in ("/pay", "/invoice/12/pay", "/pay-now", "/review-and-pay", "/quick-pay/3", "/cancel/12", "/vote", "/unsubscribe"))

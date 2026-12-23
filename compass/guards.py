@@ -12,6 +12,7 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from atlas.compass.pageweb import OPENED_ACTS
 from compass.verify import check_safe_request
 
 _COMMIT = re.compile(
@@ -113,20 +114,26 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
     return ""
 
 
-_PERSONAL = re.compile(r"password|e-?mail|phone|\btel\b|\bname\b|surname|address|\bcard\b|\bcv[vc]\b|message|comment|review|feedback|question|birth", re.I)
+_PERSONAL = re.compile(r"password|e-?mail|courriel|correo|phone|\btel\b|t[e\u00e9]l[e\u00e9]f|mobile|handy|\bcell\b|^\W*names?\W*$|(?:your|first|last|full|middle|user|family|given)[ _-]?name|surname|\bcall you\b|\b(?:pr[e\u00e9])?nom\b|\b(?:vor|nach)name|nombre|apellido|cognome|"
+                       r"address|adress|direcci[o\u00f3]n|indirizzo|\bcard\b|\bcv[vc]\b|\biban\b|message|nachricht|mensaje|comment|review|feedback|question|birth|geburt|naissance", re.I)
 _MOVES_ON = re.compile(r"^\W*(?:next|continue|apply (?:the )?filters?)\W*$", re.I)
 
 
 def only_reads(route: dict[str, Any]) -> bool:
-    """May the steps of a saved route be done for a task that asks something else? Only when none of them can be taken for doing
-    something: in doubt it may not. A page may act without posting ("Unsubscribe" as a link), so the names count too."""
+    """May the steps of a saved route be done for a task that asks something else? Only when they sent nothing at all but the
+    answer to a cookie notice, and no name or address among them can be taken for doing something. In doubt they may not: a page
+    may call it "Calculate" and post an application, or act by being opened ("/cancel/12")."""
     said = re.sub(r"^\W*(?:please|go to \S+ and|on \S+,?)\s+", "", str(route.get("summary") or ""), flags=re.I)
     if _COMMIT.match(said) or DOES_FOR_YOU.match(said) or check_safe_request(said, str(route.get("start_url") or "")):
         return False
     for step in route["steps"]:
         t = step.get("target") or {}
         name = str(t.get("name") or "")
-        if step.get("commits") or step.get("sends") and not step.get("asks") or step["verb"] == "upload" or _REQUEST.search(urlsplit(str((step.get("after") or {}).get("url") or "")).path):
+        notice = step.get("asks") and bool(_ANSWERS.match(name))
+        if step.get("commits") or step.get("sends") and not notice or step["verb"] == "upload":
+            return False
+        to = [str((step.get("after") or {}).get("url") or ""), str(t.get("href") or ""), str(step.get("value") or "") if step["verb"] == "goto" else ""]
+        if any(OPENED_ACTS.search(urlsplit(x).path) for x in to):
             return False
         if step["verb"] in ("fill", "choose", "check", "uncheck"):
             if t.get("type") in ("password", "email", "tel", "file") or _PERSONAL.search(name):

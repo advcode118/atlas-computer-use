@@ -42,6 +42,20 @@ _ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(
                    r"|appl(?:y|ications?)|leads?|enquir\w*|inquir\w*|alerts?|saved?|reviews?|messages?|votes?|likes?|follow|favou?rites?|bookmarks?|delete|remove|upload|donat\w*|book(?:ings?)?|reserv\w*|transfer|auth\w*|token)(?![a-z])", re.I)
 
 
+# Addresses that may act by only being opened: "/cancel/12", "/vote?x=yes".
+OPENED_ACTS = re.compile(r"(?<![a-z])(?:cancel|vote|(?:un)?subscribe|delete|remove|confirm|approve|accept|reject|log-?out|sign-?out|check-?out|add-to-\w+|(?:de)?activate|submit|apply|register|join|purchase|donate|follow|send"
+                         r"|(?:(?<![a-z]-)|(?<=and-)|(?<=to-)|(?<=now-)|(?<=quick-)|(?<=click-)|(?<=auto-)|(?<=bill-))pay)(?![a-z])", re.I)  # not "sick-pay"
+# What a search or a query is posted with when it also changes something.
+_ALSO_ACTS = re.compile(r"""^\s*mutation\b|["']query["']\s*:\s*["'](?:\s|\\n)*mutation\b|(?:^|[&,{\s"'])(?:save|subscribe|newsletter|notify|alert|opt_?in)\w*["']?\s*[=:]\s*["']?(?:1|true|on|yes)\b""", re.I)
+
+
+def _also_acts(request) -> bool:
+    try:
+        return bool(_ALSO_ACTS.search(request.post_data or ""))
+    except Exception:  # noqa: BLE001 - not text
+        return False
+
+
 # Hosts that only serve adverts. Nothing a task asks for comes from them, and pages with them never come to rest.
 _ADVERTS = re.compile(r"(?:^|\.)(?:doubleclick\.net|googlesyndication\.com|adnxs\.com|amazon-adsystem\.com|criteo\.(?:com|net)"
                       r"|rubiconproject\.com|pubmatic\.com|openx\.net|casalemedia\.com|adsrvr\.org|3lift\.com|bidswitch\.net"
@@ -349,6 +363,7 @@ class Web:
         self._choice = choice or BrowserChoice()
         self.pictures = False  # load images and fonts too: only when a picture of the page is wanted
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
+        self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
         self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
@@ -601,12 +616,18 @@ def _guard_for(web: Web, refused: list | None = None):
             if refused is not None:
                 refused.append(f"{request.method} {request.url[:300]}")
             return route.abort()
+        if web._sends_nothing and web._acted and request.is_navigation_request() and not _in_frame(request) and OPENED_ACTS.search(urlsplit(request.url).path):
+            for log in (web.blocked, refused):
+                if log is not None:
+                    log.append(f"{request.method} {request.url[:300]}")
+            return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.
             path, step = urlsplit(request.url).path, getattr(web, "_step", "")
-            if (web._acted or request.is_navigation_request()) and (not _SEARCHY.search(path) or getattr(web, "_does", False)) and not (
-                    step == "asks" and request.method.upper() == "POST" and not _ACTS.search(path) and not _other_site(request)):
+            asks = _SEARCHY.search(path) and not getattr(web, "_does", False) or (
+                step == "asks" and request.method.upper() == "POST" and not _ACTS.search(path) and not _other_site(request))
+            if (web._acted or request.is_navigation_request()) and (not asks or web._sends_nothing or _also_acts(request)):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly,
                 # and so is whatever it posts when the step only opened a link.
                 if (step or not web._acted) and _in_frame(request) and request.is_navigation_request() or step and _embedded(request):

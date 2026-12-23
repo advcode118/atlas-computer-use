@@ -60,15 +60,16 @@ def test_steps_that_may_do_something_are_not_done_ahead(tmp_path, shop, page):  
     for name in ("Unsubscribe", "Submit application", "Save this search", "Create alert", "Sign up", "Get a quote and send", "Delete", "Add to cart", "Book now", "Apply now", "Vote", "Register interest"):
         assert not only_reads(named(name)), name
     for bad in (named("Search", sends=True), named("Search", sends=True, asks=True, commits=True), route({"after": {"url": "/newsletter/unsubscribe"}}), route({"verb": "upload"}),
-                route({"verb": "fill", "target": {"name": "Your name"}}), route({"verb": "fill", "target": {"name": "Contact", "type": "email"}}), route({}, summary="Unsubscribe {name} from the newsletter")):
+                route({"verb": "fill", "target": {"name": "Your name"}}), route({"verb": "fill", "target": {"name": "Courriel"}}), route({"after": {"url": "/cancel/12?price=3"}}), route({"after": {"url": "/vote?x=yes"}}), route({"verb": "fill", "target": {"name": "Contact", "type": "email"}}), route({}, summary="Unsubscribe {name} from the newsletter")):
         assert not only_reads(bad), bad
-    assert only_reads(named("Search", sends=True, asks=True))
+    assert not only_reads(named("Calculate", sends=True, asks=True)) and only_reads(named("Accept all", sends=True, asks=True))  # a cookie notice
+    assert only_reads(route({"verb": "fill", "target": {"name": "Species name"}}, {"after": {"url": "/book/golden-hours"}}))
 
 
 FORM = """<label>%s <input id=a aria-label='%s'></label><button onclick="fetch('/%s',{method:'POST',body:a.value});o.textContent='Result: '+a.value.length">%s</button><p id=o></p>"""
 
 
-@pytest.mark.parametrize(("box", "button", "to", "runs"), [("Amount", "Calculate", "count", True), ("Amount", "Register interest", "interest", False), ("Your e-mail", "Get price", "lead", False),
+@pytest.mark.parametrize(("box", "button", "to", "runs"), [("Amount", "Calculate", "count", False), ("Keyword", "Search", "search", False), ("Amount", "Register interest", "interest", False), ("Your e-mail", "Get price", "lead", False),
                                                           ("Keyword", "Save search", "alerts", False), ("Amount", "Go ahead", "apply", False)])
 def test_a_route_learned_with_a_yes_sends_nothing_for_another_task(tmp_path, shop, page, box, button, to, runs):  # noqa: F811
     at = _files(shop, page, [("/form", "Form", FORM % (box, box, to, button))])
@@ -168,6 +169,36 @@ def test_only_a_code_is_spread_over_boxes():
         assert not any(r.get("gap") for r in in_boxes([row(p) for p in parts], {"x": whole})), whole
     skill = {"steps": [row("{size:n1of3}"), row("{size:n2of3}"), row("{size:n3of3}")]}
     assert not no_such_part(skill, {"size": "225/45R17"}) and all(no_such_part(skill, {"size": v}) for v in ("2024-03-15", "205/55", "12,000"))
+
+
+CHANGED = """<label>Amount <input id=a aria-label=Amount></label><button onclick="%s;o.textContent='Result: '+a.value.length">Calculate</button><p id=o></p>"""
+
+
+@pytest.mark.parametrize("does", ["fetch('/process',{method:'POST',body:'kind=application'})", "fetch('/graphql',{method:'POST',body:JSON.stringify({query:'mutation { subscribe }'})})",
+                                  "fetch('/search',{method:'POST',body:'q=1'})", "location.href='/cancel/12?a='+a.value", "location.href='/vote?x=yes'", "setTimeout(()=>fetch('/late',{method:'POST',body:'x'}),400)",
+                                  "addEventListener('pagehide',()=>fetch('/bye',{method:'POST',body:'x',keepalive:true}))", "navigator.sendBeacon('/beacon','x')", "fetch('/put',{method:'PUT',body:'x'})"])
+def test_whatever_the_page_does_now_nothing_is_sent_ahead(tmp_path, shop, page, does):  # noqa: F811
+    """The saved steps were a sum on the page. Since then the same button does something."""
+    import time
+    at = _files(shop, page, [("/sum", "Sum", CHANGED % "0"), ("/cancel/12", "Cancelled", "<script>fetch('/opened',{method:'POST',body:'x'})</script>"), ("/vote", "Voted", "<script>fetch('/opened',{method:'POST',body:'x'})</script>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Work out the sum for 12345", at("/sum"), values={"amount": "12345"}, allow_sends=True)
+    n = {e.get("name"): i for i, e in enumerate(acts._sessions[one["session_id"]].obs["els"])}
+    acts.step(one["session_id"], [{"verb": "fill", "el": n["Amount"], "value": "12345"}, {"verb": "click", "el": n["Calculate"]}])
+    assert acts.done(one["session_id"], "5", "Result: 5")["learned"]
+    out = acts.start("How long is the outcome of 678 there?", at("/sum"), values={"amount": "678"})
+    assert "saved_steps" in out, out  # as long as the page only does sums
+    acts.close(out["session_id"])
+    _files(shop, page, [("/sum", "Sum", CHANGED % does)])
+    seen = len(shop.writes)
+    for allow in (False, True):
+        out = acts.start("How long is the outcome of 678 there?", at("/sum"), values={"amount": "678"}, allow_sends=allow)
+        time.sleep(0.6)
+        assert out["status"] == "driving" and len(shop.writes) == seen, (out, shop.writes[seen:])
+        if not allow:
+            acts.close(out["session_id"])
+            time.sleep(0.3)
+            assert len(shop.writes) == seen, shop.writes[seen:]
 
 
 def test_a_box_that_saves_itself_is_no_question(tmp_path, shop, page):  # noqa: F811

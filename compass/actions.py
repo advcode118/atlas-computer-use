@@ -2066,6 +2066,8 @@ class Tab:
         what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
         # a list that posts when something is chosen in it may be a setting: only a box to search in just asks
         self.only_asks = bool(what) and (verb in ("click", "press") or bool(about.get("search")))  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
+        if web._sends_nothing:  # what an answered cookie notice or a link posts is dropped, all else stops the step
+            return "looks" if what == "looks" or what and about.get("cookies") else ""
         return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
@@ -2721,6 +2723,8 @@ class Tab:
         return getattr(self.session, "locked", False)
 
     def close(self) -> None:
+        if not self.session._web._approved:
+            self.session._web._sends_nothing = True  # nor what a page posts when it is left
         try:
             self.session.close()
         except Exception:  # noqa: BLE001
