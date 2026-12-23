@@ -55,6 +55,7 @@ from compass.actions import (
     value_in,
     Trace,
     _bounded,
+    _decoded,
     _low,
     _mask,
     _one_thing,
@@ -881,6 +882,11 @@ class ActionRunner:
                 trace.steps[-1].update(ok=True, check="passed", how="another page, the same words")
                 trace.sent = list(tab.sent)
                 return tab, True, "", *got, skill
+            if not ok and why == "no_change" and i + 1 < len(skill["steps"]) and self._jumped(tab, skill["steps"][i + 1], step, values):
+                trace.steps[-1].update(ok=True, check="passed", how="went straight to the next page")
+                follow = True
+                i += 2
+                continue
             if not ok and why == "no_change" and (hit := self._from_results(tab, skill["steps"], i, values)):
                 i, step, ok = i + (hit is skill["steps"][min(i + 1, len(skill["steps"]) - 1)]), hit, True
                 trace.steps[-1].update(ok=True, check="passed", how="a list of results")
@@ -1023,6 +1029,14 @@ class ActionRunner:
                 return True
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 return False
+
+    def _jumped(self, tab: Tab, nxt: dict, step: dict, values: dict) -> bool:
+        """Did this step open the page that only the click after it led to when the route was learned ("Pyramids" has one page, where "Mort" had a
+        list of two)? That page's address must be the saved one with this task's own value in it, and the click must do nothing but open it."""
+        plain = lambda x: re.sub(r"[\s_-]+", "-", _low(_decoded(x)))  # noqa: E731
+        to = (nxt.get("after") or {}).get("url") or ""
+        return nxt["verb"] == "click" and "{" in to and to != (step.get("after") or {}).get("url") and not (
+            nxt.get("sends") or nxt.get("commits") or nxt.get("branch")) and plain(fill_in(to, values)) == plain(_path_key(self._url(tab)))
 
     def _from_results(self, tab: Tab, steps: list[dict], i: int, values: dict[str, str]) -> dict | None:
         """The search opened the thing's own page when the route was saved, and lists what it found this time. If one of those
