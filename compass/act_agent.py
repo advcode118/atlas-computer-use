@@ -7,10 +7,12 @@ saved exactly as when Compass's own model drives (``act_runner.ActionRunner``), 
 from __future__ import annotations
 
 import difflib
+import hashlib
 import re
 import secrets
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
@@ -101,8 +103,11 @@ _PLAINLY = frozenset("the and for with from that this its tell what which into p
 
 
 def gap_name(name: Any) -> str:
-    """The client's name for a value as the name of a gap: "home value" -> home_value."""
-    out = re.sub(r"[^A-Za-z0-9_]+", "_", str(name or "")).strip("_")
+    """The client's name for a value as the name of a gap: "home value" -> home_value. Names in other letters stay apart."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(name or "")) if not unicodedata.combining(c))
+    out = re.sub(r"[^A-Za-z0-9_]+", "_", plain).strip("_")[:30]
+    if any(c.isalpha() and not c.isascii() for c in plain):
+        out = f"{out or 'v'}_{hashlib.sha256(plain.encode()).hexdigest()[:6]}"
     return (f"v_{out}" if not out[:1].isalpha() else out)[:40]
 
 
@@ -118,14 +123,32 @@ def _alike(text: str) -> str:
     return text
 
 
+def _stem(w: str) -> str:
+    """"belongs" and "belonging" as "belong", and never "capitol" as "capital" or "authority" as "author"."""
+    if len(w) > 3 and w.isalpha() and not w.endswith(("us", "is", "ss")):
+        w = re.sub(r"ies$", "y", w) if w.endswith("ies") else w.removesuffix("s")
+    return re.sub(r"(?<=\w{4})(?:ing|ed|e)$", "", w)
+
+
+_LITTLE = frozenset("a i to of in is it at on an as by be do or if me my we us go so up its the and for with from that this then there".split())
+
+
 def says(task: str, values: dict[str, str]) -> frozenset[str]:
     """What is left of a task without its values and its common words: what it is about and asks for."""
     rest = squash(re.sub(r"https?://\S+", " ", re.sub(r"\{[^{}]*\}", " ", task))).casefold()
     named = {w for n in values for w in re.findall(r"[a-z]+", n.lower())}  # "salary" of {salary}
     for v in sorted((squash(str(v)).casefold() for v in values.values()), key=len, reverse=True):
         rest = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", " ", rest) if v else rest
-    rest = _alike(rest)
-    return frozenset(w[:5] if w.isalpha() else w for w in re.findall(r"[^\W_]+", rest) if (len(w) > 2 or w.isdigit()) and w not in _PLAINLY and w not in named)
+    words = [w for w in re.findall(r"[^\W_]+", _alike(re.sub(r"(?<=\w)['\u2019](?:s|t|d|m|ll|re|ve)\b", "", rest))) if w not in _LITTLE]
+    # "Open the {breed}" and "Show the {breed}" are told apart by the words that say little elsewhere
+    return frozenset(_stem(w) for w in words if w not in _PLAINLY and w not in named) or frozenset(map(_stem, words))
+
+
+def asks_two(task: str, other: frozenset[str]) -> bool:
+    """Does the task ask for one more thing than those words do: "the price and rating of", "the price, rating"?"""
+    text = _alike(re.sub(r"https?://\S+", " ", task).casefold())
+    pairs = re.findall(r"(?=(?<![^\W_])([^\W_]+)(?:,|,? and|,? or) (?:the |its |an? )?([^\W_]+))", text)
+    return any({_stem(w) for w in p} - other for p in pairs if not set(p) & (_PLAINLY | _LITTLE))
 
 
 def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -299,6 +322,8 @@ class AgentActions:
         blocked = check_safe_request(task, url, commit_approved=allow_sends)
         if blocked:
             return {"ok": False, "status": "approval_required", "error": blocked}
+        if values is not None and not isinstance(values, dict):
+            return {"ok": False, "status": "error", "error": "values is an object: {name: the value as the task writes it}"}
         values = {gap_name(k): squash(str(v)) for k, v in (values or {}).items() if squash(str(v))}
         given = {k: v for k, v in values.items() if v.casefold() in task.casefold()}
         site, key = site_of(url), goal_key(f"{task} #{session}" if session else task, url, allow_sends)
@@ -322,12 +347,13 @@ class AgentActions:
             skill, vals, how = self._route(task, url, site, key, "" if skill_id == "new" else skill_id, values)
             if (skill is None or how == "related") and skill_id in ("", "new") and given:
                 other = (skill, vals, how)
-                skill, vals, how, near, guess = self._by_values(task, url, site, given)
+                skill, vals, how, near, guess = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None)
                 if skill is None and other[0]:
                     skill, vals, how = other
                 if skill is None and guess and not skill_id and not pieces:
                     out = self._replay(task, url, site, key, allow_sends, web, *guess, "likely")
                     if out["status"] == "verified":
+                        out.update(ok=True, status="likely")
                         out["answers"] = fill_in(guess[0]["summary"], guess[1])
                         out["note"] = "This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\"new\""
                     return out
@@ -526,7 +552,7 @@ class AgentActions:
     @staticmethod
     def _asks_same(skill: dict, task: str, vals: dict[str, str]) -> bool:
         mine = says(task, vals)
-        return any(mine == says(x, vals) for x in [skill["summary"], *(skill.get("aliases") or [])])
+        return bool(mine) and any(mine == says(x, vals) for x in [skill["summary"], *(skill.get("aliases") or [])])
 
     def _by_values(self, task: str, url: str, site: str, given: dict[str, str]) -> tuple[dict | None, dict[str, str], str, list[dict[str, Any]], tuple[dict, dict] | None]:
         """The saved route for a task whose values the client has named, whatever words it is in: the one that asks for the same
@@ -541,12 +567,12 @@ class AgentActions:
             here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
             mine = says(task, vals or given)
             wordings = [says(x, vals or given) for x in [r["summary"], *(r.get("aliases") or [])]]
-            if vals and mine in wordings and here:
+            if vals and mine and mine in wordings and here:
                 return r, vals, "template", [], None
             alike = max(len(mine & w) / (min(len(mine), len(w)) or 1) for w in wordings)
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
                 near.append((alike + (vals is not None), r))
-                if vals and here and any(mine <= w or w <= mine for w in wordings if w and mine):  # each with words of its own asks for something else
+                if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else
                     fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
         guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and not any(
@@ -565,7 +591,10 @@ class AgentActions:
         begin = url if same_kind(skill.get("start_url") or "", url) else ""
         if not begin and how != "exact" and own_page(skill):
             begin = fill_in(skill["start_url"], values)  # the number in it may be another one's: the page has to say whose it is
-        got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=own_page(skill), by_position=how != "routed" or same_place_asked(skill, task, values),
+        # an address the route's own does not lead to ("/breeds/list" for "/breeds/{breed}") may be another thing's: it or its heading has to name this one
+        said = re.sub(r"[-_+./&=?]+", " ", unquote_plus(urlsplit(url).path + "?" + urlsplit(url).query)).casefold()
+        headed = own_page(skill) or bool(begin) and not any(re.search(rf"(?<![^\W_]){re.escape(re.sub(r'[-_+./&=?]+', ' ', v).strip().casefold())}(?![^\W_])", said) for v in values.values())
+        got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
         return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got)
 

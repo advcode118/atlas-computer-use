@@ -36,6 +36,6 @@ if __name__ == "__main__":
                           f"{str(now.get('hint') or '')[:300]!r}")
                     if "-v" in sys.argv:
                         print(text)
-                    if now.get("status") == "verified" and "replay" not in str(was) and now.get("by") == "saved route":
+                    if now.get("status") in ("verified", "likely") and "replay" not in str(was) and now.get("by") == "saved route":
                         break
             srv.close()

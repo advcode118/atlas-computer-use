@@ -2488,11 +2488,12 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    TITLE_JS = "() => { const of = (tag) => [...document.querySelectorAll(tag)].map(e => e.innerText.trim()).filter(Boolean); return [document.title, ...(of('h1').length ? of('h1').slice(0, 4) : of('h2').slice(0, 1))]; }"
     HEAD_JS = "() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"
 
     def is_headed(self, values: list[str]) -> bool:
-        """Does the page's title or heading say what the task names?"""
-        head = "\n".join(self.on(lambda tab: tab.evaluate(self.HEAD_JS)))
+        """Does the page's title or its main heading say what the task names? Those below it also name others ("compare with ...")."""
+        head = "\n".join(self.on(lambda tab: tab.evaluate(self.TITLE_JS)))
         return any(value_in(head, {"v": v}) for v in [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values)
 
     def is_about(self, values: list[str]) -> bool:
@@ -3628,17 +3629,19 @@ def inline_fact(spec: dict[str, Any], task: str, params: dict[str, str]) -> list
 
 def counted_fact(spec: dict[str, Any], task: str, text: str) -> list[str] | None:
     """What a line that begins with a number counts, when the task asks for just that ("72,031 words (4 hours 22 minutes) with a
-    reading ease of ..." for "how many words"), and whether the answer has the word in it. The rest differs from page to page."""
+    reading ease of ..." for "how many words"), whether the answer has the word in it, and what comes right after it. The rest differs from page to page."""
     if spec.get("pre"):
         return None
     m = re.match(r"(\d[\d.,]*) ([^\W\d_]{3,20})(?![^\W_])", str(spec.get("answer") or "") + str(spec.get("post") or ""))
     if not m or spec["answer"] not in (m[1], m[0]) or not re.search(rf"(?<![^\W_]){re.escape(m[2].lower().removesuffix('s'))}s?(?![^\W_])", _low(task)):
         return None
-    return [m[2], m[0] if spec["answer"] == m[0] else ""] if len(_counted(m[2], _lines(text))) == 1 else None
+    after = re.match(r"\s*([^\W\d_]+|\S|$)", (str(spec["answer"]) + str(spec.get("post") or ""))[m.end():])[1]
+    return [m[2], m[0] if spec["answer"] == m[0] else "", after] if len(_counted(m[2], after, _lines(text))) == 1 else None
 
 
-def _counted(word: str, lines: list[str]) -> dict[str, str]:
-    rx = re.compile(r"(\d[\d.,]*) " + re.escape(word) + r"(?![^\W_])", re.I)
+def _counted(word: str, after: str, lines: list[str]) -> dict[str, str]:
+    """The lines that begin with a number of these and go on in the same way: "12 words of praise" is no "72,031 words (4 hours)"."""
+    rx = re.compile(r"(\d[\d.,]*) " + re.escape(word) + r"(?![^\W_])\s*" + (re.escape(after) + (r"(?![^\W_])" if after.isalpha() else "") if after else "$"), re.I)
     return {m[1]: x for x in lines if (m := rx.match(x))}
 
 
@@ -3670,7 +3673,7 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             if got:
                 return next(iter(got.items())) if len(got) == 1 else (None, "")
         if spec.get("counts"):
-            got = _counted(spec["counts"][0], lines)
+            got = _counted(spec["counts"][0], spec["counts"][2], lines)
             return next(((n + (" " + spec["counts"][0] if spec["counts"][1] else ""), x) for n, x in got.items()), (None, "")) if len(got) == 1 else (None, "")
         if spec.get("pair"):
             pre = squash(spec["pre"])

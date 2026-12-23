@@ -7,7 +7,7 @@ import re
 import pytest
 
 from compass import told
-from compass.act_agent import AgentActions, fitted, leads_there, own_page, same_kind, says
+from compass.act_agent import AgentActions, asks_two, fitted, gap_name, leads_there, own_page, same_kind, says
 from compass.actions import telling_line
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
@@ -26,7 +26,7 @@ def dogs(page):  # noqa: F811
     for name, group in (("Whippet", "Hound"), ("Samoyed", "Working"), ("Shih Tzu", "Toy")):
         slug = name.lower().replace(" ", "-")
         page(f"/breeds/{slug}", f"<title>{name}</title><h1>{name}</h1><dl><dt>Breed group</dt><dd>{group} Group</dd><dt>Height</dt><dd>{len(name)}0 cm</dd></dl>")
-    page("/breeds/list", "<title>All breeds</title><h1>All breeds</h1><dl><dt>Breed group</dt><dd>Every Group</dd></dl>")
+    page("/breeds/list", "<title>All breeds</title><h1>All breeds</h1><dl><dt>Breed group</dt><dd>Every Group</dd></dl><p>See also Samoyed</p>")
 
 
 def learn(acts, shop):  # noqa: F811
@@ -43,7 +43,7 @@ def test_named_values_find_the_route_in_other_words_and_at_the_things_own_addres
     assert out["status"] == "verified" and out["answer"] == "Working Group" and out["reused"], out
     # words that may mean the same: answered, with the question it is the answer to
     like = acts.start("Say in which group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
-    assert like["status"] == "verified" and like["answers"] == "Open the page of the breed Samoyed and tell me which breed group it belongs to" and "new" in like["note"], like
+    assert like["status"] == "likely" and like["ok"] and like["answers"] == "Open the page of the breed Samoyed and tell me which breed group it belongs to" and "new" in like["note"], like
     second = acts.start("Say in which second group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
     assert second["status"] == "choose", second  # "second" is another question
     # another question about the same kind of thing is offered, never answered
@@ -63,13 +63,13 @@ def test_an_address_that_is_not_about_the_thing_gives_no_answer(tmp_path, shop, 
     acts = AgentActions(_eng(tmp_path, Actor([])))
     learn(acts, shop)
     out = acts.start("Open the page of the breed Samoyed and tell me which breed group it belongs to", f"{shop.url}/breeds/list", values={"breed": "Samoyed"})
-    assert out["status"] == "driving" and "answer" not in out, out  # the page says "Every Group", and nothing of a Samoyed
+    assert out["status"] == "driving" and "answer" not in out, out  # the page says "Every Group", and only names the Samoyed further down
 
 
 def test_words_that_change_the_question_are_never_dropped():
     v = {"breed": "Whippet"}
     base = says("Open the page of the breed Whippet and tell me which breed group it belongs to", v)
-    assert base == says("Find the group of the Whippet", v) == says("Which group does the {breed} belong to?", v) - {"belon"}
+    assert base == says("Find the group of the Whippet", v) == says("Which group does the {breed} belong to?", v) - {"belong"}
     for other in ("Find the height of the Whippet", "Find the second group of the Whippet", "Find the group the Whippet is not in", "Find the group of the Whippet in 1990"):
         assert says(other, v) != base, other
     assert fitted(["salary", "tax_year"], {"tax year": "2024", "salary": "1"}) == {"salary": "1", "tax_year": "2024"}
@@ -139,7 +139,7 @@ def test_a_sites_own_number_in_an_address_never_leads_to_another_things_answer(t
     """``/chip?name=Ryzen 4800H&id=4325`` is the page of number 4325, whatever name stands beside it."""
     page("/chip", "<title>Chips</title><div id=box></div><script>const all = {4325: ['Ryzen 5600G', '65 W'], 3676: ['Ryzen 4800H', '45 W']};"
                   "const [n, w] = all[new URLSearchParams(location.search).get('id')]; document.title = n;"
-                  "box.innerHTML = `<h1>${n}</h1><p>Typical power: ${w}</p><p>People also compare Ryzen 4800H and Ryzen 5600G</p>`;</script>")
+                  "box.innerHTML = `<h1>${n}</h1><p>Typical power: ${w}</p><h2>People also compare Ryzen 4800H and Ryzen 5600G</h2>`;</script>")
     page("/chips", "<title>All chips</title><h1>All chips</h1>")
     acts = AgentActions(_eng(tmp_path, Actor([])))
     at = lambda name, n: f"{shop.url}/chip?name={name.replace(' ', '+')}&id={n}"  # noqa: E731
@@ -206,14 +206,53 @@ def test_a_guess_never_answers_another_question(tmp_path, shop, page):  # noqa: 
 def test_what_a_line_counts_is_read_for_another_thing(tmp_path, shop, page):  # noqa: F811
     for slug, name, line in (("Esox-lucius", "Esox lucius", "72,031 words (4 hours 22 minutes) with a reading ease of 64.1 (average)"), ("Tinca-tinca", "Tinca tinca", "186,392 words (11 hours) with a reading ease of 73.8 (easy)")):
         page(f"/book/{slug}.html", f"<title>{name}</title><h1>{name}</h1><p>{line}</p><p>3 readers</p>")
+    page("/book/Salmo-salar.html", "<title>Salmo salar</title><h1>Salmo salar</h1><p>12 words of praise from a critic</p>")
     acts = AgentActions(_eng(tmp_path, Actor([])))
     one = acts.start("Tell me how many words Esox lucius has", f"{shop.url}/book/Esox-lucius.html", values={"book": "Esox lucius"})
     assert acts.done(one["session_id"], "72,031 words", "72,031 words (4 hours 22 minutes) with a reading ease of 64.1 (average)")["learned"]
     out = acts.start("Tell me how many words Tinca tinca has", f"{shop.url}/book/Tinca-tinca.html", values={"book": "Tinca tinca"})
     assert out["status"] == "verified" and out["answer"] == "186,392 words", out
+    none = acts.start("Tell me how many words Salmo salar has", f"{shop.url}/book/Salmo-salar.html", values={"book": "Salmo salar"})
+    assert none["status"] == "driving" and "answer" not in none, none  # "12 words of praise" is no count of them
 
 
 def test_a_sum_that_has_the_answer_by_chance_is_no_proof():
     text = "Practice:\nWhat is 36 percent of 45\n15 percent of 240 is 36.\nTotal percent: 36"
     say = lambda line: telling_line("36", line, text, "work out what 15 percent of 240 is", {"x": "15", "y": "240"})  # noqa: E731
     assert say("What is 36 percent of 45") == "15 percent of 240 is 36." and say("Total percent: 36") == "Total percent: 36"
+
+
+@pytest.mark.parametrize(("learned", "fact", "asked"), [
+    ("What is the capital of Oslo", "Capital: Red", "What is the capitol of Bergen"),
+    ("Tell me the author of Oslo", "Author: Red", "Tell me the authority of Bergen"),
+    ("Open the Oslo", "Author: Red", "Show the Bergen"),
+    ("Tell me the PHP version of Oslo", "PHP version: 7", "Tell me the OS version of Bergen"),
+    ("Tell me the price and rating of Oslo", "Price: $12", "Tell me the rating of Bergen"),
+    ("Tell me the price of Oslo", "Price: $12", "Tell me the price and the rating of Bergen"),
+    ("How much vitamin C has Oslo", "Vitamin C: 3 mg", "How much vitamin D has Bergen"),
+])
+def test_a_question_that_only_looks_the_same_is_not_answered(tmp_path, shop, page, learned, fact, asked):  # noqa: F811
+    facts = {"Capital": "Red", "Capitol": "Hall", "Author": "Red", "Authority": "4", "PHP version": "7", "OS version": "11", "Price": "$12", "Rating": "3.2", "Vitamin C": "3 mg", "Vitamin D": "1 mg"}
+    for name in ("Oslo", "Bergen"):
+        page(f"/of/{name.lower()}", f"<title>{name}</title><h1>{name}</h1>" + "".join(f"<p>{k}: {v}</p>" for k, v in facts.items()))
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start(learned, f"{shop.url}/of/oslo", values={"name": "Oslo"})
+    assert acts.done(one["session_id"], fact.split(": ")[1], fact)["learned"]
+    for more in ({}, {"skill_id": "new"}):
+        out = acts.start(asked, f"{shop.url}/of/bergen", values={"name": "Bergen"}, **more)
+        assert out["status"] in ("driving", "choose") and "answer" not in out, out
+    same = acts.start(learned.replace("Oslo", "Bergen"), f"{shop.url}/of/bergen", values={"name": "Bergen"})
+    assert same["status"] == "verified" and same["answer"] == fact.split(": ")[1], same
+
+
+def test_words_and_names_that_stay_apart():
+    for a, b in (("belongs", "belong"), ("prices", "price"), ("sizes", "size"), ("companies", "company"), ("measuring", "measure")):
+        assert says(f"the {a} of", {}) == says(f"the {b} of", {}), a
+    assert asks_two("the price and the rating of {x}", frozenset({"price"})) and not asks_two("Open {x} and tell me the price", frozenset({"price"}))
+    assert len({gap_name(x) for x in ("\u0433\u043e\u0440\u043e\u0434", "\u0443\u043b\u0438\u0446\u0430", "\u4ef7\u683c")}) == 3 and gap_name("home value") == "home_value"
+
+
+def test_values_that_are_no_object_are_refused(tmp_path, shop, dogs):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    for bad in (["x"], "Oslo"):
+        assert "values is an object" in acts.start("Find the Whippet", f"{shop.url}/breeds/whippet", values=bad)["error"]
