@@ -1095,8 +1095,11 @@ class ActionRunner:
     def _not_needed(tab: Tab, steps: list[dict], i: int, why: str, values: dict, follow: bool) -> bool:
         """A failed step that the route can do without: closing a banner that is not there, or a step that went straight
         to the address the next one (closing an advert) was recorded to reach."""
-        if why == "target_missing":
-            return bool(DISMISS.search((steps[i].get("target") or {}).get("name") or "")) and i + 1 < len(steps)
+        name = (steps[i].get("target") or {}).get("name") or ""
+        if why == "off_route" and _path_key(tab.state()[0]).partition("?")[0] != str(steps[i].get("before") or "").partition("?")[0]:
+            return False
+        if why in ("target_missing", "off_route"):  # the last step only when it answers a cookie notice: "Close" may be what was asked for
+            return bool(DISMISS.search(name)) and (i + 1 < len(steps) or bool(re.search(r"cookie|consent|^(?:accept|reject|allow|decline) all$", name, re.I)))
         if why != "no_change" or i + 1 >= len(steps) or not DISMISS.search((steps[i + 1].get("target") or {}).get("name") or ""):
             return False
         goal = (steps[i + 1].get("after") or {}).get("url")

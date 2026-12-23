@@ -291,3 +291,17 @@ def test_what_stands_below_a_long_list_is_still_told():
     e = {"i": 0, "role": "combobox", "name": "Pick one", "options": opts, "many": 20, "last": "Opt 19", "value": ""}
     said = told.view({"url": "http://x/", "title": "", "els": [e], "text": "\n".join(["Pick one", *opts, "Price $99.00", "ERROR: choose a size", *["More"] * 20]), "words": []})
     assert "$99.00" in said and "ERROR: choose a size" in said and "(20 in all)" in said and "\nOpt 1" not in said
+
+
+def test_a_cookie_notice_that_does_not_come_back_stops_no_route(tmp_path, shop, page):  # noqa: F811
+    form = "<label>Feet <input id=a aria-label=Feet oninput=\"setTimeout(()=>{o.textContent='Inches: '+a.value*12},50)\"></label><p id=o></p>"
+    late = form + "<div id=c style='position:fixed;bottom:0'>We use cookies <button onclick='c.remove()'>Accept all</button></div>"
+    at = _files(shop, page, [("/feet", "Feet to inches", late)])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    out = acts.start("How many inches are 7 feet", at("/feet"), values={"feet": "7"})
+    n = {e.get("name"): i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"])}
+    acts.step(out["session_id"], [{"verb": "fill", "el": n["Feet"], "value": "7"}, {"verb": "click", "el": n["Accept all"]}])
+    assert acts.done(out["session_id"], "84", "Inches: 84")["learned"]
+    at = _files(shop, page, [("/feet", "Feet to inches", form)])
+    out = acts.start("How many inches are 9 feet", at("/feet"), values={"feet": "9"})
+    assert out.get("answer") == "108", out
