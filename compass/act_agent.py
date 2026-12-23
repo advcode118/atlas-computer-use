@@ -54,6 +54,7 @@ if TYPE_CHECKING:
 
 SESSION_S = 1800.0  # how long one session may take in all
 IDLE_S = 600.0  # a session nobody touched for this long is closed
+MOST_STEPS = 20  # in one call: every box of a form and the button after them
 
 
 @dataclass
@@ -142,11 +143,12 @@ _LITTLE = frozenset("a i to of in is it at on an as by be do or if me my we us g
 
 def as_said(value: str, task: str) -> str:
     """A value as the task writes it ("27450" is "27,450" there), or "" when it does not say it."""
-    if re.search(rf"(?<![^\W_])(?<!\d[,.]){re.escape(value.casefold())}(?![^\W_]|[,.]\d)", task.casefold()):  # never the "450" of "27,450"
+    apart = re.sub(r"(?<![\d,.])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d,])", lambda m: m[0] if m[0] == value else re.sub(r"\s", ",", m[0]), task.casefold())
+    if re.search(rf"(?<![^\W_])(?<!\d[,.]){re.escape(value.casefold())}(?![^\W_]|[,.]\d)", apart):  # never the "450" of "27,450" or "27 450"
         return value
     bare = lambda x: re.sub(r"[,\s$\u20ac\u00a3%]", "", x)  # noqa: E731
     if re.fullmatch(r"\d+(?:\.\d+)?", bare(value)):
-        return next((m for m in re.findall(r"\d+(?:,\d+)*(?:\.\d+)?", task) if bare(m) == bare(value)), "")
+        return next((m for m in re.findall(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d,])(?:\.\d+)?|\d+(?:,\d+)*(?:\.\d+)?", task) if bare(m) == bare(value)), "")
     if value.casefold() in task.casefold() and not re.search(r"\d", value):
         return value
     if AMOUNT.fullmatch(value):  # "10km" in a list is the "10 km" of the task
@@ -588,7 +590,7 @@ class AgentActions:
             return gone  # still signed out, or in the wrong account: do nothing there
         s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
         try:
-            batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history)
+            batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history, most=MOST_STEPS)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": "error", "session_id": session_id, "error": str(exc)[:300]}
         if stop and stop.get("confirm"):
@@ -613,6 +615,8 @@ class AgentActions:
             return self._go_on(s, *rest)
         out = self._page(s, status="driving", ok=batch_ok or not steps, whole=not steps)
         out["did"] = s.history[done_before:]
+        if batch_ok and (left := steps[len(out["did"]):]):
+            out["not_done"] = [f"{x.get('verb')} el {x.get('el')}" for x in left]  # its value may be a password
         if resume:
             out["note"] = "nothing to resume: carry on with act_step, then act_done"
         return out

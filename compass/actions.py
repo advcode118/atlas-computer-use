@@ -395,7 +395,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (['input', 'textarea'].includes(t)) { o.value = sp.type === 'password' ? (e.value ? '(filled)' : '') : (e.value || '').slice(0, 60); }
     if (['checkbox', 'radio'].includes(sp.role) || sp.role === 'switch') o.checked = !!(e.checked || e.getAttribute('aria-checked') === 'true');
     if (t === 'select') { const all = [...e.options].map(x => norm(x.text)); const named = all.length > 12 ? all.filter(t => words.some(w => has(t, w))) : [];
-      o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
+      o.options = [...named, ...all.filter(t => !named.includes(t))].slice(0, 25); o.many = all.length; o.last = all[all.length - 1]; o.value = norm((e.selectedOptions[0] || {}).text || ''); }
     if (sp.role === 'slider' && t !== 'input') o.value = e.getAttribute('aria-valuenow') || '';
     if (t === 'select' && e.multiple) o.value = [...e.selectedOptions].map(x => norm(x.text)).join('; ');
     if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
@@ -903,7 +903,7 @@ def by_number(start: str, params: dict[str, str], head: str) -> str:
 
 
 _VERSUS = re.compile(r"(?<![^\W_])(?:vs|versus|compar(?:e|ed|ing|ison)|differences? between)(?![^\W_])")
-_ANOTHER = re.compile(r"[ ,:-]{1,3}(?:\d+|i{2,3}|iv|vi{0,3}|jr|sr|junior|senior|(?:vol|volume|part|book|season)[ .]*(?:\d+|[ivx]+|one|two|three)|pro|plus|max|mini|ultra|lite|xl)(?![^\W_])")
+_ANOTHER = re.compile(r"[ ,:-]{1,3}(?:\d+|[ivx]{1,4}|jr|sr|junior|senior|(?:vol|volume|part|book|season)[ .]*(?:\d+|[ivx]+|one|two|three)|pro|plus|max|mini|ultra|lite|xl)(?![^\W_])")
 
 
 def names_page(value: str, head: str) -> bool:
@@ -915,6 +915,12 @@ def names_page(value: str, head: str) -> bool:
     if after and all(_ANOTHER.match(x) for x in after):
         return False  # "Golden Hours 2" for "Golden Hours"
     return set(words) <= set(re.findall(r"[^\W_]+", _low(head)))
+
+
+def is_title(value: str, head: str) -> bool:
+    """Is ``value`` all that a heading says, or a part of the title between its bars: "Dune", never "Dune Messiah" or "Dune and Arrakis"?"""
+    words = lambda x: re.findall(r"[^\W_]+", _low(x))  # noqa: E731
+    return bool(words(value)) and any(words(x) == words(value) for x in re.split(r"\n|\s[|\u2013\u2014\u00b7-]\s", head))
 
 
 def whole_in(value: str, path: str) -> bool:
@@ -1448,6 +1454,7 @@ class Tab:
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
+        self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
@@ -2133,7 +2140,7 @@ class Tab:
             elif verb == "choose" and self._of(loc, "e => e.tagName !== 'SELECT'"):
                 from compass.lists import pick_option
                 if why := pick_option(self._in(tab, sel), loc, str(value), tab.wait_for_timeout,
-                                      lambda option: commits("click", "", self._of(option, STAKES_JS))):
+                                      lambda option: commits("click", "", self._of(option, STAKES_JS)), self.begins):
                     raise PageError(why)
                 self.chose_in = sel
             elif verb == "choose":
@@ -2718,6 +2725,9 @@ class Tab:
             self._download_dir = None
 
 
+_TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
+
+
 def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
     """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
     the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
@@ -2757,7 +2767,7 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
             part = add(i, part)
         room -= more // 2 - part
     for i in sorted(worth, key=lambda n: (-worth[n], n)):
-        if brief and keep and len(low[i]) > 300:
+        if brief and keep and len(low[i]) > 300 and not _TELLS.search(lines[i]):
             continue
         for k in (i, i + 1, i - 1, i + 2):
             if room > 0 and not (brief and k != i and 0 <= k < len(low) and len(low[k]) > 300):
@@ -2870,7 +2880,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         if "checked" in e:
             bits.append("checked" if e["checked"] else "unchecked")
         if e.get("options"):
-            bits.append("options=" + says(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > 12 else ""))
+            bits.append("options=" + says(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > len(e["options"][:12]) else ""))
         if href:
             bits.append(f"href={href}")
         if e.get("disabled"):

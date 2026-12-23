@@ -44,11 +44,11 @@ Also here: find_skill, run_skill and save_skill, lookups whose steps you write y
 """
 
 ACT_STEPS_HELP = (
-    "Up to 6 steps: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
+    "Up to 20 steps in order: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
     "look (value = words to find on the page, \"a | b\" for either: shows the lines and elements that say them), "
     "Verbs: click (value = the text for a prompt() that its 'Dialog:' line asked for, else empty), double_click, right_click, "
     "fill (value replaces the text; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), "
-    "choose (value = option label, in a select or anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, "
+    "choose (value = option label, in a select, anything that opens a list, or a box that suggests names as one types: it types and picks for you; in a list that takes several, each further choose adds one), check, uncheck, "
     "press (value = key, e.g. Enter), goto (value = full address on this site, el -1), hover, "
     "scroll (el -1 and value down|up, or value = text to bring into view), back (el -1), "
     "switch_tab (value = tab number, el -1), close_tab (el -1), upload (el = a file input or the button that opens the file box; value = a file path named in the task), "
@@ -57,7 +57,7 @@ ACT_STEPS_HELP = (
     "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
     "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
-    "A step that opens another page must be the last one."
+    "Send all the steps for the page you see in one call: every field and the button after them. A step that opens another page must be the last one."
 )
 
 TABLE_HELP = (

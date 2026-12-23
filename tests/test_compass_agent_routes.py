@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import json
+
 import pytest
 
 from compass import told
@@ -192,7 +194,7 @@ def test_a_line_like_others_is_read_under_its_own_heading(tmp_path, shop, page):
 
 def test_the_short_page_says_nothing_twice():
     states = [f"State {chr(65 + n)}{chr(97 + k)}" for n in range(6) for k in range(9)]
-    els = [{"i": 0, "role": "textbox", "name": "Price", "value": "50,000"}, {"i": 1, "role": "combobox", "name": "State", "value": states[0], "options": states[:25], "many": len(states)},
+    els = [{"i": 0, "role": "textbox", "name": "Price", "value": "50,000"}, {"i": 1, "role": "combobox", "name": "State", "value": states[0], "options": states[:25], "many": len(states), "last": states[-1]},
            *({"i": 2 + n, "role": "link", "name": "Use it again", "href": "https://a.com/again"} for n in range(5)), {"i": 7, "role": "link", "name": "Use it again", "href": "https://a.com/other"}]
     text = "\n".join(['Box "Price": 50,000', "Loan price", *states, "Monthly Pay: $754.85", *["Filler line that says nothing of it"] * 40,
                       "Essay about price and pay. " * 30, "Total price: $60,790.96"])
@@ -203,6 +205,7 @@ def test_the_short_page_says_nothing_twice():
 
 def test_only_the_whole_amount_is_said():
     assert as_said("450", "a payment on 27,450") == "" == as_said("27", "a payment on 27,450") == as_said("45", "a payment on 27450")
+    assert as_said("450", "Enter 27 450") == "" == as_said("27", "Enter 27 450") and as_said("27450", "Enter 27 450 now") == "27 450"
     assert as_said("3,500", "down $3,500, rate 5.5%") == "3,500" and as_said("5", "rate 5.5%") == "" and as_said("5.5%", "rate 5.5%") == "5.5%"
 
 
@@ -236,3 +239,55 @@ def test_the_heading_has_to_be_about_that_one_thing(tmp_path, shop, page):  # no
         out = acts.start(task, at(path), values=values)
         assert "answer" not in out, out
         acts.close(out["session_id"])
+
+
+def test_a_long_form_is_filled_in_one_call(tmp_path, shop, page):  # noqa: F811
+    boxes = "".join(f"<label>Box {i} <input id=b{i} aria-label='Box {i}'></label>" for i in range(9))
+    at = _files(shop, page, [("/long", "Long", boxes + "<p id=o></p><button onclick=\"o.textContent='Sum: '+[...document.querySelectorAll('input')].reduce((a,x)=>a+ +x.value,0)\">Add</button>"
+                              "<a href='/after'>Next</a>"), ("/after", "After", "<button>Other</button>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    out = acts.start("Add up the nine boxes", at("/long"))
+    n = {e.get("name"): i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"])}
+    got = acts.step(out["session_id"], [*({"verb": "fill", "el": n[f"Box {i}"], "value": str(i)} for i in range(9)), {"verb": "click", "el": n["Add"]}])
+    assert "Sum: 36" in got["page"] and len(got["did"]) == 10 and "not_done" not in got, got
+    got = acts.step(out["session_id"], [{"verb": "click", "el": n["Next"]}, {"verb": "fill", "el": n["Box 1"], "value": "s3cret"}])
+    assert got["not_done"] == [f"fill el {n['Box 1']}"] and "s3cret" not in str(got), got
+
+
+def test_a_box_that_suggests_is_chosen_from_in_one_step(tmp_path, shop, page):  # noqa: F811
+    names = ["Epping Underground Station", "Ealing Broadway Station", "Ealing Common Station", "Richmond Underground Station", "Bank Underground Station"]
+    box = """<label>From <input id=f role=combobox aria-label=From aria-controls=l autocomplete=off></label><ul id=l role=listbox style="position:absolute"></ul><p id=o></p>
+<button onclick="o.textContent='Fare from '+f.value+': £'+f.value.length+'.10'">Show</button><script>const N=%s;f.oninput=()=>setTimeout(()=>{l.innerHTML='';
+if(f.value.length>1)N.filter(x=>x.toLowerCase().startsWith(f.value.toLowerCase())).forEach(x=>{const e=document.createElement('li');e.setAttribute('role','option');e.textContent=x;e.onclick=()=>{f.value=x;l.innerHTML=''};l.append(e)})},150)</script>""" % json.dumps(names)
+    at = _files(shop, page, [("/fare", "Fares", box)])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    out = acts.start("Find the fare from Epping", at("/fare"), values={"from": "Epping"})
+    nums = lambda: {e.get("name"): i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"])}  # noqa: E731
+    got = acts.step(out["session_id"], [{"verb": "choose", "el": nums()["From"], "value": "Ealing"}])
+    assert not got["ok"] and "Ealing Common Station" in str(got["did"]), got  # two begin with it: which one is not for us to say
+    got = acts.step(out["session_id"], [{"verb": "choose", "el": nums()["From"], "value": "Epping"}, {"verb": "click", "el": nums()["Show"]}])
+    assert "Epping Underground Station" in str(got["did"]) and "Fare from Epping Underground Station: £26.10" in got["page"], got
+    assert acts.done(out["session_id"], "£26.10", "Fare from Epping Underground Station: £26.10")["learned"]
+    out = acts.start("Find the fare from Richmond", at("/fare"), values={"from": "Richmond"})
+    assert out.get("answer") == "£28.10", out
+    out = acts.start("Find the fare from Ealing", at("/fare"), values={"from": "Ealing"})
+    assert "answer" not in out, out
+
+
+def test_another_work_with_the_name_in_its_title_is_not_it(tmp_path, shop, page):  # noqa: F811
+    at = _files(shop, page, [(f"/book/{n.lower().replace(' ', '-')}", n, f"<p>Time: {i}:00</p>") for i, n in enumerate(("Emma", "Dune", "Dune Messiah", "Children of Dune", "Dune and Emma", "Dune IX"), 2)])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Find the running time of Emma", at("/book/emma"), values={"title": "Emma"})
+    assert acts.done(one["session_id"], "2:00", "Time: 2:00")["learned"]
+    assert acts.start("Find the running time of Dune", at("/book/dune"), values={"title": "Dune"})["answer"] == "3:00"
+    for other in ("dune-messiah", "children-of-dune", "dune-and-emma", "dune-ix"):
+        out = acts.start("Find the running time of Dune", at(f"/book/{other}"), values={"title": "Dune"})
+        assert "answer" not in out, out
+        acts.close(out["session_id"])
+
+
+def test_what_stands_below_a_long_list_is_still_told():
+    opts = [f"Opt {i}" for i in range(8)]
+    e = {"i": 0, "role": "combobox", "name": "Pick one", "options": opts, "many": 20, "last": "Opt 19", "value": ""}
+    said = told.view({"url": "http://x/", "title": "", "els": [e], "text": "\n".join(["Pick one", *opts, "Price $99.00", "ERROR: choose a size", *["More"] * 20]), "words": []})
+    assert "$99.00" in said and "ERROR: choose a size" in said and "(20 in all)" in said and "\nOpt 1" not in said

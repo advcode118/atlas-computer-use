@@ -80,7 +80,8 @@ def _listed(els: list[dict], lines: list[str]) -> set[int]:
         some = [_low(x) for x in e.get("options") or []]
         many = max(len(some), e.get("many") or 0)
         starts = [n for n, x in enumerate(lines) if x == some[0] and lines[n:n + len(some)] == some] if len(some) >= MENU else []
-        at.update(k for n in starts for k in range(n, n + many))
+        for n in starts:  # those not known by name only up to the last one, or a price below the list goes with them
+            at.update(range(n, n + (many if lines[n + many - 1:n + many] == [_low(e.get("last"))] else len(some))))
     return at
 
 
