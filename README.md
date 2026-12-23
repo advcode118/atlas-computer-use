@@ -183,6 +183,7 @@ asyncio.run(main())
 compass run "What is the latest version of requests?" --url https://pypi.org/
 compass act "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/
 compass act "Search for {tool} and tell me its price" --each "Claw Hammer" --each "Bolt Cutters" --url https://practicesoftwaretesting.com/  # after 1.2.0
+compass watch "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/ --every 1h  # after 1.2.0
 compass stats
 compass skills
 ```
@@ -228,6 +229,7 @@ rows = compass.act_each("Open the {category} category and tell me the title of i
 ```
 
 - **Lists:** by number or date it can pick the lowest, the highest, all under or over a limit, or count them. When it isn't certain what a column means (two currencies, `03/04/2024`), it says so and doesn't guess.
+- **Changes:** `compass watch` (or `for r in compass.watch(...)`) looks again every so often and tells you when the answer changes. It only reads, checks a change twice, and costs nothing while the saved steps work. `--until-change` ends at the first one, `--max-usd` caps the cost.
 - **Many things:** `act_each` only reads. It never sends or buys, whatever you approve.
 - **Several pages:** "which is cheaper, A or B" is noted page by page and shown with a line from each.
 - **Files:** `download_dir="..."` keeps what a task downloads. `picture="page.png"` saves the page that shows the answer.
@@ -239,7 +241,7 @@ rows = compass.act_each("Open the {category} category and tell me the title of i
 - **A site that is down or limits requests** is named as that. The saved route isn't blamed for it.
 - **A wrong route:** `compass forget <id>` deletes it (`compass skills` lists them).
 
-Agents get the same: tables and `pick` in `act_done`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. While an agent stays on a page it is only told what changed on it.
+Agents get the same: tables and `pick` in `act_done`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. A `see` step shows the agent a picture of the page, or of a part of it, for what no words on the page say: a map, a chart, a drawing. While an agent stays on a page it is only told what changed on it.
 
 An agent names the values of a task when it starts (`values={"from": "miles", "amount": "12"}`), so the next task finds the saved route by those values, whatever words it is in. If a saved route fits but may answer a slightly different question, the status is `likely` instead of `verified` and `answers` says which question it answered, and the agent can ask for a fresh start with `skill_id="new"`. If several fit, it gets the list and nothing is opened.
 

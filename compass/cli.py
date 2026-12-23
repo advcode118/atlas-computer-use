@@ -1,12 +1,14 @@
-"""Compass v1 command-line interface (`compass run`, `act`, `login`, `logout`, `sessions`, `stats`, `skills`, `forget`)."""
+"""Compass v1 command-line interface (`compass run`, `act`, `watch`, `login`, `logout`, `sessions`, `stats`, `skills`, `forget`)."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 import time
 
 import compass
+from compass import watching
 from compass.browser_flags import add_browser_flags, browser_from
 from compass.store import CompassStore
 
@@ -109,6 +111,18 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--vision", action="store_true", help="Attach bounded cropped images when pages expose <canvas>/visual regions")
     p_act.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
 
+    p_watch = sub.add_parser("watch", help="Look again every so often and say when the answer changes. Only reads")
+    p_watch.add_argument("task", help="What to look up, with every value it needs")
+    p_watch.add_argument("--url", "-u", default="", help="Starting URL")
+    p_watch.add_argument("--every", default="30m", metavar="TIME", help="Time between two looks, such as 10m, 2h or 1d (default: 30m, at least 1m)")
+    p_watch.add_argument("--until-change", action="store_true", help="Stop at the first change")
+    p_watch.add_argument("--max-usd", type=float, default=0.25, help="Stop once the looks have cost this much (default: 0.25). They cost nothing while the saved steps work")
+    p_watch.add_argument("--session", default="", metavar="NAME", help="Look signed in with a session saved by `compass login`")
+    p_watch.add_argument("--db", default=None, help="Path to local SQLite DB")
+    p_watch.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
+    p_watch.add_argument("--json", action="store_true", dest="as_json", help="Print each answer as one line of JSON")
+    add_browser_flags(p_watch)
+
     p_login = sub.add_parser("login", help="Sign in to a site yourself in a browser window, and keep the session for later runs")
     p_login.add_argument("url", help="Address to sign in at")
     p_login.add_argument("--as", default="default", dest="name", help="Name for the session (default: default)")
@@ -141,6 +155,31 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"{r.metadata['thing']}\t{str(r.answer).replace(chr(10), '; ') if r.ok else f'({r.status}: {r.reason})'}")
         print(f"\n{sum(r.ok for r in rows)} of {len(rows)} | {sum(r.model_calls for r in rows)} call(s) | ${sum(r.usd for r in rows):.5f}", file=sys.stderr)
         sys.exit(0 if all(r.ok for r in rows) else 1)
+
+    if args.cmd == "watch":
+        try:
+            every = watching.seconds(args.every)
+            if every < watching.LEAST_S:
+                raise ValueError("--every: at least 1m")
+        except ValueError as exc:
+            parser.error(str(exc))
+        changes = 0
+        with contextlib.suppress(KeyboardInterrupt):
+            for r in compass.watch(args.task, args.url, every_s=every, most_usd=args.max_usd, session=args.session, db_path=args.db,
+                                   model=args.model, browser=browser_from(parser, args)):
+                now, was = time.strftime("%Y-%m-%d %H:%M"), r.metadata.get("was")
+                if args.as_json:
+                    print(json.dumps({"at": now, "status": r.status, "answer": r.answer, "was": was, "reason": r.reason}, ensure_ascii=False), flush=True)
+                elif r.ok:
+                    print(f"{now}  {f'{was} -> ' if was is not None else ''}{r.answer}", flush=True)
+                else:
+                    print(f"{now}  {r.reason}", file=sys.stderr, flush=True)
+                if not r.ok:
+                    sys.exit(1)
+                changes += was is not None
+                if changes and args.until_change:
+                    break
+        return
 
     if args.cmd in ("run", "act"):
         more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,
