@@ -14,6 +14,7 @@ import secrets
 import threading
 import time
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -45,7 +46,7 @@ from compass.actions import (
     templatize,
 )
 from compass.approvals import Yes, binding
-from compass.fields import kind_of
+from compass.fields import PART_FORMS, kind_of, month_of
 from compass.guards import commits_request, only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
@@ -222,11 +223,15 @@ def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str
     fills in the others: left out, the saved route would keep that value for a task with another one."""
     if not any(x.get("verb") in ("fill", "choose") for x in steps):
         return []
-    els, typed = obs.get("els") or [], {squash(str(x.get("value") or "")).casefold() for x in steps}
+    els = obs.get("els") or []
+    want = Counter(squash(v).casefold() for v in given.values() if squash(v))
+    typed = Counter(squash(str(x.get("value") or "")).casefold() for x in steps if x.get("verb") in ("fill", "choose"))
     out = []
-    for value in {v.casefold(): v for v in given.values()}.values():
-        at = [i for i, e in enumerate(els) if e.get("role") in ("combobox", "textbox", "spinbutton", "listbox") and squash(str(e.get("value") or "")).casefold() == value.casefold()]
-        if len(at) == 1 and value.casefold() not in typed and not any(x.get("el") == at[0] for x in steps):
+    for v_low, need in want.items():
+        if typed[v_low] >= need:
+            continue
+        at = [i for i, e in enumerate(els) if e.get("role") in ("combobox", "textbox", "spinbutton", "listbox") and squash(str(e.get("value") or "")).casefold() == v_low and not any(x.get("el") == i for x in steps)]
+        if len(at) == 1:
             out.append({"verb": "choose" if els[at[0]].get("options") else "fill", "el": at[0], "value": str(els[at[0]]["value"])})
     return out
 
@@ -271,11 +276,36 @@ def leads_there(skill: dict, url: str, values: dict[str, str]) -> bool:
         len(v) > 3 and plain(v).strip() in plain(url) for v in values.values())
 
 
+def _expand_months(values: dict[str, str], params: list[str]) -> dict[str, str]:
+    """If the client passed combined month-year values ("October 1995") and the route has separate month/year params,
+    expand them so both styles match without extra turns."""
+    has_my = any("month" in p.lower() for p in params) and any("year" in p.lower() for p in params)
+    if not has_my:
+        return values
+    out: dict[str, str] = {}
+    for k, v in values.items():
+        if (d := month_of(v)) is not None and f"{k}_month" not in values and f"{k}_year" not in values:
+            out[f"{k}_month"] = PART_FORMS["monthname"](v)
+            out[f"{k}_year"] = str(d.year)
+        else:
+            out[k] = v
+    return out
+
+
+def _strip_prefixed_sign(vals: dict[str, str], summary: str) -> dict[str, str]:
+    """If the route's summary already has a currency sign right before {param} ("${amount}"), strip a duplicate sign from the value."""
+    out = dict(vals)
+    for k, v in list(out.items()):
+        if len(v) > 1 and v[0] in "$£€¥" and re.fullmatch(r"\d[\d.,]*", v[1:].strip()) and f"{v[0]}{{{k}}}" in summary:
+            out[k] = v[1:].strip()
+    return out
+
+
 def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[str, str] | None:
     """The client's values under the names a saved route has for them: by name, and what is left when only one way is open.
     ``said``: the route's own words; a value that is one of them is part of what the route does."""
     plain = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
-    left, out = dict(values), {}
+    left, out = dict(_expand_months(values, params)), {}
     for p in params:
         hit = next((n for n in left if plain(n) == plain(p)), None) or next(
             (n for n in left if len(plain(n)) > 3 and (plain(n) in plain(p) or plain(p) in plain(n) and len(plain(p)) > 3)), None)
@@ -297,13 +327,20 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
     stays empty: a name that only the page says may be missing."""
     plain = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
     parts = lambda n: {_stem(x) for x in re.split(r"[^a-z0-9]+", n.lower()) if x}  # noqa: E731
-    kinds, left, out = route.get("kinds") or {}, dict(given), {}
+    kinds, left, out = route.get("kinds") or {}, dict(_expand_months(given, route.get("params") or [])), {}
     ways = [lambda p, n: plain(p) == plain(n), lambda p, n: any(parts(p) & k and parts(n) & k for k in _KIN), lambda p, n: bool(parts(p) & parts(n)),
             lambda p, n: kinds.get(p) in ("day", "month", "time", "code")]  # a bare number says too little of what it is
+
+    def _kind_ok(p: str, n: str, v: str) -> bool:
+        want_k, got_k = kinds.get(p), kind_of(v)
+        if want_k in (None, got_k):
+            return True
+        return plain(p) == plain(n) and {want_k, got_k} == {"code", "number"}
+
     for same in ways:
         for p in [p for p in route.get("params") or [] if p not in out]:
-            fit = [n for n, v in left.items() if kinds.get(p) in (None, kind_of(v)) and same(p, n)]
-            rivals = [q for q in route["params"] if q not in out and q != p and len(fit) == 1 and kinds.get(q) in (None, kind_of(left[fit[0]])) and same(q, fit[0])]
+            fit = [n for n, v in left.items() if _kind_ok(p, n, v) and same(p, n)]
+            rivals = [q for q in route["params"] if q not in out and q != p and len(fit) == 1 and _kind_ok(q, fit[0], left[fit[0]]) and same(q, fit[0])]
             if len(fit) == 1 and not rivals:
                 out[p] = left.pop(fit[0])
     needed = acting_params({**route, "shown": None})
@@ -315,7 +352,7 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
             out[rest[0]] = left.pop(fit[0])
     if needed <= set(out) and len(idle := [p for p in route.get("shown") or {} if p not in out]) == 1 and len(left) == 1 and kind_of(next(iter(left.values()))) == "words":
         out[idle[0]] = left.popitem()[1]  # the page has to say it, whatever it is
-    return (out, left) if needed <= set(out) else None
+    return (_strip_prefixed_sign(out, route.get("summary") or ""), left) if needed <= set(out) else None
 
 
 AT_ONCE, OTHERS_S, MOST = 4, 40.0, 50  # other things side by side, the seconds in which they begin (a client waits about a minute), and how many
@@ -777,6 +814,8 @@ class AgentActions:
                     return {**r, "about": sorted(given), "read_at": url}, given, "template", [], None, None
                 continue
             vals = fitted(r.get("params") or [], given, re.sub(r"\{[^{}]*\}", " ", r["summary"]))
+            if vals is not None:
+                vals = _strip_prefixed_sign(vals, r["summary"])
             here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
             mine = says(task, vals or given, site)
             wordings = [says(x, vals or given, site) for x in [r["summary"], *(r.get("aliases") or [])]]
@@ -872,6 +911,17 @@ class AgentActions:
             return {"ok": False, "status": "approval_required" if why == "approval" else "error",
                     "error": "a saved step sends data; ask the user, then start again with allow_sends=true"
                     if why == "approval" else f"the saved route failed: {why}"}
+        # A 0-step read-only route that failed on a different URL should not strand the client in a repair on the wrong page.
+        if not skill.get("steps") and not trace.confirm and how != "pieces":
+            if url and self.runner._url(tab).partition("#")[0] != url.partition("#")[0]:
+                tab.session.go(url)
+                tab.settle()
+            trace.mode = "cold"
+            s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
+            s.look = look
+            if look:
+                tab.words = [*task_words(look), *tab.words]
+            return self._page(s, status="driving", look=look)
         # carry on from where the route stopped, as a repair
         prefix = [dict(tab.picked[i][1] if i in tab.picked else skill["steps"][i]) for i in range(len(skill["steps"]) if ok else trace.failed_at or 0)]
         if why == "no_change" and trace.failed_at is not None:

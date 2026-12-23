@@ -322,8 +322,10 @@ def build_mcp(
                                                    "metadata.picture is the path of a .png in the downloads folder")] = False,
     ) -> str | InputRequiredResult:
         """Do something or look something up on a website: always the first call. If the way is saved you get the answer at once: tell the user.
-        Else you get the page (numbered elements, text) and a session_id: act_step until the page shows the answer, if it does not yet, then
-        act_done, which saves the way. With `saved_steps`, a similar task's steps were already done with your values: often the answer is on this page. The same about several things ("the price of A, B and C") is one call, never one for each: the first in
+        Else you get the page (numbered elements, text) and a session_id. If this page already answers the task with no steps needed, you may
+        answer the user directly (call act_done when you took act_step(s) or want to save a route for repeats). Otherwise act_step until the page
+        shows the answer, then act_done to save the way. With `saved_steps`, a similar task's steps were already done with your values: often the
+        answer is on this page. The same about several things ("the price of A, B and C") is one call, never one for each: the first in
         task and `values`, the rest in `others`; their answers come with the first one's."""
         if session and not allow_sessions:
             return said(dict(NO_SESSIONS))
