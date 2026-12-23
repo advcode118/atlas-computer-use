@@ -2079,6 +2079,8 @@ class Tab:
         self.only_asks = bool(what) and (verb in ("click", "press") or bool(about.get("search")))  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
         if web._sends_nothing:  # what an answered cookie notice or a link posts is dropped, all else stops the step
             return "looks" if what == "looks" or what and about.get("cookies") else ""
+        if what == "asks" and not self.only_asks:
+            return ""  # a list/box that posts on change may save a setting; only a search box just asks
         return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
