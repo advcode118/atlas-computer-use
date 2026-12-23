@@ -15,7 +15,8 @@ import time
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote_plus, urlsplit
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
@@ -23,12 +24,12 @@ from compass import sessions, several, told
 from compass.act_runner import ActionRunner, _describe, commit_steps
 from compass.actions import (
     _PLACE_WORDS,
-    is_id,
     own_page,
     Tab,
     Trace,
     acting_params,
     fill_in,
+    same_kind,
     same_place_asked,
     says_fixed,
     is_external,
@@ -38,6 +39,7 @@ from compass.actions import (
     site_of,
     spans_for,
     task_words,
+    templatize,
 )
 from compass.approvals import Yes, binding
 from compass.guards import commits_request
@@ -72,6 +74,8 @@ class _Session:
     repairs: str = ""  # skill_id of the saved route this session carries on from
     why: str = ""  # why that route's check failed
     given: dict[str, str] = field(default_factory=dict)  # the values of the task, as the client named them when it began
+    more: list[dict[str, Any]] = field(default_factory=list)  # the same task for other things, done once this one is
+    look: str = ""
     rest: tuple[dict, str] | None = None  # the route and how it was found, when it can go on after the one step that failed
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
     touched: float = field(default_factory=time.monotonic)
@@ -165,16 +169,6 @@ def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str
     return out
 
 
-def same_kind(saved: str, url: str) -> bool:
-    """Is ``url`` the page of another thing of the kind a saved route starts on: ``/dog-breeds/{breed:slug}/`` and ``/dog-breeds/samoyed/``?"""
-    a, b = urlsplit(saved), urlsplit(url)
-    x, y = a.path.strip("/").split("/"), b.path.strip("/").split("/")
-    q, r = parse_qsl(a.query, keep_blank_values=True), parse_qsl(b.query, keep_blank_values=True)
-    return ("{" in a.path or own_page({"start_url": saved})) and site_of(saved) == site_of(url) and len(x) == len(y) and all(
-        "{" in p or p.lower() == t.lower() for p, t in zip(x, y)) and len(q) == len(r) and all(
-        k == m and ("{" in v or is_id(k, v) or v == w) for (k, v), (m, w) in zip(q, r))
-
-
 def which(task: str, values: dict[str, str]) -> set[str]:
     """The words of a task that say which one of several is meant ("second", "cheapest", "not", a number)."""
     rest = re.sub(r"https?://\S+|\{[^{}]*\}", " ", task).casefold()
@@ -219,6 +213,41 @@ def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[st
     return out if len(out) == len(params) and not left else None
 
 
+AT_ONCE, OTHERS_S, MOST = 4, 40.0, 50  # other things side by side, the seconds in which they begin (a client waits about a minute), and how many
+
+
+def same_for(task: str, said: str, start_url: str, values: dict[str, str], others: list[Any]) -> list[dict[str, Any]]:
+    """The task of the first thing (``said``; ``task`` may still have its gaps) for each of the others, each once."""
+    if not others:
+        return []
+    if not values:
+        raise ValueError("name the first thing in `values`, each of these has the same names")
+    if len(others) > MOST:
+        raise ValueError(f"at most {MOST} in one call")
+    names = {f"v{i}": k for i, k in enumerate(values)}
+    mine = {n: values[k] for n, k in names.items()}
+    text, at = templatize(said, mine), templatize(start_url, mine, url=True)
+    jobs, seen = [], {tuple(v.casefold() for v in values.values())}
+    for other in others:
+        thing = dict(other) if isinstance(other, dict) else {next(iter(values)): other}
+        thing.update(thing.pop("values")) if isinstance(thing.get("values"), dict) else None
+        url = str(thing.pop("start_url", "") or thing.pop("url", "") or "")
+        if extra := set(thing) - set(values):
+            raise ValueError(f"{', '.join(sorted(extra))}: not a name in `values`")
+        new = {k: squash(str(thing.get(k, v))) for k, v in values.items()}
+        changed = {n for n, k in names.items() if new[k].casefold() != values[k].casefold()}
+        if missing := [names[n] for n in changed if "{" + n not in text]:
+            raise ValueError(f"the task does not say the value of {', '.join(missing)} word for word")
+        if tuple(v.casefold() for v in new.values()) in seen:
+            continue
+        seen.add(tuple(v.casefold() for v in new.values()))
+        if not url and own_page({"start_url": at}):
+            raise ValueError("start_url is the page of the first thing alone: give each of these its own start_url, or start where all can be found")
+        fresh = {n: new[k] for n, k in names.items()}
+        jobs.append({"thing": {k: new[k] for n, k in names.items() if n in changed}, "task": fill_in(text, fresh), "url": url or fill_in(at, fresh), "values": new})
+    return jobs
+
+
 ALL_BUT = "(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)"
 
 
@@ -245,7 +274,58 @@ class AgentActions:
 
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
-    def start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
+    def start(self, task: str, start_url: str = "", *, values: dict[str, str] | None = None, others: list[Any] | None = None,
+              look: str = "", **how: Any) -> dict[str, Any]:
+        """``_start``, for one thing or for several. ``others``: the values of the same task for more things ({"product": "Toaster"},
+        with a ``start_url`` of its own when it has a page of its own). They are read once the way for the first one is known, a few
+        side by side, in the call that finishes the first. They only read: nothing is sent for them."""
+        began = time.monotonic()
+        if values is not None and not isinstance(values, dict):
+            return {"ok": False, "status": "error", "error": "values is an object: {name: the value as the task writes it}"}
+        gaps = {str(k): squash(str(v)) for k, v in (values or {}).items()}
+        fill = lambda text, as_is=True: re.sub(r"\{([^{}]{1,60})\}", lambda m: (gaps[m[1]] if as_is else quote(gaps[m[1]], safe="")) if m[1] in gaps else m[0], text or "")  # noqa: E731
+        given_task, task, start_url = task, fill(task), fill(start_url, False)
+        try:
+            jobs = same_for(given_task, task, start_url, gaps, others or [])
+        except ValueError as exc:
+            return {"ok": False, "status": "error", "error": f"others: {exc}"}
+        out = self._start(task, start_url, values=values, look=look, **how)
+        if jobs and out.get("status") in ("verified", "likely"):
+            out["others"] = self._others(jobs, look, began, how.get("session") or "")
+        elif jobs and out.get("status") == "driving":
+            s = self._sessions[out["session_id"]]
+            s.more, s.look = jobs, look
+            out["hint"] = (out.get("hint", "") + f" Do this one; act_done then does the {len(jobs)} other(s) the same way and gives you all the answers.").strip()
+        return out
+
+    def _others(self, jobs: list[dict[str, Any]], look: str, began: float, session: str = "") -> list[dict[str, Any]]:
+        """The same task for other things by the saved way. One it does not work for comes back open, with what its page says."""
+        def one(job: dict[str, Any]) -> dict[str, Any]:
+            row = dict(job["thing"])
+            if time.monotonic() - began > OTHERS_S:
+                return {**row, "error": "no time left for this one: give it to act_start again"}
+            mine = AgentActions(self.eng)
+            how: dict[str, Any] = {"values": job["values"], "look": look, "session": session}
+            try:
+                got = mine._start(job["task"], job["url"], **how)
+                if got.get("status") == "choose":
+                    got = mine._start(job["task"], job["url"], skill_id="new", **how)
+            except Exception as exc:  # noqa: BLE001 - one thing's trouble is not the others'
+                return {**row, "error": f"{type(exc).__name__}: {exc}"[:200]}
+            if got.get("status") in ("verified", "likely"):
+                line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
+                return {**row, "answer": got.get("answer"), **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
+                        **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}
+            if got.get("status") != "driving":
+                return {**row, "error": str(got.get("error") or got.get("status"))[:200]}
+            s = mine._sessions.pop(got["session_id"])
+            with self._lock:
+                self._sessions[s.sid] = s
+            return {**row, "not_proven": told.matches(s.obs, look)[:900] if look else "", "session_id": s.sid}
+        with ThreadPoolExecutor(1 if session else AT_ONCE) as pool:
+            return list(pool.map(one, jobs))
+
+    def _start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
               pieces: list[dict[str, Any]] | None = None, continue_session: str = "",
               ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", picture: bool = False, look: str = "") -> dict[str, Any]:
@@ -322,8 +402,6 @@ class AgentActions:
         blocked = check_safe_request(task, url, commit_approved=allow_sends)
         if blocked:
             return {"ok": False, "status": "approval_required", "error": blocked}
-        if values is not None and not isinstance(values, dict):
-            return {"ok": False, "status": "error", "error": "values is an object: {name: the value as the task writes it}"}
         values = {gap_name(k): squash(str(v)) for k, v in (values or {}).items() if squash(str(v))}
         given = {k: v for k, v in values.items() if v.casefold() in task.casefold()}
         site, key = site_of(url), goal_key(f"{task} #{session}" if session else task, url, allow_sends)
@@ -480,7 +558,7 @@ class AgentActions:
 
     def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None,
              *, table: dict[str, Any] | None = None, keep_open: bool = False) -> dict[str, Any]:
-        s = self._get(session_id)
+        began, s = time.monotonic(), self._get(session_id)
         if s is None or not s.tab.is_alive():
             if s is not None:
                 self._end(s, "session_lost")
@@ -523,6 +601,8 @@ class AgentActions:
         if not learned and not s.prior_turns:
             res["note"] = ("the route was not saved: a step could not be pinned to one element, or a password was not "
                            "in the task (passwords are never stored)")
+        if s.more:
+            res["others"] = self._others(s.more, s.look, began, getattr(getattr(s.web, "login", None), "name", "") or "")
         return res
 
     def close(self, session_id: str) -> dict[str, Any]:

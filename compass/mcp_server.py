@@ -1,7 +1,7 @@
 """Compass v1 MCP server for Claude Code, Cursor, Codex, Grok Bot, and any MCP client.
 
 Model-free by default (zero LLM calls inside the server, no API keys required):
-- `act_start`, `act_step`, `act_done`, `act_each`, `act_forget` and `act_close`: the client's model drives a browser task or a lookup; Compass
+- `act_start`, `act_step`, `act_done`, `act_forget` and `act_close`: the client's model drives a browser task or a lookup; Compass
   records, checks and saves the route. `compass_stats`, plus optional `compass_run` and `compass_act` when `--enable-llm` is passed.
 - With `--lookup-tools` also the 9 older tools for lookups whose steps the client writes itself (`session_open`, `page_read`,
   `page_act`, `save_skill`, `find_skill`, `run_skill`, `get_site_map`, `report_failure`, `trace_get`).
@@ -41,7 +41,8 @@ INSTRUCTIONS = """Compass does things and looks things up on websites in a real 
    If the way is saved you get the answer at once: tell the user. Else you get the page (numbered elements, text) and a session_id.
 2. act_step(session_id, steps): several steps on one page in one call. Not needed when the page already shows the answer.
 3. act_done(session_id, answer, evidence): evidence is one whole line of the page that shows the answer. This saves the way.
-For many things of one kind, do one like this and then call act_each.
+The same about several things ("the price of A, B and C") is one act_start, never one for each: the first in task and `values`, the rest in `others`.
+Their answers come with the first one's, from the same call.
 
 Sending data (signing in, submitting, adding to a cart) needs allow_sends=true. A step that commits to something (buy, pay, post, send,
 delete, book) also needs the user's own yes: Compass asks them itself, in this app. If it cannot, `note` says what to do. After "declined",
@@ -172,7 +173,6 @@ class Asker:
         return out
 
 
-EACH_S = 50.0  # an MCP client waits about a minute for one call
 NO_SESSIONS = {"ok": False, "status": "error", "error": "this server is shared over HTTP and was not started with "
                "--allow-sessions, so it does not use anyone's saved sign-in"}
 
@@ -310,6 +310,8 @@ def build_mcp(
                                                        "form, logging in, adding to a cart)")] = False,
         values: Annotated[dict[str, str], Field(description="Every word or number of the task that a similar task would change, by name, "
                                                             "copied from the task: {\"city\": \"Leeds\", \"year\": \"2024\"}")] = {},  # noqa: B006
+        others: Annotated[list[dict[str, str]], Field(description="The same task for more things: the `values` of each, [{\"city\": \"York\"}, ...]. Add its "
+                                                                  "start_url when each has a page of its own whose address you know")] = [],  # noqa: B006
         look: Annotated[str, Field(description="Words you expect beside the answer (\"a | b\" for either): the page is searched for them")] = "",
         skill_id: Annotated[str, Field(description="Only from saved_routes: the one that does exactly this task, or \"new\" when none does")] = "",
         pieces: Annotated[list[dict[str, Any]], Field(description="Optional: [{piece_id, values}] from saved_pieces, in order, that do "
@@ -328,8 +330,8 @@ def build_mcp(
             return said(dict(NO_SESSIONS))
         def go(_held, **yes):
             return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values, session=session,
-                         pieces=pieces, continue_session=continue_session, picture=picture, look=look, **yes)
-        return said(asker.run(ctx, ["act_start", task, start_url, skill_id, values, session], go, confirmed=confirmed, task=task))
+                         pieces=pieces, continue_session=continue_session, picture=picture, look=look, others=others, **yes)
+        return said(asker.run(ctx, ["act_start", task, start_url, skill_id, values, session, others], go, confirmed=confirmed, task=task))
 
     @mcp.tool(structured_output=False)
     def act_step(
@@ -361,32 +363,6 @@ def build_mcp(
     def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> str:
         """Give up on a session and close its browser."""
         return said(_safe(_acts().close, session_id))
-
-    @mcp.tool(structured_output=False)
-    def act_each(
-        task: Annotated[str, Field(description="The task with the thing as a gap, e.g. \"open the page of {product} and tell me its price\"")],
-        things: Annotated[list[Any], Field(description="One value for each run ([\"Kettle\", \"Toaster\"]), or an object with every gap's value")],
-        start_url: Annotated[str, Field(description="Address to start from")] = "",
-        session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass login`")] = "",
-    ) -> str:
-        """The same reading task for many things in one call, by a saved route: do the first with act_start and act_done, then give all the
-        others here. It never sends or buys. Things listed under `left` were not begun: call again with those."""
-        if session and not allow_sessions:
-            return said(dict(NO_SESSIONS))
-
-        def go() -> dict[str, Any]:
-            got = _acts().eng.act_each(task, things, start_url, session=session, saved_only=True, total_s=EACH_S)
-            rows = [{"thing": r.metadata["thing"], "ok": r.ok, **({"answer": r.answer, "evidence": r.evidence[0].snippet if r.evidence else "",
-                                                                    **({"data": r.metadata["data"]} if r.metadata.get("data") else {})} if r.ok else {"error": r.reason})}
-                    for r in got if r.status != "skipped"]
-            left = [r.metadata["thing"] for r in got if r.status == "skipped"]
-            out = {"ok": bool(rows) and all(r["ok"] for r in rows) and not left, "rows": rows, "left": left}
-            if any(r.source == "no_route" for r in got):
-                out["hint"] = "No saved route does this yet. Do one of them with act_start and act_done (the task in exactly these words, the thing in params), then call act_each with the rest."
-            elif not all(r["ok"] for r in rows):
-                out["hint"] = "Do those that failed one by one with act_start."
-            return out
-        return said(_safe(go))
 
     @mcp.tool(structured_output=False)
     def act_forget(skill_id: Annotated[str, Field(description="skill_id of the saved route, from the act_start result that replayed it")]) -> str:

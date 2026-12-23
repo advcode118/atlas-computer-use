@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://petition.parliament.uk/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=closed"
+  },
+  "s": 1.33,
+  "chars": 412,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://petition.parliament.uk/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=closed');\n```\n### Page\n- Page URL: https://petition.parliament.uk/petitions?q=Make+hedgehog+highways+mandatory+on+all+new+fencing&state=closed\n- Page Title: View all petitions - Petitions\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-15-01-614Z.yml)"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>Promise.all(['Make hedgehog highways mandatory on all new fencing','Allow motorcycles in bus lanes as default','Make school libraries statutory in all secondary schools','Review how ebooks could be made cheaper for libraries'].map(async q=>{let r=await p.request.get('https://petition.parliament.uk/petitions.json?state=closed&q='+encodeURIComponent(q));return (await r.json()).data.map(x=>[x.attributes.action,x.attributes.signature_count])}))"
+  },
+  "s": 0.68,
+  "chars": 835,
+  "text": "### Result\n[[[\"Make hedgehog highways mandatory on all new fencing.\",770]],[[\"Allow motorcycles in bus lanes as default\",27090],[\"Allow motorcycles in all UK bus lanes where taxis are permitted\",249]],[[\"Make school libraries statutory in all secondary schools\",1674]],[[\"Review how ebooks could be made cheaper for libraries\",93]]]\n### Ran Playwright code\n```js\nawait (async p=>Promise.all(['Make hedgehog highways mandatory on all new fencing','Allow motorcycles in bus lanes as default','Make school libraries statutory in all secondary schools','Review how ebooks could be made cheaper for libraries'].map(async q=>{let r=await p.request.get('https://petition.parliament.uk/petitions.json?state=closed&q='+encodeURIComponent(q));return (await r.json()).data.map(x=>[x.attributes.action,x.attributes.signature_count])})))(page);\n```"
+ }
+]

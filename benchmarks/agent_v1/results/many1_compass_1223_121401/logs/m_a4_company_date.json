@@ -1,0 +1,115 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find incorporation date of GREGGS PLC",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/company/00502851",
+   "values": {
+    "company": "GREGGS PLC"
+   },
+   "look": "Incorporated on"
+  },
+  "s": 2.11,
+  "chars": 2209,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e4329a81f986724b\"}\nURL: https://find-and-update.company-information.service.gov.uk/company/00502851\nTITLE: GREGGS PLC overview - Find and update company information - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"GOV.UK\" href=https://www.gov.uk/\n[4] link \"Find and update company information\" href=/\n[5] link \"Companies House does not check the accuracy of the information filed (link opens\" href=https://www.gov.uk/guidance/searching-the-companies-house-register\n[6] link \"Sign in / Register\" href=/signin\n[7] textbox \"Search for a company or officer\" type=search near \"Search\"\n[8] button \"Search\" near \"Search for a company or officer\"\n[9] link \"Advanced company search Link opens in new window\" href=/advanced-search\n[10] link \"Follow this company\" href=https://follow.company-information.service.gov.uk/company/00…\n[11] link \"File for this company\" href=/company/00502851/authorise?return_to=/company/00502851\n[12] tab \"Company Overview for GREGGS PLC (00502851)\" near \"Company\" href=/company/00502851\n[13] tab \"Filing history for GREGGS PLC (00502851)\" near \"Filing history\" href=/company/00502851/filing-history\n[14] tab \"People for GREGGS PLC (00502851)\" near \"People\" href=/company/00502851/officers\n[15] tab \"Charges for GREGGS PLC (00502851)\" near \"Charges\" href=/company/00502851/charges\n[16] tab \"More for GREGGS PLC (00502851)\" near \"More\" href=/company/00502851/more\n[20] link \"Cookies\"\nPAGE TEXT:\nCookies on Companies House services\nWe use some essential cookies to make our services work.\nWe'd also like to use analytics cookies so we can understand how you use our services and to make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nSkip to main content\nFind and up\n…\nLINES THAT SAY \"Incorporated on\":\nCompany type\nPublic limited Company\nIncorporated on\n29 December 1951\nAccounts\n(8 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e4329a81f986724b",
+   "answer": "29 December 1951",
+   "evidence": "29 December 1951"
+  },
+  "s": 0.1,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"29 December 1951\",\"evidence\":\"29 December 1951\",\"url\":\"https://find-and-update.company-information.service.gov.uk/company/00502851\",\"by\":\"you\",\"saved\":true}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find incorporation date of TESCO PLC",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/company/00445790",
+   "values": {
+    "company": "TESCO PLC"
+   },
+   "look": "Incorporated on"
+  },
+  "s": 0.01,
+  "chars": 363,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_28dd5de76f789d43\",\"task\":\"Find incorporation date of {company}\",\"params\":[\"company\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find incorporation date of J D WETHERSPOON PLC",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/company/01709784",
+   "values": {
+    "company": "J D WETHERSPOON PLC"
+   },
+   "look": "Incorporated on"
+  },
+  "s": 0.01,
+  "chars": 363,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_28dd5de76f789d43\",\"task\":\"Find incorporation date of {company}\",\"params\":[\"company\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_each",
+  "args": {
+   "task": "Find incorporation date of {company}",
+   "things": [
+    "TESCO PLC",
+    "J D WETHERSPOON PLC"
+   ],
+   "start_url": "https://find-and-update.company-information.service.gov.uk/"
+  },
+  "s": 0.01,
+  "chars": 367,
+  "text": "{\"ok\":false,\"rows\":[{\"thing\":\"TESCO PLC\",\"ok\":false,\"error\":\"no saved route does this task yet\"},{\"thing\":\"J D WETHERSPOON PLC\",\"ok\":false,\"error\":\"no saved route does this task yet\"}],\"left\":[],\"hint\":\"No saved route does this yet. Do one of them with act_start and act_done (the task in exactly these words, the thing in params), then call act_each with the rest.\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "skill_id": "new",
+   "task": "Find incorporation date of TESCO PLC",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/company/00445790",
+   "look": "Incorporated on"
+  },
+  "s": 0.8,
+  "chars": 2203,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"318f1ea33aff8e08\"}\nURL: https://find-and-update.company-information.service.gov.uk/company/00445790\nTITLE: TESCO PLC overview - Find and update company information - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"GOV.UK\" href=https://www.gov.uk/\n[4] link \"Find and update company information\" href=/\n[5] link \"Companies House does not check the accuracy of the information filed (link opens\" href=https://www.gov.uk/guidance/searching-the-companies-house-register\n[6] link \"Sign in / Register\" href=/signin\n[7] textbox \"Search for a company or officer\" type=search near \"Search\"\n[8] button \"Search\" near \"Search for a company or officer\"\n[9] link \"Advanced company search Link opens in new window\" href=/advanced-search\n[10] link \"Follow this company\" href=https://follow.company-information.service.gov.uk/company/00…\n[11] link \"File for this company\" href=/company/00445790/authorise?return_to=/company/00445790\n[12] tab \"Company Overview for TESCO PLC (00445790)\" near \"Company\" href=/company/00445790\n[13] tab \"Filing history for TESCO PLC (00445790)\" near \"Filing history\" href=/company/00445790/filing-history\n[14] tab \"People for TESCO PLC (00445790)\" near \"People\" href=/company/00445790/officers\n[15] tab \"Charges for TESCO PLC (00445790)\" near \"Charges\" href=/company/00445790/charges\n[16] tab \"More for TESCO PLC (00445790)\" near \"More\" href=/company/00445790/more\n[20] link \"Cookies\"\nPAGE TEXT:\nCookies on Companies House services\nWe use some essential cookies to make our services work.\nWe'd also like to use analytics cookies so we can understand how you use our services and to make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nSkip to main content\nFind and up\n…\nLINES THAT SAY \"Incorporated on\":\nCompany type\nPublic limited Company\nIncorporated on\n27 November 1947\nAccounts\n(8 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "skill_id": "new",
+   "task": "Find incorporation date of J D WETHERSPOON PLC",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/company/01709784",
+   "look": "Incorporated on"
+  },
+  "s": 1.94,
+  "chars": 2260,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ee81ff232f07b8da\"}\nURL: https://find-and-update.company-information.service.gov.uk/company/01709784\nTITLE: J D WETHERSPOON PLC overview - Find and update company information - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[2] link \"View cookies\" href=/help/cookies\n[3] link \"GOV.UK\" href=https://www.gov.uk/\n[4] link \"Find and update company information\" href=/\n[5] link \"Companies House does not check the accuracy of the information filed (link opens\" href=https://www.gov.uk/guidance/searching-the-companies-house-register\n[6] link \"Sign in / Register\" href=/signin\n[7] textbox \"Search for a company or officer\" type=search near \"Search\"\n[8] button \"Search\" near \"Search for a company or officer\"\n[9] link \"Advanced company search Link opens in new window\" href=/advanced-search\n[10] link \"Follow this company\" href=https://follow.company-information.service.gov.uk/company/01…\n[11] link \"File for this company\" href=/company/01709784/authorise?return_to=/company/01709784\n[12] tab \"Company Overview for J D WETHERSPOON PLC (01709784)\" near \"Company\" href=/company/01709784\n[13] tab \"Filing history for J D WETHERSPOON PLC (01709784)\" near \"Filing history\" href=/company/01709784/filing-history\n[14] tab \"People for J D WETHERSPOON PLC (01709784)\" near \"People\" href=/company/01709784/officers\n[15] tab \"Charges for J D WETHERSPOON PLC (01709784)\" near \"Charges\" href=/company/01709784/charges\n[16] tab \"More for J D WETHERSPOON PLC (01709784)\" near \"More\" href=/company/01709784/more\n[20] link \"Cookies\"\nPAGE TEXT:\nCookies on Companies House services\nWe use some essential cookies to make our services work.\nWe'd also like to use analytics cookies so we can understand how you use our services and to make improvements.\nAccept analytics cookies\nReject analytics cookies\nView cookies\nSkip to main content\nFind and up\n…\nLINES THAT SAY \"Incorporated on\":\nCompany type\nPublic limited Company\nIncorporated on\n25 March 1983\nAccounts\n(8 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "318f1ea33aff8e08",
+   "answer": "27 November 1947",
+   "evidence": "27 November 1947"
+  },
+  "s": 0.07,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"27 November 1947\",\"evidence\":\"27 November 1947\",\"url\":\"https://find-and-update.company-information.service.gov.uk/company/00445790\",\"by\":\"you\",\"saved\":true}"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ee81ff232f07b8da",
+   "answer": "25 March 1983",
+   "evidence": "25 March 1983"
+  },
+  "s": 0.07,
+  "chars": 191,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"25 March 1983\",\"evidence\":\"25 March 1983\",\"url\":\"https://find-and-update.company-information.service.gov.uk/company/01709784\",\"by\":\"you\",\"saved\":true}"
+ }
+]

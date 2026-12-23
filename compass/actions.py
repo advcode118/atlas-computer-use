@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, span, when
@@ -878,12 +878,37 @@ def is_id(name: str, value: str) -> bool:
                 or re.fullmatch(r"(?=\w*\d)[0-9a-f-]{8,}|\d{5,}", value, re.I))
 
 
+_NUMBER = re.compile(r"(?=\w*\d)[0-9a-f-]{8,}|[A-Za-z]{0,3}\d{3,}|(?=[A-Z]*\d)[A-Z0-9]{8,12}")  # 00502851, tt0111161, B08N5WRWNW
+
+
+def by_number(start: str, params: dict[str, str], head: str) -> str:
+    """The address of a page that is about one value of the task but has only the site's own number for it ("/company/00502851"),
+    with a gap that nothing can fill but another address the client gives: ``/company/{company:id}``."""
+    at = urlsplit(start)
+    parts, about = at.path.split("/"), [n for n, v in params.items() if re.search(r"[^\W\d_]{3}", str(v)) and value_in(head, {n: v})]
+    nth = [i for i, p in enumerate(parts) if _NUMBER.fullmatch(p)]
+    if "{" in at.path + at.query or len(about) != 1 or len(nth) != 1:
+        return start
+    parts[nth[0]] = "{" + about[0] + ":id}"
+    return urlunsplit(at._replace(path="/".join(parts)))
+
+
 def own_page(skill: dict) -> bool:
     """Does a route start on the page of the thing itself, at an address with more in it than the task says
     ("/paintings/jan-van-eyck-{painting:slug}", "?cpu={cpu}&id=4325")? Only the client can tell the address of another one's."""
     at = urlsplit(skill.get("start_url") or "")
-    return any("{" in p and re.search(r"[^\W\d_]{2}|\d{3}", re.sub(r"\{[^{}]*\}|\.(?:html?|php|aspx?|jsp)$", "", p)) for p in at.path.split("/")) or (
+    return ":id}" in at.path or any("{" in p and re.search(r"[^\W\d_]{2}|\d{3}", re.sub(r"\{[^{}]*\}|\.(?:html?|php|aspx?|jsp)$", "", p)) for p in at.path.split("/")) or (
         "{" in at.path + at.query and any("{" not in v and is_id(k, v) for k, v in parse_qsl(at.query)))
+
+
+def same_kind(saved: str, url: str) -> bool:
+    """Is ``url`` the page of another thing of the kind a saved route starts on: ``/dog-breeds/{breed:slug}/`` and ``/dog-breeds/samoyed/``?"""
+    a, b = urlsplit(saved), urlsplit(url)
+    x, y = a.path.strip("/").split("/"), b.path.strip("/").split("/")
+    q, r = parse_qsl(a.query, keep_blank_values=True), parse_qsl(b.query, keep_blank_values=True)
+    return ("{" in a.path or own_page({"start_url": saved})) and site_of(saved) == site_of(url) and len(x) == len(y) and all(
+        _NUMBER.fullmatch(t) if ":id}" in p else "{" in p or p.lower() == t.lower() for p, t in zip(x, y)) and len(q) == len(r) and all(
+        k == m and ("{" in v or is_id(k, v) or v == w) for (k, v), (m, w) in zip(q, r))
 
 
 def _slug(v: str) -> str:
@@ -893,6 +918,7 @@ def _slug(v: str) -> str:
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
 _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
+    "id": lambda v: "",  # the site's own number for it: only an address the client gives has another one's
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
     "digits": lambda v: (re.fullmatch(r"[^\W\d_]{1,5}[-\u2010\u2011 ]?(\d+)", v.strip()) or ("", ""))[1],  # a code; never "5.5 years"

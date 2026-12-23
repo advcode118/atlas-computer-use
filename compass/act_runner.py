@@ -26,6 +26,7 @@ from compass.actions import (
     DISMISS,
     NO_TARGET,
     Gone,
+    by_number,
     counted_fact,
     cuts_a_word,
     drop_text,
@@ -87,6 +88,7 @@ from compass.actions import (
     turned_away,
     route_skill,
     run_step,
+    same_kind,
     same_step,
     same_place_asked,
     says_fixed,
@@ -497,7 +499,7 @@ class ActionRunner:
                 t_rep = time.monotonic()
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
-                                                                 exact=how == "exact",
+                                                                 exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
@@ -751,6 +753,8 @@ class ActionRunner:
 
     @staticmethod
     def _start_ok(skill: dict, url: str, values: dict) -> bool:
+        if ":id}" in (skill.get("start_url") or ""):
+            return same_kind(skill["start_url"], url)
         return _low(_path_key(fill_in(skill.get("start_url") or "", values))) == _low(_path_key(url)) and \
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
@@ -903,7 +907,7 @@ class ActionRunner:
                     trace.steps[-1].update(ok=False, check=str(exc))
             trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
             if tab.strayed:  # in the middle of the list: whoever carries on starts afresh
-                tab.act("goto", "", fill_in(skill["start_url"], values))
+                tab.act("goto", "", begin or fill_in(skill["start_url"], values))
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
@@ -2080,6 +2084,8 @@ class ActionRunner:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
+        if not moved and not any((s.get("after") or {}).get("url") for s in steps):
+            skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
                 s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):
             return False  # "next Friday" was typed as a date that is another one next week

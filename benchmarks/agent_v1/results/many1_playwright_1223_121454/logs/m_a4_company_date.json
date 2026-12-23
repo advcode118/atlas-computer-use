@@ -1,0 +1,41 @@
+[
+ {
+  "tool": "browser_tabs",
+  "args": {
+   "action": "new",
+   "url": "https://find-and-update.company-information.service.gov.uk/company/00502851"
+  },
+  "s": 0.73,
+  "chars": 682,
+  "text": "### Result\n- 0: (current) [GREGGS PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00502851)\n### Ran Playwright code\n```js\nawait page.goto('https://find-and-update.company-information.service.gov.uk/company/00502851');\n```\n### Page\n- Page URL: https://find-and-update.company-information.service.gov.uk/company/00502851\n- Page Title: GREGGS PLC overview - Find and update company information - GOV.UK\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-15-19-789Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-15-19-425Z.log#L1-L10"
+ },
+ {
+  "tool": "browser_tabs",
+  "args": {
+   "action": "new",
+   "url": "https://find-and-update.company-information.service.gov.uk/company/00445790"
+  },
+  "s": 0.26,
+  "chars": 1123,
+  "text": "### Result\n- 0: [GREGGS PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00502851)\n- 1: (current) [TESCO PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00445790)\n### Ran Playwright code\n```js\nawait page.goto('https://find-and-update.company-information.service.gov.uk/company/00445790');\n```\n### Open tabs\n- 0: [GREGGS PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00502851)\n- 1: (current) [TESCO PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00445790)\n### Page\n- Page URL: https://find-and-update.company-information.service.gov.uk/company/00445790\n- Page Title: TESCO PLC overview - Find and update company information - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-15-20-049Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-15-19-864Z.log#L1-L8"
+ },
+ {
+  "tool": "browser_tabs",
+  "args": {
+   "action": "new",
+   "url": "https://find-and-update.company-information.service.gov.uk/company/01709784"
+  },
+  "s": 0.29,
+  "chars": 1453,
+  "text": "### Result\n- 0: [GREGGS PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00502851)\n- 1: [TESCO PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00445790)\n- 2: (current) [J D WETHERSPOON PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/01709784)\n### Ran Playwright code\n```js\nawait page.goto('https://find-and-update.company-information.service.gov.uk/company/01709784');\n```\n### Open tabs\n- 0: [GREGGS PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00502851)\n- 1: [TESCO PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00445790)\n- 2: (current) [J D WETHERSPOON PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/01709784)\n### Page\n- Page URL: https://find-and-update.company-information.service.gov.uk/company/01709784\n- Page Title: J D WETHERSPOON PLC overview - Find and update company information - GOV.UK\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-15-20-331Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-15-20-079Z.log#L1-L8"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>Promise.all(p.context().pages().map(async q=>[await q.title(),await q.getByText('Incorporated on',{exact:true}).evaluate(e=>e.nextElementSibling.textContent.trim())]))"
+  },
+  "s": 0.54,
+  "chars": 1311,
+  "text": "### Result\n[[\"GREGGS PLC overview - Find and update company information - GOV.UK\",\"29 December 1951\"],[\"TESCO PLC overview - Find and update company information - GOV.UK\",\"27 November 1947\"],[\"J D WETHERSPOON PLC overview - Find and update company information - GOV.UK\",\"25 March 1983\"]]\n### Ran Playwright code\n```js\nawait (async p=>Promise.all(p.context().pages().map(async q=>[await q.title(),await q.getByText('Incorporated on',{exact:true}).evaluate(e=>e.nextElementSibling.textContent.trim())])))(page);\n```\n### Open tabs\n- 0: [GREGGS PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00502851)\n- 1: [TESCO PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/00445790)\n- 2: (current) [J D WETHERSPOON PLC overview - Find and update company information - GOV.UK](https://find-and-update.company-information.service.gov.uk/company/01709784)\n### Page\n- Page URL: https://find-and-update.company-information.service.gov.uk/company/01709784\n- Page Title: J D WETHERSPOON PLC overview - Find and update company information - GOV.UK\n- Console: 1 errors, 0 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-15-20-079Z.log#L9-L10"
+ }
+]

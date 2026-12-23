@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from compass import cli
+from compass.act_agent import same_for
 from compass.each import tasks_for
 from tests.test_compass_actions import Actor, _eng, _mcp_call
 from tests.test_compass_several import _go, page, shop  # noqa: F401
@@ -60,18 +61,62 @@ def test_the_tasks_that_are_made():
             tasks_for(task, url, things)
 
 
+def number(text, name):
+    line = next(x for x in text.split("\n") if f'"{name}"' in x)
+    return int(line[1:line.index("]")])
+
+
 def test_an_agent_does_one_and_gets_the_rest_in_one_call(tmp_path, shop, goods):  # noqa: F811
     call, store = _mcp_call(tmp_path)
-    url = f"{shop.url}/goods"
-    out = call("act_each", task=SAY, things=["Toaster", "Mixer"], start_url=url)
-    assert not out["ok"] and "act_start" in out["hint"], out
-    sid = call("act_start", task=SAY.replace("{product}", "Kettle"), start_url=url)
-    el = next(line for line in sid["page"].split("\n") if '"Kettle"' in line)
-    call("act_step", session_id=sid["session_id"], steps=[{"verb": "click", "el": int(el[1:el.index("]")]), "value": ""}])
-    assert call("act_done", session_id=sid["session_id"], answer="$31.00", evidence="Price: $31.00", params=[{"name": "product", "value": "Kettle"}])["ok"]
-    out = call("act_each", task=SAY, things=["Toaster", "Blue Lamp", "Mixer"], start_url=url)
-    assert out["ok"] and [(r["thing"], r["answer"]) for r in out["rows"]] == [(k, PRICES[k]) for k in ("Toaster", "Blue Lamp", "Mixer")], out
+    url, rest = f"{shop.url}/goods", [{"product": k} for k in ("Toaster", "Wardrobe", "Mixer")]
+    one = call("act_start", task=SAY, start_url=url, values={"product": "Kettle"}, others=rest, look="price")
+    assert one["status"] == "driving" and "3 other(s)" in one["hint"], one
+    call("act_step", session_id=one["session_id"], steps=[{"verb": "click", "el": number(one["page"], "Kettle"), "value": ""}])
+    out = call("act_done", session_id=one["session_id"], answer="$31.00", evidence="Price: $31.00")
+    got = {r["product"]: r for r in out["others"]}
+    assert out["answer"] == "$31.00" and got["Toaster"]["answer"] == "$22.50" and got["Mixer"]["answer"] == "$60.00", out
+    assert "answer" not in got["Wardrobe"] and got["Wardrobe"]["session_id"], out  # it stays open for the agent to look
+    assert call("act_close", session_id=got["Wardrobe"]["session_id"])["closed"]
+    again = call("act_start", task=SAY, start_url=url, values={"product": "Mixer"}, others=[{"product": "Kettle"}, {"product": "Blue Lamp"}, {"product": "mixer"}])
+    assert again["answer"] == "$60.00" and [r["answer"] for r in again["others"]] == ["$31.00", "$9.99"], again
     store.close()
+
+
+def test_others_with_a_page_of_their_own(tmp_path, shop, page):  # noqa: F811
+    """The address has only the site's own number for each: the page says whose it is."""
+    firms = {"00502851": ("Greggs", "1951"), "00445790": ("Tesco", "1947"), "01709784": ("Wetherspoon", "1983")}
+    for n, (name, year) in firms.items():
+        page(f"/company/{n}", f"<title>{name}</title><h1>{name}</h1><dl><dt>Incorporated in</dt><dd>{year}</dd></dl>")
+    call, store = _mcp_call(tmp_path)
+    at = lambda n: f"{shop.url}/company/{n}"  # noqa: E731
+    say = "tell me when {firm} was incorporated"
+    refused = call("act_start", task=say, start_url=f"{shop.url}/firm/greggs-502851", values={"firm": "Greggs"}, others=[{"firm": "Tesco"}])
+    assert "its own start_url" in refused["error"], refused
+    one = call("act_start", task=say, start_url=at("00502851"), values={"firm": "Greggs"}, look="incorporated",
+               others=[{"firm": "Tesco", "start_url": at("00445790")}, {"firm": "Wetherspoon", "start_url": at("00445790")}])
+    assert "1951" in one["page"], one
+    out = call("act_done", session_id=one["session_id"], answer="1951", evidence="1951")
+    tesco, other = out["others"]
+    assert tesco["answer"] == "1947" and "answer" not in other, out  # Tesco's page is no answer about Wetherspoon
+    assert "1947" in other["not_proven"], other
+    later = call("act_start", task="In which year was Wetherspoon incorporated?", start_url=at("01709784"), values={"firm": "Wetherspoon"})
+    assert later["answer"] == "1983" or later["status"] == "choose", later
+    same = call("act_start", task=say, start_url=at("01709784"), values={"firm": "Wetherspoon"})
+    assert same["answer"] == "1983" and same["by"] == "saved route", same
+    exact = call("act_start", task=say, start_url=at("00502851"), values={"firm": "Greggs"})
+    assert exact["answer"] == "1951" and exact["by"] == "saved route", exact
+    store.close()
+
+
+def test_what_is_refused_of_others():
+    first = {"firm": "Greggs", "year": "2020"}
+    got = same_for("sales of {firm} in {year}", "sales of Greggs in 2020", "https://x.org/s?q=Greggs", first, ["Tesco", {"firm": "Tesco"}, {"year": "2021"}, {"firm": "Boots", "start_url": "https://x.org/b"}])
+    assert [(j["task"], j["url"], j["thing"]) for j in got] == [
+        ("sales of Tesco in 2020", "https://x.org/s?q=Tesco", {"firm": "Tesco"}), ("sales of Greggs in 2021", "https://x.org/s?q=Greggs", {"year": "2021"}),
+        ("sales of Boots in 2020", "https://x.org/b", {"firm": "Boots"})]
+    for values, others in (({}, ["Tesco"]), (first, [{"town": "York"}]), (first, ["x"] * 51), ({"firm": "Greggs", "month": "May"}, [{"month": "June"}])):
+        with pytest.raises(ValueError):
+            same_for("sales of Greggs in 2020", "sales of Greggs in 2020", "https://x.org/s", values, others)
 
 
 def test_the_command_line(tmp_path, shop, goods, capsys):  # noqa: F811

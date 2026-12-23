@@ -157,7 +157,7 @@ def brief(res: dict[str, Any]) -> dict[str, Any]:
     if meta.get("data") is not None:
         out["data"] = meta["data"]
     out.update({"evidence": ev.get("snippet"), "url": ev.get("url"), "by": "saved route" if res.get("reused") and "replay" in str(res.get("source")) else "you"})
-    for k in ("skill_id", "reason", "note", "session_open", "session_id", "downloads"):
+    for k in ("others", "skill_id", "reason", "note", "session_open", "session_id", "downloads"):
         if res.get(k):
             out[k] = res[k]
     if out["by"] == "you":
