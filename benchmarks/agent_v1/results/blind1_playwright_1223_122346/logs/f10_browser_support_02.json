@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://caniuse.com/?search=Declarative%20Shadow%20DOM"
+  },
+  "s": 0.83,
+  "chars": 440,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://caniuse.com/?search=Declarative%20Shadow%20DOM');\n```\n### Page\n- Page URL: https://caniuse.com/?search=Declarative+Shadow+DOM\n- Page Title: \"Declarative Shadow DOM\" | Can I use... Support tables for HTML5, CSS3, etc\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-00-769Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-25-59-984Z.log#L1-L6"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Firefox",
+   "maxResults": 3
+  },
+  "s": 0.04,
+  "chars": 1150,
+  "text": "### Result\nFound 2 matches for \"Firefox\":\n\n- generic [ref=f6e2]:\n  - main [ref=f6e26]:\n    - generic [ref=f6e28]:\n      - generic [ref=f6e34]:\n        - generic [ref=f6e206]:\n          - generic [ref=f6e237]:\n            ...\n            - generic [ref=f6e247] [cursor=pointer]:\n              - text: 27.4 - TP\n              - generic: \": Supported\"\n          - generic [ref=f6e248]:\n            - heading \"Firefox\" [level=4] [ref=f6e249]\n            - generic [ref=f6e250]:\n              - generic [ref=f6e252] [cursor=pointer]:\n                - text: 2 - 122\n\n----\n\n- generic [ref=f6e2]:\n  - main [ref=f6e26]:\n    - generic [ref=f6e28]:\n      - generic [ref=f6e34]:\n        - generic [ref=f6e206]:\n          - generic [ref=f6e325]:\n            ...\n            - generic [ref=f6e327]:\n              ...\n              - generic [ref=f6e331] [cursor=pointer]:\n                - text: \"159\"\n                - generic: \": Supported\"\n          - generic [ref=f6e332]:\n            - heading \"Firefox for Android\" [level=4] [ref=f6e333]\n            - generic [ref=f6e336] [cursor=pointer]:\n              - text: \"162\"\n              - generic: \": Supported\""
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f6e248"
+  },
+  "s": 0.04,
+  "chars": 673,
+  "text": "### Page\n- Page URL: https://caniuse.com/?search=Declarative+Shadow+DOM\n- Page Title: \"Declarative Shadow DOM\" | Can I use... Support tables for HTML5, CSS3, etc\n### Snapshot\n```yaml\n- generic [ref=f6e248]:\n  - heading \"Firefox\" [level=4] [ref=f6e249]\n  - generic [ref=f6e250]:\n    - generic [ref=f6e252] [cursor=pointer]:\n      - text: 2 - 122\n      - generic: \": Not supported\"\n    - generic [ref=f6e254] [cursor=pointer]:\n      - text: 123 - 161\n      - generic: \": Supported\"\n    - generic [ref=f6e256] [cursor=pointer]:\n      - text: \"162\"\n      - generic: \": Supported\"\n  - generic [ref=f6e258] [cursor=pointer]:\n    - text: 163 - 165\n    - generic: \": Supported\"\n```"
+ }
+]

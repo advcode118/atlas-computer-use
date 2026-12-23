@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Saab 340 (SF34) max range in Nm",
+   "start_url": "https://doc8643.com/aircraft/SF34",
+   "values": {
+    "aircraft": "Saab 340",
+    "code": "SF34"
+   },
+   "look": "Range"
+  },
+  "s": 1.21,
+  "chars": 1857,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"99eb325b99629690\"}\nURL: https://doc8643.com/aircraft/SF34\nTITLE: SAAB 340 SF34 — ICAO Type Designator L2T M/F\nELEMENTS (use the number in `el`):\n[0] link \"DOC8643\" href=/index\n[1] textbox \"Search ICAO or model (/)...\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[4] link \"HOME\" href=/index\n[5] link \"AIRCRAFT\" href=/aircrafts\n[6] link \"COMPARE\"\n[7] link \"QUIZ\"\n[8] link \"REFERENCE\"\n[9] link \"GALLERY\"\n[10] link \"NEWS\"\n[11] link \"FAQ\"\n[12] link \"CONTACT\"\n[13] link \"Home\" near \"Aircraft\" href=/index\n[14] link \"Aircraft\" near \"Home\" href=/aircrafts\n[15] button \"Animation\" near \"SF34\"\n[16] link \"L2T\" near \"M/F\" href=/reference#classification\n[17] link \"M/F\" near \"L2T\" href=/reference#wtc\n[18] link \"Code B\" href=/reference#aerodrome-code\n[19] link \"Codes guide →\" href=/reference\n[20] img \"SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 aircra\"\n[21] img \"SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 3D vie\"\n[22] link \"Code B (15 m to < 24 m)\" href=/reference#aerodrome-code\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare SF34 as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"SF34\": SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 aircraft photograph\nPicture \"SF34\": SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 3D view\nDOC8643\nSEARCH\n☾\nSF34\nSF34\nL2T\nM/F\nCode B\nClassification: Landplane · 2 engines · Turboprop \n…\nLINES THAT SAY \"Range\":\nFuel Capacity (ltr)\n3220\nMaximum Range (Nm)\n930\nPersons On Board\n(0 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "99eb325b99629690",
+   "answer": "930",
+   "evidence": "930"
+  },
+  "s": 0.1,
+  "chars": 129,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"930\",\"evidence\":\"930\",\"url\":\"https://doc8643.com/aircraft/SF34\",\"by\":\"you\",\"saved\":true}"
+ }
+]

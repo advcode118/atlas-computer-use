@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total running time of The Wrong Box by Robert Louis Stevenson and Lloyd Osbourne",
+   "start_url": "https://librivox.org/the-wrong-box-by-robert-louis-stevenson-and-lloyd-osbourne/",
+   "values": {
+    "title": "The Wrong Box",
+    "author": "Robert Louis Stevenson",
+    "coauthor": "Lloyd Osbourne"
+   },
+   "look": "running time"
+  },
+  "s": 2.19,
+  "chars": 2182,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"aa24462c8b21bd34\"}\nURL: https://librivox.org/the-wrong-box-by-robert-louis-stevenson-and-lloyd-osbourne/\nTITLE: The Wrong Box | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[28] link \"Wikipedia - Robert Louis Stevenson\" href=https://en.wikipedia.org/wiki/Robert_Louis_Stevenson\n[29] link \"Wikipedia - Lloyd Osbourne\" href=http://en.wikipedia.org/wiki/Lloyd_Osbourne\n[30] link \"Wikipedia - The Wrong Box\" href=https://en.wikipedia.org/wiki/The_Wrong_Box_(novel)\n[32] img \"book-cover-large\" near \"Download cover art\"\n[35] link \"Robert Louis Stevenson (1850 - 1894)\" near \"Robert Louis Stevenson (1850 - 1894) and Lloyd Osbourne (186\" href=/author/115\n[36] link \"Lloyd Osbourne (1868 - 1947)\" near \"Robert Louis Stevenson (1850 - 1894) and Lloyd Osbourne (186\" href=/author/2431\n[42] link \"stevenson\" href=/keywords/1024\n[57] link \"Mr Gideon Forsyth and the Gigantic Box\" near \"05 Mr Gideon Forsyth and the Gigantic Box Andy Minter (1934-\" href=https://www.archive.org/download/wrong_box_0809/wrong_box_05_stevenson.mp3\nPAGE TEXT:\nPicture \"The Wrong Box\": book-cover-large\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own co\n…\nLINES THAT SAY \"running time\":\nTorrent\nProduction details\nRunning Time:\n6:20:02\nZip file size:\n(69 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "aa24462c8b21bd34",
+   "answer": "6:20:02",
+   "evidence": "6:20:02"
+  },
+  "s": 0.12,
+  "chars": 184,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6:20:02\",\"evidence\":\"6:20:02\",\"url\":\"https://librivox.org/the-wrong-box-by-robert-louis-stevenson-and-lloyd-osbourne/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

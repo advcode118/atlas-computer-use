@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Get age grading percentage for a 52-year-old man running 10 km road in 0:44:30",
+   "start_url": "https://runbundle.com/tools/age-grading-calculator",
+   "values": {
+    "age": "52",
+    "sex": "man",
+    "distance": "10 km",
+    "surface": "road",
+    "time": "0:44:30"
+   },
+   "look": "Age grade | %",
+   "allow_sends": true
+  },
+  "s": 5.29,
+  "chars": 5424,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7993bd3fef4316f9\"}\nURL: https://runbundle.com/tools/age-grading-calculator\nTITLE: Age Grading Calculator | runbundle\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" near \"Manage SettingsAccept All\" in dialog\n[1] button \"Accept All\" near \"Manage SettingsAccept All\" in dialog\n[2] button \"EN\" in dialog\n[3] link \"Go to runbundle homepage\" href=/\n[4] link \"Tools\"\n[5] link \"Guides\" href=/articles/\n[6] link \"Training\"\n[7] link \"Opinion\" href=/opinion/running-rants/\n[8] link \"Interviews\"\n[9] link \"Home\" near \"Home » Running Calculators\" href=/\n[10] link \"Running Calculators\" near \"Home » Running Calculators\" href=/tools/\n[11] radio \"Male\" type=radio near \"Female\" value=\"male\" checked\n[12] radio \"Female\" type=radio near \"Male\" value=\"female\" unchecked\n[13] textbox \"Age:\" type=number near \"Personal Details\" invalid=\"Please fill out this field.\"\n[14] combobox \"track-distance-select-input\" near \"60m\" value=\"Track\" options=[\"Track\", \"60m\", \"100m\", \"200m\", \"400m\", \"800m\", \"1500m\", \"1 mile\", \"3000m\", \"5000m\", \"10,000m\"]\n[15] combobox \"road-distance-select-input\" near \"5km\" value=\"Road\" options=[\"Road\", \"1 mile\", \"5km\", \"6km\", \"4 miles\", \"8km\", \"5 miles\", \"10km\", \"7 miles\", \"12km\", \"15km\", \"10 miles\"] (23 in all)\n[16] radio \"metres\" type=radio near \"kilometres\" value=\"metres\" checked\n[17] radio \"kilometres\" type=radio near \"miles\" value=\"kilometres\" unchecked\n[18] radio \"miles\" type=radio near \"kilometres\" value=\"miles\" unchecked\n[19] textbox \"metres kilometres miles\" type=number near \"metres\"\n[20] radio \"road\" type=radio near \"track\" value=\"road\" unchecked\n[21] radio \"track\" type=radio near \"road\" value=\"track\" unchecked\n[22] textbox \"Time:\" near \"Result\"\n[23] button \"Calculate\" near \"Personal Details\" value=\"Calculate\"\n[24] link \"newer runners\" href=/articles/getting-started-with-running\n[25] link \"Find out how our calculator works »\" near \"Age gradings are calculated with reference to tables that ha\"\n[26] link \"from a recent race\" near \"To use the calculator simply enter your age, gender, distanc\" href=/articles/race-day-tips\n[27] link \"reverse age grading calculator\" near \"We have a reverse age grading calculator that allows you to \"\n[28] link \"↑ go to calculator\"\n[31] link \"age-group world records, compiled by Dominique Eisold\" near \"For athletes aged 5-19, we derive our own factors using the \" href=http://age-records.125mb.com/\n[33] link \"↑ go to calculator\"\n[44] link \"» Reverse age grading calculator\"\n[48] link \"AVERAGE 5K TIMES View average 5k race time stats by gender, age, and country\" href=/stats/average-race-times/5k\nPAGE TEXT:\nHome » Running Calculators\nAge Grading Calculator\nPersonal Details\nEnter your age and sex.\nSex:\n Male\n Female\nAge:\nDistance\nChoose or enter your race distance.\nChoose:\nTrack\n60m\n100m\n200m\n400m\n800m\n1500m\n1 mile\n3000m\n5000m\n10,000m\nRoad\n1 mile\n5km\n6km\n4 miles\n8km\n5 miles\n10km\n7 miles\n12km\n15km\n10 mil\n…\nLINES THAT SAY \"Age grade | %\":\nAn age-grading percentage is a way of measuring and comparing the quality of running performances, adjusting for age, gender, and race distance.\nA calculation is carried out that takes the age and the gender of the runner into account and produces a single percentage value. This value can then be used to compare performances between males and females and between runners of different ages competing in different events.\nThus it is possible to effectively grade your runs. Your age graded percentage is unique for each distance. I.e. you will likely achieve different age graded scores for different events\nOne useful application of age gradings is providing a fun and convenient way of allowing a simple comparison between runners that could not otherwise be competitive. So it's possible to compare masters runners with senior runners and junior runners regardless of their events. E.g. a 50-year-old woman's marathon time, a 15-year-old boy's 5k time could be compared with a 65-year-old man's 10k time.\nAnother benefit of age gradings is that they allow an individual runner to compare their own performances from previous years, or to estimate what they may have run when younger, or are likely to run when older. So, a 60-year-old who's been running for a few years could work out if their performances are improving over time despite slowing down in absolute terms. Or they could dream about what the\nA third application is helping individual runners to determine their best distance, or to identify elements of their fitness that are weaker and need work. E.g. a relatively lower age-grading for the half marathon compared to 5k and 10k could suggest that a runner needs to work on endurance (it is actually quite common for newer runners to perform relatively better over shorter distances, mainly b\nThe higher the percentage, the better the performance. A value of 100% is generally considered the best that is possible for a particular distance by a runner of a specific age and gender. It is often, but not always, the value produced by the world record time.\nAge gradings are calculated with reference to tables that have been compiled by considering a range of performances by male and female athletes of different ages. Find out how our calculator works »\nAge grading strengths and weaknesses\n(27 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7993bd3fef4316f9",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 1
+    },
+    {
+     "verb": "fill",
+     "el": 13,
+     "value": "52"
+    },
+    {
+     "verb": "choose",
+     "el": 15,
+     "value": "10km"
+    },
+    {
+     "verb": "fill",
+     "el": 22,
+     "value": "0:44:30"
+    },
+    {
+     "verb": "click",
+     "el": 23
+    }
+   ]
+  },
+  "s": 7.72,
+  "chars": 6048,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7993bd3fef4316f9\",\"did\":[\"- click button \\\"Accept All\\\" -> ok\",\"- fill textbox \\\"Age:\\\" = \\\"52\\\" -> ok\",\"- choose combobox \\\"road-distance-select-input\\\" = \\\"10km\\\" -> ok\",\"- fill textbox \\\"Time:\\\" = \\\"0:44:30\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://runbundle.com/tools/age-grading-calculator\nTITLE: Age Grading Calculator | runbundle\nELEMENTS (use the number in `el`):\n[0] link \"Go to runbundle homepage\" href=/\n[1] link \"Tools\"\n[2] link \"Guides\" href=/articles/\n[3] link \"Training\"\n[4] link \"Opinion\" href=/opinion/running-rants/\n[5] link \"Interviews\"\n[6] link \"Home\" near \"Home » Running Calculators\" href=/\n[7] link \"Running Calculators\" near \"Home » Running Calculators\" href=/tools/\n[8] button \"Email me my results\" near \"Age-grading: 67.91%\"\n[10] button \"?\" near \"Age-standard 30:13.2 ?\"\n[14] link \"See below for a fuller description of these terms »\"\n[15] link \"Go again »\" near \"Go again » Reverse age grading calculator »\" href=/tools/age-grading-calculator\n[16] link \"Reverse age grading calculator »\" near \"Go again » Reverse age grading calculator »\"\n[17] link \"newer runners\" href=/articles/getting-started-with-running\n[18] link \"Find out how our calculator works »\" near \"Age gradings are calculated with reference to tables that ha\"\n[19] link \"from a recent race\" near \"To use the calculator simply enter your age, gender, distanc\" href=/articles/race-day-tips\n[20] link \"reverse age grading calculator\" near \"We have a reverse age grading calculator that allows you to \"\n[24] link \"age-group world records, compiled by Dominique Eisold\" near \"For athletes aged 5-19, we derive our own factors using the \" href=http://age-records.125mb.com/\n[37] link \"» Reverse age grading calculator\"\n[41] link \"AVERAGE 5K TIMES View average 5k race time stats by gender, age, and country\" href=/stats/average-race-times/5k\nPAGE TEXT:\nHome » Running Calculators\nYour Results\nAge-grading: 67.91%\nYou ran in 44:30 as a 52 year old male, which places you in the local class category.\nEmail me my results\nSummary\nAge-grading percentage\t67.91%\t\nOpen-class-standard\t26:24\t?\nAge-standard\t30:13.2\t?\nAge-factor\t0.8736\t?\nAthlete time\t44:30\t?\nAge-graded time\t38:52.5\t?\nSee below for a fuller description of these terms »\nGo again » Reverse age grading calculator »\nEquivalent Performances\nSee what approximate times you'd have to run for other distances to achieve an age-grading of 67.91%\nPopular Track Distances\nDistance\tTime\n60 metres\t10.18\n100 metres\t15.83\n200 metres\t32.23\n400 metres\t1:12.08\n800 metres\t2:52.49\n1500 metres\t5:47.31\n1 mile\t6:17.01\n3000 metres\t12:16.27\n5,000 metres\t21:12.65\n10,000 metres\t44:34.39\nPopular Road Distances\nDistance\tTime\n5 kilometres\t21:51\n10 miles\t1:13:04\nhalf marathon\t1:37:18\nmarathon\t3:21:48\nClose Performances\nHave a look at what times are required for different age-grading percentages\nTime\tAge Grading Percentage\n42:33.8\t71%\n43:10.3\t70%\n43:47.8\t69%\n44:26.5\t68%\n44:30.0\t67.91%\n45:06.3\t67%\n45:47.3\t66%\n46:29.5\t65%\n47:13.1\t64%\nInterpreting results\nYour age-grading percentage can be used to objectively indica\n…(further down)\nOne useful application of age gradings is providing a fun and convenient way of allowing a simple comparison between runners that could not otherwise be competitive. So it's possible to compare masters runners with senior runners and junior runners regardless of their events. E.g. a 50-year-old woman's marathon time, a 15-year-old boy's 5k time could be compared with a 65-year-old man's 10k time.\nAnother benefit of age gradings is that they allow an individual runner to compare their own performances from previous years, or to estimate what they may have run when younger, or are likely to run when older. So, a 60-year-old who's been running for a few years could work out if their performances are improving over time despite slowing down in absolute terms. Or they could dream about what they may have been able to run in their twenties.\nA third application is helping individual runners to determine their best distance, or to identify elements of their fitness that are weaker and need work. E.g. a relatively lower age-grading for the half marathon compared to 5k and 10k could suggest that a runner needs to work on endurance (it is actually quite common for newer runners to perform relatively better over shorter distances, mainly because endurance takes many years to develop fully).\nThe higher the percentage, the better the performance. A value of 100% is generally considered the best that is possible for a particular distance by a runner of a specific age and gender. It is often, but not always, the value produced by the world record time.\nAge gradings are calculated with reference to tables that have been compiled by considering a range of performances by male and female athletes of different ages. Find out how our calculator works »\n…(more text below)\n(33 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nHome » Running Calculators\nYour Results\nAge-grading: 67.91%\nYou ran in 44:30 as a 52 year old male, which places you in the local class category.\nEmail me my results\nSummary\nAge-grading percentage\t67.91%\t\nOpen-class-standard\t26:24\t?\nAge-standard\t30:13.2\t?\nAge-factor\t0.8736\t?\nAthlete time\t44:30\t?\nAge-graded time\t38:52.5\t?\nSee below for a fuller description of these terms »\nGo again » Reverse age grading calculator »\nEquivalent Performances\nSee what approximate times you'd have to run for other distances to achieve an age-grading of 67.91%\nPopular Track Distances\nDistance\tTime\n60 metres\t10.18\n100 metres\t15.83\n200 metres\t32.23\n400 metres\t1:12.08\n800 metres\t2:52.49\n1500 metres\t5:47.31\n1 mile\t6:17.01\n3000 metres\t12:16.27\n5,000 metres\t21:12.65\n10,000 metres\t44:34.39\nPopular Road Distances\nDistance\tTime\n5 kilometres\t21:51\n10 miles\t1:13:04\nhalf marathon\t1:37:18\nmarathon\t3:21:48\nClose Performances\nHave a look at what times are required for different age-grading percentages\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7993bd3fef4316f9",
+   "answer": "67.91%",
+   "evidence": "Age-grading: 67.91%"
+  },
+  "s": 0.32,
+  "chars": 165,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"67.91%\",\"evidence\":\"Age-grading: 67.91%\",\"url\":\"https://runbundle.com/tools/age-grading-calculator\",\"by\":\"you\",\"saved\":true}"
+ }
+]

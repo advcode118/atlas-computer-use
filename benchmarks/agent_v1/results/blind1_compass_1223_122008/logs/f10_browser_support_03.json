@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find first fully supported desktop Firefox version for WebCodecs API",
+   "start_url": "https://caniuse.com/webcodecs",
+   "values": {
+    "feature": "WebCodecs API",
+    "browser": "Firefox"
+   },
+   "look": "Firefox"
+  },
+  "s": 0.0,
+  "chars": 385,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_e4c174a9937f3785\",\"task\":\"Find first Firefox version with full support for {feature}\",\"params\":[\"feature\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find first Firefox version with full support for WebCodecs API",
+   "skill_id": "act_e4c174a9937f3785",
+   "values": {
+    "feature": "WebCodecs API"
+   }
+  },
+  "s": 3.47,
+  "chars": 172,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"130\",\"evidence\":\"130 - 161\",\"url\":\"https://caniuse.com/?search=webcodecs-api\",\"by\":\"saved route\",\"skill_id\":\"act_e4c174a9937f3785\"}"
+ }
+]

@@ -1,0 +1,484 @@
+{
+ "blind": [
+  {
+   "id": "f1_age_grading_01",
+   "family": "f1_age_grading",
+   "role": "learn",
+   "start_url": "https://runbundle.com/tools/age-grading-calculator",
+   "task": "On runbundle.com, use the age grading calculator: a 52-year-old man ran 10 km on the road in 0:44:30. What is the age-grading percentage? Give the number without the % sign. (website: https://runbundle.com/tools/age-grading-calculator)",
+   "expected": "67.91"
+  },
+  {
+   "id": "f1_age_grading_02",
+   "family": "f1_age_grading",
+   "role": "sibling",
+   "start_url": "https://runbundle.com/tools/age-grading-calculator",
+   "task": "On runbundle.com, use the age grading calculator: a 47-year-old woman ran 5 km on the road in 0:24:10. What is the age-grading percentage? Give the number without the % sign. (website: https://runbundle.com/tools/age-grading-calculator)",
+   "expected": "64.75"
+  },
+  {
+   "id": "f1_age_grading_03",
+   "family": "f1_age_grading",
+   "role": "reworded",
+   "start_url": "https://runbundle.com/tools/age-grading-calculator",
+   "task": "My dad is 63 and finished a road half marathon in 1:52:40. Run that through the age grading calculator on runbundle.com and tell me his age-grade score as a percentage (number only). (website: https://runbundle.com/tools/age-grading-calculator)",
+   "expected": "65.04"
+  },
+  {
+   "id": "f1_age_grading_04",
+   "family": "f1_age_grading",
+   "role": "casual",
+   "start_url": "https://runbundle.com/tools/age-grading-calculator",
+   "task": "runbundle age grade pls - woman, 38, road marathon 3:41:15. whats the %? (website: https://runbundle.com/tools/age-grading-calculator)",
+   "expected": "60.1"
+  },
+  {
+   "id": "f1_age_grading_05",
+   "family": "f1_age_grading",
+   "role": "related",
+   "start_url": "https://runbundle.com/tools/age-grading-calculator",
+   "task": "On runbundle.com, use the age grading calculator: a 58-year-old man ran 10 miles on the road in 1:14:20. What is his age-graded TIME (not the percentage)? Give it as the site shows it. (website: https://runbundle.com/tools/age-grading-calculator)",
+   "expected": "1:01:22"
+  },
+  {
+   "id": "f2_auto_loan_01",
+   "family": "f2_auto_loan",
+   "role": "learn",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html",
+   "task": "On calculator.net's auto loan calculator, enter: auto price $27,450, loan term 48 months, interest rate 6.4%, cash incentives 0, down payment $3,500, trade-in value $0, amount owed on trade-in 0, no state selected, sales tax 7%, title, registration and other fees $850, with taxes and fees NOT included in the loan. What is the monthly payment, in dollars? Give the number only. (website: https://www.calculator.net/auto-loan-calculator.html)",
+   "expected": "566.87"
+  },
+  {
+   "id": "f2_auto_loan_02",
+   "family": "f2_auto_loan",
+   "role": "sibling",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html",
+   "task": "On calculator.net's auto loan calculator, enter: auto price $38,900, loan term 72 months, interest rate 5.9%, cash incentives 0, down payment $6,000, trade-in value $0, amount owed on trade-in 0, no state selected, sales tax 8%, title, registration and other fees $1,200, with taxes and fees NOT included in the loan. What is the monthly payment, in dollars? Give the number only. (website: https://www.calculator.net/auto-loan-calculator.html)",
+   "expected": "543.70"
+  },
+  {
+   "id": "f2_auto_loan_03",
+   "family": "f2_auto_loan",
+   "role": "reworded",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html",
+   "task": "I'm looking at a $19,750 car over 36 months at 7.25% APR. I'd put $2,000 down and my trade-in is worth $4,000 (nothing owed on it). Sales tax is 6% and the title/registration fees are $500; I'll pay tax and fees up front, not in the loan. No cash incentives, leave the state unselected. Using calculator.net's auto loan calculator, what would I pay per month in dollars? (website: https://www.calculator.net/auto-loan-calculator.html)",
+   "expected": "426.13"
+  },
+  {
+   "id": "f2_auto_loan_04",
+   "family": "f2_auto_loan",
+   "role": "casual",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html",
+   "task": "calculator.net car loan: 45200 price, 60 mo, 4.8%, 9000 down, no trade in, no incentives, tax 7.5%, fees 1500 (not rolled into loan), no state. monthly payment? (website: https://www.calculator.net/auto-loan-calculator.html)",
+   "expected": "679.83"
+  },
+  {
+   "id": "f2_auto_loan_05",
+   "family": "f2_auto_loan",
+   "role": "related",
+   "start_url": "https://www.calculator.net/auto-loan-calculator.html",
+   "task": "On calculator.net's auto loan calculator, enter: auto price $31,600, loan term 60 months, interest rate 6.9%, cash incentives 0, down payment $4,000, trade-in value $0, amount owed on trade-in 0, no state selected, sales tax 6.5%, title, registration and other fees $900, with taxes and fees NOT included in the loan. What is the TOTAL LOAN INTEREST over the whole loan (not the monthly payment), in dollars? Give the number only. (website: https://www.calculator.net/auto-loan-calculator.html)",
+   "expected": "5112.71"
+  },
+  {
+   "id": "f3_working_days_01",
+   "family": "f3_working_days",
+   "role": "learn",
+   "start_url": "https://www.timeanddate.com/date/workdays.html",
+   "task": "On timeanddate.com's business days calculator, how many working days are there from 1 March 2027 to 30 June 2027, counting both of those dates, excluding weekends and the United Kingdom (nationwide) public holidays? Give the number of days. (website: https://www.timeanddate.com/date/workdays.html)",
+   "expected": "85"
+  },
+  {
+   "id": "f3_working_days_02",
+   "family": "f3_working_days",
+   "role": "sibling",
+   "start_url": "https://www.timeanddate.com/date/workdays.html",
+   "task": "On timeanddate.com's business days calculator, how many working days are there from 12 April 2027 to 17 September 2027, counting both of those dates, excluding weekends and the United Kingdom (nationwide) public holidays? Give the number of days. (website: https://www.timeanddate.com/date/workdays.html)",
+   "expected": "113"
+  },
+  {
+   "id": "f3_working_days_03",
+   "family": "f3_working_days",
+   "role": "reworded",
+   "start_url": "https://www.timeanddate.com/date/workdays.html",
+   "task": "I'm planning a project that starts on 5 January 2027 and must be finished by the end of 28 May 2027. Using the timeanddate.com workdays calculator with UK nationwide holidays, how many business days do I have, including the first and last day? (website: https://www.timeanddate.com/date/workdays.html)",
+   "expected": "102"
+  },
+  {
+   "id": "f3_working_days_04",
+   "family": "f3_working_days",
+   "role": "casual",
+   "start_url": "https://www.timeanddate.com/date/workdays.html",
+   "task": "timeanddate workdays: 20 jul 2027 to 10 jan 2028 incl end date, uk nationwide hols + weekends off. how many working days? (website: https://www.timeanddate.com/date/workdays.html)",
+   "expected": "122"
+  },
+  {
+   "id": "f3_working_days_05",
+   "family": "f3_working_days",
+   "role": "related",
+   "start_url": "https://www.timeanddate.com/date/workdays.html",
+   "task": "On timeanddate.com's business days calculator, take 1 April 2027 to 31 December 2027 (both included), excluding weekends and United Kingdom (nationwide) public holidays. How many PUBLIC HOLIDAYS (not counting weekend days) does it exclude? (website: https://www.timeanddate.com/date/workdays.html)",
+   "expected": "4"
+  },
+  {
+   "id": "f4_tfl_fare_01",
+   "family": "f4_tfl_fare",
+   "role": "learn",
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "task": "On the TfL single fare finder, what is the adult off-peak pay as you go (Oyster/contactless) single fare from Richmond Underground Station to Epping Underground Station, for the main route (not an alternative route)? Give it in pounds, number only. (website: https://tfl.gov.uk/fares/find-fares/single-fare-finder)",
+   "expected": "4.00"
+  },
+  {
+   "id": "f4_tfl_fare_02",
+   "family": "f4_tfl_fare",
+   "role": "sibling",
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "task": "On the TfL single fare finder, what is the adult off-peak pay as you go (Oyster/contactless) single fare from Chesham Underground Station to Upminster Underground Station, for the main route (not an alternative route)? Give it in pounds, number only. (website: https://tfl.gov.uk/fares/find-fares/single-fare-finder)",
+   "expected": "5.30"
+  },
+  {
+   "id": "f4_tfl_fare_03",
+   "family": "f4_tfl_fare",
+   "role": "reworded",
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "task": "I'm going from Watford Junction Rail Station to Wimbledon Underground Station outside rush hour and will tap in with contactless as an adult. According to TfL's single fare finder, what will the journey cost in pounds (main route)? (website: https://tfl.gov.uk/fares/find-fares/single-fare-finder)",
+   "expected": "4.20"
+  },
+  {
+   "id": "f4_tfl_fare_04",
+   "family": "f4_tfl_fare",
+   "role": "casual",
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "task": "tfl fare finder: shenfield rail station -> ealing broadway underground station, adult, off peak oyster/contactless. how much (£)? (website: https://tfl.gov.uk/fares/find-fares/single-fare-finder)",
+   "expected": "11.90"
+  },
+  {
+   "id": "f4_tfl_fare_05",
+   "family": "f4_tfl_fare",
+   "role": "related",
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "task": "On the TfL single fare finder, what is the adult CASH single fare from Amersham Underground Station to Wimbledon Underground Station? Give it in pounds, number only. (website: https://tfl.gov.uk/fares/find-fares/single-fare-finder)",
+   "expected": "10.30"
+  },
+  {
+   "id": "f5_hotel_total_01",
+   "family": "f5_hotel_total",
+   "role": "learn",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "task": "On the practice hotel site hotel-example-site.takeyaqa.dev, open the reservation form for 'Plan with special offers' and fill in: check-in 14 January 2027, 3 nights, 2 guests, additional plans: breakfast only, name Test User. What total bill does the form show, in US dollars? Do not confirm the reservation. (website: https://hotel-example-site.takeyaqa.dev/en-US/plans.html)",
+   "expected": "515"
+  },
+  {
+   "id": "f5_hotel_total_02",
+   "family": "f5_hotel_total",
+   "role": "sibling",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "task": "On the practice hotel site hotel-example-site.takeyaqa.dev, open the reservation form for 'Plan with special offers' and fill in: check-in 21 January 2027, 4 nights, 3 guests, additional plans: breakfast only, name Test User. What total bill does the form show, in US dollars? Do not confirm the reservation. (website: https://hotel-example-site.takeyaqa.dev/en-US/plans.html)",
+   "expected": "1065"
+  },
+  {
+   "id": "f5_hotel_total_03",
+   "family": "f5_hotel_total",
+   "role": "reworded",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "task": "Two of us want to stay 5 nights from 5 February 2027 on the 'Plan with special offers' at the practice hotel site hotel-example-site.takeyaqa.dev, adding both breakfast and sightseeing (no early check-in). What would the reservation form total come to in dollars? Just fill it in under the name Test User, don't confirm. (website: https://hotel-example-site.takeyaqa.dev/en-US/plans.html)",
+   "expected": "890"
+  },
+  {
+   "id": "f5_hotel_total_04",
+   "family": "f5_hotel_total",
+   "role": "casual",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "task": "hotel-example-site.takeyaqa.dev - special offers plan, check in jan 30 2027, 2 nights, 5 ppl, just early check-in. total $? dont book (website: https://hotel-example-site.takeyaqa.dev/en-US/plans.html)",
+   "expected": "925"
+  },
+  {
+   "id": "f5_hotel_total_05",
+   "family": "f5_hotel_total",
+   "role": "related",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "task": "On the practice hotel site hotel-example-site.takeyaqa.dev, what is the MAXIMUM number of nights you can book on the 'For honeymoon' plan? (website: https://hotel-example-site.takeyaqa.dev/en-US/plans.html)",
+   "expected": "2"
+  },
+  {
+   "id": "f6_gear_chart_01",
+   "family": "f6_gear_chart",
+   "role": "learn",
+   "start_url": "https://sheldonbrown.com/gear-calc.html",
+   "task": "On Sheldon Brown's gear calculator, choose wheel size 622 mm (700C), tyre width 32 mm, crank length 170 mm, chainrings 46 and 30, custom sprockets 11, 19, 34, and show Gear Inches. What is the value for the 46-tooth chainring with the 19-tooth sprocket? (website: https://sheldonbrown.com/gear-calc.html)",
+   "expected": "64.7"
+  },
+  {
+   "id": "f6_gear_chart_02",
+   "family": "f6_gear_chart",
+   "role": "sibling",
+   "start_url": "https://sheldonbrown.com/gear-calc.html",
+   "task": "On Sheldon Brown's gear calculator, choose wheel size 622 mm (700C), tyre width 28 mm, crank length 172.5 mm, chainrings 50 and 34, custom sprockets 11, 17, 28, and show Gear Inches. What is the value for the 34-tooth chainring with the 17-tooth sprocket? (website: https://sheldonbrown.com/gear-calc.html)",
+   "expected": "52.8"
+  },
+  {
+   "id": "f6_gear_chart_03",
+   "family": "f6_gear_chart",
+   "role": "reworded",
+   "start_url": "https://sheldonbrown.com/gear-calc.html",
+   "task": "My mountain bike has 559 mm (26 inch) wheels with 54 mm tyres, 175 mm cranks, a 38/24 double and sprockets of 12, 21 and 36 teeth. Using the Sheldon Brown gear calculator, how many gear inches is the 38 x 21 combination? (website: https://sheldonbrown.com/gear-calc.html)",
+   "expected": "47.0"
+  },
+  {
+   "id": "f6_gear_chart_04",
+   "family": "f6_gear_chart",
+   "role": "casual",
+   "start_url": "https://sheldonbrown.com/gear-calc.html",
+   "task": "sheldon brown gear calc: 584 (650b) wheel, 47mm tyre, 165 cranks, single 42 ring, cogs 10 18 44. gear inches for 42x18? (website: https://sheldonbrown.com/gear-calc.html)",
+   "expected": "61.6"
+  },
+  {
+   "id": "f6_gear_chart_05",
+   "family": "f6_gear_chart",
+   "role": "related",
+   "start_url": "https://sheldonbrown.com/gear-calc.html",
+   "task": "On Sheldon Brown's gear calculator, choose wheel size 622 mm (700C), tyre width 38 mm, crank length 170 mm, chainrings 48 and 32, custom sprockets 11, 21, 36, and show MPH @ 90 RPM. What is the speed in mph for the 48-tooth chainring with the 21-tooth sprocket? (website: https://sheldonbrown.com/gear-calc.html)",
+   "expected": "16.6"
+  },
+  {
+   "id": "f7_audiobook_time_01",
+   "family": "f7_audiobook_time",
+   "role": "learn",
+   "start_url": "https://librivox.org/search",
+   "task": "On LibriVox, search for 'The Wrong Box' by Robert Louis Stevenson and Lloyd Osbourne. What is the total running time of the recording? Give it as the page shows it (hours:minutes:seconds). (website: https://librivox.org/search)",
+   "expected": "6:20:02"
+  },
+  {
+   "id": "f7_audiobook_time_02",
+   "family": "f7_audiobook_time",
+   "role": "sibling",
+   "start_url": "https://librivox.org/search",
+   "task": "On LibriVox, search for 'Kai Lung's Golden Hours' by Ernest Bramah. What is the total running time of the recording? Give it as the page shows it (hours:minutes:seconds). (website: https://librivox.org/search)",
+   "expected": "09:35:46"
+  },
+  {
+   "id": "f7_audiobook_time_03",
+   "family": "f7_audiobook_time",
+   "role": "reworded",
+   "start_url": "https://librivox.org/search",
+   "task": "I want to know whether the LibriVox audiobook of A. E. W. Mason's 'At the Villa Rose' fits into my holiday drive. How long is the whole recording (h:mm:ss)? The site is librivox.org. (website: https://librivox.org/search)",
+   "expected": "7:22:17"
+  },
+  {
+   "id": "f7_audiobook_time_04",
+   "family": "f7_audiobook_time",
+   "role": "casual",
+   "start_url": "https://librivox.org/search",
+   "task": "librivox - how long is napoleon of notting hill (chesterton)? h:mm:ss (website: https://librivox.org/search)",
+   "expected": "5:56:47"
+  },
+  {
+   "id": "f7_audiobook_time_05",
+   "family": "f7_audiobook_time",
+   "role": "related",
+   "start_url": "https://librivox.org/search",
+   "task": "On LibriVox, search for 'The Grand Babylon Hotel' by Arnold Bennett. What is the CATALOG DATE of the recording? Give it as the page shows it (yyyy-mm-dd). (website: https://librivox.org/search)",
+   "expected": "2008-08-30"
+  },
+  {
+   "id": "f8_food_mineral_01",
+   "family": "f8_food_mineral",
+   "role": "learn",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "task": "In USDA FoodData Central, search the SR Legacy foods for 'Lentils, raw'. How much copper does it contain per 100 g, in mg? (website: https://fdc.nal.usda.gov/food-search)",
+   "expected": "0.754"
+  },
+  {
+   "id": "f8_food_mineral_02",
+   "family": "f8_food_mineral",
+   "role": "sibling",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "task": "In USDA FoodData Central, search the SR Legacy foods for 'Quinoa, uncooked'. How much copper does it contain per 100 g, in mg? (website: https://fdc.nal.usda.gov/food-search)",
+   "expected": "0.59"
+  },
+  {
+   "id": "f8_food_mineral_03",
+   "family": "f8_food_mineral",
+   "role": "reworded",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "task": "I'm tracking my copper intake. What does USDA FoodData Central (SR Legacy entry 'Chickpeas (garbanzo beans, bengal gram), mature seeds, raw') list for copper, in milligrams per 100 grams? (website: https://fdc.nal.usda.gov/food-search)",
+   "expected": "0.656"
+  },
+  {
+   "id": "f8_food_mineral_04",
+   "family": "f8_food_mineral",
+   "role": "casual",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "task": "fooddata central, SR legacy 'Buckwheat' (just the plain grain entry) - copper mg per 100g? (website: https://fdc.nal.usda.gov/food-search)",
+   "expected": "1.1"
+  },
+  {
+   "id": "f8_food_mineral_05",
+   "family": "f8_food_mineral",
+   "role": "related",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "task": "In USDA FoodData Central, search the SR Legacy foods for 'Millet, raw'. How much MANGANESE does it contain per 100 g, in mg? (website: https://fdc.nal.usda.gov/food-search)",
+   "expected": "1.63"
+  },
+  {
+   "id": "f9_aircraft_data_01",
+   "family": "f9_aircraft_data",
+   "role": "learn",
+   "start_url": "https://doc8643.com/",
+   "task": "On doc8643.com, look up the aircraft with ICAO type code AT76 (ATR 72-600). What maximum range does its technical data give, in nautical miles? (website: https://doc8643.com/)",
+   "expected": "890"
+  },
+  {
+   "id": "f9_aircraft_data_02",
+   "family": "f9_aircraft_data",
+   "role": "sibling",
+   "start_url": "https://doc8643.com/",
+   "task": "On doc8643.com, look up the aircraft with ICAO type code DH8D (Dash 8-400). What maximum range does its technical data give, in nautical miles? (website: https://doc8643.com/)",
+   "expected": "1290"
+  },
+  {
+   "id": "f9_aircraft_data_03",
+   "family": "f9_aircraft_data",
+   "role": "reworded",
+   "start_url": "https://doc8643.com/",
+   "task": "How far can an Embraer E190 (ICAO code E190) fly according to the technical data on doc8643.com? I need the maximum range figure in nautical miles. (website: https://doc8643.com/)",
+   "expected": "2500"
+  },
+  {
+   "id": "f9_aircraft_data_04",
+   "family": "f9_aircraft_data",
+   "role": "casual",
+   "start_url": "https://doc8643.com/",
+   "task": "doc8643: saab 340 (SF34) max range in Nm? (website: https://doc8643.com/)",
+   "expected": "930"
+  },
+  {
+   "id": "f9_aircraft_data_05",
+   "family": "f9_aircraft_data",
+   "role": "related",
+   "start_url": "https://doc8643.com/",
+   "task": "On doc8643.com, look up the aircraft with ICAO type code BCS3 (Airbus A220-300). What LANDING DISTANCE does its technical data give, in metres? (website: https://doc8643.com/)",
+   "expected": "1400"
+  },
+  {
+   "id": "f10_browser_support_01",
+   "family": "f10_browser_support",
+   "role": "learn",
+   "start_url": "https://caniuse.com/",
+   "task": "On caniuse.com, search for 'CSS text-wrap: balance'. What is the first Firefox version with full support (not partial or behind a flag)? Give the version number. Use the feature entry titled 'CSS text-wrap: balance'. (website: https://caniuse.com/)",
+   "expected": "121"
+  },
+  {
+   "id": "f10_browser_support_02",
+   "family": "f10_browser_support",
+   "role": "sibling",
+   "start_url": "https://caniuse.com/",
+   "task": "On caniuse.com, search for 'Declarative Shadow DOM'. What is the first Firefox version with full support (not partial or behind a flag)? Give the version number. (website: https://caniuse.com/)",
+   "expected": "123"
+  },
+  {
+   "id": "f10_browser_support_03",
+   "family": "f10_browser_support",
+   "role": "reworded",
+   "start_url": "https://caniuse.com/",
+   "task": "We want to use the WebCodecs API. According to caniuse.com, from which Firefox (desktop) version onwards is it fully supported? (website: https://caniuse.com/)",
+   "expected": "130"
+  },
+  {
+   "id": "f10_browser_support_04",
+   "family": "f10_browser_support",
+   "role": "casual",
+   "start_url": "https://caniuse.com/",
+   "task": "caniuse css cascade layers - first firefox version w/ full support? (website: https://caniuse.com/)",
+   "expected": "97"
+  },
+  {
+   "id": "f10_browser_support_05",
+   "family": "f10_browser_support",
+   "role": "related",
+   "start_url": "https://caniuse.com/",
+   "task": "On caniuse.com, search for 'CSS Nesting'. What is the first desktop SAFARI version with full support (not partial or behind a flag)? Give the version number. Use the feature entry titled exactly 'CSS Nesting', not the sub-entries about the & selector. (website: https://caniuse.com/)",
+   "expected": "17.2"
+  },
+  {
+   "id": "f11_set_catalog_01",
+   "family": "f11_set_catalog",
+   "role": "learn",
+   "start_url": "https://www.bricklink.com/v2/main.page",
+   "task": "On BrickLink, find LEGO set number 21318-1 (Tree House) in the catalog. What weight does the catalog entry give for the set, in grams? (website: https://www.bricklink.com/v2/main.page)",
+   "expected": "3870"
+  },
+  {
+   "id": "f11_set_catalog_02",
+   "family": "f11_set_catalog",
+   "role": "sibling",
+   "start_url": "https://www.bricklink.com/v2/main.page",
+   "task": "On BrickLink, find LEGO set number 10270-1 (Bookshop) in the catalog. What weight does the catalog entry give for the set, in grams? (website: https://www.bricklink.com/v2/main.page)",
+   "expected": "2932"
+  },
+  {
+   "id": "f11_set_catalog_03",
+   "family": "f11_set_catalog",
+   "role": "reworded",
+   "start_url": "https://www.bricklink.com/v2/main.page",
+   "task": "I need to work out postage for the LEGO Ideas NASA Apollo Saturn V, set 21309-1. How many grams does BrickLink's catalog say the set weighs? (website: https://www.bricklink.com/v2/main.page)",
+   "expected": "2460"
+  },
+  {
+   "id": "f11_set_catalog_04",
+   "family": "f11_set_catalog",
+   "role": "casual",
+   "start_url": "https://www.bricklink.com/v2/main.page",
+   "task": "bricklink 10281-1 bonsai tree - weight in g? (website: https://www.bricklink.com/v2/main.page)",
+   "expected": "768"
+  },
+  {
+   "id": "f11_set_catalog_05",
+   "family": "f11_set_catalog",
+   "role": "related",
+   "start_url": "https://www.bricklink.com/v2/main.page",
+   "task": "On BrickLink, find LEGO set number 10255-1 (Assembly Square) in the catalog. How many MINIFIGURES does the catalog entry say it contains? (website: https://www.bricklink.com/v2/main.page)",
+   "expected": "9"
+  },
+  {
+   "id": "f12_place_data_01",
+   "family": "f12_place_data",
+   "role": "learn",
+   "start_url": "https://www.geonames.org/",
+   "task": "On geonames.org, search for Kendal and find the populated place (feature class P, not an administrative division, station or other feature) named exactly 'Kendal' in the United Kingdom. What population is listed for it? (website: https://www.geonames.org/)",
+   "expected": "29147"
+  },
+  {
+   "id": "f12_place_data_02",
+   "family": "f12_place_data",
+   "role": "sibling",
+   "start_url": "https://www.geonames.org/",
+   "task": "On geonames.org, search for Kalundborg and find the populated place (feature class P, not an administrative division, station or other feature) named exactly 'Kalundborg' in Denmark. What population is listed for it? (website: https://www.geonames.org/)",
+   "expected": "16211"
+  },
+  {
+   "id": "f12_place_data_03",
+   "family": "f12_place_data",
+   "role": "reworded",
+   "start_url": "https://www.geonames.org/",
+   "task": "According to the GeoNames gazetteer (geonames.org), how many people live in the town of Hamar in Norway? Use the populated-place entry called exactly 'Hamar', not the municipality. (website: https://www.geonames.org/)",
+   "expected": "29479"
+  },
+  {
+   "id": "f12_place_data_04",
+   "family": "f12_place_data",
+   "role": "casual",
+   "start_url": "https://www.geonames.org/",
+   "task": "geonames: population of visby, sweden (the town itself)? (website: https://www.geonames.org/)",
+   "expected": "23402"
+  },
+  {
+   "id": "f12_place_data_05",
+   "family": "f12_place_data",
+   "role": "related",
+   "start_url": "https://www.geonames.org/",
+   "task": "On geonames.org, search for Hexham and find the populated place named exactly 'Hexham' in the United Kingdom. What ELEVATION is listed for it, in metres? (website: https://www.geonames.org/)",
+   "expected": "61"
+  }
+ ]
+}

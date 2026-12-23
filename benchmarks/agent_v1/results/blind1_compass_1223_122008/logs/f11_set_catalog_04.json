@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find weight in g of BrickLink 10281-1 Bonsai Tree",
+   "start_url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=10281-1",
+   "values": {
+    "set": "10281-1",
+    "name": "Bonsai Tree"
+   },
+   "look": "Weight"
+  },
+  "s": 0.0,
+  "chars": 375,
+  "text": "{\"ok\":true,\"status\":\"choose\",\"saved_routes\":[{\"skill_id\":\"act_9905e30fcc9ddde0\",\"task\":\"Find BrickLink catalog weight in grams for set {set}\",\"params\":[\"set\"]}],\"hint\":\"Nothing is open yet. If one of these does exactly this task with other values, call act_start again with its skill_id and `values` under its param names. If none does, call it again with skill_id=\\\"new\\\".\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find BrickLink catalog weight in grams for set 10281-1",
+   "skill_id": "act_9905e30fcc9ddde0",
+   "values": {
+    "set": "10281-1"
+   }
+  },
+  "s": 3.01,
+  "chars": 221,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"768g\",\"evidence\":\"Weight: 768g\",\"url\":\"https://www.bricklink.com/v2/catalog/catalogitem.page?S=10281-1#T=S&O={%22iconly%22:0}\",\"by\":\"saved route\",\"skill_id\":\"act_9905e30fcc9ddde0\"}"
+ }
+]

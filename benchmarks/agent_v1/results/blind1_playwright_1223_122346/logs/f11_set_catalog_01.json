@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=21318-1"
+  },
+  "s": 3.26,
+  "chars": 353,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.bricklink.com/v2/catalog/catalogitem.page?S=21318-1');\n```\n### Page\n- Page URL: https://www.bricklink.com/v2/catalog/catalogitem.page?S=21318-1#T=S&O={%22iconly%22:0}\n- Page Title: Tree House : Set 21318-1 | BrickLink\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-09-114Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Weight"
+  },
+  "s": 0.12,
+  "chars": 2079,
+  "text": "### Result\nFound 2 matches for \"Weight\":\n\n- generic [active] [ref=e1]:\n  - table [ref=e55]:\n    - rowgroup [ref=e56]:\n      - row [ref=e57]:\n        - cell [ref=e58]:\n          - generic [ref=e60]:\n            - generic [ref=e71]:\n              - table [ref=e72]:\n                - rowgroup [ref=e73]:\n                  - row [ref=e85]:\n                    - cell [ref=e112]:\n                      - table [ref=e114]:\n                        - rowgroup [ref=e115]:\n                          - row [ref=e116]:\n                            - cell [ref=e117]:\n                              - table [ref=e118]:\n                                - rowgroup [ref=e119]:\n                                  - row [ref=e120]:\n                                    - cell [ref=e121]:\n                                      - generic [ref=e122]:\n                                        - text: \"Year Released:\"\n                                        - link \"2019\" [ref=e124] [cursor=pointer]:\n                                          - /url: //www.bricklink.com/catalogList.asp?catType=S&itemYear=2019\n                                        - text: \"Weight: 3870g Item Dim.: 57.8 x 47.5 x 12.3 cm Instructions: Yes\"\n                                    - cell [ref=e125]:\n                                      - generic [ref=e126]:\n                                        - strong [ref=e127]: Item Consists Of\n\n----\n\n- generic [active] [ref=e1]:\n  - table [ref=e55]:\n    - rowgroup [ref=e56]:\n      - row [ref=e57]:\n        - cell [ref=e58]:\n          - generic [ref=e60]:\n            - generic [ref=e71]:\n              - generic [ref=e701]:\n                - generic [ref=e702]:\n                  - text: supplied large image\n                  - link \"SRC\" [ref=e706] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=SRC\n                  - text: supplied weight\n                  - link \"firelordi\" [ref=e707] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=firelordi\n                  - text: supplied item dimensions"
+ }
+]

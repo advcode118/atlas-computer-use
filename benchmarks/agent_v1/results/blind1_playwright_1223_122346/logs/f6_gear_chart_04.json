@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://sheldonbrown.com/gear-calc.html"
+  },
+  "s": 1.56,
+  "chars": 553,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://sheldonbrown.com/gear-calc.html');\n```\n### Open tabs\n- 0: [Sheldon Brown's Bicycle Gear Calculator](https://sheldonbrown.com/gear-calc.html)\n- 1: (current) [Sheldon Brown's Bicycle Gear Calculator](https://sheldonbrown.com/gear-calc.html)\n- 2: [Sheldon Brown's Bicycle Gear Calculator Sticker](about:blank)\n### Page\n- Page URL: https://sheldonbrown.com/gear-calc.html\n- Page Title: Sheldon Brown's Bicycle Gear Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-25-38-197Z.yml)"
+ }
+]

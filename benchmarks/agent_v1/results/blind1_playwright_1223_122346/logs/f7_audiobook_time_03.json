@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://librivox.org/at-the-villa-rose-by-a-e-w-mason/"
+  },
+  "s": 2.01,
+  "chars": 304,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://librivox.org/at-the-villa-rose-by-a-e-w-mason/');\n```\n### Page\n- Page URL: https://librivox.org/at-the-villa-rose-by-a-e-w-mason/\n- Page Title: At the Villa Rose | LibriVox\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-25-37-064Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "running|total|\\d+:\\d\\d:\\d\\d",
+   "maxResults": 4
+  },
+  "s": 0.03,
+  "chars": 2075,
+  "text": "### Result\nFound 22 matches for /running|total|\\d+:\\d\\d:\\d\\d/ (showing first 4):\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e49]:\n    - generic [ref=f4e50]:\n      - generic [ref=f4e70]:\n        - heading \"Production details\" [level=4] [ref=f4e71]\n        - generic [ref=f4e72]:\n          - term [ref=f4e73]: \"Running Time:\"\n          - definition [ref=f4e74]: 7:22:17\n          - term [ref=f4e75]: \"Zip file size:\"\n          - definition [ref=f4e76]: 212.3MB\n          - term [ref=f4e77]: \"Catalog date:\"\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e49]:\n    - generic [ref=f4e103]:\n      - table [ref=f4e119]:\n        - rowgroup [ref=f4e126]:\n          - row [ref=f4e127]:\n            - cell [ref=f4e132]:\n              - link \"Nicholas Clifford (1930-2019)\" [ref=f4e133] [cursor=pointer]:\n                - /url: https://librivox.org/reader/4018\n            - cell \"00:14:56\" [ref=f4e134]\n          - row [ref=f4e135]:\n            - cell [ref=f4e136]:\n              - link \"Play\" [ref=f4e137] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e49]:\n    - generic [ref=f4e103]:\n      - table [ref=f4e119]:\n        - rowgroup [ref=f4e126]:\n          - row [ref=f4e135]:\n            - cell [ref=f4e140]:\n              - link \"Nicholas Clifford (1930-2019)\" [ref=f4e141] [cursor=pointer]:\n                - /url: https://librivox.org/reader/4018\n            - cell \"00:26:25\" [ref=f4e142]\n          - row [ref=f4e143]:\n            - cell [ref=f4e144]:\n              - link \"Play\" [ref=f4e145] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e49]:\n    - generic [ref=f4e103]:\n      - table [ref=f4e119]:\n        - rowgroup [ref=f4e126]:\n          - row [ref=f4e143]:\n            - cell [ref=f4e148]:\n              - link \"Nicholas Clifford (1930-2019)\" [ref=f4e149] [cursor=pointer]:\n                - /url: https://librivox.org/reader/4018\n            - cell \"00:06:17\" [ref=f4e150]\n          - row [ref=f4e151]:\n            - cell [ref=f4e152]:\n              - link \"Play\" [ref=f4e153] [cursor=pointer]:"
+ }
+]

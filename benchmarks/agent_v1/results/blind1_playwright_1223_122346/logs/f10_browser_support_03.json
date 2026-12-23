@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://caniuse.com/webcodecs"
+  },
+  "s": 1.52,
+  "chars": 383,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://caniuse.com/webcodecs');\n```\n### Page\n- Page URL: https://caniuse.com/webcodecs\n- Page Title: WebCodecs API | Can I use... Support tables for HTML5, CSS3, etc\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-07-042Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T12-26-05-529Z.log#L1-L3"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Firefox",
+   "maxResults": 3
+  },
+  "s": 0.03,
+  "chars": 1174,
+  "text": "### Result\nFound 2 matches for \"Firefox\":\n\n- generic [ref=f12e2]:\n  - main [ref=f12e25]:\n    - generic [ref=f12e27]:\n      - generic [ref=f12e33]:\n        - generic [ref=f12e80]:\n          - generic [ref=f12e101]:\n            ...\n            - generic [ref=f12e115] [cursor=pointer]:\n              - text: 27.4 - TP\n              - generic: \": Supported\"\n          - generic [ref=f12e116]:\n            - heading \"Firefox\" [level=4] [ref=f12e117]\n            - generic [ref=f12e118]:\n              - generic [ref=f12e120] [cursor=pointer]:\n                - text: 2 - 129\n\n----\n\n- generic [ref=f12e2]:\n  - main [ref=f12e25]:\n    - generic [ref=f12e27]:\n      - generic [ref=f12e33]:\n        - generic [ref=f12e80]:\n          - generic [ref=f12e187]:\n            ...\n            - generic [ref=f12e189]:\n              ...\n              - generic [ref=f12e193] [cursor=pointer]:\n                - text: \"159\"\n                - generic: \": Supported\"\n          - generic [ref=f12e194]:\n            - heading \"Firefox for Android\" [level=4] [ref=f12e195]\n            - generic [ref=f12e198] [cursor=pointer]:\n              - text: \"162\"\n              - generic: \": Not supported\""
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f12e116"
+  },
+  "s": 0.03,
+  "chars": 648,
+  "text": "### Page\n- Page URL: https://caniuse.com/webcodecs\n- Page Title: WebCodecs API | Can I use... Support tables for HTML5, CSS3, etc\n### Snapshot\n```yaml\n- generic [ref=f12e116]:\n  - heading \"Firefox\" [level=4] [ref=f12e117]\n  - generic [ref=f12e118]:\n    - generic [ref=f12e120] [cursor=pointer]:\n      - text: 2 - 129\n      - generic: \": Not supported\"\n    - generic [ref=f12e122] [cursor=pointer]:\n      - text: 130 - 161\n      - generic: \": Supported\"\n    - generic [ref=f12e124] [cursor=pointer]:\n      - text: \"162\"\n      - generic: \": Supported\"\n  - generic [ref=f12e126] [cursor=pointer]:\n    - text: 163 - 165\n    - generic: \": Supported\"\n```"
+ }
+]

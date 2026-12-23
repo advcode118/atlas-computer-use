@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1"
+  },
+  "s": 0.78,
+  "chars": 363,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1');\n```\n### Page\n- Page URL: https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1#T=S&O={%22iconly%22:0}\n- Page Title: NASA Apollo Saturn V : Set 21309-1 | BrickLink\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-26-17-691Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Weight"
+  },
+  "s": 0.12,
+  "chars": 2149,
+  "text": "### Result\nFound 2 matches for \"Weight\":\n\n- generic [active] [ref=f2e1]:\n  - table [ref=f2e55]:\n    - rowgroup [ref=f2e56]:\n      - row [ref=f2e57]:\n        - cell [ref=f2e58]:\n          - generic [ref=f2e60]:\n            - generic [ref=f2e72]:\n              - table [ref=f2e73]:\n                - rowgroup [ref=f2e74]:\n                  - row [ref=f2e86]:\n                    - cell [ref=f2e113]:\n                      - table [ref=f2e115]:\n                        - rowgroup [ref=f2e116]:\n                          - row [ref=f2e117]:\n                            - cell [ref=f2e118]:\n                              - table [ref=f2e119]:\n                                - rowgroup [ref=f2e120]:\n                                  - row [ref=f2e121]:\n                                    - cell [ref=f2e122]:\n                                      - generic [ref=f2e123]:\n                                        - text: \"Year Released:\"\n                                        - link \"2017\" [ref=f2e125] [cursor=pointer]:\n                                          - /url: //www.bricklink.com/catalogList.asp?catType=S&itemYear=2017\n                                        - text: \"Weight: 2460g Item Dim.: 37.3 x 47.5 x 10.7 cm Instructions: Yes\"\n                                    - cell [ref=f2e126]:\n                                      - generic [ref=f2e127]:\n                                        - strong [ref=f2e128]: Item Consists Of\n\n----\n\n- generic [active] [ref=f2e1]:\n  - table [ref=f2e55]:\n    - rowgroup [ref=f2e56]:\n      - row [ref=f2e57]:\n        - cell [ref=f2e58]:\n          - generic [ref=f2e60]:\n            - generic [ref=f2e72]:\n              - generic [ref=f2e708]:\n                - generic [ref=f2e709]:\n                  - text: supplied large image\n                  - link \"LeGold\" [ref=f2e713] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=LeGold\n                  - text: supplied weight\n                  - link \"LeGold\" [ref=f2e714] [cursor=pointer]:\n                    - /url: https://www.bricklink.com/contact.asp?u=LeGold\n                  - text: supplied item dimensions"
+ }
+]

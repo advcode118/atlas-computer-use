@@ -1,0 +1,57 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.timeanddate.com/date/workdays.html"
+  },
+  "s": 0.3,
+  "chars": 301,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.timeanddate.com/date/workdays.html');\n```\n### Page\n- Page URL: https://www.timeanddate.com/date/workdays.html\n- Page Title: Business Days Calculator – Count Workdays\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-11-416Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('form')].map(f=>[f.action,[...f.elements].map(e=>[e.name,e.value]).filter(x=>x[0])])"
+  },
+  "s": 0.52,
+  "chars": 1212,
+  "text": "### Result\n[\n  [\n    \"https://www.timeanddate.com/search/results.html\",\n    [\n      [\n        \"query\",\n        \"\"\n      ]\n    ]\n  ],\n  [\n    \"https://www.timeanddate.com/scripts/godate.php\",\n    [\n      [\n        \"mode\",\n        \"workdays\"\n      ],\n      [\n        \"d1\",\n        \"\"\n      ],\n      [\n        \"m1\",\n        \"\"\n      ],\n      [\n        \"y1\",\n        \"\"\n      ],\n      [\n        \"d2\",\n        \"\"\n      ],\n      [\n        \"m2\",\n        \"\"\n      ],\n      [\n        \"y2\",\n        \"\"\n      ],\n      [\n        \"ti\",\n        \"on\"\n      ],\n      [\n        \"atyp\",\n        \"0\"\n      ],\n      [\n        \"ach\",\n        \"3\"\n      ],\n      [\n        \"ach_o9\",\n        \"on\"\n      ],\n      [\n        \"ach_o10\",\n        \"on\"\n      ],\n      [\n        \"ach_o11\",\n        \"on\"\n      ],\n      [\n        \"ach_o12\",\n        \"on\"\n      ],\n      [\n        \"ach_o13\",\n        \"on\"\n      ],\n      [\n        \"ach_o14\",\n        \"on\"\n      ],\n      [\n        \"ach_o8\",\n        \"on\"\n      ],\n      [\n        \"ach_o1\",\n        \"on\"\n      ]\n    ]\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'form\\')].map(f=>[f.action,[...f.elements].map(e=>[e.name,e.value]).filter(x=>x[0])])');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('select')].map(s=>[s.name,[...s.options].filter(o=>/United Kingdom|weekend/i.test(o.text)).map(o=>[o.value,o.text])])"
+  },
+  "s": 0.52,
+  "chars": 476,
+  "text": "### Result\n[\n  [\n    \"atyp\",\n    []\n  ],\n  [\n    \"ach\",\n    [\n      [\n        \"3\",\n        \"Weekends and public holidays\"\n      ],\n      [\n        \"1\",\n        \"Weekends\"\n      ],\n      [\n        \"2\",\n        \"Public holidays (not in weekends)\"\n      ]\n    ]\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'select\\')].map(s=>[s.name,[...s.options].filter(o=>/United Kingdom|weekend/i.test(o.text)).map(o=>[o.value,o.text])])');\n```"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.timeanddate.com/date/workdays.html?d1=12&m1=4&y1=2027&d2=17&m2=9&y2=2027&ti=on&country=9"
+  },
+  "s": 0.32,
+  "chars": 409,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.timeanddate.com/date/workdays.html?d1=12&m1=4&y1=2027&d2=17&m2=9&y2=2027&ti=on&country=9');\n```\n### Page\n- Page URL: https://www.timeanddate.com/date/workdays.html?d1=12&m1=4&y1=2027&d2=17&m2=9&y2=2027&ti=on&country=9\n- Page Title: Business Days Calculator – Count Workdays\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T12-24-17-703Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "working days|United Kingdom|115|112"
+  },
+  "s": 0.05,
+  "chars": 3342,
+  "text": "### Result\nFound 5 matches for /working days|United Kingdom|115|112/:\n\n- generic [active] [ref=f9e1]:\n  - generic [ref=f9e37]:\n    - banner [ref=f9e38]:\n      - generic [ref=f9e47]:\n        - 'heading \"Working Days Calculator: Business Days Between Two Dates\" [level=1] [ref=f9e48]'\n        - paragraph [ref=f9e49]:\n          - text: How many business days or non-working days are there between two dates, including or excluding weekends or\n          - link \"public holidays\" [ref=f9e50] [cursor=pointer]:\n            - /url: /holidays/\n          - text: \"?\"\n\n----\n\n- generic [active] [ref=f9e1]:\n  - generic [ref=f9e37]:\n    - main [ref=f9e61]:\n      - article [ref=f9e62]:\n        - generic [ref=f9e66]:\n          - generic [ref=f9e67]:\n            - generic \"To calculate the duration of something, e.g. a week from Monday to Friday (5 days) - check this box. To calculate an age, uncheck this box.\" [ref=f9e110] [cursor=pointer]:\n              ...\n              - text: Include end date in calculation (1 day is added)\n            - generic [ref=f9e113]:\n              - generic [ref=f9e114] [cursor=pointer]: \"Days in Results:\"\n              - combobox \"Days in Results:\" [ref=f9e115]:\n                - option \"Exclude\" [selected]\n                - option \"Include only\"\n              - combobox [ref=f9e116]:\n\n----\n\n- generic [active] [ref=f9e1]:\n  - generic [ref=f9e37]:\n    - main [ref=f9e61]:\n      - article [ref=f9e62]:\n        - generic [ref=f9e66]:\n          - generic [ref=f9e67]:\n            - generic [ref=f9e113]:\n              - combobox [ref=f9e116]:\n                ...\n                - option \"No days\"\n                - option \"Custom\"\n              - paragraph [ref=f9e117]:\n                - text: Holidays for United Kingdom – Nationwide.\n                - link \"Change Country\" [ref=f9e118] [cursor=pointer]:\n                  - /url: /custom/site.html\n                - text: /\n\n----\n\n- generic [active] [ref=f9e1]:\n  - generic [ref=f9e37]:\n    - main [ref=f9e61]:\n      - article [ref=f9e62]:\n        - generic [ref=f9e66]:\n          - generic [ref=f9e128]:\n            - generic [ref=f9e130]:\n              - generic [ref=f9e131]:\n                - paragraph [ref=f9e132]:\n                  - strong [ref=f9e133]: Monday, 12 April 2027\n                  - text: \"To and including:\"\n                  - strong [ref=f9e134]: Friday, 17 September 2027\n                  - text: Excluding Weekends and public holidaysin United Kingdom – Nationwide.\n                  - link \"Change Country\" [ref=f9e135] [cursor=pointer]:\n                    - /url: /custom/site.html\n                  - text: /\n\n----\n\n- generic [active] [ref=f9e1]:\n  - generic [ref=f9e37]:\n    - main [ref=f9e61]:\n      - article [ref=f9e62]:\n        - generic [ref=f9e344]:\n          - generic [ref=f9e345]:\n            - article [ref=f9e354]:\n              - link \"Date Calculator API\" [ref=f9e355] [cursor=pointer]:\n                - img \"Illustration image\" [ref=f9e357]\n                - generic [ref=f9e358]:\n                  - heading \"Date Calculator API\" [level=4] [ref=f9e359]\n                  - paragraph [ref=f9e360]: Find a specific business date and calculate the working days in a given period.\n          - generic [ref=f9e362]:\n            - heading \"Help and Example Use\" [level=2] [ref=f9e363]\n            - list [ref=f9e364]:"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Result:",
+   "maxResults": 2
+  },
+  "s": 0.05,
+  "chars": 793,
+  "text": "### Result\nFound 1 match for \"Result:\":\n\n- generic [active] [ref=f9e1]:\n  - generic [ref=f9e37]:\n    - main [ref=f9e61]:\n      - article [ref=f9e62]:\n        - generic [ref=f9e66]:\n          - generic [ref=f9e128]:\n            - generic [ref=f9e130]:\n              - generic [ref=f9e131]:\n                - paragraph [ref=f9e132]:\n                  ...\n                  - link \"Change Constituent Country\" [ref=f9e136] [cursor=pointer]:\n                    - /url: /custom/site.html\n                - separator [ref=f9e137]\n                - 'heading \"Result: 113 days\" [level=2] [ref=f9e138]'\n              - generic [ref=f9e139]:\n                - heading \"159 calendar days – 46 days skipped:\" [level=3] [ref=f9e140]\n                - heading \"Excluded 22 Saturdays\" [level=4] [ref=f9e141]"
+ }
+]
