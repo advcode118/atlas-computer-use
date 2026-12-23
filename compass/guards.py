@@ -133,7 +133,7 @@ def only_reads(route: dict[str, Any]) -> bool:
         if step.get("commits") or step.get("sends") and not notice or step["verb"] == "upload":
             return False
         to = [str((step.get("after") or {}).get("url") or ""), str(t.get("href") or ""), str(step.get("value") or "") if step["verb"] == "goto" else ""]
-        if any(OPENED_ACTS.search(urlsplit(x).path) for x in to):
+        if any(OPENED_ACTS.search(re.sub(r"\{[^{}]*\}", "0", urlsplit(x).path)) for x in to):  # a gap's own name says nothing
             return False
         if step["verb"] in ("fill", "choose", "check", "uncheck"):
             if t.get("type") in ("password", "email", "tel", "file") or _PERSONAL.search(name):

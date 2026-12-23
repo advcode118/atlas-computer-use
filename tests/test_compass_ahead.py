@@ -64,6 +64,7 @@ def test_steps_that_may_do_something_are_not_done_ahead(tmp_path, shop, page):  
         assert not only_reads(bad), bad
     assert not only_reads(named("Calculate", sends=True, asks=True)) and only_reads(named("Accept all", sends=True, asks=True))  # a cookie notice
     assert only_reads(route({"verb": "fill", "target": {"name": "Species name"}}, {"after": {"url": "/book/golden-hours"}}))
+    assert only_reads(route({"after": {"url": "/work-out/{weekly_pay}.0"}})) and not only_reads(route({"after": {"url": "/pay/{weekly_pay}"}}))
 
 
 FORM = """<label>%s <input id=a aria-label='%s'></label><button onclick="fetch('/%s',{method:'POST',body:a.value});o.textContent='Result: '+a.value.length">%s</button><p id=o></p>"""
