@@ -16,7 +16,7 @@ import os
 import secrets
 import threading
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import anyio.from_thread
 from mcp.server.mcpserver import Context
@@ -24,14 +24,14 @@ from mcp_types import ElicitRequest, ElicitRequestFormParams, InputRequiredResul
 from mcp_types.version import is_version_at_least
 from pydantic import Field
 
-from atlas.compass.connector import Connector, PlaywrightPort
-from atlas.compass.connector_server import BearerGate, RateLimiter
-from atlas.compass.memory_store import MemoryStore
 from compass import several
 from compass.approvals import binding, question
 from compass.browser_flags import BrowserChoice, add_browser_flags, browser_from
 from compass.store import CompassStore, default_db_path
 from compass.told import as_text, brief
+
+if TYPE_CHECKING:
+    from atlas.compass.connector import Connector
 
 
 # Short: some model APIs charge for these words in full in every turn, while the tools below are read from their cache.
@@ -171,7 +171,7 @@ def _default_mcp_memory_path(db_path: Path) -> Path:
 
 
 def build_mcp(
-    connector: Connector,
+    connector: Connector | None,
     store: CompassStore,
     *,
     enable_llm: bool = False,
@@ -193,7 +193,6 @@ def build_mcp(
     from mcp.server.mcpserver import MCPServer
 
     mcp = MCPServer("Compass", instructions=INSTRUCTIONS + (LOOKUP_INSTRUCTIONS if lookup_tools else ""))
-    lookup = mcp.tool(structured_output=True) if lookup_tools else lambda fn: fn
     asker = Asker(trust_agent_confirm)
 
     def _safe(fn, *args, **kwargs) -> dict[str, Any]:
@@ -202,80 +201,85 @@ def build_mcp(
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
-    @lookup
-    def session_open(url: Annotated[str, Field(description="Public HTTP(S) URL to open in a browser session")]) -> dict[str, Any]:
-        """Open a public page. Returns its visible `text` plus a `view` of clickable refs. Call find_skill first."""
-        return _safe(connector.session_open, url)
+    if lookup_tools:
+        if connector is None:
+            raise ValueError("lookup_tools requires a connector")
+        lookup = mcp.tool(structured_output=True)
 
-    @lookup
-    def page_read(
-        session_id: Annotated[str, Field(description="Active session_id from session_open")],
-        find: Annotated[str, Field(description="Optional phrase: return only the text around it (for long pages)")] = "",
-    ) -> dict[str, Any]:
-        """Re-read the open page: visible `text` plus a `view` of clickable refs."""
-        return _safe(connector.page_read, session_id, find)
+        @lookup
+        def session_open(url: Annotated[str, Field(description="Public HTTP(S) URL to open in a browser session")]) -> dict[str, Any]:
+            """Open a public page. Returns its visible `text` plus a `view` of clickable refs. Call find_skill first."""
+            return _safe(connector.session_open, url)
 
-    @lookup
-    def page_act(
-        session_id: Annotated[str, Field(description="Active session_id")],
-        action: Annotated[str, Field(description="One of: click, type, select, navigate, wait, close")],
-        ref: Annotated[str, Field(description="Element ref like e1 for click/type/select")] = "",
-        text: Annotated[str, Field(description="Text to type (password fields are blocked)")] = "",
-        url: Annotated[str, Field(description="Destination URL for navigate")] = "",
-        option: Annotated[str, Field(description="Option label/value for select")] = "",
-    ) -> dict[str, Any]:
-        """Perform a safe read-only navigation action on an open session."""
-        return _safe(connector.page_act, session_id, action, ref=ref, text=text, url=url, option=option)
+        @lookup
+        def page_read(
+            session_id: Annotated[str, Field(description="Active session_id from session_open")],
+            find: Annotated[str, Field(description="Optional phrase: return only the text around it (for long pages)")] = "",
+        ) -> dict[str, Any]:
+            """Re-read the open page: visible `text` plus a `view` of clickable refs."""
+            return _safe(connector.page_read, session_id, find)
 
-    @lookup
-    def save_skill(
-        session_id: Annotated[str, Field(description="Active session_id on the target site")],
-        name: Annotated[str, Field(description="Short skill name")],
-        intent: Annotated[str, Field(description="What this skill looks up (never store answers)")],
-        inputs: Annotated[list[dict[str, Any]], Field(description="One {name: 'slot'} per {{slot}} used in the steps")],
-        steps: Annotated[list[dict[str, Any]], Field(description=STEPS_HELP)],
-        skill_id: Annotated[str, Field(description="Optional existing skill_id to version")] = "",
-    ) -> dict[str, Any]:
-        """Save how you just found an answer, so the next lookup on this site is one run_skill call. Never store the answer."""
-        return _safe(
-            connector.save_skill, session_id=session_id, name=name, intent=intent,
-            inputs=inputs, steps=steps, skill_id=skill_id,
-        )
+        @lookup
+        def page_act(
+            session_id: Annotated[str, Field(description="Active session_id")],
+            action: Annotated[str, Field(description="One of: click, type, select, navigate, wait, close")],
+            ref: Annotated[str, Field(description="Element ref like e1 for click/type/select")] = "",
+            text: Annotated[str, Field(description="Text to type (password fields are blocked)")] = "",
+            url: Annotated[str, Field(description="Destination URL for navigate")] = "",
+            option: Annotated[str, Field(description="Option label/value for select")] = "",
+        ) -> dict[str, Any]:
+            """Perform a safe read-only navigation action on an open session."""
+            return _safe(connector.page_act, session_id, action, ref=ref, text=text, url=url, option=option)
 
-    @lookup
-    def find_skill(
-        site: Annotated[str, Field(description="Site hostname, e.g. rubygems.org")],
-        intent: Annotated[str, Field(description="Task or lookup intent to match")],
-    ) -> dict[str, Any]:
-        """Call this FIRST for any website lookup: returns saved skills for the site, with their inputs."""
-        return _safe(connector.find_skill, site, intent)
+        @lookup
+        def save_skill(
+            session_id: Annotated[str, Field(description="Active session_id on the target site")],
+            name: Annotated[str, Field(description="Short skill name")],
+            intent: Annotated[str, Field(description="What this skill looks up (never store answers)")],
+            inputs: Annotated[list[dict[str, Any]], Field(description="One {name: 'slot'} per {{slot}} used in the steps")],
+            steps: Annotated[list[dict[str, Any]], Field(description=STEPS_HELP)],
+            skill_id: Annotated[str, Field(description="Optional existing skill_id to version")] = "",
+        ) -> dict[str, Any]:
+            """Save how you just found an answer, so the next lookup on this site is one run_skill call. Never store the answer."""
+            return _safe(
+                connector.save_skill, session_id=session_id, name=name, intent=intent,
+                inputs=inputs, steps=steps, skill_id=skill_id,
+            )
 
-    @lookup
-    def run_skill(
-        skill_id: Annotated[str, Field(description="skill_id returned by find_skill or save_skill")],
-        inputs: Annotated[dict[str, str], Field(description="Slot values for this live lookup")],
-    ) -> dict[str, Any]:
-        """Replay a saved skill on a fresh live page and return the live-verified answer with evidence, or unsure."""
-        return _safe(connector.run_skill, skill_id, inputs)
+        @lookup
+        def find_skill(
+            site: Annotated[str, Field(description="Site hostname, e.g. rubygems.org")],
+            intent: Annotated[str, Field(description="Task or lookup intent to match")],
+        ) -> dict[str, Any]:
+            """Call this FIRST for any website lookup: returns saved skills for the site, with their inputs."""
+            return _safe(connector.find_skill, site, intent)
 
-    @lookup
-    def get_site_map(site: Annotated[str, Field(description="Site hostname")]) -> dict[str, Any]:
-        """Return known page maps, learned skills, and recent failures for a site."""
-        return _safe(connector.get_site_map, site)
+        @lookup
+        def run_skill(
+            skill_id: Annotated[str, Field(description="skill_id returned by find_skill or save_skill")],
+            inputs: Annotated[dict[str, str], Field(description="Slot values for this live lookup")],
+        ) -> dict[str, Any]:
+            """Replay a saved skill on a fresh live page and return the live-verified answer with evidence, or unsure."""
+            return _safe(connector.run_skill, skill_id, inputs)
 
-    @lookup
-    def report_failure(
-        site: Annotated[str, Field(description="Site hostname")],
-        intent: Annotated[str, Field(description="Task intent that failed")],
-        reason: Annotated[str, Field(description="Concise failure reason")],
-    ) -> dict[str, Any]:
-        """Record a navigation or extraction failure for a site."""
-        return _safe(connector.report_failure, site, intent, reason)
+        @lookup
+        def get_site_map(site: Annotated[str, Field(description="Site hostname")]) -> dict[str, Any]:
+            """Return known page maps, learned skills, and recent failures for a site."""
+            return _safe(connector.get_site_map, site)
 
-    @lookup
-    def trace_get(trace_id: Annotated[str, Field(description="Trace ID from a prior run_skill call")]) -> dict[str, Any]:
-        """Inspect one recorded execution trace by ID."""
-        return _safe(connector.trace_get, trace_id)
+        @lookup
+        def report_failure(
+            site: Annotated[str, Field(description="Site hostname")],
+            intent: Annotated[str, Field(description="Task intent that failed")],
+            reason: Annotated[str, Field(description="Concise failure reason")],
+        ) -> dict[str, Any]:
+            """Record a navigation or extraction failure for a site."""
+            return _safe(connector.report_failure, site, intent, reason)
+
+        @lookup
+        def trace_get(trace_id: Annotated[str, Field(description="Trace ID from a prior run_skill call")]) -> dict[str, Any]:
+            """Inspect one recorded execution trace by ID."""
+            return _safe(connector.trace_get, trace_id)
 
     agent: dict[str, Any] = {}
 
@@ -367,7 +371,8 @@ def build_mcp(
     @mcp.tool(structured_output=True)
     def compass_stats() -> dict[str, Any]:
         """Skills saved and replayed through this MCP server (`mcp`), plus Python/CLI engine stats."""
-        return {"ok": True, "mcp": connector.store.counts(), **store.stats()}
+        mcp_counts = connector.store.counts() if connector is not None else {"skills": 0, "replays": 0, "unsure": 0}
+        return {"ok": True, "mcp": mcp_counts, **store.stats()}
 
     if enable_llm:
         @mcp.tool(structured_output=True)
@@ -422,7 +427,7 @@ def build_mcp(
 
 
 def build_http_app(
-    connector: Connector,
+    connector: Connector | None,
     store: CompassStore,
     token: str,
     *,
@@ -438,6 +443,7 @@ def build_http_app(
     """Build Starlette streamable-HTTP app with bearer auth & rate limiting (PR #205)."""
     from contextlib import asynccontextmanager
 
+    from atlas.compass.connector_server import BearerGate, RateLimiter
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Mount, Route
@@ -491,9 +497,14 @@ def main(argv: list[str] | None = None) -> None:
 
     db_path = Path(args.db) if args.db else default_db_path()
     store = CompassStore(db_path)
-    mem_store = MemoryStore(_default_mcp_memory_path(db_path))
-    pages = PlaywrightPort(browser)
-    connector = Connector(mem_store, pages)
+    pages = connector = None
+    if args.lookup_tools:
+        from atlas.compass.connector import Connector, PlaywrightPort
+        from atlas.compass.memory_store import MemoryStore
+
+        mem_store = MemoryStore(_default_mcp_memory_path(db_path))
+        pages = PlaywrightPort(browser)
+        connector = Connector(mem_store, pages)
 
     try:
         if args.http:
@@ -519,7 +530,8 @@ def main(argv: list[str] | None = None) -> None:
                             download_dir=args.downloads or str(default_db_path().parent / "downloads"))
             mcp.run()
     finally:
-        pages.close_all()
+        if pages is not None:
+            pages.close_all()
         store.close()
 
 
