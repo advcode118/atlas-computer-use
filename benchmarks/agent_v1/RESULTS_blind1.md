@@ -42,4 +42,4 @@ Four of Playwright's answers (f8_02 to _05) were given without opening the site 
 
 No task was left out. Nothing was run again. Spent: $0.99 and $0.58.
 
-**Corrections, 23 December 2026**, after an independent audit: this file first said "Compass was more accurate" and called the target for the mean cost of first visits met. timeanddate.com and geonames.org were in lookup sets made long before Compass had this server.
+**Corrections, 23 December 2026**, after an independent audit: this file first said "Compass was more accurate" and called the target for the mean cost of first visits met. timeanddate.com and geonames.org were in older task sets of this repository, made before this server existed.
