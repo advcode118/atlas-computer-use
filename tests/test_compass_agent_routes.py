@@ -7,7 +7,7 @@ import pytest
 
 from compass import told
 from compass.act_agent import AgentActions, as_said, named_values, says, typed_values
-from compass.actions import _mask, _scrub, fill_in, mirrored, part_of, templatize
+from compass.actions import _mask, _scrub, fill_in, mirrored, names_page, part_of, templatize
 from compass.spend import SpendLedger
 from compass.verify import check_safe_request
 from tests.test_compass_actions import Actor, _eng
@@ -144,6 +144,7 @@ def test_an_amount_is_known_however_it_was_typed():
     assert named_values("a 10 km road race", {"event": "10 km road"}, row) == [{"name": "event", "value": "10 km"}]
     assert named_values("a 10 km road race", {"event": "10 km"}, row) == [{"name": "event", "value": "10 km"}]
     assert part_of("10km", {"event": "10 km"}) == "{event:joined}" and fill_in("{event:joined}", {"event": "5 km"}) == "5km"
+    assert templatize("/r?d=10km", {"event": "10 km"}, url=True) == "/r?d={event:joined}"
     assert mirrored("/w?d1=&ti=on", "/w?d1=12&ti=on") == {"d1"} and mirrored("/w", "/x?a=1") == set()
     assert _mask("Total $1,065.00") == _mask("Total $515.00")
 
@@ -151,9 +152,10 @@ def test_an_amount_is_known_however_it_was_typed():
 def test_an_empty_cookie_layer_that_is_left_over_takes_no_clicks(tmp_path, shop, page):  # noqa: F811
     layer = "<div id=cookie-overlay style='position:fixed;inset:0;z-index:9'>{}</div>"
     at = _files(shop, page, [("/left", "Left", layer.format("") + "<button onclick=\"document.title='Done'\">Go</button>"),
-                             ("/open", "Open", layer.format("We use cookies") + "<button onclick=\"document.title='Done'\">Go</button>")])
+                             ("/open", "Open", layer.format("We use cookies") + "<button onclick=\"document.title='Done'\">Go</button>"),
+                             ("/said", "Said", layer.replace("<div ", "<div aria-label='We use cookies' ").format("") + "<button onclick=\"document.title='Done'\">Go</button>")])
     acts = AgentActions(_eng(tmp_path, Actor([])))
-    for path, ok in (("/left", True), ("/open", False)):
+    for path, ok in (("/left", True), ("/open", False), ("/said", False)):
         out = acts.start("Press Go and tell me the title", at(path))
         n = next(i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"]) if e.get("name") == "Go")
         got = acts.step(out["session_id"], [{"verb": "click", "el": n}])
@@ -184,5 +186,53 @@ def test_a_line_like_others_is_read_under_its_own_heading(tmp_path, shop, page):
                   (part("Fares", "Off Peak: 1.00", "Off Peak: 2.00"),), (part("Fares", "Off Peak: 1.00"), part("Fares", "Off Peak: 2.00"))):
         show("<p>To Hayes</p>", *parts)
         out = ask("Hayes")
+        assert "answer" not in out, out
+        acts.close(out["session_id"])
+
+
+def test_the_short_page_says_nothing_twice():
+    states = [f"State {chr(65 + n)}{chr(97 + k)}" for n in range(6) for k in range(9)]
+    els = [{"i": 0, "role": "textbox", "name": "Price", "value": "50,000"}, {"i": 1, "role": "combobox", "name": "State", "value": states[0], "options": states[:25], "many": len(states)},
+           *({"i": 2 + n, "role": "link", "name": "Use it again", "href": "https://a.com/again"} for n in range(5)), {"i": 7, "role": "link", "name": "Use it again", "href": "https://a.com/other"}]
+    text = "\n".join(['Box "Price": 50,000', "Loan price", *states, "Monthly Pay: $754.85", *["Filler line that says nothing of it"] * 40,
+                      "Essay about price and pay. " * 30, "Total price: $60,790.96"])
+    short = told.view({"url": "https://a.com/loan", "title": "Loan", "els": els, "text": text, "words": ["price", "loan"]})
+    assert short.count("50,000") == 1 and "State Fi" not in short and short.count("Use it again") == 2, short
+    assert "Monthly Pay: $754.85" in short and "$60,790.96" in short and "Essay" not in short, short
+
+
+def test_only_the_whole_amount_is_said():
+    assert as_said("450", "a payment on 27,450") == "" == as_said("27", "a payment on 27,450") == as_said("45", "a payment on 27450")
+    assert as_said("3,500", "down $3,500, rate 5.5%") == "3,500" and as_said("5", "rate 5.5%") == "" and as_said("5.5%", "rate 5.5%") == "5.5%"
+
+
+def test_a_chosen_route_is_not_followed_past_what_it_does_not_know(tmp_path, shop, page):  # noqa: F811
+    at = _files(shop, page, [("/loan", "Loan", "<p>Term: 36 months</p><p>Monthly payment: $426.13</p>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Tell me the monthly payment on the loan page", at("/loan"))
+    assert acts.done(one["session_id"], "$426.13", "Monthly payment: $426.13")["ok"]
+    sid = acts.eng.store.all_action_skills()[0]["skill_id"]
+    for say, values in (("for 72 months", {"months": "72 months"}), ("in EUR", {"currency": "EUR"})):
+        for more in ({"skill_id": sid}, {}):  # nor is that wording known afterwards
+            out = acts.start(f"Tell me the monthly payment on the loan page {say}", at("/loan"), values=values, **more)
+            assert "answer" not in out, out
+            acts.close(out.get("session_id") or "")
+
+
+def test_the_heading_has_to_be_about_that_one_thing(tmp_path, shop, page):  # noqa: F811
+    assert names_page("Quinoa, uncooked", "Quinoa, uncooked - Nutrients") and names_page("Dash 8-400", "DHC-8-400 Dash 8 DH8D")
+    for value, head in (("Quinoa, uncooked", "Lentils, raw vs Quinoa, uncooked"), ("Golden Hours", "Golden Hours 2"), ("iPhone 15", "iPhone 15 Pro | Shop"), ("Dune", "Dune: Part Two")):
+        assert not names_page(value, head), head
+    row = lambda *mg: "<table>" + "".join(f"<tr><td>Copper, Cu</td><td>{x} mg</td><td>Counted</td><td>4</td></tr>" for x in mg) + "</table>"  # noqa: E731
+    at = _files(shop, page, [("/food/172420/list", "Lentils, raw", row(0.754)), ("/food/1/compare", "Quinoa, uncooked", row(0.9)), ("/food/2/list", "Quinoa, uncooked", row(0.754, 0.59)),
+                             ("/book/the-wrong-box-by-lloyd-osbourne", "The Wrong Box", "<p>Time: 6:20</p>"), ("/book/golden-hours-by-ernest-bramah-jr", "Golden Hours", "<p>Time: 1:11</p>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Find the copper in 100 g of Lentils, raw", at("/food/172420/list"), values={"food": "Lentils, raw"})
+    assert acts.done(one["session_id"], "0.754 mg", "Copper, Cu 0.754 mg Counted 4")["learned"]
+    one = acts.start("Find the time of The Wrong Box by Lloyd Osbourne", at("/book/the-wrong-box-by-lloyd-osbourne"), values={"title": "The Wrong Box", "author": "Lloyd Osbourne"})
+    assert acts.done(one["session_id"], "6:20", "Time: 6:20")["learned"]
+    for task, path, values in (("Find the copper in 100 g of Quinoa, uncooked", "/food/1/compare", {"food": "Quinoa, uncooked"}), ("Find the copper in 100 g of Quinoa, uncooked", "/food/2/list", {"food": "Quinoa, uncooked"}),
+                               ("Find the time of Golden Hours by Ernest Bramah", "/book/golden-hours-by-ernest-bramah-jr", {"title": "Golden Hours", "author": "Ernest Bramah"})):
+        out = acts.start(task, at(path), values=values)
         assert "answer" not in out, out
         acts.close(out["session_id"])

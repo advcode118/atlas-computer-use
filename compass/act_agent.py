@@ -142,12 +142,12 @@ _LITTLE = frozenset("a i to of in is it at on an as by be do or if me my we us g
 
 def as_said(value: str, task: str) -> str:
     """A value as the task writes it ("27450" is "27,450" there), or "" when it does not say it."""
-    if re.search(rf"(?<![^\W_]){re.escape(value.casefold())}(?![^\W_])", task.casefold()):
+    if re.search(rf"(?<![^\W_])(?<!\d[,.]){re.escape(value.casefold())}(?![^\W_]|[,.]\d)", task.casefold()):  # never the "450" of "27,450"
         return value
     bare = lambda x: re.sub(r"[,\s$\u20ac\u00a3%]", "", x)  # noqa: E731
     if re.fullmatch(r"\d+(?:\.\d+)?", bare(value)):
         return next((m for m in re.findall(r"\d+(?:,\d+)*(?:\.\d+)?", task) if bare(m) == bare(value)), "")
-    if value.casefold() in task.casefold():
+    if value.casefold() in task.casefold() and not re.search(r"\d", value):
         return value
     if AMOUNT.fullmatch(value):  # "10km" in a list is the "10 km" of the task
         said = re.findall(r"(?<![\w.,])" + re.sub(r"(?<=\d) ?(?=[^\W\d_])", " ?", value) + r"(?!\w)", task, re.I)
@@ -226,9 +226,12 @@ def reads_like(skill: dict, url: str, values: dict[str, str]) -> bool:
     one of ``values`` (which is seen once it is open)? Its answer must be known by the page's own words, with no other value in them."""
     a, b = urlsplit(skill.get("start_url") or ""), urlsplit(url)
     x, y = a.path.strip("/").split("/"), b.path.strip("/").split("/")
+    words = {w for v in values.values() for w in re.findall(r"[^\W_]{3,}", v.casefold())}
+    differ = [(p.lower(), t.lower()) for p, t in zip(x, y) if "{" not in p and p.lower() != t.lower()]
+    if len(differ) > ("{" not in a.path) or any(not any(w in t for w in words) and not (re.search(r"\d", p) and re.search(r"\d", t)) for p, t in differ):
+        return False  # "/food/12/compare" for "/food/{id}/list": the same thing's other page
     gaps = set(re.findall(r"\{(\w+)", json.dumps({k: v for k, v in (skill.get("answer") or {}).items() if k != "beside"})))
-    return not skill.get("steps") and bool(values) and (skill.get("answer") or {}).get("kind") == "pattern" and gaps <= set(values) and site_of(skill["start_url"]) == site_of(url) and len(x) == len(y) and sum(
-        "{" not in p and p.lower() != t.lower() for p, t in zip(x, y)) <= 1 and (a.path != b.path or a.query != b.query) and b.path.strip("/") != ""
+    return not skill.get("steps") and bool(values) and (skill.get("answer") or {}).get("kind") == "pattern" and gaps <= set(values) and site_of(skill["start_url"]) == site_of(url) and len(x) == len(y) and (a.path != b.path or a.query != b.query) and b.path.strip("/") != ""
 
 
 def leads_there(skill: dict, url: str, values: dict[str, str]) -> bool:
@@ -681,13 +684,14 @@ class AgentActions:
         if not skill or skill.get("site") != site or not set(skill.get("params") or []) <= acting_params(skill) or \
                 not says_fixed(skill, task):
             return None, {}, ""
-        vals = {n: str(v) for n, v in values.items() if n in (skill.get("params") or []) and str(v) and str(v).casefold() in task.casefold()}
+        vals = {n: str(v) for n, v in values.items() if n in (skill.get("params") or []) and as_said(squash(str(v)), task)}
         if set(vals) != set(skill.get("params") or []) or own_page(skill) and not same_kind(skill["start_url"], url):
             return None, {}, ""
-        # a number the route knows nothing of ("36 months" for one that always types 72) makes it another task
+        # What the route knows nothing of ("72 months", "EUR") may make it another task: the page's heading has to say it
         fixed = re.sub(r"\{[^{}]*\}", " ", skill["summary"])
-        if any(re.fullmatch(r"\D?\d[\d.,]*\D?", str(v)) and v not in vals.values() and not as_said(str(v), fixed) for v in values.values()):
-            return None, {}, ""
+        unknown = {n: str(v) for n, v in values.items() if str(v) and n not in vals and v not in vals.values() and not as_said(str(v), fixed)}
+        if unknown:
+            return {**skill, "about": sorted({*(skill.get("about") or []), *unknown}), "unsure": True}, {**unknown, **vals}, "routed"
         # from its own start page, wherever the client would have begun
         return skill, vals, "template" if self._asks_same(skill, task, vals) else "routed"
 
@@ -769,7 +773,7 @@ class AgentActions:
             trace.mode = "pieces"
         elif ok:
             store.mark_action_skill(skill["skill_id"], True)
-            if skill.get("read_at"):  # read for this one page: nothing new is known of the route
+            if skill.get("read_at") or skill.get("unsure"):  # read for this one page: nothing new is known of the route
                 how = "related"
             if tab.picked and getattr(web, "login", None) is None:
                 self.runner._keep_picks(skill, tab.picked)

@@ -13,7 +13,7 @@ import re
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
@@ -27,7 +27,6 @@ from compass.actions import (
     DISMISS,
     NO_TARGET,
     Gone,
-    _clean,
     by_number,
     counted_fact,
     cuts_a_word,
@@ -93,6 +92,7 @@ from compass.actions import (
     run_step,
     mirrored,
     names_page,
+    whole_in,
     same_kind,
     same_step,
     same_place_asked,
@@ -788,7 +788,11 @@ class ActionRunner:
         if begin:
             told = _low(" ".join(tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", tab.url()))
             here = [v for n, v in values.items() if n not in (skill.get("about") or [])]  # for those see _is_about
-            if not all(re.search(_bounded(_low(v)), told) for v in here) or headed and here and not tab.is_headed(here):
+            at, path = urlsplit(skill["start_url"]).path, unquote(urlsplit(begin).path)
+            # an address that is not just what the route's own would be ("...-by-ernest-bramah-jr") may be another one's
+            other = [] if _low(unquote(fill_in(at, values))) == _low(path) else [v for n, v in values.items() if "{" + n in at and "{" + n + ":id}" not in at]
+            if not all(re.search(_bounded(_low(v)), told) for v in here) or headed and here and not tab.is_headed(here) or not all(
+                    names_page(v, tab.head()) or whole_in(v, path) for v in other):
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
         if not start:
@@ -943,8 +947,7 @@ class ActionRunner:
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
         head, path = tab.head(), unquote(urlsplit(tab.state()[0]).path)
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
-        return not said or any(names_page(v, head) for v in said) and all(names_page(v, head) or len(_clean(v)) > 3 and re.search(
-            rf"(?<![a-z0-9]){re.escape(_clean(v))}(?![a-z0-9])", path.lower()) for v in said)
+        return not said or any(names_page(v, head) for v in said) and all(names_page(v, head) or whole_in(v, path) for v in said)
 
     @staticmethod
     def _named_by(step: dict, values: dict[str, str]) -> str:
@@ -1171,6 +1174,8 @@ class ActionRunner:
         gaps = lambda *xs: set(re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
         acting = acting_params({**skill, "answer": {}})
         alike = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
+        if alike and skill.get("read_at"):
+            return None, "", ""  # another page, where nothing says which of them is meant
         if spec.get("head") and (answer is None or alike):  # several lines begin like the heading ("425 Too Early"), or it has another first name
             kind, nth, count = spec["head"]
             said = said_in_heads(spec, tab.heads(), kind, values)
@@ -2037,7 +2042,8 @@ class ActionRunner:
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
-                fields |= mirrored(row.get("before") or "", out["recorded"][at + 1].get("before") or "")
+                said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
+                fields |= {k for k in mirrored(row.get("before") or "", now) if "{" not in said.get(k, "")}
             if row["verb"] == "click" and target and target.get("role") == "option" and "{" in str(target.get("name") or ""):
                 beside.update(w.strip() for k in ("name", "near") for w in re.split(r"\{[^{}]*\}|,| [-\u2013] ", str(target.get(k) or "")) if len(re.findall(r"[^\W\d_]", w)) > 2)
             for where in (step, step["after"]):

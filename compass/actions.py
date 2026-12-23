@@ -741,7 +741,7 @@ OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elem
 # any box is open, and never a layer that says something.
 VEIL_JS = """(e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   const seen = x => { const q = x.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(x).visibility !== 'hidden'; };
-  if (!t || e.contains(t) || t.contains(e) || (t.innerText || '').trim() || t.shadowRoot || !/cookie|consent|gdpr/i.test(t.id + ' ' + t.className) || [...t.querySelectorAll('*')].some(seen)) return false;
+  if (!t || e.contains(t) || t.contains(e) || (t.innerText || '').trim() || t.shadowRoot || ['aria-label', 'aria-labelledby', 'title', 'role'].some(a => t.getAttribute(a)) || !/cookie|consent|gdpr/i.test(t.id + ' ' + t.className) || [...t.querySelectorAll('*')].some(seen)) return false;
   const b = t.getBoundingClientRect(); if (getComputedStyle(t).position !== 'fixed' || b.width < innerWidth * .95 || b.height < innerHeight * .95) return false;
   if ([...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],iframe')].some(x => seen(x) && getComputedStyle(x).position === 'fixed')) return false;
   t.style.pointerEvents = 'none'; return true; }"""
@@ -902,10 +902,25 @@ def by_number(start: str, params: dict[str, str], head: str) -> str:
     return urlunsplit(at._replace(path="/".join(parts)))
 
 
+_VERSUS = re.compile(r"(?<![^\W_])(?:vs|versus|compar(?:e|ed|ing|ison)|differences? between)(?![^\W_])")
+_ANOTHER = re.compile(r"[ ,:-]{1,3}(?:\d+|i{2,3}|iv|vi{0,3}|jr|sr|junior|senior|(?:vol|volume|part|book|season)[ .]*(?:\d+|[ivx]+|one|two|three)|pro|plus|max|mini|ultra|lite|xl)(?![^\W_])")
+
+
 def names_page(value: str, head: str) -> bool:
     """Does a page's title or heading have every word of ``value`` in it: "Dash 8-400" in "DHC-8-400 Dash 8 DH8D"?"""
     words = re.findall(r"[^\W_]+", _low(value))
-    return bool(words) and set(words) <= set(re.findall(r"[^\W_]+", _low(head)))
+    if not words or _VERSUS.search(_low(head)) and not _VERSUS.search(_low(value)):
+        return False  # "Lentils vs Quinoa" is about neither
+    after = [_low(head)[m.end():] for m in re.finditer(r"(?<![^\W_])" + r"[\W_]+".join(map(re.escape, words)) + r"(?![^\W_])", _low(head))]
+    if after and all(_ANOTHER.match(x) for x in after):
+        return False  # "Golden Hours 2" for "Golden Hours"
+    return set(words) <= set(re.findall(r"[^\W_]+", _low(head)))
+
+
+def whole_in(value: str, path: str) -> bool:
+    """Does an address have ``value`` as a part of its own: Ernest Bramah in "/golden-hours-by-ernest-bramah/", not in "...-bramah-jr/"?"""
+    v = _clean(value)
+    return len(v) > 3 and bool(re.search(rf"(?:/|-(?:by|and|with|in|of|from)-){re.escape(v)}(?:$|[/.]|-(?:by|and|with|in|of|from)-)", path.lower()))
 
 
 def own_page(skill: dict) -> bool:
@@ -1068,6 +1083,7 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
             forms.append((_clean(v), "{" + name + ":clean}"))
+            forms += [(x, "{" + name + ":joined}") for x in _written(_PARTS["joined"](v)) if x]
             forms.append((v.replace(" ", "-"), "{" + name + ":dashed}"))
             forms.append((v.lower().replace(" ", "_"), "{" + name + ":under}"))
             forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
@@ -2727,6 +2743,9 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     for hits in said.values():
         for i in set(hits):
             worth[i] = worth.get(i, 0.0) + 1 / len(set(hits))
+    brief = more < MORE_CHARS
+    if brief:  # an essay about loans says every word of the task: a short line that says one is worth more
+        worth = {i: v / max(1.0, len(low[i]) / 150) for i, v in worth.items()}
     room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
     at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
@@ -2738,8 +2757,10 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
             part = add(i, part)
         room -= more // 2 - part
     for i in sorted(worth, key=lambda n: (-worth[n], n)):
+        if brief and keep and len(low[i]) > 300:
+            continue
         for k in (i, i + 1, i - 1, i + 2):
-            if room > 0:
+            if room > 0 and not (brief and k != i and 0 <= k < len(low) and len(low[k]) > 300):
                 room = add(k, room)
     out, last = [text[:most]], -1
     for i in sorted(keep):

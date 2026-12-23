@@ -12,12 +12,12 @@ from typing import Any
 
 from compass.actions import _low, render_observation
 
-LINK_CHARS = 900  # of links that say nothing of the task
-NEAR_CHARS = 1600  # of links that do
+LINK_CHARS = 600  # of links that say nothing of the task
+NEAR_CHARS = 1000  # of links that do
 CONTROL_CHARS = 2600  # of boxes, buttons and lists
 ALIKE = ("close", "?", "\u00d7", "x", "more", "share", "read more", "")  # told once
 MENU = 5  # this many lines in a row that only name links are a menu
-TEXT, MORE = 1200, 1500  # the start of the text, and lines further down that speak of the task
+TEXT, MORE = 1200, 900  # the start of the text, and lines further down that speak of the task
 FOUND = 1200
 OPTIONS = 6  # of a list to choose from
 NEW = 700  # characters of what a step changed outside the short page
@@ -54,6 +54,10 @@ def _cut(els: list[dict], words: list[str], found: bool = False) -> list[dict]:
             if (e["role"], name) in seen:
                 continue
             seen.add((e["role"], name))
+        if e["role"] == "link" and re.match(r"https?:|/", str(e.get("href") or "")):
+            if (name, e["href"]) in seen:
+                continue  # the same way to the same page
+            seen.add((name, e["href"]))
         kind = "control" if e["role"] != "link" else "about" if about else "link"
         size = 24 + len(e.get("name") or "") + min(60, len(e.get("href") or "")) + len(str(e.get("options") or "")) + min(60, len(e.get("near") or ""))
         if room[kind] >= size:
@@ -69,6 +73,17 @@ def _cut(els: list[dict], words: list[str], found: bool = False) -> list[dict]:
     return out
 
 
+def _listed(els: list[dict], lines: list[str]) -> set[int]:
+    """The lines of the page that are only what a closed list offers, which is told with the list."""
+    at: set[int] = set()
+    for e in els:
+        some = [_low(x) for x in e.get("options") or []]
+        many = max(len(some), e.get("many") or 0)
+        starts = [n for n, x in enumerate(lines) if x == some[0] and lines[n:n + len(some)] == some] if len(some) >= MENU else []
+        at.update(k for n in starts for k in range(n, n + many))
+    return at
+
+
 def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
     """The page for an agent. ``whole``: with nothing left out. ``look``: words it searches for; where they are found, the lines
     around them stand for the text of the page."""
@@ -79,6 +94,8 @@ def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
     near = _around(text, look, loose=False) if look else []
     kept = _cut(els, words, bool(near))
     names = {_low(e.get("name")) for e in els if e["role"] in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
+    boxes = {_low(f'Box "{e.get("name")}": {e["value"]}') for e in kept if e.get("value")}  # told with the element
+    listed = _listed(els, [_low(x) for x in text.split("\n")])
     out: list[str] = []
     run: list[str] = []
 
@@ -86,7 +103,9 @@ def view(obs: dict[str, Any], *, whole: bool = False, look: str = "") -> str:
         if sum(bool(_low(x)) for x in run) < MENU or any(w in _low(x) for x in run for w in words):
             out.extend(run)
         run.clear()
-    for line in text.split("\n"):
+    for n, line in enumerate(text.split("\n")):
+        if _low(line) in boxes or n in listed:
+            continue
         if not _low(line) or _low(line) in names:
             run.append(line)
         else:
