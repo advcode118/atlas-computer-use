@@ -184,18 +184,28 @@ def named_values(task: str, given: dict[str, str], recorded: list[dict[str, Any]
     return [{"name": k, "value": v} for k, v in out.items()] or typed
 
 
+def without_site(task: str, site: str) -> str:
+    """The task without the name of the site: "on LibriVox", "in The Wood Database". Only that whole name: the "wood" of
+    "wood density" on wood-database.com and the "python version" on python.org ask for something."""
+    label = re.sub(r"[^a-z0-9]", "", re.sub(r"^www\.|[.:][^.]*$", "", site.casefold()))
+    words = list(re.finditer(r"[^\W_]+", task))
+    for i in range(len(words)) if label else ():
+        for k in (4, 3, 2, 1):
+            these = words[i:i + k]
+            if len(these) == k and "".join(m[0] for m in these).casefold() == label and (k > 1 or i and words[i - 1][0].casefold() in ("on", "at", "via", "from", "using", "to")):
+                return task[:these[0].start()] + " " + without_site(task[these[-1].end():], site)
+    return task
+
+
 def says(task: str, values: dict[str, str], site: str = "") -> frozenset[str]:
     """What is left of a task without its values, its common words and the name of the ``site``: what it is about and asks for."""
-    rest = squash(re.sub(r"https?://\S+|\b(?:[\w-]+\.)+(?:com|org|net|gov|edu|io|co|uk|de|fr|eu)\b(?!\.\w)", " ", re.sub(r"\{[^{}]*\}", " ", task))).casefold()
+    rest = squash(re.sub(r"https?://\S+|\b(?:[\w-]+\.)+(?:com|org|net|gov|edu|io|co|uk|de|fr|eu)\b(?!\.\w)", " ", re.sub(r"\{[^{}]*\}", " ", without_site(task, site)))).casefold()
     named = {w for n in values for w in re.findall(r"[a-z]+", n.lower())}  # "salary" of {salary}
     for v in sorted((squash(str(v)).casefold() for v in values.values()), key=len, reverse=True):
         rest = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", " ", rest) if v else rest
     words = [w for w in re.findall(r"[^\W_]+", _alike(re.sub(r"(?<=\w)['\u2019](?:s|t|d|m|ll|re|ve)\b", "", rest))) if w not in _LITTLE]
     # "Open the {breed}" and "Show the {breed}" are told apart by the words that say little elsewhere
-    host = re.sub(r"^www\.|[.:][^.]*$", "", site.casefold())
-    of_site = {w for w in words if w in re.split(r"[^a-z0-9]+", host) or len(w) > 4 and w in re.sub(r"[^a-z0-9]", "", host)}
-    kept = frozenset(_stem(w) for w in words if w not in _PLAINLY and w not in named)
-    return kept - {_stem(w) for w in of_site} or kept or frozenset(map(_stem, words))
+    return frozenset(_stem(w) for w in words if w not in _PLAINLY and w not in named) or frozenset(map(_stem, words))
 
 
 def asks_two(task: str, other: frozenset[str]) -> bool:
@@ -297,10 +307,12 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
     needed = acting_params({**route, "shown": None})
     if len(rest := [p for p in route.get("params") or [] if p not in out and p in needed]) == 1:
         # the one word nobody else has a use for
-        said, unit = re.sub(r"\{[^{}]*\}", " ", route["summary"]), lambda v: re.sub(r"^[^a-z]+", "", v.lower())
-        fit = [n for n, v in left.items() if kinds.get(rest[0]) == kind_of(v) and not as_said(v, said) and (kind_of(v) != "number" or unit(v))]
+        said = re.sub(r"\{[^{}]*\}", " ", route["summary"])
+        fit = [n for n, v in left.items() if kinds.get(rest[0]) == kind_of(v) != "number" and not as_said(v, said)]
         if len(fit) == 1:
             out[rest[0]] = left.pop(fit[0])
+    if needed <= set(out) and len(idle := [p for p in route.get("shown") or {} if p not in out]) == 1 and len(left) == 1 and kind_of(next(iter(left.values()))) == "words":
+        out[idle[0]] = left.popitem()[1]  # the page has to say it, whatever it is
     return (out, left) if needed <= set(out) else None
 
 

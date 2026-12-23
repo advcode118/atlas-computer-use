@@ -37,7 +37,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, same_month, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -852,11 +852,11 @@ def _own_marks(shown: str, typed: str) -> bool:
     return bool(b) and (a == b or a.isdigit() and b.isdigit() and int(a) == int(b) or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 
 
-def same_option(a: Any, b: Any) -> bool:
-    """"Yard" for "Yards", "extra large" for "Extra Large"."""
+def same_option(a: Any, b: Any, months: bool = False) -> bool:
+    """"Yard" for "Yards", "extra large" for "Extra Large", and where the list has the ``months``, "M\u00e4rz" for "March"."""
     one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
     plain = lambda x: "".join(c for c in unicodedata.normalize("NFKD", one(x)) if not unicodedata.combining(c))  # noqa: E731
-    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or same_month(a, b))
+    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or months and same_month(a, b))
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
@@ -2064,7 +2064,8 @@ class Tab:
             return ""
         web._does = verb in ("click", "press") and bool(DOES_FOR_YOU.match(str(about.get("name") or ""))) and not about.get("cookies")
         what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
-        self.only_asks = bool(what)  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
+        # a list that posts when something is chosen in it may be a setting: only a box to search in just asks
+        self.only_asks = bool(what) and (verb in ("click", "press") or bool(about.get("search")))  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
         return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
@@ -2148,8 +2149,9 @@ class Tab:
                 self.chose_in = sel
             elif verb == "choose":
                 kept, texts = self._of(loc, CHOICES_JS)
+                months = lists_months([text for text, _ in texts])
                 if kept:
-                    at = [n for n, (text, own) in enumerate(texts) if same_option(text, value) or own == str(value)]
+                    at = [n for n, (text, own) in enumerate(texts) if same_option(text, value, months) or own == str(value)]
                     if len(at) != 1:
                         raise PageError(f"no single option is called {str(value)[:60]!r}")
                     loc.select_option(index=[*kept, at[0]], timeout=3000)
@@ -2157,7 +2159,7 @@ class Tab:
                     try:
                         loc.select_option(label=str(value), timeout=600)
                     except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
-                        alike = [text for text, _ in texts if same_option(text, value)]
+                        alike = [text for text, _ in texts if same_option(text, value, months)]
                         loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
@@ -3120,7 +3122,9 @@ def names_in(task: str) -> set[str]:
 def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
     """Does the page still say what it said of the thing the route was learned with ("Sweden"), or not what the task says now ("Finland")?"""
     says = lambda v: bool(re.search(_bounded(_low(v)), _low(text)))  # noqa: E731
-    return any(_low(values.get(n)) != _low(old) and (says(old) or not says(values.get(n) or "")) for n, old in (skill.get("shown") or {}).items())
+    # "New York" is not York: it has to stand somewhere without another name beside it
+    alone = lambda v: any(not re.search(r"[A-Z][\w'\u2019.-]* $", text[:m.start()]) and not re.match(r" [A-Z]", text[m.end():]) for m in re.finditer(rf"(?<![^\W_]){re.escape(squash(v))}(?![^\W_])", text, re.I))  # noqa: E731
+    return any(_low(values.get(n)) != _low(old) and (says(old) or not alone(values.get(n) or "-")) for n, old in (skill.get("shown") or {}).items())
 
 
 def no_such_part(skill: dict, values: dict[str, str]) -> bool:
@@ -3267,7 +3271,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None  # a list the page draws shows its choice in its own way
-        if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value)
+        if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value, True)
                                          for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
             return False, "value_mismatch", info
     elif verb in ("check", "uncheck"):

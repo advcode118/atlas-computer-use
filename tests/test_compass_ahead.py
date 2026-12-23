@@ -4,8 +4,9 @@ from __future__ import annotations
 import pytest
 
 from compass.act_agent import AgentActions, loosely, says
-from compass.actions import same_option
+from compass.actions import no_such_part, same_option, shows_other
 from compass.guards import only_reads
+from compass.lists import _called
 from compass.fields import in_boxes, kind_of, month_of, same_month
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_agent_routes import _files
@@ -120,9 +121,10 @@ def test_a_value_finds_its_gap_by_name_or_by_what_it_is():
     loan = {"summary": "Pay {price} at {rate}", "params": ["price", "rate"], "steps": step("price", "rate"), "kinds": {"price": "number", "rate": "number"}}
     assert loosely(loan, {"price": "27000", "months": "72"}) is None  # 72 is no rate
     run = {"summary": "Grade {event} by a {age} year old", "params": ["event", "age"], "steps": step("event", "age"), "kinds": {"event": "number", "age": "number"}}
-    assert loosely(run, {"age": "47", "distance": "5 km", "sex": "woman"}) == ({"age": "47", "event": "5 km"}, {"sex": "woman"})
+    assert loosely(run, {"age": "47", "distance": "5 km", "sex": "woman"}) is None  # nor is a number put where no name says so
     wood = {"summary": "Hardness of {wood} ({latin})", "params": ["wood", "latin"], "steps": step("wood"), "kinds": {"wood": "words", "latin": "words"}, "shown": {"latin": "Olea"}}
     assert loosely(wood, {"wood": "hornbeam"}) == ({"wood": "hornbeam"}, {})  # the other name steers nothing
+    assert loosely(wood, {"wood": "iroko", "species": "Milicia excelsa"}) == ({"wood": "iroko", "latin": "Milicia excelsa"}, {})  # but the page has to say it
 
 
 def test_the_page_has_to_say_the_name_that_steers_nothing(tmp_path, shop, page):  # noqa: F811
@@ -141,9 +143,51 @@ def test_numbers_and_months_that_go_into_boxes_of_their_own():
     got = in_boxes([row("Width", "215"), row("Ratio", "65"), row("Wheel", "16")], {"size": "215/65R16"})
     assert [r.get("gap") for r in got] == ["{size:n1of3}", "{size:n2of3}", "{size:n3of3}"], got
     assert month_of("March 2021") == month_of("2021-03") == month_of("03/2021") and month_of("March") is None and month_of("13/2021") is None
-    assert same_month("March", "M\u00e4rz") and not same_month("March", "Mai") and same_option("M\u00e4rz", "March") and same_option("Skoda", "\u0160koda") and not same_option("Mali", "Bali")
+    assert same_month("March", "M\u00e4rz") and not same_month("March", "Mai") and same_option("M\u00e4rz", "March", True) and not same_option("Mars", "March") and same_option("Skoda", "\u0160koda") and not same_option("Mali", "Bali")
     assert [kind_of(v) for v in ("12 April 2027", "feb 2012", "0:44:30", "$27,450", "5 km", "DH8D", "Olea europaea")] == ["day", "month", "time", "number", "number", "code", "words"]
 
 
 def test_the_name_of_the_site_says_nothing_of_the_task():
-    assert says("Find the hardness of iroko in The Wood Database", {"wood": "iroko"}, "www.wood-database.com") == says("Find the hardness of iroko", {"wood": "iroko"}, "www.wood-database.com")
+    for site, one, other, same in (("www.wood-database.com", "Find the hardness of iroko in The Wood Database", "Find the hardness of iroko", True), ("librivox.org", "On LibriVox, find the length of iroko", "Find the length of iroko", True),
+                                   ("www.wood-database.com", "Find the wood density of iroko", "Find the density of iroko", False), ("python.org", "What is the python version of iroko", "What is the version of iroko", False),
+                                   ("www.priceline.com", "Find the price and rating of iroko", "Find the rating of iroko", False)):
+        assert (says(one, {"x": "iroko"}, site) == says(other, {"x": "iroko"}, site)) is same, one
+
+
+def test_a_longer_name_and_a_planet_are_something_else():
+    skill = {"shown": {"city": "Boston"}}
+    for text, other in (("Welcome to New York", True), ("City: York", False), ("York\nPopulation 9", False), ("York Mills Station", True), ("York, not Boston", True), ("Leeds", True), ("fly to york today", False)):
+        assert shows_other(skill, {"city": "York"}, text) is other, text
+    planets, months = [(x, [], False) for x in ("Mercury", "Venus", "Earth", "Mars")], [(x, [], False) for x in ("Januari", "Februari", "Mars", "April", "Maj", "Juni")]
+    assert _called(planets, "March") == [] and _called(months, "March") == [2]
+
+
+def test_only_a_code_is_spread_over_boxes():
+    row = lambda value: {"verb": "fill", "value": value, "target": {"name": "Box"}}  # noqa: E731
+    for whole, parts in (("27,450", ("27", "450")), ("6.4", ("6", "4"))):
+        assert not any(r.get("gap") for r in in_boxes([row(p) for p in parts], {"x": whole})), whole
+    skill = {"steps": [row("{size:n1of3}"), row("{size:n2of3}"), row("{size:n3of3}")]}
+    assert not no_such_part(skill, {"size": "225/45R17"}) and all(no_such_part(skill, {"size": v}) for v in ("2024-03-15", "205/55", "12,000"))
+
+
+def test_a_box_that_saves_itself_is_no_question(tmp_path, shop, page):  # noqa: F811
+    form = "<label>Theme <select aria-label=Theme onchange=\"fetch('/prefs',{method:'POST',body:this.value});o.textContent='Now '+this.value\"><option>-<option>Dark<option>Light</select></label><p id=o></p>"
+    at = _files(shop, page, [("/look", "Look", form)])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Choose the theme Dark and tell me what it says", at("/look"), values={"theme": "Dark"}, allow_sends=True)
+    n = {e.get("name"): i for i, e in enumerate(acts._sessions[one["session_id"]].obs["els"])}
+    acts.step(one["session_id"], [{"verb": "choose", "el": n["Theme"], "value": "Dark"}])
+    assert acts.done(one["session_id"], "Now Dark", "Now Dark")["learned"]
+    before = len(shop.writes)
+    out = acts.start("What would the page look like in Light?", at("/look"), values={"theme": "Light"}, allow_sends=True)
+    assert "saved_steps" not in out and len(shop.writes) == before, out
+
+
+def test_a_secret_word_is_not_kept(tmp_path, shop, page):  # noqa: F811
+    at = _files(shop, page, [("/find", "Find", "<form action='/found'><label>City <input name='city'></label><button>Find</button></form>"), ("/found", "Found", "<p>Token abcdef</p><p>Mayor: Ada</p>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    one = acts.start("Look up the city Oslo with token abcdef and tell me its mayor", at("/find"), values={"city": "Oslo", "token": "abcdef"})
+    n = {e.get("name"): i for i, e in enumerate(acts._sessions[one["session_id"]].obs["els"])}
+    acts.step(one["session_id"], [{"verb": "fill", "el": n["City"], "value": "Oslo"}, {"verb": "click", "el": n["Find"]}])
+    acts.done(one["session_id"], "Ada", "Mayor: Ada")
+    assert not any("abcdef" in str(s.get("shown")) or "abcdef" in str(s.get("fixed")) for s in acts.eng.store.all_action_skills())

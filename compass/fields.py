@@ -37,6 +37,11 @@ def same_month(a: Any, b: Any) -> bool:
     return bool(of(a) & of(b))
 
 
+def lists_months(names: list[str]) -> bool:
+    """Are these the months, in whatever language? "Mars" among the planets is no March."""
+    return sum(any(str(n).strip().casefold() in t for t in (_MONTHS, *_ELSEWHERE)) for n in names) > 3
+
+
 def month_of(text: str) -> date | None:
     """The first day of a month that the task names with its year: "March 2021", "2021-03"."""
     m = re.fullmatch(rf"{_WORD},? (\d{{4}})|(\d{{4}})[-/](\d{{1,2}})|(\d{{1,2}})/(\d{{4}})", str(text).strip())
@@ -61,7 +66,7 @@ def kind_of(value: str) -> str:
 
 
 def _numbers(n: int, of: int) -> Callable[[str], str]:
-    return lambda v: got[n] if len(got := re.findall(r"\d+(?:\.\d+)?", str(v))) == of else ""
+    return lambda v: got[n] if kind_of(v) == "code" and len(got := re.findall(r"\d+(?:\.\d+)?", str(v))) == of else ""  # not of "27,450" or a date
 
 
 _WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
@@ -246,7 +251,7 @@ def in_boxes(rows: list[dict], params: dict[str, str]) -> list[dict]:
     rows, done = list(rows), set()
     typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip()]
     for name, said in params.items():
-        got = [] if when(said) or month_of(said) else re.findall(r"\d+(?:\.\d+)?", said)
+        got = [] if kind_of(said) != "code" else re.findall(r"\d+(?:\.\d+)?", said)
         for at in range(len(typed) - len(got) + 1) if 1 < len(got) < 5 and not (clock(said) and len(got) == 2) else ():
             these = typed[at:at + len(got)]  # each number of "215/65R16" into a box of its own, one after the other
             if not done & set(these) and [str(rows[n]["value"]).strip() for n in these] == got and (name, "done") not in done:

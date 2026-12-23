@@ -352,6 +352,9 @@ def _as_said(answer: str, evidence: str) -> str:
     return m.group(0) if m else ""
 
 
+_PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
+
+
 class ActionRunner:
     def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12,
                  trace_dir: str | os.PathLike | None = None, enable_vision: bool = False,
@@ -2139,13 +2142,12 @@ class ActionRunner:
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}
         # but one that the page of the answer says, and the start did not, tells whose page it is ("Sweden" of a skier): another one's says another
-        shown = {n: v for n, v in idle.items() if n not in secret and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
+        shown = {n: v for n, v in idle.items() if n not in secret and not _PRIVATE.search(n) and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
             steps and not moved and value_in(str(out.get("start_text") or ""), {n: v}))} if acting_params(skill) and not out.get("table") else {}
         if shown:
             skill["shown"] = shown
             idle = {n: v for n, v in idle.items() if n not in shown}
-        if idle and fixed is None and not secret & set(idle) and not any(
-                re.search(r"pass|pwd|secret|token|pin|card|email|phone", n, re.I) for n in idle):
+        if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
             skill["fixed"] = sorted(fixed.values())
