@@ -124,7 +124,8 @@ def only_reads(route: dict[str, Any]) -> bool:
     answer to a cookie notice, and no name or address among them can be taken for doing something. In doubt they may not: a page
     may call it "Calculate" and post an application, or act by being opened ("/cancel/12")."""
     said = re.sub(r"^\W*(?:please|go to \S+ and|on \S+,?)\s+", "", str(route.get("summary") or ""), flags=re.I)
-    if _COMMIT.match(said) or DOES_FOR_YOU.match(said) or check_safe_request(said, str(route.get("start_url") or "")):
+    start_url = str(route.get("start_url") or "")
+    if _COMMIT.match(said) or DOES_FOR_YOU.match(said) or check_safe_request(said, start_url) or OPENED_ACTS.search(re.sub(r"\{[^{}]*\}", "0", urlsplit(start_url).path)):
         return False
     for step in route["steps"]:
         t = step.get("target") or {}
