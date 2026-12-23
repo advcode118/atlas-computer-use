@@ -74,13 +74,13 @@ def _code_parts(value: str) -> list[str]:
 
 def _make(value: str, task: str, whole: bool = True) -> dict[str, str]:
     """What a value is besides its number: the currency sign it has (or has in the task), the letters before it ("RFC"), and with
-    ``whole`` all that stands between its numbers ("#.#.#.#/#")."""
+    ``whole`` all that stands between its numbers ("#.#.#.#/#", also of "subnet 10.0.0.0/8")."""
     v = str(value).strip()
     m = re.match(r"[$\u00a3\u20ac\u00a5]", v) or re.search(r"([$\u00a3\u20ac\u00a5])\s?" + re.escape(v) + r"(?![\w])(?![.,]\d)", task)
     lead = re.fullmatch(r"([^\W\d_]{1,5})[-\u2010\u2011 ]?\d+", v) or re.search(  # "BCP 2616" in the task, with 2616 as the value
-        r"(?<![\w-])([A-Z]{2,5})[- ]?" + re.escape(v) + r"(?!\w)", task) if re.search(r"\d$", v) else None
+        r"(?<![\w-])(?!(?:ID|NO|NR|NUM|CODE)\b)([A-Z]{2,5})[- ]?" + re.escape(v) + r"(?!\w)", task) if re.search(r"\d$", v) else None
     return {"sign": "%" if v.endswith("%") else re.sub(r"[^$\u00a3\u20ac\u00a5]", "", m[0])[:1] if m else "", "lead": lead[1].casefold() if lead else "", "kind": kind_of(v),
-            **({"frame": re.sub(r"\s+", "", re.sub(r"\d+", "#", v.casefold()))} if whole else {})}
+            **({"frame": re.sub(r"\s+", "", re.sub(r"\d+", "#", re.sub(r"^(?:[^\W\d_]+\s+)+(?=\d)", "", v.casefold())))} if whole else {})}
 
 
 def makes(steps: Any, values: dict[str, str], task: str) -> dict[str, dict[str, str]]:

@@ -145,6 +145,9 @@ def test_another_thing_never_gets_this_ones_answer(tmp_path, site, case):
 def test_how_a_value_is_written():
     was = makes(["{doc:digits}"], {"doc": "RFC 2616"}, "")
     assert not other_make(was, {"doc": "rfc-793"}, "") and not other_make(was, {"doc": "793"}, "the author of 793") and other_make(was, {"doc": "793"}, "the author of BCP 793") == "doc"
+    assert not other_make(was, {"doc": "125"}, "the title of weakness ID 125") and other_make(was, {"doc": "125"}, "ID 125 (CVE-125)") == "doc"
+    was = makes(["{net:n1of5}"], {"net": "10.0.0.0/8"}, "")
+    assert not other_make(was, {"net": "subnet 172.16.8.0/23"}, "") and other_make(was, {"net": "version 1.2.3.4-5"}, "") == "net"
     was = makes(["{n}"], {"n": "40"}, "twice 40")
     assert not other_make(was, {"n": "55"}, "twice 55") and other_make(was, {"n": "55"}, "twice £55") and other_make(was, {"n": "55%"}, "twice 55%") and other_make(was, {"n": "1/2"}, "twice 1/2")
     assert not other_make(makes(["{zip}"], {"zip": "59718", "city": "LA"}, "LA 59718"), {"zip": "10001", "city": "NYC"}, "NYC 10001")
