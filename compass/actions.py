@@ -804,6 +804,10 @@ STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while
   return offers.length > 0 && word.length > 1 && !offers.some(o => low(o.innerText + ' ' + (o.getAttribute('aria-label') || '')).includes(word)); }"""
 # Before a step: from now on, note messages that may be gone before the page is read, and what is copied. The clipboard of
 # this computer is left alone.
+# Asks again for the images that were not loaded while nobody was looking.
+LOAD_IMAGES_JS = """() => { for (const i of document.images) if (!i.naturalWidth && (i.currentSrc || i.src)) { i.loading = 'eager';
+  if (i.srcset) i.srcset = i.srcset; i.src = i.src; } }"""
+
 WATCH_JS = r"""() => { if (!document.body) return; const till = Date.now() + 6000; if (window.__compassSeen) { window.__compassSeen.till = till; return; }
   const seen = window.__compassSeen = {said: new Map(), copied: '', till}; const norm = t => (t || '').replace(/\s+/g, ' ').trim();
   const near = (e, test) => { for (let b = e, k = 0; b && b !== document.body && k < 4; k++, b = b.parentElement) if (test(b)) return true; return false; };
@@ -1624,6 +1628,37 @@ class Tab:
                 tab.screenshot(path=str(path), full_page=True, clip={"x": 0, "y": 0, "width": tab.evaluate("innerWidth"), "height": tall}, timeout=15_000)
         self.on(take)
         return str(path)
+
+    def see(self, sel: str = "", value: str = "") -> tuple[bytes, str]:
+        """What a person would see now, as a JPEG, and in words which part of the window it is: all of it, one element, or a part
+        given as "x,y,WxH". One pixel of the picture is one of the window, so that a place in it can be clicked."""
+        def take(tab) -> tuple[bytes, str]:
+            if not self.web.seen:  # pictures are not loaded until someone looks
+                self.web.seen = True
+                for f in (tab.main_frame, *self._frames(tab)):
+                    with contextlib.suppress(Exception):
+                        f.evaluate(LOAD_IMAGES_JS)
+                with contextlib.suppress(Exception):
+                    tab.wait_for_load_state("networkidle", timeout=3000)
+            wide, high = tab.evaluate("[innerWidth, innerHeight]")
+            box = {"x": 0, "y": 0, "width": wide, "height": high}
+            if sel:
+                e = self._in(tab, sel).locator(sel).first
+                e.scroll_into_view_if_needed(timeout=3000)
+                box = e.bounding_box() or {}
+            elif value.strip():
+                m = re.fullmatch(r"\D*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*[x,]\s*(\d+)\D*", value)
+                if not m:
+                    raise PageError('see: value is empty, or a part of the window as "x,y,WxH"')
+                box = dict(zip(("x", "y", "width", "height"), map(int, m.groups()), strict=True))
+            x, y = max(0, round(box.get("x", 0))), max(0, round(box.get("y", 0)))
+            w, h = (min(end, round(box.get(at, 0) + box.get(size, 0))) - start
+                    for end, at, size, start in ((wide, "x", "width", x), (high, "y", "height", y)))
+            if w < 2 or h < 2:
+                raise PageError("see: nothing of that is in the window")
+            shot = tab.screenshot(type="jpeg", quality=70, scale="css", clip={"x": x, "y": y, "width": w, "height": h}, timeout=15_000)
+            return bytes(shot), f"{w}x{h} of the {wide}x{high} window, from {x},{y}"
+        return self.on(take)
 
     def _download_lines(self, most: int | None = None) -> list[str]:
         """The files of this run as lines of the page: the name, then what it says (``most``: only its first lines)."""
@@ -2875,7 +2910,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         head.append("ALERTS: " + " | ".join(str(a)[:160] for a in obs["alerts"][:5]))
     if obs.get("visuals"):
         head.append(
-            "VISUAL REGIONS (use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): "
+            "VISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): "
             + "; ".join(
                 f"{v['tag']} {says(v.get('label') or v['tag'])} rect=({v['x']},{v['y']},{v['width']}x{v['height']})"
                 for v in obs["visuals"][:4]

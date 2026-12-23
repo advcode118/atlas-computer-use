@@ -363,6 +363,7 @@ class Web:
                  fresh: bool = False, state: dict | None = None, choice: BrowserChoice | None = None):
         self._choice = choice or BrowserChoice()
         self.pictures = False  # load images and fonts too: only when a picture of the page is wanted
+        self.seen = False  # the same, once the client has asked to see the page
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
@@ -602,7 +603,7 @@ def _yield_to_page(request) -> None:
 def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
-        if request.resource_type in ("media", "ping", "beacon") or request.resource_type in ("image", "font") and not web.pictures:
+        if request.resource_type in ("media", "ping", "beacon") or request.resource_type in ("image", "font") and not (web.pictures or web.seen):
             return route.abort()
         if _ADVERTS.search(urlsplit(request.url).hostname or "") and _other_site(request):
             return route.abort()

@@ -669,7 +669,11 @@ class AgentActions:
             s.obs = s.tab.observe()
             s.touched = time.monotonic()
             return {"ok": True, "status": "driving", "session_id": s.sid, "page": "\n".join(told.matches(s.obs, x) for x in looks)}
-        steps = [x for x in steps if x.get("verb") != "look"]
+        sees = [x for x in steps if x.get("verb") == "see"]
+        if sees and len(sees) == len(steps):  # nothing is done, and the numbers stay as they are
+            s.touched = time.monotonic()
+            return self._seen(s, {"ok": True, "status": "driving", "session_id": s.sid}, sees[-1])
+        steps = [x for x in steps if x.get("verb") not in ("look", "see")]
         s.look = looks[-1] if looks else s.look
         steps = [*[x for x in set_already(s.obs, s.given, steps) if not any(
             r.get("verb") in ("fill", "choose") and (r.get("target") or {}).get("name") == s.obs["els"][x["el"]].get("name") for r in s.recorded)], *steps]
@@ -714,7 +718,19 @@ class AgentActions:
             out["not_done"] = [f"{x.get('verb')} el {x.get('el')}" for x in left]  # its value may be a password
         if resume:
             out["note"] = "nothing to resume: carry on with act_step, then act_done"
-        return out
+        return self._seen(s, out, {"value": sees[-1].get("value")}) if sees and batch_ok else out
+
+    def _seen(self, s: _Session, out: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
+        """The result with ``image``, a picture of what the window shows, or of the element that ``step`` names."""
+        i = step.get("el")
+        i = i if isinstance(i, int) and i >= 0 else None
+        if i is not None and i not in {e.get("i") for e in s.obs.get("els") or []}:
+            return {**out, "ok": False, "error": f"see: there is no element {i} on the page"}
+        try:
+            image, about = s.tab.see(f'[data-compass-i="{i}"]' if i is not None else "", str(step.get("value") or ""))
+        except Exception as exc:  # noqa: BLE001 - too large, hidden, or gone
+            return {**out, "ok": False, "error": str(exc)[:300]}
+        return {**out, "image": image, "picture": about}
 
     def done(self, session_id: str, answer: str, evidence: str, params: list[dict[str, str]] | None = None,
              *, table: dict[str, Any] | None = None, keep_open: bool = False) -> dict[str, Any]:
