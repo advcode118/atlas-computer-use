@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/"
+  },
+  "s": 3.0,
+  "chars": 362,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.worldstandards.eu/electricity/plug-voltage-by-country/');\n```\n### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-40-851Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Barbados"
+  },
+  "s": 0.37,
+  "chars": 866,
+  "text": "### Result\nFound 2 matches for \"Barbados\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e31]:\n    - main [ref=e40]:\n      - generic [ref=e41]:\n        - generic [ref=e84]:\n          - generic [ref=e92]:\n            - generic [ref=e119]:\n              - table [ref=e120]:\n                - rowgroup [ref=e144]:\n                  - row [ref=e293]:\n                    ...\n                    - cell \"50 Hz\" [ref=e313]\n                  - row [ref=e314]:\n                    - cell [ref=e315]:\n                      - link \"Barbados\" [ref=e316] [cursor=pointer]:\n                        - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/barbados/\n                    - cell [ref=e317]:\n                      - link \"A\" [ref=e318] [cursor=pointer]:\n                        - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "e314"
+  },
+  "s": 0.1,
+  "chars": 704,
+  "text": "### Page\n- Page URL: https://www.worldstandards.eu/electricity/plug-voltage-by-country/\n- Page Title: Full list: Plug, socket & voltage by country - World Standards\n### Snapshot\n```yaml\n- row [ref=e314]:\n  - cell [ref=e315]:\n    - link \"Barbados\" [ref=e316] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plug-voltage-by-country/barbados/\n  - cell [ref=e317]:\n    - link \"A\" [ref=e318] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/\n    - text: /\n    - link \"B\" [ref=e319] [cursor=pointer]:\n      - /url: https://www.worldstandards.eu/electricity/plugs-and-sockets/ab/\n  - cell \"115 V\" [ref=e320]\n  - cell \"50 Hz\" [ref=e321]\n```"
+ }
+]

@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Ingemar Stenmark of Sweden's height in whole centimetres on Olympedia",
+   "start_url": "https://www.olympedia.org/",
+   "values": {
+    "name": "Ingemar Stenmark",
+    "country": "Sweden"
+   },
+   "allow_sends": true,
+   "look": "Measurements"
+  },
+  "s": 2.16,
+  "chars": 2607,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"25d76ebed2a77e37\"}\nURL: https://www.olympedia.org/\nTITLE: Olympedia – Main Page\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"Olympedia\" href=/\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Games\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"IOC\"\n[5] button \"Sports\" near \"Games\"\n[6] button \"IOC\" near \"Games\"\n[7] button \"Statistics\" near \"Games\"\n[8] link \"Feedback\" href=/feedbacks/new\n[9] textbox \"Athlete search\" near \"Games\"\n[10] button \"Go\" near \"Games\" value=\"Go\"\n[11] link \"Home\" href=/\n[12] textbox \"Find Olympic athletes, coaches, referees and more\" near \"Advanced search\"\n[13] button \"Go\" near \"Advanced search\" value=\"Go\"\n[14] link \"Advanced search\"\n[16] link \"Matti Reunamäki\" href=/athletes/96807\n[18] link \"Juan José Uria\" href=/athletes/31672\n[20] link \"Lauren Reynolds\" href=/athletes/126197\n[21] link \"Michael Phelps\" href=/athletes/93860\n[22] link \"USA\"\n[26] link \"URS\"\n[49] textbox \"E.g. \\\"long jump women\\\", \\\"1900 ATH\\\", \\\"1994 1998 500 m\\\"\"\n[50] button \"Go\" value=\"Go\"\n[94] textbox \"Search athlete bios, event descriptions, etc.\" near \"Text Search\"\n[95] button \"Go\" near \"Text Search\" value=\"Go\"\nPAGE TEXT:\nOlympedia\nAthletes \nCountries \nGames \nSports \nIOC \nStatistics \nFeedback\nHome\nAthletes\nAdvanced search\nRandom Olympians\nMatti Reunamäki\nJuan José Uria\nLauren Reynolds\nTop medal winners\nAthlete\tNat\tGold\tSilver\tBronze\tTotal\nMichael Phelps\tUSA\t23\t3\t2\t28\nJohannes Høsflot Klæbo\tNOR\t11\t1\t1\t13\nLarisa Latynina\tURS\nUKR\t9\t5\t4\t18\nKatie Ledecky\tUSA\t9\t4\t1\t14\nPaavo Nurmi\tFIN\t9\t3\t0\t12\nMore\nRecent deaths\nDomingo Amaisón\t\t22 December\nSamanta Bardini\t\t21 December\nKarl Brunner\t\t20 December\nAntti Niemi\t\t19 December\nPam Kilborn-Ryan\t\t19 December\nMore\nBorn today\nTed Mittet\t\t1941\nStefan Saliger\t\t1967\nRose Obunaga\t\t1973\nYeni Arias\t\t1990\nReet\t\t2001\nMore\nLists of athletes\nOlympians Who Were on the Titanic • Olympians Who Won a Laureus World Sports Award • Olympians Who Were Awarded a Rhodes Scholarship • …More\nResults\nRecent Games\nRandom podium\n30 kilometres, Men (Cross Country Skiing, 1956)\n1\tVeikko Hakulinen\t\n2\tSixten Jernberg\t\n3\tPavel Kolchin\t\nFull results\nAll-time medal table\nNOC\tGold\tSilver\tBronze\tTotal\nUnited States\tUSA\t1236\t1018\t892\t3146\nSoviet Union\tURS\t473\t376\t355\t1204\nGermany\tGER\t372\t393\t377\t1142\nPeople's Republic of China\tCHN\t330\t262\t227\t819\nGreat Britain\tGBR\t321\t351\t362\t1034\nMore\nSports\nNordic Co\n…(more text below)\n(No line says \"Measurements\".)\n(78 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "25d76ebed2a77e37",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "Ingemar Stenmark"
+    },
+    {
+     "verb": "click",
+     "el": 10
+    }
+   ]
+  },
+  "s": 1.0,
+  "chars": 3758,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"25d76ebed2a77e37\",\"did\":[\"- fill textbox \\\"Athlete search\\\" = \\\"Ingemar Stenmark\\\" -> ok\",\"- click button \\\"Go\\\" -> ok; now at https://www.olympedia.org/athletes/quick_search\"]}\nURL: https://www.olympedia.org/athletes/quick_search\nTITLE: Olympedia – Athlete Search Results\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"Olympedia\" href=/\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Countries\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"Countries\"\n[5] button \"Sports\" near \"Countries\"\n[6] button \"IOC\" near \"Countries\"\n[7] button \"Statistics\" near \"Countries\"\n[8] link \"Feedback\" href=/feedbacks/new\n[9] textbox \"Athlete search\" near \"Countries\"\n[10] button \"Go\" near \"Countries\" value=\"Go\"\n[11] link \"Home\" href=/\n[12] link \"Athletes\"\n[13] link \"Searches\"\n[14] textbox \"Find Olympic athletes, coaches, referees and more\" near \"Advanced search\" value=\"Ingemar Stenmark\"\n[15] button \"Go\" near \"Advanced search\" value=\"Go\"\n[16] link \"Advanced search\"\n[17] link \"Ingemar Stenmark\" near \"97826 Ingemar Stenmark SWE Olympics/Closing Flagbearer ALP 1\" href=/athletes/97826\n[18] link \"SWE\" near \"97826 Ingemar Stenmark SWE Olympics/Closing Flagbearer ALP 1\"\n[19] link \"Photo of Ingemar Stenmark\" near \"97826 Ingemar Stenmark SWE Olympics/Closing Flagbearer ALP 1\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/97826.jpg\n[20] link \"Ingemar Burgström\" near \"8147 Ingemar Burgström SWE Olympics BOX 1948\" href=/athletes/8147\n[22] link \"Photo of Ingemar Burgström\" near \"8147 Ingemar Burgström SWE Olympics BOX 1948\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/8147.jpg\n[23] link \"Ingemar Johansson\" near \"8161 Ingemar Johansson SWE Olympics BOX 1952\" href=/athletes/8161\n[25] link \"Photo of Ingemar Johansson\" near \"8161 Ingemar Johansson SWE Olympics BOX 1952\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/8161.jpg\n[26] link \"Ingemar Andersson\" near \"10748 Ingemar Andersson SWE Olympics PSP 1948—1952\" href=/athletes/10748\n[48] link \"AUT\" near \"119842 Ingemar Walder AUT Olympics SBD 2010\"\n[50] link \"Torbjörn Taxén\" href=/athletes/7209\nPAGE TEXT:\nOlympedia\nAthletes \nCountries \nGames \nSports \nIOC \nStatistics \nFeedback\nHome\nAthletes\nSearches\nSearch Results\nAthlete search\nAdvanced search\n36 athletes found.\nID\tName\tNation(s)\tRole(s)\tSport(s)\tEra\t\n97826\tIngemar Stenmark\tSWE\tOlympics/Closing Flagbearer\tALP\t1976—1988\t\n8147\tIngemar Burgström\tSWE\tOlympics\tBOX\t1948\t\n8161\tIngemar Johansson\tSWE\tOlympics\tBOX\t1952\t\n10748\tIngemar Andersson\tSWE\tOlympics\tPSP\t1948—1952\t\n10766\tIngemar Hedberg\tSWE\tOlympics\tPSP\t1952\t\n39925\tIngemar Svensson\tSWE\tOlympics\tROW\t1952\t\n56720\tIngemar Franzén\tSWE\tOlympics\tWLF\t1956\t\n76216\tIngemar Jernberg\tSWE\tOlympics\tATH\t1972—1976\t\n76221\tIngemar Johansson\tSWE\tOlympics\tATH\t1948\t\n99703\tIngemar Backman\tSWE\tOlympics\tSBD\t1998\t\n119842\tIngemar Walder\tAUT\tOlympics\tSBD\t2010\t\n7209\tTorbjörn Taxén\tSWE\tOlympics\tBKB\t1980\t\n8156\tHarry Gunnarsson\tSWE\tOlympics\tBOX\t1952\t\n10747\tBerndt Andersson\tSWE\tOlympics\tPSP\t1972—1980\t\n12324\tSune Lindbäck\tSWE\tOlympics\tEVE\t1960\t\n13829\tAllan Carlsson\tSWE\tOlympics\tCRD\t1952\t\n14323\tTord Filipsson\tSWE\tOlympics\tCRD\t1972—1976\t\n27222\tLeif Engkvist\tSWE\tOlympics\tFBL\t1988\t\n27262\tRoger Ljung\tSWE\tOlympics\tFBL\t1988\t\n31100\tChrister Jönsson\tSWE\tOlympics\tGAR\t1968\t\n34474\tStig Traavik\tNOR\tOlympics\tJUD\t1992\t\n39924\tHans Sven\n…(further down)\n60081 Benni Ljungbeck SWE Olympics/Non-starter WRE 1976—1988\n76129 Sten Erickson SWE Olympics ATH 1960\n76384 Tore Sjöstrand SWE Olympics ATH 1948\n89657 Mats Lindh SWE Olympics IHO 1972\n…(more text below)\n(No line says \"Measurements\".)\n(106 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "25d76ebed2a77e37",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 0.73,
+  "chars": 1301,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"25d76ebed2a77e37\",\"did\":[\"- click link \\\"Ingemar Stenmark\\\" -> ok; now at https://www.olympedia.org/athletes/97826\"]}\nURL: https://www.olympedia.org/athletes/97826\nTITLE: Olympedia – Ingemar Stenmark\nELEMENTS (use the number in `el`):\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Countries\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"Countries\"\n[5] button \"Sports\" near \"Countries\"\n[6] button \"IOC\" near \"Countries\"\n[7] button \"Statistics\" near \"Countries\"\n[9] textbox \"Athlete search\" near \"Countries\"\n[10] button \"Go\" near \"Countries\" value=\"Go\"\n[13] link \"Photo of Ingemar Stenmark\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/97826.jpg\n[18] link \"Sweden\" near \"NOC Sweden SWE\" href=/countries/SWE\nPAGE TEXT:\nOlympedia\nAthletes \nCountries \nGames \nSports \nIOC \nStatistics \nFeedback\nHome\nAthletes\nIngemar Stenmark\nIngemar Stenmark\n\n…\nLINES THAT SAY \"Measurements\":\nUsed name\tIngemar•Stenmark\nBorn\t18 March 1956 in Joesjö, Storuman, Västerbotten\tSWE\nMeasurements\t181 cm / 75 kg\nAffiliations\tTärna IK Fjällvinden — Tärnaby, Storuman, Västerbotten\tSWE\nNOC\tSweden\tSWE\n(42 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "25d76ebed2a77e37",
+   "answer": "181 cm",
+   "evidence": "Measurements\t181 cm / 75 kg"
+  },
+  "s": 0.17,
+  "chars": 163,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"181 cm\",\"evidence\":\"Measurements 181 cm / 75 kg\",\"url\":\"https://www.olympedia.org/athletes/97826\",\"by\":\"you\",\"saved\":true}"
+ }
+]

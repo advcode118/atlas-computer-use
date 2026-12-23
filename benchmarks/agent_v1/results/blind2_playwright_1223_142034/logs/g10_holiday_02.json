@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.mom.gov.sg/employment-practices/public-holidays"
+  },
+  "s": 1.27,
+  "chars": 428,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.mom.gov.sg/employment-practices/public-holidays');\n```\n### Page\n- Page URL: https://www.mom.gov.sg/employment-practices/public-holidays\n- Page Title: Public holidays\n- Console: 15 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-08-383Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-07-118Z.log#L1-L16"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Vesak"
+  },
+  "s": 0.04,
+  "chars": 889,
+  "text": "### Result\nFound 2 matches for \"Vesak\":\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - main [ref=f4e60]:\n      - generic [ref=f4e63]:\n        - generic [ref=f4e66]:\n          - generic [ref=f4e77]:\n            - generic [ref=f4e82]:\n              - table \"RptHoliday Tab content\" [ref=f4e83]:\n                - rowgroup [ref=f4e95]:\n                  - row [ref=f4e132]:\n                    - cell \"31 May 2026\" [ref=f4e133]\n                    - cell \"Sunday\" [ref=f4e134]\n                    - cell [ref=f4e135]:\n                      - img \"Vesak Day\" [ref=f4e136]\n                    - cell [ref=f4e137]:\n                      - text: Vesak Day\n                      - emphasis [ref=f4e138]: Monday, 1 June 2026, will be a public holiday if your rest day falls on 31 May 2026.\n                  - row [ref=f4e139]:\n                    - cell \"9 August 2026\" [ref=f4e140]"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "2027",
+   "maxResults": 4
+  },
+  "s": 0.03,
+  "chars": 666,
+  "text": "### Result\nFound 2 matches for \"2027\":\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - main [ref=f4e60]:\n      - generic [ref=f4e63]:\n        - generic [ref=f4e66]:\n          - generic [ref=f4e77]:\n            - navigation \"RptHoliday\" [ref=f4e78]:\n              - link \"2025\" [ref=f4e79] [cursor=pointer]:\n                - /url: \"#Year-2025\"\n              - link \"2026\" [ref=f4e80] [cursor=pointer]:\n                - /url: \"#Year-2026\"\n              - link \"2027\" [ref=f4e81] [cursor=pointer]:\n                - /url: \"#Year-2027\"\n            - text:  \n            - generic [ref=f4e82]:\n              - table \"RptHoliday Tab content\" [ref=f4e83]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f4e81"
+  },
+  "s": 1.14,
+  "chars": 310,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: '2027' }).click();\n```\n### Page\n- Page URL: https://www.mom.gov.sg/employment-practices/public-holidays\n- Page Title: Public holidays\n- Console: 15 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-13-598Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Vesak"
+  },
+  "s": 0.06,
+  "chars": 773,
+  "text": "### Result\nFound 2 matches for \"Vesak\":\n\n- generic [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - main [ref=f4e60]:\n      - generic [ref=f4e63]:\n        - generic [ref=f4e66]:\n          - generic [ref=f4e77]:\n            - generic [ref=f4e212]:\n              - table \"RptHoliday Tab content\" [ref=f4e215]:\n                - rowgroup [ref=f4e227]:\n                  - row [ref=f4e265]:\n                    - cell \"20 May 2027\" [ref=f4e266]\n                    - cell \"Thursday\" [ref=f4e267]\n                    - cell [ref=f4e268]:\n                      - img \"Vesak Day\" [ref=f4e269]\n                    - cell \"Vesak Day\" [ref=f4e270]\n                  - row [ref=f4e271]:\n                    - cell \"9 August 2027\" [ref=f4e272]\n                    - cell \"Monday\" [ref=f4e273]"
+ }
+]

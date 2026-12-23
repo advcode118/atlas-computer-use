@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up bubinga (Guibourtia spp.) in The Wood Database. What is its average dried weight in kilograms per cubic metre? Answer with the number.",
+   "start_url": "https://www.wood-database.com/bubinga/",
+   "values": {
+    "wood": "bubinga",
+    "scientific name": "Guibourtia spp."
+   },
+   "look": "Average Dried Weight"
+  },
+  "s": 2.19,
+  "chars": 2535,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d550fc78137fd052\"}\nURL: https://www.wood-database.com/bubinga/\nTITLE: Bubinga | The Wood Database (Hardwood)\nELEMENTS (use the number in `el`):\n[0] link \"The Wood Database\" href=https://www.wood-database.com\n[2] link \"WOOD FILTER\"\n[5] textbox \"Search\" type=search\n[6] button \"Search\"\n[8] link \"Hardwoods\"\n[10] link \"Guibourtia\"\n[16] link \"Average Dried Weight:\" near \"Average Dried Weight: 56 lbs/ft3 (890 kg/m3)\"\n[32] link \"Wood Allergies and Toxicity\"\n[33] link \"Wood Dust Safety\"\n[41] link \"Watch video of wood finish being applied.\" href=https://www.youtube.com/watch?v=g2sFLnhMjOg&autoplay=1&controls=0&rel=0&showinfo=0&modestbranding=1&\n[82] button \"Subscribe\" near \"{}\"\n[84] button \"Bold\" near \"{}\"\n[85] button \"Italic\" near \"{}\"\n[86] button \"Underline\" near \"{}\"\n[87] button \"Strike\" near \"{}\"\n[88] button \"Ordered List\" near \"{}\"\n[89] button \"Unordered List\" near \"{}\"\n[90] button \"Blockquote\" near \"{}\"\n[91] button \"Code Block\" near \"{}\"\n[92] button \"Link\" near \"{}\"\n[93] button \"{}\" near \"[+]\"\n[94] button \"[+]\" near \"{}\"\n[105] button \"Reply\" near \"My Dean Rhapsody 8-string bass with Bubinga top.\"\n[108] button \"Reply\" near \"Waterfall bubinga table.\"\n[128] button \"Reply\" near \"Solid bubinga chairs, black ones are wenge.\"\n[134] button \"Read more »\" near \"… Read more »\"\n[151] textbox \"email address\" near \"These will be very occasional & infrequent updates, and your\" invalid=\"Please fill out this field.\"\n[152] button \"SUBMIT\" near \"These will be very occasional & infrequent updates, and your\"\n[153] tab \"WOOD ID\" near \"WOOD INFO & STATS\"\n[154] tab \"WOOD INFO & STATS\" near \"WOOD ID\"\n[155] textbox \"Your Email\" type=email near \"(This is a monthly update, and your email will be kept priva\"\n[156] textbox \"b_c96909314a2fe389fd2874d03_8bfc23b002\" near \"(This is a monthly update, and your email will be kept priva\"\n[157] button \"KEEP ME UPDATED\" near \"(This is a monthly update, and your email will be kept priva\" value=\"KEEP ME UPDATED\"\nPAGE TEXT:\nPicture \"BUBINGA\": guest\nHOME\nWOOD FILTER\nARTICLES\nABOUT\nBUBINGA\nSearch\n > Hardwoods > Fabaceae > Guibourtia > spp.\nBubi\n…\nLINES THAT SAY \"Average Dried Weight\":\nTree Size: 130-150 ft (40-45 m) tall,\n                     3-6 ft (1-2 m) trunk diameter\nAverage Dried Weight: 56 lbs/ft3 (890 kg/m3)\nSpecific Gravity (Basic, 12% MC): 0.72, 0.89\nJanka Hardness: 2,410 lbf (10,720 N)\n(126 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d550fc78137fd052",
+   "answer": "890",
+   "evidence": "Average Dried Weight: 56 lbs/ft3 (890 kg/m3)"
+  },
+  "s": 0.58,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"890\",\"evidence\":\"Average Dried Weight: 56 lbs/ft3 (890 kg/m3)\",\"url\":\"https://www.wood-database.com/bubinga/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

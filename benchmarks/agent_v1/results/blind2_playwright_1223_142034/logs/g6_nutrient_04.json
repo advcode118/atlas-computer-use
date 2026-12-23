@@ -1,0 +1,88 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/"
+  },
+  "s": 0.31,
+  "chars": 431,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/\n- Page Title: Canadian Nutrient File 2026 — Canada.ca\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-18-986Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-18-684Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "search|textbox",
+   "maxResults": 8
+  },
+  "s": 0.08,
+  "chars": 3244,
+  "text": "### Result\nFound 15 matches for /search|textbox/ (showing first 8):\n\n- generic [active] [ref=f3e1]:\n  - banner [ref=f3e5]:\n    - generic [ref=f3e6]:\n      - generic [ref=f3e12]:\n        - link \"Government of Canada / Gouvernement du Canada\" [ref=f3e14] [cursor=pointer]:\n          - /url: https://www.canada.ca/en.html\n        - generic [ref=f3e16]:\n          - heading \"Search\" [level=2] [ref=f3e17]\n          - search [ref=f3e18]:\n            - generic [ref=f3e19]:\n              - generic [ref=f3e20]: Search Canada.ca\n              - searchbox \"Search Canada.ca\" [ref=f3e21]\n            - button \"Search\" [ref=f3e23] [cursor=pointer]:\n              - generic [aria-hidden] [ref=f3e24]: \n    - navigation [ref=f3e26]:\n\n----\n\n- generic [active] [ref=f3e1]:\n  - banner [ref=f3e5]:\n    - navigation [ref=f3e26]:\n      - list [ref=f3e29]:\n        - listitem [ref=f3e32]:\n          ...\n          - link \"Health\" [ref=f3e33] [cursor=pointer]:\n            - /url: https://www.canada.ca/en/services/health.html\n        - listitem [ref=f3e34]:\n          - text: \n          - link \"Health science, research and data\" [ref=f3e35] [cursor=pointer]:\n            - /url: https://www.canada.ca/en/services/health/science-research-data.html\n        - listitem [ref=f3e36]:\n          - text: \n          - link \"Health Infobase\" [ref=f3e37] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e225]:\n            - generic [ref=f3e226]:\n              - generic [ref=f3e227]: Food name\n              - searchbox \"Food name\" [ref=f3e228]\n            - generic [ref=f3e229]:\n              - generic [ref=f3e230]: CNF food group\n              - combobox \"CNF food group\" [ref=f3e231]:\n\n----\n\n- generic [active] [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e225]:\n            - generic [ref=f3e229]:\n              ...\n              - combobox \"CNF food group\" [ref=f3e231]:\n                ...\n                - option \"Vegetables and Vegetable Products\"\n            - generic [ref=f3e232]:\n              - generic [ref=f3e233]: Food code\n              - searchbox \"Food code\" [ref=f3e234]\n            - generic [ref=f3e235]:\n              - generic [ref=f3e236]: Filter the food table\n              - searchbox \"Filter the food table\" [ref=f3e237]\n            - button \"Reset\" [ref=f3e238] [cursor=pointer]\n          - generic [ref=f3e239]:\n            - heading \"Matching foods\" [level=2] [ref=f3e240]\n\n----\n\n- generic [active] [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e239]:\n            - generic [ref=f3e241]:\n              - status [ref=f3e243]: Showing 1 to 10 of 5,993 entries|\n              - generic [ref=f3e246]:\n                - text: Show\n                - combobox \"Rows per page – Foods matching the search criteria\" [ref=f3e247]:\n                  - option \"10\" [selected]\n                  - option \"25\"\n                  - option \"50\""
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f3e228",
+   "text": "Cheese, fontina"
+  },
+  "s": 0.08,
+  "chars": 278,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('searchbox', { name: 'Food name' }).fill('Cheese, fontina');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?q=Cheese%2C+fontina\n- Page Title: Canadian Nutrient File 2026 — Canada.ca"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "fontina"
+  },
+  "s": 0.04,
+  "chars": 2912,
+  "text": "### Result\nFound 7 matches for \"fontina\":\n\n- generic [ref=f3e1]:\n  - banner [ref=f3e5]:\n    - generic [ref=f3e6]:\n      - generic [ref=f3e7]:\n        - list [ref=f3e9]:\n          - listitem [ref=f3e10]:\n            - link \"Français\" [ref=f3e11] [cursor=pointer]:\n              - /url: https://sante-infobase.canada.ca/nutrition/fichier-canadien-elements-nutritifs/?q=Cheese%2C+fontina\n      - generic [ref=f3e12]:\n        - link \"Government of Canada / Gouvernement du Canada\" [ref=f3e14] [cursor=pointer]:\n          - /url: https://www.canada.ca/en.html\n\n----\n\n- generic [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e225]:\n            - generic [ref=f3e226]:\n              - generic [ref=f3e227]: Food name\n              - searchbox \"Food name\" [active] [ref=f3e228]: Cheese, fontina\n            - generic [ref=f3e229]:\n              - generic [ref=f3e230]: CNF food group\n              - combobox \"CNF food group\" [ref=f3e231]:\n\n----\n\n- generic [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e251]:\n            - table [ref=f3e254]:\n              - rowgroup [ref=f3e273]:\n                - row [ref=f3e375]:\n                  - cell \"30\" [ref=f3e376]\n                  - cell \"Dairy and Egg Products\" [ref=f3e377]\n                  - rowheader \"Cheese, fontina\" [ref=f3e378]\n                  - cell [ref=f3e379]:\n                    - button \"Inspect Cheese, fontina (30)\" [ref=f3e380] [cursor=pointer]: Inspect\n              - rowgroup\n            - navigation \"Pagination – Foods matching the search criteria\" [ref=f3e357]:\n              - button \"First page\" [disabled] [ref=f3e383]: First\n\n----\n\n- generic [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e61]:\n        - generic [ref=f3e64]:\n          - generic [ref=f3e102]:\n            - generic [ref=f3e109]:\n              - textbox \"Share link\" [ref=f3e110]:\n                - /placeholder: Share link unavailable\n                - text: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?q=Cheese%2C+fontina\n              - button \"Copy share link\" [ref=f3e111] [cursor=pointer]\n      - generic [ref=f3e114]:\n        - heading \"Suggested citation\" [level=3] [ref=f3e115]\n        - paragraph [ref=f3e116]:\n          - text: Health Canada.\n          - link \"Canadian Nutrient File, 2026\" [ref=f3e118] [cursor=pointer]:\n            - /url: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?q=Cheese%2C+fontina\n          - text: \"[Internet]. https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?q=Cheese%2C+fontina (accessed\"\n          - time [ref=f3e374]: December 23, 2026\n          - text: ).\n      - generic [ref=f3e121]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f3e380"
+  },
+  "s": 1.15,
+  "chars": 366,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Inspect Cheese, fontina (30)' }).click();\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=30&q=Cheese%2C+fontina\n- Page Title: Canadian Nutrient File 2026 — Canada.ca\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-26-004Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Calcium",
+   "maxResults": 4
+  },
+  "s": 0.05,
+  "chars": 42,
+  "text": "### Result\nNo matches found for \"Calcium\"."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "calcium|minerals|100 g",
+   "maxResults": 5
+  },
+  "s": 0.06,
+  "chars": 3229,
+  "text": "### Result\nFound 8 matches for /calcium|minerals|100 g/ (showing first 5):\n\n- generic [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - paragraph [ref=f3e57]:\n        - text: Use this interactive tool to explore the nutrient profiles and average nutrient values of foods included in the\n        - link \"2026 Canadian Nutrient File\" [ref=f3e58] [cursor=pointer]:\n          - /url: https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data/canadian-nutrient-file-about-us.html\n        - text: . Find detailed information on up to 173 nutrients including fat, protein, energy, vitamins and minerals. Learn more about the\n        - link \"2026 Canadian Nutrient File (CNF)\" [ref=f3e59] [cursor=pointer]:\n          - /url: https://open.canada.ca/data/en/dataset/1b6139bd-ed7e-4043-bc28-ff00e10f3109/resource/86483321-6c76-4a5f-9061-04b9a0a48a8d\n        - text: .\n\n----\n\n- generic [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e433]:\n            - note \"Instructions\" [ref=f3e449]:\n              - paragraph [ref=f3e450]:\n                - strong [ref=f3e453]: Nutrient values\n                - text: Each row gives a nutrient and its unit. A dash means that the source has no value. Observations and standard errors refer to 100 g. In order to view the whole nutrient profile, select\n                - code [ref=f3e454]: Show all entries\n                - text: .\n            - generic [ref=f3e455]:\n              - generic [ref=f3e456]:\n                - generic [ref=f3e457]: Compare serving sizes\n                - generic \"Compare serving sizes 100 g of edible portion\" [ref=f3e458] [cursor=pointer]: 100 g of edible portion\n              - generic [ref=f3e461]:\n                - generic [ref=f3e462]: Filter the table below\n                - searchbox \"Filter the table below\" [ref=f3e463]\n\n----\n\n- generic [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e433]:\n            - generic [ref=f3e465]:\n              - status [ref=f3e467]: Showing 1 to 10 of 97 entries|\n              - generic [ref=f3e470]:\n                - text: Show\n                - combobox \"Rows per page – Nutrient profile for Cheese, fontina (30) – 100 g of edible portion\" [ref=f3e471]:\n                  - option \"10\" [selected]\n                  - option \"25\"\n                  - option \"50\"\n\n----\n\n- generic [ref=f3e1]:\n  - main [ref=f3e38]:\n    - generic [ref=f3e54]:\n      - generic [ref=f3e201]:\n        - tabpanel \"Search by food\" [ref=f3e207]:\n          - generic [ref=f3e433]:\n            - generic [ref=f3e465]:\n              - button \"Download filtered data (CSV)\" [ref=f3e472] [cursor=pointer]\n            - generic [ref=f3e474]:\n              - table [ref=f3e477]:\n                - caption [ref=f3e478]: Nutrient profile for Cheese, fontina (30) – 100 g of edible portion\n                - rowgroup [ref=f3e486]:\n                  - row [ref=f3e487]:\n                    - 'columnheader \"Nutrient: activate to sort\" [ref=f3e488] [cursor=pointer]':"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f3e463",
+   "text": "Calcium"
+  },
+  "s": 0.04,
+  "chars": 311,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('searchbox', { name: 'Filter the table below' }).fill('Calcium');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=30&q=Cheese%2C+fontina&d_filter=Calcium\n- Page Title: Canadian Nutrient File 2026 — Canada.ca"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('tr')].filter(x=>/calcium/i.test(x.innerText)).map(x=>x.innerText)"
+  },
+  "s": 1.07,
+  "chars": 255,
+  "text": "### Result\n[\n  \"Calcium (mg)\\tMinerals\\t550\\t1\\t—\\nNo value reported\\n\\tNo change from USDA\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'tr\\')].filter(x=>/calcium/i.test(x.innerText)).map(x=>x.innerText)');\n```"
+ }
+]

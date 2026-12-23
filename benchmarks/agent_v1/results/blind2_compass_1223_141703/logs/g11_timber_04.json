@@ -1,0 +1,27 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find janka hardness of european hornbeam in lbf",
+   "start_url": "https://www.wood-database.com/european-hornbeam/",
+   "values": {
+    "wood": "european hornbeam"
+   },
+   "look": "Janka Hardness"
+  },
+  "s": 1.97,
+  "chars": 2728,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d00f97fa3b28f056\"}\nURL: https://www.wood-database.com/european-hornbeam/\nTITLE: European Hornbeam | The Wood Database (Hardwood)\nELEMENTS (use the number in `el`):\n[5] textbox \"Search\" type=search\n[6] button \"Search\"\n[7] link \"European Hornbeam (Carpinus betulus)\" near \"Common Name(s): European Hornbeam, Common Hornbeam\" href=/wp-content/uploads/european-hornbeam.jpg\n[15] link \"Janka Hardness:\" near \"Janka Hardness: 1,630 lbf (7,260 N)\"\n[32] link \"American Hornbeam (Carpinus caroliniana)\" href=/american-hornbeam/\n[36] link \"<img decoding=\\\"async\\\" class=\\\"size-thumbnail wp-image-7609\\\" title=\\\"European Hornb\" near \"European Hornbeam (sealed)\" href=/wp-content/uploads/european-hornbeam-sealed.jpg\n[37] link \"<img decoding=\\\"async\\\" class=\\\"size-thumbnail wp-image-7610\\\" title=\\\"European Hornb\" near \"European Hornbeam (endgrain)\" href=/wp-content/uploads/european-hornbeam-endgrain.jpg\n[40] button \"Subscribe\" near \"{}\"\n[42] button \"Bold\" near \"{}\"\n[43] button \"Italic\" near \"{}\"\n[44] button \"Underline\" near \"{}\"\n[45] button \"Strike\" near \"{}\"\n[46] button \"Ordered List\" near \"{}\"\n[47] button \"Unordered List\" near \"{}\"\n[48] button \"Blockquote\" near \"{}\"\n[49] button \"Code Block\" near \"{}\"\n[50] button \"Link\" near \"{}\"\n[51] button \"{}\" near \"[+]\"\n[52] button \"[+]\" near \"{}\"\n[55] button \"Read more »\" near \"… Read more »\"\n[56] button \"Reply\" near \"Tim\"\n[72] textbox \"email address\" near \"These will be very occasional & infrequent updates, and your\" invalid=\"Please fill out this field.\"\n[73] button \"SUBMIT\" near \"These will be very occasional & infrequent updates, and your\"\n[74] tab \"ABOUT\" near \"WOOD ID\" expanded\n[75] tab \"WOOD ID\" near \"WOOD INFO & STATS\"\n[76] tab \"WOOD INFO & STATS\" near \"WOOD ID\"\n[77] tab \"WOODWORKING\" near \"WOOD ID\"\n[78] tab \"SUPPORTING THE SITE\" near \"WOOD ID\"\n[79] textbox \"Your Email\" type=email near \"(This is a monthly update, and your email will be kept priva\"\n[80] textbox \"b_c96909314a2fe389fd2874d03_8bfc23b002\" near \"(This is a monthly update, and your email will be kept priva\"\n[81] button \"KEEP ME UPDATED\" near \"(This is a monthly update, and your email will be kept priva\" value=\"KEEP ME UPDATED\"\nPAGE TEXT:\nPicture \"EUROPEAN HORNBEAM\": guest\nHOME\nWOOD FILTER\nARTICLES\nABOUT\nEUROPEAN HORNBEAM\nSearch\nEuropean Hornbeam (Carpinus \n…\nLINES THAT SAY \"Janka Hardness\":\nAverage Dried Weight: 46 lbs/ft3 (735 kg/m3)\nSpecific Gravity (Basic, 12% MC): .53, .74\nJanka Hardness: 1,630 lbf (7,260 N)\nModulus of Rupture: 16,010 lbf/in2 (110.4 MPa)\nElastic Modulus: 1,755,000 lbf/in2 (12.10 GPa)\n(57 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d00f97fa3b28f056",
+   "answer": "1,630 lbf",
+   "evidence": "Janka Hardness: 1,630 lbf (7,260 N)"
+  },
+  "s": 0.15,
+  "chars": 182,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1,630 lbf\",\"evidence\":\"Janka Hardness: 1,630 lbf (7,260 N)\",\"url\":\"https://www.wood-database.com/european-hornbeam/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

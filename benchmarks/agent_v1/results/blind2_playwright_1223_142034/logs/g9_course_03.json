@@ -1,0 +1,56 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.drps.ed.ac.uk/25-26/"
+  },
+  "s": 0.13,
+  "chars": 401,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.drps.ed.ac.uk/25-26/');\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/\n- Page Title: Degree Regulations and Programmes of Study\n- Console: 0 errors, 10 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-48-804Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-48-689Z.log#L1-L10"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "course"
+  },
+  "s": 0.05,
+  "chars": 4349,
+  "text": "### Result\nFound 8 matches for \"course\":\n\n- generic [active] [ref=f5e1]:\n  - table [ref=f5e29]:\n    - rowgroup [ref=f5e30]:\n      - row [ref=f5e31]:\n        - cell [ref=f5e32]:\n          - list [ref=f5e52]:\n            ...\n            - listitem [ref=f5e55]:\n              - link \"Browse Degree Programme Tables (DPTs)\" [ref=f5e56] [cursor=pointer]:\n                - /url: http://www.drps.ed.ac.uk/25-26/dpt/drpsindex.htm\n          - heading \"Courses\" [level=3] [ref=f5e57]\n          - list [ref=f5e59]:\n            - listitem [ref=f5e60]:\n              - link \"Introduction\" [ref=f5e61] [cursor=pointer]:\n                - /url: regulations/course_intro.php\n            - listitem [ref=f5e62]:\n              - link \"Browse by School\" [ref=f5e63] [cursor=pointer]:\n                - /url: http://www.drps.ed.ac.uk/25-26/dpt/cx_schindex.htm\n\n----\n\n- generic [active] [ref=f5e1]:\n  - table [ref=f5e29]:\n    - rowgroup [ref=f5e30]:\n      - row [ref=f5e31]:\n        - cell [ref=f5e32]:\n          - heading \"Help & Other Information\" [level=3] [ref=f5e66]\n          - list [ref=f5e68]:\n            - listitem [ref=f5e69]:\n              - link \"Course Timetable Browser\" [ref=f5e70] [cursor=pointer]:\n                - /url: https://browser.ted.is.ed.ac.uk/\n              - text: (A system to help students and staff devise curricula of timetable compatible courses)\n            - listitem [ref=f5e71]:\n              - link \"Prospectuses\" [ref=f5e72] [cursor=pointer]:\n                - /url: http://www.ed.ac.uk/studying/\n\n----\n\n- generic [active] [ref=f5e1]:\n  - table [ref=f5e29]:\n    - rowgroup [ref=f5e30]:\n      - row [ref=f5e31]:\n        - cell [ref=f5e75]:\n          - table [ref=f5e76]:\n            - rowgroup [ref=f5e77]:\n              - row [ref=f5e78]:\n                - cell [ref=f5e79]:\n                  - table [ref=f5e80]:\n                    - rowgroup [ref=f5e81]:\n                      - row [ref=f5e92]:\n                        - cell [ref=f5e93]:\n                          - link \"Glossary\" [ref=f5e94] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/GlossaryofTerms2022-23.pdf\n                      - row [ref=f5e95]:\n                        - cell [ref=f5e96]:\n                          - link \"Search DPTs and Courses\" [ref=f5e97] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n                      - row [ref=f5e98]:\n                        - cell [ref=f5e99]:\n\n----\n\n- generic [active] [ref=f5e1]:\n  - table [ref=f5e29]:\n    - rowgroup [ref=f5e30]:\n      - row [ref=f5e31]:\n        - cell [ref=f5e75]:\n          - table [ref=f5e76]:\n            - rowgroup [ref=f5e77]:\n              - row [ref=f5e78]:\n                - cell [ref=f5e79]:\n                  - table [ref=f5e80]:\n                    - rowgroup [ref=f5e81]:\n                      - row [ref=f5e111]:\n                        - cell [ref=f5e112]:\n                          - link \"Browse DPTs\" [ref=f5e113] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/dpt/drpsindex.htm\n                      - row [ref=f5e114]:\n                        - cell \"Courses\" [ref=f5e115]\n                      - row [ref=f5e116]:\n                        - cell [ref=f5e117]:\n                          - link \"Introduction\" [ref=f5e118] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/regulations/course_intro.php\n                      - row [ref=f5e119]:\n                        - cell [ref=f5e120]:\n                          - link \"Humanities and Social Science\" [ref=f5e121] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f5e1]:\n  - table [ref=f5e29]:\n    - rowgroup [ref=f5e30]:\n      - row [ref=f5e31]:\n        - cell [ref=f5e75]:\n          - table [ref=f5e76]:\n            - rowgroup [ref=f5e77]:\n              - row [ref=f5e78]:\n                - cell [ref=f5e79]:\n                  - table [ref=f5e80]:\n                    - rowgroup [ref=f5e81]:\n                      - row\n                      - row [ref=f5e130]:\n                        - cell [ref=f5e131]:\n                          - link \"Course Timetable Browser\" [ref=f5e132] [cursor=pointer]:\n                            - /url: https://browser.ted.is.ed.ac.uk\n                      - row [ref=f5e133]:\n                        - cell [ref=f5e134]:"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm"
+  },
+  "s": 0.16,
+  "chars": 427,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm');\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm\n- Page Title: Course Catalogue - Subject Index\n- Console: 2 errors, 2 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-51-951Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-51-792Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Geography"
+  },
+  "s": 0.07,
+  "chars": 603,
+  "text": "### Result\nFound 1 match for \"Geography\":\n\n- generic [active] [ref=f6e1]:\n  - table [ref=f6e27]:\n    - rowgroup [ref=f6e28]:\n      - row [ref=f6e29]:\n        - cell [ref=f6e30]:\n          - list [ref=f6e266]:\n            - listitem [ref=f6e271]:\n              - link \"Environmental Courses\" [ref=f6e272] [cursor=pointer]:\n                - /url: cx_sb_envi.htm\n            - listitem [ref=f6e273]:\n              - link \"Geography\" [ref=f6e274] [cursor=pointer]:\n                - /url: cx_sb_gegr.htm\n            - listitem [ref=f6e275]:\n              - link \"Geosciences\" [ref=f6e276] [cursor=pointer]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f6e274"
+  },
+  "s": 0.72,
+  "chars": 411,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: 'Geography' }).click();\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_gegr.htm\n- Page Title: Course Catalogue - Geography\n- Console: 2 errors, 2 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-55-392Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-51-792Z.log#L5-L8"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Geomorphology"
+  },
+  "s": 0.06,
+  "chars": 1212,
+  "text": "### Result\nFound 2 matches for \"Geomorphology\":\n\n- generic [active] [ref=f7e1]:\n  - table [ref=f7e30]:\n    - rowgroup [ref=f7e31]:\n      - row [ref=f7e32]:\n        - cell [ref=f7e33]:\n          - table [ref=f7e38]:\n            - rowgroup [ref=f7e45]:\n              - row [ref=f7e95]:\n                - cell \"GEGR08002\" [ref=f7e96]\n                - cell \"SV1\" [ref=f7e97]\n                - cell [ref=f7e98]:\n                  - link \"Geomorphology\" [ref=f7e99] [cursor=pointer]:\n                    - /url: cxgegr08002.htm\n                - cell \"Semester 2\" [ref=f7e100]\n                - cell \"20\" [ref=f7e101]\n\n----\n\n- generic [active] [ref=f7e1]:\n  - table [ref=f7e30]:\n    - rowgroup [ref=f7e31]:\n      - row [ref=f7e32]:\n        - cell [ref=f7e33]:\n          - table [ref=f7e245]:\n            - rowgroup [ref=f7e252]:\n              - row [ref=f7e400]:\n                - cell \"GEGR10075\" [ref=f7e401]\n                - cell \"SV1\" [ref=f7e402]\n                - cell [ref=f7e403]:\n                  - link \"Glacial Processes and Geomorphology\" [ref=f7e404] [cursor=pointer]:\n                    - /url: cxgegr10075.htm\n                - cell \"Semester 1\" [ref=f7e405]\n                - cell \"20\" [ref=f7e406]"
+ }
+]

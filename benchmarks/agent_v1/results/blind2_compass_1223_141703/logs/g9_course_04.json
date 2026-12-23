@@ -1,0 +1,40 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find course code for Environmental Chemistry 2 (subject chemistry) at Edinburgh University in the 25/26 catalogue",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "look": "Environmental Chemistry 2"
+  },
+  "s": 2.51,
+  "chars": 4228,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fbac056342facd25\",\"hint\":\"A saved route for a task like this already did 1 step(s) on this page:\\n  1. click link \\\"Browse by Subject Area\\\"\\nIts next step (click link \\\"{subject}\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): the saved route then does the other 0 step(s) and reads the answer.\"}\nURL: https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm\nTITLE: Course Catalogue - Subject Index\nELEMENTS (use the number in `el`):\n[0] link \"The University of Edinburgh\" href=http://www.ed.ac.uk\n[1] link \"\" href=http://www.ed.ac.uk\n[2] link \"University Homepage\" href=http://www.ed.ac.uk\n[4] link \"DRPS Homepage\" href=../index.php\n[6] link \"DRPS Search\" href=cx_search.htm\n[8] link \"DRPS Contact\" href=../contact.php\n[9] link \"DRPS\" near \"DRPS : Course Catalogue - Subjects\" href=../index.php\n[10] link \"Architecture and Landscape Architecture\" href=cx_sb_arch.htm\n[11] link \"Architecture - History\" href=cx_sb_arhi.htm\n[12] link \"Architecture - Heriot-Watt University\" href=cx_sb_arhw.htm\n[14] link \"Common Courses (Edinburgh College of Art)\" href=cx_sb_cace.htm\n[18] link \"Biblical Studies\" href=cx_sb_bist.htm\n[31] link \"Common Course (History, Classics and Archaeology)\" href=cx_sb_chca.htm\n[43] link \"Common Courses (School of Lit, Lang and Cult)\" href=cx_sb_cllc.htm\n[44] link \"European Languages and Cultures - Common Courses\" href=cx_sb_elcc.htm\n[57] link \"Common Courses (Management School)\" href=cx_sb_cmse.htm\n[83] link \"Edinburgh Futures Institute\" href=cx_sb_efie.htm\n[84] link \"Biochemistry\" href=cx_sb_bich.htm\n[99] link \"Chemistry\" href=cx_sb_chem.htm\nPAGE TEXT:\nTHE UNIVERSITY of EDINBURGH\nDEGREE REGULATIONS & PROGRAMMES OF STUDY 2025/2026\nTimetable information in the Course Catalogue may be subject to change.\nUniversity Homepage\nDRPS Homepage\nDRPS Search\nDRPS Contact\nDRPS : Course Catalogue - Subjects\nClick on a subject to view courses in that subject area\nCollege of Arts, Humanities and Social Sciences\nEdinburgh College of Art (Schedule A)\nArchitecture and Landscape Architecture\nArchitecture - History\nArchitecture - Heriot-Watt University\nArt\nCommon Courses (Edinburgh College of Art)\nDesign\nHistory of Art\nMusic\nSchool of Divinity (Schedule B)\nBiblical Studies\nDivinity\nMoray House School of Education and Sport (Schedule C)\nEducation\nResearch (EDU)\nSport\nSchool of Health in Social Science (Schedule D)\nSchool of History, Classics and Archaeology (Schedule E)\nAncient History\nArchaeology\nClassical Art/Classical Archaeology\nCommon Course (History, Classics and Archaeology)\nClassics General\nClassical Literature in Translation\nEconomic and Social History\nGreek\nHistory\nLatin\nPostgraduate (History, Classics and Archaeology)\nScottish History\nSchool of Law (Schedule F)\nLaw\nSchool of Literatures, Languages and Cultures (Schedule G)\nAsian Studies\nCelt\n…(further down)\nCommon Courses (School of Lit, Lang and Cult)\nEuropean Languages and Cultures - Common Courses\nEuropean Languages and Cultures - French\nEuropean Languages and Cultures - German\n…(further down)\nBusiness Studies\nCommon Courses (Management School)\nSchool of Philosophy, Psychology and Language Sciences (Schedule I)\nLanguage Sciences\n…(further down)\nCentre for Open Learning (Schedule X)\nEdinburgh Futures Institute (Schedule Y)\nEdinburgh Futures Institute\nCollege of Science and Engineering\nSchool of Biological Sciences (Schedule K)\n…(further down)\nZoology\nSchool of Chemistry (Schedule L)\nChemistry\nChemical Physics\nService Courses for Biology\nSchool of Engineering (Schedule M)\n…(further down)\nEcological Science\nEnvironmental Courses\nGeography\nGeosciences\n…(further down)\nCollege of Medicine and Veterinary Medicine (Schedule )\nEdinburgh Medical School (Schedule R)\nAnaesthesia, Critical Care and Pain\nBiomedical Sciences\n…(further down)\nPrivacy & cookies\n© Copyright 2025 The University of Edinburgh - 14 January 2026 9:27 pm\n…(more text below)\n(141 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "fbac056342facd25",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 99
+    }
+   ],
+   "resume": true
+  },
+  "s": 2.22,
+  "chars": 1883,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fbac056342facd25\",\"hint\":\"A saved route for a task like this already did 2 step(s) on this page:\\n  1. click link \\\"Browse by Subject Area\\\"\\n  2. click link \\\"Chemistry\\\"\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_chem.htm\nTITLE: Course Catalogue - Chemistry\nELEMENTS (use the number in `el`):\n[0] link \"The University of Edinburgh\" href=http://www.ed.ac.uk\n[2] link \"University Homepage\" href=http://www.ed.ac.uk\n[11] link \"Subjects\" href=cx_subindex.htm\n[12] link \"School of Chemistry\" href=cx_s_su240.htm\n[13] link \"Biological Chemistry 2\" near \"CHEM08030 SV1 Biological Chemistry 2 Semester 1 20\" href=cxchem08030.htm\n[14] link \"Biological Chemistry 2\" near \"CHEM08030 VV1 Biological Chemistry 2 Semester 1 20\" href=cxchem08030.htm\n[15] link \"Chemistry 1A\" near \"CHEM08016 SV1 Chemistry 1A Semester 1 20\" href=cxchem08016.htm\n[16] link \"Chemistry 1B\" near \"CHEM08017 SV1 Chemistry 1B Semester 2 20\" href=cxchem08017.htm\n[17] link \"Chemistry 2\" near \"CHEM08019 SV1 Chemistry 2 Full Year 40\" href=cxchem08019.htm\n[75] link \"Search DPTs and Courses\" href=cx_search.htm\nPAGE TEXT:\nPicture \"Code\": SV: Available to all students; SS: Not available to visiting students; VV: Part-year visiting students o\n…\nLINES THAT SAY \"Environmental Chemistry 2\":\nCHEM08029\tSV1\tChemistry for Chemical Engineers 1B\tSemester 2\t20\nCHEM08031\tSV1\tData-driven chemistry\tSemester 1\t20\nCHEM08020\tSV1\tEnvironmental Chemistry 2\tSemester 2\t20\nCHEE08017\tSV1\tChemistry and Processes 2\tSemester 1\t10\nMATH08073\tSV1\tMathematics for the Natural Sciences 1b\tSemester 2\t20\n(77 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "fbac056342facd25",
+   "answer": "CHEM08020",
+   "evidence": "CHEM08020\tSV1\tEnvironmental Chemistry 2\tSemester 2\t20"
+  },
+  "s": 0.18,
+  "chars": 202,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"CHEM08020\",\"evidence\":\"CHEM08020 SV1 Environmental Chemistry 2 Semester 2 20\",\"url\":\"https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_chem.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

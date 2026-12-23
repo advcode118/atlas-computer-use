@@ -1,0 +1,484 @@
+{
+ "blind": [
+  {
+   "id": "g1_redundancy_01",
+   "family": "g1_redundancy",
+   "role": "learn",
+   "start_url": "https://www.gov.uk/calculate-your-redundancy-pay",
+   "task": "Use the calculator at https://www.gov.uk/calculate-your-redundancy-pay to work out the statutory redundancy pay of an employee in England who was made redundant on 14 March 2024, was 47 years old on that date, had worked 13 full years for the employer and earned £540 a week before tax. How much is the statutory redundancy payment? Answer with the amount in pounds.",
+   "expected": "£8,640"
+  },
+  {
+   "id": "g1_redundancy_02",
+   "family": "g1_redundancy",
+   "role": "sibling",
+   "start_url": "https://www.gov.uk/calculate-your-redundancy-pay",
+   "task": "Use the calculator at https://www.gov.uk/calculate-your-redundancy-pay to work out the statutory redundancy pay of an employee in England who was made redundant on 20 November 2023, was 52 years old on that date, had worked 9 full years for the employer and earned £475 a week before tax. How much is the statutory redundancy payment? Answer with the amount in pounds.",
+   "expected": "£6,412.50"
+  },
+  {
+   "id": "g1_redundancy_03",
+   "family": "g1_redundancy",
+   "role": "reworded",
+   "start_url": "https://www.gov.uk/calculate-your-redundancy-pay",
+   "task": "A colleague in England lost her job through redundancy on 3 June 2025. She was 34 that day, had 7 complete years with the company, and her gross weekly wage was £600. According to the government tool at https://www.gov.uk/calculate-your-redundancy-pay, what is the statutory minimum she must be paid? Give the sum in pounds.",
+   "expected": "£4,200"
+  },
+  {
+   "id": "g1_redundancy_04",
+   "family": "g1_redundancy",
+   "role": "casual",
+   "start_url": "https://www.gov.uk/calculate-your-redundancy-pay",
+   "task": "hey can you check https://www.gov.uk/calculate-your-redundancy-pay for me - redundant 10 sept 2025, i was 45, 11 full years there, £820 a week before tax, live in england. how much statutory redundancy do i get in £?",
+   "expected": "£9,347"
+  },
+  {
+   "id": "g1_redundancy_05",
+   "family": "g1_redundancy",
+   "role": "related",
+   "start_url": "https://www.gov.uk/calculate-your-redundancy-pay",
+   "task": "Using https://www.gov.uk/calculate-your-redundancy-pay: someone in England was made redundant on 27 January 2025 aged 44, after 15 full years with the employer, on £500 a week before tax. To how many weeks of pay does the result say they are entitled? Answer with the number of weeks as shown, with one decimal.",
+   "expected": "16.5"
+  },
+  {
+   "id": "g2_tyre_01",
+   "family": "g2_tyre",
+   "role": "learn",
+   "start_url": "https://tiresize.com/calculator/",
+   "task": "With the tire size calculator at https://tiresize.com/calculator/, find how many revolutions per mile a 215/65R16 tire makes. Answer with the whole number the calculator shows.",
+   "expected": "747"
+  },
+  {
+   "id": "g2_tyre_02",
+   "family": "g2_tyre",
+   "role": "sibling",
+   "start_url": "https://tiresize.com/calculator/",
+   "task": "With the tire size calculator at https://tiresize.com/calculator/, find how many revolutions per mile a 235/45R18 tire makes. Answer with the whole number the calculator shows.",
+   "expected": "766"
+  },
+  {
+   "id": "g2_tyre_03",
+   "family": "g2_tyre",
+   "role": "reworded",
+   "start_url": "https://tiresize.com/calculator/",
+   "task": "My car runs on 195/55R15 tyres. How many times does such a tyre turn over the course of one mile, according to the calculator at https://tiresize.com/calculator/? Give the whole number from the result.",
+   "expected": "861"
+  },
+  {
+   "id": "g2_tyre_04",
+   "family": "g2_tyre",
+   "role": "casual",
+   "start_url": "https://tiresize.com/calculator/",
+   "task": "whats the revs per mile for 265/70R17 tires?? use https://tiresize.com/calculator/ pls, just the number",
+   "expected": "638"
+  },
+  {
+   "id": "g2_tyre_05",
+   "family": "g2_tyre",
+   "role": "related",
+   "start_url": "https://tiresize.com/calculator/",
+   "task": "On https://tiresize.com/calculator/ compare size 1 (the original tire) 205/55R16 with size 2 (the new tire) 225/55R17. When the speedometer reads 60 mph, what is the actual speed on the new tires, in mph? Answer with the number as shown, with one decimal.",
+   "expected": "64.3"
+  },
+  {
+   "id": "g3_indexation_01",
+   "family": "g3_indexation",
+   "role": "learn",
+   "start_url": "https://www.statistik.at/Indexrechner/",
+   "task": "Use the index calculator (Wertsicherungsrechner) of Statistics Austria at https://www.statistik.at/Indexrechner/ with the consumer price index series \"Verbraucherpreisindex 2010\". What does an amount of 850 euros from March 2021 become in August 2024? Answer in euros with two decimals, with a point as the decimal mark, for example 1234.56.",
+   "expected": "1031.90"
+  },
+  {
+   "id": "g3_indexation_02",
+   "family": "g3_indexation",
+   "role": "sibling",
+   "start_url": "https://www.statistik.at/Indexrechner/",
+   "task": "Use the index calculator (Wertsicherungsrechner) of Statistics Austria at https://www.statistik.at/Indexrechner/ with the consumer price index series \"Verbraucherpreisindex 2010\". What does an amount of 1200 euros from January 2015 become in October 2022? Answer in euros with two decimals, with a point as the decimal mark, for example 1234.56.",
+   "expected": "1522.80"
+  },
+  {
+   "id": "g3_indexation_03",
+   "family": "g3_indexation",
+   "role": "reworded",
+   "start_url": "https://www.statistik.at/Indexrechner/",
+   "task": "A rent in Vienna was set at 640 euros in May 2018 and is tied to the Austrian consumer price index \"Verbraucherpreisindex 2010\". According to the calculator (Wertsicherungsrechner) at https://www.statistik.at/Indexrechner/, how high is that rent once adjusted to November 2023? Write the euros with two decimals and a decimal point, like 1234.56.",
+   "expected": "806.40"
+  },
+  {
+   "id": "g3_indexation_04",
+   "family": "g3_indexation",
+   "role": "casual",
+   "start_url": "https://www.statistik.at/Indexrechner/",
+   "task": "975 euro in feb 2012, how much is that in june 2020? go by https://www.statistik.at/Indexrechner/ (wertsicherungsrechner, Verbraucherpreisindex 2010). two decimals with a dot like 1234.56",
+   "expected": "1118.33"
+  },
+  {
+   "id": "g3_indexation_05",
+   "family": "g3_indexation",
+   "role": "related",
+   "start_url": "https://www.statistik.at/Indexrechner/",
+   "task": "By what percentage did the Austrian consumer price index, series \"Verbraucherpreisindex 2010\", change from April 2019 to December 2022, according to the Wertsicherungsrechner at https://www.statistik.at/Indexrechner/? Answer with one decimal and a decimal point, for example 12.3.",
+   "expected": "18.0"
+  },
+  {
+   "id": "g4_carsafety_01",
+   "family": "g4_carsafety",
+   "role": "learn",
+   "start_url": "https://www.euroncap.com/home/",
+   "task": "On the Euro NCAP website, https://www.euroncap.com/home/, look up the safety rating of the Skoda Fabia tested in 2021 (standard equipment). What percentage did it score for Adult Occupant protection? Answer with the percentage.",
+   "expected": "85"
+  },
+  {
+   "id": "g4_carsafety_02",
+   "family": "g4_carsafety",
+   "role": "sibling",
+   "start_url": "https://www.euroncap.com/home/",
+   "task": "On the Euro NCAP website, https://www.euroncap.com/home/, look up the safety rating of the Dacia Sandero tested in 2021 (standard equipment). What percentage did it score for Adult Occupant protection? Answer with the percentage.",
+   "expected": "70"
+  },
+  {
+   "id": "g4_carsafety_03",
+   "family": "g4_carsafety",
+   "role": "reworded",
+   "start_url": "https://www.euroncap.com/home/",
+   "task": "How well does the Mazda MX-30, in its 2020 Euro NCAP rating, protect the grown-ups in the car? Find the Adult Occupant score on https://www.euroncap.com/home/ and give it as a percentage.",
+   "expected": "91"
+  },
+  {
+   "id": "g4_carsafety_04",
+   "family": "g4_carsafety",
+   "role": "casual",
+   "start_url": "https://www.euroncap.com/home/",
+   "task": "adult occupant score of the volvo ex30, the 2024 rating, from https://www.euroncap.com/home/ ? just the %",
+   "expected": "88"
+  },
+  {
+   "id": "g4_carsafety_05",
+   "family": "g4_carsafety",
+   "role": "related",
+   "start_url": "https://www.euroncap.com/home/",
+   "task": "On https://www.euroncap.com/home/, find the 2024 rating of the Suzuki Swift (standard equipment). What percentage did it get for Child Occupant protection? Answer with the percentage.",
+   "expected": "65"
+  },
+  {
+   "id": "g5_athlete_01",
+   "family": "g5_athlete",
+   "role": "learn",
+   "start_url": "https://www.olympedia.org/",
+   "task": "According to the athlete database Olympedia (https://www.olympedia.org/), how tall is or was the Olympic alpine skier Ingemar Stenmark of Sweden? Answer with the height in whole centimetres.",
+   "expected": "181"
+  },
+  {
+   "id": "g5_athlete_02",
+   "family": "g5_athlete",
+   "role": "sibling",
+   "start_url": "https://www.olympedia.org/",
+   "task": "According to the athlete database Olympedia (https://www.olympedia.org/), how tall is or was the Olympic rower Pertti Karppinen of Finland? Answer with the height in whole centimetres.",
+   "expected": "201"
+  },
+  {
+   "id": "g5_athlete_03",
+   "family": "g5_athlete",
+   "role": "reworded",
+   "start_url": "https://www.olympedia.org/",
+   "task": "What body height does https://www.olympedia.org/ list for the West German high jumper Ulrike Meyfarth? Give it in cm.",
+   "expected": "188"
+  },
+  {
+   "id": "g5_athlete_04",
+   "family": "g5_athlete",
+   "role": "casual",
+   "start_url": "https://www.olympedia.org/",
+   "task": "how many cm tall was alberto juantorena, the cuban runner? check https://www.olympedia.org/",
+   "expected": "190"
+  },
+  {
+   "id": "g5_athlete_05",
+   "family": "g5_athlete",
+   "role": "related",
+   "start_url": "https://www.olympedia.org/",
+   "task": "In which place was the sprinter Merlene Ottey born, according to her page on Olympedia (https://www.olympedia.org/)? Answer with the name of the town or village only.",
+   "expected": "Cold Spring"
+  },
+  {
+   "id": "g6_nutrient_01",
+   "family": "g6_nutrient",
+   "role": "learn",
+   "start_url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/",
+   "task": "In the Canadian Nutrient File at https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/, find the food named exactly \"Cheese, gouda\". How much calcium does it contain per 100 g of edible portion? Answer in milligrams, as a whole number.",
+   "expected": "745"
+  },
+  {
+   "id": "g6_nutrient_02",
+   "family": "g6_nutrient",
+   "role": "sibling",
+   "start_url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/",
+   "task": "In the Canadian Nutrient File at https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/, find the food named exactly \"Cheese, brie\". How much calcium does it contain per 100 g of edible portion? Answer in milligrams, as a whole number.",
+   "expected": "524"
+  },
+  {
+   "id": "g6_nutrient_03",
+   "family": "g6_nutrient",
+   "role": "reworded",
+   "start_url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/",
+   "task": "I am watching my calcium. Going by Health Canada's food database, https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/, how many milligrams of it are there in 100 g of the entry \"Cheese, provolone\" (the ordinary one, not reduced fat)?",
+   "expected": "766"
+  },
+  {
+   "id": "g6_nutrient_04",
+   "family": "g6_nutrient",
+   "role": "casual",
+   "start_url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/",
+   "task": "calcium in fontina cheese per 100g? the entry is \"Cheese, fontina\" on https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/ - answer in mg",
+   "expected": "550"
+  },
+  {
+   "id": "g6_nutrient_05",
+   "family": "g6_nutrient",
+   "role": "related",
+   "start_url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/",
+   "task": "In the Canadian Nutrient File at https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/, find the food named exactly \"Kale, raw\". How much potassium does it contain per 100 g of edible portion? Answer in milligrams, as a whole number.",
+   "expected": "348"
+  },
+  {
+   "id": "g7_pastweather_01",
+   "family": "g7_pastweather",
+   "role": "learn",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/index.php",
+   "task": "The Japan Meteorological Agency publishes past weather data at https://www.data.jma.go.jp/stats/etrn/index.php. What was the total precipitation at the Osaka (大阪) station (Osaka Prefecture) in June 2012? Take it from the table of monthly values and answer in millimetres, with one decimal.",
+   "expected": "291.0"
+  },
+  {
+   "id": "g7_pastweather_02",
+   "family": "g7_pastweather",
+   "role": "sibling",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/index.php",
+   "task": "The Japan Meteorological Agency publishes past weather data at https://www.data.jma.go.jp/stats/etrn/index.php. What was the total precipitation at the Fukuoka (福岡) station (Fukuoka Prefecture) in July 2009? Take it from the table of monthly values and answer in millimetres, with one decimal.",
+   "expected": "619.5"
+  },
+  {
+   "id": "g7_pastweather_03",
+   "family": "g7_pastweather",
+   "role": "reworded",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/index.php",
+   "task": "How much rain fell altogether during September 2013 in the city of Sendai (仙台, Miyagi Prefecture)? Use the monthly table of the Japanese weather office at https://www.data.jma.go.jp/stats/etrn/index.php and give the millimetres with one decimal.",
+   "expected": "210.5"
+  },
+  {
+   "id": "g7_pastweather_04",
+   "family": "g7_pastweather",
+   "role": "casual",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/index.php",
+   "task": "kanazawa (金沢, ishikawa) december 2015 - total precipitation in mm? monthly values from https://www.data.jma.go.jp/stats/etrn/index.php please, one decimal",
+   "expected": "335.0"
+  },
+  {
+   "id": "g7_pastweather_05",
+   "family": "g7_pastweather",
+   "role": "related",
+   "start_url": "https://www.data.jma.go.jp/stats/etrn/index.php",
+   "task": "What was the highest temperature measured at the Tokyo (東京) station in August 2008, according to the table of monthly values of the Japan Meteorological Agency at https://www.data.jma.go.jp/stats/etrn/index.php? I mean the absolute maximum of the month, not the average of the daily maxima. Answer in degrees Celsius, with one decimal.",
+   "expected": "35.3"
+  },
+  {
+   "id": "g8_museum_01",
+   "family": "g8_museum",
+   "role": "learn",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "task": "In the online collection of the museum Te Papa in New Zealand, https://collections.tepapa.govt.nz/, find the object \"New Zealand Christchurch poster\" by the New Zealand Railways Publicity Branch, from the 1930s. What is its overall height? Answer in millimetres.",
+   "expected": "1006"
+  },
+  {
+   "id": "g8_museum_02",
+   "family": "g8_museum",
+   "role": "sibling",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "task": "In the online collection of the museum Te Papa in New Zealand, https://collections.tepapa.govt.nz/, find the object \"Poster, 'For Your Holidays'\" by the New Zealand Railways Publicity Branch, from about 1940. What is its overall height? Answer in millimetres.",
+   "expected": "884"
+  },
+  {
+   "id": "g8_museum_03",
+   "family": "g8_museum",
+   "role": "reworded",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "task": "I want to frame a print of the \"Chateau Tongariro poster\" (New Zealand Railways Publicity Branch, about 1932). How high is the original, in mm, according to Te Papa's catalogue at https://collections.tepapa.govt.nz/?",
+   "expected": "1015"
+  },
+  {
+   "id": "g8_museum_04",
+   "family": "g8_museum",
+   "role": "casual",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "task": "how tall is the 'Winter Sports' poster by Marcus King in te papas collection (https://collections.tepapa.govt.nz/)? height in mm",
+   "expected": "830"
+  },
+  {
+   "id": "g8_museum_05",
+   "family": "g8_museum",
+   "role": "related",
+   "start_url": "https://collections.tepapa.govt.nz/",
+   "task": "In the online collection of Te Papa, https://collections.tepapa.govt.nz/, find the \"Designed for Active Service poster\" by the New Zealand Railways Publicity Branch, from the early 1940s. What is its registration number? Give it exactly as shown.",
+   "expected": "GH017130"
+  },
+  {
+   "id": "g9_course_01",
+   "family": "g9_course",
+   "role": "learn",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "task": "The University of Edinburgh lists its courses for 2025/2026 at https://www.drps.ed.ac.uk/25-26/. What is the course code of the course \"Marine Archaeology\" in the subject area Archaeology? Answer with the code only.",
+   "expected": "ARCA10097"
+  },
+  {
+   "id": "g9_course_02",
+   "family": "g9_course",
+   "role": "sibling",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "task": "The University of Edinburgh lists its courses for 2025/2026 at https://www.drps.ed.ac.uk/25-26/. What is the course code of the course \"Creative Music Technology\" in the subject area Music? Answer with the code only.",
+   "expected": "MUSI08057"
+  },
+  {
+   "id": "g9_course_03",
+   "family": "g9_course",
+   "role": "reworded",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "task": "I need to put the right code on a form for the course called \"Geomorphology\", which belongs to Geography at the University of Edinburgh. Which code does the 2025/2026 catalogue at https://www.drps.ed.ac.uk/25-26/ give it?",
+   "expected": "GEGR08002"
+  },
+  {
+   "id": "g9_course_04",
+   "family": "g9_course",
+   "role": "casual",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "task": "course code for Environmental Chemistry 2 (subject chemistry) at edinburgh uni? 25/26 catalogue is here https://www.drps.ed.ac.uk/25-26/",
+   "expected": "CHEM08020"
+  },
+  {
+   "id": "g9_course_05",
+   "family": "g9_course",
+   "role": "related",
+   "start_url": "https://www.drps.ed.ac.uk/25-26/",
+   "task": "In the University of Edinburgh's 2025/2026 course catalogue, https://www.drps.ed.ac.uk/25-26/, open the Archaeology course \"The Hittites: The Archaeology of an Ancient Near Eastern Civilisation\". How many words long is the Long Essay in its assessment? Answer with the number.",
+   "expected": "2500"
+  },
+  {
+   "id": "g10_holiday_01",
+   "family": "g10_holiday",
+   "role": "learn",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "task": "According to Singapore's Ministry of Manpower, https://www.mom.gov.sg/employment-practices/public-holidays, on what date is the public holiday Deepavali in 2027? Answer with the day and the month, like 5 June.",
+   "expected": "28 October"
+  },
+  {
+   "id": "g10_holiday_02",
+   "family": "g10_holiday",
+   "role": "sibling",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "task": "According to Singapore's Ministry of Manpower, https://www.mom.gov.sg/employment-practices/public-holidays, on what date is the public holiday Vesak Day in 2027? Answer with the day and the month, like 5 June.",
+   "expected": "20 May"
+  },
+  {
+   "id": "g10_holiday_03",
+   "family": "g10_holiday",
+   "role": "reworded",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "task": "I am planning staff leave for 2027 in our Singapore office. Which day does the ministry's list at https://www.mom.gov.sg/employment-practices/public-holidays give for Hari Raya Haji that year? Write it as day and month, like 5 June.",
+   "expected": "17 May"
+  },
+  {
+   "id": "g10_holiday_04",
+   "family": "g10_holiday",
+   "role": "casual",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "task": "when is hari raya puasa 2027 in singapore? see https://www.mom.gov.sg/employment-practices/public-holidays - day + month like 5 June",
+   "expected": "10 March"
+  },
+  {
+   "id": "g10_holiday_05",
+   "family": "g10_holiday",
+   "role": "related",
+   "start_url": "https://www.mom.gov.sg/employment-practices/public-holidays",
+   "task": "In 2027 the second day of Chinese New Year is a Sunday. According to https://www.mom.gov.sg/employment-practices/public-holidays, which Monday is a public holiday instead for people whose rest day is that Sunday? Answer with the day and the month, like 5 June.",
+   "expected": "8 February"
+  },
+  {
+   "id": "g11_timber_01",
+   "family": "g11_timber",
+   "role": "learn",
+   "start_url": "https://www.wood-database.com/",
+   "task": "Look up olive wood (Olea europaea) in The Wood Database, https://www.wood-database.com/. What is its Janka hardness in pounds-force (lbf)? Answer with the number.",
+   "expected": "2710"
+  },
+  {
+   "id": "g11_timber_02",
+   "family": "g11_timber",
+   "role": "sibling",
+   "start_url": "https://www.wood-database.com/",
+   "task": "Look up merbau (Intsia spp.) in The Wood Database, https://www.wood-database.com/. What is its Janka hardness in pounds-force (lbf)? Answer with the number.",
+   "expected": "1840"
+  },
+  {
+   "id": "g11_timber_03",
+   "family": "g11_timber",
+   "role": "reworded",
+   "start_url": "https://www.wood-database.com/",
+   "task": "I am choosing flooring and want to know how hard iroko (Milicia excelsa) is. Which Janka value, in lbf, does https://www.wood-database.com/ give for it?",
+   "expected": "1190"
+  },
+  {
+   "id": "g11_timber_04",
+   "family": "g11_timber",
+   "role": "casual",
+   "start_url": "https://www.wood-database.com/",
+   "task": "janka hardness of european hornbeam in lbf? from https://www.wood-database.com/",
+   "expected": "1630"
+  },
+  {
+   "id": "g11_timber_05",
+   "family": "g11_timber",
+   "role": "related",
+   "start_url": "https://www.wood-database.com/",
+   "task": "Look up bubinga (Guibourtia spp.) in The Wood Database, https://www.wood-database.com/. What is its average dried weight in kilograms per cubic metre? Answer with the number.",
+   "expected": "890"
+  },
+  {
+   "id": "g12_mains_01",
+   "family": "g12_mains",
+   "role": "learn",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "task": "According to the country table at https://www.worldstandards.eu/electricity/plug-voltage-by-country/, what is the single-phase mains voltage in Barbados? Answer in volts.",
+   "expected": "115"
+  },
+  {
+   "id": "g12_mains_02",
+   "family": "g12_mains",
+   "role": "sibling",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "task": "According to the country table at https://www.worldstandards.eu/electricity/plug-voltage-by-country/, what is the single-phase mains voltage in Curaçao? Answer in volts.",
+   "expected": "127"
+  },
+  {
+   "id": "g12_mains_03",
+   "family": "g12_mains",
+   "role": "reworded",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "task": "I am taking a hair dryer to Kenya. How many volts come out of the wall socket there, going by the table at https://www.worldstandards.eu/electricity/plug-voltage-by-country/?",
+   "expected": "240"
+  },
+  {
+   "id": "g12_mains_04",
+   "family": "g12_mains",
+   "role": "casual",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "task": "voltage in colombia? use this list https://www.worldstandards.eu/electricity/plug-voltage-by-country/ , just the volts",
+   "expected": "110"
+  },
+  {
+   "id": "g12_mains_05",
+   "family": "g12_mains",
+   "role": "related",
+   "start_url": "https://www.worldstandards.eu/electricity/plug-voltage-by-country/",
+   "task": "According to the country table at https://www.worldstandards.eu/electricity/plug-voltage-by-country/, what is the mains frequency in South Korea? Answer in hertz.",
+   "expected": "60"
+  }
+ ]
+}

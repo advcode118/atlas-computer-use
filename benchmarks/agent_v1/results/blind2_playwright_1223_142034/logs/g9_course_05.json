@@ -1,0 +1,56 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.drps.ed.ac.uk/25-26/dpt/cx_sch.htm"
+  },
+  "s": 0.08,
+  "chars": 424,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.drps.ed.ac.uk/25-26/dpt/cx_sch.htm');\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/dpt/cx_sch.htm\n- Page Title: 404 Not Found\n- HTTP status: 404 Not Found\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-10-701Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-10-629Z.log#L1"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm"
+  },
+  "s": 0.14,
+  "chars": 427,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm');\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/dpt/cx_subindex.htm\n- Page Title: Course Catalogue - Subject Index\n- Console: 2 errors, 2 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-12-333Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-12-196Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "text=Archaeology"
+  },
+  "s": 0.07,
+  "chars": 1000,
+  "text": "### Error\nError: browserBackend.callTool: Error: strict mode violation: locator('text=Archaeology') resolved to 6 elements:\n    1) <h2>School of History, Classics and Archaeology (Sche…</h2> aka getByRole('heading', { name: 'School of History, Classics' })\n    2) <a href=\"cx_sb_arca.htm\">Archaeology</a> aka getByRole('link', { name: 'Archaeology', exact: true })\n    3) <a href=\"cx_sb_caca.htm\">Classical Art/Classical Archaeology</a> aka getByRole('link', { name: 'Classical Art/Classical' })\n    4) <a href=\"cx_sb_chca.htm\">Common Course (History, Classics and Archaeology)</a> aka getByRole('link', { name: 'Common Course (History,' })\n    5) <a href=\"cx_sb_pghc.htm\">Postgraduate (History, Classics and Archaeology)</a> aka getByRole('link', { name: 'Postgraduate (History,' })\n    6) <a href=\"cx_sb_llle.htm\">History, Classics and Archaeology</a> aka getByRole('link', { name: 'History, Classics and Archaeology', exact: true })\n\nCall log:\n\u001b[2m  - waiting for locator('text=Archaeology')\u001b[22m\n"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "a[href='cx_sb_arca.htm']"
+  },
+  "s": 0.65,
+  "chars": 410,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('a[href=\\'cx_sb_arca.htm\\']').click();\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_arca.htm\n- Page Title: Course Catalogue - Archaeology\n- Console: 2 errors, 2 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-15-687Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-12-196Z.log#L5-L8"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "a:has-text('The Hittites: The Archaeology of an Ancient Near Eastern Civilisation')"
+  },
+  "s": 0.65,
+  "chars": 541,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('a:has-text(\\'The Hittites: The Archaeology of an Ancient Near Eastern Civilisation\\')').click();\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/dpt/cxarca10063.htm\n- Page Title: Course Catalogue - The Hittites: The Archaeology of an Ancient Near Eastern Civilisation (ARCA10063)\n- Console: 2 errors, 2 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-17-800Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-12-196Z.log#L9-L12"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Long Essay"
+  },
+  "s": 0.03,
+  "chars": 961,
+  "text": "### Result\nFound 1 match for \"Long Essay\":\n\n- generic [active] [ref=f15e1]:\n  - table [ref=f15e29]:\n    - rowgroup [ref=f15e30]:\n      - row [ref=f15e31]:\n        - cell [ref=f15e32]:\n          - table [ref=f15e85]:\n            - rowgroup [ref=f15e87]:\n              - row\n              - row [ref=f15e108]:\n                - cell \"Additional Information (Assessment)\" [ref=f15e109]\n                - 'cell \"Coursework: 1,600 word Reading Portfolio (20%) 2,500 word Long Essay (60%) Non-written skills: Recorded presentation (5 minutes) plus transcript (20%)\" [ref=f15e110]'\n              - row [ref=f15e111]:\n                - cell \"Feedback\" [ref=f15e112]\n                - cell \"Formative feedback will be given on the essay plan. Students will receive written feedback on their assessed coursework, and will have the opportunity to discuss that feedback further with the Course Organiser during their published office hours or by appointment.\" [ref=f15e113]"
+ }
+]

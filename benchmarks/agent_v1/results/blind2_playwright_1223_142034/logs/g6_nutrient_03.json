@@ -1,0 +1,126 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/"
+  },
+  "s": 0.36,
+  "chars": 431,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/\n- Page Title: Canadian Nutrient File 2026 — Canada.ca\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-21-53-874Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-21-53-521Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "search|download",
+   "maxResults": 15
+  },
+  "s": 0.06,
+  "chars": 5314,
+  "text": "### Result\nFound 11 matches for /search|download/:\n\n- generic [active] [ref=f2e1]:\n  - banner [ref=f2e5]:\n    - generic [ref=f2e6]:\n      - generic [ref=f2e12]:\n        - link \"Government of Canada / Gouvernement du Canada\" [ref=f2e14] [cursor=pointer]:\n          - /url: https://www.canada.ca/en.html\n        - generic [ref=f2e16]:\n          - heading \"Search\" [level=2] [ref=f2e17]\n          - search [ref=f2e18]:\n            - generic [ref=f2e19]:\n              - generic [ref=f2e20]: Search Canada.ca\n              - searchbox \"Search Canada.ca\" [ref=f2e21]\n            - button \"Search\" [ref=f2e23] [cursor=pointer]:\n              - generic [aria-hidden] [ref=f2e24]: \n    - navigation [ref=f2e26]:\n\n----\n\n- generic [active] [ref=f2e1]:\n  - banner [ref=f2e5]:\n    - navigation [ref=f2e26]:\n      - list [ref=f2e29]:\n        - listitem [ref=f2e32]:\n          ...\n          - link \"Health\" [ref=f2e33] [cursor=pointer]:\n            - /url: https://www.canada.ca/en/services/health.html\n        - listitem [ref=f2e34]:\n          - text: \n          - link \"Health science, research and data\" [ref=f2e35] [cursor=pointer]:\n            - /url: https://www.canada.ca/en/services/health/science-research-data.html\n        - listitem [ref=f2e36]:\n          - text: \n          - link \"Health Infobase\" [ref=f2e37] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - generic [ref=f2e225]:\n            - generic [ref=f2e226]:\n              - generic [ref=f2e227]: Food name\n              - searchbox \"Food name\" [ref=f2e228]\n            - generic [ref=f2e229]:\n              - generic [ref=f2e230]: CNF food group\n              - combobox \"CNF food group\" [ref=f2e231]:\n\n----\n\n- generic [active] [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - generic [ref=f2e225]:\n            - generic [ref=f2e229]:\n              ...\n              - combobox \"CNF food group\" [ref=f2e231]:\n                ...\n                - option \"Vegetables and Vegetable Products\"\n            - generic [ref=f2e232]:\n              - generic [ref=f2e233]: Food code\n              - searchbox \"Food code\" [ref=f2e234]\n            - generic [ref=f2e235]:\n              - generic [ref=f2e236]: Filter the food table\n              - searchbox \"Filter the food table\" [ref=f2e237]\n            - button \"Reset\" [ref=f2e238] [cursor=pointer]\n          - generic [ref=f2e239]:\n            - heading \"Matching foods\" [level=2] [ref=f2e240]\n\n----\n\n- generic [active] [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - generic [ref=f2e239]:\n            - generic [ref=f2e241]:\n              - status [ref=f2e243]: Showing 1 to 10 of 5,993 entries|\n              - generic [ref=f2e246]:\n                - text: Show\n                - combobox \"Rows per page – Foods matching the search criteria\" [ref=f2e247]:\n                  - option \"10\" [selected]\n                  - option \"25\"\n                  - option \"50\"\n\n----\n\n- generic [active] [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - generic [ref=f2e239]:\n            - button \"Download filtered data (CSV)\" [ref=f2e249] [cursor=pointer]\n          - generic [ref=f2e251]:\n            - table [ref=f2e254]:\n              - caption [ref=f2e255]: Foods matching the search criteria\n              - rowgroup [ref=f2e261]:\n                - row [ref=f2e262]:\n                  - 'columnheader \"Food code: activate to sort\" [ref=f2e263] [cursor=pointer]':\n\n----\n\n- generic [active] [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - generic [ref=f2e251]:\n            - table [ref=f2e254]:\n              - rowgroup [ref=f2e273]:\n                ...\n                - row [ref=f2e346]:\n                  ...\n                  - cell [ref=f2e350]:\n                    - button \"Inspect Vinegar, distilled (white) (14)\" [ref=f2e351] [cursor=pointer]: Inspect\n              - rowgroup\n            - navigation \"Pagination – Foods matching the search criteria\" [ref=f2e357]:\n              - button \"First page\" [disabled] [ref=f2e358]: First\n              - button \"Previous page\" [disabled] [ref=f2e359]: Previous\n              - button \"Page 1\" [ref=f2e360] [cursor=pointer]: \"1\"\n\n----\n\n- generic [active] [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e61]:\n        - generic [ref=f2e64]:\n          - generic [ref=f2e89]:\n            ...\n            - generic [ref=f2e97]:\n              ...\n              - button \"Copy API query\" [ref=f2e99] [cursor=pointer]\n          - generic [ref=f2e102]:\n            - heading \"Share this view\" [level=4] [ref=f2e103] [cursor=pointer]\n            - paragraph [ref=f2e107]: Copy a link to reopen this tool with the same search and filters.\n            - generic [ref=f2e108]: Share link\n            - generic [ref=f2e109]:\n              - textbox \"Share link\" [ref=f2e110]:"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f2e228",
+   "text": "provolone"
+  },
+  "s": 0.11,
+  "chars": 264,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('searchbox', { name: 'Food name' }).fill('provolone');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?q=provolone\n- Page Title: Canadian Nutrient File 2026 — Canada.ca"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Inspect Cheese, provolone"
+  },
+  "s": 0.06,
+  "chars": 1176,
+  "text": "### Result\nFound 2 matches for \"Inspect Cheese, provolone\":\n\n- generic [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - generic [ref=f2e251]:\n            - table [ref=f2e254]:\n              - rowgroup [ref=f2e273]:\n                - row [ref=f2e375]:\n                  - cell \"Dairy and Egg Products\" [ref=f2e377]\n                  - rowheader \"Cheese, provolone\" [ref=f2e378]\n                  - cell [ref=f2e379]:\n                    - button \"Inspect Cheese, provolone (42)\" [ref=f2e380] [cursor=pointer]: Inspect\n                - row [ref=f2e383]:\n                  - cell \"6311\" [ref=f2e384]\n                  - cell \"Dairy and Egg Products\" [ref=f2e385]\n                  - rowheader \"Cheese, provolone, reduced fat\" [ref=f2e386]\n                  - cell [ref=f2e387]:\n                    - button \"Inspect Cheese, provolone, reduced fat (6311)\" [ref=f2e388] [cursor=pointer]: Inspect\n              - rowgroup\n            - navigation \"Pagination – Foods matching the search criteria\" [ref=f2e357]:\n              - button \"First page\" [disabled] [ref=f2e391]: First"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f2e380"
+  },
+  "s": 1.15,
+  "chars": 360,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Inspect Cheese, provolone (42)' }).click();\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=42&q=provolone\n- Page Title: Canadian Nutrient File 2026 — Canada.ca\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-01-440Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Calcium",
+   "maxResults": 3
+  },
+  "s": 0.05,
+  "chars": 42,
+  "text": "### Result\nNo matches found for \"Calcium\"."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Calcium",
+   "maxResults": 2
+  },
+  "s": 0.05,
+  "chars": 42,
+  "text": "### Result\nNo matches found for \"Calcium\"."
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "100 g|nutrient",
+   "maxResults": 8
+  },
+  "s": 0.05,
+  "chars": 2861,
+  "text": "### Result\nFound 21 matches for /100 g|nutrient/ (showing first 8):\n\n- generic [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e40]:\n      - heading \"Canadian Nutrient File (CNF) 2026 from Health Canada\" [level=1] [ref=f2e41]\n      - paragraph [ref=f2e42]: An interactive tool to explore the nutrient profiles of foods included in the 2026 Canadian Nutrient File.\n      - list [ref=f2e43]:\n        - listitem [ref=f2e44]:\n          - text: \"Last updated:\"\n\n----\n\n- generic [ref=f2e1]:\n  - main [ref=f2e38]:\n    - navigation \"Canadian Nutrient File sections\" [ref=f2e48]:\n      - list [ref=f2e49]:\n        - listitem [ref=f2e50]:\n          - link \"Search CNF\" [ref=f2e51] [cursor=pointer]:\n            - /url: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/\n        - listitem [ref=f2e52]:\n          - link \"Technical notes\" [ref=f2e53] [cursor=pointer]:\n            - /url: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/technical-notes.html\n    - generic [ref=f2e54]:\n      - heading \"Search CNF\" [level=2] [ref=f2e55]\n      - paragraph [ref=f2e57]:\n        - text: Use this interactive tool to explore the nutrient profiles and average nutrient values of foods included in the\n        - link \"2026 Canadian Nutrient File\" [ref=f2e58] [cursor=pointer]:\n          - /url: https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data/canadian-nutrient-file-about-us.html\n        - text: . Find detailed information on up to 173 nutrients including fat, protein, energy, vitamins and minerals. Learn more about the\n        - link \"2026 Canadian Nutrient File (CNF)\" [ref=f2e59] [cursor=pointer]:\n          - /url: https://open.canada.ca/data/en/dataset/1b6139bd-ed7e-4043-bc28-ff00e10f3109/resource/86483321-6c76-4a5f-9061-04b9a0a48a8d\n        - text: .\n\n----\n\n- generic [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tablist \"Explore the Canadian Nutrient File\" [ref=f2e202]:\n          - tab \"Search by food\" [selected] [ref=f2e203] [cursor=pointer]\n          - tab \"Search by nutrient\" [ref=f2e204] [cursor=pointer]\n          - tab \"Compare foods\" [ref=f2e205] [cursor=pointer]\n        - status [ref=f2e206]: 2 foods.\n        - tabpanel \"Search by food\" [ref=f2e207]:\n\n----\n\n- generic [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - note \"Instructions\" [ref=f2e208]:\n            - paragraph [ref=f2e219]:\n              - code [ref=f2e221]: raw\n              - text: . Select\n              - strong [ref=f2e222]: Inspect\n              - text: beside a food to see its nutrient values and available portions.\n          - generic [ref=f2e225]:\n            - generic [ref=f2e226]:\n              - generic [ref=f2e227]: Food name"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>document.body.innerText.split('\\n').slice(-100).join('\\n')"
+  },
+  "s": 0.51,
+  "chars": 2620,
+  "text": "### Result\n\"\\nMoisture (g)\\tProximates\\t43.85\\t4\\t1.076\\tNutrient analyzed in a Canadian government lab\\nAsh, total (g)\\tProximates\\t3.68\\t4\\t0.228\\tNutrient analyzed in a Canadian government lab\\nProtein (g)\\tProximates\\t24.68\\t4\\t0.4\\tNutrient analyzed in a Canadian government lab\\nFat (total lipids) (g)\\tProximates\\t23.71\\t4\\t—\\nNo value reported\\n\\tNutrient analyzed in a Canadian government lab\\nCarbohydrate, total (by difference) (g)\\tProximates\\t4.09\\t—\\nNo value reported\\n\\t—\\nNo value reported\\n\\tCalculated from analytical Canadian data\\nAlcohol (g)\\tProximates\\t0.00\\t0\\t—\\nNo value reported\\n\\tNo change from USDA\\nEnergy (kCal)\\tProximates\\t330\\t—\\nNo value reported\\n\\t—\\nNo value reported\\n\\tCalculated from analytical Canadian data\\nEnergy (kJ)\\tProximates\\t1,380\\t—\\nNo value reported\\n\\t—\\nNo value reported\\n\\tCalculated from analytical Canadian data\\nFibre, total dietary (g)\\tCarbohydrates\\t0.0\\t0\\t—\\nNo value reported\\n\\tNo change from USDA\\nSugars, total (g)\\tCarbohydrates\\t0.55\\t4\\t—\\nNo value reported\\n\\tNutrient analyzed in a Canadian government lab\\nFirst\\nPrevious\\n1\\n2\\n3\\n4\\n5\\n…\\n15\\nNext\\nLast\\nInedible portion\\nLegend and units\\nBack to top \\nDownload and share\\nDownload data package\\n\\nSave a ZIP with the Open Government nutrient data tables and file descriptions.\\n\\nDownload filename\\nDownload users’ guide\\n\\nSave the Canadian Nutrient File users’ guide (PDF).\\n\\nPDF filename\\nAPI query\\n\\nCopy a sample Health Infobase CNF API query (food names table). Learn more.\\n\\nAPI query URL\\nShare this view\\n\\nCopy a link to reopen this tool with the same search and filters.\\n\\nShare link\\nSuggested citation\\n\\nHealth Canada. Canadian Nutrient File, 2026 [Internet]. https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=42&q=provolone (accessed December 23, 2026).\\n\\nDate modified: 2026-12-14\\nAbout this site\\nHealth Infobase\\nContact us by email\\nGovernment of Canada\\nAll Contacts\\nDepartments and agencies\\nAbout government\\nThemes and topics\\nJobs\\nImmigration and citizenship\\nTravel and tourism\\nBusiness\\nBenefits\\nHealth\\nTaxes\\nEnvironment and natural resources\\nNational security and defence\\nCulture, history and sport\\nPolicing, justice and emergencies\\nTransport and infrastructure\\nCanada and the world\\nMoney and finance\\nScience and innovation\\nIndigenous peoples\\nVeterans and military\\nYouth\\nGovernment of Canada Corporate\\nSocial media Mobile applications About Canada.ca Terms and conditions Privacy\\n \"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>document.body.innerText.split(\\'\\\\n\\').slice(-100).join(\\'\\\\n\\')');\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "Filter.*nutrient|Rows per page.*nutrient"
+  },
+  "s": 0.07,
+  "chars": 75,
+  "text": "### Result\nNo matches found for /Filter.*nutrient|Rows per page.*nutrient/."
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('input,select')).filter(x=>x.offsetWidth).map(x=>[x.id,x.getAttribute('aria-label'),x.placeholder])"
+  },
+  "s": 0.53,
+  "chars": 1027,
+  "text": "### Result\n[\n  [\n    \"wb-srch-q\",\n    null,\n    \"Search Canada.ca\"\n  ],\n  [\n    \"food-filter\",\n    null,\n    \"\"\n  ],\n  [\n    \"food-group\",\n    null,\n    null\n  ],\n  [\n    \"food-code\",\n    null,\n    \"\"\n  ],\n  [\n    \"food-table-filter\",\n    null,\n    \"\"\n  ],\n  [\n    \"dt-length-1\",\n    \"Rows per page – Foods matching the search criteria\",\n    null\n  ],\n  [\n    \"food-profile-filter\",\n    null,\n    \"\"\n  ],\n  [\n    \"dt-length-2\",\n    \"Rows per page – Nutrient profile for Cheese, provolone (42) – 100 g of edible portion\",\n    null\n  ],\n  [\n    \"cnf-resource-archive\",\n    null,\n    \"No data package available\"\n  ],\n  [\n    \"cnf-resource-pdf\",\n    null,\n    \"PDF unavailable\"\n  ],\n  [\n    \"cnf-resource-api\",\n    null,\n    \"API query unavailable\"\n  ],\n  [\n    \"cnf-resource-share\",\n    null,\n    \"Share link unavailable\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'input,select\\')).filter(x=>x.offsetWidth).map(x=>[x.id,x.getAttribute(\\'aria-label\\'),x.placeholder])');\n```"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "#food-profile-filter",
+   "text": "calcium"
+  },
+  "s": 0.17,
+  "chars": 276,
+  "text": "### Ran Playwright code\n```js\nawait page.locator('#food-profile-filter').fill('calcium');\n```\n### Page\n- Page URL: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/?inspect=42&q=provolone&d_filter=calcium\n- Page Title: Canadian Nutrient File 2026 — Canada.ca"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Calcium (mg)",
+   "maxResults": 2
+  },
+  "s": 0.06,
+  "chars": 843,
+  "text": "### Result\nFound 1 match for \"Calcium (mg)\":\n\n- generic [ref=f2e1]:\n  - main [ref=f2e38]:\n    - generic [ref=f2e54]:\n      - generic [ref=f2e201]:\n        - tabpanel \"Search by food\" [ref=f2e207]:\n          - generic [ref=f2e449]:\n            - generic [ref=f2e490]:\n              - table [ref=f2e493]:\n                - rowgroup [ref=f2e502]:\n                  - row [ref=f2e503]:\n                    ...\n                    - 'columnheader \"Data source: activate to sort\" [ref=f2e519] [cursor=pointer]':\n                      - button \"Data source\" [ref=f2e520]\n                - rowgroup [ref=f2e522]:\n                  - row [ref=f2e629]:\n                    - rowheader \"Calcium (mg)\" [ref=f2e630]\n                    - cell \"Minerals\" [ref=f2e631]\n                    - cell \"766\" [ref=f2e632]\n                    - cell \"4\" [ref=f2e633]"
+ }
+]

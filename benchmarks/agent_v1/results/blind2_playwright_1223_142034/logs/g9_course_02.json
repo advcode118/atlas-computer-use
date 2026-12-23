@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.drps.ed.ac.uk/25-26/"
+  },
+  "s": 0.15,
+  "chars": 401,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.drps.ed.ac.uk/25-26/');\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/\n- Page Title: Degree Regulations and Programmes of Study\n- Console: 0 errors, 10 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-41-459Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-41-315Z.log#L1-L10"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "course"
+  },
+  "s": 0.06,
+  "chars": 4349,
+  "text": "### Result\nFound 8 matches for \"course\":\n\n- generic [active] [ref=f3e1]:\n  - table [ref=f3e29]:\n    - rowgroup [ref=f3e30]:\n      - row [ref=f3e31]:\n        - cell [ref=f3e32]:\n          - list [ref=f3e52]:\n            ...\n            - listitem [ref=f3e55]:\n              - link \"Browse Degree Programme Tables (DPTs)\" [ref=f3e56] [cursor=pointer]:\n                - /url: http://www.drps.ed.ac.uk/25-26/dpt/drpsindex.htm\n          - heading \"Courses\" [level=3] [ref=f3e57]\n          - list [ref=f3e59]:\n            - listitem [ref=f3e60]:\n              - link \"Introduction\" [ref=f3e61] [cursor=pointer]:\n                - /url: regulations/course_intro.php\n            - listitem [ref=f3e62]:\n              - link \"Browse by School\" [ref=f3e63] [cursor=pointer]:\n                - /url: http://www.drps.ed.ac.uk/25-26/dpt/cx_schindex.htm\n\n----\n\n- generic [active] [ref=f3e1]:\n  - table [ref=f3e29]:\n    - rowgroup [ref=f3e30]:\n      - row [ref=f3e31]:\n        - cell [ref=f3e32]:\n          - heading \"Help & Other Information\" [level=3] [ref=f3e66]\n          - list [ref=f3e68]:\n            - listitem [ref=f3e69]:\n              - link \"Course Timetable Browser\" [ref=f3e70] [cursor=pointer]:\n                - /url: https://browser.ted.is.ed.ac.uk/\n              - text: (A system to help students and staff devise curricula of timetable compatible courses)\n            - listitem [ref=f3e71]:\n              - link \"Prospectuses\" [ref=f3e72] [cursor=pointer]:\n                - /url: http://www.ed.ac.uk/studying/\n\n----\n\n- generic [active] [ref=f3e1]:\n  - table [ref=f3e29]:\n    - rowgroup [ref=f3e30]:\n      - row [ref=f3e31]:\n        - cell [ref=f3e75]:\n          - table [ref=f3e76]:\n            - rowgroup [ref=f3e77]:\n              - row [ref=f3e78]:\n                - cell [ref=f3e79]:\n                  - table [ref=f3e80]:\n                    - rowgroup [ref=f3e81]:\n                      - row [ref=f3e92]:\n                        - cell [ref=f3e93]:\n                          - link \"Glossary\" [ref=f3e94] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/GlossaryofTerms2022-23.pdf\n                      - row [ref=f3e95]:\n                        - cell [ref=f3e96]:\n                          - link \"Search DPTs and Courses\" [ref=f3e97] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/dpt/cx_search.htm\n                      - row [ref=f3e98]:\n                        - cell [ref=f3e99]:\n\n----\n\n- generic [active] [ref=f3e1]:\n  - table [ref=f3e29]:\n    - rowgroup [ref=f3e30]:\n      - row [ref=f3e31]:\n        - cell [ref=f3e75]:\n          - table [ref=f3e76]:\n            - rowgroup [ref=f3e77]:\n              - row [ref=f3e78]:\n                - cell [ref=f3e79]:\n                  - table [ref=f3e80]:\n                    - rowgroup [ref=f3e81]:\n                      - row [ref=f3e111]:\n                        - cell [ref=f3e112]:\n                          - link \"Browse DPTs\" [ref=f3e113] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/dpt/drpsindex.htm\n                      - row [ref=f3e114]:\n                        - cell \"Courses\" [ref=f3e115]\n                      - row [ref=f3e116]:\n                        - cell [ref=f3e117]:\n                          - link \"Introduction\" [ref=f3e118] [cursor=pointer]:\n                            - /url: http://www.drps.ed.ac.uk/25-26/regulations/course_intro.php\n                      - row [ref=f3e119]:\n                        - cell [ref=f3e120]:\n                          - link \"Humanities and Social Science\" [ref=f3e121] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f3e1]:\n  - table [ref=f3e29]:\n    - rowgroup [ref=f3e30]:\n      - row [ref=f3e31]:\n        - cell [ref=f3e75]:\n          - table [ref=f3e76]:\n            - rowgroup [ref=f3e77]:\n              - row [ref=f3e78]:\n                - cell [ref=f3e79]:\n                  - table [ref=f3e80]:\n                    - rowgroup [ref=f3e81]:\n                      - row\n                      - row [ref=f3e130]:\n                        - cell [ref=f3e131]:\n                          - link \"Course Timetable Browser\" [ref=f3e132] [cursor=pointer]:\n                            - /url: https://browser.ted.is.ed.ac.uk\n                      - row [ref=f3e133]:\n                        - cell [ref=f3e134]:"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_musi.htm"
+  },
+  "s": 0.22,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_musi.htm');\n```\n### Page\n- Page URL: https://www.drps.ed.ac.uk/25-26/dpt/cx_sb_musi.htm\n- Page Title: Course Catalogue - Music\n- Console: 2 errors, 2 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-44-908Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-44-697Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Creative Music Technology"
+  },
+  "s": 0.07,
+  "chars": 636,
+  "text": "### Result\nFound 1 match for \"Creative Music Technology\":\n\n- generic [active] [ref=f4e1]:\n  - table [ref=f4e30]:\n    - rowgroup [ref=f4e31]:\n      - row [ref=f4e32]:\n        - cell [ref=f4e33]:\n          - table [ref=f4e61]:\n            - rowgroup [ref=f4e68]:\n              - row [ref=f4e97]:\n                - cell \"MUSI08057\" [ref=f4e98]\n                - cell \"SV1\" [ref=f4e99]\n                - cell [ref=f4e100]:\n                  - link \"Creative Music Technology\" [ref=f4e101] [cursor=pointer]:\n                    - /url: cxmusi08057.htm\n                - cell \"Semester 1\" [ref=f4e102]\n                - cell \"20\" [ref=f4e103]"
+ }
+]

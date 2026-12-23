@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.mom.gov.sg/employment-practices/public-holidays"
+  },
+  "s": 2.63,
+  "chars": 428,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.mom.gov.sg/employment-practices/public-holidays');\n```\n### Page\n- Page URL: https://www.mom.gov.sg/employment-practices/public-holidays\n- Page Title: Public holidays\n- Console: 19 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-22-58-440Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-22-56-595Z.log#L1-L20"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Deepavali"
+  },
+  "s": 0.05,
+  "chars": 872,
+  "text": "### Result\nFound 2 matches for \"Deepavali\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e60]:\n      - generic [ref=e63]:\n        - generic [ref=e66]:\n          - generic [ref=e77]:\n            - generic [ref=e82]:\n              - table \"RptHoliday Tab content\" [ref=e83]:\n                - rowgroup [ref=e95]:\n                  - row [ref=e146]:\n                    - cell \"8 November 2026\" [ref=e147]\n                    - cell \"Sunday\" [ref=e148]\n                    - cell [ref=e149]:\n                      - img \"Deepavali\" [ref=e150]\n                    - cell [ref=e151]:\n                      - text: Deepavali\n                      - emphasis [ref=e152]: Monday, 9 November 2026, will be a public holiday if your rest day falls on 8 November 2026.\n                  - row [ref=e153]:\n                    - cell \"25 December 2026\" [ref=e154]"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "2027",
+   "maxResults": 3
+  },
+  "s": 0.06,
+  "chars": 642,
+  "text": "### Result\nFound 2 matches for \"2027\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e60]:\n      - generic [ref=e63]:\n        - generic [ref=e66]:\n          - generic [ref=e77]:\n            - navigation \"RptHoliday\" [ref=e78]:\n              - link \"2025\" [ref=e79] [cursor=pointer]:\n                - /url: \"#Year-2025\"\n              - link \"2026\" [ref=e80] [cursor=pointer]:\n                - /url: \"#Year-2026\"\n              - link \"2027\" [ref=e81] [cursor=pointer]:\n                - /url: \"#Year-2027\"\n            - text:  \n            - generic [ref=e82]:\n              - table \"RptHoliday Tab content\" [ref=e83]:"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "e81"
+  },
+  "s": 1.15,
+  "chars": 310,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: '2027' }).click();\n```\n### Page\n- Page URL: https://www.mom.gov.sg/employment-practices/public-holidays\n- Page Title: Public holidays\n- Console: 19 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-03-379Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Deepavali"
+  },
+  "s": 0.03,
+  "chars": 750,
+  "text": "### Result\nFound 2 matches for \"Deepavali\":\n\n- generic [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e60]:\n      - generic [ref=e63]:\n        - generic [ref=e66]:\n          - generic [ref=e77]:\n            - generic [ref=e212]:\n              - table \"RptHoliday Tab content\" [ref=e215]:\n                - rowgroup [ref=e227]:\n                  - row [ref=e277]:\n                    - cell \"28 October 2027\" [ref=e278]\n                    - cell \"Thursday\" [ref=e279]\n                    - cell [ref=e280]:\n                      - img \"Deepavali\" [ref=e281]\n                    - cell \"Deepavali\" [ref=e282]\n                  - row [ref=e283]:\n                    - cell \"25 December 2027\" [ref=e284]\n                    - cell \"Saturday\" [ref=e285]"
+ }
+]

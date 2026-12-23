@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/search/Designed%20for%20Active%20Service"
+  },
+  "s": 1.59,
+  "chars": 459,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/search/Designed%20for%20Active%20Service');\n```\n### Page\n- Page URL: https://www.tepapa.govt.nz/search/Designed%20for%20Active%20Service\n- Page Title: Search results | Te Papa\n- Console: 3 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-19-637Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-18-054Z.log#L1-L6"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.google.com/search?q=site%3Acollections.tepapa.govt.nz+%22Designed+for+Active+Service%22"
+  },
+  "s": 1.37,
+  "chars": 854,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.google.com/search?q=site%3Acollections.tepapa.govt.nz+%22Designed+for+Active+Service%22');\n```\n### Page\n- Page URL: https://www.google.com/sorry/index?continue=https://www.google.com/search%3Fq%3Dsite%253Acollections.tepapa.govt.nz%2B%2522Designed%2Bfor%2BActive%2BService%2522%26sei%3DWdkra-iMOf6skdUPrsPVqAY&q=EhAqDFvAAEAuJlHp9w7AffdXGNqyr9kGIjDqtGfquqv4dM2hpxUM-rvBWSVfUflcYzpCoqBO4e520h5AQ1SYF1h_Z_XAh12qnHUyAVJaAUNgmI3VhOr_0pZ_\n- Page Title: https://www.google.com/search?q=site%3Acollections.tepapa.govt.nz+%22Designed+for+Active+Service%22&sei=Wdkra-iMOf6skdUPrsPVqAY\n- HTTP status: 429\n- Console: 2 errors, 2 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-23-286Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-21-920Z.log#L1-L5"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://collections.tepapa.govt.nz/"
+  },
+  "s": 1.48,
+  "chars": 423,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://collections.tepapa.govt.nz/');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/\n- Page Title: Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-25-999Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-24-552Z.log#L1-L3"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "search",
+   "maxResults": 5
+  },
+  "s": 0.03,
+  "chars": 1800,
+  "text": "### Result\nFound 7 matches for \"search\" (showing first 5):\n\n- generic [ref=f28e1]:\n  - banner [ref=f28e9]:\n    - generic [ref=f28e11]:\n      - navigation [ref=f28e18]:\n        - list [ref=f28e19]:\n          ...\n          - listitem [ref=f28e45]:\n            ...\n            - text: \", , , ,\"\n      - generic [ref=f28e50]:\n        - generic [ref=f28e52]:\n          - textbox \"Search\" [ref=f28e53]\n          - button \"Search\" [ref=f28e54] [cursor=pointer]\n        - list [ref=f28e55]:\n          - listitem [ref=f28e56]:\n            - link [ref=f28e57] [cursor=pointer]:\n\n----\n\n- generic [ref=f28e1]:\n  - banner [ref=f28e9]:\n    - generic [ref=f28e11]:\n      - generic [ref=f28e73]:\n        ...\n        - link \"INTERNATIONAL VISITOR TICKETS\" [ref=f28e83] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/visit/tickets-international-visitor-museum-entry\n  - generic [ref=f28e86]:\n    - generic [ref=f28e88]:\n      - textbox \"Search the collection\" [ref=f28e89]\n      - button \"Search\" [ref=f28e90]\n    - generic [ref=f28e91]:\n      - generic [ref=f28e92]:\n        - generic [ref=f28e93]:\n\n----\n\n- generic [ref=f28e1]:\n  - generic [ref=f28e86]:\n    - generic [ref=f28e91]:\n      - generic [ref=f28e92]:\n        ...\n        - generic [ref=f28e96]:\n          - checkbox \"With downloadable images\" [ref=f28e97]\n          - generic [ref=f28e98] [cursor=pointer]: With downloadable images\n      - generic [ref=f28e99]:\n        - link \"Search tips\" [ref=f28e100] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/discover-collections/collections-online/tips-for-searching-on-collections-online\n        - link \"Download tips\" [ref=f28e101] [cursor=pointer]:\n          - /url: https://www.tepapa.govt.nz/discover-collections/collections-online/tips-for-downloading-on-collections-online"
+ },
+ {
+  "tool": "browser_type",
+  "args": {
+   "target": "f28e89",
+   "text": "Designed for Active Service",
+   "submit": true
+  },
+  "s": 2.64,
+  "chars": 721,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Search the collection' }).fill('Designed for Active Service');\nawait page.getByRole('textbox', { name: 'Search the collection' }).press('Enter');\n```\n### Page\n- Page URL: https://collections.tepapa.govt.nz/search/Designed%20for%20Active%20Service/results?wi=false&wdi=false&q=Designed%20for%20Active%20Service&page=1\n- Page Title: Search Results for \"Designed%20for%20Active%20Service\" | Collections Online - Museum of New Zealand Te Papa Tongarewa\n- Console: 0 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-31-769Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-24-552Z.log#L4-L5"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Designed for Active Service",
+   "maxResults": 5
+  },
+  "s": 0.04,
+  "chars": 1609,
+  "text": "### Result\nFound 5 matches for \"Designed for Active Service\":\n\n- generic [active] [ref=f28e1]:\n  - generic [ref=f28e310]:\n    - generic [ref=f28e311]:\n      - link \"Collections home page\" [ref=f28e312] [cursor=pointer]:\n        - /url: /\n      - generic [ref=f28e315]:\n        - textbox \"Search the collection\" [ref=f28e316]: Designed for Active Service\n        - button \"Search\" [ref=f28e317]\n    - generic [ref=f28e318]:\n      - generic [ref=f28e319]:\n\n----\n\n- generic [active] [ref=f28e1]:\n  - generic [ref=f28e330]:\n    - generic [ref=f28e332]:\n      ...\n      - generic [ref=f28e394]:\n        ...\n        - list [ref=f28e396]:\n          ...\n          - listitem [ref=f28e481]:\n            - generic [ref=f28e482]:\n              - checkbox \"Geology (1)\" [ref=f28e483]\n              - generic [ref=f28e484] [cursor=pointer]: Geology (1)\n    - generic [ref=f28e486]:\n      - heading \"Showing 55,681 results for Designed for Active Service\" [level=2] [ref=f28e487]\n      - generic [ref=f28e488]:\n        - link \"Designed for Active Service poster Object Designed for Active Service poster New Zealand Railways Publicity Branch early 1940s GH017130\" [ref=f28e489] [cursor=pointer]:\n          - /url: /object/1156415\n          - img \"Designed for Active Service poster\" [ref=f28e492]\n          - generic [ref=f28e493]:\n            - generic [ref=f28e494]: Object\n            - heading \"Designed for Active Service poster\" [level=3] [ref=f28e495]\n            - generic [ref=f28e497]:\n              - generic [ref=f28e498]: New Zealand Railways Publicity Branch\n              - generic [ref=f28e499]: early 1940s"
+ }
+]

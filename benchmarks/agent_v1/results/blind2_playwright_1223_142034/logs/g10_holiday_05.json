@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.mom.gov.sg/employment-practices/public-holidays"
+  },
+  "s": 1.12,
+  "chars": 428,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.mom.gov.sg/employment-practices/public-holidays');\n```\n### Page\n- Page URL: https://www.mom.gov.sg/employment-practices/public-holidays\n- Page Title: Public holidays\n- Console: 15 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-23T14-23-42-642Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-23T14-23-41-536Z.log#L1-L16"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "8 February"
+  },
+  "s": 0.03,
+  "chars": 905,
+  "text": "### Result\nFound 1 match for \"8 February\":\n\n- generic [active] [ref=f16e1]:\n  - generic [ref=f16e2]:\n    - main [ref=f16e60]:\n      - generic [ref=f16e63]:\n        - generic [ref=f16e66]:\n          - generic [ref=f16e77]:\n            - generic [ref=f16e82]:\n              - table \"RptHoliday Tab content\" [ref=f16e83]:\n                - rowgroup [ref=f16e95]:\n                  - row [ref=f16e96]:\n                    ...\n                    - cell [ref=f16e99]:\n                      - img \"New Year\" [ref=f16e100]\n                    - cell \"New Year's Day\" [ref=f16e101]\n                  - row [ref=f16e102]:\n                    - cell \"17 February 2026 18 February 2026\" [ref=f16e103]: 17 February 202618 February 2026\n                    - cell \"Tuesday Wednesday\" [ref=f16e104]: TuesdayWednesday\n                    - cell [ref=f16e105]:\n                      - img \"Chinese New Year\" [ref=f16e106]"
+ }
+]

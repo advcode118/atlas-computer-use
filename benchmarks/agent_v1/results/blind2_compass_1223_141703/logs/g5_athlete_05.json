@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Merlene Ottey’s birthplace town or village on Olympedia",
+   "start_url": "https://www.olympedia.org/",
+   "values": {
+    "name": "Merlene Ottey"
+   },
+   "allow_sends": true
+  },
+  "s": 0.91,
+  "chars": 3807,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e64aee84513349d1\",\"saved_routes\":[{\"skill_id\":\"act_a6f4dc7009b80a4e\",\"task\":\"Find body height in cm of {name}\",\"params\":[\"name\"],\"steps\":[\"fill textbox \\\"Athlete search\\\" = \\\"{name}\\\"\",\"click button \\\"Go\\\"\",\"click link \\\"{name}\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_9d7259e62f\",\"steps\":[\"fill textbox \\\"Athlete search\\\" = \\\"{name}\\\"\",\"click button \\\"Go\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"\",\"ends_on\":\"/athletes/quick_search\"},{\"piece_id\":\"p_5d6702ca55\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/97826\"},{\"piece_id\":\"p_0bbcd93c00\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/36779\"},{\"piece_id\":\"p_c16a9c2504\",\"steps\":[\"click link \\\"{name}\\\"\"],\"inputs\":[\"name\"],\"starts_on\":\"/athletes/quick_search\",\"ends_on\":\"/athletes/70060\"}]}\nURL: https://www.olympedia.org/\nTITLE: Olympedia – Main Page\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"Olympedia\" href=/\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Games\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"IOC\"\n[5] button \"Sports\" near \"Games\"\n[6] button \"IOC\" near \"Games\"\n[7] button \"Statistics\" near \"Games\"\n[8] link \"Feedback\" href=/feedbacks/new\n[9] textbox \"Athlete search\" near \"Games\"\n[10] button \"Go\" near \"Games\" value=\"Go\"\n[11] link \"Home\" href=/\n[12] textbox \"Find Olympic athletes, coaches, referees and more\" near \"Advanced search\"\n[13] button \"Go\" near \"Advanced search\" value=\"Go\"\n[14] link \"Advanced search\"\n[16] link \"Róbert Hegedűs\" href=/athletes/10064\n[18] link \"Jeanette Pettersson\" href=/athletes/50304\n[20] link \"Rita Galinovskaya\" href=/athletes/2105\n[21] link \"Michael Phelps\" href=/athletes/93860\n[22] link \"USA\"\n[26] link \"URS\"\n[49] textbox \"E.g. \\\"long jump women\\\", \\\"1900 ATH\\\", \\\"1994 1998 500 m\\\"\"\n[50] button \"Go\" value=\"Go\"\n[94] textbox \"Search athlete bios, event descriptions, etc.\" near \"Text Search\"\n[95] button \"Go\" near \"Text Search\" value=\"Go\"\nPAGE TEXT:\nOlympedia\nAthletes \nCountries \nGames \nSports \nIOC \nStatistics \nFeedback\nHome\nAthletes\nAdvanced search\nRandom Olympians\nRóbert Hegedűs\nJeanette Pettersson\nRita Galinovskaya\nTop medal winners\nAthlete\tNat\tGold\tSilver\tBronze\tTotal\nMichael Phelps\tUSA\t23\t3\t2\t28\nJohannes Høsflot Klæbo\tNOR\t11\t1\t1\t13\nLarisa Latynina\tURS\nUKR\t9\t5\t4\t18\nKatie Ledecky\tUSA\t9\t4\t1\t14\nPaavo Nurmi\tFIN\t9\t3\t0\t12\nMore\nRecent deaths\nDomingo Amaisón\t\t22 December\nSamanta Bardini\t\t21 December\nKarl Brunner\t\t20 December\nAntti Niemi\t\t19 December\nPam Kilborn-Ryan\t\t19 December\nMore\nBorn today\nIon Niga\t\t1925\nAndrew Cooper\t\t1964\nMajhi Sawaiyan\t\t1983\nMariana Lobato\t\t1987\nJerol Mani\t\t2009\nMore\nLists of athletes\nOlympians Who Were on the Titanic • Olympians Who Played on Winning Super Bowl Teams • Olympians Who Were Awarded a Rhodes Scholarship • …More\nResults\nRecent Games\nRandom podium\nLightweight (≤140 pounds), Men (Boxing, 1908)\n1\tFred Grace\t\n2\tFred Spiller\t\n3\tHarry Johnson\t\nFull results\nAll-time medal table\nNOC\tGold\tSilver\tBronze\tTotal\nUnited States\tUSA\t1236\t1018\t892\t3146\nSoviet Union\tURS\t473\t376\t355\t1204\nGermany\tGER\t372\t393\t377\t1142\nPeople's Republic of China\tCHN\t330\t262\t227\t819\nGreat Britain\tGBR\t321\t351\t362\t1034\nMore\nSports\nBas\n…(more text below)\n(79 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e64aee84513349d1",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "Merlene Ottey"
+    },
+    {
+     "verb": "click",
+     "el": 10
+    }
+   ]
+  },
+  "s": 0.86,
+  "chars": 2905,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e64aee84513349d1\",\"did\":[\"- fill textbox \\\"Athlete search\\\" = \\\"Merlene Ottey\\\" -> ok\",\"- click button \\\"Go\\\" -> ok; now at https://www.olympedia.org/athletes/quick_search\"]}\nURL: https://www.olympedia.org/athletes/quick_search\nTITLE: Olympedia – Athlete Search Results\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"Olympedia\" href=/\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Countries\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"Countries\"\n[5] button \"Sports\" near \"Countries\"\n[6] button \"IOC\" near \"Countries\"\n[7] button \"Statistics\" near \"Countries\"\n[8] link \"Feedback\" href=/feedbacks/new\n[9] textbox \"Athlete search\" near \"Countries\"\n[10] button \"Go\" near \"Countries\" value=\"Go\"\n[11] link \"Home\" href=/\n[12] link \"Athletes\"\n[13] link \"Searches\"\n[14] textbox \"Find Olympic athletes, coaches, referees and more\" near \"Advanced search\" value=\"Merlene Ottey\"\n[15] button \"Go\" near \"Advanced search\" value=\"Go\"\n[16] link \"Advanced search\"\n[17] link \"Merlene Ottey-Page\" near \"72229 Merlene Ottey-Page JAM\" href=/athletes/72229\n[18] link \"JAM\"\n[19] link \"SLO\"\n[20] link \"Photo of Merlene Ottey-Page\" near \"72229 Merlene Ottey-Page JAM\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/72229.jpg\n[21] link \"Merlene Frazer\" near \"72210 Merlene Frazer JAM Olympics ATH 1996—2000\" href=/athletes/72210\n[23] link \"Photo of Merlene Frazer\" near \"72210 Merlene Frazer JAM Olympics ATH 1996—2000\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/72210.jpg\n[24] link \"Milt Ottey\" near \"66204 Milt Ottey CAN Olympics ATH 1984—1988\" href=/athletes/66204\n[25] link \"CAN\" near \"66204 Milt Ottey CAN Olympics ATH 1984—1988\"\n[26] link \"Photo of Milt Ottey\" near \"66204 Milt Ottey CAN Olympics ATH 1984—1988\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/66204.jpg\n[27] link \"Tom Ottey\" near \"78867 Tom Ottey USA Olympics ATH 1932\" href=/athletes/78867\n[28] link \"USA\" near \"78867 Tom Ottey USA Olympics ATH 1932\"\n[29] link \"Photo of Tom Ottey\" near \"78867 Tom Ottey USA Olympics ATH 1932\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/78867.jpg\nPAGE TEXT:\nOlympedia\nAthletes \nCountries \nGames \nSports \nIOC \nStatistics \nFeedback\nHome\nAthletes\nSearches\nSearch Results\nAthlete search\nAdvanced search\n4 athletes found.\nID\tName\tNation(s)\tRole(s)\tSport(s)\tEra\t\n72229\tMerlene Ottey-Page\tJAM\nSLO\tOlympics/Opening Flagbearer\tATH\t1980—2004\t\n72210\tMerlene Frazer\tJAM\tOlympics\tATH\t1996—2000\t\n66204\tMilt Ottey\tCAN\tOlympics\tATH\t1984—1988\t\n78867\tTom Ottey\tUSA\tOlympics\tATH\t1932\t\nDid you know?\nAt the 2020 Olympics Alessandra Perilli won the first ever Olympic medal for San Marino.\nLogin | Statistics | About | Image Credits | FAQ | Feedback\n© OlyMADMen 2006 — 2026\n(9 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e64aee84513349d1",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 17
+    },
+    {
+     "verb": "look",
+     "value": "Born"
+    }
+   ]
+  },
+  "s": 0.69,
+  "chars": 1268,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e64aee84513349d1\",\"did\":[\"- click link \\\"Merlene Ottey-Page\\\" -> ok; now at https://www.olympedia.org/athletes/72229\"]}\nURL: https://www.olympedia.org/athletes/72229\nTITLE: Olympedia – Merlene Ottey-Page\nELEMENTS (use the number in `el`):\n[1] link \"Olympedia\" href=/\n[2] button \"Athletes\" near \"Countries\"\n[3] button \"Countries\" near \"Games\"\n[4] button \"Games\" near \"Countries\"\n[5] button \"Sports\" near \"Countries\"\n[6] button \"IOC\" near \"Countries\"\n[7] button \"Statistics\" near \"Countries\"\n[9] textbox \"Athlete search\" near \"Countries\"\n[10] button \"Go\" near \"Countries\" value=\"Go\"\n[13] link \"Photo of Merlene Ottey-Page\" href=https://olympedia-photos.s3.us-east-1.amazonaws.com/72229.jpg\n[24] link \"Milt Ottey\" href=/athletes/66204\nPAGE TEXT:\nOlympedia\nAthletes \nCountries \nGames \nSports \nIOC \nStatistics \nFeedback\nHome\nAthletes\nMerlene Ottey-Page\nMerlene Ottey-P\n…\nLINES THAT SAY \"Born\":\nFull name\tMerlene Joyce•Ottey-Page\nUsed name\tMerlene•Ottey-Page\nBorn\t10 May 1960 in Cold Spring, Hanover\tJAM\nMeasurements\t175 cm / 62 kg\nAffiliations\tAD Mass — Ljubljana, Ljubljana\tSLO\n(73 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e64aee84513349d1",
+   "answer": "Cold Spring",
+   "evidence": "Born\t10 May 1960 in Cold Spring, Hanover\tJAM"
+  },
+  "s": 0.13,
+  "chars": 185,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Cold Spring\",\"evidence\":\"Born 10 May 1960 in Cold Spring, Hanover JAM\",\"url\":\"https://www.olympedia.org/athletes/72229\",\"by\":\"you\",\"saved\":true}"
+ }
+]
