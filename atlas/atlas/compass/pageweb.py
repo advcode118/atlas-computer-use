@@ -292,6 +292,7 @@ class BrowserThread:
         self._current_tab = None
         ctx.route("**/*", self._dispatch_route)
         ctx.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
+        ctx.add_init_script(_NO_UNLOAD_SEND_JS)
         ctx.on("page", self._on_context_page)
         self._warm_context = ctx
         self._warm_browser = browser
@@ -625,8 +626,10 @@ def _guard_for(web: Web, refused: list | None = None):
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.
             path, step = urlsplit(request.url).path, getattr(web, "_step", "")
-            asks = _SEARCHY.search(path) and not getattr(web, "_does", False) or (
-                step == "asks" and request.method.upper() == "POST" and not _ACTS.search(path) and not _other_site(request))
+            asks = request.method.upper() == "POST" and (
+                _SEARCHY.search(path) and not getattr(web, "_does", False)
+                or step == "asks" and not _ACTS.search(path) and not _other_site(request)
+            )
             if (web._acted or request.is_navigation_request()) and (not asks or web._sends_nothing or _also_acts(request)):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly,
                 # and so is whatever it posts when the step only opened a link.
@@ -684,6 +687,37 @@ def _new_page_soon(web: Web, request) -> None:
         pass
 
 
+# Chromium runs keepalive fetches and pagehide/unload sends outside the tab's CDP Fetch interceptor when a tab navigates or closes.
+# Strip keepalive on mutating fetches so they stay under the route guard, and drop mutating sends once pagehide/unload begins.
+_NO_UNLOAD_SEND_JS = """(() => {
+  const safe = new Set(['GET', 'HEAD', 'OPTIONS']);
+  let leaving = false;
+  addEventListener('pagehide', () => { leaving = true; }, true);
+  addEventListener('unload', () => { leaving = true; }, true);
+  const origFetch = window.fetch;
+  if (origFetch) {
+    window.fetch = function(input, init) {
+      const isReq = typeof Request !== 'undefined' && input instanceof Request;
+      const m = String((init && init.method) || (isReq && input.method) || 'GET').toUpperCase();
+      if (!safe.has(m)) {
+        if (leaving) return Promise.reject(new TypeError('Blocked during unload'));
+        if (init && init.keepalive) init = Object.assign({}, init, {keepalive: false});
+        else if (isReq && input.keepalive) input = new Request(input, {keepalive: false});
+      }
+      return origFetch.call(this, input, init);
+    };
+  }
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(m) { this._compassM = String(m || 'GET').toUpperCase(); return origOpen.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function() { if (leaving && !safe.has(this._compassM || 'GET')) return; return origSend.apply(this, arguments); };
+  if (navigator.sendBeacon) {
+    const origBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = function() { return leaving ? false : origBeacon.apply(navigator, arguments); };
+  }
+})();"""
+
+
 def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):
     """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
     if web._approved or getattr(web, "_fresh", False):
@@ -694,6 +728,7 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
         context.route("**/*", _guard_for(web, refused))
         if not web._approved:
             context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
+            context.add_init_script(_NO_UNLOAD_SEND_JS)
         tab = context.new_page()
         return tab, context
     context = thread._ensure_warm_context(browser)
@@ -705,20 +740,22 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
 
 
 def _close_tab(tab, own_context, thread: BrowserThread | None = None) -> None:
-    if thread is not None:
-        for popup in thread._tab_popups.pop(tab, []):
+    popups = thread._tab_popups.pop(tab, []) if thread is not None else []
+    for popup in popups:
+        try:
+            popup.close()
+        except Exception:  # noqa: BLE001
+            pass
+        if thread is not None:
             thread._page_guards.pop(popup, None)
-            try:
-                popup.close()
-            except Exception:  # noqa: BLE001
-                pass
-        thread._page_guards.pop(tab, None)
-        if thread._current_tab is tab:
-            thread._current_tab = None
     try:
         tab.close()
     except Exception:  # noqa: BLE001
         pass
+    if thread is not None:
+        thread._page_guards.pop(tab, None)
+        if thread._current_tab is tab:
+            thread._current_tab = None
     if own_context is not None:
         try:
             own_context.close()
@@ -731,6 +768,7 @@ def _context(browser, web: Web, refused: list | None = None):
     context.route("**/*", _guard_for(web, refused))
     if not web._approved:
         context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
+        context.add_init_script(_NO_UNLOAD_SEND_JS)
     return context
 
 

@@ -86,7 +86,7 @@ class _Session:
     offered: bool = False  # opened beside an offer of saved routes, one of which may be chosen instead
     rest: tuple[dict, str] | None = None  # the route and how it was found, when it can go on after the one step that failed
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
-    seen_chrome: set[tuple[str, str, str]] = field(default_factory=set)  # site header/nav/footer elements actually shown
+    seen_chrome: set[tuple[str, str, str, str, str]] = field(default_factory=set)  # site header/nav/footer links actually shown
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
 
@@ -491,6 +491,7 @@ class AgentActions:
                     "error": "browser session was lost or closed; call act_start without continue_session to start fresh",
                 }
             s.shown = ""  # another task: it may be another reader, so the whole page
+            s.seen_chrome.clear()
             cur_url, cur_text = s.tab.state()
             blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends)
             if blocked:
@@ -931,7 +932,8 @@ class AgentActions:
         trace.mode = "repair"
         s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
         s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") else skill["skill_id"], why
-        out = self._page(s, status="driving")
+        stop_status = ("declined" if web.yes.declined else "approval_required") if trace.confirm else "driving"
+        out = self._page(s, status=stop_status, ok=not trace.confirm)
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
         at = trace.failed_at or 0
         if how not in ("pieces", "ahead", "likely") and why in ("target_missing", "target_ambiguous") and at < len(skill["steps"]) and self.runner._named_by(
@@ -944,7 +946,7 @@ class AgentActions:
         if trace.confirm:
             declined = web.yes.declined
             web.yes.shown = "" if declined else binding(trace.confirm)
-            out.update(ok=False, status="declined" if declined else "approval_required", confirm=trace.confirm,
+            out.update(ok=False, status=stop_status, confirm=trace.confirm,
                        hint="The saved route was followed up to a step that commits to something, which was not done"
                        + (": the user said no." if declined else ". Do it with act_step if the user wants it."))
             trace.confirm, trace.failure = None, ""
@@ -958,7 +960,7 @@ class AgentActions:
         s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values), {**(skill.get("unused") or {}), **values}, look, True
         if look:
             tab.words = [*task_words(look), *tab.words]
-        out = self._page(s, status="driving", look=look, result=not skill.get("unused"))
+        out = self._page(s, status="driving", look=look, result=(answer is not None and not skill.get("unused")))
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
                               **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}
         out["hint"] = ("Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording."
@@ -996,15 +998,18 @@ class AgentActions:
     def _page(self, s: _Session, *, status: str, ok: bool = True, whole: bool = False, look: str = "", result: bool = False) -> dict[str, Any]:
         was, s.obs, look = s.obs, s.tab.observe(), look or s.look
         s.touched = time.monotonic()
+        if status in ("approval_required", "declined"):
+            whole, look, result = True, "", False
         same_page = bool(was) and str(was.get("url") or "").partition("#")[0] == str(s.obs.get("url") or "").partition("#")[0]
+        origin = urlsplit(str(s.obs.get("url") or "")).netloc.lower()
         before, s.shown = s.shown, told.view(s.obs, whole=whole, look=look, skip_chrome=None if (whole or same_page) else s.seen_chrome, result=result)
         shown_ids = {int(m) for m in re.findall(r"(?m)^\[(\d+)\] ", s.shown)}
         s.seen_chrome.update(
-            (e["role"], _low(e.get("name")), str(e.get("href") or ""))
+            (origin, e["role"], _low(e.get("name")), str(e.get("href") or ""), _low(e.get("near")))
             for e in s.obs.get("els") or []
-            if e.get("chrome") and e["role"] in ("link", "button") and e.get("i") in shown_ids
+            if e.get("chrome") and e["role"] == "link" and e.get("i") in shown_ids
         )
-        page = ("" if status in ("approval_required", "declined") else what_changed(before, s.shown)) or s.shown
+        page = ("" if whole else what_changed(before, s.shown)) or s.shown
         out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why

@@ -132,3 +132,31 @@ def test_an_address_that_ends_in_the_noun_pay_does_not_act_by_being_opened():
 
     assert not any(OPENED_ACTS.search(x) for x in ("/calculate-your-redundancy-pay/y/2020-01-02", "/holiday-pay", "/payments-explained", "/sending-parcels"))
     assert all(OPENED_ACTS.search(x) for x in ("/pay", "/invoice/12/pay", "/pay-now", "/review-and-pay", "/quick-pay/3", "/cancel/12", "/vote", "/unsubscribe"))
+
+
+def test_select_onchange_post_stops_without_approval(agent, shop):  # noqa: F811
+    html = "<label>Theme <select aria-label=Theme onchange=\"fetch('/prefs',{method:'POST',body:this.value});o.textContent=this.value\"><option>-<option>Dark<option>Light</select></label><p id=o></p>"
+    a, s = agent("/prefs-page", html)
+    r = a.step(s["session_id"], [{"verb": "choose", "el": at(s, "Theme"), "value": "Dark"}])
+    assert r["status"] == "approval_required" and not any(w["path"] == "/prefs" for w in shop.writes), r
+
+
+@pytest.mark.parametrize("method", ["DELETE", "PUT"])
+def test_non_post_method_on_search_path_stops_without_approval(agent, shop, method):  # noqa: F811
+    html = f"<button onclick=\"fetch('/search',{{method:'{method}',body:'x'}}).then(()=>{{o.textContent='done'}})\">Search</button><p id=o></p>"
+    a, s = agent("/search-method", html)
+    r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Search"), "value": ""}])
+    assert r["status"] == "approval_required" and not any(w["path"] == "/search" for w in shop.writes), r
+
+
+def test_pagehide_keepalive_post_on_tab_close_is_blocked(agent, shop):  # noqa: F811
+    import time
+
+    html = "<script>addEventListener('pagehide',()=>fetch('/bye',{method:'POST',body:'x',keepalive:true}))</script><button onclick=\"o.textContent='hi'\">Show</button><p id=o></p>"
+    a, s = agent("/bye-page", html)
+    r = a.step(s["session_id"], [{"verb": "click", "el": at(s, "Show"), "value": ""}])
+    assert r["status"] == "driving", r
+    a.close(s["session_id"])
+    time.sleep(0.35)
+    assert not any(w["path"] == "/bye" for w in shop.writes), shop.writes
+

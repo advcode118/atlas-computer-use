@@ -15,11 +15,26 @@ from compass.actions import _low, render_observation
 LINK_CHARS = 400  # of links that say nothing of the task
 NEAR_CHARS = 800  # of links that do
 CONTROL_CHARS = 1800  # of boxes, buttons and lists
-RESULT_CONTROLS = 600  # on a result page saved steps already reached
+RESULT_CONTROLS = 1200  # on a result page saved steps already reached
 ALIKE = ("close", "?", "\u00d7", "x", "more", "share", "read more", "")  # told once
 _SKIP_LINK = re.compile(r"^\s*skip to (?:main |the )?(?:content|navigation|footer|search|about)\b", re.I)
-_NAV_KEEP = re.compile(r"^(?:next|prev(?:ious)?|back|continue|more|load more|show more|[1-9]\d?)$", re.I)
+_NAV_KEEP = re.compile(
+    r"^(?:next(?:\s+page)?|prev(?:ious)?(?:\s+page)?|back|continue|more|load more|show more|view all|see all|page\s+\d+|[1-9]\d?|[<>«»←→‹›])$",
+    re.I,
+)
+_STATEFUL_CHROME = re.compile(
+    r"\b(?:cart|basket|bag|checkout|account|profile|sign ?out|log ?out|sign ?in|log ?in|menu|notifications?|inbox|messages?)\b",
+    re.I,
+)
 _FILE_HREF = re.compile(r"\.(?:pdf|csv|xlsx?|zip|json|xml|docx?|txt)(?:$|[?#])", re.I)
+_NEAR_INFO = re.compile(r"[\d$£€¥@:]")
+_ACT_BTN = re.compile(r"\b(?:order|buy|pay|checkout|remove|delete|cancel|unsubscribe|confirm|submit|send|post|apply)\b", re.I)
+_KEEP_CHROME_LINE = re.compile(
+    r"\b(?:error|fail(?:ed|ure)?|warn(?:ing)?|invalid|declined|denied|expired|overdue|alert|notice|"
+    r"free|total|subtotal|shipping|tax|discount|refund|non-?refundable|out of stock|sold out|unavailable|"
+    r"confirm|approved|pending|cancelled|canceled|cart|basket|bag|item|signed in|logged in|welcome back)\b",
+    re.I,
+)
 MENU = 5  # this many lines in a row that only name links are a menu
 TEXT, MORE = 1000, 700  # the start of the text, and lines further down that speak of the task
 FOUND = 1200
@@ -46,7 +61,8 @@ def _cut(
     words: list[str],
     found: bool = False,
     *,
-    skip_chrome: set[tuple[str, str, str]] | None = None,
+    skip_chrome: set[tuple[str, str, str, str, str]] | None = None,
+    origin: str = "",
     result: bool = False,
 ) -> list[dict]:
     """The elements worth telling, in page order: a dialog's, those that speak of the task, main-page controls before
@@ -69,7 +85,16 @@ def _cut(
         unique = alike[(role, name_low)] == 1
         about = _about(out_e, words)
         href = str(out_e.get("href") or "")
-        keep_href = about or not unique or letters <= 2 or href.startswith("http") or "?" in href or bool(_FILE_HREF.search(href))
+        href_low = _low(href)
+        keep_href = (
+            about
+            or not unique
+            or letters <= 2
+            or href_low.startswith(("http", "mailto:", "tel:"))
+            or "?" in href
+            or bool(_FILE_HREF.search(href))
+            or any(w in href_low for w in words)
+        )
         if role == "link" and not keep_href:
             out_e["href"] = ""
         else:
@@ -80,9 +105,16 @@ def _cut(
         drop_near = (
             not near
             or near_low in name_low
-            or beside[out_e.get("near")] > 3
+            or (beside[out_e.get("near")] > 3 and unique and role in ("link", "button", "tab", "menuitem") and not near_about)
             or (role == "link" and unique and len(name_raw.strip()) >= 3 and not near_about)
-            or (role in ("button", "tab", "menuitem") and unique and len(name_raw.strip()) >= 8 and not near_about)
+            or (
+                role in ("button", "tab", "menuitem")
+                and unique
+                and len(name_raw.strip()) >= 8
+                and not near_about
+                and not _NEAR_INFO.search(near)
+                and not _ACT_BTN.search(name_low)
+            )
         )
         out_e["near"] = "" if drop_near else near[:60]
         return out_e
@@ -94,13 +126,14 @@ def _cut(
         enumerate(cleaned),
         key=lambda x: (
             not x[1].get("in_dialog"),
-            not _about(x[1], words),
+            not _about(els[x[0]], words),
             bool(x[1].get("chrome")) and x[1]["role"] in ("link", "button", "img") and not _NAV_KEEP.match(_low(x[1].get("name"))),
             x[0],
         ),
     )
     for i, e in order:
         raw_href = str(els[i].get("href") or "")
+        raw_near = _low(els[i].get("near"))
         name, about = _low(e.get("name")), _about(els[i], words)
         if not e.get("in_dialog") and not about:
             if e["role"] == "link" and _SKIP_LINK.match(name):
@@ -108,9 +141,10 @@ def _cut(
             if (
                 skip_chrome
                 and e.get("chrome")
-                and e["role"] in ("link", "button")
+                and e["role"] == "link"
                 and not _NAV_KEEP.match(name)
-                and (e["role"], name, raw_href) in skip_chrome
+                and not _STATEFUL_CHROME.search(name)
+                and (origin, e["role"], name, raw_href, raw_near) in skip_chrome
             ):
                 continue
         if (found or result) and not e.get("in_dialog") and (e["role"] == "img" or e["role"] == "button" and (e["role"], name) in seen and not about):
@@ -151,7 +185,7 @@ def view(
     *,
     whole: bool = False,
     look: str = "",
-    skip_chrome: set[tuple[str, str, str]] | None = None,
+    skip_chrome: set[tuple[str, str, str, str, str]] | None = None,
     result: bool = False,
 ) -> str:
     """The page for an agent. ``whole``: with nothing left out. ``look``: words it searches for; where they are found, the lines
@@ -160,22 +194,25 @@ def view(
         return render_observation({**obs, "els": [_few(e, obs.get("words") or []) for e in obs.get("els") or []]})
     words = [w for w in obs.get("words") or [] if len(w) > 2]
     els, raw_text = obs.get("els") or [], str(obs.get("text") or "")
-    main_text = str(obs.get("main_text") or "")
-    if len(main_text) >= 80:
-        # Keep <main> plus any non-main lines that carry data, status, media labels, or task words; drop pure header/footer boilerplate.
-        in_main = {_low(x) for x in main_text.split("\n") if _low(x)}
+    chrome_text = str(obs.get("chrome_text") or "")
+    if chrome_text and len(raw_text) > len(chrome_text) + 40:
+        # Drop pure boilerplate lines from top-level header/nav/footer chrome; leave main, aside, alerts, toasts, and any line with data/status intact.
+        in_chrome = {_low(x) for x in chrome_text.split("\n") if _low(x)}
         text = "\n".join(
             ln for ln in raw_text.split("\n")
-            if (low_ln := _low(ln)) in in_main
+            if (low_ln := _low(ln)) not in in_chrome
             or ln.startswith(("Box ", "Picture ", "Dialog: "))
             or ":" in ln
-            or bool(re.search(r"\d", ln))
+            or bool(_NEAR_INFO.search(ln))
+            or bool(_KEEP_CHROME_LINE.search(ln))
             or any(w in low_ln for w in words)
         )
     else:
         text = raw_text
     near = _around(raw_text, look, loose=False) if look else []
-    kept = _cut(els, words, bool(near), skip_chrome=skip_chrome, result=result)
+    from urllib.parse import urlsplit
+    origin = urlsplit(str(obs.get("url") or "")).netloc.lower()
+    kept = _cut(els, words, bool(near), skip_chrome=skip_chrome, origin=origin, result=result)
     names = {_low(e.get("name")) for e in els if e["role"] in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
     boxes = {_low(f'Box "{e.get("name")}": {e["value"]}') for e in kept if e.get("value")}  # told with the element
     listed = _listed(els, [_low(x) for x in text.split("\n")])
