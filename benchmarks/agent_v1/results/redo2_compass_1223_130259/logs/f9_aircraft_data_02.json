@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up aircraft ICAO type code DH8D (Dash 8-400) maximum range in nautical miles",
+   "start_url": "https://doc8643.com/aircraft/DH8D",
+   "values": {
+    "code": "DH8D",
+    "name": "Dash 8-400"
+   },
+   "look": "Range"
+  },
+  "s": 1.07,
+  "chars": 1204,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0135509f566a2626\"}\nURL: https://doc8643.com/aircraft/DH8D\nTITLE: DE HAVILLAND CANADA DHC-8-400 Dash 8 DH8D — ICAO Type Designator L2T M/E\nELEMENTS (use the number in `el`):\n[1] textbox \"Search ICAO or model (/)...\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[5] link \"AIRCRAFT\" href=/aircrafts\n[14] link \"Aircraft\" near \"Home\" href=/aircrafts\n[15] button \"Animation\" near \"DH8D\"\n[18] link \"Code C\" href=/reference#aerodrome-code\n[19] link \"Codes guide →\" href=/reference\n[22] link \"Code C (24 m to < 36 m)\" near \"Aerodrome Reference Code\" href=/reference#aerodrome-code\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare DH8D as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"DH8D\": DE HAVILLAND CANADA DHC-8-400 Dash 8 BOMBARDIER DHC-8-400 Dash 8 DH8D aircraft photograph\nPicture \"DH8D\"\n…\nLINES THAT SAY \"Range\":\nFuel Capacity (ltr)\n6710\nMaximum Range (Nm)\n1290\nPersons On Board\n(14 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0135509f566a2626",
+   "answer": "1290",
+   "evidence": "Maximum Range (Nm)\n1290"
+  },
+  "s": 0.06,
+  "chars": 150,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1290\",\"evidence\":\"Maximum Range (Nm) 1290\",\"url\":\"https://doc8643.com/aircraft/DH8D\",\"by\":\"you\",\"saved\":true}"
+ }
+]

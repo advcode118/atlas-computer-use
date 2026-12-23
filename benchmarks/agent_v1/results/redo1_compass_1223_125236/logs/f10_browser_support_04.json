@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find first Firefox version with full support for CSS Cascade Layers",
+   "start_url": "https://caniuse.com/css-cascade-layers",
+   "values": {
+    "feature": "CSS Cascade Layers",
+    "browser": "Firefox"
+   },
+   "look": "Firefox"
+  },
+  "s": 2.81,
+  "chars": 434,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"97\",\"answers\":\"Search for CSS Cascade Layers and find first Firefox version with full support in the entry titled CSS Cascade Layers\",\"evidence\":\"97 - 161\",\"url\":\"https://caniuse.com/?search=CSS+Cascade+Layers\",\"by\":\"saved route\",\"skill_id\":\"act_0a977dfc605ee71d\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

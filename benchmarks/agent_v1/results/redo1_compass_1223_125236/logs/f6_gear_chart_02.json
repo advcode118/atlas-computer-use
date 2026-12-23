@@ -1,0 +1,122 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Choose wheel size 622 mm (700C), tyre width 28 mm, crank length 172.5 mm, chainrings 50 and 34, custom sprockets 11, 17, 28, show Gear Inches and read value for 34 with 17",
+   "start_url": "https://sheldonbrown.com/gear-calc.html",
+   "values": {
+    "wheel": "622 mm (700C)",
+    "tyre": "28 mm",
+    "crank": "172.5 mm",
+    "ring1": "50",
+    "ring2": "34",
+    "sprocket1": "11",
+    "sprocket2": "17",
+    "sprocket3": "28",
+    "units": "Gear Inches"
+   },
+   "look": "Gear Inches",
+   "allow_sends": true
+  },
+  "s": 1.42,
+  "chars": 4039,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c1014d7e7ac0b1c1\",\"saved_pieces\":[{\"piece_id\":\"p_ba12e14d99\",\"steps\":[\"choose combobox \\\"crankdiam\\\" = \\\"{crank}\\\"\",\"fill textbox \\\"nWidth\\\" = \\\"32\\\"\",\"choose combobox \\\"modeval\\\" = \\\"{unit}\\\"\",\"fill textbox \\\"ring1\\\" = \\\"{ring1}\\\"\",\"fill textbox \\\"ring2\\\" = \\\"{ring2}\\\"\",\"fill textbox \\\"rear1\\\" = \\\"{sprocket1}\\\"\",\"fill textbox \\\"rear2\\\" = \\\"{sprocket2}\\\"\",\"fill textbox \\\"rear3\\\" = \\\"{sprocket3}\\\"\",\"click button \\\"Calculate\\\"\",\"click button \\\"Calculate\\\"\"],\"inputs\":[\"crank\",\"unit\",\"ring1\",\"ring2\",\"sprocket1\",\"sprocket2\",\"sprocket3\"],\"starts_on\":\"/gear-calc.html\",\"ends_on\":\"/gear-calc.html\"}],\"hint\":\"If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\"}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator\nELEMENTS (use the number in `el`):\n[0] textbox \"q\"\n[1] button \"Search\" value=\"Search\"\n[5] button \"PayPal - The safer, easier way to pay online!\" type=image near \"Translation of this article:\"\n[9] link \"Many internal-gear hubs\" href=https://www.sheldonbrown.com/internal-gears.html\n[13] link \"an Excel spreadsheet\" near \"Peter Heinle has an Excel spreadsheet online with the tooth \" href=http://photos.airpost.net/cycling/bicycle-cassette-cogs.xls\n[14] combobox \"diameter\" value=\"622: 700C, \\\"29 inch\\\", \\\"28 x...\\\", tubulars, 28 x 1 1/2 F.13 C\" options=[\"622: 700C, \\\"29 inch\\\", \\\"28 x...\\\", tubulars, 28 x 1 1/2 F.13 Canada\", \"609: Rare Danish size, 27 x 1 1/2\", \"599: 26 x 1.25, x 1.375 -- old US size\", \"583: 700 D -- oddball size made by GT. 584 rim will work.\", \"559: 26 x 1.00- x 2.125, fatbike tires up to 5 inches wide\"] (51 in all)\n[15] textbox \"nWidth\" near \"Tire Width in mm\"\n[16] textbox \"nRollout\" near \"Rollout in mm, editable\"\n[17] combobox \"crankdiam\" near \"100 mm\" value=\"170 mm\" options=[\"172.5 mm\"] (25 in all)\n[18] combobox \"modeval\" near \"MPH @ 40 RPM\" value=\"Gain Ratios\" options=[\"Gear inches\"] (15 in all)\n[19] textbox \"ring1\" near \"Chainring(s)\"\n[20] textbox \"ring2\" near \"Chainring(s)\"\n[21] textbox \"ring3\" near \"Chainring(s)\"\n[22] combobox \"cassette\" value=\"Custom Sprocket(s)\" options=[\"Custom Sprocket(s)\"] (194 in all)\n[23]-[35] textboxs \"rear1\", one by one up to \"rear13\" (so [29] is \"rear7\")\n[36] combobox \"hubmodel\" value=\"----- No planetary (internal) gears -----\" options=[\"Sturmey-Archer 3-speed fixed gear ASC\", \"Sturmey-Archer 3-speed fixed gear S3X\", \"----- No planetary (internal) gears -----\"] (114 in all)\n[37] button \"Calculate\" value=\"Calculate\"\n[40] link \"internal-gear hubs\" href=https://www.sheldonbrown.com/internal-gears.html\n[48] link \"Gear Inches\" href=https://www.sheldonbrown.com/gloss_g.html#gearinch\n[56] link \"SRAM/Sachs internal-gear hubs\" href=https://www.sheldonbrown.com/sachs-internal.html\n[57] link \"Shimano internal-gear hubs\" href=https://www.sheldonbrown.com/nexus-mech.html\n[60] link \"Mike Sherman's gear calculator\" near \"Mike Sherman's gear calculator.\" href=https://mike-sherman.github.io/shift/\n[62] link \"\\\"Rabbit, A Singlespeed and Fixed-gear Calculator\\\"\" href=http://software.bareknucklebrigade.com/\n[63] link \"\\\"Drive ratios of bicycle hub gears\\\"\" href=http://john-s-allen.com/gears/hubratios.htm\n[79] link \"Fixed-Gear\" href=https://www.sheldonbrown.com/fixed/index.html\n[81] link \"Gears and Drivetrains\" href=https://www.sheldonbrown.com/gearing/index.html\n[89] link \"Wheels\" href=https://www.sheldonbrown.com/wheels/index.html\nPAGE TEXT:\nSheldon Brown's\nDerailer Gear/Internal-Gear Calculator\nTranslation of this article:\nFrench \nGerman \nby Sheldon \"Gain Rat\n…\nLINES THAT SAY \"Gear Inches\":\nGear units\t\nGain Ratios\nGear inches\nMeters Development\nMPH @ 40 RPM\n…\nToo high-tech for you? You can use your slide rule instead!\nGain Ratios\nGear Inches\nMeters Development\nAbout Percentages\n(55 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c1014d7e7ac0b1c1",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "28"
+    },
+    {
+     "verb": "choose",
+     "el": 17,
+     "value": "172.5 mm"
+    },
+    {
+     "verb": "choose",
+     "el": 18,
+     "value": "Gear inches"
+    },
+    {
+     "verb": "fill",
+     "el": 19,
+     "value": "50"
+    },
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "34"
+    }
+   ]
+  },
+  "s": 1.74,
+  "chars": 1377,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c1014d7e7ac0b1c1\",\"did\":[\"- fill textbox \\\"nWidth\\\" = \\\"28\\\" -> ok\",\"- choose combobox \\\"crankdiam\\\" = \\\"172.5 mm\\\" -> ok\",\"- choose combobox \\\"modeval\\\" = \\\"Gear inches\\\" -> ok\",\"- fill textbox \\\"ring1\\\" = \\\"50\\\" -> ok\",\"- fill textbox \\\"ring2\\\" = \\\"34\\\" -> ok\"]}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\nafter: [14] combobox \"diameter\" value=\"622: 700C, \\\"29 inch\\\", \\\"28 x...\\\", tubulars, 28 x 1 1/2 F.13 C\" op\n- [15] textbox \"nWidth\" near \"Tire Width in mm\"\n+ [15] textbox \"nWidth\" near \"Tire Width in mm\" value=\"28\"\nafter: [16] textbox \"nRollout\" near \"Rollout in mm, editable\"\n- [17] combobox \"crankdiam\" near \"100 mm\" value=\"170 mm\" options=[\"172.5 mm\"] (25 in all)\n- [18] combobox \"modeval\" near \"MPH @ 40 RPM\" value=\"Gain Ratios\" options=[\"Gear inches\"] (15 in all)\n- [19] textbox \"ring1\" near \"Chainring(s)\"\n- [20] textbox \"ring2\" near \"Chainring(s)\"\n+ [17] combobox \"crankdiam\" near \"100 mm\" value=\"172.5 mm\" options=[\"172.5 mm\"] (25 in all)\n+ [18] combobox \"modeval\" near \"MPH @ 40 RPM\" value=\"Gear inches\" options=[\"Gear inches\"] (15 in all)\n+ [19] textbox \"ring1\" near \"Chainring(s)\" value=\"50\"\n+ [20] textbox \"ring2\" near \"Chainring(s)\" value=\"34\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c1014d7e7ac0b1c1",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 23,
+     "value": "11"
+    },
+    {
+     "verb": "fill",
+     "el": 24,
+     "value": "17"
+    },
+    {
+     "verb": "fill",
+     "el": 25,
+     "value": "28"
+    },
+    {
+     "verb": "click",
+     "el": 37
+    }
+   ]
+  },
+  "s": 1.04,
+  "chars": 1324,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c1014d7e7ac0b1c1\",\"did\":[\"- fill textbox \\\"rear1\\\" = \\\"11\\\" -> ok\",\"- fill textbox \\\"rear2\\\" = \\\"17\\\" -> ok\",\"- fill textbox \\\"rear3\\\" = \\\"28\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator\n(The rest is as you were shown it: \"-\" lines are gone, \"+\" lines are new. act_step with steps [] gives the whole page.)\nafter: [15] textbox \"nWidth\" near \"Tire Width in mm\" value=\"28\"\n- [16] textbox \"nRollout\" near \"Rollout in mm, editable\"\n+ [16] textbox \"nRollout\" near \"Rollout in mm, editable\" value=\"2128.4\"\nafter: [22] combobox \"cassette\" value=\"Custom Sprocket(s)\" options=[\"Custom Sprocket(s)\"] (194 in all)\n- [23]-[35] textboxs \"rear1\", one by one up to \"rear13\" (so [29] is \"rear7\")\n+ [23] textbox \"rear1\" near \"(1 or more)\" value=\"11\"\n+ [24] textbox \"rear2\" near \"(1 or more)\" value=\"17\"\n+ [25] textbox \"rear3\" near \"(1 or more)\" value=\"28\"\n+ [26]-[35] textboxs \"rear4\", one by one up to \"rear13\" (so [31] is \"rear9\")\nafter: PAGE TEXT:\n+ Box \"nRollout\": 2128.4\nafter: French \n- German \n- by Sheldon \"Gain Rat\n+ Germa\nNEW ON THE PAGE:\nPicture \"Sheldon \\\"Gain Ratio\\\" Brown\": Spoke Divider\nDialog: Rollout has been calculated. Adjust it if you like, then click Calculate again to continue."
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c1014d7e7ac0b1c1",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 37
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "53.3 | 78.5"
+    }
+   ]
+  },
+  "s": 0.67,
+  "chars": 685,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c1014d7e7ac0b1c1\",\"did\":[\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://sheldonbrown.com/gear-calc.html\nTITLE: Sheldon Brown's Bicycle Gear Calculator Sticker\nTABS (switch_tab value = number): [0] https://sheldonbrown.com/gear-calc.html; [1] about:blank; [2] (current) about:blank\nELEMENTS (use the number in `el`):\n[0] button \"PRINT\" near \"120.0 81.6\" value=\"PRINT\"\nPAGE TEXT:\nThis small version of the chart can be printed, cut out, and taped to your bicycle for reference.\n120.0\t81.6\n77.7\t52.8\n47.2\t32.1\nDialog: Rollout has been calculated. Adjust it if you like, then click Calculate again to continue.\n(No line says \"53.3 | 78.5\".)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c1014d7e7ac0b1c1",
+   "answer": "52.8",
+   "evidence": "77.7\t52.8"
+  },
+  "s": 0.09,
+  "chars": 142,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"52.8\",\"evidence\":\"77.7 52.8\",\"url\":\"https://sheldonbrown.com/gear-calc.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

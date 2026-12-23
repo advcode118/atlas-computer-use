@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On caniuse.com, search for 'CSS text-wrap: balance'. What is the first Firefox version with full support (not partial or behind a flag)? Give the version number. Use the feature entry titled 'CSS text-wrap: balance'.",
+   "start_url": "https://caniuse.com/css-text-wrap-balance",
+   "values": {
+    "feature": "CSS text-wrap: balance",
+    "browser": "Firefox"
+   },
+   "look": "Firefox"
+  },
+  "s": 2.86,
+  "chars": 3772,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"49907cb8f7e7b72f\"}\nURL: https://caniuse.com/css-text-wrap-balance\nTITLE: CSS text-wrap: balance | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[0] button \"filter\"\n[3] link \"Compare browsers\" href=/ciu/comparison\n[5] link \"March 5, 2026 - New feature: Lazy loading via attribute for video & audio\" href=/loading-lazy-media\n[6] link \"Can I use\" href=/\n[7] textbox \"Search\" near \"Can I use\"\n[8] button \"Settings\" near \"Can I use\"\n[10] button \"☆\"\n[12] combobox \"\" near \"all users\" value=\"all users\" options=[\"all users\", \"all tracked\", \"tracked desktop\", \"tracked mobile\"]\n[20] button \"4 - 113 : Not supported\" near \"4 - 113\"\n[21] button \"114 - 129 : Partial support See notes: 1\" near \"114 - 129\"\n[22] button \"130 - 158 : Supported\" near \"130 - 158\"\n[23] button \"159 : Supported\" near \"159\"\n[24] button \"160 - 162 : Supported\" near \"160 - 162\"\n[25] button \"12 - 113 : Not supported\" near \"12 - 113\"\n[26] button \"114 - 129 : Partial support See notes: 1\" near \"114 - 129\"\n[27] button \"130 - 158 : Supported\" near \"130 - 158\"\n[28] button \"159 : Supported\" near \"159\"\n[29] button \"3.1 - 17.4 : Not supported\" near \"3.1 - 17.4\"\n[30] button \"17.5 - 27.2 : Supported\" near \"17.5 - 27.2\"\n[31] button \"27.3 : Supported\" near \"27.3\"\n[32] button \"27.4 - TP : Supported\" near \"27.4 - TP\"\n[33] button \"2 - 120 : Not supported\" near \"2 - 120\"\n[34] button \"121 - 161 : Supported\" near \"121 - 161\"\n[35] button \"162 : Supported\" near \"162\"\n[36] button \"163 - 165 : Supported\" near \"163 - 165\"\n[37] button \"10 - 98 : Not supported\" near \"10 - 98\"\n[38] button \"99 - 115 : Partial support See notes: 1\" near \"99 - 115\"\n[39] button \"116 - 141 : Supported\" near \"116 - 141\"\n[40] button \"142 : Supported\" near \"142\"\n[41] button \"6 - 10 : Not supported\" near \"6 - 10\"\n[42] button \"11 : Not supported\" near \"11\"\n[43] button \"159 : Supported\" near \"159\"\n[44] button \"3.2 - 17.4 : Not supported\" near \"3.2 - 17.4\"\n[45] button \"17.5 - 27.2 : Supported\" near \"17.5 - 27.2\"\n[46] button \"27.3 : Supported\" near \"27.3\"\n[47] button \"4 - 22 : Not supported\" near \"4 - 22\"\n[48] button \"23 - 30 : Partial support See notes: 1\" near \"23 - 30\"\n[49] button \"31 : Partial support See notes: 1\" near \"31\"\n[50] button \"all : Not supported\" near \"all\"\n[51] button \"12 - 12.1 : Not supported\" near \"12 - 12.1\"\n[52] button \"80 : Partial support See notes: 1\" near \"80\"\n[53] button \"15.5 : Not supported\" near \"15.5\"\n[54] button \"2.1 - 4.4.4 : Not supported\" near \"2.1 - 4.4.4\"\n[55] button \"159 : Supported\" near \"159\"\n[56] button \"162 : Supported\" near \"162\"\n[57] button \"14.9 : Not supported\" near \"14.9\"\n[58] button \"13.52 : Not supported\" near \"13.52\"\n[59] button \"2.5 : Not supported\" near \"2.5\"\n[60] button \"3.1 : Not supported\" near \"3.1\"\n[61] tab \"Notes\" near \"Notes Test on a real browser Known issues (0) Resources (6) \"\n[62] tab \"Test on a real browser\" near \"Notes Test on a real browser Known issues (0) Resources (6) \"\n[69] link \"community\" near \"Support data contributions by the GitHub community.\" href=https://github.com/Fyrd/caniuse/graphs/contributors\n[73] link \"Become a Patron!\" near \"Support via Patreon\" href=https://www.patreon.com/join/caniuse\n[76] link \"Feature index\" href=/ciu/index\n[78] link \"Feature suggestion list\" href=/issue-list\n[79] link \"Caniuse data on GitHub\" href=https://github.com/fyrd/caniuse\nPAGE TEXT:\nHome\nNews\nCompare browsers\nAbout\nMarch 5, 2026 - New feature: Lazy loading via attribute for video & audio\nCan I use \nSe\n…\nLINES THAT SAY \"Firefox\":\n*\nSafari\nFirefox\nOpera\nIE\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nBaidu Browser\n(25 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "49907cb8f7e7b72f",
+   "answer": "121",
+   "evidence": "121 - 161 : Supported"
+  },
+  "s": 0.13,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"121\",\"evidence\":\"121 - 161 : Supported\",\"url\":\"https://caniuse.com/css-text-wrap-balance\",\"by\":\"you\",\"saved\":true}"
+ }
+]

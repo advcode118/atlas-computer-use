@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On LibriVox, search for 'The Grand Babylon Hotel' by Arnold Bennett. What is the CATALOG DATE of the recording? Give it as the page shows it (yyyy-mm-dd).",
+   "start_url": "https://librivox.org/search",
+   "values": {
+    "title": "The Grand Babylon Hotel",
+    "author": "Arnold Bennett"
+   },
+   "look": "Catalog date",
+   "allow_sends": true
+  },
+  "s": 2.12,
+  "chars": 2801,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b9e558ad0f31dfa7\",\"saved_routes\":[{\"skill_id\":\"act_116938972b861428\",\"task\":\"Find total running time of {title} by {authors}\",\"params\":[\"authors\",\"title\"],\"steps\":[\"fill textbox \\\"Search LibriVox\\\" = \\\"{title}\\\"\",\"click button \\\"Search\\\"\",\"click link \\\"{title}\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://librivox.org/search?primary_key=0&search_category=author&search_page=1&search_form=get_results&search_order=alpha\nTITLE: Browse Catalog | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\" near \"Search LibriVox\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[16] link \"Thank a reader\" near \"Donate to LibriVox\"\n[18] link \"more results\" href=/author/10886\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nAuthor\nTitle\nGenre/Subject\nLanguage\nDonate to LibriVox\nThank a reader\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nBrowsing Author\nArthur William à Beckett (1844 - 1909)\nCompleted: 0 books | In progress: 0 books\nmore results\nGilbert Arthur à Beckett (1837 - 1891)\nCompleted: 1 book | In progress: 0 books\nmore results\nA Daughter of St. Joseph\nCompleted: 1 book | In progress: 0 books\nmore results\nA Member of the Order of Mercy\nCompleted: 1 book | In progress: 0 books\nmore results\nA Sister of Notre Dame\nCompleted: 2 books | In progress: 0 books\nmore results\nA-No.1 (1872 - 1944)\nCompleted: 0 books | In progress: 0 books\nmore results\nA. B.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. C. W.\nCompleted: 0 books | In progress: 0 books\nmore results\nA. E. (1867 - 1935)\nCompleted: 0 books | In progress: 0 books\nmore results\nA. G. Spalding & Bros.\nCompleted: 0 books | In progress: 0 books\nmore results\n\n…(more text below)\n(No line says \"Catalog date\".)\n(55 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b9e558ad0f31dfa7",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "The Grand Babylon Hotel"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 2.03,
+  "chars": 2085,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b9e558ad0f31dfa7\",\"did\":[\"- fill textbox \\\"Search LibriVox\\\" = \\\"The Grand Babylon Hotel\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://librivox.org/search?q=The%20Grand%20Babylon%20Hotel&search_form=advanced\"]}\nURL: https://librivox.org/search?q=The%20Grand%20Babylon%20Hotel&search_form=advanced\nTITLE: Browse Catalog | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[1] link \"Skip to content\"\n[2] link \"About\" href=/pages/about-librivox/\n[3] link \"Contact\" href=/pages/contact-librivox/\n[4] link \"Forum\" href=https://forum.librivox.org/\n[5] link \"Help\"\n[6] link \"Twitter\" href=http://twitter.com/librivox\n[7] link \"rss\" href=/pages/librivox-feeds/\n[8] textbox \"Search LibriVox\" near \"Advanced search\" value=\"The Grand Babylon Hotel\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[10] link \"Advanced search\" near \"Search LibriVox\"\n[11] link \"Author\"\n[12] link \"Title\"\n[13] link \"Genre/Subject\"\n[14] link \"Language\"\n[15] link \"Donate to LibriVox\"\n[16] link \"Thank a reader\" near \"Donate to LibriVox\"\n[18] link \"The Grand Babylon Hotel\" near \"Arnold Bennett (1867 - 1931)\" href=/the-grand-babylon-hotel-by-arnold-bennett/\n[19] link \"Arnold Bennett (1867 - 1931)\" near \"The Grand Babylon Hotel\" href=/author/263\n[20] link \"Download\" href=https://archive.org/compress/grand_babylon_0808/formats=64KB…\nPAGE TEXT:\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSearch LibriVox\nAdvanced search\nBROWSE THE CATALOG\nAuthor\nTitle\nGenre/Subject\nLanguage\nDonate to LibriVox\nThank a reader\nLibriVox recordings are Public Domain in the USA. If you are not in the USA, please verify the copyright status of these works in your own country before downloading, otherwise you may be violating copyright laws.\nTitle\t\nThe Grand Babylon Hotel\nArnold Bennett (1867 - 1931)\nComplete | Solo | English\nDownload\n189.7MB\n(No line says \"Catalog date\".)\n(2 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b9e558ad0f31dfa7",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 18
+    }
+   ]
+  },
+  "s": 0.73,
+  "chars": 1173,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b9e558ad0f31dfa7\",\"did\":[\"- click link \\\"The Grand Babylon Hotel\\\" -> ok; now at https://librivox.org/the-grand-babylon-hotel-by-arnold-bennett/\"]}\nURL: https://librivox.org/the-grand-babylon-hotel-by-arnold-bennett/\nTITLE: The Grand Babylon Hotel | LibriVox\nELEMENTS (use the number in `el`):\n[0] link \"LibriVox\" href=/\n[8] textbox \"Search LibriVox\" near \"Advanced search\"\n[9] button \"Search\" near \"Search LibriVox\" value=\"Search\"\n[15] link \"Donate to LibriVox\"\n[28] link \"Wikipedia - Arnold Bennett\" href=https://en.wikipedia.org/wiki/Arnold_Bennett\n[29] link \"Wikipedia - The Grand Babylon Hotel\" href=https://en.wikipedia.org/wiki/The_Grand_Babylon_Hotel\n[35] link \"Arnold Bennett (1867 - 1931)\" href=/author/263\n[39] link \"Bennett\" href=/keywords/2489\nPAGE TEXT:\nPicture \"The Grand Babylon Hotel\": book-cover-large\nLibriVox\nAcoustical liberation of books in the public domain\nMenu\nSe\n…\nLINES THAT SAY \"Catalog date\":\nZip file size:\n189.7MB\nCatalog date:\n2008-08-30\nRead by:\n(78 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b9e558ad0f31dfa7",
+   "answer": "2008-08-30",
+   "evidence": "2008-08-30"
+  },
+  "s": 0.06,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2008-08-30\",\"evidence\":\"2008-08-30\",\"url\":\"https://librivox.org/the-grand-babylon-hotel-by-arnold-bennett/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

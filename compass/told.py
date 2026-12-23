@@ -46,8 +46,10 @@ def _cut(els: list[dict], words: list[str], found: bool = False) -> list[dict]:
     keep = set()
     for i, e in sorted(enumerate(els), key=lambda x: (not x[1].get("in_dialog"), not _about(x[1], words), x[0])):
         name, about = _low(e.get("name")), _about(e, words)
-        if found and e["role"] == "img" and not e.get("in_dialog"):
-            continue
+        if found and not e.get("in_dialog") and (e["role"] == "img" or e["role"] == "button" and (e["role"], name) in seen and not about):
+            continue  # one "View" of the twenty
+        if found and e["role"] == "button":
+            seen.add((e["role"], name))
         if name in ALIKE and not e.get("in_dialog"):
             if (e["role"], name) in seen:
                 continue
@@ -62,7 +64,7 @@ def _cut(els: list[dict], words: list[str], found: bool = False) -> list[dict]:
         e = dict(els[i])
         href = str(e.get("href") or "")
         e["href"] = "" if re.match(r"#|javascript:", href) else href[:60] + "\u2026" if len(href) > 70 and not _about(e, words) else href
-        e["near"] = "" if e["role"] == "link" and beside[e.get("near")] > 3 else str(e.get("near") or "")[:60]
+        e["near"] = "" if e["role"] == "link" and beside[e.get("near")] > 3 or _low(e.get("near")) in _low(e.get("name")) else str(e.get("near") or "")[:60]
         out.append(e)
     return out
 

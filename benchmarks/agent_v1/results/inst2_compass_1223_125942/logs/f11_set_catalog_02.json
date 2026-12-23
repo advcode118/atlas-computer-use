@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the catalog weight in grams for LEGO set 10270-1 Bookshop",
+   "start_url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=10270-1",
+   "values": {
+    "set": "10270-1",
+    "name": "Bookshop"
+   },
+   "look": "Weight"
+  },
+  "s": 2.83,
+  "chars": 223,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2932g\",\"evidence\":\"Weight: 2932g\",\"url\":\"https://www.bricklink.com/v2/catalog/catalogitem.page?S=10270-1#T=S&O={%22iconly%22:0}\",\"by\":\"saved route\",\"skill_id\":\"act_9028645508aa68c2\"}"
+ }
+]

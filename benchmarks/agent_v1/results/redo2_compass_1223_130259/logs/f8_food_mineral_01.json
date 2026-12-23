@@ -1,0 +1,101 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "In USDA FoodData Central, search the SR Legacy foods for 'Lentils, raw'. How much copper does it contain per 100 g, in mg?",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "values": {
+    "food": "Lentils, raw",
+    "dataset": "SR Legacy",
+    "nutrient": "Copper"
+   },
+   "look": "Copper",
+   "allow_sends": true
+  },
+  "s": 2.82,
+  "chars": 6784,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d64c1c0db004c353\"}\nURL: https://fdc.nal.usda.gov/food-search\nTITLE: Food Search | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[15] link \"FOODDATA CENTRAL\" near \"ARS HOMEFOODDATA CENTRALFOOD SEARCHFOOD SEARCH\" href=/\n[17] textbox \"Food Search\" type=search near \"FOOD SEARCH | COMPONENT SEARCH\"\n[18] link \"Search Operators\" href=/help#bkmk-2\n[19] checkbox \"Require All Words\" type=checkbox near \"ResetSearch\" value=\"on\" checked\n[20] button \"Reset\" near \"Require All Words\"\n[21] button \"Search\" near \"Require All Words\"\n[22] link \"Search Tips\" href=/help#bkmk-4\n[28] presentation \"Foundation Foods (424)\" near \"SR Legacy Foods (7,793)\"\n[29] presentation \"SR Legacy Foods (7,793)\" near \"Foundation Foods (424)\"\n[30] presentation \"Survey Foods (FNDDS) (5,428)\" near \"Foundation Foods (424)\"\n[31] presentation \"Experimental Foods (116)\" near \"Foundation Foods (424)\"\n[32] presentation \"Branded Foods (434,125)\" near \"Foundation Foods (424)\"\n[33] link \"Foundation Foods\" near \"Documentation and further details about Foundation Foods\" href=/Foundation_Foods_Documentation\n[34] textbox \"Start Date\" type=date near \"End Date\"\n[35] textbox \"End Date\" type=date near \"Start Date\"\n[36] combobox \"SR/Foundation Food Category\" near \"All Categories\" value=\"All Categories\" options=[\"Restaurant Foods\"] (20 in all)\n[38] button \"NDB Number\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[39] button \"Description\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[40] button \"Most Recent Acquisition Date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[41] button \"SR/Foundation Food Category\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[42] link \"Alaska Pollock, raw\" near \"15266 Alaska Pollock, raw 2020-07-01 Finfish and Shellfish P\" href=/food-details/2768188/nutrients\n[50] link \"Apples, fuji, with skin, raw\" near \"9504 Apples, fuji, with skin, raw 2020-05-05 Fruits and Frui\" href=/food-details/1750340/nutrients\n[51] link \"Apples, gala, with skin, raw\" near \"9503 Apples, gala, with skin, raw 2020-05-05 Fruits and Frui\" href=/food-details/1750341/nutrients\n[52] link \"Apples, granny smith, with skin, raw\" near \"9502 Apples, granny smith, with skin, raw 2020-05-26 Fruits \" href=/food-details/1750342/nutrients\n[53] link \"Apples, honeycrisp, with skin, raw\" near \"9501 Apples, honeycrisp, with skin, raw 2020-06-01 Fruits an\" href=/food-details/1750343/nutrients\n[54] link \"Apples, red delicious, with skin, raw\" near \"9500 Apples, red delicious, with skin, raw 2020-06-01 Fruits\" href=/food-details/1750339/nutrients\n[56] link \"Apricot, with skin, raw\" near \"9021 Apricot, with skin, raw 2024-06-12 Fruits and Fruit Jui\" href=/food-details/2710815/nutrients\n[57] link \"Arugula, baby, raw\" near \"100346 Arugula, baby, raw 2024-05-07 Vegetables and Vegetabl\" href=/food-details/2710822/nutrients\n[110] link \"Contact FoodData Central\" href=/contact\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nHOME\nSEARCH\nBROWSE\nRESOURCES\nDATA\nABOUT US\nCONTACT FOODDATA CENTRAL\nFoodData Central Food Search\nARS HOMEFOODDATA CENTRALFOOD SEARCHFOOD SEARCH\nFOOD SEARCH  |  COMPONENT SEARCH\nSearch Operators\nRequire All Words\nResetSearch\nHelpful Links\nSearch Tips\nFAQ\nInventory and Update Log\nRelated Resources\nDatabases\nDocuments\nTools\nFoundation Foods (424)\nSR Legacy Foods (7,793)\nSurvey Foods (FNDDS) (5,428)\nExperimental Foods (116)\nBranded Foods (434,125)\nFoundation Foods\nData for food components including nutrients derived from analyses on individual samples of commodity/commodity-derived minimally processed foods with insights into variability. Foundation Foods highlight information on samples and acquisition details.\nDocumentation and further details about Foundation Foods\nFoundation Food Search Options\nFDC Published Date\nStart Date\nEnd Date\nSR/Foundation Food Category\nAll Categories\nBaked Products\nBeef Products\nBeverages\nCereal Grains and Pasta\nDairy and Egg Products\nFats and Oils\nFinfish and Shellfish Product\n…(further down)\nPoultry Products\nRestaurant Foods\nSausages and Luncheon Meats\nSoups, Sauces, and Gravies\n…(further down)\n424 results\nNDB Number Description Most Recent Acquisition Date SR/Foundation Food Category\n15266 Alaska Pollock, raw 2020-07-01 Finfish and Shellfish Products\n12195 Almond butter, creamy 2021-08-05 Nut and Seed Products\n100276 Almond milk, unsweetened, plain, refrigerated 2021-11-10 Beverages\n14091 Almond milk, unsweetened, plain, shelf stable 2020-08-19 Beverages\n100425 Amaranth, flour, pre-gelatinized, organic Cereal Grains and Pasta\n100426 Amaranth, puffed, organic Cereal Grains and Pasta\n100412 Anchovies, canned in olive oil, with salt, drained 2025-03-27 Finfish and Shellfish Products\n9400 Apple juice, with added vitamin C, from concentrate, shelf stable 2021-02-01 Fruits and Fruit Juices\n9504 Apples, fuji, with skin, raw 2020-05-05 Fruits and Fruit Juices\n…(further down)\n9021 Apricot, with skin, raw 2024-06-12 Fruits and Fruit Juices\n100346 Arugula, baby, raw 2024-05-07 Vegetables and Vegetable Products\n100347 Asparagus, green, raw 2024-04-08 Vegetables and Vegetable Products\n100348 Avocado, Hass, peeled, raw 2024-04-08 Fruits and Fruit Juices\n16009 Baked beans, Original, canned, with pork 2025-07-17 Legumes and Legume Products\n100254 Bananas, overripe, raw 2019-12-15 Fruits and Fruit Juices\n9040 Bananas, ripe and slightly ripe, raw 2019-12-15 Fruits and Fruit Juices\n16006 Beans, baked, canned, vegetarian 2025-11-09 Legumes and Legume Products\n…(further down)\nHome\nFood Search\nComponent Search\nData Type Documentation\n…(further down)\nAbout Us\nContact FoodData Central\nAskUSDA\nUSDA.gov\nAgricultural Research Service\nPlain Writing\n…(more text below)\n(No line says \"Copper\".)\n(81 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d64c1c0db004c353",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 17,
+     "value": "Lentils, raw"
+    },
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 1.76,
+  "chars": 4644,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d64c1c0db004c353\",\"did\":[\"- fill textbox \\\"Food Search\\\" = \\\"Lentils, raw\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://fdc.nal.usda.gov/food-search?query=Lentils,%20raw&type=Foundation\"]}\nURL: https://fdc.nal.usda.gov/food-search?query=Lentils,%20raw&type=Foundation\nTITLE: Food Search | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[15] link \"FOODDATA CENTRAL\" near \"ARS HOMEFOODDATA CENTRALFOOD SEARCH\" href=/\n[16] textbox \"Food Search\" type=search near \"FOOD SEARCH | COMPONENT SEARCH\" value=\"Lentils, raw\"\n[17] link \"Search Operators\" href=/help#bkmk-2\n[18] checkbox \"Require All Words\" type=checkbox near \"ResetSearch\" value=\"on\" checked\n[19] button \"Reset\" near \"Require All Words\"\n[20] button \"Search\" near \"Require All Words\"\n[21] link \"Search Tips\" href=/help#bkmk-4\n[27] presentation \"Foundation Foods (0)\" near \"SR Legacy Foods (3)\"\n[28] presentation \"SR Legacy Foods (3)\" near \"Foundation Foods (0)\"\n[29] presentation \"Survey Foods (FNDDS) (0)\" near \"Foundation Foods (0)\"\n[30] presentation \"Experimental Foods (0)\" near \"Foundation Foods (0)\"\n[31] presentation \"Branded Foods (39)\" near \"Foundation Foods (0)\"\n[32] link \"Foundation Foods\" near \"Documentation and further details about Foundation Foods\" href=/Foundation_Foods_Documentation\n[33] textbox \"Start Date\" type=date near \"End Date\"\n[34] textbox \"End Date\" type=date near \"Start Date\"\n[35] combobox \"SR/Foundation Food Category\" near \"All Categories\" value=\"All Categories\" options=[\"Restaurant Foods\"] (20 in all)\n[37] button \"NDB Number\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[38] button \"Description\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[39] button \"Most Recent Acquisition Date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[40] button \"SR/Foundation Food Category\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[51] link \"Contact FoodData Central\" href=/contact\n[52] link \"AskUSDA\" near \"USDA.gov\" href=https://ask.usda.gov/s/\n[53] link \"USDA.gov\" href=https://www.usda.gov/\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nHOME\nSEARCH\nBROWSE\nRESOURCES\nDATA\nABOUT US\nCONTACT FOODDATA CENTRAL\nFoodData Central Food Search\nARS HOMEFOODDATA CENTRALFOOD SEARCH\nFOOD SEARCH  |  COMPONENT SEARCH\nSearch Operators\nRequire All Words\nResetSearch\nHelpful Links\nSearch Tips\nFAQ\nInventory and Update Log\nRelated Resources\nDatabases\nDocuments\nTools\nFoundation Foods (0)\nSR Legacy Foods (3)\nSurvey Foods (FNDDS) (0)\nExperimental Foods (0)\nBranded Foods (39)\nFoundation Foods\nData for food components including nutrients derived from analyses on individual samples of commodity/commodity-derived minimally processed foods with insights into variability. Foundation Foods highlight information on samples and acquisition details.\nDocumentation and further details about Foundation Foods\nFoundation Food Search Options\nFDC Published Date\nStart Date\nEnd Date\nSR/Foundation Food Category\nAll Categories\nBaked Products\nBeef Products\nBeverages\nCereal Grains and Pasta\nDairy and Egg Products\nFats and Oils\nFinfish and Shellfish Products\nFruits and Fruit Juices\nLa\n…(further down)\nPoultry Products\nRestaurant Foods\nSausages and Luncheon Meats\nSoups, Sauces, and Gravies\n…(further down)\n0 results\nNDB Number Description Most Recent Acquisition Date SR/Foundation Food Category\nReturn to Top\nHome\nFood Search\nComponent Search\nData Type Documentation\n…(further down)\nAbout Us\nContact FoodData Central\nAskUSDA\nUSDA.gov\nAgricultural Research Service\nPlain Writing\n…(more text below)\n(No line says \"Copper\".)\n(28 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d64c1c0db004c353",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 28
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Lentils, raw"
+    }
+   ]
+  },
+  "s": 0.79,
+  "chars": 3523,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d64c1c0db004c353\",\"did\":[\"- click presentation \\\"SR Legacy Foods (3)\\\" -> ok; now at https://fdc.nal.usda.gov/food-search?type=SR%20Legacy&query=Lentils,%20raw\"]}\nURL: https://fdc.nal.usda.gov/food-search?type=SR%20Legacy&query=Lentils,%20raw\nTITLE: Food Search | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[15] link \"FOODDATA CENTRAL\" near \"ARS HOMEFOODDATA CENTRALFOOD SEARCH\" href=/\n[16] textbox \"Food Search\" type=search near \"FOOD SEARCH | COMPONENT SEARCH\" value=\"Lentils, raw\"\n[17] link \"Search Operators\" href=/help#bkmk-2\n[18] checkbox \"Require All Words\" type=checkbox near \"ResetSearch\" value=\"on\" checked\n[19] button \"Reset\" near \"Require All Words\"\n[20] button \"Search\" near \"Require All Words\"\n[27] presentation \"Foundation Foods (0)\" near \"SR Legacy Foods (3)\"\n[28] presentation \"SR Legacy Foods (3)\" near \"Foundation Foods (0)\"\n[29] presentation \"Survey Foods (FNDDS) (0)\" near \"Foundation Foods (0)\"\n[30] presentation \"Experimental Foods (0)\" near \"Foundation Foods (0)\"\n[31] presentation \"Branded Foods (39)\" near \"Foundation Foods (0)\"\n[32] link \"https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR-Legacy/SR-Legacy_Doc.pdf\" near \"Documentation and further details about SR Legacy: https://w\" href=https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR-Legacy/SR-Legacy_Doc.pdf\n[33] combobox \"SR Food Category\" near \"All Categories\" value=\"All Categories\" options=[\"American Indian/Alaska Native Foods\", \"Baby Foods\", \"Fast Foods\", \"Restaurant Foods\"] (26 in all)\n[35] button \"NDB Number\" near \"NDB Number Description SR Food Category\"\n[36] button \"Description\" near \"NDB Number Description SR Food Category\"\n[37] button \"SR Food Category\" near \"NDB Number Description SR Food Category\"\n[38] link \"Lentils, raw\" near \"16069 Lentils, raw Legumes and Legume Products\" href=/food-details/172420/nutrients\n[39] link \"Lentils, sprouted, raw\" near \"11248 Lentils, sprouted, raw Vegetables and Vegetable Produc\" href=/food-details/168427/nutrients\n[40] link \"Lentils, pink or red, raw\" near \"16144 Lentils, pink or red, raw Legumes and Legume Products\" href=/food-details/174284/nutrients\n[51] link \"Contact FoodData Central\" href=/contact\n[52] link \"AskUSDA\" near \"USDA.gov\" href=https://ask.usda.gov/s/\n[53] link \"USDA.gov\" href=https://www.usda.gov/\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULT\n…\nLINES THAT SAY \"Lentils, raw\":\n3 results\nNDB Number\tDescription\tSR Food Category\n16069\tLentils, raw\tLegumes and Legume Products\n11248\tLentils, sprouted, raw\tVegetables and Vegetable Products\n16144\tLentils, pink or red, raw\tLegumes and Legume Products\n(41 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nSR Legacy Foods\nHistoric data on food components including nutrients derived from analyses, calculations, and published literature. SR Legacy, released in April 2018, is the final release of this data type and will n\nDocumentation and further details about SR Legacy: https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR-Legacy/SR-Legacy_Doc.pdf.\nSR Legacy Food Search Options\nBeverages\nBreakfast Cereals\nLegumes and Legume Products\nMeals, Entrees, and Side Dishes\nSausages and Luncheon Meats\nSnacks"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d64c1c0db004c353",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 38
+    }
+   ]
+  },
+  "s": 0.82,
+  "chars": 1736,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d64c1c0db004c353\",\"did\":[\"- click link \\\"Lentils, raw\\\" -> ok; now at https://fdc.nal.usda.gov/food-details/172420/nutrients\"]}\nURL: https://fdc.nal.usda.gov/food-details/172420/nutrients\nTITLE: Lentils, raw - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[15] link \"FOODDATA CENTRAL\" near \"ARS HOMEFOODDATA CENTRALFOOD SEARCHLENTILS, RAW (SR LEGACY, \" href=/\n[17] presentation \"Nutrients\" near \"Measures\"\n[18] presentation \"Measures\" near \"Nutrients\"\n[19] presentation \"Other Information\" near \"Nutrients\"\n[20] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 tablespoon (12 g)\", \"1 cup (192 g)\"]\n[33] link \"Contact FoodData Central\" href=/contact\n[34] link \"AskUSDA\" near \"USDA.gov\" href=https://ask.usda.gov/s/\n[35] link \"USDA.gov\" href=https://www.usda.gov/\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULT\n…\nLINES THAT SAY \"Lentils, raw\":\nCONTACT FOODDATA CENTRAL\nFoodData Central Food Details\nARS HOMEFOODDATA CENTRALFOOD SEARCHLENTILS, RAW (SR LEGACY, 172420)\nLentils, raw\nSR Legacy, released in April 2018, is the final release of this data type and will not be updated. For more recent data, users should search other data types in FoodData Central.\nData Type:SR LegacyFood Category:Legumes and Legume ProductsFDC ID:172420NDB Number:16069\n(37 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d64c1c0db004c353",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Copper"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 222,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d64c1c0db004c353\"}\nZinc, Zn\t3.27\tmg\tAnalytical\t38\t\t2.07\t6.99\t\t\n\t4/1/2014\nCopper, Cu\t0.754\tmg\tAnalytical\t28\t\t0.57\t1.1\t\t\n\t4/1/2014\nManganese, Mn\t1.39\tmg\tAnalytical\t28\t\t0.885\t2.56\t\t"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d64c1c0db004c353",
+   "answer": "0.754 mg",
+   "evidence": "Copper, Cu\t0.754\tmg\tAnalytical\t28\t\t0.57\t1.1"
+  },
+  "s": 0.22,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.754 mg\",\"evidence\":\"Copper, Cu 0.754 mg Analytical 28 0.57 1.1\",\"url\":\"https://fdc.nal.usda.gov/food-details/172420/nutrients\",\"by\":\"you\",\"saved\":true}"
+ }
+]

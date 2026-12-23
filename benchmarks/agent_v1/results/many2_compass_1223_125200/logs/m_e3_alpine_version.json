@@ -1,0 +1,49 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the x86_64 version of ripgrep in v3.20",
+   "start_url": "https://pkgs.alpinelinux.org/packages?name=ripgrep&branch=v3.20&arch=x86_64",
+   "values": {
+    "name": "ripgrep",
+    "branch": "v3.20",
+    "arch": "x86_64"
+   },
+   "others": [
+    {
+     "name": "tmux",
+     "branch": "v3.19",
+     "arch": "x86_64",
+     "start_url": "https://pkgs.alpinelinux.org/packages?name=tmux&branch=v3.19&arch=x86_64"
+    },
+    {
+     "name": "nano",
+     "branch": "v3.21",
+     "arch": "x86_64",
+     "start_url": "https://pkgs.alpinelinux.org/packages?name=nano&branch=v3.21&arch=x86_64"
+    },
+    {
+     "name": "jq",
+     "branch": "v3.20",
+     "arch": "x86_64",
+     "start_url": "https://pkgs.alpinelinux.org/packages?name=jq&branch=v3.20&arch=x86_64"
+    }
+   ],
+   "look": "Version"
+  },
+  "s": 1.07,
+  "chars": 1941,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cdef6e77d0f0d46d\",\"hint\":\"Do this one; act_done then does the 3 other(s) the same way and gives you all the answers.\"}\nURL: https://pkgs.alpinelinux.org/packages?name=ripgrep&branch=v3.20&arch=x86_64\nTITLE: Package index - Alpine Linux packages\nELEMENTS (use the number in `el`):\n[0] checkbox \"\" type=checkbox near \"Packages\" value=\"on\" unchecked\n[9] textbox \"Package name\" value=\"ripgrep\"\n[10] combobox \"Branch\" near \"edge\" value=\"v3.20\" options=[\"edge\", \"v3.25\", \"v3.24\", \"v3.23\", \"v3.22\", \"v3.21\"]\n[11] combobox \"Repository\" near \"community\" value=\"All\" options=[\"All\", \"community\", \"main\", \"testing\"]\n[12] combobox \"Architecture\" near \"aarch64\" value=\"x86_64\" options=[\"x86\", \"x86_64\"]\n[13] combobox \"Type\" near \"Origins\" value=\"All\" options=[\"All\", \"Origins\"]\n[14] combobox \"Flagged\" near \"Unchecked\" value=\"All\" options=[\"All\", \"Flagged\", \"Unchecked\"]\n[15] combobox \"Maintainer\" value=\"All\" options=[\"All\", \"None\", \"6543\", \"Aaron Fischer\", \"Adam Jensen\", \"Adam Plumb\"] (396 in all)\n[16] button \"Search\"\n[17] link \"ripgrep combines the usability of The Silver Searcher with the raw speed of grep\" near \"ripgrep\" href=/package/v3.20/community/x86_64/ripgrep\n[18] link \"https://github.com/BurntSushi/ripgrep\" href=https://github.com/BurntSushi/ripgrep\n[20] link \"Filter packages in the x86_64 architecture\" near \"x86_64\" href=?name=&branch=v3.20&repo=&arch=x86_64&maintainer=\nPAGE TEXT:\nBox \"Package name\": ripgrep\nPackage filter\nPackage name\nBranch\nedge\nv3.25\nv3.24\nv3.23\nv3.22\nv3.21\nv3.20\nv3.19\nv3.18\nv3.1\n…\nLINES THAT SAY \"Version\":\nŁukasz Jendrysik\nSearch\nPackage\tVersion\tProject\tLicense\tBranch\tRepository\tArchitecture\tMaintainer\tBuild date\nripgrep\t14.1.0-r0\tURL\tMIT OR Unlicense\tv3.20\tcommunity\tx86_64\tAndré Klitzing\t2024-01-07 21:16:09\n«\n(15 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "cdef6e77d0f0d46d",
+   "answer": "14.1.0-r0",
+   "evidence": "ripgrep\t14.1.0-r0\tURL\tMIT OR Unlicense\tv3.20\tcommunity\tx86_64\tAndré Klitzing\t2024-01-07 21:16:09"
+  },
+  "s": 1.73,
+  "chars": 430,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"14.1.0-r0\",\"evidence\":\"ripgrep 14.1.0-r0 URL MIT OR Unlicense v3.20 community x86_64 André Klitzing 2024-01-07 21:16:09\",\"url\":\"https://pkgs.alpinelinux.org/packages?name=ripgrep&branch=v3.20&arch=x86_64\",\"by\":\"you\",\"others\":[{\"name\":\"tmux\",\"branch\":\"v3.19\",\"answer\":\"3.3a_git20230428-r0\"},{\"name\":\"nano\",\"branch\":\"v3.21\",\"answer\":\"8.2-r0\"},{\"name\":\"jq\",\"answer\":\"1.7.1-r0\"}],\"saved\":true}"
+ }
+]

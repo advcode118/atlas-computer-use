@@ -1,0 +1,139 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find adult off-peak pay as you go single fare for main route from Richmond Underground Station to Epping Underground Station",
+   "values": {
+    "from": "Richmond Underground Station",
+    "to": "Epping Underground Station"
+   },
+   "start_url": "https://tfl.gov.uk/fares/find-fares/single-fare-finder",
+   "look": "Off Peak | Off-peak",
+   "allow_sends": true
+  },
+  "s": 1.8,
+  "chars": 3740,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b955a4137bad98dc\"}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"View our partners to find out more.\"\n[1] link \"use of cookies on our websites\" href=/corporate/privacy-and-cookies/cookies\n[2] button \"Manage cookies\" near \"Accept only essential cookies\"\n[3] button \"Accept only essential cookies\" near \"Manage cookies\"\n[4] button \"Accept all cookies\" near \"Manage cookies\"\n[5] link \"Contact us\"\n[6] link \"About TfL\"\n[7] link \"Home page\" href=/\n[8] link \"Status updates\" href=/tube-dlr-overground/status/\n[9] button \"Plan a journey\" near \"Status updates\"\n[10] button \"Help with travel\" near \"Status updates\"\n[11] button \"How to pay\" near \"Status updates\"\n[12] button \"Search\" near \"Account\"\n[13] button \"Account\" near \"Search\"\n[14] link \"Home\" near \"Fares\" href=/\n[15] link \"Fares\"\n[16] link \"Find fares\"\n[17] combobox \"From\" near \"To\"\n[18] combobox \"To\" near \"From\"\n[19] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[20] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[21] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\nPAGE TEXT:\nYour cookie settings\nWe and our partners use cookies and similar technologies to help you with your payments and journeys, remember your login, use webchat, understand how our websites are used and show you content and adverts you might be interested in.\nSome of our partners rely on legitimate interests to use your personal data, instead of your consent. You have the right to reject this. View our partners to find out more.\nFind out more about the use of cookies on our websites. If this page is blocked by a cookie pop-up, choose ‘Accept only essential cookies’ to then see the page.\nWe use essential cookies to ensure our websites work properly. Any other cookies will only be set if you select ‘Accept all cookies’ below or by clicking ‘Manage cookies’ to learn more.\nManage cookies\nAccept only essential cookies\nAccept all cookies\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nStatus updates\nPlan a journey\nHelp with travel\nHow to pay\nSearch\nAccount\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, \n…(further down)\nPassenger type\nAdult\nApprentice\n18+ Student\n…(further down)\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\nFor journeys outside the London zones, check the National Rail website for the prices of caps and Travelcards.\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourite lines\n…(further down)\nBlackwall Tunnel\nCentral London Red Routes\nNorth Circular (A406)\nSouth Circular (A205)\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Off Peak | Off-peak\".)\n(36 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b955a4137bad98dc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 3
+    },
+    {
+     "verb": "fill",
+     "el": 17,
+     "value": "Richmond"
+    },
+    {
+     "verb": "fill",
+     "el": 18,
+     "value": "Epping"
+    }
+   ]
+  },
+  "s": 2.92,
+  "chars": 3680,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b955a4137bad98dc\",\"did\":[\"- click button \\\"Accept only essential cookies\\\" -> ok\",\"- fill combobox \\\"From\\\" = \\\"Richmond\\\" -> ok\",\"- fill combobox \\\"To\\\" = \\\"Epping\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"Contact us\"\n[1] link \"About TfL\"\n[2] link \"Home page\" href=/\n[3] link \"Status updates\" href=/tube-dlr-overground/status/\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[9] link \"Home\" near \"Fares\" href=/\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Richmond\"\n[13] link \"Clear From\"\n[14] combobox \"To\" near \"Stations, stops and piers\" value=\"Epping\" expanded\n[15] option \"Epping Underground Station\" near \"Stations, stops and piers\"\n[16] link \"Clear To\" near \"Stations, stops and piers\"\n[17] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[18] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[19] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\n[20] link \"map\" near \"Oyster is only valid for journeys within the Oyster pay as y\" href=https://content.tfl.gov.uk/london-rail-and-tube-services-map.pdf\n[30] link \"Museum shop\" href=https://shop.ltmuseum.co.uk/\n[56] button \"Open cookie settings widget\"\n[57] button \"Open cookie settings widget\"\nPAGE TEXT:\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nStatus updates\nPlan a journey\nHelp with travel\nHow to pay\nSearch\nAccount\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\nFrom\nClear From\nTo\nStations, stops and piers\nEpping Underground Station\nClear To\nThere is one suggestion.\nPassenger type\nAdult\nApprentice\n18+ Student\n16+\n11-15\n5-10\nJobcentre Plus\nNational Railcards & Gold Cards\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\nFor journeys ou\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourites is disabled due to your cookie preferences.\n…(further down)\nBlackwall Tunnel\nCentral London Red Routes\nNorth Circular (A406)\nSouth Circular (A205)\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Off Peak | Off-peak\".)\n(34 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nFavourites is disabled due to your cookie preferences.\nAccept functionality cookies to use this feature\nFavourites is disabled due to your cookie preferences.\nAccept functionality cookies to use this feature"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b955a4137bad98dc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 15
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "Richmond"
+    }
+   ]
+  },
+  "s": 1.79,
+  "chars": 3266,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b955a4137bad98dc\",\"did\":[\"- click option \\\"Epping Underground Station\\\" -> ok\",\"- fill combobox \\\"From\\\" = \\\"Richmond\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"Contact us\"\n[1] link \"About TfL\"\n[2] link \"Home page\" href=/\n[3] link \"Status updates\" href=/tube-dlr-overground/status/\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[9] link \"Home\" near \"Fares\" href=/\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Richmond\" expanded\n[13] link \"Clear From\"\n[14] combobox \"To\" near \"Clear To\" value=\"Epping Underground Station\"\n[15] link \"Clear To\"\n[16] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[17] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[18] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\n[19] link \"map\" near \"Oyster is only valid for journeys within the Oyster pay as y\" href=https://content.tfl.gov.uk/london-rail-and-tube-services-map.pdf\n[25] link \"Careers\"\n[55] button \"Open cookie settings widget\"\n[56] button \"Open cookie settings widget\"\nPAGE TEXT:\nBox \"To\": Epping Underground Station\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nStatus updates\nPlan a journey\nHelp with travel\nHow to pay\nSearch\nAccount\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\nFrom\nClear From\nTo\nClear To\nThere is one suggestion.\nPassenger type\nAdult\nApprentice\n18+ Student\n16+\n11-15\n5-10\nJobcentre Plus\nNational Railcards & Gold Cards\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\nFor journeys outside the London\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourites is disabled due to your cookie preferences.\n…(further down)\nBlackwall Tunnel\nCentral London Red Routes\nNorth Circular (A406)\nSouth Circular (A205)\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Off Peak | Off-peak\".)\n(34 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b955a4137bad98dc",
+   "steps": [
+    {
+     "verb": "look",
+     "value": "Richmond"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 127,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b955a4137bad98dc\"}\n[12] combobox \"From\" near \"Clear From\" value=\"Richmond\" expanded"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b955a4137bad98dc",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "Richmon"
+    }
+   ]
+  },
+  "s": 2.32,
+  "chars": 3464,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b955a4137bad98dc\",\"did\":[\"- fill combobox \\\"To\\\" = \\\"Epping Underground Station\\\" -> ok\",\"- fill combobox \\\"From\\\" = \\\"Richmon\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[0] link \"Contact us\"\n[1] link \"About TfL\"\n[2] link \"Home page\" href=/\n[3] link \"Status updates\" href=/tube-dlr-overground/status/\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[9] link \"Home\" near \"Fares\" href=/\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Stations, stops and piers\" value=\"Richmon\" expanded\n[13] option \"Richmond Underground Station\" near \"Richmond (London) Rail Station\"\n[14] option \"Richmond (London) Rail Station\" near \"Richmond Underground Station\"\n[15] link \"Clear From\" near \"Stations, stops and piers\"\n[16] combobox \"To\" near \"Clear To\" value=\"Epping Underground Station\"\n[17] link \"Clear To\"\n[18] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[19] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[20] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\n[21] link \"map\" near \"Oyster is only valid for journeys within the Oyster pay as y\" href=https://content.tfl.gov.uk/london-rail-and-tube-services-map.pdf\n[57] button \"Open cookie settings widget\"\n[58] button \"Open cookie settings widget\"\nPAGE TEXT:\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nStatus updates\nPlan a journey\nHelp with travel\nHow to pay\nSearch\nAccount\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\nFrom\nStations, stops and piers\nRichmond Underground Station\nRichmond (London) Rail Station\nClear From\nThere are 2 suggestions.\nTo\nClear To\nThere is one suggestion.\nPassenger type\nAdult\nApprentice\n18+ Student\n16+\n11-15\n5-10\nJobcentre Plus\nNational Railcards & Gold Cards\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted \n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourites is disabled due to your cookie preferences.\n…(further down)\nBlackwall Tunnel\nCentral London Red Routes\nNorth Circular (A406)\nSouth Circular (A205)\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Off Peak | Off-peak\".)\n(35 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b955a4137bad98dc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 13
+    },
+    {
+     "verb": "click",
+     "el": 19
+    }
+   ]
+  },
+  "s": 1.46,
+  "chars": 6198,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b955a4137bad98dc\",\"did\":[\"- click option \\\"Richmond Underground Station\\\" -> ok\",\"- click button \\\"Show single fares\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nALERTS: We found several results for 'Epping Underground Station'. Did you mean...\nELEMENTS (use the number in `el`):\n[0] link \"Contact us\"\n[1] link \"About TfL\"\n[2] link \"Home page\" href=/\n[3] link \"Status updates\" href=/tube-dlr-overground/status/\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[9] link \"Home\" near \"Fares\" href=/\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Richmond Underground Station\"\n[13] link \"Clear From\"\n[14] combobox \"To\" near \"Clear To\" value=\"Epping Underground Station\"\n[15] link \"Clear To\"\n[16] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[17] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[18] link \"caps and Travelcards tool\" near \"Single fare finder only shows the cost of a single rail jour\" href=/fares/find-fares/tube-and-rail-fares/caps…\n[19] link \"map\" near \"Oyster is only valid for journeys within the Oyster pay as y\" href=https://content.tfl.gov.uk/london-rail-and-tube-services-map.pdf\n[21] link \"Epping Underground Station Tube\" near \"Epping Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Epping Undergr\n[22] link \"Battersea Power Station Underground Station Tube\" near \"Battersea Power Station Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Battersea Powe\n[23] link \"Nine Elms Underground Station Tube\" near \"Nine Elms Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Nine Elms Unde\n[24] link \"Wembley Park Underground Station Tube\" near \"Wembley Park Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Wembley Park U\n[25] link \"Wembley Central Underground Station Tube\" near \"Wembley Central Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Wembley Centra\n[26] link \"Walthamstow Central Underground Station Tube\" near \"Walthamstow Central Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Walthamstow Ce\n[27] link \"West Acton Underground Station Tube\" near \"West Acton Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=West Acton Und\n[28] link \"Westbourne Park Underground Station Tube\" near \"Westbourne Park Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Westbourne Par\n[29] link \"Westminster Underground Station Tube\" near \"Westminster Underground Station\" href=/fares/single-fare-finder?From=Richmond%20Underground%20Station&FromId=940GZZLURMD&To=Westminster Un\n[80] button \"Open cookie settings widget\"\n[81] button \"Open cookie settings widget\"\nPAGE TEXT:\nBox \"From\": Richmond Underground Station\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport for London\nStatus updates\nPlan a journey\nHelp with travel\nHow to pay\nSearch\nAccount\nTransport for London\nClose\nWhat are you looking for?\nSearch TfL\nYou are here:\nHome\nFares\nFind fares\nSingle fare finder\nSingle fare finder\nFind the cost of a journey between any 2 stations on Tube, DLR, London Overground, Elizabeth line and National Rail services where pay as you go (contactless or Oyster) is accepted.\nFrom\nClear From\nThere are 2 suggestions.\nTo\nClear To\nThere is one suggestion.\nPassenger type\nAdult\nApprentice\n18+ Student\n16+\n11-15\n5-10\nJobcentre Plus\nNational Railcards & Gold Cards\nDisabled Persons Railcard\nFares between 2 stations may vary depending on the line used, the direction of travel, time of day and day of the week.\nSingle fare finder only shows the cost of a single rail journey. Our caps and Travelcards tool shows the prices of caps and Travelcards for journeys within London zones 1-9.\nOyster is only valid for journeys within the Oyster pay as you go area shown on the map. Always check that Oyster is accepted for your entire journey before you travel.\nFo\n…(further down)\nWe found several results for 'Epping Underground Station'. Did you mean...\nEpping Underground Station\nTube\nBattersea Power Station Underground Station\nTube\nNine Elms Underground Station\nTube\nWembley Park Underground Station\nTube\nWembley Central Underground Station\nTube\nWalthamstow Central Underground Station\nTube\nWest Acton Underground Station\nTube\nWestbourne Park Underground Station\nTube\nWestminster Underground Station\nTube\nWanstead Underground Station\nTube\nWarren Street Underground Station\nTube\nWest Ruislip Underground Station\nTube\nWhitechapel Underground Station\nTube\nWoodside Park Underground Station\nTube\nWood Green Underground Station\nTube\nWoodford Underground Station\nTube\nWaterloo Underground Station\nTube\nWood Lane Underground Station\nTube\nWest Kensington Underground Station\nTube\nWarwick Avenue Underground Station\nTube\nWillesden Junction Underground Station\nTube\nWimbledon Park Underground Station\nTube\nWimbledon Underground Station\nTube\nWillesden Green Underground Station\nTube\nWest Harrow Underground Station\nTube\nStay updated by email\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\nClose edit Favourites\nFavourites is disabled due to your cookie preferences.\n…(further down)\nBlackwall Tunnel\nCentral London Red Routes\nNorth Circular (A406)\nSouth Circular (A205)\n…(further down)\nPlaces\nChoose postcodes, stations and places for quick journey planning\n…(more text below)\n(No line says \"Off Peak | Off-peak\".)\n(51 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b955a4137bad98dc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 0.89,
+  "chars": 2862,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b955a4137bad98dc\",\"did\":[\"- click link \\\"Epping Underground Station Tube\\\" -> ok\"]}\nURL: https://tfl.gov.uk/fares/find-fares/single-fare-finder\nTITLE: Single fare finder - Transport for London\nELEMENTS (use the number in `el`):\n[4] button \"Plan a journey\" near \"Status updates\"\n[5] button \"Help with travel\" near \"Status updates\"\n[6] button \"How to pay\" near \"Status updates\"\n[7] button \"Search\" near \"Account\"\n[8] button \"Account\" near \"Search\"\n[10] link \"Fares\"\n[11] link \"Find fares\"\n[12] combobox \"From\" near \"Clear From\" value=\"Richmond Underground Station\"\n[14] combobox \"To\" near \"Clear To\" value=\"Epping Underground Station\"\n[16] combobox \"Passenger type\" near \"Adult\" value=\"Adult\" options=[\"Adult\"]\n[17] button \"Show single fares\" near \"Passenger type\" value=\"Show single fares\"\n[55] button \"Open cookie settings widget\"\n[56] button \"Open cookie settings widget\"\nPAGE TEXT:\nBox \"From\": Richmond Underground Station\nSkip to navigation\nSkip to content\nSkip to footer\nContact usAbout TfL\nTransport\n…\nLINES THAT SAY \"Off Peak | Off-peak\":\nPeak: £5.90\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £4.00\nAt all other times including public holidays.\nCash\n…\nPeak: £5.50\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £3.90\nAt all other times including public holidays.\nPink reader\n…\nPeak: £10.40\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £7.00\nAt all other times including public holidays.\nChanging between National Rail and London Underground at Queenstown Road/Battersea Power Station or Vauxhall\n…\nPeak: £10.40\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £7.00\nAt all other times including public holidays.\nAvoiding Zone 1 via Stratford\n…\nPeak: £3.80\nMonday to Friday from 0630 to 0930 and from 1600 to 1900.\nOff Peak: £2.60\nAt all other times including public holidays.\nPink reader\n(44 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nFares\nOyster\nContactless\n£7.00\nAt any time.\nAlternative fares\nAvoiding Zone 1 via Canada Water, Shadwell or Whitechapel\nOyster\nContactless\nPink reader\n\tTo ensure you are charged the appropriate fare you must touch on the pink card reader if interchanging at Canada Water or Whitechapel\nChanging between National Rail and London Underground at Waterloo (or Blackfriars, Cannon Street, Charing Cross, London Bridge, Victoria or Waterloo East)\nOyster\nContactless\nChanging between National Rail and London Underground at Queenstown Road/Battersea Power Station or Vauxhall\nOyster\nContactless\nAvoiding Zone 1 via Stratford\nOyster\nContactless\nPink reader\n\tTo ensure you are charged the appropriate fare you must touch on the pink card reader if interchanging at Stratford\n…"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b955a4137bad98dc",
+   "answer": "£4.00",
+   "evidence": "Off Peak: £4.00"
+  },
+  "s": 0.43,
+  "chars": 164,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"£4.00\",\"evidence\":\"Off Peak: £4.00\",\"url\":\"https://tfl.gov.uk/fares/find-fares/single-fare-finder\",\"by\":\"you\",\"saved\":true}"
+ }
+]

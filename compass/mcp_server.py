@@ -34,20 +34,9 @@ from compass.store import CompassStore, default_db_path
 from compass.told import as_text, brief
 
 
-INSTRUCTIONS = """Compass does things and looks things up on websites in a real browser, and remembers the way: the next task like it is one call.
-
-1. act_start(task, start_url, values, look): always first. Go straight to a deeper address if you know it. `values` names every word of the task
-   that a similar task would change, copied from it: {"product": "Kettle"}. `look`: words you expect next to the answer.
-   If the way is saved you get the answer at once: tell the user. Else you get the page (numbered elements, text) and a session_id.
-2. act_step(session_id, steps): several steps on one page in one call. Not needed when the page already shows the answer.
-3. act_done(session_id, answer, evidence): evidence is one whole line of the page that shows the answer. This saves the way.
-The same about several things ("the price of A, B and C") is one act_start, never one for each: the first in task and `values`, the rest in `others`.
-Their answers come with the first one's, from the same call.
-
-Sending data (signing in, submitting, adding to a cart) needs allow_sends=true. A step that commits to something (buy, pay, post, send,
-delete, book) also needs the user's own yes: Compass asks them itself, in this app. If it cannot, `note` says what to do. After "declined",
-do not try again unless the user asks. For the user's own account pass session="<name>" (only when they asked for that): they make it with
-`compass login <address>` in their terminal; never ask them for a password to do it for them.
+# Short: some model APIs charge for these words in full in every turn, while the tools below are read from their cache.
+INSTRUCTIONS = """Compass does things and looks things up on websites in a real browser and remembers the way, so the next task like it is one call.
+Always begin with act_start. What buys, posts, sends or deletes needs the user's own yes, which Compass asks for itself.
 """
 
 LOOKUP_INSTRUCTIONS = """
@@ -304,13 +293,15 @@ def build_mcp(
     @mcp.tool(structured_output=False)
     def act_start(
         ctx: Context,
-        task: Annotated[str, Field(description="What to do on the site, with every value it needs (names, search words, credentials)")],
-        start_url: Annotated[str, Field(description="Address to start from")] = "",
-        allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (submitting a "
-                                                       "form, logging in, adding to a cart)")] = False,
-        values: Annotated[dict[str, str], Field(description="Every word or number of the task that a similar task would change, by name, "
-                                                            "copied from the task: {\"city\": \"Leeds\", \"year\": \"2024\"}")] = {},  # noqa: B006
-        others: Annotated[list[dict[str, str]], Field(description="The same task for more things: the `values` of each, [{\"city\": \"York\"}, ...]. Add its "
+        task: Annotated[str, Field(description="What to do on the site, in the user's own words, with every value it needs (names, search words, credentials)")],
+        start_url: Annotated[str, Field(description="Address to start from. Go straight to a deeper one if you know it")] = "",
+        allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (signing in, submitting a form, adding to a cart). A step "
+                                                       "that commits to something (buy, pay, post, send, delete, book) also needs the user's own yes: Compass "
+                                                       "asks them itself, in this app. If it cannot, `note` says what to do. After \"declined\", do not try "
+                                                       "again unless the user asks")] = False,
+        values: Annotated[dict[str, str], Field(description="Every name, word and number of the task that a similar task would change, copied from it, "
+                                                            "also the name beside a code: {\"airport\": \"LBA\", \"name\": \"Leeds Bradford\", \"year\": \"2024\"}")] = {},  # noqa: B006
+        others: Annotated[list[dict[str, str]], Field(description="The same task for more things: the `values` of each, [{\"airport\": \"LHR\", ...}, ...]. Add its "
                                                                   "start_url when each has a page of its own whose address you know")] = [],  # noqa: B006
         look: Annotated[str, Field(description="Words you expect beside the answer (\"a | b\" for either): the page is searched for them")] = "",
         skill_id: Annotated[str, Field(description="Only from saved_routes: the one that does exactly this task, or \"new\" when none does")] = "",
@@ -318,14 +309,18 @@ def build_mcp(
                                                                   "the first steps of this task; values holds one for each input, copied "
                                                                   "from the task")] = [],  # noqa: B006
         session: Annotated[str, Field(description="Optional: name of a sign-in the user saved for this site with `compass "
-                                                  "login`. Use it only when the user asked to act from their account")] = "",
+                                                  "login <address>` in their terminal. Use it only when the user asked to act from their "
+                                                  "account; never ask them for a password to do it for them")] = "",
         confirmed: Annotated[bool, Field(description=CONFIRMED_HELP)] = False,
         continue_session: Annotated[str, Field(description="Optional: session_id kept open by a prior act_done(keep_open=True) "
                                                            "to continue on the exact live page without restarting")] = "",
         picture: Annotated[bool, Field(description="True when the user wants a picture of the page that shows the answer: the result's "
                                                    "metadata.picture is the path of a .png in the downloads folder")] = False,
     ) -> str | InputRequiredResult:
-        """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
+        """Do something or look something up on a website: always the first call. If the way is saved you get the answer at once: tell the user.
+        Else you get the page (numbered elements, text) and a session_id: act_step until the page shows the answer, if it does not yet, then
+        act_done, which saves the way. The same about several things ("the price of A, B and C") is one call, never one for each: the first in
+        task and `values`, the rest in `others`; their answers come with the first one's."""
         if session and not allow_sessions:
             return said(dict(NO_SESSIONS))
         def go(_held, **yes):
@@ -342,7 +337,7 @@ def build_mcp(
         resume: Annotated[bool, Field(description="Only when the hint of act_start offers it: steps is the one click the saved route could not "
                                                   "do, and the route then does the rest")] = False,
     ) -> str | InputRequiredResult:
-        """Do steps on the open page; Compass records and checks each one and returns the page as it is now, or only what changed on it."""
+        """Do steps on the open page, several in one call; Compass records and checks each one and returns the page as it is now, or only what changed on it."""
         def go(held, **yes):
             return _safe(_acts().step, session_id, steps if held is None else held, hold=asker.later(ctx), resume=resume, **yes)
         return said(asker.run(ctx, ["act_step", session_id, steps], go, confirmed=confirmed))

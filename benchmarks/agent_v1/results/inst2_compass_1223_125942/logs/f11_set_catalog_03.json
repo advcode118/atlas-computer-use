@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find BrickLink catalog weight in grams for LEGO Ideas NASA Apollo Saturn V set 21309-1",
+   "start_url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1",
+   "look": "Weight",
+   "values": {
+    "set": "21309-1",
+    "name": "NASA Apollo Saturn V"
+   }
+  },
+  "s": 2.46,
+  "chars": 441,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"2460g\",\"answers\":\"Find the catalog weight in grams for LEGO set 21309-1 (NASA Apollo Saturn V)\",\"evidence\":\"Weight: 2460g\",\"url\":\"https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1#T=S&O={%22iconly%22:0}\",\"by\":\"saved route\",\"skill_id\":\"act_9028645508aa68c2\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

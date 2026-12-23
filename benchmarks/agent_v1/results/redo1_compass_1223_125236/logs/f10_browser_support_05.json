@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find first desktop Safari version with full support in exact CSS Nesting entry",
+   "start_url": "https://caniuse.com/css-nesting",
+   "values": {
+    "feature": "CSS Nesting",
+    "browser": "Safari"
+   },
+   "look": "Safari"
+  },
+  "s": 2.33,
+  "chars": 3140,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c23c76536659f8f7\"}\nURL: https://caniuse.com/css-nesting\nTITLE: CSS Nesting | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[0] button \"filter\"\n[21] button \"4 - 108 : Not supported\" near \"4 - 108\"\n[22] button \"109 - 111 : Not supported See notes: 1\" near \"109 - 111\"\n[23] button \"112 - 119 : Partial support See notes: 3\" near \"112 - 119\"\n[24] button \"120 - 158 : Supported\" near \"120 - 158\"\n[25] button \"159 : Supported\" near \"159\"\n[26] button \"160 - 162 : Supported\" near \"160 - 162\"\n[27] button \"12 - 108 : Not supported\" near \"12 - 108\"\n[28] button \"109 - 111 : Not supported See notes: 1\" near \"109 - 111\"\n[29] button \"112 - 119 : Partial support See notes: 3\" near \"112 - 119\"\n[30] button \"120 - 158 : Supported\" near \"120 - 158\"\n[31] button \"159 : Supported\" near \"159\"\n[32] button \"3.1 - 16.4 : Not supported\" near \"3.1 - 16.4\"\n[33] button \"16.5 - 17.1 : Partial support See notes: 3\" near \"16.5 - 17.1\"\n[34] button \"17.2 - 27.2 : Supported\" near \"17.2 - 27.2\"\n[35] button \"27.3 : Supported\" near \"27.3\"\n[36] button \"27.4 - TP : Supported\" near \"27.4 - TP\"\n[37] button \"2 - 114 : Not supported\" near \"2 - 114\"\n[38] button \"115 - 116 : Not supported See notes: 2\" near \"115 - 116\"\n[39] button \"117 - 161 : Supported\" near \"117 - 161\"\n[40] button \"162 : Supported\" near \"162\"\n[41] button \"163 - 165 : Supported\" near \"163 - 165\"\n[42] button \"10 - 94 : Not supported\" near \"10 - 94\"\n[43] button \"95 - 97 : Not supported See notes: 1\" near \"95 - 97\"\n[44] button \"98 - 105 : Partial support See notes: 3\" near \"98 - 105\"\n[45] button \"106 - 141 : Supported\" near \"106 - 141\"\n[46] button \"142 : Supported\" near \"142\"\n[47] button \"6 - 10 : Not supported\" near \"6 - 10\"\n[48] button \"11 : Not supported\" near \"11\"\n[49] button \"159 : Supported\" near \"159\"\n[50] button \"3.2 - 16.4 : Not supported\" near \"3.2 - 16.4\"\n[51] button \"16.5 - 17.1 : Partial support See notes: 3\" near \"16.5 - 17.1\"\n[52] button \"17.2 - 27.2 : Supported\" near \"17.2 - 27.2\"\n[53] button \"27.3 : Supported\" near \"27.3\"\n[54] button \"4 - 22 : Not supported\" near \"4 - 22\"\n[55] button \"23 - 24 : Partial support See notes: 3\" near \"23 - 24\"\n[56] button \"25 - 30 : Supported\" near \"25 - 30\"\n[57] button \"31 : Supported\" near \"31\"\n[58] button \"all : Not supported\" near \"all\"\n[59] button \"12 - 12.1 : Not supported\" near \"12 - 12.1\"\n[60] button \"80 : Supported\" near \"80\"\n[61] button \"15.5 : Not supported\" near \"15.5\"\n[62] button \"2.1 - 4.4.4 : Not supported\" near \"2.1 - 4.4.4\"\n[63] button \"159 : Supported\" near \"159\"\n[64] button \"162 : Supported\" near \"162\"\n[65] button \"14.9 : Not supported\" near \"14.9\"\n[66] button \"13.52 : Not supported\" near \"13.52\"\n[67] button \"2.5 : Not supported\" near \"2.5\"\nPAGE TEXT:\nSearch\n ?  Settings\nCan I use...\nBrowser support tables for modern web technologies\nCreated & maintained by @Fyrd, desig\n…\nLINES THAT SAY \"Safari\":\nEdge\n*\nSafari\nFirefox\nOpera\nIE\nChrome for Android\nSafari on iOS\n*\nSamsung Internet\n(43 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c23c76536659f8f7",
+   "answer": "17.2",
+   "evidence": "17.2 - 27.2 : Supported"
+  },
+  "s": 0.09,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"17.2\",\"evidence\":\"17.2 - 27.2 : Supported\",\"url\":\"https://caniuse.com/css-nesting\",\"by\":\"you\",\"saved\":true}"
+ }
+]

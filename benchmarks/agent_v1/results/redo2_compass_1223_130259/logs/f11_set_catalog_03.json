@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find BrickLink catalog weight in grams for LEGO Ideas NASA Apollo Saturn V set 21309-1",
+   "start_url": "https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1",
+   "values": {
+    "set": "21309-1",
+    "name": "NASA Apollo Saturn V"
+   },
+   "look": "Weight"
+  },
+  "s": 2.26,
+  "chars": 3603,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8723684465130656\"}\nURL: https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1#T=S&O={%22iconly%22:0}\nTITLE: NASA Apollo Saturn V : Set 21309-1 | BrickLink\nELEMENTS (use the number in `el`):\n[0] link \"BrickLink Logo\" href=//www.bricklink.com/\n[1] button \"Marketplace\" near \"Studio\"\n[2] button \"Studio\" near \"Marketplace\"\n[3] button \"Designer Program\" near \"Marketplace\"\n[4] button \"Community\" near \"Marketplace\"\n[5] button \"All Items\" near \"Marketplace\"\n[6] textbox \"Search…\" type=search near \"All Items\"\n[7] button \"Search\" near \"All Items\"\n[10] link \"Catalog\" href=//www.bricklink.com/catalog.asp\n[11] link \"Sets\" href=//www.bricklink.com/catalogTree.asp?itemType=S\n[12] link \"LEGO Ideas (CUUSOO)\" href=//www.bricklink.com/catalogList.asp?catType=S&catString=817\n[17] button \"Buy\" near \"View Price Guide\" value=\"Buy\"\n[18] button \"Large Images\"\n[29] link \"NASA\" near \"Co-Branding: NASA\" href=/catalogList.asp?promoCatID=219\n[33] button \"Items For Sale\" near \"Items For Sale Price Guide Set Inventory\"\n[34] button \"Price Guide\" near \"Items For Sale Price Guide Set Inventory\"\n[35] button \"Set Inventory\" near \"Items For Sale Price Guide Set Inventory\"\n[36] combobox \"\" value=\"Anywhere\" options=[\"Anywhere\", \"United Kingdom\", \"Afghanistan\", \"Albania\", \"Algeria\", \"Andorra\"] (216 in all)\n[37] button \"All ▼\" near \"Condition\"\n[38] textbox \"\" near \"Min Qty\"\n[41] checkbox \"Instant Checkout Only\" type=checkbox near \"No Min Purchase\" value=\"on\" unchecked\n[42] checkbox \"No Min Purchase\" type=checkbox near \"Instant Checkout Only\" value=\"on\" unchecked\n[47] button \"«\" near \"« 1 2 3 4 5 6 7 »\"\n[48]-[54] buttons \"1\", one by one up to \"7\" (so [51] is \"4\")\n[55] button \"»\" near \"« 1 2 3 4 5 6 7 »\"\n[57] link \"NASA Apollo Saturn V\" near \"Ingen kasse eller ekstra dele. Enkelte hvide elementer er gu\" href=//store.bricklink.com/Aglj?itemID=552036336\n[62] button \"View\" near \"(DKK 600.00)\" value=\"View\"\n[63] link \"NASA Apollo Saturn V\" near \"USED in VERY nice condition! I did not inventory it, that is\" href=//store.bricklink.com/bader?itemID=532718181\n[68] link \"NASA Apollo Saturn V\" near \"Missing 1 piece - 1x2 Tile w/ USA Flag Print\" href=//store.bricklink.com/Eutaw404?itemID=574751847\n[74] link \"NASA Apollo Saturn V\" near \"Missing 9 SMALL pieces: (8)of one (orange part#30554b) and (\" href=//store.bricklink.com/mollysmommy?itemID=555905249\n[79] link \"NASA Apollo Saturn V\" near \"Only build once. Set is complete with all parts in very good\" href=//store.bricklink.com/pauldekoning?itemID=555465753\n[85] link \"NASA Apollo Saturn V\" near \"Used (1) TJbrickz (1)\" href=//store.bricklink.com/SonofJohn01?itemID=480614502\n[89] link \"NASA Apollo Saturn V\" near \"Set is complete with no obvious pieces missing. Will be deco\" href=//store.bricklink.com/wddow44?itemID=566292799\n[144] button \"BrickLink\" near \"About Us\"\n[145] button \"Resources\" near \"Help Center & FAQ\"\n[146] button \"Join In\" near \"Sign Up for Newsletter\"\n[148] button \"Close banner\" near \"Cookies\"\n[153] button \"Okay\" near \"Cookies\"\nPAGE TEXT:\nCatalog: Sets: LEGO Ideas (CUUSOO): Space Exploration: 21309-1\tSet Entry | Instructions Entry | Original Box Entry\nNASA \n…\nLINES THAT SAY \"Weight\":\nItem Info\nYear Released: 2017\nWeight: 2460g\nItem Dim.: 37.3 x 47.5 x 10.7 cm\nInstructions: Yes\tItem Consists Of\n…\nStormChaser supplied small image\nStormChaser supplied large image\nLeGold supplied weight\nLeGold supplied item dimensions\nOther Databases:\n(110 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8723684465130656",
+   "answer": "2460g",
+   "evidence": "Weight: 2460g"
+  },
+  "s": 0.15,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2460g\",\"evidence\":\"Weight: 2460g\",\"url\":\"https://www.bricklink.com/v2/catalog/catalogitem.page?S=21309-1#T=S&O={%22iconly%22:0}\",\"by\":\"you\",\"saved\":true}"
+ }
+]

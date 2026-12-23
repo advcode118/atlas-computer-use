@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 
 from compass import told
-from compass.act_agent import AgentActions, as_said, typed_values
+from compass.act_agent import AgentActions, as_said, named_values, says, typed_values
+from compass.actions import _mask, _scrub, fill_in, mirrored, part_of, templatize
 from compass.spend import SpendLedger
+from compass.verify import check_safe_request
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -104,3 +106,83 @@ def test_the_ledger_waits_for_a_file_that_is_held_for_a_moment(tmp_path, monkeyp
     monkeypatch.setattr(Path, "replace", held)
     ledger.release(ledger.reserve(0.1))
     assert len(denied) == 3 and ledger.summary()["reserved_usd"] == 0
+
+
+def test_an_address_may_write_a_value_in_its_own_way():
+    for at in ("/s?q=Lentils,%20raw&t=1", "/s?q=Lentils%2C%20raw&t=1", "/s?q=Lentils%2C+raw&t=1", "/s?q=Lentils,+raw&t=1"):
+        assert templatize(at, {"food": "Lentils, raw"}, url=True) == "/s?q={food}&t=1", at
+    assert templatize("/file-extension/EPUB", {"kind": "epub"}, url=True) == "/file-extension/{kind}"
+    assert "hunter" not in str(_scrub({"url": "https://a.com/?p=hunter!2,%20x"}, ["hunter!2, x"]))
+    assert says("Search caniuse.com for the first version", {}) == says("Find the first version", {})
+
+
+def test_an_address_without_the_signs_of_a_name(tmp_path, shop, page):  # noqa: F811
+    assert templatize("/kai-lungs-golden-hours/", {"book": "Kai Lung's Golden Hours"}, url=True) == "/{book:clean}/"
+    assert fill_in("/{book:clean}/", {"book": "CSS text-wrap: balance"}) == "/css-text-wrap-balance/"
+    assert templatize("/htc-touch-hd", {"phone": "HTC Touch HD"}, url=True) == "/{phone:slug}"
+
+
+def test_twenty_buttons_of_one_name_are_told_once_beside_the_line_that_is_looked_for():
+    els = [{"i": i, "role": "button", "name": "View", "near": f"$ {i}.99"} for i in range(20)] + [{"i": 20, "role": "button", "name": "4 - 84 : None", "near": "4 - 84"}]
+    obs = {"url": "https://a.com/s", "title": "S", "els": els, "text": "Weight: 768g\n" + "\n".join(f"Offer {i}" for i in range(9))}
+    short = told.view(obs, look="weight")
+    assert short.count('"View"') == 1 and '"4 - 84 : None"' in short and 'near "4 - 84"' not in short and "768g" in short, short
+    assert told.view(obs).count('"View"') == 20
+
+
+def test_a_task_that_says_not_to_commit_is_no_request_to():
+    for task in ("Read the total bill. Do not confirm reservation.", "Fill it in but don't complete the booking", "Read the price, never submit the order"):
+        assert check_safe_request(task) == "", task
+    for task in ("Do not forget to confirm the reservation", "Don't hesitate to complete the checkout", "Do not use the coupon and complete the purchase",
+                 "Do not wait, confirm the booking", "Confirm the reservation"):
+        assert "APPROVAL_REQUIRED" in check_safe_request(task), task
+
+
+def test_an_amount_is_known_however_it_was_typed():
+    assert as_said("27450", "auto price $27,450, loan term 48 months") == "27,450"
+    row = [{"verb": "choose", "value": "10km", "target": {"name": "Distance"}}]
+    assert named_values("a 10 km road race", {"event": "10 km road"}, row) == [{"name": "event", "value": "10 km"}]
+    assert named_values("a 10 km road race", {"event": "10 km"}, row) == [{"name": "event", "value": "10 km"}]
+    assert part_of("10km", {"event": "10 km"}) == "{event:joined}" and fill_in("{event:joined}", {"event": "5 km"}) == "5km"
+    assert mirrored("/w?d1=&ti=on", "/w?d1=12&ti=on") == {"d1"} and mirrored("/w", "/x?a=1") == set()
+    assert _mask("Total $1,065.00") == _mask("Total $515.00")
+
+
+def test_an_empty_cookie_layer_that_is_left_over_takes_no_clicks(tmp_path, shop, page):  # noqa: F811
+    layer = "<div id=cookie-overlay style='position:fixed;inset:0;z-index:9'>{}</div>"
+    at = _files(shop, page, [("/left", "Left", layer.format("") + "<button onclick=\"document.title='Done'\">Go</button>"),
+                             ("/open", "Open", layer.format("We use cookies") + "<button onclick=\"document.title='Done'\">Go</button>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    for path, ok in (("/left", True), ("/open", False)):
+        out = acts.start("Press Go and tell me the title", at(path))
+        n = next(i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"]) if e.get("name") == "Go")
+        got = acts.step(out["session_id"], [{"verb": "click", "el": n}])
+        assert ("TITLE: Done" in got["page"]) is ok, got
+        acts.close(out["session_id"])
+
+
+def test_a_line_like_others_is_read_under_its_own_heading(tmp_path, shop, page):  # noqa: F811
+    form = "<form action='/fare'><label>Station <input name='to'></label><button>Show</button></form>"
+    part = lambda head, *rows: f"<h2>{head}</h2>" + "".join(f"<p>{x}</p>" for x in rows)  # noqa: E731
+    at = _files(shop, page, [("/fares", "Single fares", form)])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def show(*parts):
+        page("/fare", "<title>Fare</title><h1>Fare</h1>" + "".join(parts))
+    n = lambda out, name: next(i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"]) if name in e.get("name", ""))  # noqa: E731
+    ask = lambda to: acts.start(f"Find the off-peak fare to {to}", at("/fares"), values={"to": to})  # noqa: E731
+    show("<p>To Epping</p>", part("Fares", "Peak: 5.90", "Off Peak: 4.00"), part("Alternative fares", "Peak: 5.50", "Off Peak: 3.90"))
+    one = ask("Epping")
+    acts.step(one["session_id"], [{"verb": "fill", "el": n(one, "Station"), "value": "Epping"}, {"verb": "click", "el": n(one, "Show")}])
+    done = acts.done(one["session_id"], "4.00", "Off Peak: 4.00")
+    assert done.get("learned"), done
+    assert acts.eng.store.all_action_skills()[0]["answer"]["section"] == ["H2", "Fares"]
+    show("<p>To Ealing</p>", part("Alternative fares", "Off Peak: 8.20"), part("Fares", "Off Peak: 11.90"))
+    two = ask("Ealing")
+    assert two.get("answer") == "11.90", two
+    for parts in ((part("Alternative fares", "Off Peak: 8.20"), part("Fares", "None today")),
+                  (part("Fares", "Off Peak: 1.00", "Off Peak: 2.00"),), (part("Fares", "Off Peak: 1.00"), part("Fares", "Off Peak: 2.00"))):
+        show("<p>To Hayes</p>", *parts)
+        out = ask("Hayes")
+        assert "answer" not in out, out
+        acts.close(out["session_id"])

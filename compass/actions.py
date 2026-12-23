@@ -737,6 +737,15 @@ OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elem
   if (!t || t === document.body) return '';
   return (t.innerText || (t.shadowRoot ? [...t.shadowRoot.children].map(x => x.innerText || '').join(' ').trim() : '') || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
 
+# The empty layer that some cookie notices leave over the whole page once they are answered: it takes no more clicks. Not while
+# any box is open, and never a layer that says something.
+VEIL_JS = """(e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  const seen = x => { const q = x.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(x).visibility !== 'hidden'; };
+  if (!t || e.contains(t) || t.contains(e) || (t.innerText || '').trim() || t.shadowRoot || !/cookie|consent|gdpr/i.test(t.id + ' ' + t.className) || [...t.querySelectorAll('*')].some(seen)) return false;
+  const b = t.getBoundingClientRect(); if (getComputedStyle(t).position !== 'fixed' || b.width < innerWidth * .95 || b.height < innerHeight * .95) return false;
+  if ([...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],iframe')].some(x => seen(x) && getComputedStyle(x).position === 'fixed')) return false;
+  t.style.pointerEvents = 'none'; return true; }"""
+
 # The button that closes the cookie notice (or the call to subscribe) lying over an element, numbered so it can be clicked:
 # first one that refuses, then one that only closes, then one that accepts. Any other box over the page is not touched.
 WAY_OUT_JS = "(e, i) => {" + _PRELUDE + r"""
@@ -829,7 +838,7 @@ def _low(s: Any) -> str:
 
 
 def _mask(s: Any) -> str:
-    return re.sub(r"\d+", "#", _low(s))
+    return re.sub(r"\d{1,3}(?:,\d{3})+|\d+", "#", _low(s))
 
 
 def _lines(text: str) -> list[str]:
@@ -924,9 +933,16 @@ def _slug(v: str) -> str:
     return str(v).lower().replace(" ", "-")
 
 
+def _clean(v: str) -> str:
+    """"Kai Lung's Golden Hours" as most sites write it in an address: kai-lungs-golden-hours."""
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"['\u2019]", "", str(v).lower())).strip("-")
+
+
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
+AMOUNT = re.compile(r"\d+(?:[.,]\d+)? ?[^\W\d_]{1,5}")  # with its unit
 _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
+    "clean": _clean,
     "id": lambda v: "",  # the site's own number for it: only an address the client gives has another one's
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
@@ -936,6 +952,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
+    "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
     **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
 }
@@ -953,7 +970,9 @@ def part_of(typed: str, params: dict[str, str]) -> str:
         v = str(value)
         if _low(v) == _low(typed):
             return ""
-        if typed.isdigit() and _PARTS["digits"](v) == typed:
+        if AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
+            got.append("{" + name + ":joined}")
+        elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
         elif len(v.split()) > 1 and len(typed) > 2:
             got += ["{" + name + ":" + k + "}" for k in ("last", "first") if _low(_PARTS[k](v)) == _low(typed)]
@@ -989,12 +1008,18 @@ def also_called(value: str) -> list[str]:
     return [value, it, it[:3], *(["sept"] if it == "september" else [])] if it else [value]
 
 
+def _written(v: str) -> list[str]:
+    """How an address writes a value: as Python would, as a form sends it, and as a page's own script does ("Lentils,%20raw")."""
+    return list(dict.fromkeys([v, quote(v), quote_plus(v), quote_plus(v, safe="*"), quote(v, safe="!*'()~"), quote(v, safe="!*'()~;,/?:@&=+$"),
+                               quote_plus(v, safe="!*'()~;,/?:@$")]))
+
+
 def value_in(text: str, params: dict[str, str]) -> bool:
     """Does a parameter's value occur in ``text`` as a whole piece (not inside a longer word: "user" in "#username")?"""
     for v in (str(x) for x in params.values()):
         if len(v) < 2:
             continue
-        for f in {v, quote(v), quote_plus(v), _slug(v), v.replace(" ", "_")}:
+        for f in {*_written(v), _slug(v), v.replace(" ", "_")}:
             if re.search(_bounded(f), text, flags=re.I):
                 return True
     return False
@@ -1039,10 +1064,10 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
             rest = _outside_gaps(rest, lambda x: re.sub(r"(?<=[=/])" + re.escape(quote_plus(v)) + r"(?=$|[&/#?])",
                                                         "{" + name + "}", x))
             continue
-        forms = [(f, "{" + name + "}") for f in (v, quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()),
-                                                    quote(v.upper()), quote_plus(v.upper()))]  # /file-extension/EPUB for "epub"
+        forms = [(f, "{" + name + "}") for f in (*_written(v), *_written(v.lower()), *_written(v.upper()))]  # /file-extension/EPUB for "epub"
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
+            forms.append((_clean(v), "{" + name + ":clean}"))
             forms.append((v.replace(" ", "-"), "{" + name + ":dashed}"))
             forms.append((v.lower().replace(" ", "_"), "{" + name + ":under}"))
             forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
@@ -1171,7 +1196,7 @@ def _taken(want: str, have: str) -> str:
 def open_words(url: str, words: set[str]) -> str:
     """Let what a suggestion said of the thing it names ("Czech Republic" beside "Prague") be another thing's, in an address
     or in the line of the answer."""
-    forms = sorted({f for w in words for f in (w, quote(w), quote_plus(w), _slug(w), w.replace(" ", "_"))}, key=len, reverse=True)
+    forms = sorted({f for w in words for f in (*_written(w), _slug(w), w.replace(" ", "_"))}, key=len, reverse=True)
     if not forms:
         return url
     rx = re.compile(r"(\{[^{}]*\})|(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))(?:" + "|".join(map(re.escape, forms)) + r")(?![A-Za-z0-9=])", re.I)
@@ -1186,6 +1211,13 @@ def open_fields(url: str, fields: set[str]) -> str:
         return url
     return head + "?" + "&".join(k + "={*}" if eq and "{" not in v and unquote_plus(k) in fields else k + eq + v
                                  for k, eq, v in (kv.partition("=") for kv in query.split("&")))
+
+
+def mirrored(before: str, after: str) -> set[str]:
+    """The parts of a page's address that changed while it stayed the same page: where it notes what is in its boxes."""
+    a, b = urlsplit(before), urlsplit(after)
+    old = parse_qsl(a.query, keep_blank_values=True)
+    return {k for k, v in parse_qsl(b.query, keep_blank_values=True) if (k, v) not in old} if a.path == b.path else set()
 
 
 def _shown(needle: str, text: str, *, loose: bool = True) -> bool:
@@ -1280,7 +1312,7 @@ def _scrub(obj: Any, hide: list[str], *, redact_tokens: bool = False) -> Any:
     """A form sent by GET puts the password in the address (``?password=...``): no copy of it may reach a trace."""
     if isinstance(obj, str):
         for v in sorted({str(h) for h in hide if h}, key=len, reverse=True):
-            for f in {v, quote(v), quote_plus(v)}:
+            for f in _written(v):
                 obj = re.sub(r"(?<![A-Za-z0-9])" + re.escape(f) + r"(?![A-Za-z0-9])", "(secret)", obj)
         if redact_tokens:
             obj = _SECRET_TOKEN_RE.sub("(redacted)", obj)
@@ -2325,6 +2357,9 @@ class Tab:
             if "performing click" in msg:
                 raise  # it may have been clicked: never twice
             if "intercepts pointer events" in msg:
+                if loc.evaluate(VEIL_JS):
+                    loc.click(timeout=1500)
+                    return
                 over = loc.evaluate(OVER_JS)
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
@@ -3640,6 +3675,22 @@ def section_of(line: str, text: str, heads: list, task: str, params: dict[str, s
                     any(_mask(x) == _mask(head) and _low(x) != _low(head) for _, _, x in parts)) and (best is None or b - a < best[0]):
                 best = (b - a, [kind, templatize(head, params)])
     return best and best[1]
+
+
+def own_part(spec: dict[str, Any], line: str, text: str, heads: list, params: dict[str, str]) -> list[str] | None:
+    """The part the answer's line stands in, when several parts have a line like it and this one has it once: the "Off Peak: £4.00"
+    under "Fares", not one of those under "Alternative fares". The heading must be the page's own words. [kind, heading]."""
+    alike = lambda part: (every := [], read_answer({**spec, "fresh": False}, part, params, every_one=every))[0]  # noqa: E731
+    if spec.get("kind") != "pattern" or len({_low(x) for x in alike(text)}) < 2:
+        return None
+    lines = _lines(text)
+    for kind in sorted({k for k, _ in heads if k[0] == "H"}, reverse=True):  # the closest heading first
+        parts = _parts(text, heads, kind)
+        for a, b, head in parts:
+            if _low(line) in [_low(x) for x in lines[a + 1:b]] and len(alike("\n".join(lines[a + 1:b]))) == 1:
+                plain = not re.search(r"\d", head) and re.search(r"[^\W\d_]{3}", head) and not value_in(head, params)
+                return [kind, head] if plain and [_low(x) for _, x in heads].count(_low(head)) == 1 and any(alike("\n".join(lines[c + 1:d])) for c, d, _ in parts if c != a) else None
+    return None
 
 
 def in_section(section: list[str], text: str, heads: list, values: dict[str, str]) -> str | None:

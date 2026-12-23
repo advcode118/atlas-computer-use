@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search SR Legacy foods for 'Quinoa, uncooked' and find copper in mg per 100 g",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "values": {
+    "food": "Quinoa, uncooked",
+    "type": "SR Legacy",
+    "nutrient": "Copper",
+    "basis": "100 g"
+   },
+   "look": "Copper",
+   "allow_sends": true
+  },
+  "s": 4.29,
+  "chars": 219,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.59 mg\",\"evidence\":\"Copper, Cu 0.59 mg Analytical 3 0.5 0.7\",\"url\":\"https://fdc.nal.usda.gov/food-details/168874/nutrients\",\"by\":\"saved route\",\"skill_id\":\"act_4142cc1b2f03925b\"}"
+ }
+]

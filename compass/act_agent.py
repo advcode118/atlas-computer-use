@@ -24,6 +24,7 @@ from atlas.compass.pageweb import Web, squash
 from compass import sessions, several, told
 from compass.act_runner import ActionRunner, _describe, commit_steps
 from compass.actions import (
+    AMOUNT,
     _PLACE_WORDS,
     own_page,
     Tab,
@@ -119,7 +120,7 @@ def gap_name(name: Any) -> str:
 
 # words that ask for the same
 _ALIKE = [(re.compile(rf"\b(?:{a})\b"), b) for a, b in {
-    "how many|count": "number", "lowest|smallest|minimal": "minimum", "highest|largest|biggest|greatest": "maximum", "costs?|prices|priced": "price",
+    "how many|count": "number", "lowest|smallest|minimal": "minimum", "highest|largest|biggest|greatest|max": "maximum", "avg": "average", "costs?|prices|priced": "price",
     "sign(?:ing|ed)? (?:in|on)|log(?:ging|ged)? (?:in|on)": "login", "put": "add", "wrote|written by|writer": "author", "annual(?:ly)?": "yearly"}.items()]
 
 
@@ -145,8 +146,13 @@ def as_said(value: str, task: str) -> str:
         return value
     bare = lambda x: re.sub(r"[,\s$\u20ac\u00a3%]", "", x)  # noqa: E731
     if re.fullmatch(r"\d+(?:\.\d+)?", bare(value)):
-        return next((m for m in re.findall(r"\d[\d,]*(?:\.\d+)?", task) if bare(m) == bare(value)), "")
-    return value if value.casefold() in task.casefold() else ""
+        return next((m for m in re.findall(r"\d+(?:,\d+)*(?:\.\d+)?", task) if bare(m) == bare(value)), "")
+    if value.casefold() in task.casefold():
+        return value
+    if AMOUNT.fullmatch(value):  # "10km" in a list is the "10 km" of the task
+        said = re.findall(r"(?<![\w.,])" + re.sub(r"(?<=\d) ?(?=[^\W\d_])", " ?", value) + r"(?!\w)", task, re.I)
+        return said[0] if len(said) == 1 else ""
+    return ""
 
 
 def typed_values(task: str, recorded: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -163,9 +169,20 @@ def typed_values(task: str, recorded: list[dict[str, Any]]) -> list[dict[str, st
     return [{"name": k, "value": v} for k, v in out.items()]
 
 
+def named_values(task: str, given: dict[str, str], recorded: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The values as the client named them when it began. Where it chose "10km" for its "10 km road", the amount alone is the value."""
+    typed, out = typed_values(task, recorded), dict(given)
+    for row in typed if given else []:
+        inside = [k for k, v in out.items() if row["value"].casefold() in v.casefold()]
+        if AMOUNT.fullmatch(row["value"]) and re.search(r"[^\W\d_]", row["value"]) and len(inside) == 1 and out[inside[0]].casefold() != row["value"].casefold() and not any(
+                squash(str(x.get("value") or "")).casefold() == out[inside[0]].casefold() for x in recorded):
+            out[inside[0]] = row["value"]
+    return [{"name": k, "value": v} for k, v in out.items()] or typed
+
+
 def says(task: str, values: dict[str, str]) -> frozenset[str]:
     """What is left of a task without its values and its common words: what it is about and asks for."""
-    rest = squash(re.sub(r"https?://\S+", " ", re.sub(r"\{[^{}]*\}", " ", task))).casefold()
+    rest = squash(re.sub(r"https?://\S+|\b(?:[\w-]+\.)+(?:com|org|net|gov|edu|io|co|uk|de|fr|eu)\b(?!\.\w)", " ", re.sub(r"\{[^{}]*\}", " ", task))).casefold()
     named = {w for n in values for w in re.findall(r"[a-z]+", n.lower())}  # "salary" of {salary}
     for v in sorted((squash(str(v)).casefold() for v in values.values()), key=len, reverse=True):
         rest = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", " ", rest) if v else rest
@@ -560,7 +577,7 @@ class AgentActions:
         steps = [x for x in steps if x.get("verb") != "look"]
         s.look = looks[-1] if looks else s.look
         steps = [*[x for x in set_already(s.obs, s.given, steps) if not any(
-            r.get("value") == x["value"] and (r.get("target") or {}).get("name") == s.obs["els"][x["el"]].get("name") for r in s.recorded)], *steps]
+            r.get("verb") in ("fill", "choose") and (r.get("target") or {}).get("name") == s.obs["els"][x["el"]].get("name") for r in s.recorded)], *steps]
         if not steps:
             s.shown = ""  # asks for the whole page
         done_before = len(s.history)
@@ -607,7 +624,7 @@ class AgentActions:
         self.runner._task, self.runner._named = s.task, {}
         data = several.tidy({"answer": answer, "evidence": evidence, "table": table,
                              "params": _with_passwords([{**p, "name": gap_name(p.get("name"))} for p in params or []]
-                                                       or [{"name": k, "value": v} for k, v in s.given.items()] or typed_values(s.task, s.recorded), s.recorded, s.task)})
+                                                       or named_values(s.task, s.given, s.recorded), s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
             if s.tab.strayed:

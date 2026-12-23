@@ -1,0 +1,37 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the incorporation date of GREGGS PLC",
+   "start_url": "https://find-and-update.company-information.service.gov.uk/company/00502851",
+   "values": {
+    "company": "GREGGS PLC"
+   },
+   "others": [
+    {
+     "company": "TESCO PLC",
+     "start_url": "https://find-and-update.company-information.service.gov.uk/company/00445790"
+    },
+    {
+     "company": "J D WETHERSPOON PLC",
+     "start_url": "https://find-and-update.company-information.service.gov.uk/company/01709784"
+    }
+   ],
+   "look": "Incorporated on"
+  },
+  "s": 1.4,
+  "chars": 1541,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"145dd0ff8bab563f\",\"hint\":\"Do this one; act_done then does the 2 other(s) the same way and gives you all the answers.\"}\nURL: https://find-and-update.company-information.service.gov.uk/company/00502851\nTITLE: GREGGS PLC overview - Find and update company information - GOV.UK\nELEMENTS (use the number in `el`):\n[0] button \"Accept analytics cookies\" near \"Reject analytics cookies\"\n[1] button \"Reject analytics cookies\" near \"Accept analytics cookies\"\n[4] link \"Find and update company information\" href=/\n[7] textbox \"Search for a company or officer\" type=search near \"Search\"\n[8] button \"Search\" near \"Search for a company or officer\"\n[12] tab \"Company Overview for GREGGS PLC (00502851)\" near \"Company\" href=/company/00502851\n[13] tab \"Filing history for GREGGS PLC (00502851)\" near \"Filing history\" href=/company/00502851/filing-history\n[14] tab \"People for GREGGS PLC (00502851)\" near \"People\" href=/company/00502851/officers\n[15] tab \"Charges for GREGGS PLC (00502851)\" near \"Charges\" href=/company/00502851/charges\n[16] tab \"More for GREGGS PLC (00502851)\" near \"More\" href=/company/00502851/more\nPAGE TEXT:\nCookies on Companies House services\nWe use some essential cookies to make our services work.\nWe'd also like to use analy\n…\nLINES THAT SAY \"Incorporated on\":\nCompany type\nPublic limited Company\nIncorporated on\n29 December 1951\nAccounts\n(16 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "145dd0ff8bab563f",
+   "answer": "29 December 1951",
+   "evidence": "29 December 1951"
+  },
+  "s": 1.49,
+  "chars": 319,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"29 December 1951\",\"evidence\":\"29 December 1951\",\"url\":\"https://find-and-update.company-information.service.gov.uk/company/00502851\",\"by\":\"you\",\"others\":[{\"company\":\"TESCO PLC\",\"answer\":\"27 November 1947\"},{\"company\":\"J D WETHERSPOON PLC\",\"answer\":\"25 March 1983\"}],\"saved\":true}"
+ }
+]

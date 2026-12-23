@@ -1,0 +1,82 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Special offers plan, check in Jan 30 2027, 2 nights, 5 people, just early check-in. Total $? Don't book.",
+   "start_url": "https://hotel-example-site.takeyaqa.dev/en-US/plans.html",
+   "allow_sends": true,
+   "values": {
+    "plan": "special offers",
+    "checkin": "Jan 30 2027",
+    "nights": "2",
+    "people": "5",
+    "option": "early check-in"
+   }
+  },
+  "s": 1.02,
+  "chars": 5405,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fee65181ee4bbb6c\",\"saved_routes\":[{\"skill_id\":\"act_21db41b43e541705\",\"task\":\"Read the displayed total for Plan with special offers by locally filling the form: {date}, {stay_required} nights, {guests_required} guests, breakfast only, {name_required}.\",\"params\":[\"date\",\"guests_required\",\"name_required\",\"stay_required\"],\"steps\":[\"click link \\\"Reserve room\\\"\",\"fill textbox \\\"Check-in required\\\" = \\\"{date:date14}\\\"\",\"fill textbox \\\"Stay required\\\" = \\\"{stay_required}\\\"\",\"fill textbox \\\"Guests required\\\" = \\\"{guests_required}\\\"\",\"press textbox \\\"Check-in required\\\" = \\\"Escape\\\"\",\"fill textbox \\\"Name required\\\" = \\\"{name_required}\\\"\",\"press checkbox \\\"Breakfast\\\" = \\\"Space\\\"\"]},{\"skill_id\":\"act_e90212d1129de55c\",\"task\":\"Read the displayed total for Plan with special offers by locally filling the form: {date}, {stay_required} nights, {guests_required} guests, breakfast only, {name_required}.\",\"params\":[\"date\",\"guests_required\",\"name_required\",\"stay_required\"],\"steps\":[\"click link \\\"Reserve room\\\"\",\"fill textbox \\\"Check-in required\\\" = \\\"{date:date14}\\\"\",\"fill textbox \\\"Stay required\\\" = \\\"{stay_required}\\\"\",\"fill textbox \\\"Guests required\\\" = \\\"{guests_required}\\\"\",\"press textbox \\\"Check-in required\\\" = \\\"Escape\\\"\",\"fill textbox \\\"Name required\\\" = \\\"{name_required}\\\"\",\"press checkbox \\\"Breakfast\\\" = \\\"Space\\\"\",\"press textbox \\\"Guests required\\\" = \\\"Tab\\\"\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step. If no route does the whole task but saved pieces do its first steps, call act_start again with pieces=[{piece_id, values}] in order: they run with no model and you carry on from there.\",\"saved_pieces\":[{\"piece_id\":\"p_5e1929c0bd\",\"steps\":[\"click link \\\"Reserve room\\\"\"],\"inputs\":[],\"starts_on\":\"/en-US/plans.html\",\"ends_on\":\"/en-US/reserve.html?plan-id=0\"},{\"piece_id\":\"p_b77cf5d502\",\"steps\":[\"click link \\\"Reserve room\\\"\"],\"inputs\":[\"plan\"],\"starts_on\":\"/en-US/plans.html\",\"ends_on\":\"/en-US/reserve.html?plan-id=0\"},{\"piece_id\":\"p_d543eefe69\",\"steps\":[\"fill textbox \\\"Check-in required\\\" = \\\"{date:date14}\\\"\",\"fill textbox \\\"Stay required\\\" = \\\"{stay_required}\\\"\",\"fill textbox \\\"Guests required\\\" = \\\"{guests_required}\\\"\",\"press textbox \\\"Check-in required\\\" = \\\"Escape\\\"\",\"fill textbox \\\"Name required\\\" = \\\"{name_required}\\\"\",\"press checkbox \\\"Breakfast\\\" = \\\"Space\\\"\"],\"inputs\":[\"date\",\"stay_required\",\"guests_required\",\"name_required\"],\"starts_on\":\"/en-US/reserve.html?plan-id=0\",\"ends_on\":\"/en-US/reserve.html?plan-id=0\"},{\"piece_id\":\"p_9808113f4c\",\"steps\":[\"fill textbox \\\"Check-in required\\\" = \\\"{date:date14}\\\"\",\"fill textbox \\\"Stay required\\\" = \\\"{stay_required}\\\"\",\"fill textbox \\\"Guests required\\\" = \\\"{guests_required}\\\"\",\"press textbox \\\"Check-in required\\\" = \\\"Escape\\\"\",\"fill textbox \\\"Name required\\\" = \\\"{name_required}\\\"\",\"press checkbox \\\"Breakfast\\\" = \\\"Space\\\"\",\"press textbox \\\"Guests required\\\" = \\\"Tab\\\"\"],\"inputs\":[\"date\",\"stay_required\",\"guests_required\",\"name_required\"],\"starts_on\":\"/en-US/reserve.html?plan-id=0\",\"ends_on\":\"/en-US/reserve.html?plan-id=0\"},{\"piece_id\":\"p_7e0399e703\",\"steps\":[\"fill textbox \\\"Check-in required\\\" = \\\"{date:date14}\\\"\",\"press textbox \\\"Check-in required\\\" = \\\"Escape\\\"\",\"fill textbox \\\"Stay required\\\" = \\\"{date:day}\\\"\",\"fill textbox \\\"Guests required\\\" = \\\"{date:month}\\\"\",\"fill textbox \\\"Name required\\\" = \\\"{name}\\\"\",\"press checkbox \\\"Breakfast\\\" = \\\"Space\\\"\",\"press checkbox \\\"Sightseeing\\\" = \\\"Space\\\"\"],\"inputs\":[\"date\",\"name\"],\"starts_on\":\"/en-US/reserve.html?plan-id=0\",\"ends_on\":\"/en-US/reserve.html?plan-id=0\"}]}\nURL: https://hotel-example-site.takeyaqa.dev/en-US/plans.html\nTITLE: Plans | HOTEL PLANISPHERE - Website for Practice Test Automation\nELEMENTS (use the number in `el`):\n[0] link \"Home\" href=./index.html\n[1] link \"Reserve\" href=./plans.html\n[2] link \"Sign up\" href=./signup.html\n[3] button \"Login\" near \"Home\" href=./login.html\n[4] link \"Reserve room\" near \"Plan with special offers\" href=./reserve.html?plan-id=0\n[5] link \"Reserve room\" near \"Staying without meals\" href=./reserve.html?plan-id=4\n[6] link \"Reserve room\" near \"Business trip\" href=./reserve.html?plan-id=5\n[7] link \"Reserve room\" near \"With beauty salon\" href=./reserve.html?plan-id=6\n[8] link \"Reserve room\" near \"With private onsen\" href=./reserve.html?plan-id=7\n[9] link \"Reserve room\" near \"For honeymoon\" href=./reserve.html?plan-id=8\n[10] link \"Reserve room\" near \"With complimentary ticket\" href=./reserve.html?plan-id=9\n[11] link \"GitHub\" href=https://github.com/takeyaqa/hotel-example-site\nPAGE TEXT:\nHOTEL PLANISPHERE\nHome\nReserve\nSign up\nLogin\nPlans\n⭐Recommended Plan⭐\nPlan with special offers\n$70.00 per guest\nat least 1 person(s)\nStandard twin room\nReserve room\nToday's Deals\nStaying without meals\n$55.00 per guest\nat least 1 person(s)\nSingle room\nReserve room\nBusiness trip\n$75.00 per guest\nat least 1 person(s)\nSingle room\nReserve room\nWith beauty salon\n$90.00 per guest\nat least 1 person(s)\nchoose room freely\nReserve room\nWith private onsen\n$90.00 per guest\nat least 1 person(s)\nchoose room freely\nReserve room\nFor honeymoon\n$80.00 per guest\nat least 2 person(s)\nPremium twin room\nReserve room\nWith complimentary ticket\n$100.00 per guest\nat least 1 person(s)\nchoose room freely\nReserve room\nGitHub\n© 2020-2026 Takeshi Kishi"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "fee65181ee4bbb6c",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 4
+    }
+   ]
+  },
+  "s": 0.77,
+  "chars": 2200,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fee65181ee4bbb6c\",\"did\":[\"- click link \\\"Reserve room\\\" -> ok; now at https://hotel-example-site.takeyaqa.dev/en-US/reserve.html?plan-id=0\"]}\nURL: https://hotel-example-site.takeyaqa.dev/en-US/reserve.html?plan-id=0\nTITLE: Reservation | HOTEL PLANISPHERE - Website for Practice Test Automation\nTABS (switch_tab value = number): [0] https://hotel-example-site.takeyaqa.dev/en-US/plans.html; [1] (current) https://hotel-example-site.takeyaqa.dev/en-US/reserve.html?plan-id=0\nELEMENTS (use the number in `el`):\n[0] link \"HOTEL PLANISPHERE\"\n[1] textbox \"Check-in required\" near \"Reservations can only be made within 3 months.\" value=\"12/24/2026\"\n[2] textbox \"Stay required\" type=number near \"nights\" value=\"1\"\n[3] textbox \"Guests required\" type=number near \"persons\" value=\"1\"\n[4] checkbox \"Breakfast\" type=checkbox near \"Check-in required\" value=\"on\" unchecked\n[5] checkbox \"Early check-in\" type=checkbox near \"Check-in required\" value=\"on\" unchecked\n[6] checkbox \"Sightseeing\" type=checkbox near \"Check-in required\" value=\"on\" unchecked\n[7] textbox \"Name required\" near \"Check-in required\" invalid=\"Please fill out this field.\"\n[8] combobox \"Confirmation required\" near \"Choose one\" value=\"Choose one\" options=[\"Choose one\", \"None\", \"By email\", \"By telephone\"] invalid=\"Please select an item in the list.\"\n[9] textbox \"Special request\" near \"Check-in required\"\n[10] button \"Confirm Reservation\" near \"Total\"\n[11] link \"GitHub\" href=https://github.com/takeyaqa/hotel-example-site\nPAGE TEXT:\nBox \"Check-in required\": 12/24/2026\nBox \"Stay required\": 1\nBox \"Guests required\": 1\nHOTEL PLANISPHERE\nReservation\nPlan with special offers\n$70.00 per night. If contains Sun or Sat, plus 25%. 1 - 9 persons. Max 9 nights\nCheck-in required\nReservations can only be made within 3 months.\nStay required\nnights\nGuests required\npersons\nAdditional plans $10.00 per guest\nBreakfast\nEarly check-in\nSightseeing\nName required\nConfirmation required\nChoose one\nNone\nBy email\nBy telephone\nSpecial request\nTotal\n$70.00\nConfirm Reservation\nchoose room freely\nGitHub\n© 2020-2026 Takeshi Kishi\nStandard Twin\nRoom type\nTwin\nOccupancy\n2 persons\nArea\n18㎡\nAmenities\nBathroom and WC\nWashstand"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "fee65181ee4bbb6c",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 1,
+     "value": "01/30/2027"
+    },
+    {
+     "verb": "press",
+     "el": 1,
+     "value": "Escape"
+    },
+    {
+     "verb": "fill",
+     "el": 2,
+     "value": "2"
+    },
+    {
+     "verb": "fill",
+     "el": 3,
+     "value": "5"
+    },
+    {
+     "verb": "press",
+     "el": 5,
+     "value": "Space"
+    }
+   ]
+  },
+  "s": 1.64,
+  "chars": 2277,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fee65181ee4bbb6c\",\"did\":[\"- fill textbox \\\"Check-in required\\\" = \\\"01/30/2027\\\" -> ok\",\"- press textbox \\\"Check-in required\\\" = \\\"Escape\\\" -> ok\",\"- fill textbox \\\"Stay required\\\" = \\\"2\\\" -> ok\",\"- fill textbox \\\"Guests required\\\" = \\\"5\\\" -> ok\",\"- press checkbox \\\"Early check-in\\\" = \\\"Space\\\" -> ok\"]}\nURL: https://hotel-example-site.takeyaqa.dev/en-US/reserve.html?plan-id=0\nTITLE: Reservation | HOTEL PLANISPHERE - Website for Practice Test Automation\nTABS (switch_tab value = number): [0] https://hotel-example-site.takeyaqa.dev/en-US/plans.html; [1] (current) https://hotel-example-site.takeyaqa.dev/en-US/reserve.html?plan-id=0\nELEMENTS (use the number in `el`):\n[0] link \"HOTEL PLANISPHERE\"\n[1] textbox \"Check-in required\" near \"Reservations can only be made within 3 months.\" value=\"01/30/2027\"\n[2] textbox \"Stay required\" type=number near \"nights\" value=\"2\"\n[3] textbox \"Guests required\" type=number near \"persons\" value=\"5\"\n[4] checkbox \"Breakfast\" type=checkbox near \"Check-in required\" value=\"on\" unchecked\n[5] checkbox \"Early check-in\" type=checkbox near \"Check-in required\" value=\"on\" checked\n[6] checkbox \"Sightseeing\" type=checkbox near \"Check-in required\" value=\"on\" unchecked\n[7] textbox \"Name required\" near \"Check-in required\" invalid=\"Please fill out this field.\"\n[8] combobox \"Confirmation required\" near \"Choose one\" value=\"Choose one\" options=[\"Choose one\", \"None\", \"By email\", \"By telephone\"] invalid=\"Please select an item in the list.\"\n[9] textbox \"Special request\" near \"Check-in required\"\n[10] button \"Confirm Reservation\" near \"Total\"\n[11] link \"GitHub\" href=https://github.com/takeyaqa/hotel-example-site\nPAGE TEXT:\nHOTEL PLANISPHERE\nReservation\nPlan with special offers\n$70.00 per night. If contains Sun or Sat, plus 25%. 1 - 9 persons. Max 9 nights\nCheck-in required\nReservations can only be made within 3 months.\nStay required\nnights\nGuests required\npersons\nAdditional plans $10.00 per guest\nBreakfast\nEarly check-in\nSightseeing\nName required\nConfirmation required\nChoose one\nNone\nBy email\nBy telephone\nSpecial request\nTotal\n$925.00\nConfirm Reservation\nchoose room freely\nGitHub\n© 2020-2026 Takeshi Kishi\nStandard Twin\nRoom type\nTwin\nOccupancy\n2 persons\nArea\n18㎡\nAmenities\nBathroom and WC\nWashstand"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "fee65181ee4bbb6c",
+   "answer": "$925.00",
+   "evidence": "$925.00"
+  },
+  "s": 0.07,
+  "chars": 172,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$925.00\",\"evidence\":\"$925.00\",\"url\":\"https://hotel-example-site.takeyaqa.dev/en-US/reserve.html?plan-id=0\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "doc8643: saab 340 (SF34) max range in Nm?",
+   "start_url": "https://doc8643.com/aircraft/SF34",
+   "values": {
+    "name": "saab 340",
+    "code": "SF34"
+   },
+   "look": "range"
+  },
+  "s": 1.07,
+  "chars": 944,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"17d3fd85f37ba7d5\"}\nURL: https://doc8643.com/aircraft/SF34\nTITLE: SAAB 340 SF34 — ICAO Type Designator L2T M/F\nELEMENTS (use the number in `el`):\n[0] link \"DOC8643\" href=/index\n[1] textbox \"Search ICAO or model (/)...\" near \"SEARCH\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[15] button \"Animation\" near \"SF34\"\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare SF34 as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"SF34\": SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 aircraft photograph\nPicture \"S\n…\nLINES THAT SAY \"range\":\nFuel Capacity (ltr)\n3220\nMaximum Range (Nm)\n930\nPersons On Board\n(18 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "17d3fd85f37ba7d5",
+   "answer": "930",
+   "evidence": "930"
+  },
+  "s": 0.06,
+  "chars": 129,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"930\",\"evidence\":\"930\",\"url\":\"https://doc8643.com/aircraft/SF34\",\"by\":\"you\",\"saved\":true}"
+ }
+]

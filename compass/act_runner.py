@@ -22,10 +22,12 @@ from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, moves, times_in
 from compass import fields
 from compass.actions import (
+    AMOUNT,
     ALL_VERBS,
     DISMISS,
     NO_TARGET,
     Gone,
+    _clean,
     by_number,
     counted_fact,
     cuts_a_word,
@@ -45,6 +47,7 @@ from compass.actions import (
     numbered_page,
     other_question,
     own_page,
+    own_part,
     part_of,
     likeliest,
     lines_around,
@@ -88,6 +91,7 @@ from compass.actions import (
     turned_away,
     route_skill,
     run_step,
+    mirrored,
     names_page,
     same_kind,
     same_step,
@@ -938,10 +942,9 @@ class ActionRunner:
         """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
         head, path = tab.head(), unquote(urlsplit(tab.state()[0]).path)
-        in_path = lambda v: re.sub(r"[^a-z0-9]+", "-", re.sub(r"['\u2019]", "", v.lower())).strip("-")  # noqa: E731
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
-        return not said or any(names_page(v, head) for v in said) and all(names_page(v, head) or len(in_path(v)) > 3 and re.search(
-            rf"(?<![a-z0-9]){re.escape(in_path(v))}(?![a-z0-9])", path.lower()) for v in said)
+        return not said or any(names_page(v, head) for v in said) and all(names_page(v, head) or len(_clean(v)) > 3 and re.search(
+            rf"(?<![a-z0-9]){re.escape(_clean(v))}(?![a-z0-9])", path.lower()) for v in said)
 
     @staticmethod
     def _named_by(step: dict, values: dict[str, str]) -> str:
@@ -1956,7 +1959,7 @@ class ActionRunner:
                 target2["cands"] = [c for c in target2.get("cands") or [] if not value_in(c, params)]
             box = (target or {}).get("tag") in ("input", "textarea", "select") and (target or {}).get("role") != "button"
             v_name = _param_for(value, params, password=is_secret, used=used) if value and not row.get("gap") else None
-            part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not box or row["verb"] != "fill" or len(value) < 2 else part_of(value, params)
+            part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) or len(value) < 2 else part_of(value, params)
             if part and not row.get("gap"):
                 parts[value] = part
             if v_name:
@@ -2033,6 +2036,8 @@ class ActionRunner:
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
+            if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
+                fields |= mirrored(row.get("before") or "", out["recorded"][at + 1].get("before") or "")
             if row["verb"] == "click" and target and target.get("role") == "option" and "{" in str(target.get("name") or ""):
                 beside.update(w.strip() for k in ("name", "near") for w in re.split(r"\{[^{}]*\}|,| [-\u2013] ", str(target.get(k) or "")) if len(re.findall(r"[^\W\d_]", w)) > 2)
             for where in (step, step["after"]):
@@ -2195,7 +2200,8 @@ class ActionRunner:
             answer_spec["cross"] = got["cross"]
             return answer_spec, under
         own_card = answer_spec.get("card") or answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))
-        if "acting" in out and not own_card and (part := section_of(got["evidence"], out.get("final_text") or "", out.get("sections") or [], task, params, out["acting"])):
+        if "acting" in out and not own_card and (part := section_of(got["evidence"], out.get("final_text") or "", out.get("sections") or [], task, params, out["acting"]) or (
+                None if under or answer_spec.get("el") else own_part(answer_spec, got["evidence"], out.get("final_text") or "", out.get("sections") or [], params))):
             answer_spec["section"] = part
             for k in ("beside", "place", "head", "newest"):
                 answer_spec.pop(k, None)

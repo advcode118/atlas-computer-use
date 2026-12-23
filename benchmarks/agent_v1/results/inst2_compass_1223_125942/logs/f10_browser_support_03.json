@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "According to caniuse.com, from which Firefox (desktop) version onwards is the WebCodecs API fully supported?",
+   "start_url": "https://caniuse.com/webcodecs",
+   "values": {
+    "feature": "WebCodecs API",
+    "browser": "Firefox (desktop)"
+   },
+   "look": "Firefox"
+  },
+  "s": 2.48,
+  "chars": 3527,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7591e02507588867\"}\nURL: https://caniuse.com/webcodecs\nTITLE: WebCodecs API | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[0] button \"filter\"\n[3] link \"Compare browsers\" href=/ciu/comparison\n[7] textbox \"Search\" near \"Can I use\"\n[8] button \"Settings\" near \"Can I use\"\n[10] button \"☆\"\n[14] combobox \"\" near \"all users\" value=\"all users\" options=[\"all users\", \"all tracked\", \"tracked desktop\", \"tracked mobile\"]\n[15] button \"?\" near \"% of ?\"\n[16] button \"Current aligned\" near \"Usage relative\"\n[17] button \"Usage relative\" near \"Current aligned\"\n[18] button \"Date relative\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Current aligned\"\n[19] button \"Filtered\" near \"All\"\n[20] button \"All\" near \"Filtered\"\n[22] button \"4 - 93 : Not supported\" near \"4 - 93\"\n[23] button \"94 - 158 : Supported\" near \"94 - 158\"\n[24] button \"159 : Supported\" near \"159\"\n[25] button \"160 - 162 : Supported\" near \"160 - 162\"\n[26] button \"12 - 93 : Not supported\" near \"12 - 93\"\n[27] button \"94 - 158 : Supported\" near \"94 - 158\"\n[28] button \"159 : Supported\" near \"159\"\n[29] button \"3.1 - 16.3 : Not supported\" near \"3.1 - 16.3\"\n[30] button \"16.4 - 18.7 : Partial support See notes: 1\" near \"16.4 - 18.7\"\n[31] button \"26.0 - 27.2 : Supported\" near \"26.0 - 27.2\"\n[32] button \"27.3 : Supported\" near \"27.3\"\n[33] button \"27.4 - TP : Supported\" near \"27.4 - TP\"\n[34] button \"2 - 129 : Not supported\" near \"2 - 129\"\n[35] button \"130 - 161 : Supported\" near \"130 - 161\"\n[36] button \"162 : Supported\" near \"162\"\n[37] button \"163 - 165 : Supported\" near \"163 - 165\"\n[38] button \"10 - 79 : Not supported\" near \"10 - 79\"\n[39] button \"80 - 141 : Supported\" near \"80 - 141\"\n[40] button \"142 : Supported\" near \"142\"\n[41] button \"6 - 10 : Not supported\" near \"6 - 10\"\n[42] button \"11 : Not supported\" near \"11\"\n[43] button \"159 : Supported\" near \"159\"\n[44] button \"3.2 - 16.3 : Not supported\" near \"3.2 - 16.3\"\n[45] button \"16.4 - 18.7 : Partial support See notes: 1\" near \"16.4 - 18.7\"\n[46] button \"26.0 - 27.2 : Supported\" near \"26.0 - 27.2\"\n[47] button \"27.3 : Supported\" near \"27.3\"\n[48] button \"4 - 16.0 : Not supported\" near \"4 - 16.0\"\n[49] button \"17.0 - 30 : Supported\" near \"17.0 - 30\"\n[50] button \"31 : Supported\" near \"31\"\n[51] button \"all : Not supported\" near \"all\"\n[52] button \"12 - 12.1 : Not supported\" near \"12 - 12.1\"\n[53] button \"80 : Supported\" near \"80\"\n[54] button \"15.5 : Supported\" near \"15.5\"\n[55] button \"2.1 - 4.4.4 : Not supported\" near \"2.1 - 4.4.4\"\n[56] button \"159 : Supported\" near \"159\"\n[57] button \"162 : Not supported\" near \"162\"\n[58] button \"14.9 : Not supported\" near \"14.9\"\n[59] button \"13.52 : Supported\" near \"13.52\"\n[60] button \"2.5 : Not supported\" near \"2.5\"\n[61] button \"3.1 : Not supported\" near \"3.1\"\n[69] link \"community\" near \"Support data contributions by the GitHub community.\" href=https://github.com/Fyrd/caniuse/graphs/contributors\n[73] link \"Become a Patron!\" href=https://www.patreon.com/join/caniuse\n[79] link \"Caniuse data on GitHub\" href=https://github.com/fyrd/caniuse\nPAGE TEXT:\nHome\nNews\nCompare browsers\nAbout\nMarch 5, 2026 - New feature: Lazy loading via attribute for video & audio\nCan I use \nSe\n…\nLINES THAT SAY \"Firefox\":\n*\nSafari\nFirefox\nOpera\nIE\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nBaidu Browser\n(26 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7591e02507588867",
+   "answer": "130",
+   "evidence": "130 - 161 : Supported"
+  },
+  "s": 0.08,
+  "chars": 143,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"130\",\"evidence\":\"130 - 161 : Supported\",\"url\":\"https://caniuse.com/webcodecs\",\"by\":\"you\",\"saved\":true}"
+ }
+]

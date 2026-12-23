@@ -105,7 +105,7 @@ def chat(srv: Server, task: str, model: str, effort: str, ledger: SpendLedger, h
              for t in srv.tools]
     head = SYSTEM + (f"\n\n# The browser server says\n{srv.instructions}" if srv.instructions else "")
     items: list[dict] = [{"role": "user", "content": task}]
-    out = {"answer": None, "turns": 0, "tool_calls": 0, "in": 0, "cached": 0, "out": 0, "usd": 0.0, "model_s": 0.0, "tool_s": 0.0, "tools": []}
+    out = {"answer": None, "turns": 0, "tool_calls": 0, "in": 0, "cached": 0, "out": 0, "usd": 0.0, "model_s": 0.0, "tool_s": 0.0, "tools": [], "each_turn": []}
     key = resolve_openai_key()
     began = time.time()
     while out["turns"] < max_turns and time.time() - began < 300:
@@ -134,6 +134,7 @@ def chat(srv: Server, task: str, model: str, effort: str, ledger: SpendLedger, h
         out["turns"] += 1
         for k, v in (("in", n_in), ("cached", cached), ("out", n_out), ("usd", usd)):
             out[k] += v
+        out["each_turn"].append([n_in, cached, written, n_out])
         items += data["output"]
         calls = [o for o in data["output"] if o["type"] == "function_call"]
         said = "".join(c.get("text") or "" for o in data["output"] if o["type"] == "message" for c in o["content"])

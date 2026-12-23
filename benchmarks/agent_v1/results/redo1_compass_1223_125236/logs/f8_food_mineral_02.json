@@ -1,0 +1,98 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Copper in mg per 100 g for SR Legacy Quinoa, uncooked",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "values": {
+    "food": "Quinoa, uncooked",
+    "type": "SR Legacy",
+    "nutrient": "Copper"
+   },
+   "look": "Copper",
+   "allow_sends": true
+  },
+  "s": 2.48,
+  "chars": 5646,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42a8543155e4ae13\",\"saved_routes\":[{\"skill_id\":\"act_2a13a464de5867c5\",\"task\":\"Find {nutrient} per 100 g for {type} {food}\",\"params\":[\"food\",\"nutrient\",\"type\"]}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://fdc.nal.usda.gov/food-search\nTITLE: Food Search | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[17] textbox \"Food Search\" type=search near \"FOOD SEARCH | COMPONENT SEARCH\"\n[18] link \"Search Operators\" href=/help#bkmk-2\n[19] checkbox \"Require All Words\" type=checkbox near \"ResetSearch\" value=\"on\" checked\n[20] button \"Reset\" near \"Require All Words\"\n[21] button \"Search\" near \"Require All Words\"\n[28] presentation \"Foundation Foods (424)\" near \"SR Legacy Foods (7,793)\"\n[29] presentation \"SR Legacy Foods (7,793)\" near \"Foundation Foods (424)\"\n[30] presentation \"Survey Foods (FNDDS) (5,428)\" near \"Foundation Foods (424)\"\n[31] presentation \"Experimental Foods (116)\" near \"Foundation Foods (424)\"\n[32] presentation \"Branded Foods (434,125)\" near \"Foundation Foods (424)\"\n[34] textbox \"Start Date\" type=date near \"End Date\"\n[35] textbox \"End Date\" type=date near \"Start Date\"\n[36] combobox \"SR/Foundation Food Category\" near \"All Categories\" value=\"All Categories\" options=[\"All Categories\", \"Baked Products\", \"Beef Products\", \"Beverages\", \"Cereal Grains and Pasta\", \"Dairy and Egg Products\"] (20 in all)\n[38] button \"NDB Number\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[39] button \"Description\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[40] button \"Most Recent Acquisition Date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[41] button \"SR/Foundation Food Category\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nFoodData Central Food Search\nARS HOMEFOODDATA CENTRALFOOD SEARCHFOOD SEARCH\nFOOD SEARCH  |  COMPONENT SEARCH\nSearch Operators\nRequire All Words\nResetSearch\nHelpful Links\nSearch Tips\nFAQ\nInventory and Update Log\nRelated Resources\nDatabases\nDocuments\nTools\nFoundation Foods (424)\nSR Legacy Foods (7,793)\nSurvey Foods (FNDDS) (5,428)\nExperimental Foods (116)\nBranded Foods (434,125)\nFoundation Foods\nData for food components including nutrients derived from analyses on individual samples of commodity/commodity-derived minimally processed foods with insights into variability. Foundation Foods highlight information on samples and acquisition details.\nDocumentation and further details about Foundation Foods\nFoundation Food Search Options\nFDC Published Date\nStart Date\nEnd Date\nSR/Foundation Food Category\nAll Categories\nBaked Products\nBeef Products\nBeverages\nCereal Grains and Pasta\nDairy and Egg Products\nFats and Oils\nFinfish and Shellfish Products\nFruits and Fruit Juices\nLamb, Veal, and Game Products\nLegumes and \n…(further down)\n12195 Almond butter, creamy 2021-08-05 Nut and Seed Products\n100276 Almond milk, unsweetened, plain, refrigerated 2021-11-10 Beverages\n14091 Almond milk, unsweetened, plain, shelf stable 2020-08-19 Beverages\n100425 Amaranth, flour, pre-gelatinized, organic Cereal Grains and Pasta\n100426 Amaranth, puffed, organic Cereal Grains and Pasta\n100412 Anchovies, canned in olive oil, with salt, drained 2025-03-27 Finfish and Shellfish Products\n9400 Apple juice, with added vitamin C, from concentrate, shelf stable 2021-02-01 Fruits and Fruit Juices\n9504 Apples, fuji, with skin, raw 2020-05-05 Fruits and Fruit Juices\n…(further down)\n9021 Apricot, with skin, raw 2024-06-12 Fruits and Fruit Juices\n100346 Arugula, baby, raw 2024-05-07 Vegetables and Vegetable Products\n100347 Asparagus, green, raw 2024-04-08 Vegetables and Vegetable Products\n100348 Avocado, Hass, peeled, raw 2024-04-08 Fruits and Fruit Juices\n16009 Baked beans, Original, canned, with pork 2025-07-17 Legumes and Legume Products\n100254 Bananas, overripe, raw 2019-12-15 Fruits and Fruit Juices\n9040 Bananas, ripe and slightly ripe, raw 2019-12-15 Fruits and Fruit Juices\n16006 Beans, baked, canned, vegetarian 2025-11-09 Legumes and Legume Products\n100314 Beans, black, canned, sodium added, drained and rinsed 2023-06-07 Legumes and Legume Products\n100316 Beans, cannellini, canned, sodium added, drained and rinsed 2023-05-12 Legumes and Legume Products\n100310 Beans, cannellini, dry 2023-05-25 Legumes and Legume Products\n16514 Beans, Dry, Black (0% moisture) 2016-11-11 Legumes and Legume Products\n…(more text below)\n(No line says \"Copper\".)\n(93 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Copper per 100 g for SR Legacy Quinoa, uncooked",
+   "start_url": "https://fdc.nal.usda.gov/food-search",
+   "values": {
+    "food": "Quinoa, uncooked",
+    "type": "SR Legacy",
+    "nutrient": "Copper"
+   },
+   "look": "Copper",
+   "allow_sends": true,
+   "skill_id": "act_2a13a464de5867c5"
+  },
+  "s": 0.0,
+  "chars": 268,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"that route does not fit this task: every one of its params needs a value copied word for word from the task, and one that starts on the page of a thing needs that page as start_url (skill_id=\\\"new\\\" starts without a saved route)\"}"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "42a8543155e4ae13",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 17,
+     "value": "Quinoa, uncooked"
+    },
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 1.82,
+  "chars": 3988,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42a8543155e4ae13\",\"did\":[\"- fill textbox \\\"Food Search\\\" = \\\"Quinoa, uncooked\\\" -> ok\",\"- click button \\\"Search\\\" -> ok; now at https://fdc.nal.usda.gov/food-search?query=Quinoa,%20uncooked&type=Foundation\"]}\nURL: https://fdc.nal.usda.gov/food-search?query=Quinoa,%20uncooked&type=Foundation\nTITLE: Food Search | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[16] textbox \"Food Search\" type=search near \"FOOD SEARCH | COMPONENT SEARCH\" value=\"Quinoa, uncooked\"\n[17] link \"Search Operators\" href=/help#bkmk-2\n[18] checkbox \"Require All Words\" type=checkbox near \"ResetSearch\" value=\"on\" checked\n[19] button \"Reset\" near \"Require All Words\"\n[20] button \"Search\" near \"Require All Words\"\n[27] presentation \"Foundation Foods (0)\" near \"SR Legacy Foods (1)\"\n[28] presentation \"SR Legacy Foods (1)\" near \"Foundation Foods (0)\"\n[29] presentation \"Survey Foods (FNDDS) (0)\" near \"Foundation Foods (0)\"\n[30] presentation \"Experimental Foods (0)\" near \"Foundation Foods (0)\"\n[31] presentation \"Branded Foods (1)\" near \"Foundation Foods (0)\"\n[33] textbox \"Start Date\" type=date near \"End Date\"\n[34] textbox \"End Date\" type=date near \"Start Date\"\n[35] combobox \"SR/Foundation Food Category\" near \"All Categories\" value=\"All Categories\" options=[\"All Categories\", \"Baked Products\", \"Beef Products\", \"Beverages\", \"Cereal Grains and Pasta\", \"Dairy and Egg Products\"] (20 in all)\n[37] button \"NDB Number\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[38] button \"Description\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[39] button \"Most Recent Acquisition Date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\n[40] button \"SR/Foundation Food Category\" near \"NDB Number Description Most Recent Acquisition Date SR/Found\"\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nFoodData Central Food Search\nARS HOMEFOODDATA CENTRALFOOD SEARCH\nFOOD SEARCH  |  COMPONENT SEARCH\nSearch Operators\nRequire All Words\nResetSearch\nHelpful Links\nSearch Tips\nFAQ\nInventory and Update Log\nRelated Resources\nDatabases\nDocuments\nTools\nFoundation Foods (0)\nSR Legacy Foods (1)\nSurvey Foods (FNDDS) (0)\nExperimental Foods (0)\nBranded Foods (1)\nFoundation Foods\nData for food components including nutrients derived from analyses on individual samples of commodity/commodity-derived minimally processed foods with insights into variability. Foundation Foods highlight information on samples and acquisition details.\nDocumentation and further details about Foundation Foods\nFoundation Food Search Options\nFDC Published Date\nStart Date\nEnd Date\nSR/Foundation Food Category\nAll Categories\nBaked Products\nBeef Products\nBeverages\nCereal Grains and Pasta\nDairy and Egg Products\nFats and Oils\nFinfish and Shellfish Products\nFruits and Fruit Juices\nLamb, Veal, and Game Products\nLegumes and Legume Products\nNut and Seed \n…(more text below)\n(No line says \"Copper\".)\n(34 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nSearch Tips\n0 results"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "42a8543155e4ae13",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 28
+    }
+   ]
+  },
+  "s": 0.69,
+  "chars": 4174,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42a8543155e4ae13\",\"did\":[\"- click presentation \\\"SR Legacy Foods (1)\\\" -> ok; now at https://fdc.nal.usda.gov/food-search?type=SR%20Legacy&query=Quinoa,%20uncooked\"]}\nURL: https://fdc.nal.usda.gov/food-search?type=SR%20Legacy&query=Quinoa,%20uncooked\nTITLE: Food Search | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[0] link \"Skip to main content\"\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[2] link \"The U.S. Department of Agriculture Home Page\" href=https://www.usda.gov/\n[3] link \"The Agricultural Research Service Home Page\" href=https://www.ars.usda.gov/\n[4] link \"ARS HOME\" href=https://www.ars.usda.gov/\n[5] link \"ABOUT ARS\"\n[6] link \"CONTACT ARS\" href=https://www.ars.usda.gov/contact-us/?modeCode=00-00-00-00\n[7] link \"HOME\" href=/\n[8] link \"SEARCH\"\n[9] link \"BROWSE\"\n[10] link \"RESOURCES\"\n[11] link \"DATA\"\n[12] link \"ABOUT US\"\n[13] link \"CONTACT FOODDATA CENTRAL\" href=/contact\n[16] textbox \"Food Search\" type=search near \"FOOD SEARCH | COMPONENT SEARCH\" value=\"Quinoa, uncooked\"\n[17] link \"Search Operators\" href=/help#bkmk-2\n[18] checkbox \"Require All Words\" type=checkbox near \"ResetSearch\" value=\"on\" checked\n[19] button \"Reset\" near \"Require All Words\"\n[20] button \"Search\" near \"Require All Words\"\n[27] presentation \"Foundation Foods (0)\" near \"SR Legacy Foods (1)\"\n[28] presentation \"SR Legacy Foods (1)\" near \"Foundation Foods (0)\"\n[29] presentation \"Survey Foods (FNDDS) (0)\" near \"Foundation Foods (0)\"\n[30] presentation \"Experimental Foods (0)\" near \"Foundation Foods (0)\"\n[31] presentation \"Branded Foods (1)\" near \"Foundation Foods (0)\"\n[32] link \"https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR-Legacy/SR-Legacy_Doc.pdf\" near \"Documentation and further details about SR Legacy: https://w\" href=https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR-Legacy/SR-Legacy_Doc.pdf\n[33] combobox \"SR Food Category\" near \"All Categories\" value=\"All Categories\" options=[\"All Categories\", \"American Indian/Alaska Native Foods\", \"Baby Foods\", \"Baked Products\", \"Beef Products\", \"Beverages\"] (26 in all)\n[35] button \"NDB Number\" near \"NDB Number Description SR Food Category\"\n[36] button \"Description\" near \"NDB Number Description SR Food Category\"\n[37] button \"SR Food Category\" near \"NDB Number Description SR Food Category\"\n[38] link \"Quinoa, uncooked\" near \"20035 Quinoa, uncooked Cereal Grains and Pasta\" href=/food-details/168874/nutrients\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\nARS HOMEABOUT ARSCONTACT ARS\nFoodData Central Food Search\nARS HOMEFOODDATA CENTRALFOOD SEARCH\nFOOD SEARCH  |  COMPONENT SEARCH\nSearch Operators\nRequire All Words\nResetSearch\nHelpful Links\nSearch Tips\nFAQ\nInventory and Update Log\nRelated Resources\nDatabases\nDocuments\nTools\nFoundation Foods (0)\nSR Legacy Foods (1)\nSurvey Foods (FNDDS) (0)\nExperimental Foods (0)\nBranded Foods (1)\nSR Legacy Foods\nHistoric data on food components including nutrients derived from analyses, calculations, and published literature. SR Legacy, released in April 2018, is the final release of this data type and will not be updated.\nDocumentation and further details about SR Legacy: https://www.ars.usda.gov/ARSUserFiles/80400525/Data/SR-Legacy/SR-Legacy_Doc.pdf.\nSR Legacy Food Search Options\nSR Food Category\nAll Categories\nAmerican Indian/Alaska Native Foods\nBaby Foods\nBaked Products\nBeef Products\nBeverages\nBreakfast Cereals\nCereal Grains and Pasta\nDairy and Egg Products\nFast Foods\nFats and Oils\nFinfish and Shellfish Products\nFruits and Fruit Juices\nLamb, Veal\n…(further down)\nNDB Number Description SR Food Category\n20035 Quinoa, uncooked Cereal Grains and Pasta\nU.S. DEPARTMENT OF AGRICULTURE\nAgricultural Research Service\n…(more text below)\n(No line says \"Copper\".)\n(33 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)\nNEW ON THE PAGE:\nLegumes and Legume Products\nMeals, Entrees, and Side Dishes\nSausages and Luncheon Meats\nSnacks\nSearch Tips\n1 result"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "42a8543155e4ae13",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 38
+    }
+   ]
+  },
+  "s": 0.75,
+  "chars": 1138,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"42a8543155e4ae13\",\"did\":[\"- click link \\\"Quinoa, uncooked\\\" -> ok; now at https://fdc.nal.usda.gov/food-details/168874/nutrients\"]}\nURL: https://fdc.nal.usda.gov/food-details/168874/nutrients\nTITLE: Quinoa, uncooked - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[17] presentation \"Nutrients\" near \"Measures\"\n[18] presentation \"Measures\" near \"Nutrients\"\n[19] presentation \"Other Information\" near \"Nutrients\"\n[20] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 cup (170 g)\"]\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULT\n…\nLINES THAT SAY \"Copper\":\nZinc, Zn\t3.1\tmg\tAnalytical\t3\t\t3\t3.3\t\t\n\t4/1/2007\nCopper, Cu\t0.59\tmg\tAnalytical\t3\t\t0.5\t0.7\t\t\n\t4/1/2007\nManganese, Mn\t2.03\tmg\tAnalytical\t3\t\t1.3\t3.4\t\t\n(42 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "42a8543155e4ae13",
+   "answer": "0.59 mg",
+   "evidence": "Copper, Cu\t0.59\tmg\tAnalytical\t3\t\t0.5\t0.7"
+  },
+  "s": 0.24,
+  "chars": 190,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.59 mg\",\"evidence\":\"Copper, Cu 0.59 mg Analytical 3 0.5 0.7\",\"url\":\"https://fdc.nal.usda.gov/food-details/168874/nutrients\",\"by\":\"you\",\"saved\":true}"
+ }
+]

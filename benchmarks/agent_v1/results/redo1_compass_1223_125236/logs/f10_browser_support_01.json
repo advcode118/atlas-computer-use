@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for CSS text-wrap: balance and find first Firefox version with full support in the entry titled CSS text-wrap: balance",
+   "start_url": "https://caniuse.com/?search=CSS%20text-wrap%3A%20balance",
+   "values": {
+    "feature": "CSS text-wrap: balance",
+    "browser": "Firefox"
+   },
+   "look": "Firefox"
+  },
+  "s": 3.02,
+  "chars": 3683,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6ad77be8ccd16087\"}\nURL: https://caniuse.com/?search=CSS+text-wrap%3A+balance\nTITLE: \"CSS text-wrap: balance\" | Can I use... Support tables for HTML5, CSS3, etc\nELEMENTS (use the number in `el`):\n[7] textbox \"Search\" near \"Can I use\" value=\"CSS text-wrap: balance\"\n[12] button \"Tables\" near \"List\"\n[25] button \"4 - 113 : Not supported\" near \"4 - 113\"\n[26] button \"114 - 129 : Partial support See notes: 1\" near \"114 - 129\"\n[27] button \"130 - 158 : Supported\" near \"130 - 158\"\n[28] button \"159 : Supported\" near \"159\"\n[29] button \"160 - 162 : Supported\" near \"160 - 162\"\n[30] button \"12 - 113 : Not supported\" near \"12 - 113\"\n[31] button \"114 - 129 : Partial support See notes: 1\" near \"114 - 129\"\n[32] button \"130 - 158 : Supported\" near \"130 - 158\"\n[33] button \"159 : Supported\" near \"159\"\n[34] button \"3.1 - 17.4 : Not supported\" near \"3.1 - 17.4\"\n[35] button \"17.5 - 27.2 : Supported\" near \"17.5 - 27.2\"\n[36] button \"27.3 : Supported\" near \"27.3\"\n[37] button \"27.4 - TP : Supported\" near \"27.4 - TP\"\n[38] button \"2 - 120 : Not supported\" near \"2 - 120\"\n[39] button \"121 - 161 : Supported\" near \"121 - 161\"\n[40] button \"162 : Supported\" near \"162\"\n[41] button \"163 - 165 : Supported\" near \"163 - 165\"\n[42] button \"10 - 98 : Not supported\" near \"10 - 98\"\n[43] button \"99 - 115 : Partial support See notes: 1\" near \"99 - 115\"\n[44] button \"116 - 141 : Supported\" near \"116 - 141\"\n[45] button \"142 : Supported\" near \"142\"\n[46] button \"6 - 10 : Not supported\" near \"6 - 10\"\n[47] button \"11 : Not supported\" near \"11\"\n[48] button \"159 : Supported\" near \"159\"\n[49] button \"3.2 - 17.4 : Not supported\" near \"3.2 - 17.4\"\n[50] button \"17.5 - 27.2 : Supported\" near \"17.5 - 27.2\"\n[51] button \"27.3 : Supported\" near \"27.3\"\n[52] button \"4 - 22 : Not supported\" near \"4 - 22\"\n[53] button \"23 - 30 : Partial support See notes: 1\" near \"23 - 30\"\n[54] button \"31 : Partial support See notes: 1\" near \"31\"\n[55] button \"all : Not supported\" near \"all\"\n[56] button \"12 - 12.1 : Not supported\" near \"12 - 12.1\"\n[57] button \"80 : Partial support See notes: 1\" near \"80\"\n[58] button \"15.5 : Not supported\" near \"15.5\"\n[59] button \"2.1 - 4.4.4 : Not supported\" near \"2.1 - 4.4.4\"\n[60] button \"159 : Supported\" near \"159\"\n[61] button \"162 : Supported\" near \"162\"\n[62] button \"14.9 : Not supported\" near \"14.9\"\n[63] button \"13.52 : Not supported\" near \"13.52\"\n[64] button \"2.5 : Not supported\" near \"2.5\"\n[65] button \"3.1 : Not supported\" near \"3.1\"\n[83] button \"4 - 113 : Not supported\" near \"4 - 113\"\n[84] button \"114 - 158 : Supported\" near \"114 - 158\"\n[85] button \"159 : Supported\" near \"159\"\n[86] button \"160 - 162 : Supported\" near \"160 - 162\"\n[87] button \"12 - 113 : Not supported\" near \"12 - 113\"\n[88] button \"114 - 158 : Supported\" near \"114 - 158\"\n[89] button \"159 : Supported\" near \"159\"\n[155] link \"2 child support tables\" near \"View the 2 child support tables that support is based on.\" href=?feats=mdn-css_properties_text-wrap-style_balance,mdn-css_properties_text-wrap_balance\nPAGE TEXT:\nBox \"Search\": CSS text-wrap: balance\nSearch\n ?  Settings\n4 results\nCan I use...\nBrowser support tables for modern web te\n…\nLINES THAT SAY \"Firefox\":\n*\nSafari\nFirefox\nOpera\nIE\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nBaidu Browser\n…\n*\nSafari\nFirefox\nOpera\nIE ⚠️\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nKaiOS Browser\n…\n*\nSafari\nFirefox\nOpera\n*\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\n*\n…\n*\nSafari\nFirefox\nOpera\nIE\n…\nAndroid Browser\n*\nFirefox for Android\nQQ Browser\nBaidu Browser\n(106 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6ad77be8ccd16087",
+   "answer": "121",
+   "evidence": "121 - 161"
+  },
+  "s": 0.13,
+  "chars": 154,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"121\",\"evidence\":\"121 - 161\",\"url\":\"https://caniuse.com/?search=CSS+text-wrap%3A+balance\",\"by\":\"you\",\"saved\":true}"
+ }
+]

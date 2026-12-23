@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "doc8643: saab 340 (SF34) max range in Nm?",
+   "start_url": "https://doc8643.com/aircraft/SF34",
+   "values": {
+    "name": "saab 340",
+    "code": "SF34"
+   },
+   "look": "Max Range"
+  },
+  "s": 1.02,
+  "chars": 2450,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f0c6cf8f75b02c2a\"}\nURL: https://doc8643.com/aircraft/SF34\nTITLE: SAAB 340 SF34 — ICAO Type Designator L2T M/F\nELEMENTS (use the number in `el`):\n[0] link \"DOC8643\" href=/index\n[1] textbox \"Search ICAO or model (/)...\"\n[2] button \"SEARCH\" near \"DOC8643\"\n[3] button \"Toggle theme\" near \"DOC8643\"\n[4] link \"HOME\" href=/index\n[5] link \"AIRCRAFT\" href=/aircrafts\n[6] link \"COMPARE\"\n[7] link \"QUIZ\"\n[8] link \"REFERENCE\"\n[9] link \"GALLERY\"\n[10] link \"NEWS\"\n[11] link \"FAQ\"\n[12] link \"CONTACT\"\n[13] link \"Home\" near \"Aircraft\" href=/index\n[14] link \"Aircraft\" near \"Home\" href=/aircrafts\n[15] button \"Animation\" near \"SF34\"\n[16] link \"L2T\" near \"M/F\" href=/reference#classification\n[17] link \"M/F\" near \"L2T\" href=/reference#wtc\n[18] link \"Code B\" href=/reference#aerodrome-code\n[19] link \"Codes guide →\" href=/reference\n[20] img \"SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 aircra\"\n[21] img \"SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 3D vie\"\n[22] link \"Code B (15 m to < 24 m)\" href=/reference#aerodrome-code\n[23] textbox \"Follower ICAO, e.g. B738\" near \"Compare\" invalid=\"Please fill out this field.\"\n[24] button \"Compare\" near \"Compare SF34 as leader against another aircraft type and vie\"\nPAGE TEXT:\nPicture \"SF34\": SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 aircraft photograph\nPicture \"SF34\": SAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340 SF34 3D view\nDOC8643\nSEARCH\n☾\nSF34\nSF34\nL2T\nM/F\nCode B\nClassification: Landplane · 2 engines · Turboprop / Turboshaft\nWake: Medium · Group F — Upper Light\nAerodrome: Code B (15 m to < 24 m)\nCodes guide →\nSAAB 340 SAAB OS100 SAAB S100 Argus SAAB Tp100 SAAB-FAIRCHILD SF-340\nTECHNICAL DATA\nWing Span (m)\n21.4\nAerodrome Reference Code\nCode B (15 m to < 24 m)\nLength (m)\n19.7\nHeight (m)\n6.9\nMTOW (t)\n13.1\nFuel Type\nJet A1\nFuel Capacity (ltr)\n3220\nMaximum Range (Nm)\n930\nPersons On Board\n30-37\nTake Off Distance (m)\n1390\nLanding Distance (m)\n1065\nAbsolute Ceiling (x100ft)\n310\nOptimum Ceiling (x100ft)\n220\nMaximum Speed (kts/M)\n278\nOptimum Speed (kts/M)\n260\nMaximum Climb Rate (ft/min)\n1300\nMANUFACTURERS\nSAAB 340\nSAAB OS100\nSAAB S100 Argus\nSAAB Tp100\nSAAB-FAIRCHILD SF-340\nCOMPARE AIRCRAFT\nCompare SF34 as leader against another aircraft type and view reference wake separation.\nCompare\n© DOC8643 — ICAO AIRCRAFT TYPE DESIGNATORS\n(No line says \"Max Range\".)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f0c6cf8f75b02c2a",
+   "answer": "930",
+   "evidence": "Maximum Range (Nm)\n930"
+  },
+  "s": 0.06,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"930\",\"evidence\":\"Maximum Range (Nm) 930\",\"url\":\"https://doc8643.com/aircraft/SF34\",\"by\":\"you\",\"saved\":true}"
+ }
+]

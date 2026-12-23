@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find copper mg per 100g for SR Legacy plain Buckwheat entry",
+   "start_url": "https://fdc.nal.usda.gov/food-details/170286/nutrients",
+   "look": "Copper | Buckwheat",
+   "values": {
+    "food": "Buckwheat",
+    "type": "SR Legacy",
+    "nutrient": "Copper"
+   }
+  },
+  "s": 1.81,
+  "chars": 1757,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7044eaa07c46d391\",\"saved_routes\":[{\"skill_id\":\"act_4142cc1b2f03925b\",\"task\":\"Search {type} foods for '{food}' and find copper per 100 g in mg\",\"params\":[\"food\",\"type\"],\"here\":false}],\"hint\":\"If one saved route does exactly this task with other values, call act_start again with its skill_id and values copied from the task: it replays with no model. Otherwise drive with act_step.\"}\nURL: https://fdc.nal.usda.gov/food-details/170286/nutrients\nTITLE: Buckwheat - Nutrients - SR Legacy | USDA FoodData Central\nELEMENTS (use the number in `el`):\n[1] button \"Here's how you know\" near \"An official website of the United States government\"\n[16] presentation \"Nutrients\" near \"Measures\"\n[17] presentation \"Measures\" near \"Nutrients\"\n[18] presentation \"Other Information\" near \"Nutrients\"\n[19] combobox \"Portion selection:\" near \"Portion:\" value=\"100 g\" options=[\"100 g\", \"1 cup (170 g)\"]\n[35] link \"Plain Writing\"\nPAGE TEXT:\nSkip to main content\nAn official website of the United States government\nHere's how you know\nU.S. DEPARTMENT OF AGRICULT\n…\nLINES THAT SAY \"Copper | Buckwheat\":\nCONTACT FOODDATA CENTRAL\nFoodData Central Food Details\nARS HOMEFOODDATA CENTRALBUCKWHEAT (SR LEGACY, 170286)\nBuckwheat\nSR Legacy, released in April 2018, is the final release of this data type and will not be updated. For more recent data, users should search other data types in FoodData Central.\nData Type:SR LegacyFood Category:Cereal Grains and PastaFDC ID:170286NDB Number:20008\n…\nZinc, Zn\t2.4\tmg\t\t\t\t\t\t\t\n\t10/1/1989\nCopper, Cu\t1.1\tmg\t\t\t\t\t\t\t\n\t10/1/1989\nManganese, Mn\t1.3\tmg\t\t\t\t\t\t\t\n(39 more elements and the rest of the text are left out. act_step with {verb: \"look\", value: \"words\"} finds something, steps [] gives the whole page.)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7044eaa07c46d391",
+   "answer": "1.1 mg",
+   "evidence": "Copper, Cu\t1.1\tmg"
+  },
+  "s": 0.17,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.1 mg\",\"evidence\":\"Copper, Cu 1.1 mg\",\"url\":\"https://fdc.nal.usda.gov/food-details/170286/nutrients\",\"by\":\"you\",\"saved\":true}"
+ }
+]
