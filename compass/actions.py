@@ -576,6 +576,11 @@ _LABEL = r"""
       if (!p) continue; const t = p.nodeType === 3 ? p.data : p.textContent.length <= 60 ? p.textContent : '';
       const m = low(t).match(/(\p{L}[\p{L} ]{1,30}):$/u); return m ? m[1].trim() : ''; }
     return ''; };
+  // The name over the column of a table that the cell is in.
+  const headOf = e => { const td = e.closest && e.closest('td'), tr = td && td.parentElement, box = td && td.closest('table'); if (!box) return '';
+    const at = (row, cell) => { let n = 0; for (const c of row.cells) { if (c === cell) return n; n += c.colSpan || 1; } return -1; };
+    const head = [...box.rows].slice(0, 3).find(r => r !== tr && [...r.cells].filter(c => c.tagName === 'TH').length > 1); if (!head) return '';
+    let k = at(tr, td); for (const c of head.cells) { k -= c.colSpan || 1; if (k < 0) return low(c.innerText); } return ''; };
   // how many of its kind stand in the same running text ("Directed by <a>..</a> and <a>..</a>"); 0: it stands in none
   const inText = e => { const p = e.parentElement; return p && [...p.childNodes].some(n => n.nodeType === 3 && /\p{L}/u.test(n.data)) ?
     [...p.children].filter(x => x.tagName === e.tagName && x.getClientRects().length).length : 0; };
@@ -619,7 +624,8 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
     const tr = el.closest && el.closest('tr'); const sec = tr && tr.parentElement;
     if (sec && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
       const trs = [...sec.children].filter(x => x.tagName === 'TR' && x.getClientRects().length);
-      if (trs.length >= 2) out.rows = trs.length; } }
+      if (trs.length >= 2) out.rows = trs.length; }
+    const over = headOf(el); if (over && over.length <= 60 && !/\d/.test(over)) out.col = over; }
   if (seen.length && !hostOf(el) && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
@@ -633,6 +639,16 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   return out;
 }"""
 
+# Is this text crossed out wherever the page shows it: the price before the sale?
+STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck = 0; if (!want) return false;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (!low(n.data).includes(want) || !n.parentElement.getClientRects().length) continue;
+    let e = n.parentElement, off = false; for (let k = 0; e && k < 5 && !off; k++, e = e.parentElement) off = getComputedStyle(e).textDecorationLine.includes('line-through');
+    if (!off) return false; struck++; }
+  return struck > 0; }"""
+# Does this stand under another name than ``col`` in every table that has it?
+ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
+  return over.length > 0 && !over.includes(low(col)); }"""
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -809,7 +825,10 @@ STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while
 # this computer is left alone.
 # Asks again for the images that were not loaded while nobody was looking.
 LOAD_IMAGES_JS = """() => { for (const i of document.images) if (!i.naturalWidth && (i.currentSrc || i.src)) { i.loading = 'eager';
-  if (i.srcset) i.srcset = i.srcset; i.src = i.src; } }"""
+  if (i.srcset) i.srcset = i.srcset; i.src = i.src; }
+  const backs = [...document.querySelectorAll('*')].slice(0, 20000).filter(e => getComputedStyle(e).backgroundImage.includes('url(')).map(e => [e, e.style.backgroundImage]);
+  for (const [e] of backs) e.style.backgroundImage = 'none';
+  document.body && document.body.offsetWidth; for (const [e, was] of backs) e.style.backgroundImage = was; }"""
 
 WATCH_JS = r"""() => { if (!document.body) return; const till = Date.now() + 6000; if (window.__compassSeen) { window.__compassSeen.till = till; return; }
   const seen = window.__compassSeen = {said: new Map(), copied: '', till}; const norm = t => (t || '').replace(/\s+/g, ' ').trim();
@@ -990,7 +1009,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
     "digits": lambda v: (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
-    "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else "",  # "#2a9d8f" -> "2a9d8f", "$250" -> "250"
+    # "#2a9d8f" -> "2a9d8f", "$250" -> "250", "20%" -> "20"
+    "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else v.strip()[:-1].rstrip() if re.fullmatch(r"\d[\d.,]* ?[%$\u00a3\u20ac\u00a5]", v.strip()) else "",
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
     "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
@@ -1030,7 +1050,7 @@ def _filled(m: re.Match, values: dict[str, str]) -> str:
         return m.group(0)
     v = str(values[m.group(1)])
     if m.group(2) == ":plain" and v.strip()[:1].isalnum():
-        return v.strip()  # it came without the sign
+        return _PARTS["plain"](v) or v.strip()  # it came without the sign
     return _PARTS[m.group(2)[1:]](v) if m.group(2) else v
 
 
@@ -1415,6 +1435,7 @@ def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
 FRAME_ELEMENTS = 80  # listed from all child frames together: a page with adverts has hundreds that nobody needs
 MAX_FRAMES = 4  # child frames looked into (visible ones, at least 60x40)
 PICTURE_PX = 12_000  # of a page's height
+SEE_PX, SEE_LONG = 1_150_000, 1568  # a larger picture is shrunk before a model sees it, and a place in it is then another place on the page
 NO_TARGET = ("keep", "goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait", "click_at")  # verbs that may have no element
 
 
@@ -1634,17 +1655,22 @@ class Tab:
         self.on(take)
         return str(path)
 
+    def load_pictures(self) -> None:
+        """Images load from now on, and those of this page now. Nothing the page does because of that may send anything."""
+        def load(tab) -> None:
+            self.web.seen, self.session._web._acted, self.session._web._step = True, True, "looks"
+            for f in (tab.main_frame, *self._frames(tab)):
+                with contextlib.suppress(Exception):
+                    f.evaluate(LOAD_IMAGES_JS)
+            with contextlib.suppress(Exception):
+                tab.wait_for_load_state("networkidle", timeout=3000)
+        if not self.web.seen:
+            self.on(load)
+
     def see(self, sel: str = "", value: str = "") -> tuple[bytes, str]:
         """What a person would see now, as a JPEG, and in words which part of the window it is: all of it, one element, or a part
         given as "x,y,WxH". One pixel of the picture is one of the window, so that a place in it can be clicked."""
         def take(tab) -> tuple[bytes, str]:
-            if not self.web.seen:  # pictures are not loaded until someone looks
-                self.web.seen = True
-                for f in (tab.main_frame, *self._frames(tab)):
-                    with contextlib.suppress(Exception):
-                        f.evaluate(LOAD_IMAGES_JS)
-                with contextlib.suppress(Exception):
-                    tab.wait_for_load_state("networkidle", timeout=3000)
             wide, high = tab.evaluate("[innerWidth, innerHeight]")
             box = {"x": 0, "y": 0, "width": wide, "height": high}
             if sel:
@@ -1661,8 +1687,16 @@ class Tab:
                     for end, at, size, start in ((wide, "x", "width", x), (high, "y", "height", y)))
             if w < 2 or h < 2:
                 raise PageError("see: nothing of that is in the window")
-            shot = tab.screenshot(type="jpeg", quality=70, scale="css", clip={"x": x, "y": y, "width": w, "height": h}, timeout=15_000)
-            return bytes(shot), f"{w}x{h} of the {wide}x{high} window, from {x},{y}"
+            all_w, all_h = w, h
+            w = min(w, SEE_LONG)
+            h = min(h, SEE_LONG, SEE_PX // w)
+            shot = tab.screenshot(type="jpeg", quality=70, scale="css", clip={"x": x, "y": y, "width": w, "height": h}, timeout=8_000)
+            more = f'; for what is below it give the value "{x},{y + h},{w}x{all_h - h}"' if h < all_h else ""
+            more += f'; for what is right of it give the value "{x + w},{y},{all_w - w}x{h}"' if w < all_w else ""
+            if n := len(self.web.unseen):
+                more += f"; {n} image{'s' * (n > 1)} of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)"
+            return bytes(shot), f"{w}x{h} of the {wide}x{high} window, from {x},{y}{more}"
+        self.load_pictures()  # they are not loaded until someone looks
         return self.on(take)
 
     def _download_lines(self, most: int | None = None) -> list[str]:
@@ -2532,6 +2566,20 @@ class Tab:
               .filter(x => x[1] && x[1].length <= 80).slice(0, 400); }"""))
         except Exception:  # noqa: BLE001
             return []
+
+    def under_another(self, said: str, col: str) -> bool:
+        """Is this in a column of another name: the table of this page has them in another order?"""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(ELSEWHERE_JS, [said, col])))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def struck(self, said: str) -> bool:
+        """Does the page show this only crossed out?"""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(STRUCK_JS, said)))
+        except Exception:  # noqa: BLE001
+            return False
 
     def read_el(self, el: dict) -> str | None:
         got = self._read_el(el)

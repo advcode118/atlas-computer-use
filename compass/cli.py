@@ -111,12 +111,12 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--vision", action="store_true", help="Attach bounded cropped images when pages expose <canvas>/visual regions")
     p_act.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
 
-    p_watch = sub.add_parser("watch", help="Look again every so often and say when the answer changes. Only reads")
+    p_watch = sub.add_parser("watch", help="Look again every so often and say when the answer changes. Never sends a form")
     p_watch.add_argument("task", help="What to look up, with every value it needs")
     p_watch.add_argument("--url", "-u", default="", help="Starting URL")
-    p_watch.add_argument("--every", default="30m", metavar="TIME", help="Time between two looks, such as 10m, 2h or 1d (default: 30m, at least 1m)")
+    p_watch.add_argument("--every", default="30m", metavar="TIME", help="Time between two looks, such as 10m, 2h, 1d or 1w (default: 30m, at least 1m)")
     p_watch.add_argument("--until-change", action="store_true", help="Stop at the first change")
-    p_watch.add_argument("--max-usd", type=float, default=0.25, help="Stop once the looks have cost this much (default: 0.25). They cost nothing while the saved steps work")
+    p_watch.add_argument("--max-usd", type=float, default=0.25, help="Stop once the looks have cost this much (default: 0.25); the look under way is finished first. They cost nothing while the saved steps work")
     p_watch.add_argument("--session", default="", metavar="NAME", help="Look signed in with a session saved by `compass login`")
     p_watch.add_argument("--db", default=None, help="Path to local SQLite DB")
     p_watch.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
@@ -161,6 +161,8 @@ def main(argv: list[str] | None = None) -> None:
             every = watching.seconds(args.every)
             if every < watching.LEAST_S:
                 raise ValueError("--every: at least 1m")
+            if not 0 <= args.max_usd < float("inf"):
+                raise ValueError("--max-usd: 0 or more")
         except ValueError as exc:
             parser.error(str(exc))
         changes = 0

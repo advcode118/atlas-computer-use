@@ -41,7 +41,7 @@ def test_the_window_a_part_of_it_and_one_element(seen):
     acts, out = seen
     sid, n = out["session_id"], {e.get("name"): e["i"] for e in acts._sessions[out["session_id"]].obs["els"]}
     look = acts.step(sid, [{"verb": "see", "el": -1, "value": ""}])
-    assert look["ok"] and _size(look["image"]) == (1280, 1600) and "1280x1600" in look["picture"] and "page" not in look, look
+    assert look["ok"] and _size(look["image"]) == (1280, 898) and "1280x1600" in look["picture"] and "0,898,1280x702" in look["picture"] and "page" not in look, look
     rect = re.search(r"rect=\((\d+),(\d+),(\d+)x(\d+)\)", out["page"])
     x, y, w, h = map(int, rect.groups())
     part = acts.step(sid, [{"verb": "see", "el": -1, "value": rect.group(0)}])
@@ -79,5 +79,19 @@ def test_an_mcp_client_gets_the_picture_beside_the_text(tmp_path, shop, page):  
     call = lambda tool, **args: asyncio.run(mcp.call_tool(tool, args)).content  # noqa: E731
     sid = json.loads(call("act_start", task="Which place is red on the map?", start_url=at("/map"))[0].text.partition("\n")[0])["session_id"]
     text, image = call("act_step", session_id=sid, steps=[{"verb": "see", "el": -1, "value": ""}])
-    assert json.loads(text.text)["picture"].startswith("1280x1600") and image.type == "image" and image.mime_type == "image/jpeg", image
+    assert json.loads(text.text)["picture"].startswith("1280x898") and image.type == "image" and image.mime_type == "image/jpeg", image
     call("act_close", session_id=sid)
+
+
+def test_looking_sends_nothing_and_says_what_is_missing(tmp_path, shop, page):  # noqa: F811
+    dot = "<img src=/dot.svg width=9 height=9 onload=\"fetch('/opened',{method:'POST',body:'x'})\">"
+    pixel = "<img src=/cart/add?id=1><img src=/log-out>"
+    at = _files(shop, page, [("/a", "Reading", "<h1>Reading</h1>" + dot + pixel), ("/b", "Fallback", "<h1>Fallback</h1><img src=/red.svg width=9 height=9 onerror=\"this.onerror=null;this.src='/dot.svg'\">")])
+    acts, asked = AgentActions(_eng(tmp_path, Actor([]))), []
+    for path, missing in (("/a", False), ("/b", True)):
+        sid = acts.start("Look at the page", at(path))["session_id"]
+        acts._sessions[sid].tab.on(lambda tab: tab.on("requestfinished", lambda r: asked.append(f"{r.method} {r.url}")))
+        got = acts.step(sid, [{"verb": "see", "el": -1}])
+        assert got["ok"] and ("could not be loaded" in got["picture"]) is missing, got
+        acts.close(sid)
+    assert any("dot.svg" in x for x in asked) and not any(x.startswith("POST") or "add" in x or "out" in x for x in asked), asked

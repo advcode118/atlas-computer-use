@@ -72,14 +72,62 @@ def _code_parts(value: str) -> list[str]:
     return re.findall(r"\d+", s) if re.search(r"\d\.\d+\.\d", s) else re.findall(r"\d+(?:\.\d+)?", s)
 
 
+_UNITS = {w: one for one, words in {
+    "$": "$ usd dollar dollars", "\u20ac": "\u20ac eur euro euros", "\u00a3": "\u00a3 gbp quid", "pound": "pound pounds", "\u00a5": "\u00a5 jpy yen", "inr": "\u20b9 inr rupee rupees", "cny": "cny yuan rmb",
+    "aud": "aud", "cad": "cad", "chf": "chf franc francs", "sek": "sek", "nok": "nok", "dkk": "dkk", "%": "% percent",
+    "lb": "lb lbs", "kg": "kg kgs kilo kilos kilogram kilograms", "g": "g gram grams", "oz": "oz ounce ounces", "stone": "stone stones", "tonne": "tonne tonnes ton tons",
+    "mi": "mi mile miles", "km": "km kilometer kilometers kilometre kilometres", "m": "m meter meters metre metres", "cm": "cm centimeter centimeters centimetre centimetres",
+    "mm": "mm millimeter millimeters millimetre millimetres", "ft": "ft foot feet", "yd": "yd yard yards", "in": "in inch inches", "acre": "acre acres", "ha": "ha hectare hectares",
+    "l": "l litre litres liter liters", "ml": "ml millilitre millilitres milliliter milliliters", "gal": "gallon gallons", "cup": "cup cups", "tbsp": "tbsp tablespoon tablespoons", "tsp": "tsp teaspoon teaspoons",
+    "c": "c \u00b0c celsius", "f": "f \u00b0f fahrenheit", "k": "\u00b0k kelvin", "mph": "mph", "kph": "kph kmh", "kb": "kb", "mb": "mb", "gb": "gb", "tb": "tb",
+    "year": "year years yr yrs", "month": "month months", "week": "week weeks", "day": "day days", "hour": "hour hours hr hrs", "minute": "minute minutes min mins", "second": "seconds sec secs"}.items()
+    for w in words.split()}
+_MONEY = {"$", "\u20ac", "\u00a3", "\u00a5", "inr", "cny", "aud", "cad", "chf", "sek", "nok", "dkk"}
+_TIMES = {"year", "month", "week", "day", "hour", "minute", "second"}
+_COUNTED = re.compile(r"[ \u00a0-]?(?:(hundred|thousand|million|billion|trillion|bn|mn)\b[ \u00a0-]?)?(?:degrees )?(\u00b0?[^\W\d_]{1,12}(?![\w])|[%$\u20ac\u00a3\u00a5\u20b9])?", re.I)
+
+
+def _counts(value: str, task: str) -> tuple[str, str, bool]:
+    """What a number counts, as a scale and a unit ("million", "$"), and whether the value says so itself: "180 lb", or 180 in "for 180 lb"."""
+    v = value.strip()
+    if m := re.fullmatch(r"\D{0,3}[\d.,]*\d(?P<rest>\D+)", v):
+        got = _COUNTED.fullmatch(m["rest"])
+        if got and (got[1] or _UNITS.get((got[2] or "").casefold())):
+            return (got[1] or "").casefold(), _UNITS.get((got[2] or "").casefold(), ""), True
+        return "", "", False
+    if not re.fullmatch(r"\D{0,3}\d[\d.,]*", v):
+        return "", "", False
+    m = re.search(r"(?<![\w.,])" + re.escape(v) + r"(?![\w]|[.,]\d)", task)
+    got = _COUNTED.match(task, m.end()) if m else None
+    if not got:
+        return "", "", False
+    unit = _UNITS.get((got[2] or "").casefold(), "")
+    if unit == "in" and got[2].casefold() == "in" and not re.match(r"\s*(?:$|[?.,;)]|and\b|x\b|by\b|tall\b|high\b|wide\b|long\b)", task[got.end():]):
+        unit = ""  # "300 in yen"
+    return (got[1] or "").casefold(), unit, False
+
+
+def only_counts(said: str, value: str) -> bool:
+    """Is this the value and only what it counts: "45 dollars", where the client gave 45? The task still says which."""
+    got = _COUNTED.fullmatch(said[len(value):]) if value and said != value and said.startswith(value) and value[-1].isdigit() else None
+    return bool(got and _UNITS.get((got[2] or "").casefold()))
+
+
+def _same_unit(a: str, b: str) -> bool:
+    return a == b or {a, b} in ({"pound", "lb"}, {"pound", "\u00a3"})
+
+
 def _make(value: str, task: str, whole: bool = True) -> dict[str, str]:
     """What a value is besides its number: the currency sign it has (or has in the task), the letters before it ("RFC"), and with
     ``whole`` all that stands between its numbers ("#.#.#.#/#", also of "subnet 10.0.0.0/8")."""
     v = str(value).strip()
     m = re.match(r"[$\u00a3\u20ac\u00a5]", v) or re.search(r"([$\u00a3\u20ac\u00a5])\s?" + re.escape(v) + r"(?![\w])(?![.,]\d)", task)
     lead = re.fullmatch(r"([^\W\d_]{1,5})[-\u2010\u2011 ]?\d+", v) or re.search(  # "BCP 2616" in the task, with 2616 as the value
-        r"(?<![\w-])(?!(?:ID|NO|NR|NUM|CODE)\b)([A-Z]{2,5})[- ]?" + re.escape(v) + r"(?!\w)", task) if re.search(r"\d$", v) else None
-    return {"sign": "%" if v.endswith("%") else re.sub(r"[^$\u00a3\u20ac\u00a5]", "", m[0])[:1] if m else "", "lead": lead[1].casefold() if lead else "", "kind": kind_of(v),
+        r"(?<![\w-])(?!(?:ID|NO|NR|NUM|CODE)\b)" + (r"(?![A-Z]{2}\b)" if re.fullmatch(r"\d{5}", v) else "")  # "CA 94103"
+        + r"([A-Z]{2,5})[- ]?" + re.escape(v) + r"(?!\w)", task) if re.search(r"\d$", v) else None
+    scale, unit, own = _counts(v, task)
+    sign = re.sub(r"[^$\u00a3\u20ac\u00a5]", "", m[0])[:1] if m else unit if unit in _MONEY or unit == "%" else ""
+    return {"scale": scale, "unit": "" if unit == sign else unit, "own": own, "sign": sign, "lead": lead[1].casefold() if lead else "", "kind": kind_of(v),
             **({"frame": re.sub(r"\s+", "", re.sub(r"\d+", "#", re.sub(r"^(?:[^\W\d_]+\s+)+(?=\d)", "", v.casefold())))} if whole else {})}
 
 
@@ -103,9 +151,15 @@ def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task:
         now = _make(values[n], task, "frame" in was)
         if any(now["lead"] and now["lead"] in str(v).casefold().split() for k, v in values.items() if k != n):
             now["lead"] = ""  # it is a value of its own ("NYC 10001")
-        if now["sign"] and now["sign"] != was["sign"] or was["lead"] and now["lead"] and now["lead"] != was["lead"] or now.get("frame") != was.get("frame") or (
+        full = was["part"] == "all"  # all of it is typed, with whatever it says of itself
+        if not (full and now["own"]) and "unit" in was and (now["scale"] != was["scale"] or now["unit"] and not _same_unit(now["unit"], was["unit"] or was["sign"]) and (
+                was["unit"] or was["sign"] or now["unit"] not in _TIMES)):
+            return n
+        if full and re.match(r"[^\W\d_]", str(values[n]).strip()):
+            now["lead"] = ""  # "AA100" for "BA117"
+        if now["sign"] and not _same_unit(now["sign"], was["sign"] or was.get("unit") or "") or was["lead"] and now["lead"] and now["lead"] != was["lead"] or now.get("frame") != was.get("frame") or (
                 now["kind"] not in ("number", was["kind"]) and not (was["part"] == "all" and was["kind"] == "code")) or was["part"] == "plain" and was["kind"] == "number" and not re.fullmatch(
-                r"[$\u00a3\u20ac\u00a5]? ?\d[\d.,]*", str(values[n]).strip()):
+                r"[$\u00a3\u20ac\u00a5]? ?\d[\d.,]*(?: ?[%$\u00a3\u20ac\u00a5])?", str(values[n]).strip()):
             return n
     return ""
 

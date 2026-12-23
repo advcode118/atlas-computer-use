@@ -21,6 +21,42 @@ DO = "<button onclick=\"const b=[...document.querySelectorAll('input')].map(x=>+
 FORM = "<h1>Search</h1><form action=/r><label>Find <input name=q></label><button>Search</button></form>"
 
 
+def _found(pages):
+    """A site with a search box: what it says of each thing, and of one it does not have."""
+    def at(path, q):
+        return FORM if path == "/" else pages.get(q.get("q", ""), pages.get(None, ""))
+    return at
+
+
+def _yen_of(path, q):
+    if path == "/":
+        return "<h1>To yen</h1><form action=/r><label>Find <input name=q></label><label>From <select name=c><option>USD<option>EUR</select></label><button>Search</button></form>"
+    return f"<h1>Result</h1><p>In yen: {float(q['q']) * {'USD': 150, 'EUR': 170}[q['c']]:.0f}</p>"
+
+
+def _protein(path, q):
+    return ("<h1>Protein</h1><label>Weight <input id=w aria-label=Weight></label><select id=u aria-label=Unit><option>lb<option>kg</select>"
+            "<button onclick=\"o.textContent='Protein: '+(w.value*(u.selectedIndex?1.6:0.73)).toFixed(0)\">Work out</button><p id=o></p>")
+
+
+def _km(path, q):
+    return ("<h1>Miles and km</h1><label>Value <input id=a aria-label=Value></label><button onclick=\"o.textContent='Result: '+(a.value*1.609).toFixed(1)\">Miles to km</button>"
+            "<button onclick=\"o.textContent='Result: '+(a.value/1.609).toFixed(1)\">Km to miles</button><p id=o></p>")
+
+
+def _sale_price(path, q):
+    return ("<h1>Sale price</h1><label>Price <input id=w aria-label=Price></label><label>Percent off <input id=h aria-label='Percent off'></label>"
+            "<button onclick=\"o.textContent='Sale price: $'+(w.value*(1-h.value/100)).toFixed(0)\">Work out</button><p id=o></p>")
+
+
+def _table(name, heads, cells):
+    return f"<h1>{name}</h1><table><tr>" + "".join(f"<th>{x}</th>" for x in heads) + "</tr><tr>" + "".join(f"<td>{x}</td>" for x in cells) + "</tr></table>"
+
+
+def _items(name, *prices):
+    return f"<h1>{name}</h1><ul>" + "".join(f"<li><b>{n}</b> <span>{x}</span></li>" for n, x in zip(("Alpha", "Beta", "Gamma"), prices, strict=True)) + "</ul>"
+
+
 def _hotel(path, q):
     return "<h1>Hotel</h1>" + "".join(BOX.format(n, v, "number") for n, v in (("Children", 0), ("Adults", 1), ("Rooms", 2))) + DO.format("'Price: '+(b[0]*10+b[1]*50+b[2]*100)")
 
@@ -118,6 +154,32 @@ CASES = {
     "a year the site changes": (_index, "What was the index in {year}?", {"year": "1990"}, [("choose", "Year", "1990"), SEARCH], "Index: 5970", [({"year": "2001"}, "6003"), ({"year": "1890"}, None)]),
     "what stands between numbers": (_subnet, "Find the usable hosts of {net}", {"net": "192.168.40.0/26"}, OCTETS, "Hosts: 62", [
         ({"net": "10.0.0.0/24"}, "254"), ({"net": "10.0.0.0-26"}, None), ({"net": "v1.2.3-rc4.20"}, None)]),
+    "when and where": (_found({"Ada Lovelace": "<h1>Ada Lovelace</h1><p>Date of birth: 10 December 1815</p><p>Place: London</p>", "Marie Curie": "<h1>Marie Curie</h1><p>Date of birth: 7 November 1867</p><p>Place: Warsaw</p>"}),
+        "When was {person} born?", {"person": "Ada Lovelace"}, [("fill", "Find", "Ada Lovelace"), SEARCH], "Date of birth: 10 December 1815", [
+            ("Where was {person} born?", {"person": "Marie Curie"}, None), ({"person": "Marie Curie"}, "7 November 1867")]),
+    "miles to km and back": (_km, "Convert {a} miles to km", {"a": "50"}, [("fill", "Value", "50"), ("click", "Miles to km", "")], "Result: 80.5", [
+        ("Convert {a} km to miles", {"a": "30"}, None), ("How many miles are {a} km?", {"a": "30"}, None), ({"a": "30"}, "48.3")]),
+    "another unit": (_protein, "How much protein does a {weight} person need?", {"weight": "180 lb"}, [("fill", "Weight", "180"), ("click", "Work out", "")], "Protein: 131", [
+        ({"weight": "100 kg"}, None), ({"weight": "150 lb"}, "110"), ({"weight": "150 pounds"}, "110")]),
+    "a currency after the number": (_yen_of, "Convert {amount} to yen", {"amount": "$250"}, [("fill", "Find", "250"), SEARCH], "In yen: 37500", [
+        ("How much is {amount} \u20ac in yen?", {"amount": "300"}, None), ("How many yen is {amount} euros?", {"amount": "300"}, None), ("Yen for {amount} million dollars", {"amount": "2"}, None),
+        ("Convert {amount} dollars to yen", {"amount": "45"}, "6750"), ({"amount": "$1250.50"}, "187575")]),
+    "the name of a value is what is asked": (_sale_price, "What is the sale price of a {price} item with {discount} off?", {"price": "$50", "discount": "20%"}, [
+        ("fill", "Price", "50"), ("fill", "Percent off", "20"), ("click", "Work out", "")], "Sale price: $40", [
+            ("What is the discount on a {price} item with {discount} off?", {"price": "$80", "discount": "10%"}, None), ({"price": "$80", "discount": "10%"}, "$72")]),
+    "nothing found, but look at these": (_found({"Kettle": "<h1>Search</h1><p>Price: $30</p>", "Toaster": "<h1>Search</h1><p>Price: $45</p><p>I couldn't find a better one.</p>",
+        "Teapot": "<h1>Search</h1><p><s>Price: $70</s></p><p>Now: $50</p>", "Mug": "<h1>Search</h1><p>Your search did not match any products.</p><p>Price: $30</p>", None: "<h1>Search</h1><p>0 results for it</p><p>Popular</p><p>Price: $30</p>"}),
+        "What is the price of {item}?", {"item": "Kettle"}, [("fill", "Find", "Kettle"), SEARCH], "Price: $30", [
+            ({"item": "Blender"}, None), ({"item": "Mug"}, None), ({"item": "Teapot"}, None), ({"item": "Toaster"}, "$45")]),
+    "a list in another order": (_found({"laptops": _items("laptops", "$900", "$400", "$700"), "phones": _items("phones", "$300", "$500", "$200")}), "What does the cheapest item in {kind} cost?", {"kind": "laptops"}, [
+        ("fill", "Find", "laptops"), SEARCH], ": $400", [({"kind": "phones"}, None)]),
+    "columns in another order": (_found({"Norway": _table("Norway", ("Year", "GDP", "Population"), ("2024", "480", "5.5")), "Chile": _table("Chile", ("Year", "Population", "GDP"), ("2024", "19.6", "330")),
+        "Peru": _table("Peru", ("Year", "GDP", "Population"), ("2024", "267", "34.4"))}), "What is the GDP of {country}?", {"country": "Norway"}, [("fill", "Find", "Norway"), SEARCH], ": 480", [
+            ({"country": "Chile"}, None), ({"country": "Peru"}, "267")]),
+    "still counting": (_found({"red": "<h1>red</h1><p>Found: 17 cars</p>", "blue": "<h1>blue</h1><p id=o>Found: 0 cars</p><script>setTimeout(()=>o.textContent='Found: 23 cars',900)</script>"}),
+        "How many {color} cars are listed?", {"color": "red"}, [("fill", "Find", "red"), SEARCH], "Found: 17 cars", [({"color": "blue"}, "23 cars")]),
+    "another airline": (_found({"BA117": "<h1>Flight BA117</h1><p>Status: On time</p>", "AA100": "<h1>Flight AA100</h1><p>Status: Delayed</p>", "AF117": "<h1>Flight BA117</h1><p>Status: On time</p>"}),
+        "What is the status of flight {flight}?", {"flight": "BA117"}, [("fill", "Find", "BA117"), SEARCH], "Status: On time", [({"flight": "AA100"}, "Delayed"), ({"flight": "AF117"}, None)]),
     "a result that comes late": (_late, "Interest on {amount} over {years} years", {"amount": "300", "years": "20"}, [("fill", "Amount", "300"), ("fill", "Years", "20"), ("wait", "", "2")], "Interest: 300", [
         ({"amount": "500", "years": "30"}, "750")]),
 }
@@ -132,9 +194,10 @@ def test_another_thing_never_gets_this_ones_answer(tmp_path, site, case):
         el = next(iter(e["i"] for e in acts._sessions[sid].obs["els"] if name and e.get("name") == name), -1)
         got = acts.step(sid, [{"verb": verb, "el": el, "value": url + value if verb == "goto" else value}])
         assert got["ok"], got
-    assert acts.done(sid, line.split(": ")[1], line)["learned"]
-    for values, truth in asked:
-        out = acts.start(task.format(**values), f"{url}/", values=values)
+    answer = line.split(": ")[1]
+    assert acts.done(sid, answer, line.removeprefix(": "))["learned"]
+    for *other, values, truth in asked:
+        out = acts.start((other or [task])[0].format(**values), f"{url}/", values=values)
         ahead = (out.get("saved_steps") or {}).get("its_answer")  # the page is handed over, with nothing claimed
         assert out.get("answer") in ((truth,) if truth and ahead is None else (None,)) and ahead in (None, truth), (values, out)
         if out.get("session_id"):

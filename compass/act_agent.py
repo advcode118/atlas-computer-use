@@ -46,7 +46,7 @@ from compass.actions import (
     templatize,
 )
 from compass.approvals import Yes, binding
-from compass.fields import PART_FORMS, kind_of, month_of
+from compass.fields import PART_FORMS, kind_of, month_of, only_counts
 from compass.guards import commits_request, only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
@@ -200,10 +200,11 @@ def without_site(task: str, site: str) -> str:
     return task
 
 
-def says(task: str, values: dict[str, str], site: str = "") -> frozenset[str]:
-    """What is left of a task without its values, its common words and the name of the ``site``: what it is about and asks for."""
+def says(task: str, values: dict[str, str], site: str = "", names: bool = False) -> frozenset[str]:
+    """What is left of a task without its values, its common words and the name of the ``site``: what it is about and asks for.
+    The name a value was given ("salary" of {salary}) says nothing, unless ``names``."""
     rest = squash(re.sub(r"https?://\S+|\b(?:[\w-]+\.)+(?:com|org|net|gov|edu|io|co|uk|de|fr|eu)\b(?!\.\w)", " ", re.sub(r"\{[^{}]*\}", " ", without_site(task, site)))).casefold()
-    named = {w for n in values for w in re.findall(r"[a-z]+", n.lower())}  # "salary" of {salary}
+    named = set() if names else {w for n in values for w in re.findall(r"[a-z]+", n.lower())}
     for v in sorted((squash(str(v)).casefold() for v in values.values()), key=len, reverse=True):
         rest = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", " ", rest) if v else rest
     words = [w for w in re.findall(r"[^\W_]+", _alike(re.sub(r"(?<=\w)['\u2019](?:s|t|d|m|ll|re|ve)\b", "", rest))) if w not in _LITTLE]
@@ -237,6 +238,21 @@ def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str
         if len(at) == 1:
             out.append({"verb": "choose" if els[at[0]].get("options") else "fill", "el": at[0], "value": str(els[at[0]]["value"])})
     return out
+
+
+def asks_other(a: str, b: str, values: dict[str, str]) -> bool:
+    """Do two tasks ask for different things, though they have the same words or nearly: when and where someone was born, miles to km
+    and km to miles, before and after tax?"""
+    def of(text: str) -> tuple[set[str], set[str], set[tuple[str, str]]]:
+        text = re.sub(r"https?://\S+|\{[^{}]*\}", " ", text).casefold()
+        for v in sorted((str(v).casefold() for v in values.values() if v), key=len, reverse=True):
+            text = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", " ", text)
+        text = re.sub(r"\b(?:what|which) (?:time|date|day|year)\b", "when", re.sub(r"\b(?:what|which) (?:city|town|place|country)\b", "where", text))
+        return (set(re.findall(r"\b(?:when|where|who|whose|why)\b", text)), set(re.findall(r"\b(?:before|after|with|without|including|excluding|net|gross)\b", text)),
+                {(_stem(x), _stem(y)) for x, y in re.findall(r"\b([^\W\d_]+) (?:to|into) (?:an? |the )?([^\W\d_]+)", text)})
+    (asks, sides, turns), (asks_b, sides_b, turns_b) = of(a), of(b)
+    return bool(asks and asks_b and not asks & asks_b) or any((x in sides and y in sides_b and x not in sides_b) or (y in sides and x in sides_b and y not in sides_b) for x, y in (
+        ("before", "after"), ("with", "without"), ("including", "excluding"), ("net", "gross"))) or any(x != y and (y, x) in turns_b for x, y in turns)
 
 
 def which(task: str, values: dict[str, str]) -> set[str]:
@@ -458,7 +474,8 @@ class AgentActions:
                 return {**row, "error": f"{type(exc).__name__}: {exc}"[:200]}
             if got.get("status") in ("verified", "likely"):
                 line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
-                return {**row, "answer": got.get("answer"), **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
+                sure = {} if got["status"] == "verified" else {"likely": f"the answer to {got.get('answers')!r}"}
+                return {**row, "answer": got.get("answer"), **sure, **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
                         **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}
             if got.get("status") != "driving":
                 return {**row, "error": str(got.get("error") or got.get("status"))[:200]}
@@ -574,6 +591,7 @@ class AgentActions:
                 for s in [x for x in list(self._sessions.values()) if x.offered and (x.task, x.url) == (task, url) and not x.history]:
                     self._end(s, "")
             skill, vals, how = self._route(task, url, site, key, "" if skill_id == "new" else skill_id, values)
+            vals = {n: str(given[n]) if n in given and only_counts(str(v), str(given[n])) else v for n, v in (vals or {}).items()}
             if (skill is None or how == "related") and skill_id in ("", "new") and given:
                 other = (skill, vals, how)
                 skill, vals, how, near, guess, ahead = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None, None)
@@ -721,13 +739,16 @@ class AgentActions:
             out["not_done"] = [f"{x.get('verb')} el {x.get('el')}" for x in left]  # its value may be a password
         if resume:
             out["note"] = "nothing to resume: carry on with act_step, then act_done"
-        return self._seen(s, out, {"value": sees[-1].get("value")}) if sees and batch_ok else out
+        if sees and batch_ok:
+            out = self._seen(s, out, {"value": sees[-1].get("value")})
+            if "image" in out and sees[-1].get("el") not in (None, -1):  # the numbers were those of the page before the steps
+                out["picture"] += "; not the element: ask for one in a call of its own"
+        return out
 
     def _seen(self, s: _Session, out: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
         """The result with ``image``, a picture of what the window shows, or of the element that ``step`` names."""
-        i = step.get("el")
-        i = i if isinstance(i, int) and i >= 0 else None
-        if i is not None and i not in {e.get("i") for e in s.obs.get("els") or []}:
+        i = None if step.get("el") in (None, -1) else step["el"]
+        if i is not None and type(i) is not int or i is not None and i not in {e.get("i") for e in s.obs.get("els") or []}:
             return {**out, "ok": False, "error": f"see: there is no element {i} on the page"}
         try:
             image, about = s.tab.see(f'[data-compass-i="{i}"]' if i is not None else "", str(step.get("value") or ""))
@@ -756,7 +777,7 @@ class AgentActions:
         out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
         branch = s.why in ("no_change", "answer_missing")
         learned = (not s.prior_turns) and self.runner._learn(
-            s.task, s.url, s.site, s.key, out, base_values=s.values,
+            s.task, s.url, s.site, s.key, {**out, "seen": s.web.seen, "struck": s.tab.struck(str(out["answer"]))}, base_values=s.values,
             replaces="" if (branch or not s.repairs) else s.repairs,
         )
         s.trace.outcome = "done"
@@ -830,7 +851,7 @@ class AgentActions:
             if not (r.get("steps") or r.get("params")) or not says_fixed(r, task):
                 continue
             if not set(r.get("params") or []) <= acting_params(r):
-                if (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) for x in [r["summary"], *(r.get("aliases") or [])]):
+                if (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) and not asks_other(task, x, given) for x in [r["summary"], *(r.get("aliases") or [])]):
                     return {**r, "about": sorted(given), "read_at": url}, given, "template", [], None, None
                 continue
             vals = fitted(r.get("params") or [], given, re.sub(r"\{[^{}]*\}", " ", r["summary"]))
@@ -838,7 +859,9 @@ class AgentActions:
                 vals = _strip_prefixed_sign(vals, r["summary"])
             here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
             mine = says(task, vals or given, site)
-            wordings = [says(x, vals or given, site) for x in [r["summary"], *(r.get("aliases") or [])]]
+            wordings = [says(x, vals or given, site) for x in [r["summary"], *(r.get("aliases") or [])] if not asks_other(task, x, vals or given)]
+            if not wordings:
+                continue
             if vals and mine and mine in wordings and here:
                 return r, vals, "template", [], None, None
             if mine and mine in wordings and not here and reads_like(r, url, given):
@@ -852,6 +875,9 @@ class AgentActions:
                 if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else
                     fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
+        if len(fit) == 1:  # "the discount on ... with {discount} off" is not the sale price
+            a, b = (says(x, {**given, **fit[0][1]}, site, names=True) for x in (task, fit[0][0]["summary"]))
+            fit = fit if a <= b or b <= a or any((mine := says(task, fit[0][1], site)) == says(x, fit[0][1], site) for x in fit[0][0].get("aliases") or []) else []
         guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and only_reads(fit[0][0]) else None
         return None, {}, "", [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [], "steps": len(r["steps"]),
                                "here": same_kind(r["start_url"], url) or reads_like(r, url, given)} for _, r in near[:6]], guess, step_ahead
@@ -980,6 +1006,11 @@ class AgentActions:
         s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values), {**(skill.get("unused") or {}), **values}, look, True
         if look:
             tab.words = [*task_words(look), *tab.words]
+        said = {**(skill.get("unused") or {}), **values}
+        named = says(task, said, names=True) - says(task, said) - says(skill["summary"], said, names=True)  # "the discount on ... with {discount} off"
+        mine, its = which(task, said), which(skill["summary"], {})  # a number of its own summary is a value that was not told apart
+        if named or asks_other(task, skill["summary"], said) or mine - its or any(not x[0].isdigit() for x in its - mine):
+            answer = None  # the page may well have it, but not where the other one's stood
         out = self._page(s, status="driving", look=look, result=(answer is not None and not skill.get("unused")))
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
                               **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}

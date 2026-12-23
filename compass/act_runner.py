@@ -305,14 +305,28 @@ def straight_there(steps: list[dict], start_url: str) -> list[dict]:
 
 
 # What a site says when it shows something else than what was asked for.
-NO_RESULT = re.compile(r"\bno (?:exact |matching |search )?(?:results?|match(?:es)?|items?|products?|entries|records?)\b(?! in\b)|\bnothing (?:was )?found\b|"
-                       r"\bdid you mean\b|\bshowing results for\b|\bcould ?n[o'\u2019]t find\b|\bpage (?:was )?not found\b", re.I)
+NO_RESULT = re.compile(r"\bno (?:exact |matching |search )?(?:results?|match(?:es)?|items?|products?|entries|records?)\b(?! (?:in|to|for (?:its|his|her|their|the))\b)(?<!has no items)|"
+                       r"\bno [\w'\u2019 -]{1,30} (?:was |were )?found\b|(?<![\d.,])0 (?:results?|matches|(?:items?|products?) found)\b|\bnothing (?:was )?(?:found|matched)\b|"
+                       r"\bdid(?: not|n['\u2019]t) match any\b|\bdo(?:es)?(?: not|n['\u2019]t) exist\b|\bdid you mean\b|\bshowing results for\b|"
+                       r"\b(?:we|sorry,?) could(?: not|n['\u2019]t) find\b|\bpage (?:was )?not found\b", re.I)
 
 
 def says_number(text: str, value: str) -> bool:
     """Does the page say the number of a code or id ("2616" of "RFC 2616")? One of two digits may stand anywhere."""
     n = _PARTS["digits"](str(value))
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
+
+
+def best_by_place(skill: dict) -> bool:
+    """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
+    one may well stand first because the list is in that order."""
+    spec = skill.get("answer") or {}
+    el = spec.get("el") or {}
+    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+    return bool(best.search(str(skill.get("summary") or "")) and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
+                and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
+                and not el.get("label") and not el.get("lead")
+                and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]] + [skill["start_url"]]), re.I))
 
 
 def called_like(name: str, box: str) -> bool:
@@ -817,6 +831,8 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
+        if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
+            tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
             tab.ready()
         if begin:
@@ -976,6 +992,8 @@ class ActionRunner:
             return tab, False, "answer_missing", None, "", skill
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
+        none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
+        first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         while True:
             text = tab.state()[1]
             for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
@@ -985,12 +1003,21 @@ class ActionRunner:
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
                 if answer is not None and (reacted or how == "beside") and self._is_about(tab, cand, values):
+                    if not cand.get("struck") and tab.struck(answer):
+                        continue  # what it cost before the sale
+                    if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
+                        continue
+                    first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
+                    if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
+                        break
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
-                    return tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
+                    return first
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 break
+        if first:
+            return first
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
 
@@ -999,9 +1026,14 @@ class ActionRunner:
         """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
         head, path, text = tab.head(), unquote(urlsplit(tab.state()[0]).path), tab.state()[1]
-        if any(n in values and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
+        if any(re.fullmatch(r"\D*\d{3,}", str(values.get(n) or "").strip()) and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
                 skill.get("says_none") is False and NO_RESULT.search(text)) or tab.status() >= 400:
             return False
+        bare = lambda x: re.sub(r"[\W_]+", "", str(x)).casefold()  # noqa: E731
+        for n, was in (skill.get("makes") or {}).items():  # "AA100" for "BA117": the page has to say all of it
+            if was["part"] == "all" and was["lead"] and (m := re.fullmatch(r"([^\W\d_]{1,5})[-\u2010\u2011 ]?\d+", str(values.get(n) or "").strip())) and (
+                    m[1].casefold() != was["lead"]) and bare(values[n]) not in bare(text):
+                return False
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
         if skill.get("shown") and shows_other(skill, values, text):
             return False
@@ -2206,6 +2238,7 @@ class ActionRunner:
         by_address = json.dumps([[s.get("value") if s["verb"] == "goto" else "", s.get("leads"), (s.get("after") or {}).get("url")] for s in steps] + [skill["start_url"]])
         skill["says_number"] = [n for n in skill["makes"] if "{" + n in by_address and says_number(text, params[n])]
         skill["says_none"] = bool(NO_RESULT.search(text))
+        skill |= {k: True for k in ("seen", "struck") if out.get(k)}
         if not moved and not any((s.get("after") or {}).get("url") for s in steps):
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
         if any(n not in secret and is_title(v, out.get("head") or "") for n, v in params.items()):

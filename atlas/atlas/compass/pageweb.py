@@ -45,6 +45,8 @@ _ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(
 # Addresses that may act by only being opened: "/cancel/12", "/vote?x=yes".
 OPENED_ACTS = re.compile(r"(?<![a-z])(?:cancel|vote|(?:un)?subscribe|delete|remove|confirm|approve|accept|reject|log-?out|sign-?out|check-?out|add-to-\w+|(?:de)?activate|submit|apply|register|join|purchase|donate|follow|send"
                          r"|(?:(?<![a-z]-)|(?<=and-)|(?<=to-)|(?<=now-)|(?<=quick-)|(?<=click-)|(?<=auto-)|(?<=bill-))pay)(?![a-z])", re.I)  # not "sick-pay"
+_PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googletagmanager|scorecardresearch|quantserve|hotjar|clarity)\.|bat\.bing\.com/|px\.ads\.linkedin\.com/"
+                     r"|(?:analytics|ct|t|p)\.(?:tiktok|pinterest|twitter|x|co)\b|google\.[a-z.]{2,6}/(?:ads|pagead)/)", re.I)
 # What a search or a query is posted with when it also changes something.
 _ALSO_ACTS = re.compile(r"""^\s*mutation\b|["']query["']\s*:\s*["'](?:\s|\\n)*mutation\b|(?:^|[&,{\s"'])(?:save|subscribe|newsletter|notify|alert|opt_?in)\w*["']?\s*[=:]\s*["']?(?:1|true|on|yes)\b""", re.I)
 
@@ -363,7 +365,8 @@ class Web:
                  fresh: bool = False, state: dict | None = None, choice: BrowserChoice | None = None):
         self._choice = choice or BrowserChoice()
         self.pictures = False  # load images and fonts too: only when a picture of the page is wanted
-        self.seen = False  # the same, once the client has asked to see the page
+        self.seen = False  # images only, once the client has asked to see the page
+        self.unseen: set[str] = set()  # images that were asked for before that, and not again since
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
@@ -600,11 +603,25 @@ def _yield_to_page(request) -> None:
         time.sleep(0.02)
 
 
+def _no_picture(url: str) -> bool:
+    """An address asked for as an image that counts a visitor or does something, instead of showing one."""
+    at = urlsplit(url)
+    return _PIXELS.search(f"{at.hostname}{at.path}") is not None or not re.search(r"\.(?:png|jpe?g|gif|svg|webp|avif|ico|bmp)$", at.path, re.I) and (
+        OPENED_ACTS.search(at.path) or _STATISTICS.search(at.path) or re.search(r"/(?:cart|basket|bag|wish-?list)/add\b", at.path, re.I)) is not None
+
+
 def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
-        if request.resource_type in ("media", "ping", "beacon") or request.resource_type in ("image", "font") and not (web.pictures or web.seen):
+        kind = request.resource_type
+        if kind in ("media", "ping", "beacon") or kind == "font" and not web.pictures or kind == "image" and _no_picture(request.url):
             return route.abort()
+        if kind == "image":
+            if not (web.pictures or web.seen):
+                if len(web.unseen) < 500:
+                    web.unseen.add(request.url)
+                return route.abort()
+            web.unseen.discard(request.url)
         if _ADVERTS.search(urlsplit(request.url).hostname or "") and _other_site(request):
             return route.abort()
         if request.url.startswith(("http:", "https:")):
@@ -643,6 +660,8 @@ def _guard_for(web: Web, refused: list | None = None):
                 return route.abort()
         if request.is_navigation_request() and request.method.upper() == "GET":
             _new_page_soon(web, request)
+            if not _in_frame(request):
+                web.unseen.clear()
             headers = dict(request.headers)
             headers["cache-control"] = "no-cache"
             return route.continue_(headers=headers)
