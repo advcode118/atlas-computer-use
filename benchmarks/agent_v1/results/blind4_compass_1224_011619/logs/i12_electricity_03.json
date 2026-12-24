@@ -1,0 +1,95 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Monthly electricity cost for 1,500 W heater for six hours daily at 18.9 US cents per kWh",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "values": {
+    "power": "1500",
+    "hours": "6",
+    "rate": "18.9",
+    "currency": "US cents"
+   }
+  },
+  "s": 1.21,
+  "chars": 4574,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"147953a2c4a3bb22\"}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\nELEMENTS (use the number in `el`):\n[0] link \"RapidTables\"\n[1] link \"Search\"\n[2] link \"Home\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=/\n[3] link \"Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=../index.html\n[4] link \"Electrical Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=index.html\n[5] link \"Electricity bill calculator\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=electricity-calculator.html\n[11] combobox \"Appliance\" near \"Custom appliance\" value=\"Custom appliance\" options=[\"Space heater\", \"Electric water heater\"] (31 in all)\n[12] textbox \"Power\" near \"kW\"\n[13] combobox \"Power unit\" near \"kW\" value=\"W\" options=[\"W\", \"kW\"]\n[14] textbox \"Hours of use per day\" near \"Hours / day\"\n[15] textbox \"Days of use per week\" near \"Days / week\"\n[16] textbox \"Number of appliances\" near \"Quantity\"\n[17] button \"+ Add appliance\"\n[18] combobox \"Currency\" near \"United States – US dollar ($)\" value=\"United Kingdom – pound (£)\" options=[\"United States – US dollar ($)\", \"Canada – Canadian dollar ($)\", \"Australia – Australian dollar ($)\", \"Euro area – euro (€)\", \"United Kingdom – pound (£)\", \"India – rupee (₹)\"] (11 in all)\n[19] textbox \"Price of 1 kWh\" near \"p/kWh\"\n[20] combobox \"Price unit\" near \"p/kWh\" value=\"p/kWh\" options=[\"p/kWh\", \"£/kWh\"]\n[21] button \"Fixed charge and tax (optional)\"\n[22] textbox \"Tax / VAT\" near \"Fixed charge and tax (optional)\"\n[23] button \"= Calculate\"\n[24] button \"× Reset\" type=reset near \"= Calculate\"\n[36] link \"Space heater\" near \"Space heater 1500 W 4 6\" href=electricity-calculator.html?r=heater\n[38] link \"Electric water heater\" near \"Electric water heater 4000 W 3 12\" href=electricity-calculator.html?r=waterheater\n[52] link \"How to save electricity ►\" href=/electric/how-to-save-electricity.html\n[53] link \"Kilowatt-hour (kWh) ►\" near \"kW is power: how fast an appliance uses energy. kWh is energ\" href=/electric/kWh.html\n[54] link \"Energy cost calculator\" href=energy-cost-calculator.html\n[56] link \"Watts to kWh calculator\" near \"Energy cost calculator\" href=watt-to-kwh-calculator.html\n[57] link \"kW to kWh calculator\" near \"Energy cost calculator\" href=kW_to_kWh_Calculator.html\n[62] textbox \"Your message ...\" near \"Submit Feedback\" invalid=\"Please fill out this field.\"\n[63] button \"Submit Feedback\" near \"Write how to improve this page\"\n[64] link \"Amps to kW\"\n[124] img \"Website CMP logo\"\nPAGE TEXT:\nRapidTables\n Search\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd your appliances with their power and hours of use, enter the price of 1 kWh from your bill and press Calculate to get the electricity cost per day, month and year.\nElectricity bill\nEnergy cost\nWatts to kWh\nAppliances\n1\nPower\nW\nkW\nHours / day\nh\nDays / week\nQuantity\n+ Add appliance\nTypical values are filled in when you choose an appliance. The power is on the appliance label. A refrigerator cycles on and off, so its value is an average.\nCurrency\nPrice of 1 kWh\np/kWh\n£/kWh\nFixed charge and tax (optional)\n= Calculate\n× Reset\nHow to calculate the electricity bill\n1. Energy consumption per day\nThe energy E in kilowatt-hours (kWh) per day is equal to the power P in watts (W) times the hours of use per day t, divided by 1000 watts per kilowatt:\nE(kWh/day) = P(W) × t(h/day) / 1000(W/kW)\nFor an appliance used only on some days, multiply by the days of use per week divided by 7.\n…(further down)\n2. Cost per day\nThe cost per day is equal to the energy per day times the price of 1 kWh. When the price is in cents, divide by 100 cents per dollar:\nCost($/day) = E(kWh/day) × Price(¢/kWh) / 100(¢/$)\n3. Cost per month and year\n…(further down)\nExample\nA 100 W television is on for 5 hours a day and 1 kWh costs 15 cents:\nE = 100 W × 5 h/day / 1000 = 0.5 kWh/day\nCost = 0.5 kWh/day × 15 ¢/kWh = 7.5 ¢/day\n…(further down)\nCentral air conditioner 3500 W 6 21\nSpace heater 1500 W 4 6\nFan 50 W 8 0.4\nElectric water heater 4000 W 3 12\nWashing machine 500 W 1 0.5\nClothes dryer 3000 W 1 3\n…(further down)\nReplace incandescent bulbs with LED bulbs: about 6 times less power for the same light.\nSet the air conditioner 1–2 °C (2–4 °F) warmer and the heater 1–2 °C cooler.\nSwitch off devices on standby, or use a power strip with a switch.\n…(more text below)\n(95 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "147953a2c4a3bb22",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "1500"
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "6"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "7"
+    },
+    {
+     "verb": "fill",
+     "el": 16,
+     "value": "1"
+    },
+    {
+     "verb": "choose",
+     "el": 18,
+     "value": "United States – US dollar ($)"
+    },
+    {
+     "verb": "fill",
+     "el": 19,
+     "value": "18.9"
+    },
+    {
+     "verb": "click",
+     "el": 23
+    }
+   ]
+  },
+  "s": 3.56,
+  "chars": 5231,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"147953a2c4a3bb22\",\"did\":[\"- fill textbox \\\"Power\\\" = \\\"1500\\\" -> ok\",\"- fill textbox \\\"Hours of use per day\\\" = \\\"6\\\" -> ok\",\"- fill textbox \\\"Days of use per week\\\" = \\\"7\\\" -> ok\",\"- fill textbox \\\"Number of appliances\\\" = \\\"1\\\" -> ok\",\"- choose combobox \\\"Currency\\\" = \\\"United States \\\\u2013 US dollar ($)\\\" -> ok\",\"- fill textbox \\\"Price of 1 kWh\\\" = \\\"18.9\\\" -> ok\",\"- click button \\\"= Calculate\\\" -> FAILED: covered by 'Learn more why you are seeing this To offer you free, high-quality content and deliver the': close that first\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\nELEMENTS (use the number in `el`):\n[0] link \"RapidTables\"\n[1] link \"Search\"\n[2] link \"Home\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=/\n[3] link \"Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=../index.html\n[4] link \"Electrical Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=index.html\n[5] link \"Electricity bill calculator\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=electricity-calculator.html\n[11] combobox \"Appliance\" near \"Custom appliance\" value=\"Custom appliance\" options=[\"Space heater\", \"Electric water heater\"] (31 in all)\n[12] textbox \"Power\" near \"kW\" value=\"1500\"\n[13] combobox \"Power unit\" near \"kW\" value=\"W\" options=[\"W\", \"kW\"]\n[14] textbox \"Hours of use per day\" near \"Hours / day\" value=\"6\"\n[15] textbox \"Days of use per week\" near \"Days / week\" value=\"7\"\n[16] textbox \"Number of appliances\" near \"Quantity\" value=\"1\"\n[17] button \"+ Add appliance\"\n[18] combobox \"Currency\" near \"United States – US dollar ($)\" value=\"United States – US dollar ($)\" options=[\"United States – US dollar ($)\", \"Canada – Canadian dollar ($)\", \"Australia – Australian dollar ($)\", \"Euro area – euro (€)\", \"United Kingdom – pound (£)\", \"India – rupee (₹)\"] (11 in all)\n[19] textbox \"Price of 1 kWh\" near \"¢/kWh\" value=\"18.9\"\n[20] combobox \"Price unit\" near \"¢/kWh\" value=\"¢/kWh\" options=[\"¢/kWh\", \"$/kWh\"]\n[21] button \"Fixed charge and tax (optional)\"\n[22] textbox \"Fixed charge per month\" near \"Fixed charge and tax (optional)\"\n[23] textbox \"Tax / VAT\" near \"Fixed charge and tax (optional)\"\n[24] button \"= Calculate\"\n[25] button \"× Reset\" type=reset near \"= Calculate\"\n[37] link \"Space heater\" near \"Space heater 1500 W 4 6\" href=electricity-calculator.html?r=heater\n[39] link \"Electric water heater\" near \"Electric water heater 4000 W 3 12\" href=electricity-calculator.html?r=waterheater\n[53] link \"How to save electricity ►\" href=/electric/how-to-save-electricity.html\n[54] link \"Kilowatt-hour (kWh) ►\" near \"kW is power: how fast an appliance uses energy. kWh is energ\" href=/electric/kWh.html\n[55] link \"Energy cost calculator\" href=energy-cost-calculator.html\n[57] link \"Watts to kWh calculator\" near \"Energy cost calculator\" href=watt-to-kwh-calculator.html\n[58] link \"kW to kWh calculator\" near \"Energy cost calculator\" href=kW_to_kWh_Calculator.html\n[63] textbox \"Your message ...\" near \"Submit Feedback\" invalid=\"Please fill out this field.\"\n[64] button \"Submit Feedback\" near \"Write how to improve this page\"\n[65] link \"Amps to kW\"\n[125] img \"Website CMP logo\"\nPAGE TEXT:\nRapidTables\n Search\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd your appliances with their power and hours of use, enter the price of 1 kWh from your bill and press Calculate to get the electricity cost per day, month and year.\nElectricity bill\nEnergy cost\nWatts to kWh\nAppliances\n1\nPower\nW\nkW\nHours / day\nh\nDays / week\nQuantity\n+ Add appliance\nTypical values are filled in when you choose an appliance. The power is on the appliance label. A refrigerator cycles on and off, so its value is an average.\nCurrency\nPrice of 1 kWh\n¢/kWh\n$/kWh\nFixed charge and tax (optional)\n= Calculate\n× Reset\nHow to calculate the electricity bill\n1. Energy consumption per day\nThe energy E in kilowatt-hours (kWh) per day is equal to the power P in watts (W) times the hours of use per day t, divided by 1000 watts per kilowatt:\nE(kWh/day) = P(W) × t(h/day) / 1000(W/kW)\nFor an appliance used only on some days, multiply by the days of use per week divided by 7.\n…(further down)\n2. Cost per day\nThe cost per day is equal to the energy per day times the price of 1 kWh. When the price is in cents, divide by 100 cents per dollar:\nCost($/day) = E(kWh/day) × Price(¢/kWh) / 100(¢/$)\n3. Cost per month and year\n…(further down)\nExample\nA 100 W television is on for 5 hours a day and 1 kWh costs 15 cents:\nE = 100 W × 5 h/day / 1000 = 0.5 kWh/day\nCost = 0.5 kWh/day × 15 ¢/kWh = 7.5 ¢/day\n…(further down)\nCentral air conditioner 3500 W 6 21\nSpace heater 1500 W 4 6\nFan 50 W 8 0.4\nElectric water heater 4000 W 3 12\nWashing machine 500 W 1 0.5\nClothes dryer 3000 W 1 3\n…(further down)\nReplace incandescent bulbs with LED bulbs: about 6 times less power for the same light.\nSet the air conditioner 1–2 °C (2–4 °F) warmer and the heater 1–2 °C cooler.\nSwitch off devices on standby, or use a power strip with a switch.\n…(more text below)\n(95 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "147953a2c4a3bb22",
+   "steps": [
+    {
+     "verb": "press",
+     "el": 24,
+     "value": "Enter"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "month | consent"
+    }
+   ]
+  },
+  "s": 0.53,
+  "chars": 4194,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"147953a2c4a3bb22\",\"did\":[\"- press button \\\"= Calculate\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html?r=,1500,W,6,7,1&p=18.9&pu=s&c=USD\nTITLE: Electricity Bill Calculator\nELEMENTS (use the number in `el`):\n[5] link \"Electricity bill calculator\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=electricity-calculator.html\n[11] combobox \"Appliance\" near \"Custom appliance\" value=\"Custom appliance\" options=[\"Space heater\", \"Electric water heater\"] (31 in all)\n[12] textbox \"Power\" near \"kW\" value=\"1500\"\n[13] combobox \"Power unit\" near \"kW\" value=\"W\" options=[\"W\", \"kW\"]\n[14] textbox \"Hours of use per day\" near \"Hours / day\" value=\"6\"\n[15] textbox \"Days of use per week\" near \"Days / week\" value=\"7\"\n[16] textbox \"Number of appliances\" near \"Quantity\" value=\"1\"\n[17] button \"+ Add appliance\"\n[18] combobox \"Currency\" near \"United States – US dollar ($)\" value=\"United States – US dollar ($)\" options=[\"United States – US dollar ($)\", \"Canada – Canadian dollar ($)\", \"Australia – Australian dollar ($)\", \"Euro area – euro (€)\", \"United Kingdom – pound (£)\", \"India – rupee (₹)\"] (11 in all)\n[19] textbox \"Price of 1 kWh\" near \"¢/kWh\" value=\"18.9\"\n[20] combobox \"Price unit\" near \"¢/kWh\" value=\"¢/kWh\" options=[\"¢/kWh\", \"$/kWh\"]\n[21] button \"Fixed charge and tax (optional)\"\n[22] textbox \"Fixed charge per month\" near \"Fixed charge and tax (optional)\"\n[23] textbox \"Tax / VAT\" near \"Fixed charge and tax (optional)\"\n[24] button \"= Calculate\"\n[25] button \"× Reset\" type=reset near \"= Calculate\"\n[26] button \"Copy cost per month\" near \"$51.77\"\n[27] button \"Calculation steps\" near \"1. Energy per day – power × hours per day / 1000:\"\n[28] button \"Copy link\" near \"Electricity cost per month\"\n[40] link \"Space heater\" near \"Space heater 1500 W 4 6\" href=electricity-calculator.html?r=heater\n[42] link \"Electric water heater\" near \"Electric water heater 4000 W 3 12\" href=electricity-calculator.html?r=waterheater\n[56] link \"How to save electricity ►\" href=/electric/how-to-save-electricity.html\n[57] link \"Kilowatt-hour (kWh) ►\" near \"kW is power: how fast an appliance uses energy. kWh is energ\" href=/electric/kWh.html\n[58] link \"Energy cost calculator\" href=energy-cost-calculator.html\n[60] link \"Watts to kWh calculator\" near \"Energy cost calculator\" href=watt-to-kwh-calculator.html\n[61] link \"kW to kWh calculator\" near \"Energy cost calculator\" href=kW_to_kWh_Calculator.html\n[66] textbox \"Your message ...\" near \"Submit Feedback\" invalid=\"Please fill out this field.\"\nPAGE TEXT:\nRapidTables\n Search\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd \n…\nLINES THAT SAY \"month | consent\":\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd your appliances with their power and hours of use, enter the price of 1 kWh from your bill and press Calculate to get the electricity cost per day, month and year.\nElectricity bill\nEnergy cost\n…\nDays / week\nQuantity\n9 kWh/day · $51.77 per month\n+ Add appliance\nTypical values are filled in when you choose an appliance. The power is on the appliance label. A refrigerator cycles on and off, so its value is an average.\n…\n= Calculate\n× Reset\nElectricity cost per month\n$51.77\nPeriod\tEnergy\tCost\nDay\t9 kWh\t$1.70\nWeek\t63 kWh\t$11.91\nMonth\t273.9 kWh\t$51.77\nYear\t3,287.3 kWh\t$621.29\nCalculation steps\n1. Energy per day – power × hours per day / 1000:\nAppliance 1: 1,500 W / 1000 × 6 h = 9 kWh/day\n2. Energy cost per month – kWh per day × 30.4375 days × price:\n9 kWh/day × 30.4375 = 273.9 kWh/month\n273.9 kWh × 18.9 ¢/kWh / 100 = $51.77\nPer day = per month / 30.4375 = $1.70. Per year = per month × 12 = $621.29.\nCopy link\nHow to calculate the electricity bill\n…\nThe cost per day is equal to the energy per day times the price of 1 kWh. When the price is in cents, divide by 100 cents per dollar:\nCost($/day) = E(kWh/day) × Price(¢/kWh) / 100(¢/$)\n3. Cost per month and year\nA year has 365.25 days on average, so a month has 365.25 / 12 = 30.4375 days:\nCost($/month) = Cost($/day) × 30.4375\n(103 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "147953a2c4a3bb22",
+   "answer": "$51.77",
+   "evidence": "9 kWh/day · $51.77 per month"
+  },
+  "s": 0.29,
+  "chars": 227,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$51.77\",\"evidence\":\"9 kWh/day · $51.77 per month\",\"url\":\"https://www.rapidtables.com/calc/electric/electricity-calculator.html?r=,1500,W,6,7,1&p=18.9&pu=s&c=USD\",\"by\":\"you\",\"saved\":true}"
+ }
+]

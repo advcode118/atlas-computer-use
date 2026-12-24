@@ -1,0 +1,484 @@
+{
+ "blind": [
+  {
+   "id": "i1_baking_01",
+   "family": "i1_baking",
+   "role": "learn",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "task": "On the Ingredient Weight Chart at https://www.kingarthurbaking.com/learn, how many grams does 1 cup of diced leeks weigh? Answer with the number of grams.",
+   "expected": "92"
+  },
+  {
+   "id": "i1_baking_02",
+   "family": "i1_baking",
+   "role": "sibling",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "task": "On the Ingredient Weight Chart at https://www.kingarthurbaking.com/learn, how many grams does 1 cup of packed almond paste weigh? Answer with the number of grams.",
+   "expected": "259"
+  },
+  {
+   "id": "i1_baking_03",
+   "family": "i1_baking",
+   "role": "reworded",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "task": "I'm swapping my measuring cups for a kitchen scale. According to the ingredient weight chart published at https://www.kingarthurbaking.com/learn, what should half a cup of cream of coconut come to in grams? Just the number, please.",
+   "expected": "142"
+  },
+  {
+   "id": "i1_baking_04",
+   "family": "i1_baking",
+   "role": "casual",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "task": "hey, no measuring cup here lol - whats 1/2 cup of hazelnut spread in grams? use the weight chart on https://www.kingarthurbaking.com/learn, number only",
+   "expected": "160"
+  },
+  {
+   "id": "i1_baking_05",
+   "family": "i1_baking",
+   "role": "related",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "task": "The Ingredient Weight Chart at https://www.kingarthurbaking.com/learn also gives weights in ounces. How many ounces is 1 cup of peeled and diced pears? Write it as a whole number and a fraction, the way the chart does.",
+   "expected": "5 3/4"
+  },
+  {
+   "id": "i2_schools_01",
+   "family": "i2_schools",
+   "role": "learn",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "task": "Using the public school search at https://nces.ed.gov/ccd/schoolsearch/, find Lincoln Elementary School in Casper, Wyoming. What is its NCES School ID? Answer with the 12 digits.",
+   "expected": "560451000249"
+  },
+  {
+   "id": "i2_schools_02",
+   "family": "i2_schools",
+   "role": "sibling",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "task": "Using the public school search at https://nces.ed.gov/ccd/schoolsearch/, find Mountain View Elementary School in McCammon, Idaho. What is its NCES School ID? Answer with the 12 digits.",
+   "expected": "160195000349"
+  },
+  {
+   "id": "i2_schools_03",
+   "family": "i2_schools",
+   "role": "reworded",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "task": "A form for my son wants the 12-digit NCES ID number of his school: Washington Middle School, in the town of Washington, Iowa (not the one in Dubuque). Please look it up at https://nces.ed.gov/ccd/schoolsearch/ and give me the number.",
+   "expected": "193024001705"
+  },
+  {
+   "id": "i2_schools_04",
+   "family": "i2_schools",
+   "role": "casual",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "task": "can u get me the nces school id for ben franklin elementary in grand forks north dakota? the lookup is at https://nces.ed.gov/ccd/schoolsearch/ - its 12 digits",
+   "expected": "380813000252"
+  },
+  {
+   "id": "i2_schools_05",
+   "family": "i2_schools",
+   "role": "related",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "task": "We may move to Plummer, Idaho. On https://nces.ed.gov/ccd/schoolsearch/, what \"Locale\" is given on the details page of Lakeside Elementary School there? Give the words only, without the code number in brackets.",
+   "expected": "Rural, Distant"
+  },
+  {
+   "id": "i3_rowing_01",
+   "family": "i3_rowing",
+   "role": "learn",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "task": "Use the calorie calculator at https://www.concept2.com/training/calorie-calculator. The monitor showed an average of 720 calories per hour, the rower weighs 150 pounds and the workout lasted 35 minutes. How many calories were burned during the workout? Answer with the whole number shown.",
+   "expected": "395"
+  },
+  {
+   "id": "i3_rowing_02",
+   "family": "i3_rowing",
+   "role": "sibling",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "task": "Use the calorie calculator at https://www.concept2.com/training/calorie-calculator. The monitor showed an average of 850 calories per hour, the rower weighs 185 pounds and the workout lasted 40 minutes. How many calories were burned during the workout? Answer with the whole number shown.",
+   "expected": "578"
+  },
+  {
+   "id": "i3_rowing_03",
+   "family": "i3_rowing",
+   "role": "reworded",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "task": "I weigh 132 pounds and have just spent 50 minutes on the rowing machine; its display gave me an average of 610 cal/hr. Corrected for my weight by the calculator at https://www.concept2.com/training/calorie-calculator, what did the whole session burn? Give the whole number it shows.",
+   "expected": "447"
+  },
+  {
+   "id": "i3_rowing_04",
+   "family": "i3_rowing",
+   "role": "casual",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "task": "did 25 min on the erg, screen said 930 cals/hour avg, im 201 lbs. how many cals did i really burn in that workout? https://www.concept2.com/training/calorie-calculator has a calculator, just give me the number",
+   "expected": "406"
+  },
+  {
+   "id": "i3_rowing_05",
+   "family": "i3_rowing",
+   "role": "related",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "task": "The same training section has a weight adjustment calculator, reached from https://www.concept2.com/training/calorie-calculator. For a rower of 180 pounds who takes 7 minutes 52 seconds for 2000 metres, what adjusted time does it give? Answer as mm:ss.t, for example 06:30.5.",
+   "expected": "07:11.4"
+  },
+  {
+   "id": "i4_circuits_01",
+   "family": "i4_circuits",
+   "role": "learn",
+   "start_url": "https://www.racingcircuits.info/europe/united-kingdom/",
+   "task": "On https://www.racingcircuits.info/europe/united-kingdom/, how long is the Full Circuit in use today at Kirkistown? Answer in miles, with three decimals.",
+   "expected": "1.512"
+  },
+  {
+   "id": "i4_circuits_02",
+   "family": "i4_circuits",
+   "role": "sibling",
+   "start_url": "https://www.racingcircuits.info/europe/united-kingdom/",
+   "task": "On https://www.racingcircuits.info/europe/united-kingdom/, how long is the Full Course in use today at Llandow? Answer in miles, with three decimals.",
+   "expected": "0.901"
+  },
+  {
+   "id": "i4_circuits_03",
+   "family": "i4_circuits",
+   "role": "reworded",
+   "start_url": "https://www.racingcircuits.info/europe/united-kingdom/",
+   "task": "I'm booked on a track day at Croft that uses the present Club Circuit 'A'. What lap distance does https://www.racingcircuits.info/europe/united-kingdom/ list for that layout? Miles please, to three decimal places.",
+   "expected": "1.241"
+  },
+  {
+   "id": "i4_circuits_04",
+   "family": "i4_circuits",
+   "role": "casual",
+   "start_url": "https://www.racingcircuits.info/europe/united-kingdom/",
+   "task": "whats the lap length of the coastal circuit at anglesey, in miles? the current one. should be on https://www.racingcircuits.info/europe/united-kingdom/ (3 decimals pls)",
+   "expected": "1.550"
+  },
+  {
+   "id": "i4_circuits_05",
+   "family": "i4_circuits",
+   "role": "related",
+   "start_url": "https://www.racingcircuits.info/europe/united-kingdom/",
+   "task": "I want to put Mallory Park into my sat nav. What is the postcode in the address that https://www.racingcircuits.info/europe/united-kingdom/ gives for the circuit?",
+   "expected": "LE9 7QE"
+  },
+  {
+   "id": "i5_cookware_01",
+   "family": "i5_cookware",
+   "role": "learn",
+   "start_url": "https://www.lodgecastiron.com/",
+   "task": "In the shop at https://www.lodgecastiron.com/, what is the weight of the 10.5 Inch Square Cast Iron Grill Pan, according to the dimensions on its product page? Answer in pounds, with the decimals shown.",
+   "expected": "7.33"
+  },
+  {
+   "id": "i5_cookware_02",
+   "family": "i5_cookware",
+   "role": "sibling",
+   "start_url": "https://www.lodgecastiron.com/",
+   "task": "In the shop at https://www.lodgecastiron.com/, what is the weight of the 15 Inch Seasoned Cast Iron Pizza Pan, according to the dimensions on its product page? Answer in pounds, with the decimals shown.",
+   "expected": "9.91"
+  },
+  {
+   "id": "i5_cookware_03",
+   "family": "i5_cookware",
+   "role": "reworded",
+   "start_url": "https://www.lodgecastiron.com/",
+   "task": "I have a weak wrist, so before I order the 14 Inch Seasoned Cast Iron Wok from https://www.lodgecastiron.com/ I'd like to know how heavy it is. How many pounds does the maker state under the product's dimensions?",
+   "expected": "12.8"
+  },
+  {
+   "id": "i5_cookware_04",
+   "family": "i5_cookware",
+   "role": "casual",
+   "start_url": "https://www.lodgecastiron.com/",
+   "task": "how heavy is the 11 inch square griddle (the seasoned cast iron one) on https://www.lodgecastiron.com/ ? in lb, exact number from the dimensions bit",
+   "expected": "5.58"
+  },
+  {
+   "id": "i5_cookware_05",
+   "family": "i5_cookware",
+   "role": "related",
+   "start_url": "https://www.lodgecastiron.com/",
+   "task": "What height, in inches, does https://www.lodgecastiron.com/ give under the dimensions of its Seasoned Cast Iron Melting Pot (the pot alone, not the set with a brush)? Give the number with its decimals.",
+   "expected": "2.87"
+  },
+  {
+   "id": "i6_loans_01",
+   "family": "i6_loans",
+   "role": "learn",
+   "start_url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html",
+   "task": "With the loan calculator at https://www.dinkytown.net/java/amortizing-loan-calculator.html, what is the monthly payment on a loan of $18,500 at 6.4% interest over 48 months? Answer in dollars and cents.",
+   "expected": "437.87"
+  },
+  {
+   "id": "i6_loans_02",
+   "family": "i6_loans",
+   "role": "sibling",
+   "start_url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html",
+   "task": "With the loan calculator at https://www.dinkytown.net/java/amortizing-loan-calculator.html, what is the monthly payment on a loan of $23,750 at 7.9% interest over 60 months? Answer in dollars and cents.",
+   "expected": "480.43"
+  },
+  {
+   "id": "i6_loans_03",
+   "family": "i6_loans",
+   "role": "reworded",
+   "start_url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html",
+   "task": "My brother wants to borrow $9,200 for a used van and pay it back in three years (36 months); the bank asks 8.35% a year. What would he pay each month according to https://www.dinkytown.net/java/amortizing-loan-calculator.html? Dollars and cents, please.",
+   "expected": "289.78"
+  },
+  {
+   "id": "i6_loans_04",
+   "family": "i6_loans",
+   "role": "casual",
+   "start_url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html",
+   "task": "thinking about a 31k car loan, 5.75%, 72 months. whats that a month? pls use https://www.dinkytown.net/java/amortizing-loan-calculator.html and give me the exact amount with cents",
+   "expected": "510.11"
+  },
+  {
+   "id": "i6_loans_05",
+   "family": "i6_loans",
+   "role": "related",
+   "start_url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html",
+   "task": "I can afford to pay $425 a month. Let the calculator at https://www.dinkytown.net/java/amortizing-loan-calculator.html work out the loan amount from the payment: how much can I borrow at 7.2% interest over 54 months? Answer in whole dollars, written without a comma.",
+   "expected": "19553"
+  },
+  {
+   "id": "i7_libraries_01",
+   "family": "i7_libraries",
+   "role": "learn",
+   "start_url": "https://www.nypl.org/locations",
+   "task": "In which year did the Allerton Library open, according to its branch page on https://www.nypl.org/locations? Answer with the year.",
+   "expected": "1959"
+  },
+  {
+   "id": "i7_libraries_02",
+   "family": "i7_libraries",
+   "role": "sibling",
+   "start_url": "https://www.nypl.org/locations",
+   "task": "In which year did the Baychester Library open, according to its branch page on https://www.nypl.org/locations? Answer with the year.",
+   "expected": "1973"
+  },
+  {
+   "id": "i7_libraries_03",
+   "family": "i7_libraries",
+   "role": "reworded",
+   "start_url": "https://www.nypl.org/locations",
+   "task": "My mother remembers when the Mosholu branch in the Bronx was brand new. What year does the New York Public Library give for the opening of that building? Its branches are listed at https://www.nypl.org/locations.",
+   "expected": "1955"
+  },
+  {
+   "id": "i7_libraries_04",
+   "family": "i7_libraries",
+   "role": "casual",
+   "start_url": "https://www.nypl.org/locations",
+   "task": "quick q, what year did the wakefield library in the bronx open? its on https://www.nypl.org/locations somewhere",
+   "expected": "1938"
+  },
+  {
+   "id": "i7_libraries_05",
+   "family": "i7_libraries",
+   "role": "related",
+   "start_url": "https://www.nypl.org/locations",
+   "task": "What telephone number does https://www.nypl.org/locations list for the Tottenville Library on Staten Island? Write it as 000-000-0000.",
+   "expected": "718-984-0945"
+  },
+  {
+   "id": "i8_huts_01",
+   "family": "i8_huts",
+   "role": "learn",
+   "start_url": "https://www.doc.govt.nz/",
+   "task": "On https://www.doc.govt.nz/, how many bunk beds does Hidden Falls Hut in Fiordland National Park have? Answer with the number.",
+   "expected": "12"
+  },
+  {
+   "id": "i8_huts_02",
+   "family": "i8_huts",
+   "role": "sibling",
+   "start_url": "https://www.doc.govt.nz/",
+   "task": "On https://www.doc.govt.nz/, how many bunk beds does Sunrise Hut in Ruahine Forest Park have? Answer with the number.",
+   "expected": "20"
+  },
+  {
+   "id": "i8_huts_03",
+   "family": "i8_huts",
+   "role": "reworded",
+   "start_url": "https://www.doc.govt.nz/",
+   "task": "Our walking club wants to spend a night at Crow Hut, the one in Arthur's Pass National Park (there are others with that name). How many of us can get a bunk there, going by the hut's page on https://www.doc.govt.nz/? Just the number.",
+   "expected": "10"
+  },
+  {
+   "id": "i8_huts_04",
+   "family": "i8_huts",
+   "role": "casual",
+   "start_url": "https://www.doc.govt.nz/",
+   "task": "how many bunks at pinnacles hut, the one near mt somers in canterbury nz? check https://www.doc.govt.nz/ pls",
+   "expected": "19"
+  },
+  {
+   "id": "i8_huts_05",
+   "family": "i8_huts",
+   "role": "related",
+   "start_url": "https://www.doc.govt.nz/",
+   "task": "The Department of Conservation sorts its huts into categories. Which category does https://www.doc.govt.nz/ give for Anti Crow Hut in Arthur's Pass National Park? Answer with the one word used on the hut's page.",
+   "expected": "Standard"
+  },
+  {
+   "id": "i9_flights_01",
+   "family": "i9_flights",
+   "role": "learn",
+   "start_url": "http://www.gcmap.com/dist",
+   "task": "With the distance calculator at http://www.gcmap.com/dist, how far is it from Birmingham (BHX) to Funchal (FNC) in kilometers? Answer with the whole number shown, without a comma.",
+   "expected": "2506"
+  },
+  {
+   "id": "i9_flights_02",
+   "family": "i9_flights",
+   "role": "sibling",
+   "start_url": "http://www.gcmap.com/dist",
+   "task": "With the distance calculator at http://www.gcmap.com/dist, how far is it from Cork (ORK) to Faro (FAO) in kilometers? Answer with the whole number shown, without a comma.",
+   "expected": "1648"
+  },
+  {
+   "id": "i9_flights_03",
+   "family": "i9_flights",
+   "role": "reworded",
+   "start_url": "http://www.gcmap.com/dist",
+   "task": "My daughter is flying straight from Newcastle in England (airport code NCL) to Split in Croatia (SPU). What great-circle distance does http://www.gcmap.com/dist work out for that trip? I need it in kilometers, rounded to a whole number as on the page and written without a comma.",
+   "expected": "1820"
+  },
+  {
+   "id": "i9_flights_04",
+   "family": "i9_flights",
+   "role": "casual",
+   "start_url": "http://www.gcmap.com/dist",
+   "task": "how many km is it edinburgh to malaga by plane (EDI - AGP)? use http://www.gcmap.com/dist, whole number, no comma",
+   "expected": "2144"
+  },
+  {
+   "id": "i9_flights_05",
+   "family": "i9_flights",
+   "role": "related",
+   "start_url": "http://www.gcmap.com/dist",
+   "task": "The calculator at http://www.gcmap.com/dist can also work out flying time when you enter a ground speed. How long does it give for Calgary (YYC) to Honolulu (HNL) at 480 miles per hour? Answer as hours:minutes, for example 2:05.",
+   "expected": "6:31"
+  },
+  {
+   "id": "i10_activity_01",
+   "family": "i10_activity",
+   "role": "learn",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "task": "In the lists at https://pacompendium.com/adult-compendium/, what MET value is given for playing the trombone, standing? Answer with one decimal.",
+   "expected": "3.5"
+  },
+  {
+   "id": "i10_activity_02",
+   "family": "i10_activity",
+   "role": "sibling",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "task": "In the lists at https://pacompendium.com/adult-compendium/, what MET value is given for playing the violin, sitting? Answer with one decimal.",
+   "expected": "2.5"
+  },
+  {
+   "id": "i10_activity_03",
+   "family": "i10_activity",
+   "role": "reworded",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "task": "I'd like to know how strenuous a winter outing is. How many METs does the compendium at https://pacompendium.com/adult-compendium/ assign to snow shoeing at moderate effort? One decimal, please.",
+   "expected": "5.3"
+  },
+  {
+   "id": "i10_activity_04",
+   "family": "i10_activity",
+   "role": "casual",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "task": "whats the MET number for planting trees? (its under lawn & garden i think) on https://pacompendium.com/adult-compendium/",
+   "expected": "4.5"
+  },
+  {
+   "id": "i10_activity_05",
+   "family": "i10_activity",
+   "role": "related",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "task": "Every activity at https://pacompendium.com/adult-compendium/ has its own 5-digit activity code. Which code belongs to going out in a paddle boat?",
+   "expected": "18110"
+  },
+  {
+   "id": "i11_seeds_01",
+   "family": "i11_seeds",
+   "role": "learn",
+   "start_url": "https://www.highmowingseeds.com/",
+   "task": "On https://www.highmowingseeds.com/, how many days to maturity are given for the Rouge Sang Carrot? Answer with the number of days.",
+   "expected": "90"
+  },
+  {
+   "id": "i11_seeds_02",
+   "family": "i11_seeds",
+   "role": "sibling",
+   "start_url": "https://www.highmowingseeds.com/",
+   "task": "On https://www.highmowingseeds.com/, how many days to maturity are given for the Waltham Butternut Squash? Answer with the number of days.",
+   "expected": "105"
+  },
+  {
+   "id": "i11_seeds_03",
+   "family": "i11_seeds",
+   "role": "reworded",
+   "start_url": "https://www.highmowingseeds.com/",
+   "task": "I'm planning my vegetable bed and need to know how long the Cherokee Purple Tomato takes until harvest. What figure in days does the seed company at https://www.highmowingseeds.com/ state for it?",
+   "expected": "72"
+  },
+  {
+   "id": "i11_seeds_04",
+   "family": "i11_seeds",
+   "role": "casual",
+   "start_url": "https://www.highmowingseeds.com/",
+   "task": "how long till dragon carrots are ready? days to maturity from https://www.highmowingseeds.com/ pls",
+   "expected": "85"
+  },
+  {
+   "id": "i11_seeds_05",
+   "family": "i11_seeds",
+   "role": "related",
+   "start_url": "https://www.highmowingseeds.com/",
+   "task": "The page for the Provider Bush Bean on https://www.highmowingseeds.com/ says roughly how many seeds there are to the ounce. How many is that? Answer with the number.",
+   "expected": "96"
+  },
+  {
+   "id": "i12_electricity_01",
+   "family": "i12_electricity",
+   "role": "learn",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "task": "Use the electricity bill calculator at https://www.rapidtables.com/calc/electric/electricity-calculator.html with US dollars. What does one appliance of 1,800 watts cost per month if it runs 3 hours a day, 4 days a week, at 16.5 cents per kWh? Answer in dollars and cents.",
+   "expected": "15.50"
+  },
+  {
+   "id": "i12_electricity_02",
+   "family": "i12_electricity",
+   "role": "sibling",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "task": "Use the electricity bill calculator at https://www.rapidtables.com/calc/electric/electricity-calculator.html with US dollars. What does one appliance of 2,200 watts cost per month if it runs 2 hours a day, 5 days a week, at 14.2 cents per kWh? Answer in dollars and cents.",
+   "expected": "13.58"
+  },
+  {
+   "id": "i12_electricity_03",
+   "family": "i12_electricity",
+   "role": "reworded",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "task": "We leave a 1,500 W heater on for six hours every single day, and our power company charges 18.9 US cents for a kilowatt-hour. What does that add to the bill in a month, going by https://www.rapidtables.com/calc/electric/electricity-calculator.html? Dollars and cents, please.",
+   "expected": "51.77"
+  },
+  {
+   "id": "i12_electricity_04",
+   "family": "i12_electricity",
+   "role": "casual",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "task": "whats my 750w pool pump costing me a month? runs 5 hrs a day but only 3 days a week, i pay 21 cents/kwh (US). need dollars and cents, calculator: https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "expected": "10.27"
+  },
+  {
+   "id": "i12_electricity_05",
+   "family": "i12_electricity",
+   "role": "related",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "task": "How many kilowatt-hours a year do four 60-watt lamps use together if they burn 5 hours a day, 7 days a week, according to the calculator at https://www.rapidtables.com/calc/electric/electricity-calculator.html? Answer with one decimal, as shown.",
+   "expected": "438.3"
+  }
+ ]
+}

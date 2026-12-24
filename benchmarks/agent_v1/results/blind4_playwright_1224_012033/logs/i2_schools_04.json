@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://nces.ed.gov/ccd/schoolsearch/"
+  },
+  "s": 0.78,
+  "chars": 392,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://nces.ed.gov/ccd/schoolsearch/');\n```\n### Page\n- Page URL: https://nces.ed.gov/ccd/schoolsearch/\n- Page Title: Search for Public Schools\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-13-721Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-12-998Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('form input')).map(x=>[x.name,x.value])"
+  },
+  "s": 0.62,
+  "chars": 2262,
+  "text": "### Result\n[\n  [\n    \"Search\",\n    \"1\"\n  ],\n  [\n    \"InstName\",\n    \"\"\n  ],\n  [\n    \"SchoolID\",\n    \"\"\n  ],\n  [\n    \"Address\",\n    \"\"\n  ],\n  [\n    \"City\",\n    \"\"\n  ],\n  [\n    \"Zip\",\n    \"\"\n  ],\n  [\n    \"County\",\n    \"\"\n  ],\n  [\n    \"PhoneAreaCode\",\n    \"\"\n  ],\n  [\n    \"Phone\",\n    \"\"\n  ],\n  [\n    \"DistrictName\",\n    \"\"\n  ],\n  [\n    \"DistrictID\",\n    \"\"\n  ],\n  [\n    \"SchoolType\",\n    \"1\"\n  ],\n  [\n    \"SchoolType\",\n    \"2\"\n  ],\n  [\n    \"SchoolType\",\n    \"3\"\n  ],\n  [\n    \"SchoolType\",\n    \"4\"\n  ],\n  [\n    \"SpecificSchlTypes\",\n    \"all\"\n  ],\n  [\n    \"SpecificSchlTypes\",\n    \"charter\"\n  ],\n  [\n    \"IncGrade\",\n    \"-1\"\n  ],\n  [\n    \"IncGrade\",\n    \"0\"\n  ],\n  [\n    \"IncGrade\",\n    \"1\"\n  ],\n  [\n    \"IncGrade\",\n    \"2\"\n  ],\n  [\n    \"IncGrade\",\n    \"3\"\n  ],\n  [\n    \"IncGrade\",\n    \"4\"\n  ],\n  [\n    \"IncGrade\",\n    \"5\"\n  ],\n  [\n    \"IncGrade\",\n    \"6\"\n  ],\n  [\n    \"IncGrade\",\n    \"7\"\n  ],\n  [\n    \"IncGrade\",\n    \"8\"\n  ],\n  [\n    \"IncGrade\",\n    \"9\"\n  ],\n  [\n    \"IncGrade\",\n    \"10\"\n  ],\n  [\n    \"IncGrade\",\n    \"11\"\n  ],\n  [\n    \"IncGrade\",\n    \"12\"\n  ],\n  [\n    \"IncGrade\",\n    \"13\"\n  ],\n  [\n    \"LoGrade\",\n    \"-1\"\n  ],\n  [\n    \"LoGrade\",\n    \"0\"\n  ],\n  [\n    \"LoGrade\",\n    \"1\"\n  ],\n  [\n    \"LoGrade\",\n    \"2\"\n  ],\n  [\n    \"LoGrade\",\n    \"3\"\n  ],\n  [\n    \"LoGrade\",\n    \"4\"\n  ],\n  [\n    \"LoGrade\",\n    \"5\"\n  ],\n  [\n    \"LoGrade\",\n    \"6\"\n  ],\n  [\n    \"LoGrade\",\n    \"7\"\n  ],\n  [\n    \"LoGrade\",\n    \"8\"\n  ],\n  [\n    \"LoGrade\",\n    \"9\"\n  ],\n  [\n    \"LoGrade\",\n    \"10\"\n  ],\n  [\n    \"LoGrade\",\n    \"11\"\n  ],\n  [\n    \"LoGrade\",\n    \"12\"\n  ],\n  [\n    \"LoGrade\",\n    \"13\"\n  ],\n  [\n    \"HiGrade\",\n    \"-1\"\n  ],\n  [\n    \"HiGrade\",\n    \"0\"\n  ],\n  [\n    \"HiGrade\",\n    \"1\"\n  ],\n  [\n    \"HiGrade\",\n    \"2\"\n  ],\n  [\n    \"HiGrade\",\n    \"3\"\n  ],\n  [\n    \"HiGrade\",\n    \"4\"\n  ],\n  [\n    \"HiGrade\",\n    \"5\"\n  ],\n  [\n    \"HiGrade\",\n    \"6\"\n  ],\n  [\n    \"HiGrade\",\n    \"7\"\n  ],\n  [\n    \"HiGrade\",\n    \"8\"\n  ],\n  [\n    \"HiGrade\",\n    \"9\"\n  ],\n  [\n    \"HiGrade\",\n    \"10\"\n  ],\n  [\n    \"HiGrade\",\n    \"11\"\n  ],\n  [\n    \"HiGrade\",\n    \"12\"\n  ],\n  [\n    \"HiGrade\",\n    \"13\"\n  ],\n  [\n    \"\",\n    \"Search\"\n  ],\n  [\n    \"\",\n    \"Clear\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'form input\\')).map(x=>[x.name,x.value])');\n```"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Ben+Franklin&City=Grand+Forks"
+  },
+  "s": 2.84,
+  "chars": 535,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Ben+Franklin&City=Grand+Forks');\n```\n### Page\n- Page URL: https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Ben+Franklin&City=Grand+Forks\n- Page Title: Search for Public Schools - Search Results\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-21-713Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-18-968Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.links].filter(a=>/franklin/i.test(a.textContent)).map(a=>a.href)"
+  },
+  "s": 0.54,
+  "chars": 277,
+  "text": "### Result\n[\n  \"https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Ben+Franklin&City=Grand+Forks&ID=380813000252\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.links].filter(a=>/franklin/i.test(a.textContent)).map(a=>a.href)');\n```"
+ }
+]

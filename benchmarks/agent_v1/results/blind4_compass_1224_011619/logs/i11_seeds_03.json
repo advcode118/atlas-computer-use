@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find days until harvest for Cherokee Purple Tomato",
+   "start_url": "https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html",
+   "values": {
+    "product": "Cherokee Purple Tomato"
+   },
+   "look": "days"
+  },
+  "s": 3.91,
+  "chars": 2003,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"12f440949aafdd57\",\"saved_routes\":[{\"skill_id\":\"act_67afbe9778fb643b\",\"task\":\"Find days to maturity for {product}\",\"params\":[\"product\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html\nTITLE: Organic Non-GMO Cherokee Purple Tomato Seeds from High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[26] button \"1/10 gram - $4.35\"\n[27] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[28] button \"add to cart\"\n[32] tab \"seed specifications\"\n[33] tab \"growing information\"\n[35] link \"Rose de Berne Tomato\" near \"Indigo Apple Tomato\" href=/organic-non-gmo-rose-de-berne-tomato.html\n[37] link \"Indigo Apple Tomato\" near \"Rose de Berne Tomato\" href=/organic-non-gmo-indigo-apple-tomato.html\n[39] link \"Pruden's Purple Tomato\" near \"Rose de Berne Tomato\" href=/organic-non-gmo-pruden-s-purple-tomato.html\n[56] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[57] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, per\n…\nLINES THAT SAY \"days\":\nSolanum lycopersicum\nCHEROKEE PURPLE TOMATO\nDays to Maturity: 72 DAYS\nSKU 3052-A\n$4.35\n(43 more elements/text omitted; use look or steps=[])"
+ }
+]

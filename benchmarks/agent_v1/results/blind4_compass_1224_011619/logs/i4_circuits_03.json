@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find lap distance in miles to three decimals for Croft present Club Circuit 'A'",
+   "start_url": "https://www.racingcircuits.info/europe/united-kingdom/croft.html",
+   "values": {
+    "track": "Croft",
+    "layout": "Club Circuit 'A'"
+   },
+   "look": "Club Circuit"
+  },
+  "s": 4.73,
+  "chars": 2628,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"dd15e01403e727c1\"}\nURL: https://www.racingcircuits.info/europe/united-kingdom/croft.html\nTITLE: Croft - RacingCircuits.info\nELEMENTS (use the number in `el`):\n[0] img \"Publisher Logo\" near \"We value your privacy\" in dialog\n[1] button \"partners\" in dialog\n[2] button \"MORE OPTIONS\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[15] link \"Find a Circuit (current)\"\n[18] textbox \"Search\" near \"(current)\"\n[23] tab \"Main circuit1997 to date 2.127 miles / 3.423 km\"\n[24] tab \"Club Circuit 'A'1997 to date 1.241 miles / 1.997 km\" near \"Main circuit1997 to date\"\n[25] tab \"Club Circuit 'B'1997 to date 0.950 miles / 1.529 km\" near \"Main circuit1997 to date\"\n[26] tab \"1997 to date\" near \"1995-96\"\n[27] tab \"1995-96\" near \"1997 to date\"\n[34] link \"Get the best deals on hotels, rooms and apartments close to the circuit\"\n[37] button \"\" near \"Pole Lap – Ash Sutton | Croft | BTCC 2018\"\n[38] button \"\" near \"Pole Lap – Ash Sutton | Croft | BTCC 2018\"\n[39] button \"Pole Lap – Ash Sutton | Croft | BTCC 2018\" near \"Pole Lap: Colin Turkington – Croft 2016\"\n[40] button \"Pole Lap: Colin Turkington – Croft 2016\" near \"Pole Lap – Ash Sutton | Croft | BTCC 2018\"\n[41] button \"Lap of Croft with Peter Hickman\" near \"Pole Lap – Ash Sutton | Croft | BTCC 2018\"\n[42] button \"Abbie Eaton Onboard Croft (Mazda Mx5)\" near \"Pole Lap – Ash Sutton | Croft | BTCC 2018\"\n[44] link \"EMAIL THE CIRCUIT\" near \"Croft Circuit, West Lane, Dalton On Tees, North Yorkshire, D\" href=mailto:info@croftcircuit.co.uk\n[59] link \"Zhuzhou International Circuit\" href=asia/china/zhuzhou-international-circuit.html\n[70] link \"Phoenix Street Circuit\" href=north-america/usa/phoenix-street-circuit.html\n[83] link \"A-Z Circuit List\" href=find-a-circuit/a-to-z-circuit-list.html\n[84] link \"RacingCircuits.info\" near \"Copyright © 2026: RacingCircuits.info. All rights reserved.\" href=index/terms-of-use.html\n[90] button \"Play video\" near \"Pole Lap – Ash Sutton | Croft | BTCC 2018\" in frame \"vid_frame1\"\n[91] button \"Hide player controls\" near \"Pole Lap – Ash Sutton | Croft | BTCC 2018\" in frame \"vid_frame1\"\n[92] link \"Pole Lap – Ash Sutton | Croft | BTCC 2018\" href=https://www.youtube.com/watch?v=xDQxrL_IvNQ in frame \"vid_frame1\"\nPAGE TEXT:\nPicture \"Croft\": Jump to Track Maps\nPicture \"Croft\": Jump to Circuit History\nPicture \"Croft\": Jump to Jump Onboard\nPictu\n…\nLINES THAT SAY \"Club Circuit\":\nMain circuit1997 to date\n2.127 miles / 3.423 km\nClub Circuit 'A'1997 to date\n1.241 miles / 1.997 km\nClub Circuit 'B'1997 to date\n0.950 miles / 1.529 km\n1997 to date\n(71 more elements/text omitted; use look or steps=[])"
+ }
+]

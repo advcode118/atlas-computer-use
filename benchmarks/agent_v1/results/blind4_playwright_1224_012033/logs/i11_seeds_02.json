@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.highmowingseeds.com/organic-non-gmo-waltham-butternut-squash.html"
+  },
+  "s": 1.85,
+  "chars": 492,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.highmowingseeds.com/organic-non-gmo-waltham-butternut-squash.html');\n```\n### Page\n- Page URL: https://www.highmowingseeds.com/organic-non-gmo-waltham-butternut-squash.html\n- Page Title: Organic Non-GMO Waltham Butternut Squash Seeds from High Mowing Organic Seeds\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-22-46-813Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-45-007Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "\\d+ days"
+  },
+  "s": 0.07,
+  "chars": 514,
+  "text": "### Result\nFound 1 match for /\\d+ days/:\n\n- generic [ref=f4e1]:\n  - generic [ref=f4e31]:\n    - main [ref=f4e85]:\n      - generic [ref=f4e87]:\n        - generic [ref=f4e112]:\n          - heading \"Cucurbita moschata\" [level=2] [ref=f4e113]\n          - heading \"Waltham Butternut Squash\" [level=1] [ref=f4e115]\n          - generic [ref=f4e116]:\n            - paragraph [ref=f4e117]: \"Days to Maturity: 105 days\"\n            - generic [ref=f4e119]:\n              - strong [ref=f4e120]: SKU\n              - text: 2940-A"
+ }
+]

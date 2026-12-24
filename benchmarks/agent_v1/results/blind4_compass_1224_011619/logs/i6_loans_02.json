@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find monthly payment on a loan of $23,750 at 7.9% interest over 60 months",
+   "start_url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html",
+   "values": {
+    "loan": "23,750",
+    "interest": "7.9",
+    "months": "60"
+   }
+  },
+  "s": 3.95,
+  "chars": 244,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$480.43\",\"evidence\":\"Monthly loan payment is $480.43 for 60 payments at 7.9%.\",\"url\":\"https://www.dinkytown.net/java/amortizing-loan-calculator.html\",\"by\":\"saved route\",\"skill_id\":\"act_ee080003b416556d\"}"
+ }
+]

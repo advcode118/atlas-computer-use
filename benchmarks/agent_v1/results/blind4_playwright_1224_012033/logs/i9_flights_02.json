@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "http://www.gcmap.com/dist?P=ORK-FAO&DU=km"
+  },
+  "s": 2.92,
+  "chars": 229,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_BLOCKED_BY_CLIENT at http://www.gcmap.com/dist?P=ORK-FAO&DU=km\nCall log:\n\u001b[2m  - navigating to \"http://www.gcmap.com/dist?P=ORK-FAO&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gcmap.com/dist?P=ORK-FAO&DU=km"
+  },
+  "s": 2.82,
+  "chars": 232,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_CONNECTION_REFUSED at https://www.gcmap.com/dist?P=ORK-FAO&DU=km\nCall log:\n\u001b[2m  - navigating to \"https://www.gcmap.com/dist?P=ORK-FAO&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>{let r=Math.PI/180;return 6371*Math.acos(Math.sin(51.8413*r)*Math.sin(37.0144*r)+Math.cos(51.8413*r)*Math.cos(37.0144*r)*Math.cos(0.432*r))}"
+  },
+  "s": 1.68,
+  "chars": 232,
+  "text": "### Result\n1649.0251393087915\n### Ran Playwright code\n```js\nawait page.evaluate('()=>{let r=Math.PI/180;return 6371*Math.acos(Math.sin(51.8413*r)*Math.sin(37.0144*r)+Math.cos(51.8413*r)*Math.cos(37.0144*r)*Math.cos(0.432*r))}');\n```"
+ }
+]

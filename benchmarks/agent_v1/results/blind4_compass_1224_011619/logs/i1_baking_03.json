@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find grams in half a cup of cream of coconut in King Arthur Baking ingredient weight chart",
+   "start_url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart",
+   "values": {
+    "ingredient": "Cream of coconut",
+    "volume": "1/2 cup"
+   },
+   "look": "Cream of coconut"
+  },
+  "s": 2.83,
+  "chars": 1871,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fcb766cc4417a1bb\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[0] link \"SAVE 20% ON ON-DEMAND BAKING CLASSES\" href=https://shop.kingarthurbaking.com/on-demand-classes\n[3] link \"King Arthur Baking Company home page\" href=/\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[17] link \"All-Purpose Baking Mix\" near \"All-Purpose Baking Mix 1 cup 4 1/4 120\"\n[51] link \"Gluten-Free All-Purpose Baking Mix\" near \"Gluten-Free All-Purpose Baking Mix 1 cup 4 1/4 120\" href=https://shop.kingarthurbaking.com/items/gluten-free-all-purpose-biscuit-baking-…\n[75] link \"Maple Cream\" near \"Maple Cream 2 tablespoons 1 1/2 42\" href=https://shop.kingarthurbaking.com/items/vermont-maple-cream\n[86] link \"Oats (King Arthur Rolled)\" near \"Oats (King Arthur Rolled) 1 cup 4 113\" href=https://shop.kingarthurbaking.com/items/rolled-oats\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" near \"Baking Guides\" expanded\n[144] link \"Baking Guides\" href=/learn/guides\n[151] button \"For Professional Bakers\" expanded\n[157] button \"Our Company\" expanded\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSAVE 20% ON ON-DEMAND BAKING CLASSES \nBAKING SCHOOL\nView your cart\nIngredient Weight Chart\nFor best\n…\nLINES THAT SAY \"Cream of coconut\":\nCream (heavy cream, light cream, or half & half)\t1 cup\t8\t227\nCream cheese\t1 cup\t8\t227\nCream of coconut\t1/2 cup\t5\t142\nCrème fraiche\t1/2 cup\t4\t113\nCurrants\t1 cup\t5\t142\n(144 more elements/text omitted; use look or steps=[])"
+ }
+]

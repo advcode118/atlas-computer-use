@@ -1,0 +1,51 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find roughly how many seeds to the ounce the Provider Bush Bean page says",
+   "start_url": "https://www.highmowingseeds.com/organic-non-gmo-provider-bush-bean.html",
+   "values": {
+    "name": "Provider Bush Bean"
+   },
+   "look": "ounce"
+  },
+  "s": 4.79,
+  "chars": 3735,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"bacb8d5a8c7416ba\",\"saved_routes\":[{\"skill_id\":\"act_67afbe9778fb643b\",\"task\":\"Find days to maturity for {product}\",\"params\":[\"product\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.highmowingseeds.com/organic-non-gmo-provider-bush-bean.html\nTITLE: Organic Non-GMO Provider Bush Bean\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] link \"High Mowing Seeds Logo\" href=/\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"Home\" near \"Home Provider Bush Bean\" href=/\n[25] img \"main product photo\" near \"Skip to the end of the images gallery\"\n[26] button \"1 oz - $4.35\"\n[27] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[28] button \"add to cart\"\n[29] link \"add to compare\"\n[30] link \"view compare\" href=/catalog/product_compare/inde…\n[31] link \"add to wishlist\"\n[32] tab \"seed specifications\"\n[33] tab \"growing information\"\n[35] link \"Antigua Bush Bean\" near \"Gold Rush Yellow Wax Bean\" href=/organic-non-gmo-antigua-bush-bean.html\n[37] link \"Gold Rush Yellow Wax Bean\" near \"Antigua Bush Bean\" href=/organic-non-gmo-gold-rush-yellow-wax-bean.html\n[39] link \"Royal Burgundy Bush Bean\" near \"Antigua Bush Bean\" href=/organic-non-gmo-royal-burgundy-bush-bean.html\n[56] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[57] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nHome  Provider Bush Bean\nSkip to the end of the images gallery\nSkip to the beginning of the images gallery\nPhaseolus vulgaris\nPROVIDER BUSH BEAN\nDays to Maturity: 50 DAYS\nSKU 2210-A\n$4.35\nSize\n1 oz - $4.35\nadd to cart\nadd to compare  view compare  add to wishlist\nThe standard fresh market variety for green beans.\nProvider comes through every year with early, heavy yields of attractive, uniform beans. Plants are vigorous and productive with strong root systems, even under adverse conditions. Good resistance to mildew and virus. Purple seeds. A\n…(further down)\nOpen-Pollinated\nLinda of Lazy Tortoise Farm in South Carolina says: \"Provider Bush Bean is always an excellent producer for us, delicious! We grow lots of these and can them.\"\nDisease Resistance Details\nHigh Resistance: Bean Common Mosaic Virus, Powdery Mildew\nseed specifications\ngrowing information\nYOU MAY BE INTERESTED IN...\nAntigua Bush Bean\nGold Rush Yellow Wax Bean\nRoyal Burgundy Bush Bean\nWHY BUY ORGANIC SEEDS?\nfind out\nORDER INFO RESOURCES FAQ FIND A STORE FUNDRAISERS AFFILIATES\n…(further down)\nsubmit\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\n…(more text below)\n(No line says \"ounce\".)\n(35 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "bacb8d5a8c7416ba",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 8
+    },
+    {
+     "verb": "click",
+     "el": 32
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "ounce | seeds/oz"
+    }
+   ]
+  },
+  "s": 1.34,
+  "chars": 2304,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"bacb8d5a8c7416ba\",\"did\":[\"- click button \\\"Close this consent banner\\\" -> ok\",\"- click tab \\\"seed specifications\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/organic-non-gmo-provider-bush-bean.html\nTITLE: Organic Non-GMO Provider Bush Bean\nELEMENTS (use the number in `el`):\n[0] button \"Cookie Preferences\"\n[5] link \"High Mowing Seeds Logo\" href=/\n[6] combobox \"Search Products\" near \"My Cart\"\n[8] button \"VEGETABLES\"\n[15] button \"QUICK ORDER\"\n[18] button \"1 oz - $4.35\"\n[19] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[20] button \"add to cart\"\n[24] tab \"seed specifications\" expanded\n[25] tab \"growing information\"\n[27] link \"Antigua Bush Bean\" near \"Gold Rush Yellow Wax Bean\" href=/organic-non-gmo-antigua-bush-bean.html\n[29] link \"Gold Rush Yellow Wax Bean\" near \"Antigua Bush Bean\" href=/organic-non-gmo-gold-rush-yellow-wax-bean.html\n[31] link \"Royal Burgundy Bush Bean\" near \"Antigua Bush Bean\" href=/organic-non-gmo-royal-burgundy-bush-bean.html\n[48] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[49] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nMy Cart\nHome  Provider Bush Bean\nSkip to the end of the images gallery\nSkip to the beginning of the images gallery\nPhase\n…\nLINES THAT SAY \"ounce | seeds/oz\":\nadd to compare  view compare  add to wishlist\nThe standard fresh market variety for green beans.\nProvider comes through every year with early, heavy yields of attractive, uniform beans. Plants are vigorous and productive with strong root systems, even under adverse conditions. Good resistance to mildew and virus. Purple seeds. Approx 96 seeds/oz.\n5-6\" pods\nOpen-Pollinated\n…\nSeeding Rate\nBush Beans - 800 sds/100’ (~ .5lb/100’), 130M sds/acre (~70 lbs/acre) using 8sds/ft, 36” row spacing. Pole Beans - 800 sds/100’(~ .5lb/100’), 96M sds/acre (~52 lbs/acre) using 4 sds/ft, double rows 12” apart on 4’ centers. M=1,000 seeds\nAll seed specifications are an average measurement of seeds per ounce based on crop type and are not specific to individual varieties.\ngrowing information\nYOU MAY BE INTERESTED IN...\n(40 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nseed specifications\nSeed Specs\n75-150 (115 avg) sds/oz, 1200-2500 (1850 avg) sds/lb varies greatly between varieties."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "bacb8d5a8c7416ba",
+   "answer": "96",
+   "evidence": "Provider comes through every year with early, heavy yields of attractive, uniform beans. Plants are vigorous and productive with strong root systems, even under adverse conditions. Good resistance to mildew and virus. Purple seeds. Approx 96 seeds/oz."
+  },
+  "s": 0.25,
+  "chars": 403,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"96\",\"evidence\":\"Provider comes through every year with early, heavy yields of attractive, uniform beans. Plants are vigorous and productive with strong root systems, even under adverse conditions. Good resistance to mildew and virus. Purple seeds. Approx 9\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-provider-bush-bean.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

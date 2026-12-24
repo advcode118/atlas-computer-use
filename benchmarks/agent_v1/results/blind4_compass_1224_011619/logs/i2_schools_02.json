@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find NCES School ID for Mountain View Elementary School in McCammon, Idaho",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Mountain View Elementary School",
+    "city": "McCammon",
+    "state": "Idaho"
+   },
+   "allow_sends": true
+  },
+  "s": 9.01,
+  "chars": 2762,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3000b8dcf78cea51\",\"saved_steps\":{\"for\":\"Find {school} in {city}, {state} and its 12-digit NCES School ID\",\"done_with\":{\"city\":\"McCammon\",\"school\":\"Mountain View Elementary School\",\"state\":\"Idaho\"},\"its_answer\":\"160195000349\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Mountain&City=McCammon&State=16&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=160195000349\nTITLE: Search for Public Schools - MOUNTAIN VIEW ELEMENTARY SCHOOL (160195000349)\nELEMENTS (use the number in `el`):\n[0] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[7] link \"Map latest data in the School & District Navigator\" href=/ccd/schoolmap/#school_ids=160195000349\n[8] link \"714 CENTER STREET MCCAMMON ID, 83250 –0068\" href=/ccd/schoolmap/#school_ids=160195000349\nPAGE TEXT:\nSearch for Public Schools\nDirectory Information (2025-2026 school year)\nSearch Results\nModify Search\nData Notes/Grant IDs\nHelp\nSchool Name:\nMountain View Elementary School\nNCES School ID:\n160195000349\nState School ID:\nID-021-0352\nDistrict Name:\nMarsh Valley Joint District\nNCES District ID:\n1601950\nState District ID:\nID-021\nMailing Address:\nPO BOX 69\nMCCAMMON ID, 83250 –0068\nPhysical Address:\n714 CENTER STREET\nMCCAMMON ID, 83250 –0068\nPhone:\n(208)254-3223\nType:\nRegular school\nStatus:\nOpen\nCharter:\nNo\nSupervisory Union #:\nN/A\nGrade Span:\nPK - 6\nPK\tKG\t1\t2\t3\t4\t5\t6\t  \t  \t  \t  \t  \t  \nSchool Details (2025-2026 school year)\nCounty: Bannock County\nLocale: Rural, Distant (42)\nTotal Students: 229\nClassroom Teachers (FTE): 14.00\nStudent/Teacher Ratio: 16.36\nNote: Starting SY 2022-23, Magnet and Title I status data are no longer included in the CCD release. For Magnet status, refer to the Civil Rights Data Collection; for ESSA Title I status, refer to ED Data Express.\nEnrollment Characteristics (20\n…(further down)\nNote: Details may not add to totals.\nNote: The inclusion or exclusion of a school in this locator does NOT constitute an endorsement of the school and should NOT be used in any way to infer the accreditation status of the school.\nSource: CCD Public school data for 2025-2026 school year\nNotes:\nThe unduplicated number of students who are eligible to participate in the Free Lunch and Reduced-Price Lunch Programs under the National School Lunch Act of 1946.\n…(further down)\n[ † ] indicates that the data are not applicable.\n[ – ] indicates that the data are missing.\n[ ‡ ] indicates that the data do not meet NCES data quality standards.\n…(more text below)\n(10 more elements/text omitted; use look or steps=[])"
+ }
+]

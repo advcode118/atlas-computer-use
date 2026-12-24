@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find MET value for playing the violin, sitting, one decimal",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "values": {
+    "activity": "playing the violin, sitting"
+   },
+   "look": "music"
+  },
+  "s": 2.48,
+  "chars": 186,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2.5\",\"evidence\":\"10100 2.5 Violin, sitting\",\"url\":\"https://pacompendium.com/music-playing/\",\"by\":\"saved route\",\"skill_id\":\"act_467088031afc91db\"}"
+ }
+]

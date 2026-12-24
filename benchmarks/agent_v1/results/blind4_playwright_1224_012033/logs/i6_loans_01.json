@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=> (18500*(.064/12)/(1-(1+.064/12)**-48)).toFixed(2)"
+  },
+  "s": 1.69,
+  "chars": 165,
+  "text": "### Result\n\"437.87\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=> (18500*(.064/12)/(1-(1+.064/12)**-48)).toFixed(2)');\n```\n### Page\n- Page URL: about:blank"
+ }
+]

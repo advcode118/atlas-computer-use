@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html"
+  },
+  "s": 0.21,
+  "chars": 318,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.dinkytown.net/java/amortizing-loan-calculator.html');\n```\n### Page\n- Page URL: https://www.dinkytown.net/java/amortizing-loan-calculator.html\n- Page Title: Amortizing Loan Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-51-143Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>{let r=.0835/12;return (9200*r/(1-(1+r)**-36)).toFixed(2)}"
+  },
+  "s": 0.51,
+  "chars": 140,
+  "text": "### Result\n\"289.78\"\n### Ran Playwright code\n```js\nawait page.evaluate('()=>{let r=.0835/12;return (9200*r/(1-(1+r)**-36)).toFixed(2)}');\n```"
+ }
+]

@@ -1,0 +1,61 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://nces.ed.gov/ccd/schoolsearch/"
+  },
+  "s": 0.74,
+  "chars": 392,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://nces.ed.gov/ccd/schoolsearch/');\n```\n### Page\n- Page URL: https://nces.ed.gov/ccd/schoolsearch/\n- Page Title: Search for Public Schools\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-00-709Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-59-984Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "textbox|Search\""
+  },
+  "s": 0.04,
+  "chars": 4238,
+  "text": "### Result\nFound 12 matches for /textbox|Search\"/:\n\n- generic [active] [ref=f3e1]:\n  - generic [ref=f3e2]:\n    - generic [ref=f3e81]:\n      - generic [ref=f3e86]:\n        - generic [ref=f3e88]:\n          - link \"School & District Navigator\" [ref=f3e89] [cursor=pointer]:\n            - /url: /ccd/schoolmap/\n          - link \"District Search\" [ref=f3e90] [cursor=pointer]:\n            - /url: ../districtsearch/\n          - link \"Data Notes/Grant IDs\" [ref=f3e91] [cursor=pointer]:\n            - /url: JavaScript:AboutDataPopup();\n\n----\n\n- generic [active] [ref=f3e1]:\n  - generic [ref=f3e2]:\n    - generic [ref=f3e81]:\n      - generic [ref=f3e93]:\n        - generic [ref=f3e94]:\n          - generic [ref=f3e95]:\n            - generic [ref=f3e97]:\n              - generic [ref=f3e98]:\n                - generic [ref=f3e99]: \"School Name:\"\n                - textbox \"School Name:\" [ref=f3e100]\n              - generic [ref=f3e101]:\n                - generic [ref=f3e102]: \"NCES School ID:\"\n                - textbox \"NCES School ID:\" [ref=f3e103]\n            - generic [ref=f3e105]:\n              - generic [ref=f3e106]:\n                - generic [ref=f3e107]: \"Street Address:\"\n                - textbox \"Street Address:\" [ref=f3e108]\n              - generic [ref=f3e109]:\n                - generic [ref=f3e110]:\n                  - text: City (\n                  - link \"Browse\" [ref=f3e111] [cursor=pointer]:\n                    - /url: javascript:Browse('city')\n                  - text: \"):\"\n                - textbox \"City ( Browse ):\" [ref=f3e112]\n            - generic [ref=f3e114]:\n              - generic [ref=f3e115]:\n                - generic [ref=f3e116]: \"State:\"\n\n----\n\n- generic [active] [ref=f3e1]:\n  - generic [ref=f3e2]:\n    - generic [ref=f3e81]:\n      - generic [ref=f3e93]:\n        - generic [ref=f3e94]:\n          - generic [ref=f3e95]:\n            - generic [ref=f3e114]:\n              - generic [ref=f3e118]:\n                - generic [ref=f3e119]:\n                  - generic [ref=f3e120]: \"Zip:\"\n                  - textbox \"Zip:\" [ref=f3e121]\n                - generic [ref=f3e122]:\n                  - generic [ref=f3e123]: Miles from Zip\n                  - combobox \"Miles from Zip\" [ref=f3e124]:\n\n----\n\n- generic [active] [ref=f3e1]:\n  - generic [ref=f3e2]:\n    - generic [ref=f3e81]:\n      - generic [ref=f3e93]:\n        - generic [ref=f3e94]:\n          - generic [ref=f3e95]:\n            - generic [ref=f3e126]:\n              - generic [ref=f3e127]:\n                - generic [ref=f3e128]:\n                  ...\n                  - link \"Browse\" [ref=f3e129] [cursor=pointer]:\n                    - /url: JavaScript:Browse('county')\n                  - text: \"):\"\n                - textbox \"County ( Browse ):\" [ref=f3e130]\n              - generic [ref=f3e131]:\n                - generic [ref=f3e132]: \"Phone #:\"\n                - generic [ref=f3e133]:\n                  - textbox \"PhoneAreaCode\" [ref=f3e134]\n                  - text: \"-\"\n                  - 'textbox \"Phone #:\" [ref=f3e135]'\n            - generic [ref=f3e137]:\n              - generic [ref=f3e138]:\n                - generic [ref=f3e139]: \"District Name:\"\n                - textbox \"District Name:\" [ref=f3e140]\n              - generic [ref=f3e141]:\n                - generic [ref=f3e142]: \"NCES District ID:\"\n                - textbox \"NCES District ID:\" [ref=f3e143]\n          - generic [ref=f3e144]: Additional Characteristics\n          - generic [ref=f3e145]:\n            - generic [ref=f3e146]:\n\n----\n\n- generic [active] [ref=f3e1]:\n  - generic [ref=f3e2]:\n    - generic [ref=f3e81]:\n      - generic [ref=f3e93]:\n        - generic [ref=f3e283]:\n          - generic [ref=f3e284]:\n            ...\n            - generic [ref=f3e286]:\n              ...\n              - generic [ref=f3e288]: Use the additional characteristics fields in conjunction with any of the School Information.\n              - generic [ref=f3e289]: Additional Characteristics should not be used if you have already entered the name of a school.\n          - generic [ref=f3e290]:\n            - button \"Search\" [ref=f3e291] [cursor=pointer]\n            - button \"Clear\" [ref=f3e292] [cursor=pointer]\n      - generic [ref=f3e294]:\n        - strong [ref=f3e295]: Note"
+ },
+ {
+  "tool": "browser_fill_form",
+  "args": {
+   "fields": [
+    {
+     "target": "f3e100",
+     "name": "School Name",
+     "type": "textbox",
+     "value": "Washington Middle School"
+    },
+    {
+     "target": "f3e112",
+     "name": "City",
+     "type": "textbox",
+     "value": "Washington"
+    }
+   ]
+  },
+  "s": 0.09,
+  "chars": 207,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'School Name:' }).fill('Washington Middle School');\nawait page.getByRole('textbox', { name: 'City ( Browse ):' }).fill('Washington');\n```"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f3e291"
+  },
+  "s": 4.05,
+  "chars": 700,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Search', exact: true }).click();\n```\n### Page\n- Page URL: https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Washington+Middle+School&SchoolID=&Address=&City=Washington&State=&Zip=&Miles=&County=&PhoneAreaCode=&Phone=&DistrictName=&DistrictID=&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1\n- Page Title: Search for Public Schools - Search Results\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-09-140Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-59-984Z.log#L3-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Washington Middle School",
+   "maxResults": 5
+  },
+  "s": 0.03,
+  "chars": 2761,
+  "text": "### Result\nFound 4 matches for \"Washington Middle School\":\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - generic [ref=f4e79]:\n      - generic [ref=f4e80]:\n        - generic [ref=f4e91]:\n          - generic [ref=f4e99]:\n            - generic [ref=f4e100]: \"1.\"\n            - generic [ref=f4e101]:\n              - link \"mt. washington middle school\" [ref=f4e102] [cursor=pointer]:\n                - /url: school_detail.asp?Search=1&InstName=Washington+Middle+School&City=Washington&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=210075000150\n              - text: 269 Water St, Mount Washington, KY 40047\n            - generic [ref=f4e103]: (502)869-5200\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - generic [ref=f4e79]:\n      - generic [ref=f4e80]:\n        - generic [ref=f4e91]:\n          - generic [ref=f4e139]:\n            - generic [ref=f4e140]: \"6.\"\n            - generic [ref=f4e141]:\n              - link \"washington middle school\" [ref=f4e142] [cursor=pointer]:\n                - /url: school_detail.asp?Search=1&InstName=Washington+Middle+School&City=Washington&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=193024001705\n              - text: 1111 S. Ave. B, Washington, IA 52353\n            - generic [ref=f4e143]: (319)653-5414\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - generic [ref=f4e79]:\n      - generic [ref=f4e80]:\n        - generic [ref=f4e91]:\n          - generic [ref=f4e147]:\n            - generic [ref=f4e148]: \"7.\"\n            - generic [ref=f4e149]:\n              - link \"washington middle school\" [ref=f4e150] [cursor=pointer]:\n                - /url: school_detail.asp?Search=1&InstName=Washington+Middle+School&City=Washington&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=174104004109\n              - text: 1100 N Main St, Washington, IL 61571\n            - generic [ref=f4e151]: (309)444-3361\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e2]:\n    - generic [ref=f4e79]:\n      - generic [ref=f4e80]:\n        - generic [ref=f4e91]:\n          - generic [ref=f4e155]:\n            - generic [ref=f4e156]: \"8.\"\n            - generic [ref=f4e157]:\n              - link \"washington middle school\" [ref=f4e158] [cursor=pointer]:\n                - /url: school_detail.asp?Search=1&InstName=Washington+Middle+School&City=Washington&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=391001101938\n              - text: 500 S Elm St, Washington Court House, OH 43160\n            - generic [ref=f4e159]: (740)335-0291"
+ }
+]

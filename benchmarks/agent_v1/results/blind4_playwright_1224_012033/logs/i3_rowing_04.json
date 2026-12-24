@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.concept2.com/training/calorie-calculator"
+  },
+  "s": 0.82,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.concept2.com/training/calorie-calculator');\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-16-244Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-15-536Z.log#L1-L21"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "weight|formula|300|Calculate",
+   "maxResults": 15
+  },
+  "s": 0.05,
+  "chars": 2729,
+  "text": "### Result\nFound 5 matches for /weight|formula|300|Calculate/:\n\n- generic [ref=f9e1]:\n  - generic [ref=f9e2]:\n    - main [ref=f9e21]:\n      - generic [ref=f9e25]:\n        - generic [ref=f9e42]:\n          - generic [ref=f9e46]:\n            - heading \"Calorie Calculator\" [level=1] [ref=f9e47]\n            - paragraph [ref=f9e48]: To determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\n            - paragraph [ref=f9e49]: \"To use this calculator, you need the following values:\"\n            - list [ref=f9e50]:\n              - listitem [ref=f9e51]: • Your weight.\n              - listitem [ref=f9e52]:\n                - text: • The\n                - strong [ref=f9e53]: average Calories/hour burned for your entire workout\n                - text: as displayed by your PM. See below for more information on how to find this on your PM.\n              - listitem [ref=f9e54]: • Your workout duration.\n            - heading \"Formula Used\" [level=2] [ref=f9e55]\n            - paragraph [ref=f9e56]: \"The formulas used in this calculator are as follows:\"\n            - list [ref=f9e57]:\n              - listitem [ref=f9e58]: • True Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\n              - listitem [ref=f9e59]: • Calorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\n            - heading \"Which Calorie Value Do I Use?\" [level=2] [ref=f9e60]\n            - paragraph [ref=f9e61]: To use this calculator, you need to obtain the Calorie value from the workout summary, NOT the Calorie value that you see on your last stroke/pull.\n\n----\n\n- generic [ref=f9e1]:\n  - generic [ref=f9e2]:\n    - main [ref=f9e21]:\n      - generic [ref=f9e25]:\n        - generic [ref=f9e42]:\n          - generic [ref=f9e67]:\n            - generic [ref=f9e94]:\n              ...\n              - generic [ref=f9e110]:\n                - generic [ref=f9e111]:\n                  ...\n                  - group [aria-hidden]\n                - paragraph [ref=f9e113]: Seconds\n            - separator [ref=f9e115]\n            - button \"Calculate\" [ref=f9e116] [cursor=pointer]\n            - paragraph [ref=f9e118]:\n              - strong [ref=f9e119]: \"0\"\n            - paragraph [ref=f9e120]: True Calories/hour burned\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-15-536Z.log#L22"
+ }
+]

@@ -325,18 +325,40 @@ class BrowserThread:
 
     def _loop(self) -> None:
         from playwright.sync_api import sync_playwright  # noqa: PLC0415
-        with sync_playwright() as pw:
-            browser = None
-            while True:
-                fn, future = self._jobs.get()
-                try:
-                    if browser is None or not browser.is_connected():
-                        self._warm_context = None
-                        self._warm_anchor = None
+        again = None  # a job that found what starts browsers dead: done once more with a new one
+        while True:
+            driver = sync_playwright()
+            try:
+                pw = driver.start()
+            except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
+                (again or self._jobs.get())[1].set_exception(exc)
+                again = None
+                continue
+            again = self._serve(pw, again)
+            with contextlib.suppress(Exception):
+                pw.stop()
+
+    def _serve(self, pw, again):
+        """Do one job after another. When no browser can be started any more, give back the job that found it so."""
+        browser = None
+        while True:
+            fn, future = job = again or self._jobs.get()
+            try:
+                if browser is None or not browser.is_connected():
+                    self._warm_context = None
+                    self._warm_anchor = None
+                    try:
                         browser = self.choice.start(pw)
-                    future.set_result(fn(browser))
-                except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
-                    future.set_exception(exc)
+                    except PageError:
+                        raise
+                    except Exception:
+                        if job is again:
+                            raise
+                        return job
+                future.set_result(fn(browser))
+            except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
+                future.set_exception(exc)
+            again = None
 
     def done(self) -> None:
         with self._pool_lock:

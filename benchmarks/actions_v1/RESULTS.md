@@ -133,7 +133,7 @@ Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser
 
 In sets 20 and 21 two sites (GSMArena and NutritionValue.org, 5 tasks each) asked Compass whether it was a person, and Compass stopped. **Browser Use did all ten, with an ordinary browser setup**: Chrome's current headless mode (`--headless=new`), with images, fonts and WebSockets loading as usual. It used nothing that solves or gets round a check. So these ten are a real gap for Compass. Leaving them out, as the rule for set 21 does, flatters it.
 
-What Compass does differently: it uses Playwright's older, smaller headless browser, and on pages it only reads it loads no images or fonts and opens no WebSockets, which is part of why it is fast. We have not tested which of these made the difference, and we do not try settings out against a site's check. Compass will still not disguise itself or answer a check.
+What Compass does differently: it uses Playwright's older, smaller headless browser, and on pages it only reads it loads no images or fonts and opens no WebSockets, which is part of why it is fast. Loading images costs about 0.03 s a page and the current headless mode about 0.1 s, on ten ordinary sites (medians of three visits each), so these settings save less time than we thought. We have not tested which of these made the difference, and we do not try settings out against a site's check. Compass will still not disguise itself or answer a check.
 
 ## Set 19: every bar passed, two wrong answers on repeats
 

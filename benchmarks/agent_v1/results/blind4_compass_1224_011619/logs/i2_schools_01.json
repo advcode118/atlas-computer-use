@@ -1,0 +1,75 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Lincoln Elementary School in Casper, Wyoming and its 12-digit NCES School ID",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Lincoln Elementary School",
+    "city": "Casper",
+    "state": "Wyoming"
+   },
+   "allow_sends": true
+  },
+  "s": 4.64,
+  "chars": 4591,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1b8045297f5adf8d\"}\nURL: https://nces.ed.gov/ccd/schoolsearch/\nTITLE: Search for Public Schools\nELEMENTS (use the number in `el`):\n[0] link \"The Nation's Report Card\" href=https://www.nationsreportcard.gov/\n[1] link \"ERIC database for education research\" href=https://eric.ed.gov/\n[2] link \"Home page\" near \"What we do\" href=https://ies.ed.gov\n[3] link \"Home page\" near \"What we do\" href=https://nces.ed.gov\n[4] button \"What we do\"\n[5] button \"Use our work\"\n[6] button \"Explore funding\"\n[7] button \"Learn with us\"\n[8] button \"About us\"\n[9] button \"search\" near \"What we do\"\n[10] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[11] link \"IES Logo\" near \"Search for Public Schools\" href=https://ies.ed.gov/\n[12] link \"School & District Navigator\" href=/ccd/schoolmap/\n[15] link \"Help\" near \"School & District Navigator\"\n[16] textbox \"School Name:\" near \"NCES School ID:\"\n[17] textbox \"NCES School ID:\" near \"School Name:\"\n[18] textbox \"Street Address:\" near \"City ( Browse ):\"\n[20] textbox \"City ( Browse ):\" near \"Street Address:\"\n[21] combobox \"State:\" near \"- Any State -\" value=\"- Any State -\" options=[\"Wyoming\"] (60 in all)\n[22] textbox \"Zip:\" near \"Miles from Zip\"\n[23] combobox \"Miles from Zip\" near \"10\" options=[\"\", \"1\", \"5\", \"10\", \"15\", \"20\"] (10 in all)\n[25] textbox \"County ( Browse ):\" near \"Phone #:\"\n[26] textbox \"PhoneAreaCode\" near \"Phone #:\"\n[27] textbox \"Phone #:\" near \"County ( Browse ):\"\n[28] textbox \"District Name:\" near \"NCES District ID:\"\n[29] textbox \"NCES District ID:\" near \"District Name:\"\n[30] radio \"All\" type=radio near \"Charter School\" value=\"all\" checked\n[31] radio \"Charter School\" type=radio near \"All\" value=\"charter\" unchecked\n[32] radio \"includesGrade-all\" type=radio near \"Includes Grade\" value=\"-1\" checked\n[33] radio \"includesGrade-pk\" type=radio near \"Includes Grade\" value=\"0\" unchecked\n[34] radio \"includesGrade-kg\" type=radio near \"Includes Grade\" value=\"1\" unchecked\n[35] radio \"includesGrade-1\" type=radio near \"Includes Grade\" value=\"2\" unchecked\n[36] radio \"includesGrade-2\" type=radio near \"Includes Grade\" value=\"3\" unchecked\n[37] radio \"includesGrade-3\" type=radio near \"Includes Grade\" value=\"4\" unchecked\n[38] radio \"includesGrade-4\" type=radio near \"Includes Grade\" value=\"5\" unchecked\n[39] radio \"includesGrade-5\" type=radio near \"Includes Grade\" value=\"6\" unchecked\n[40] radio \"includesGrade-6\" type=radio near \"Includes Grade\" value=\"7\" unchecked\n[41] radio \"includesGrade-7\" type=radio near \"Includes Grade\" value=\"8\" unchecked\n[42] radio \"includesGrade-8\" type=radio near \"Includes Grade\" value=\"9\" unchecked\n[43] radio \"includesGrade-9\" type=radio near \"Includes Grade\" value=\"10\" unchecked\n[44] radio \"includesGrade-10\" type=radio near \"Includes Grade\" value=\"11\" unchecked\n[45] radio \"includesGrade-11\" type=radio near \"Includes Grade\" value=\"12\" unchecked\n[46] radio \"includesGrade-12\" type=radio near \"Includes Grade\" value=\"13\" unchecked\n[47] radio \"lowGrade-all\" type=radio near \"Low Grade\" value=\"-1\" checked\n[48] radio \"lowGrade-pk\" type=radio near \"Low Grade\" value=\"0\" unchecked\n[49] radio \"lowGrade-kg\" type=radio near \"Low Grade\" value=\"1\" unchecked\n[50] radio \"lowGrade-1\" type=radio near \"Low Grade\" value=\"2\" unchecked\n[51] radio \"lowGrade-2\" type=radio near \"Low Grade\" value=\"3\" unchecked\nPAGE TEXT:\nSearch for Public Schools\nSchool Details\nSchool & District Navigator\nDistrict Search\nData Notes/Grant IDs\nHelp\nSchool Name:\nNCES School ID:\nStreet Address:\nCity ( Browse ):\nState:\nZip:\nMiles from Zip\n1\n5\n10\n15\n20\n30\n50\n100\n500\nCounty ( Browse ):\nPhone #:\n - \nDistrict Name:\nNCES District ID:\nAdditional Characteristics\nSchool Description:\nRegular\nSpecial Education\nVocational\nOther/Alternative\nSpecific School Type:\nAll\nCharter School\nGrade-Span\nAll\tPK\tKG\t1\t2\t3\t4\t5\t6\t7\t8\t9\t10\t11\t12\n  Includes Grade\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\n Low Grade\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\n High Grade\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\nSearch Tips:\nIf you are having difficulty finding your school, try only entering the city, state, and/or a key word in the name.\nUse the additional characteristics fields in conjunction with any of the School Information.\nAdditional Characteristics should not be used if you have already entered the name of a school.\nNote: The inclusion or exclusion of a school in this locator does NOT constitute an endorsement of the school and \n…(further down)\nSource: CCD public school data for 2025-2026 school year\nAn official website of the United States government\nThe Nation's Report CardERIC database for education research\n…(more text below)\n(42 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1b8045297f5adf8d",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 16,
+     "value": "Lincoln"
+    },
+    {
+     "verb": "fill",
+     "el": 20,
+     "value": "Casper"
+    },
+    {
+     "verb": "choose",
+     "el": 21,
+     "value": "Wyoming"
+    },
+    {
+     "verb": "press",
+     "el": 20,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 4.67,
+  "chars": 2906,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1b8045297f5adf8d\",\"did\":[\"- fill textbox \\\"School Name:\\\" = \\\"Lincoln\\\" -> ok\",\"- fill textbox \\\"City ( Browse ):\\\" = \\\"Casper\\\" -> ok\",\"- choose combobox \\\"State:\\\" = \\\"Wyoming\\\" -> ok\",\"- press textbox \\\"City ( Browse ):\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Lincoln&SchoolID=&Address=&City=Casper&State=56&Zip=&Miles=&County=&PhoneAreaCode=&Phone=&DistrictName=&DistrictID=&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1\nTITLE: Search for Public Schools - Search Results\nELEMENTS (use the number in `el`):\n[0] link \"The Nation's Report Card\" href=https://www.nationsreportcard.gov/\n[1] link \"ERIC database for education research\" href=https://eric.ed.gov/\n[2] link \"Home page\" near \"What we do\" href=https://ies.ed.gov\n[3] link \"Home page\" near \"What we do\" href=https://nces.ed.gov\n[4] button \"What we do\"\n[5] button \"Use our work\"\n[6] button \"Explore funding\"\n[7] button \"Learn with us\"\n[8] button \"About us\"\n[9] button \"search\"\n[10] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[11] link \"IES Logo\" near \"Search for Public Schools\" href=https://ies.ed.gov/\n[13] link \"Data Notes/Grant IDs\"\n[15] link \"Lincoln Elementary School\" near \"945 North Jane Street, Casper, WY 82601\" href=school_detail.asp?Search=1&InstName=Lincoln&City=Casper&State=56&SchoolType=1&SchoolType=2&SchoolTyp\n[16] link \"Public School Districts\" near \"Public School Districts | Private Schools | Public Libraries\" href=/ccd/districtsearch/district_list.asp?Search=1&State=56&City=Casper\n[17] link \"Private Schools\" near \"Public School Districts | Private Schools | Public Libraries\" href=/surveys/pss/privateschoolsearch/school_list.asp?Search=1&State=56&City=Casper\nPAGE TEXT:\nSearch for Public Schools\nSearch Results: 1\nModify Search\nData Notes/Grant IDs\nHelp\nSchool Name\nPhone\nCounty\nStudents\nGrades\n1.\nLincoln Elementary School\n945 North Jane Street, Casper, WY 82601\n(307)253-4100\nNatrona County\n449\nPK-5\nNote: The inclusion or exclusion of a school in this locator does NOT constitute an endorsement of the school and should NOT be used in any way to infer the accreditation status of the school.\nSource: CCD public school data for 2025-2026 school year\nNotes:\n[ † ] indicates that the data are not applicable.\n[ – ] indicates that the data are missing.\n[ ‡ ] indicates that the data do not meet NCES data quality standards.\nSimilar Search\nBased on your search for Public Schools,\nyou can also search for:\nPublic School Districts\t  |  \tPrivate Schools\t  |  \tPublic Libraries\nDownload This Data\nDownload\nExcel File\t\tA data file will be created based on the entered criteria.\nDepending on the amount of data, this may take a few minutes. There will be an option to download \n…(more text below)\n(16 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1b8045297f5adf8d",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 15
+    }
+   ]
+  },
+  "s": 2.09,
+  "chars": 3364,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1b8045297f5adf8d\",\"did\":[\"- click link \\\"Lincoln Elementary School\\\" -> ok\"]}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Lincoln&City=Casper&State=56&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=560451000249\nTITLE: Search for Public Schools - Lincoln Elementary School (560451000249)\nELEMENTS (use the number in `el`):\n[0] link \"Link to IES organizational chart\" href=https://ies.ed.gov/org-chart\n[1] link \"Link to Scientific integrity statement\" href=https://ies.ed.gov/about/scientific-integrity\n[2] link \"Link to Accessibility statement\" href=https://ies.ed.gov/accessibility-statement\n[3] link \"Link to Staff directory\" href=https://ies.ed.gov/about/directory\n[15] button \"What we do\"\n[16] button \"Use our work\"\n[17] button \"Explore funding\"\n[18] button \"Learn with us\"\n[19] button \"About us\"\n[20] button \"search\"\n[21] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[25] link \"Data Notes/Grant IDs\"\n[27] link \"Natrona County School District #1\" href=../districtsearch/district_detail.asp?Search=2&details=1&ID2=5604510&DistrictID=5604510\n[28] link \"Map latest data in the School & District Navigator\" href=/ccd/schoolmap/#school_ids=560451000249\n[29] link \"945 North Jane Street Casper WY, 82601\" href=/ccd/schoolmap/#school_ids=560451000249\n[30] link \"http://www.natronaschools.org/\" href=/transfer.asp?location=www.natronaschools.org/\nPAGE TEXT:\nSearch for Public Schools\nDirectory Information (2025-2026 school year)\nSearch Results\nModify Search\nData Notes/Grant IDs\nHelp\nSchool Name:\nLincoln Elementary School\nNCES School ID:\n560451000249\nState School ID:\nWY-1301000-1301016\nDistrict Name:\nNatrona County School District #1\nNCES District ID:\n5604510\nState District ID:\nWY-1301000\nMailing Address:\n945 North Jane Street\nCasper WY, 82601\nPhysical Address:\n945 North Jane Street\nCasper WY, 82601\nPhone:\n(307)253-4100\nType:\nRegular school\nStatus:\nOpen\nCharter:\nNo\nSupervisory Union #:\nN/A\nGrade Span:\nPK - 5\nPK\tKG\t1\t2\t3\t4\t5\t  \t  \t  \t  \t  \t  \t  \nWebsite:\nhttp://www.natronaschools.org/\nSchool Details (2025-2026 school year)\nCounty: Natrona County\nLocale: City, Small (13)\nTotal Students: 449\nClassroom Teachers (FTE): 30.50\nStudent/Teacher Ratio: 14.72\nNote: Starting SY 2022-23, Magnet and Title I status data are no longer included in the CCD release. For Magnet status, refer to the Civil Rights Data Collection; for ESSA Title I status, refer t\n…(further down)\nEnrollment Characteristics (2025-2026 school year)\nEnrollment by Grade:\nPK KG 1 2 3 4 5\n…(further down)\nNote: The inclusion or exclusion of a school in this locator does NOT constitute an endorsement of the school and should NOT be used in any way to infer the accreditation status of the school.\nSource: CCD Public school data for 2025-2026 school year\nNotes:\nThe unduplicated number of students who are eligible to participate in the Free Lunch and Reduced-Price Lunch Programs under the National School Lunch Act of 1946.\n…(further down)\n[ – ] indicates that the data are missing.\n[ ‡ ] indicates that the data do not meet NCES data quality standards.\nAn official website of the United States government\nThe Nation's Report CardERIC database for education research\n…(more text below)\n(19 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1b8045297f5adf8d",
+   "answer": "560451000249",
+   "evidence": "560451000249"
+  },
+  "s": 0.18,
+  "chars": 339,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"560451000249\",\"evidence\":\"560451000249\",\"url\":\"https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Lincoln&City=Casper&State=56&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=560451000249\",\"by\":\"you\",\"saved\":true}"
+ }
+]

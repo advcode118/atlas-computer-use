@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Locale for Lakeside Elementary School in Plummer, Idaho",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Lakeside Elementary School",
+    "city": "Plummer",
+    "state": "Idaho"
+   },
+   "look": "Locale"
+  },
+  "s": 9.6,
+  "chars": 1647,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3c5f0b6b2ccf125e\",\"saved_steps\":{\"for\":\"Find {school} in {city}, {state} and its 12-digit NCES School ID\",\"done_with\":{\"city\":\"Plummer\",\"school\":\"Lakeside Elementary School\",\"state\":\"Idaho\"},\"its_answer\":\"160081500719\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Lakeside&City=Plummer&State=16&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=160081500719\nTITLE: Search for Public Schools - LAKESIDE ELEMENTARY SCHOOL (160081500719)\nELEMENTS (use the number in `el`):\n[15] button \"What we do\"\n[16] button \"Use our work\"\n[17] button \"Explore funding\"\n[18] button \"Learn with us\"\n[19] button \"About us\"\n[20] button \"search\"\n[21] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[27] link \"Plummer-worley Joint District\" href=../districtsearch/district_detail.asp?Search=2&details=1&ID2=1600815&DistrictID=1600815\n[28] link \"Map latest data in the School & District Navigator\" href=/ccd/schoolmap/#school_ids=160081500719\n[29] link \"1345 E STREET PLUMMER ID, 83851\" href=/ccd/schoolmap/#school_ids=160081500719\nPAGE TEXT:\nSearch for Public Schools\nDirectory Information (2025-2026 school year)\nSearch Results\nModify Search\nData Notes/Grant ID\n…\nLINES THAT SAY \"Locale\":\nSchool Details (2025-2026 school year)\nCounty: Benewah County\nLocale: Rural, Distant (42)\nTotal Students: 139\nClassroom Teachers (FTE): 14.27\n(24 more elements/text omitted; use look or steps=[])"
+ }
+]

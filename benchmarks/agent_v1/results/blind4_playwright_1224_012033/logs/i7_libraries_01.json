@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.nypl.org/locations/allerton"
+  },
+  "s": 4.12,
+  "chars": 382,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.nypl.org/locations/allerton');\n```\n### Page\n- Page URL: https://www.nypl.org/locations/allerton\n- Page Title: Allerton Library | The New York Public Library\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-52-418Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-49-184Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "opened|About"
+  },
+  "s": 0.05,
+  "chars": 2476,
+  "text": "### Result\nFound 3 matches for /opened|About/:\n\n- generic [active] [ref=f1e1]:\n  - generic [ref=f1e5]:\n    - main [ref=f1e14]:\n      - generic [ref=f1e29]:\n        - generic [ref=f1e141]:\n          - generic [ref=f1e315]:\n            ...\n            - list [ref=f1e317]:\n              ...\n              - listitem [ref=f1e360]:\n                - generic [ref=f1e362]:\n                  ...\n                  - generic [ref=f1e368]:\n                    - heading [level=3] [ref=f1e369]:\n                      - link \"Find Community Support Resources\" [ref=f1e370] [cursor=pointer]:\n                        - /url: https://www.nypl.org/get-help/community-resources\n                    - paragraph [ref=f1e373]: During these challenging times, the Library is here to help our communities to find the resources they need. NYPL has collected a selection of links to help our patrons find important information and help.\n          - generic [ref=f1e374]:\n            - heading \"About the Library\" [level=2] [ref=f1e375]\n            - img \"Interior view of Allerton Library First Floor\" [ref=f1e377]\n            - paragraph [ref=f1e379]: The Allerton branch of The New York Public Library opened January 20, 1959. The adult, reference, and young adult areas are on the first floor, while the children's collection and a separate story-hour room are located on the second. There is a 50-seat auditorium used for library programs in the basement.\n            - list [ref=f1e380]:\n              - listitem [ref=f1e381]:\n                - link \"Learn more about this location\" [ref=f1e382] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f1e1]:\n  - contentinfo [ref=f1e490]:\n    - generic [ref=f1e491]:\n      - list [ref=f1e492]:\n        - listitem [ref=f1e511]:\n          - list:\n            - listitem [ref=f1e512]:\n              - link \"Rules & Regulations\" [ref=f1e513] [cursor=pointer]:\n                - /url: //www.nypl.org/help/about-nypl/legal-notices/rules-and-regulations\n            - listitem [ref=f1e514]:\n              - link \"About NYPL\" [ref=f1e515] [cursor=pointer]:\n                - /url: //www.nypl.org/help/about-nypl\n            - listitem [ref=f1e516]:\n              - link \"Language\" [ref=f1e517] [cursor=pointer]:\n### Page\n- Page URL: https://www.nypl.org/locations/allerton\n- Page Title: Allerton Library | The New York Public Library\n- Console: 0 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-49-184Z.log#L2-L4"
+ }
+]

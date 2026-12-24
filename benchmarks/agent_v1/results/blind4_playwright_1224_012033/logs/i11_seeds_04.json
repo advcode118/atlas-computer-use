@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.highmowingseeds.com/organic-non-gmo-dragon-carrot.html"
+  },
+  "s": 1.58,
+  "chars": 459,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.highmowingseeds.com/organic-non-gmo-dragon-carrot.html');\n```\n### Page\n- Page URL: https://www.highmowingseeds.com/organic-non-gmo-dragon-carrot.html\n- Page Title: Organic Non-GMO Dragon Carrot Seeds from High Mowing Organic Seeds\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-23-03-531Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-23-02-055Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "maturity|\\d+ days",
+   "maxResults": 5
+  },
+  "s": 0.08,
+  "chars": 517,
+  "text": "### Result\nFound 1 match for /maturity|\\d+ days/:\n\n- generic [ref=f12e1]:\n  - generic [ref=f12e31]:\n    - main [ref=f12e85]:\n      - generic [ref=f12e87]:\n        - generic [ref=f12e112]:\n          - heading \"Daucus carota\" [level=2] [ref=f12e113]\n          - heading \"Dragon Carrot\" [level=1] [ref=f12e115]\n          - generic [ref=f12e116]:\n            - paragraph [ref=f12e117]: \"Days to Maturity: 85 days\"\n            - generic [ref=f12e119]:\n              - strong [ref=f12e120]: SKU\n              - text: 2325-A"
+ }
+]
