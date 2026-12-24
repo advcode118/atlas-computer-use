@@ -47,6 +47,7 @@ def site():
                     self.wfile.write(body)
                 except OSError:  # the page was left
                     pass
+            do_POST = do_GET
         srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
         srv.slow, srv.url = 0.0, f"http://127.0.0.1:{srv.server_port}"
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -284,3 +285,21 @@ def test_a_page_goes_on_loading_while_the_agent_thinks(tmp_path, site):
         assert "Rate: 850" in out["page"] and time.monotonic() - t0 < 1.0
     finally:
         ag.close(out["session_id"])
+
+
+def test_what_waits_for_a_yes_when_the_window_closes_is_not_sent(site):
+    posted = []
+
+    def pages(path, q, cookie):
+        posted.extend([path] if path == "/late" else [])
+        return "<h1>Sums</h1><button onclick=\"setTimeout(()=>fetch('/late',{method:'POST',body:'x'}),700)\">Work out the sum of these</button>"
+    srv = site(pages)
+    web = Web("x " + srv.url, fresh=True)
+    web._sends_nothing = True
+    tab = Tab(web, srv.url + "/")
+    tab.act("click", "button")
+    time.sleep(1.0)  # nobody looks at the page meanwhile
+    tab.close()
+    time.sleep(0.3)
+    web.close()
+    assert not posted

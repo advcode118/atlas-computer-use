@@ -2985,6 +2985,8 @@ class Tab:
     def close(self) -> None:
         if not self.session._web._approved:
             self.session._web._sends_nothing = True  # nor what a page posts when it is left
+            with contextlib.suppress(Exception):  # and what it asked for since the last call is refused now: left waiting, it would go out with the window
+                self.on(lambda tab: tab.wait_for_timeout(1), 3.0)
         try:
             self.session.close()
         except Exception:  # noqa: BLE001
