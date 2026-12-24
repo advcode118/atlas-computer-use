@@ -10,7 +10,7 @@ import pytest
 
 from compass import Compass
 from compass.act_runner import ActionRunner, best_by_place
-from compass.actions import title_beside
+from compass.actions import same_option, title_beside
 from tests.test_compass_actions import Actor
 
 
@@ -172,3 +172,9 @@ def test_a_card_drawn_with_other_classes(site, tmp_path):
         assert "weeks:" in json.dumps(e.store.all_action_skills())
         assert again(e, a, ask.format("Love", "Nicky Thomas"), url).answer == "14"
         assert again(e, a, ask.format("Love", "Nobody"), url).answer is None  # its card has a peak and no weeks
+
+
+@pytest.mark.parametrize("a, b, same", [("2025/26", "25/26", True), ("2025-2026", "2025/26", True), ("2024/25", "25/26", False), ("2025/26", "2025", False),
+                                        ("12/10", "2012/10", False), ("1925/26", "25/26", False), ("99/100", "99/00", False)])
+def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):
+    assert same_option(a, b) == same

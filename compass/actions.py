@@ -894,11 +894,17 @@ def _own_marks(shown: str, typed: str) -> bool:
     return bool(b) and (a == b or a.isdigit() and b.isdigit() and int(a) == int(b) or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 
 
+def _year_to_year(x: Any) -> str:
+    """"2025/26", "25/26" and "2025-2026" as "2025/26": a tax year, a season. Two years that follow each other, in this century."""
+    m = re.fullmatch(r"(20)?(\d\d) ?[/\u2013-] ?(20)?(\d\d)", _low(x))
+    return f"20{m[2]}/{m[4]}" if m and int(m[4]) == (int(m[2]) + 1) % 100 and (m[1] or not m[3]) else ""
+
+
 def same_option(a: Any, b: Any, months: bool = False) -> bool:
-    """"Yard" for "Yards", "extra large" for "Extra Large", and where the list has the ``months``, "M\u00e4rz" for "March"."""
+    """"Yard" for "Yards", "extra large" for "Extra Large", "25/26" for "2025/26", and where the list has the ``months``, "M\u00e4rz" for "March"."""
     one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
     plain = lambda x: "".join(c for c in unicodedata.normalize("NFKD", one(x)) if not unicodedata.combining(c))  # noqa: E731
-    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or months and same_month(a, b))
+    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or bool(_year_to_year(a)) and _year_to_year(a) == _year_to_year(b) or months and same_month(a, b))
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
@@ -2295,7 +2301,10 @@ class Tab:
                         loc.select_option(label=str(value), timeout=600)
                     except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
                         alike = [text for text, _ in texts if same_option(text, value, months)]
-                        loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
+                        # options may still be on their way; not in a list that is there on a page that waits for nothing
+                        busy = getattr(self.session, "_busy", None)
+                        there = len(texts) > 1 and not (busy and busy.loading())
+                        loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=1000 if there else 3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
