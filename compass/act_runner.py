@@ -44,8 +44,6 @@ from compass.actions import (
     names_it,
     numbered_link,
     numbered_page,
-    fact_as_asked,
-    label_names,
     other_question,
     own_page,
     own_part,
@@ -834,7 +832,8 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
-        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
+        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", said := _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
+        tab.counted = [] if exact else re.findall(r"(?<![\w{:])(\d+) (\{\w+\}|[^\W\d_]+)", said)
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
@@ -1012,7 +1011,7 @@ class ActionRunner:
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
-                    if not exact and values and tab.elsewhere(line or answer, [str(v) for v in values.values() if v]):
+                    if not exact and values and cand["answer"].get("kind") != "fact" and tab.elsewhere(line or answer, [str(v) for v in values.values() if v]):
                         continue
                     if re.search(r"\d", answer):
                         if not self._rests(tab, answer, moves or not tab.served(answer), lambda: self._read(tab, cand, (now := tab.state())[1], values, by_position, exact, before, now[0])[0]):  # noqa: B023
@@ -1250,14 +1249,7 @@ class ActionRunner:
         if spec.get("kind") == "fact":
             if not tab.is_about([str(v) for v in values.values()]):
                 return None, "", ""
-            derived = label_names(spec["names"][0])
-            for n in [x for x in spec["names"] if x not in derived]:  # the words of the task itself
-                if v := tab.read_fact(n):
-                    return v, f"{n}: {v}", "label"
-            more = [f"{n}s" for n in spec["names"][:1] if n in ("genre", "language", "author", "color", "colour")]  # "Genres", but never "Orders" or "Ratings"
-            found = {n: v for n in [*derived, *more] if (said := tab.read_fact(n)) and (n not in more or not re.search(r"\d", said)) and (v := fact_as_asked(spec["names"][0], said))}
-            n, v = next(iter(found.items()), ("", None))
-            return (v, f"{n}: {v}", "label") if len({_low(x) for x in found.values()}) == 1 else (None, "", "")
+            return next(((v, f"{n}: {v}", "label") for n in spec["names"] if (v := tab.read_fact(n))), (None, "", ""))
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(at or tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here

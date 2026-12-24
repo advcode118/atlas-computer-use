@@ -15,7 +15,6 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from itertools import permutations
 from dataclasses import dataclass, field
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -255,7 +254,7 @@ def _next_to(text: str, values: dict[str, str]) -> tuple[set[str], set[str]]:
     return said(re.findall(r"([^\W\d_]+) (?:the |an? )?(?=\*)", text)), said(re.findall(r"\* ([^\W\d_]+)", text))
 
 
-def asks_other(a: str, b: str, values: dict[str, str]) -> bool:
+def asks_other(a: str, b: str, values: dict[str, str], beside: bool = True) -> bool:
     """Do two tasks ask for different things, though they have the same words or nearly: when and where someone was born, miles to km
     and km to miles, before and after tax?"""
     def of(text: str) -> tuple[set[str], set[str], set[tuple[str, str]]]:
@@ -267,7 +266,7 @@ def asks_other(a: str, b: str, values: dict[str, str]) -> bool:
                 {(_stem(x), _stem(y)) for x, y in re.findall(r"\b([^\W\d_]+) (?:to|into) (?:an? |the )?([^\W\d_]+)", text)})
     (asks, sides, turns), (asks_b, sides_b, turns_b) = of(a), of(b)
     (left, right), (left_b, right_b) = _next_to(a, values), _next_to(b, values)
-    return bool((left & right_b) - left_b - right or (left_b & right) - left - right_b) or bool(asks and asks_b and not asks & asks_b) or any((x in sides and y in sides_b and x not in sides_b) or (y in sides and x in sides_b and y not in sides_b) for x, y in (
+    return beside and bool((left & right_b) - left_b - right or (left_b & right) - left - right_b) or bool(asks and asks_b and not asks & asks_b) or any((x in sides and y in sides_b and x not in sides_b) or (y in sides and x in sides_b and y not in sides_b) for x, y in (
         ("before", "after"), ("with", "without"), ("including", "excluding"), ("net", "gross"))) or any(x != y and (y, x) in turns_b for x, y in turns)
 
 
@@ -378,6 +377,14 @@ def _another(said: str, gap: str, name: str, value: str, task: str, given: dict[
     return len(mine) != 1 or len(its) != 1 or (mine[0][0][:2], (mine[0][1] + ["."])[:2]) != (its[0][0][:2], (its[0][1] + ["."])[:2])
 
 
+def _swallowed(value: str, given: dict[str, str]) -> bool:
+    """Is what a gap took more than the client says the thing is called: "Toaster used" for its "Toaster", "Leeds and back" for "Leeds"?"""
+    said = lambda t: re.findall(r"[^\W_]+", t.casefold())  # noqa: E731
+    all_of, names = said(value), {w for n in given for w in said(n.replace("_", " "))}
+    parts = [p for v in given.values() if (p := said(v))]
+    return all_of not in parts and any(all_of[i:i + len(p)] == p and set(all_of[:i] + all_of[i + len(p):]) - names for p in parts for i in range(len(all_of)))
+
+
 def fitted(params: list[str], values: dict[str, str], said: str = "", task: str = "") -> dict[str, str] | None:
     """The client's values under the names a saved route has for them: by name, and what is left when only one way is open.
     ``said``: the route's own words; a value that is one of them is part of what the route does."""
@@ -397,7 +404,7 @@ def fitted(params: list[str], values: dict[str, str], said: str = "", task: str 
     return out if len(out) == len(params) and not left and not any(_another(said, p, named[p], v, task, values) for p, v in out.items()) else None
 
 
-_KIN = [{"from", "start", "begin", "since", "between", "origin"}, {"to", "end", "until", "till", "through", "destination"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
+_KIN = [{"from", "start", "begin", "since", "between"}, {"to", "end", "until", "till", "through"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
 
 
 def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[str, str], dict[str, str]] | None:
@@ -424,10 +431,6 @@ def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[st
                 if _another(route.get("summary") or "", p, fit[0], left[fit[0]], task, given):
                     return None
                 out[p] = left.pop(fit[0])
-    for p in [p for p in route.get("params") or [] if p not in out and kinds.get(p) == "number"] if task else []:  # "principal" for {loan}: the very words beside it say so
-        fit = [n for n, v in left.items() if kind_of(v) == "number" and not _another(route.get("summary") or "", p, n, v, task, given)]
-        if len(fit) == 1:
-            out[p] = left.pop(fit[0])
     needed = acting_params({**route, "shown": None})
     if len(rest := [p for p in route.get("params") or [] if p not in out and p in needed]) == 1:
         # the one word nobody else has a use for
@@ -437,11 +440,6 @@ def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[st
             if _another(route["summary"], rest[0], fit[0], left[fit[0]], task, given):
                 return None
             out[rest[0]] = left.pop(fit[0])
-        elif len(fit) > 1 and task and (whole := next((w for names in permutations(fit) if (w := " ".join(left[n] for n in names)) and re.search(
-                rf"(?<![^\W_]){re.escape(w.casefold())}(?![^\W_])", task.casefold())), "")) and len(fit) < 4:
-            out[rest[0]] = whole  # "Dragon" and "carrots", side by side in the task: one name in two parts
-            for n in fit:
-                left.pop(n)
     if needed <= set(out) and len(idle := [p for p in route.get("shown") or {} if p not in out]) == 1 and len(left) == 1 and kind_of(next(iter(left.values()))) == "words":
         out[idle[0]] = left.popitem()[1]  # the page has to say it, whatever it is
     return (_strip_prefixed_sign(out, route.get("summary") or ""), left) if needed <= set(out) else None
@@ -893,14 +891,12 @@ class AgentActions:
 
     def _route(self, task: str, url: str, site: str, key: str, skill_id: str, values: dict[str, str]):
         if not skill_id:
-            return self.runner._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
+            skill, vals, how = self.runner._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
+            return (None, {}, "") if how != "exact" and any(_swallowed(v, values) for v in vals.values()) else (skill, vals, how)
         skill = self.eng.store.load_action_skill(skill_id)
         if not skill or skill.get("site") != site or not set(skill.get("params") or []) <= acting_params(skill) or \
                 not says_fixed(skill, task):
             return None, {}, ""
-        same = {re.sub(r"[^a-z0-9]", "", n.lower()): n for n in skill.get("params") or []}  # "rfc" for its {RFC}
-        values = {(same.get(re.sub(r"[^a-z0-9]", "", n.lower())) or n) if n not in (skill.get("params") or []) and len(same) == len(skill.get("params") or []) else n: v
-                  for n, v in values.items()} if len({same.get(re.sub(r"[^a-z0-9]", "", n.lower()), n) for n in values}) == len(values) else values
         vals = {n: str(v) for n, v in values.items() if n in (skill.get("params") or []) and as_said(squash(str(v)), task)}
         if set(vals) != set(skill.get("params") or []) or own_page(skill) and not same_kind(skill["start_url"], url):
             return None, {}, ""
@@ -912,8 +908,8 @@ class AgentActions:
         # from its own start page, wherever the client would have begun
         if self._asks_same(skill, task, vals):
             return skill, vals, "template"
-        # chosen for words that look the same and are not ("return fare" for "fare"): the client is told what it is the answer to, and nothing is kept
-        looks = says(task, vals, site) in [says(x, vals, site) for x in [skill["summary"], *(skill.get("aliases") or [])]]
+        # chosen for a task that says all of the route's words and more ("return fare" for "fare"): the client is told what it is the answer to, and nothing is kept
+        looks = any(says(x, vals, site) <= says(task, vals, site) for x in [skill["summary"], *(skill.get("aliases") or [])])
         return skill, vals, "likely" if looks and only_reads(skill) and hides_other(task, skill["summary"], vals, site) else "routed"
 
     @staticmethod
@@ -928,7 +924,11 @@ class AgentActions:
         can be done with these values whatever is asked: the client then reads the page they lead to."""
         near: list[tuple[float, dict]] = []
         fit: list[tuple[dict, dict]] = []
+        rivals = 0  # all that these values could mean, also those that a word beside a value speaks against: they make a guess no surer
         ahead, step_ahead = -1.0, None  # the route whose steps lead on, whatever is asked
+        may_start = lambda r, vals: self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals)  # noqa: E731
+        may_mean = lambda r, mine, wordings: any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(  # noqa: E731
+            task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine)
         for r in self.eng.store.action_skills_for_site(site):
             if not (r.get("steps") or r.get("params")) or not says_fixed(r, task):
                 continue
@@ -939,11 +939,21 @@ class AgentActions:
             vals = fitted(r.get("params") or [], given, r["summary"], task)
             if vals is not None:
                 vals = _strip_prefixed_sign(vals, r["summary"])
-            here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
+            here = vals is not None and may_start(r, vals)
             mine = says(task, vals or given, site)
             own = frozenset(n for n, v in (vals or {}).items() if given.get(n) == v)
             same = any(surely_same(task, x, vals if vals is not None else given, site, own) for x in [r["summary"], *(r.get("aliases") or [])])
             wordings = [says(x, vals or given, site) for x in [r["summary"], *(r.get("aliases") or [])] if not asks_other(task, x, vals or given)]
+            could = _strip_prefixed_sign(fitted(r.get("params") or [], given, r["summary"]) or {}, r["summary"])
+            loose, alike, spoken = None, 0.0, [says(x, could or given, site) for x in [r["summary"], *(r.get("aliases") or [])] if not asks_other(task, x, could or given, beside=False)]
+            asked = says(task, could or given, site)
+            if spoken:
+                alike = max(len(asked & w) / (min(len(asked), len(w)) or 1) for w in spoken)
+                rivals += bool(could and may_start(r, could) and may_mean(r, asked, spoken))
+                loose = loosely(r, given) if r.get("params") and only_reads(r) else None
+            if loose and alike > ahead and may_start(r, loose[0]):  # the likeliest one, and no other in its place when a value may be something else there
+                ahead, step_ahead = alike, ({**r, "shown": {n: v for n, v in (r.get("shown") or {}).items() if n in loose[0]}, "unused": {
+                    n: v for n, v in loose[1].items() if not as_said(v, r["summary"])}}, loose[0]) if wordings and loosely(r, given, task) else None
             if not wordings:
                 continue
             if vals and same and mine and mine in wordings and here:
@@ -951,14 +961,12 @@ class AgentActions:
             if same and mine and mine in wordings and not here and reads_like(r, url, given):
                 return {**r, "about": sorted(given), "read_at": url}, {**given, **(vals or {})}, "template", [], None, None
             alike = max(len(mine & w) / (min(len(mine), len(w)) or 1) for w in wordings)
-            loose = loosely(r, given, task) if r.get("params") and only_reads(r) else None
-            if loose and alike > ahead and (self.runner._start_ok(r, url, loose[0]) or same_kind(r["start_url"], url) or leads_there(r, url, loose[0])):
-                ahead, step_ahead = alike, ({**r, "shown": {n: v for n, v in (r.get("shown") or {}).items() if n in loose[0]}, "unused": {n: v for n, v in loose[1].items() if not as_said(v, r["summary"])}}, loose[0])
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
                 near.append((alike + (vals is not None), r))
-                if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else
+                if vals and here and may_mean(r, mine, wordings):  # each with words of its own asks for something else
                     fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
+        fit = fit if rivals <= 1 else []
         if len(fit) == 1:  # "the discount on ... with {discount} off" is not the sale price
             a, b = (says(x, {**given, **fit[0][1]}, site, names=True) for x in (task, fit[0][0]["summary"]))
             fit = fit if a <= b or b <= a or any((mine := says(task, fit[0][1], site)) == says(x, fit[0][1], site) for x in fit[0][0].get("aliases") or []) else []

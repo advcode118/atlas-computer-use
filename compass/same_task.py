@@ -118,9 +118,15 @@ def hides_other(task: str, said: str, values: dict[str, str], site: str = "", na
     both = {w for w in set(a) & set(b) if w[0] != "{" and w not in _SAY_LITTLE}
     if [w for w in dict.fromkeys(a) if w in both] != [w for w in dict.fromkeys(b) if w in both]:
         return True
-    for mine, other in ((a, b), (b, a)):
-        has = {_stem(w) for w in other}
+    gaps = re.findall(_GAP, _with_gaps(said, values))
+    for asked, mine, other in ((True, a, b), (False, b, a)):
+        has, mine = {_stem(w) for w in other}, [w for w in mine if w not in _SAY_LITTLE]  # "brands of laptops" are no laptops
         for i, w in enumerate(mine):
-            if w in both and any(n[0] != "{" and n not in _SAY_LITTLE and _stem(n) not in has for n in mine[max(i - 1, 0):i] + mine[i + 1:i + 2]):
+            before, after = mine[max(i - 1, 0):i], mine[i + 1:i + 2]
+            if w in gaps and asked:  # "the Toaster used"; what stands before a thing may just be what to do with it, unless it is a value the route has no use for
+                before = [n for n in before if n[0] == "{"]
+            elif w not in both:
+                continue
+            if any(_stem(n) not in has and n not in gaps for n in before + after):
                 return True
     return False

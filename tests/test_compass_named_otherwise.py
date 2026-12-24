@@ -12,9 +12,9 @@ SHOP = {"summary": "How many laptops under ${max} are listed", "params": ["max"]
 
 
 @pytest.mark.parametrize("route, task, given, want", [
-    # the very words beside the number are the route's
-    (LOAN, "Find monthly payment on $9,200 at 8.35% over 36 months", {"principal": "9,200", "rate": "8.35", "term": "36"}, {"loan": "9,200", "interest": "8.35", "months": "36"}),
-    (SHOP, "How many laptops under $700 are listed", {"budget": "700"}, {"max": "700"}),
+    # a name that is called something else needs the very words of the route beside its number, and all others under their names
+    (LOAN, "Find monthly payment on $9,200 at 8.35% over 36 months", {"principal": "9,200", "rate": "8.35", "term": "36"}, None),
+    (LOAN, "Find monthly payment on $9,200 at 8.35% over 36 months", {"loan": "9,200", "interest": "8.35", "months": "36"}, {"loan": "9,200", "interest": "8.35", "months": "36"}),
     # the number is called something else, or stands on the other side
     (LOAN, "Find monthly payment on $9,200 at 3% fee over 36 months", {"principal": "9,200", "fee": "3", "term": "36"}, None),
     (LOAN, "Find monthly payment on $9,200 with a 3% fee over 36 months", {"loan": "9,200", "fee": "3", "months": "36"}, None),
@@ -39,13 +39,15 @@ def test_a_number_goes_only_where_the_words_beside_it_are_the_same(route, task, 
         assert fitted(route["params"], given, route["summary"], task) is None
 
 
-def test_a_name_given_in_two_parts():
+def test_the_one_number_goes_to_the_one_gap_with_the_same_words_beside_it():
+    assert fitted(["max"], {"budget": "700"}, SHOP["summary"], "How many laptops under $700 are listed") == {"max": "700"}
+
+
+def test_two_values_are_never_joined_to_one_name():
     route = {"summary": "Find days to maturity for {product}", "params": ["product"], "kinds": {"product": "words"},
              "steps": [{"verb": "fill", "value": "{product}", "target": {"name": "Search"}}]}
-    assert loosely(route, {"variety": "Dragon", "crop": "carrots"}, "Days to maturity for Dragon carrots") == ({"product": "Dragon carrots"}, {})
-    # not side by side: nothing says that they are one name
-    assert loosely(route, {"variety": "Dragon", "crop": "carrots"}, "Days to maturity for carrots like Dragon") is None
-    assert loosely(route, {"variety": "Dragon", "shop": "Johnny's"}, "Days to maturity for Dragon at Johnny's") is None
+    for given in ({"variety": "Dragon", "crop": "carrots"}, {"variety": "Dragon", "state": "refurbished"}, {"variety": "Dragon", "city": "Paris"}):
+        assert loosely(route, given, f"Days to maturity for {' '.join(given.values())}") is None
 
 
 def test_a_name_that_is_called_something_else():

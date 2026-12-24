@@ -38,7 +38,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import _UNITS, DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -286,7 +286,7 @@ const byAddress = (spec, shown = true) => { const key = u => { try { const x = n
 // links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
 const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
 const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
-const findAll = (spec) => {
+const findAny = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
     const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
     if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
@@ -296,8 +296,7 @@ const findAll = (spec) => {
   if (spec.plain) { const all = plainAll(spec.name); const hit = all.filter(e => same(spec, e, false)); return [hit.length ? hit : all, 'text']; }
   for (const c of spec.cands || []) { let els = []; try { els = every(c).filter(vis); } catch (err) { continue; }
     const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
-  // "the 2025 report": a number that the task itself says is not one of those that may differ
-  const all = listed().filter(e => vis(e) && (spec.must || []).every(v => holds(nameOf(e), v)));
+  const all = listed().filter(vis);
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
   hit = all.filter(e => same(spec, e, true));  // the numbers in it may differ
   // the one of just that name ("Octet 2"), but not where another stands beside what this one stood beside ("9 reviews" under "Top rated")
@@ -367,6 +366,11 @@ const findAll = (spec) => {
       /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
     if (hit.length && new Set(hit.map(e => e.href)).size === 1) return [hit.slice(0, 1), 'menu']; }
   return [[], 'none']; };
+// "the 2025 report": a number that the task itself says is not one of those that may differ
+const findAll = (spec) => { const [hit, how] = findAny(spec);
+  // "1 kettle" is no "1 l": where there is one of 2 l as well, nobody said which
+  if ((spec.other_count || []).length && hit.length && listed().filter(e => vis(e) && same(Object.assign({}, spec, {near: ''}), e, true)).length > 1) return [[], 'none'];
+  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
@@ -695,29 +699,30 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
   const got = new Set([...document.querySelectorAll('body *')].filter(e => leadOf(e) === low(spec.lead) && vis(e)).map(text));
   return got.size === 1 ? [...got][0] : null; }"""
 
-READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
+# Every value under this label, whether it stands outside the cards of other things, and whether it is a list. ``block``: in plain blocks, not in a table.
+READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = [], add = (v, e) => got.push([whole(norm(v.innerText), v), !apart(e), v.querySelectorAll('li').length > 1]);
   if (block) { for (const e of document.querySelectorAll('body *')) { const v = e.nextElementSibling;
       if (!v || e.parentElement.children.length !== 2 || e.parentElement.children[0] !== e || (e.textContent || '').length > 80 ||
-          !vis(e) || !vis(v) || word(e.innerText) !== low(label) || choices(v) || apart(e)) continue;
-      got.add(whole(norm(v.innerText), v)); }
-    return got.size === 1 ? [...got][0] : null; }
-  for (const e of document.querySelectorAll('dt,th,td')) { if (!vis(e) || word(e.innerText) !== low(label) || apart(e)) continue;
+          !vis(e) || !vis(v) || word(e.innerText) !== low(label) || choices(v)) continue;
+      add(v, e); }
+    return got; }
+  for (const e of document.querySelectorAll('dt,th,td')) { if (!vis(e) || word(e.innerText) !== low(label)) continue;
     const v = e.nextElementSibling; if (!v || !vis(v)) continue; const pair = pairOf(v); if (!pair || pair[0] !== e || choices(v)) continue;
-    if (v.tagName === 'DD' && v.nextElementSibling && v.nextElementSibling.tagName === 'DD') return null;  // more than one value
-    got.add(whole(norm(v.innerText), v)); }
-  return got.size === 1 ? [...got][0] : null; }"""
+    if (v.tagName === 'DD' && v.nextElementSibling && v.nextElementSibling.tagName === 'DD') return [['one', true, true], ['more', true, true]];
+    add(v, e); }
+  return got; }"""
 
-# The one value under a heading of a table with a single row of values ("Species | Personality" over "Cat | Snooty").
 # Does every place that says this line belong to another thing's card, on a page whose own heading is one of these things?
 APART_JS = "([said, things]) => {" + _PRELUDE + _LABEL + r""" const has = e => low(e.innerText).includes(low(said)), at = [...document.querySelectorAll('body *')].filter(e => vis(e) && has(e) && ![...e.children].some(has));
   const of = t => things.some(v => holds(t, v)); if (things.length && ![...document.querySelectorAll('h1')].some(h => of(h.innerText))) return false;
   return at.length > 0 && at.every(e => { const card = apart(e); return card && !(things.length && of(card)); }); }"""
-UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
-  for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label) || apart(e)) continue; const r = e.parentElement, v = r.nextElementSibling;
+# The one value under a heading of a table with a single row of values ("Species | Personality" over "Cat | Snooty").
+UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = [];
+  for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label)) continue; const r = e.parentElement, v = r.nextElementSibling;
     if (!v || v.children.length !== r.children.length || r.children.length < 2 || [...r.children].some(x => x.tagName !== 'TH') || [...v.children].some(x => x.tagName !== 'TD')) continue;
-    const below = v.nextElementSibling; if (below && below.children.length === r.children.length && [...below.children].every(x => x.tagName === 'TD')) return null;  // which row?
-    const x = v.children[[...r.children].indexOf(e)]; if (vis(x) && norm(x.innerText)) got.add(whole(norm(x.innerText), x)); }
-  return got.size === 1 ? [...got][0] : null; }"""
+    const below = v.nextElementSibling; if (below && below.children.length === r.children.length && [...below.children].every(x => x.tagName === 'TD')) return [];  // which row?
+    const x = v.children[[...r.children].indexOf(e)]; if (vis(x) && norm(x.innerText)) got.push([whole(norm(x.innerText), x), !apart(e), false]); }
+  return got; }"""
 
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
@@ -1511,6 +1516,7 @@ class Tab:
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
+        self.counted: list[tuple[str, str]] = []  # and what each counts there: ("1", "{thing}")
         self._document: Any = None  # the request that brought the page now open
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
@@ -2771,10 +2777,14 @@ class Tab:
             return False
 
     def read_label(self, label: str, block: bool = False) -> str | None:
+        got = {v for v, *_ in self._labelled(label, block)}
+        return got.pop() if len(got) == 1 else None
+
+    def _labelled(self, label: str, block: bool) -> list[list]:
         try:
             return self.on(lambda tab: tab.evaluate(READ_LABEL_JS, [label, block]))
         except Exception:  # noqa: BLE001
-            return None
+            return []
 
     TITLE_JS = "() => { const of = (tag) => [...document.querySelectorAll(tag)].map(e => e.innerText.trim()).filter(Boolean); return [document.title, ...(of('h1').length ? of('h1').slice(0, 4) : of('h2').slice(0, 1))]; }"
     HEAD_JS = "() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"
@@ -2801,12 +2811,14 @@ class Tab:
         return bool(named) and all(value_in(shown, {"v": v}) for v in named) and any(value_in(head, {"v": v}) for v in named)
 
     def read_fact(self, name: str) -> str | None:
-        """What the page says beside or after this very name ("Family" for "family"), if it says one thing only."""
-        got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
-        got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I)) and not self.elsewhere(x)]
-        got = [re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v) for v in got if v]  # footnotes
-        got = {_low(v): v for v in got if v}
-        return next(iter(got.values())) if len(got) == 1 and len(next(iter(got))) <= 120 else None
+        """What the page says beside or after this very name ("Family" for "family"), if it says one thing only, and not only in the card of another thing."""
+        got = [*self._labelled(name, False), *self._labelled(name, True), *self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
+        got += [[m[1], not self.elsewhere(x), False] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I))]
+        if any(many for *_, many in got) and not name.endswith("s"):
+            return None  # "Color: Red Blue Green" is what one may choose from
+        got = [(re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v), own) for v, own, _ in got if v]  # footnotes
+        said = {_low(v): v for v, _ in got if v}
+        return next(iter(said.values())) if len(said) == 1 and len(next(iter(said))) <= 120 and any(own for v, own in got if v) else None
 
     def beside(self, answer: str, value: str) -> dict | None:
         """The way from a name the task gives to the answer in its card or row, if there is one."""
@@ -3373,7 +3385,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
         spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
-        spec["firm"]["name"] += spec["must"]
+        spec["other_count"] = [n for n, what in tab.counted if (m := re.search(rf"(?<!\d){n} ?([^\W\d_]+)", str(step["target"].get("name") or ""))) and all(_low(m[1]) != _low(w) for k, w in tab.counted if k == n)]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
@@ -4144,44 +4156,6 @@ _ITS_PAGE = re.compile(
     r"|(?:listed|shown|given|stated|there|(?:listed |shown |given )?(?:on|in) (?:its|the|this|that) (?:page|profile|table|infobox|article|summary|list|box|entry)))(?: there| here| for it)?$")
 
 
-_A_DAY = r"\d{1,2}(?:st|nd|rd|th)? [^\W\d_]{3,9}\.?,? \d{4}|[^\W\d_]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{4}-\d{2}-\d{2}"
-_IN_BRACKETS = r"(?:\s*\([^()\d]*\))?"  # "17 Dec 1938 (Kiel)"
-
-
-def label_names(fact: str) -> list[str]:
-    """What a page may call the fact a task asks for in a few more words: "date it was commissioned" as "Commissioned", "cook time in minutes"
-    as "Cook time". Whether what stands there is one of that sort is seen by ``fact_as_asked``. A word that says which one ("first") stays."""
-    out = []
-    if m := re.fullmatch(r"(?:date|day|year) (?:it|they|he|she) (?:was|were) ((?:first |originally |officially )?)([a-z]{4,}ed|built|founded)", fact):
-        done = m[1] + m[2]
-        out += [done, f"date {done}", f"year {done}"]
-    elif m := re.fullmatch(r"([a-z][a-z ]{2,30}?) (?:it|they|he|she) (?:was|were|is|are) (?:on|in|from)", fact):
-        out.append(m[1])
-    elif m := re.fullmatch(r"([a-z][a-z ]{2,30}?) in (\S+|square \w+)", fact):
-        out.append(m[1])
-    elif m := re.fullmatch(r"who (discovered|designed|developed|directed|published|founded|composed|invented|created) (?:it|them)", fact):
-        out.append(f"{m[1]} by")
-    if re.search(r"\b(?:color|license)\b", us := re.sub(r"\blicence\b", "license", re.sub(r"\bcolour\b", "color", fact))):
-        out += [x for x in (us, us.replace("color", "colour").replace("license", "licence")) if x != fact]
-    return out
-
-
-def fact_as_asked(asked: str, said: str) -> str | None:
-    """What a page says beside a label that only means the fact, as the task asks for it: the year of "17 Dec 1938 (Kiel)". None when what
-    stands there is not all of that sort ("2000 units", "120 km/h" for km)."""
-    if re.match(r"(?:date|day|year) ", asked):
-        year = asked.startswith("year")
-        m = re.fullmatch(rf"({_A_DAY}{'|(?:1[0-9]|20)[0-9][0-9]' if year else ''}){_IN_BRACKETS}", said)
-        return (re.search(r"\d{4}", m[1])[0] if year else m[1]) if m else None
-    if m := re.search(r" in (\S+|square \w+)$", asked):
-        unit, number = m[1].casefold().strip("."), r"\d[\d.,]*"
-        got = re.fullmatch(rf"{number}(?:\s?[-\u2013]\s?{number})?\s?(\u00b0?[^\W\d_]+|%)\.?", said)
-        return said if got and _UNITS.get(got[1].casefold(), got[1].casefold()) == _UNITS.get(unit, unit) else None
-    if asked.startswith("who "):
-        return said if re.fullmatch(r"[^\d:]{3,80}", said) else None
-    return said
-
-
 def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | None:
     """Does the task go the way of the saved one but ask for something else at its end ("... and tell me its rocket capacity",
     saved for "its stack size")? Gives the match, for its values, and what the page may call the fact, the likeliest name first."""
@@ -4212,7 +4186,7 @@ def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | 
         if not new or new == old or any(re.search(r"[,;:]|\b(?:and|then|or)\b", x) or len(x.split()) > 9 for x in (old, new)):
             return None
         fact = re.sub(r"^(?:(?:the|its|their|his|her|a|an|what|which) )+", "", _ITS_PAGE.sub("", new))
-        names = [fact, re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact), *label_names(fact)]
+        names = [fact, re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact), *(re.sub(rf"\b(?:{a})\b", b, fact) for a, b in (("colour", "color"), ("color", "colour"), ("licence", "license"), ("license", "licence")))]
         return m, [x for x in dict.fromkeys(names) if re.search(r"[^\W\d_]{2}", x) and len(x) <= 40]
     return None
 

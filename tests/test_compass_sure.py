@@ -146,6 +146,9 @@ def _learned(acts, url, task, values, steps, line, **start):
     ("Put the {thing} of 2025 in {color} in the basket", ("Kettle", "Red"), ("Toaster", "Blue"), {"Kettle": ["Kettle 2025, Red"], "Toaster": ["Toaster 2023, Blue"]}, None),
     ("Put the {thing} in {color}, size 12, in the basket", ("Kettle", "Red"), ("Toaster", "Blue"), {"Kettle": ["Kettle, Red (12)"], "Toaster": ["Toaster, Blue (14)"]}, None),
     ("Put the {thing} of 2025 in {color} in the basket", ("Kettle", "Red"), ("Toaster", "Blue"), {"Kettle": ["Kettle 2025, Red"], "Toaster": ["Toaster 2025, Blue"]}, "Toaster 2025, Blue"),
+    # one toaster is not the toaster of one litre, when there is one of two litres as well
+    ("Put 1 {thing} in {color} in the basket", ("Kettle", "Red"), ("Toaster", "Blue"), {"Kettle": ["Kettle, Red, 1 l"], "Toaster": ["Toaster, Blue, 1 l", "Toaster, Blue, 2 l"]}, None),
+    ("Put a 1 l {thing} in {color} in the basket", ("Kettle", "Red"), ("Toaster", "Blue"), {"Kettle": ["Kettle, Red, 1 l"], "Toaster": ["Toaster, Blue, 1 l", "Toaster, Blue, 2 l"]}, "Toaster, Blue, 1 l"),
 ])
 @pytest.mark.parametrize("sends", [True, False])
 def test_a_link_that_says_something_else_is_not_the_one(tmp_path, site, task, first, second, links, right, sends):  # noqa: F811
@@ -245,3 +248,40 @@ def test_the_pages_own_facts_beside_a_card_are_its_own(tmp_path, site, has):  # 
     url, acts = site(at), AgentActions(_eng(tmp_path, Actor([])))
     _learned(acts, f"{url}/", "Find {item} and tell me its stock", {"item": "Vesta"}, [("fill", "Find", "Vesta"), SEARCH], f"Stock: {_line('Stock', 'Vesta')}")
     assert _given(acts.start("Find Juno and tell me its stock", f"{url}/", values={"item": "Juno"})) == [_line("Stock", "Juno")]
+
+
+@pytest.mark.parametrize("task, values, asks", [
+    # what is left over of the client's own words for a thing makes it another thing
+    ("Find the price of {product}", {"product": "Kettle"}, [
+        ("Find the price of Toaster used", {"item": "Toaster", "condition": "used"}, None), ("Find the price of Toaster by post", {"item": "Toaster", "way": "by post"}, None), ("Find the price of Toaster without cable", {"product": "Toaster"}, None),
+        ("Find the price of used Toaster", {"product": "Toaster"}, None), ("Tell me the price of Toaster 2nd hand", {"item": "Toaster", "state": "2nd hand"}, None),
+        ("Find the price of Toaster", {"item": "Toaster"}, "7 pounds")]),
+    ("Find the time from {from} to {to}", {"from": "Leeds", "to": "Derby City"}, [
+        ("Find the time from Hull to Leeds and back", {"origin": "Hull", "destination": "Leeds"}, None), ("Find the time from Hull to Leeds and back", {"from": "Hull", "to": "Leeds"}, None), ("Find the time from Hull to Leeds", {"from": "Hull", "to": "Leeds"}, "4 pounds")]),
+    ("How many laptops under ${max} are listed", {"max": "500"}, [
+        *((f"How many {x} laptops under $700 are listed", {"budget": "700"}, None) for x in ("brands of", "sellers of", "used", "makers of the")), ("How many laptops under $700 are listed and in stock", {"budget": "700"}, None),
+        ("How many laptops under $700 are listed at Leeds", {"budget": "700"}, None), ("How many laptops under $700 are listed", {"max": "700"}, "3 pounds")]),
+])
+def test_a_word_beside_a_value_is_not_dropped(tmp_path, site, task, values, asks):  # noqa: F811
+    """The site repeats what was searched for in its heading, and says nothing about the words it did not use."""
+    boxes = "".join(f"<label>{n} <input name={n} aria-label={n}></label>" for n in values)
+    url = site(lambda path, q: f"<h1>Search</h1><form action=/r>{boxes}<button>Search</button></form>" if path == "/" else f"<h1>{' to '.join(q.values())}</h1><p>It is: {len(next(iter(q.values())).split()[0])} pounds</p>")
+    acts, wrong = AgentActions(_eng(tmp_path, Actor([]))), []
+    _learned(acts, f"{url}/", task, values, [*(("fill", n, v) for n, v in values.items()), SEARCH], f"It is: {len(next(iter(values.values())))} pounds")
+    for asked, given, right in asks:
+        out = acts.start(asked, f"{url}/", values=given)
+        if _given(out) != ([right] if right else []):
+            wrong.append((asked, given, _given(out), out.get("status")))
+        if out.get("session_id"):
+            acts.close(out["session_id"])
+    assert not wrong
+
+
+def test_a_route_the_client_chose_for_a_task_that_says_more(tmp_path, site):  # noqa: F811
+    url, acts = site(_site(["Price"])), AgentActions(_eng(tmp_path, Actor([])))
+    _learned(acts, f"{url}/", "Find the price of {x}", {"x": "Vesta"}, [("fill", "Find", "Vesta"), SEARCH], f"Price: {_line('Price', 'Vesta')}")
+    sid = acts.eng.store.all_action_skills()[0]["skill_id"]
+    for asked in ("Find the old price of Juno", "Find the price of Juno without cable", "Find the price of Juno used"):
+        out = acts.start(asked, f"{url}/", values={"x": "Juno"}, skill_id=sid)
+        assert out["status"] == "likely" and out["answers"] == "Find the price of Juno", (asked, out)
+    assert not acts.eng.store.all_action_skills()[0].get("aliases")

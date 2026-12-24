@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from compass.act_agent import AgentActions
-from compass.actions import acting_params, fact_as_asked, label_names, other_question
+from compass.actions import acting_params, other_question
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import _go, page, shop  # noqa: F401
 
@@ -86,44 +86,47 @@ def test_a_route_that_ends_at_one_fixed_address_serves_no_other_name():
     assert acting_params({**skill, "steps": [*steps, {"verb": "fill", "value": "{v}", "target": {"name": "Note"}}]}) == {"v"}
 
 
-def test_a_label_in_other_words_counts_only_for_a_value_of_the_sort_asked(tmp_path, shop, page):  # noqa: F811
-    row = lambda k, v: f"<tr><th>{k}</th><td>{v}</td></tr>"  # noqa: E731
-    page("/boats", "<h1>Boats</h1>" + "".join(f"<p><a href='/b{i}'>{n}</a></p>" for i, n in enumerate(("Vesta", "Juno", "Ceres"))))
-    page("/b0", "<h1>Vesta</h1><table>" + row("Crew", "44") + "</table>", "Vesta")
-    page("/b1", "<h1>Juno</h1><table>" + row("Crew", "39") + row("Commissioned", "17 Dec 1938 (Kiel)") + row("Range", "8,700 miles") + row("Genres", "Submarine") + row("Designed by", "Otto Ruge")
-         + row("Built", "2000 units") + row("Top speed", "120 km/h") + row("Weight", "12 kg/m") + row("Ratings", "1,204") + row("Orders", "88") + row("Opened", "3 May 1950") + row("Published", "4 June 1994")
-         + row("Original edition", "1951") + row("Owners", "Red Line") + "</table>"
-         "<h2>People also look at</h2><div><h3><a href='/b0'>Vesta</a></h3><p>Stock <strong>4</strong></p><p>Berth: 9</p><table>" + row("Draught", "7 m") + "</table><div><span>Mooring</span><span>North</span></div></div>", "Juno")
-    page("/b2", "<h1>Ceres</h1><table>" + row("Crew", "40") + row("Commissioned", "in Kiel") + row("Launched", "3 May 1939, again 9 June 1941") + row("Range", "14,000 km (8,700 miles)") + row("Designed by", "1938")
-         + row("Genres", "2") + "</table>", "Ceres")
-    asked = [("Juno", "the date it was commissioned", "17 Dec 1938"), ("Juno", "the year it was commissioned", "1938"), ("Juno", "its range in miles", "8,700 miles"), ("Juno", "its genre", "Submarine"),
-             ("Juno", "who designed it", "Otto Ruge"), ("Juno", "the year it was opened", "1950"), ("Juno", "its range in km", None),
-             ("Juno", "its rating", None), ("Juno", "its order", None), ("Juno", "its owner", None),  # how many of them, or all of them
-             ("Juno", "the date it was first published", None), ("Juno", "the date it was originally published", None), ("Juno", "the date it was first opened", None), ("Juno", "the date it was officially opened", None),
-             ("Juno", "the year it was built", None), ("Juno", "its top speed in km", None), ("Juno", "its weight in kg", None),
-             ("Juno", "its stock", None), ("Juno", "its berth", None), ("Juno", "its draught", None), ("Juno", "its mooring", None),  # those of the Vesta
-             ("Ceres", "the date it was commissioned", None), ("Ceres", "the year it was launched", None), ("Ceres", "its range in miles", None), ("Ceres", "who designed it", None), ("Ceres", "its genre", None)]
+ROW = "<tr><th>{}</th><td>{}</td></tr>".format
+DETAILS = "<section><h2><a href='/specs'>Details</a></h2>%s</section><aside><h2>Similar</h2><div><b>Vesta</b>%s</div></aside>"
+LOOKS = {  # what a page says, what is asked of it, and the only right answer if there is one
+    # a label that is only like the question is about something else as often as not
+    "a web page of its own date": ("<p>Published: 12 Nov 2026</p><p>First published: 1951</p>", "the year it was published", "1951"), "planned": ("<p>Built: 1950 (planned)</p>", "the year it was built", None),
+    "who made the site": ("<footer><p>Designed by: Studio Nine</p></footer>", "who designed it", None), "a menu": ("<p>By Ann Lee</p><div><b>Authors</b><span>All authors A-Z</span></div>", "its author", "Ann Lee"),
+    "a menu of genres": ("<div><h4>Genres</h4><ul><li><a href='/g/1'>Fiction</a></li><li><a href='/g/2'>Poetry</a></li></ul></div>", "its genre", None),
+    "a unit": ("<p>Range: 14,000 km (8,700 miles)</p>", "its range in miles", None), "several": ("<p>Ratings: 1,204</p>", "its rating", None),
+    "the way it is spelt": ("<table>" + ROW("Color", "Red") + ROW("License", "MIT") + "</table>", "its colour", "Red"), "the way it is spelt here": ("<p>Licence: MIT</p>", "its license", "MIT"),
+    # two values on one page, one of them of another thing: no answer, whatever the page's own section is called
+    "own section, lines": (DETAILS % ("<p>Stock: 12</p>", "<p>Stock: 4</p>"), "its stock", "12"), "own section, tables": (DETAILS % (f"<table>{ROW('Stock', 12)}</table>", f"<table>{ROW('Stock', 4)}</table>"), "its stock", "12"),
+    "own section, a list": (DETAILS % ("<dl><dt>Stock</dt><dd>12</dd></dl>", "<dl><dt>Stock</dt><dd>4</dd></dl>"), "its stock", "12"), "own section, blocks": (
+        DETAILS % ("<div><span>Stock</span><span>12</span></div>", "<div><span>Stock</span><span>4</span></div>"), "its stock", "12"),
+    "both ways": (f"<table>{ROW('Stock', 12)}</table><table>{ROW('Stock', 4)}</table><p>Stock: 7</p>", "its stock", None),
+    # what only the card of another thing says
+    "a card": ("<h2>Others</h2><div><h3><a href='/b0'>Vesta</a></h3><p>Berth: 9</p></div>", "its berth", None), "a card's table": (f"<h2>Others</h2><div><h3><a href='/b0'>Vesta</a></h3><table>{ROW('Berth', 9)}</table></div>", "its berth", None),
+    "a card that agrees": (f"<table>{ROW('Berth', 9)}</table><h2>Others</h2><div><h3><a href='/b0'>Vesta</a></h3><p>Berth: 9</p></div>", "its berth", "9"),
+    "a filter": ("<div><span>Color</span><ul><li>Red</li><li>Blue</li><li>Green</li></ul></div>", "its colour", None), "a filter under its very name": ("<div><span>Colour</span><ul><li>Red</li><li>Blue</li></ul></div>", "its colour", None),
+}
+
+
+def test_a_page_answers_the_next_question_only_under_that_very_name(tmp_path, shop, page):  # noqa: F811
+    names = [f"Juno {chr(65 + i // 5)}{'aeiou'[i % 5]}x" for i in range(len(LOOKS))]
+    page("/boats", "<h1>Boats</h1>" + "".join(f"<p><a href='/b{i}'>{n}</a></p>" for i, n in enumerate(["Vesta", *names])))
+    page("/b0", f"<h1>Vesta</h1><table>{ROW('Crew', 44)}</table>", "Vesta")
+    for i, (n, (body, *_)) in enumerate(zip(names, LOOKS.values()), 1):
+        page(f"/b{i}", f"<header><h1>{n}</h1></header><table>{ROW('Crew', 39)}</table>{body}", n)
     eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Vesta"), "")], "expect": "Crew {answer}", "answer": "44", "params": {"boat": "Vesta"}}]))
     assert _go(eng, shop, "/boats", "open the page of Vesta and tell me its crew").answer == "44"
-    acts, wrong = AgentActions(eng), []
-    for boat, what, want in asked:
-        out = acts.start(f"On {shop.url}/boats open the page of {boat} and tell me {what}", f"{shop.url}/boats")
-        if out.get("answer") != want:
-            wrong.append((boat, what, out.get("answer")))
+    acts, wrong, right = AgentActions(eng), [], []
+    for n, (what, (_, asked, want)) in zip(names, LOOKS.items()):
+        out = acts.start(f"On {shop.url}/boats open the page of {n} and tell me {asked}", f"{shop.url}/boats")
+        if got := out.get("answer"):
+            (right if got == want else wrong).append((what, got))
         if out.get("session_id"):
             acts.close(out["session_id"])
     eng.close()
-    assert not wrong
+    assert not wrong and {"the way it is spelt", "the way it is spelt here", "a card that agrees"} <= {w for w, _ in right}, right
 
 
-def test_what_a_page_may_call_a_fact():
-    assert label_names("date it was commissioned")[0] == "commissioned" and label_names("cook time in minutes") == ["cook time"] and label_names("network it was on") == ["network"]
-    assert "color of its streak" in label_names("colour of its streak") and "license" in label_names("licence") and label_names("stack size") == []
-    assert all("first" in x for x in label_names("date it was first published")) and all("originally" in x for x in label_names("year it was originally built"))
-    assert label_names("speed of this car") == [] and label_names("price it was sold for") == []
-    assert fact_as_asked("boiling point in \u00b0c", "184.4 \u00b0C") and not fact_as_asked("boiling point in \u00b0c", "363 \u00b0F") and not fact_as_asked("average rain in may", "40 mm")
-    assert fact_as_asked("cook time in minutes", "10 mins") and not fact_as_asked("cook time in minutes", "1 hr 10 mins") and not fact_as_asked("price in euros", "$45")
-    for asked, said in (("top speed in km", "120 km/h"), ("top speed in km", "120 km per hour"), ("weight in kg", "12 kg/m"), ("weight in kg", "12 kg per box"), ("area in km", "30 km\u00b2"), ("length in m", "5 m x 3 m"),
-                        ("year it was built", "2000 units"), ("year it was built", "1990 of them"), ("year it was built", "1990-2004"), ("year it was built", "2,000"), ("date it was opened", "3 May 1950 (again 1960)"),
-                        ("date it was opened", "not before 3 May 1950"), ("year it was sold", "c. 1950 or 1951")):
-        assert fact_as_asked(asked, said) is None, (asked, said)
+def test_only_the_spelling_of_a_fact_may_differ():
+    asks = lambda fact: other_question("Open the page of {boat} and tell me its crew", f"open the page of juno and tell me {fact}")[1]  # noqa: E731
+    assert asks("its colour") == ["colour", "color"] and asks("the license of it") == ["license of it", "licence of it"] and asks("its genre") == ["genre"]
+    assert asks("the year it was published") == ["year it was published"] and asks("who designed it") == ["who designed it"] and asks("its range in miles") == ["range in miles"]
