@@ -123,6 +123,10 @@ OTHER_PAGES = {  # how the page lists them, the rows per search, the task, the f
                      FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030"}),
     "the first match of somebody": (ROW, {"sutovsky": [("GM Emil Sutovsky", "1998")], "cramling": [("WFM Anna Cramling", "2015"), ("GM Pia Cramling", "1977")]},
                                     "in what year was the first match of {}?", ("Emil Sutovsky", "1998"), {"Pia Cramling": "1977"}),
+    "the number before its label": ("<div class=card><h3>{n}</h3><p><b>{i}</b> wins</p><p><b>15</b> losses</p></div>", {"sutovsky": [("Emil Sutovsky", "37")], "cramling": [("Anna Cramling", "15"), ("Pia Cramling", "23")]},
+                                    "how many wins does {} have?", ("Emil Sutovsky", "37"), {"Pia Cramling": "23"}),
+    "only another one of the series": (ROW, {"pixel 9": [("Pixel 9", "$799")], "galaxy s24": [("Galaxy S24+", "$999")], "toy story": [("Toy Story 3", "$9")], "audi q5": [("Audi Q5 Sportback", "$50,000")]},
+                                       PRICE, ("Pixel 9", "$799"), {"Galaxy S24": None, "Toy Story": None, "Audi Q5": None}),
     "both ways round": (ROW, {"emil sutovsky": [("Emil Sutovsky", "1977")], "james henry": [("Henry, James", "1843"), ("James Henry", "1798")]},
                         "what is the birth year of {}?", ("Emil Sutovsky", "1977"), {"James Henry": "1798"}),
 }
@@ -198,6 +202,16 @@ def test_a_line_that_names_it_is_enough(search, tmp_path):
         for verb, want in (("teach", "taught"), ("steal", None)):
             a.turns = [{"done": False, "impossible": "asked the model"}]
             assert e.act(f"what is the past tense of {verb}?", url, fallback=False).answer == want
+
+
+def test_a_line_that_only_repeats_the_search(search, tmp_path):
+    url = search(lambda q: "<h2>{}</h2><p>The FIDE ID of {} is {}.</p>".format(*{"sutovsky": ("Emil Sutovsky", q, "2802007"), "short": ("Nadia Short", q, "400999")}[q.lower().split()[-1]]))
+    a = Actor([{"steps": [("fill", ("textbox", "Name"), "Emil Sutovsky"), ("click", ("button", "Search"), "")]},
+               {"done": True, "answer": "2802007", "evidence": "The FIDE ID of Emil Sutovsky is 2802007.", "params": {"player": "Emil Sutovsky"}}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act(FIDE.format("Emil Sutovsky"), url, fallback=False).learned
+        a.turns = [{"done": False, "impossible": "asked the model"}]
+        assert e.act(FIDE.format("Nigel Short"), url, fallback=False).answer is None
 
 
 def test_the_mark_after_a_name_is_no_part_of_the_answer(search, tmp_path):

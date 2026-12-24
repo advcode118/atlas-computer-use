@@ -1271,8 +1271,7 @@ class ActionRunner:
     @staticmethod
     def _whose(tab: Tab, el: dict | None, answer: str, names: dict[str, str]) -> dict | None:
         own = {n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}
-        got = tab.whose(el, names)
-        return got if got is None and not own else {**(got or {}), **own}
+        return {**(tab.whose(el, names) or {}), **own}  # nothing by the answer says whose it is, or it has no place of its own: see _read_its
 
     @staticmethod
     def _read_its(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
@@ -1291,6 +1290,9 @@ class ActionRunner:
         line = {n for n in re.findall(r"\{(\w+)\}", str(spec.get("pre") or "")) if got[2] == "line" and re.search(r"\} \w+[^{}]* $", str(spec["pre"]))
                 and _low(got[1]).startswith(_low(fill_in(spec["pre"], values) + got[0]))}
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
+        words = lambda x: set(re.findall(r"[^\W\d_]{3,}", _low(x)))  # noqa: E731
+        if line:  # unless the page is headed by somebody else who is called so: then the line repeats the search
+            line -= {n for n in line for _, h in tab.heads() if words(h) & words(values[n]) and not words(values[n]) <= words(h)}
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
         values = {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
