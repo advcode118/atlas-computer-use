@@ -317,6 +317,12 @@ const findAll = (spec) => {
       hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)) === inv);
       if (hit.length === 1) return [hit, 'inverted'];
     } }
+  // two values of the task or more, then words that only the first thing had ("Crow Hut: Arthur's Pass National Park, Canterbury region"):
+  // the one link that says all of it up to there, with the same sign after it
+  if (spec.role === 'link' && new Set(((spec.firm || {}).name || []).map(low)).size > 1) { const n = low(spec.name);
+    const to = Math.max(...spec.firm.name.map(v => n.lastIndexOf(low(v)) < 0 ? NaN : n.lastIndexOf(low(v)) + low(v).length)), next = n.charAt(to);
+    if (to && next && !/[\p{L}\p{N}]/u.test(next)) { hit = all.filter(e => roleOf(e) === 'link' && low(nameOf(e)).startsWith(n.slice(0, to + 1)));
+      if (hit.length === 1 || oneAddress(hit)) return [hit.slice(0, 1), 'both-said']; } }
   // "Mannock, Edward Corringham" for "Mannock, Edward", when no other of that name is there
   if (spec.last_first) { const n = low(spec.name) + ' '; hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)).startsWith(n) && /^[\p{L}.'’ -]+$/u.test(low(nameOf(e)).slice(n.length)));
     if (hit.length === 1 || oneAddress(hit)) return [hit.slice(0, 1), 'lead']; }

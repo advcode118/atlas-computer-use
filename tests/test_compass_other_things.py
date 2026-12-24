@@ -118,6 +118,18 @@ def _rate(path, q):
             "<button onclick=\"o.textContent='Interest: '+(a.value*r.value/100).toFixed(1)\">Work out</button><p id=o></p>")
 
 
+HUTS = {"Dawn Hut": [("Pine Park", "Hawke Bay", 20)], "Crow Hut": [("Pine Park", "Hawke Bay", 7), ("Snow Park", "Alps", 10)], "Fern Hut": [("Snow Park Annex", "Alps", 4)], "Moss Hut": [("Snow Park", "Alps", 6), ("Snow Park", "Coast", 8)]}
+
+
+def _huts(path, q):
+    if path == "/":
+        return FORM
+    if path == "/r":
+        return "<h1>Results</h1>" + "".join(f"<p><a href='/hut/{h}/{p}/{r}'>{h}: {p}, {r} region</a></p>" for h, x in HUTS.items() if q["q"].split()[0] in h or h == "Dawn Hut" for p, r, _ in x)
+    _, _, h, p, r = unquote(path).split("/")
+    return f"<h1>{h}</h1><p>{p}</p><p>Bunks: {next(n for a, b, n in HUTS[h] if (a, b) == (p, r))}</p>"
+
+
 def _pays(path, q):
     return ("<h1>Loan calculator</h1><label>Loan <input aria-label=Loan></label><label>Rate <input aria-label=Rate></label><label>Months <input aria-label=Months></label><button onclick=\"const [l,r,m]="
             "[...document.querySelectorAll('input')].map(x=>+x.value.replace(',','')),i=r/1200;o.textContent='Monthly payment: $'+(l*i/(1-(1+i)**-m)).toFixed(2)\">Work out</button><p id=o></p>")
@@ -209,6 +221,9 @@ CASES = {
         ({"amount": "12"}, "12 cars"), ({"amount": "31"}, "31 cars")]),
     "a rate that looks like a time": (_rate, "Interest on {amount} at {rate}%", {"amount": "2000", "rate": "5.5"}, [("fill", "Amount", "2000"), ("fill", "Rate", "5.5"), ("click", "Work out", "")], "Interest: 110.0", [
         ({"amount": "4000", "rate": "6.25"}, "250.0"), ({"amount": "4000", "rate": "10"}, "400.0")]),
+    "a link with words of the first thing in it": (_huts, "How many bunks does {hut} in {park} have?", {"hut": "Dawn Hut", "park": "Pine Park"}, [
+        ("fill", "Find", "Dawn Hut"), SEARCH, ("click", "Dawn Hut: Pine Park, Hawke Bay region", "")], "Bunks: 20", [
+        ({"hut": "Crow Hut", "park": "Snow Park"}, "10"), ({"hut": "Fern Hut", "park": "Snow Park"}, None), ({"hut": "Moss Hut", "park": "Snow Park"}, None)]),
     "a calculation the other way round": (_pays, "Find monthly payment on ${loan} at {interest}% over {months} months", {"loan": "18,500", "interest": "6.4", "months": "48"}, [
         ("fill", "Loan", "18,500"), ("fill", "Rate", "6.4"), ("fill", "Months", "48"), ("click", "Work out", "")], "Monthly payment: $437.87", [
         ("Calculate loan amount from ${payment} monthly payment at {interest}% over {months} months", {"payment": "425", "interest": "7.2", "months": "54"}, None),
