@@ -66,7 +66,7 @@ def test_a_running_browser_is_used_in_a_window_of_its_own(tmp_path, monkeypatch)
 
 def test_the_default_takes_what_this_machine_has():
     pw = Playwright("msedge")
-    assert BrowserChoice().start(pw) == "msedge" and [c for c, _ in pw.asked] == [None, "chrome", "msedge"]
+    assert BrowserChoice().start(pw) == "msedge" and [c for c, _ in pw.asked] == ["chromium", None, "chrome", "msedge"]
     assert BrowserChoice().start(Playwright(None, "chrome")) == "own"
     with pytest.raises(PageError, match="no chrome on this machine"):
         BrowserChoice("chrome").start(Playwright(None, "msedge"))  # what was asked for, or nothing

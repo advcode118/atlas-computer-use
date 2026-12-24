@@ -14,10 +14,8 @@ import re
 import socket
 import threading
 import time
-from collections import OrderedDict
 from concurrent.futures import Future
 from dataclasses import dataclass
-from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -194,7 +192,7 @@ class BrowserChoice:
             return pw.chromium.connect_over_cdp(self.name, timeout=15_000)
         why = None
         # "chromium" is Playwright's own full browser: without a window it runs Chrome's current headless mode; None is the smaller, older one
-        for channel in ([self.name] if self.name else ["chromium", None, "chrome", "msedge"]):
+        for channel in ([self.name] if self.name else [*["chromium"] * self.headless, None, "chrome", "msedge"]):
             try:
                 return pw.chromium.launch(headless=self.headless, channel=channel)
             except Exception as exc:  # noqa: BLE001 - try the next one, tell of the first below
@@ -636,104 +634,6 @@ def _no_picture(url: str) -> bool:
         OPENED_ACTS.search(at.path) or _STATISTICS.search(at.path) or re.search(r"/(?:cart|basket|bag|wish-?list)/add\b", at.path, re.I)) is not None
 
 
-_VERSION = re.compile(r"(?<![0-9a-z])(?=[0-9a-f]*\d)(?=\d*[a-f])[0-9a-f]{8,}(?![0-9a-z])|\d+\.\d+\.\d+", re.I)  # app.3f9ac21b.js, jquery-3.7.1.js
-
-
-class KeptFiles:
-    """The scripts, styles and images that sites let every browser keep, so that the next task does not download them again.
-
-    Each task has its own private window, and the browser keeps nothing between those. What is kept here is only what the site
-    itself marks as the same for everybody and good for some time, never a page, data or anything of a signed-in window, and
-    for the site it was loaded on, as browsers do: no site learns from it what another one loaded. A script may carry prices or
-    dates, so it is kept only when it will not change: see ``settled``."""
-
-    KINDS = frozenset({"script", "stylesheet", "image", "font"})
-    MOST, EACH, LONGEST_S = 96_000_000, 4_000_000, 86_400.0
-    SAME = frozenset({"accept-encoding", "accept", "user-agent"})  # what one browser always asks alike
-    DROP = frozenset({"content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive", "set-cookie", "alt-svc"})
-
-    def __init__(self):
-        self._files: OrderedDict[tuple[str, str, str], tuple[float, dict[str, str], bytes]] = OrderedDict()
-        self._size, self._lock = 0, threading.Lock()
-
-    @classmethod
-    def good_for(cls, headers: dict[str, str]) -> float:
-        """Seconds that this answer may be given again, to anybody."""
-        said = headers.get("cache-control", "").lower()
-        if re.search(r"no-store|no-cache|private", said) or not {
-                x.strip() for x in headers.get("vary", "").lower().split(",") if x.strip()} <= cls.SAME:
-            return 0.0
-        most = re.search(r"max-age\s*=\s*\"?(\d+)", said)
-        try:
-            return min(cls.LONGEST_S, int(most.group(1)) - int(headers.get("age") or 0)) if most else 0.0
-        except ValueError:
-            return 0.0
-
-    @staticmethod
-    def settled(url: str, headers: dict[str, str]) -> bool:
-        """Whether this script stays what it is: the site says so, its address names its version, or it has been so for a week."""
-        if "immutable" in headers.get("cache-control", "").lower() or _VERSION.search(url):
-            return True
-        try:
-            return time.time() - parsedate_to_datetime(headers["last-modified"]).timestamp() > 7 * 86_400
-        except (KeyError, ValueError, TypeError):
-            return False
-
-    @staticmethod
-    def key(request) -> tuple[str, str, str] | None:
-        try:
-            top = registrable(urlsplit(request.frame.page.url).hostname or "")
-        except Exception:  # noqa: BLE001 - the page is gone
-            return None
-        return (top, request.resource_type, request.url) if top else None
-
-    def get(self, request) -> tuple[dict[str, str], bytes] | None:
-        if request.method != "GET" or request.resource_type not in self.KINDS or (key := self.key(request)) is None:
-            return None
-        with self._lock:
-            kept = self._files.get(key)
-            if kept is None:
-                return None
-            if kept[0] < time.monotonic():
-                self._size -= len(self._files.pop(key)[2])
-                return None
-            self._files.move_to_end(key)
-            return kept[1], kept[2]
-
-    def take(self, request) -> None:
-        """A file has arrived: keep it if it may be."""
-        try:
-            if request.method != "GET" or request.resource_type not in self.KINDS or not request.url.startswith("http"):
-                return
-            response = request.response()
-            if response is None or response.status != 200 or response.from_service_worker:
-                return
-            headers = response.headers
-            for_s, key = self.good_for(headers), self.key(request)
-            if for_s < 60 or key is None or request.resource_type == "script" and not self.settled(request.url, headers) or int(headers.get("content-length") or 0) > self.EACH:
-                return
-            with self._lock:
-                if key in self._files:
-                    return
-            if "set-cookie" in response.all_headers():  # the plain headers leave it out
-                return
-            body = response.body()
-        except Exception:  # noqa: BLE001 - the page has gone on, and its files with it
-            return
-        if not body or len(body) > self.EACH:
-            return
-        with self._lock:
-            if key in self._files:
-                return
-            self._files[key] = (time.monotonic() + for_s, {k: v for k, v in headers.items() if k not in self.DROP}, body)
-            self._size += len(body)
-            while self._size > self.MOST:
-                self._size -= len(self._files.popitem(last=False)[1][2])
-
-
-_FILES = KeptFiles()
-
-
 def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
@@ -782,8 +682,6 @@ def _guard_for(web: Web, refused: list | None = None):
                         if log is not None:
                             log.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
-        if web._state is None and getattr(web, "basic", None) is None and (kept := _FILES.get(request)):
-            return route.fulfill(status=200, headers=kept[0], body=kept[1])
         if request.is_navigation_request() and request.method.upper() == "GET":
             _new_page_soon(web, request)
             if not _in_frame(request):
@@ -876,8 +774,6 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
             context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
             context.add_init_script(_NO_UNLOAD_SEND_JS)
         tab = context.new_page()
-        if web._state is None and getattr(web, "basic", None) is None:
-            context.on("requestfinished", _FILES.take)
         return tab, context
     context = thread._ensure_warm_context(browser)
     guard = _guard_for(web, refused)

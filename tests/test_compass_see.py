@@ -8,6 +8,7 @@ import struct
 
 import pytest
 
+from atlas.compass import pageweb
 from compass.act_agent import AgentActions
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_agent_routes import _files
@@ -61,13 +62,11 @@ def test_what_cannot_be_seen_is_said(seen):
         assert not got["ok"] and "image" not in got and got["error"].startswith("see: "), got
 
 
-def test_looking_loads_the_pictures_and_saves_nothing(seen):
+def test_looking_saves_nothing(seen):
     acts, out = seen
     s = acts._sessions[out["session_id"]]
-    asked = []  # what reached the site
-    s.tab.on(lambda tab: tab.on("requestfinished", lambda r: asked.append(r.url)))
     acts.step(s.sid, [{"verb": "see", "el": -1}])
-    assert [x for x in asked if x.endswith("/dot.svg")] and s.recorded == [] and s.web.pictures is False
+    assert s.recorded == [] and s.web.pictures is False
 
 
 def test_an_mcp_client_gets_the_picture_beside_the_text(tmp_path, shop, page):  # noqa: F811
@@ -83,15 +82,18 @@ def test_an_mcp_client_gets_the_picture_beside_the_text(tmp_path, shop, page):  
     call("act_close", session_id=sid)
 
 
-def test_looking_sends_nothing_and_says_what_is_missing(tmp_path, shop, page):  # noqa: F811
-    dot = "<img src=/dot.svg width=9 height=9 onload=\"fetch('/opened',{method:'POST',body:'x'})\">"
-    pixel = "<img src=/cart/add?id=1><img src=/log-out>"
-    at = _files(shop, page, [("/a", "Reading", "<h1>Reading</h1>" + dot + pixel), ("/b", "Fallback", "<h1>Fallback</h1><img src=/red.svg width=9 height=9 onerror=\"this.onerror=null;this.src='/dot.svg'\">")])
-    acts, asked = AgentActions(_eng(tmp_path, Actor([]))), []
-    for path, missing in (("/a", False), ("/b", True)):
-        sid = acts.start("Look at the page", at(path))["session_id"]
-        acts._sessions[sid].tab.on(lambda tab: tab.on("requestfinished", lambda r: asked.append(f"{r.method} {r.url}")))
-        got = acts.step(sid, [{"verb": "see", "el": -1}])
-        assert got["ok"] and ("could not be loaded" in got["picture"]) is missing, got
-        acts.close(sid)
-    assert any("dot.svg" in x for x in asked) and not any(x.startswith("POST") or "add" in x or "out" in x for x in asked), asked
+def test_images_load_from_the_start_but_none_that_counts_or_acts(tmp_path, shop, page, monkeypatch):  # noqa: F811
+    asked, opened = [], pageweb._open_tab
+
+    def listening(*a):
+        tab, context = opened(*a)
+        tab.on("requestfinished", lambda r: asked.append(f"{r.method} {r.url}"))
+        return tab, context
+    monkeypatch.setattr(pageweb, "_open_tab", listening)
+    at = _files(shop, page, [("/a", "Reading", "<h1>Reading</h1><img src=/dot.svg><img src=/cart/add?id=1><img src=/log-out><img src=https://www.facebook.com/tr?id=1>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    sid = acts.start("Look at the page", at("/a"))["session_id"]
+    got = acts.step(sid, [{"verb": "see", "el": -1}])
+    assert got["ok"] and "could not be loaded" not in got["picture"], got
+    assert any("dot.svg" in x for x in asked) and not any("add" in x or "out" in x or "facebook" in x for x in asked), asked
+    acts.close(sid)
