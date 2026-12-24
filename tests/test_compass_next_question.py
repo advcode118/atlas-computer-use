@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from compass.act_agent import AgentActions
-from compass.actions import acting_params, other_question
+from compass.actions import acting_params, fact_as_asked, label_names, other_question
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import _go, page, shop  # noqa: F401
 
@@ -84,3 +84,33 @@ def test_a_route_that_ends_at_one_fixed_address_serves_no_other_name():
     skill = {"steps": steps, "answer": {"kind": "literal", "beside": {"param": "v"}}}
     assert acting_params(skill) == set()
     assert acting_params({**skill, "steps": [*steps, {"verb": "fill", "value": "{v}", "target": {"name": "Note"}}]}) == {"v"}
+
+
+def test_a_label_in_other_words_counts_only_for_a_value_of_the_sort_asked(tmp_path, shop, page):  # noqa: F811
+    row = lambda k, v: f"<tr><th>{k}</th><td>{v}</td></tr>"  # noqa: E731
+    page("/boats", "<h1>Boats</h1>" + "".join(f"<p><a href='/b{i}'>{n}</a></p>" for i, n in enumerate(("Vesta", "Juno", "Ceres"))))
+    page("/b0", "<h1>Vesta</h1><table>" + row("Crew", "44") + "</table>", "Vesta")
+    page("/b1", "<h1>Juno</h1><table>" + row("Crew", "39") + row("Commissioned", "17 Dec 1938 (Kiel)") + row("Range", "8,700 miles") + row("Genres", "Submarine") + row("Designed by", "Otto Ruge")
+         + "</table><p>Hull number <strong>0047</strong></p><h2>Network <b>12 news</b></h2><div>Home <b>port</b></div>", "Juno")
+    page("/b2", "<h1>Ceres</h1><table>" + row("Crew", "40") + row("Commissioned", "in Kiel") + row("Launched", "3 May 1939, again 9 June 1941") + row("Range", "14,000 km (8,700 miles)") + row("Designed by", "1938") + "</table>"
+         "<p>Hull number <strong>unknown</strong></p><a>Hull <b>12</b></a>", "Ceres")
+    asked = [("Juno", "the date it was commissioned", "17 Dec 1938"), ("Juno", "the year it was commissioned", "1938"), ("Juno", "its range in miles", "8,700 miles"), ("Juno", "its genre", "Submarine"),
+             ("Juno", "who designed it", "Otto Ruge"), ("Juno", "its hull number", "0047"), ("Juno", "its range in km", None), ("Juno", "its network", None), ("Juno", "its home", None),
+             ("Ceres", "the date it was commissioned", None), ("Ceres", "the year it was launched", None), ("Ceres", "its range in miles", None), ("Ceres", "who designed it", None),
+             ("Ceres", "its hull number", None), ("Ceres", "its hull", None)]
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Vesta"), "")], "expect": "Crew {answer}", "answer": "44", "params": {"boat": "Vesta"}}]))
+    assert _go(eng, shop, "/boats", "open the page of Vesta and tell me its crew").answer == "44"
+    acts = AgentActions(eng)
+    for boat, what, want in asked:
+        out = acts.start(f"On {shop.url}/boats open the page of {boat} and tell me {what}", f"{shop.url}/boats")
+        assert out.get("answer") == want, (boat, what, out.get("answer"))
+        if out.get("session_id"):
+            acts.close(out["session_id"])
+    eng.close()
+
+
+def test_what_a_page_may_call_a_fact():
+    assert label_names("date it was commissioned")[0] == "commissioned" and label_names("cook time in minutes") == ["cook time"] and label_names("network it was on") == ["network"]
+    assert "color of its streak" in label_names("colour of its streak") and "license" in label_names("licence") and label_names("stack size") == []
+    assert fact_as_asked("boiling point in \u00b0c", "184.4 \u00b0C") and not fact_as_asked("boiling point in \u00b0c", "363 \u00b0F") and not fact_as_asked("average rain in may", "40 mm")
+    assert fact_as_asked("cook time in minutes", "10 mins") and not fact_as_asked("cook time in minutes", "1 hr 10 mins") and not fact_as_asked("price in euros", "$45")

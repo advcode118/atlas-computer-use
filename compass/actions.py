@@ -37,7 +37,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import _UNITS, DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -693,6 +693,11 @@ READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = n
   return got.size === 1 ? [...got][0] : null; }"""
 
 # The one value under a heading of a table with a single row of values ("Species | Personality" over "Cat | Snooty").
+INLINE_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();  // "<p>Company number <strong>00445790</strong></p>"
+  for (const e of document.querySelectorAll('p,li,div,td')) { const at = [...e.childNodes].filter(n => norm(n.textContent)); if (at.length !== 2 || at[0].nodeType !== 3 ||
+      word(at[0].data) !== low(label) || !/^(STRONG|B|EM|SPAN)$/.test(at[1].tagName || '') || !vis(e) || !vis(at[1]) || e.closest('a,button,label,nav,form') || choices(e)) continue;
+    const v = norm(at[1].innerText); if (/\d/.test(v)) got.add(whole(v, at[1])); }
+  return got.size === 1 ? [...got][0] : null; }"""
 UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
   for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label)) continue; const r = e.parentElement, v = r.nextElementSibling;
     if (!v || v.children.length !== r.children.length || r.children.length < 2 || [...r.children].some(x => x.tagName !== 'TH') || [...v.children].some(x => x.tagName !== 'TD')) continue;
@@ -2749,7 +2754,7 @@ class Tab:
 
     def read_fact(self, name: str) -> str | None:
         """What the page says beside or after this very name ("Family" for "family"), if it says one thing only."""
-        got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
+        got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name)), self.on(lambda tab: tab.evaluate(INLINE_JS, name))]
         got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I))]
         got = [re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v) for v in got if v]  # footnotes
         got = {_low(v): v for v in got if v}
@@ -4089,6 +4094,41 @@ _ITS_PAGE = re.compile(
     r"|(?:listed|shown|given|stated|there|(?:listed |shown |given )?(?:on|in) (?:its|the|this|that) (?:page|profile|table|infobox|article|summary|list|box|entry)))(?: there| here| for it)?$")
 
 
+def label_names(fact: str) -> list[str]:
+    """What a page may call the fact a task asks for in a few more words: "date it was commissioned" as "Commissioned", "cook time in minutes"
+    as "Cook time". Whether what stands there is one of that sort is seen by ``fact_as_asked``."""
+    out = []
+    if m := re.fullmatch(r"(date|day|year) (?:it|they|he|she) (?:was|were)(?: first| officially)? ([a-z]{4,}ed|built|born|founded|made|won)(?: on| in)?", fact):
+        out += [m[2], f"date {m[2]}", f"{m[2]} on", f"year {m[2]}"] + ([f"first {m[2]}"] if " first " in fact else [])
+    elif m := re.fullmatch(r"([a-z][a-z ]{2,30}?) (?:it|they|he|she) (?:was|were|is|are) (?:on|in|from|by)|([a-z][a-z ]{2,30}?) of this [a-z]+", fact):
+        out.append(m[1] or m[2])
+    elif m := re.fullmatch(r"([a-z][a-z ]{2,30}?) in (\S+|square \w+)", fact):
+        out.append(m[1])
+    elif m := re.fullmatch(r"who (discovered|designed|developed|directed|published|founded|composed|invented|created) (?:it|them)", fact):
+        out.append(f"{m[1]} by")
+    for x in [fact, *out]:
+        out += [b for a, b in (("colour", x.replace("colour", "color")), ("color", x.replace("color", "colour")), ("licence", x.replace("licence", "license")), ("license", x.replace("license", "licence")))
+                if a in x and "colour" not in b.replace("colour", "", 1)] if re.search(r"\b(?:colou?r|licen[cs]e)\b", x) else []
+    return out
+
+
+def fact_as_asked(asked: str, said: str) -> str | None:
+    """What a page says beside a label, as the task asks for it: only the year of "17 Dec 1938", the date of "17 Dec 1938 (Kiel)". None
+    when it is nothing of that sort, or says it in another unit."""
+    if re.match(r"(?:date|day|year) ", asked):
+        rx = r"(?<![\d.,])(?:1[0-9]|20)\d\d(?![\d.,]*\d)" if asked.startswith("year") else (
+            r"\d{1,2}(?:st|nd|rd|th)? [^\W\d_]{3,9}\.?,? \d{4}|[^\W\d_]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}")
+        got = list(dict.fromkeys(re.findall(rx, said)))
+        return got[0] if len(got) == 1 else None
+    if m := re.search(r" in (\S+|square \w+)$", asked):
+        unit = m[1].casefold().strip(".")
+        counts = {_UNITS.get(x.casefold(), x.casefold()) for x in re.findall(r"\d\s?(\u00b0?[^\W\d_]+|%)", said)}
+        return said if counts == {_UNITS.get(unit, unit)} else None
+    if asked.startswith("who "):
+        return said if re.fullmatch(r"[^\d:]{3,80}", said) else None
+    return said
+
+
 def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | None:
     """Does the task go the way of the saved one but ask for something else at its end ("... and tell me its rocket capacity",
     saved for "its stack size")? Gives the match, for its values, and what the page may call the fact, the likeliest name first."""
@@ -4119,7 +4159,7 @@ def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | 
         if not new or new == old or any(re.search(r"[,;:]|\b(?:and|then|or)\b", x) or len(x.split()) > 9 for x in (old, new)):
             return None
         fact = re.sub(r"^(?:(?:the|its|their|his|her|a|an|what|which) )+", "", _ITS_PAGE.sub("", new))
-        names = [fact, *(re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact),)]
+        names = [fact, re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact), *label_names(fact)]
         return m, [x for x in dict.fromkeys(names) if re.search(r"[^\W\d_]{2}", x) and len(x) <= 40]
     return None
 

@@ -44,6 +44,7 @@ from compass.actions import (
     names_it,
     numbered_link,
     numbered_page,
+    fact_as_asked,
     other_question,
     own_page,
     own_part,
@@ -1233,7 +1234,10 @@ class ActionRunner:
         if spec.get("kind") == "fact":
             if not tab.is_about([str(v) for v in values.values()]):
                 return None, "", ""
-            return next(((v, f"{n}: {v}", "label") for n in spec["names"] if (v := tab.read_fact(n))), (None, "", ""))
+            more = [f"{n}s" for n in spec["names"][:1] if re.fullmatch(r"[a-z]{3,}[a-rt-xz]", n)]  # "genre" under "Genres"
+            found = {n: v for n in [*spec["names"], *more] if (said := tab.read_fact(n)) and (v := fact_as_asked(spec["names"][0], said))}
+            n, v = next(iter(found.items()), ("", None))
+            return (v, f"{n}: {v}", "label") if len({_low(x) for x in found.values()}) == 1 else (None, "", "")
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
