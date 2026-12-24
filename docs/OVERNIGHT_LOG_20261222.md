@@ -285,3 +285,5 @@ The first full test run on them failed six tests: the card rule also fired on pa
 Not to be done without Alex: a release, PyPI, the website, the old trace files.
 
 **What a more ordinary browser would cost** (free, ten ordinary sites, three visits each, the four ways in turn; mean of the medians, seconds to open and read a page): as now 0.99, with images 1.02, with Chrome's current headless mode 1.09, with both 1.07. Whether to make that the default is Alex's choice. Not tried on any site that shows a check.
+
+**Blind agent set 4 is done (24 Dec, 01:16 to 01:24).** Compass 59 of 60 right, Playwright MCP 54; Compass cost 1.38x and took 1.29x as long. Reuse 17 of 48 at the first call. The largest piece of Compass's time is `act_start` handing over a page, 5.0 s a call. See `benchmarks/agent_v1/RESULTS_blind4.md`. Ledger after it: $90.19 of $100.
