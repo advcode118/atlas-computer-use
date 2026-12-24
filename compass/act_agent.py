@@ -900,7 +900,7 @@ class AgentActions:
         headed = own_page(skill) or bool(begin) and not any(re.search(rf"(?<![^\W_]){re.escape(re.sub(r'[-_+./&=?]+', ' ', v).strip().casefold())}(?![^\W_])", said) for v in values.values())
         if how in ("likely", "ahead"):  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
             web._approved, web.confirm, web._sends_nothing = False, None, True
-        got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
+        got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how not in ("routed", "reworded") or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
         return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
 
@@ -914,7 +914,7 @@ class AgentActions:
         s.recorded.clear()
         s.trace.mode = "replay"
         alts = [x for x in self.eng.store.action_skills_for_site(s.site) if x["skill_id"] != skill["skill_id"] and x["summary"] == skill["summary"] and how != "related"]
-        got = self.runner._replay(s.web, skill, s.values, s.trace, alts, by_position=how != "routed" or same_place_asked(skill, s.task, s.values),
+        got = self.runner._replay(s.web, skill, s.values, s.trace, alts, by_position=how not in ("routed", "reworded") or same_place_asked(skill, s.task, s.values),
                                   exact=how == "exact", tab=s.tab, start=at + 1)
         return self._replayed(s.task, s.url, s.site, s.key, s.commit_approved, s.web, s.trace, s.values, how, got, s)
 

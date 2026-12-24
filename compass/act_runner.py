@@ -550,7 +550,7 @@ class ActionRunner:
                         and s["summary"] == skill["summary"] and how != "related"]
                 t_rep = time.monotonic()
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
-                                                                 by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
+                                                                 by_position=how not in ("routed", "alias", "reworded") or same_place_asked(skill, task, values),
                                                                  exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
@@ -706,6 +706,10 @@ class ActionRunner:
                     continue
                 if self._start_ok(s, url, values):
                     return s, values, "template" if said == s["summary"] else "alias"
+        from compass.reworded import values_for  # it builds on act_agent, which builds on this
+        fit = [(s, v) for s in skills if (v := values_for(s, task, site)) and self._start_ok(s, url, v)]
+        if fit and len({s["summary"] for s, _ in fit}) == 1:
+            return *fit[0], "reworded"
         for s in likeliest([s for s in skills if s["steps"] and says_fixed(s, task)], task, 40) if aligned else []:
             # the way is known, only the question at its end is new: a name on the page may answer it, else one look at the text
             m, names = other_question(s["summary"], low_task) or (None, [])
