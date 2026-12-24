@@ -87,7 +87,10 @@ def test_a_column_called_maximum_is_no_superlative(site, tmp_path):
 
 def test_the_highest_when_the_task_names_no_month():
     el = {"sel": "table > tr:nth-child(3) > td", "col": "highest temperature"}
-    assert best_by_place({"summary": "what is the highest temperature in {city}?", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
+    two = {"sel": "table > tbody > tr:nth-child(3) > td:nth-child(2)", "label": "jul", "asked": False}  # a table of two columns
+    assert best_by_place({"summary": "what is the highest temperature in {city}?", "answer": {"el": two, "pre": "Jul "}, "steps": [], "start_url": "http://x/"})
+    for more in ({}, {"around": "month rain highest temperature"}):
+        assert best_by_place({"summary": "what is the highest temperature in {city}?", "answer": {"el": el, "pre": "Jul 14.6 ", **more}, "steps": [], "start_url": "http://x/"})
 
 
 def test_the_highest_of_a_column_is_still_a_superlative():

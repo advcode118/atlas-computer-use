@@ -335,11 +335,14 @@ def best_by_place(skill: dict) -> bool:
     best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
     of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
     row = re.match(r"[^\W\d_]{3,}", _low(spec.get("pre")))
-    if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))} and row and re.search(rf"\b{re.escape(row[0])}", _low(skill.get("summary"))):
-        return False  # "the mean daily maximum in July": what its column is called, and the task names the row
+    if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:  # it is what its column is called
+        if "{" in str(spec.get("pre") or "") or row and re.search(rf"\b{re.escape(row[0])}", _low(skill.get("summary"))):
+            return False  # "the mean daily maximum in July": the task names the row
+        if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
+            return True  # "the highest temperature in {city}" was in the row of July there
     return bool(of and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
                 and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
-                and not el.get("label") and not el.get("lead")
+                and not (el.get("label") and el.get("asked") is not False) and not el.get("lead")  # "Jul 27.3", where no month was asked for
                 and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]] + [skill["start_url"]]), re.I))
 
 
