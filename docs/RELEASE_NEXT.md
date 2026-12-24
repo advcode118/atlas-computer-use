@@ -18,6 +18,8 @@ Saved steps from 1.2.0 can be kept. The new rule is worked out each time a route
 - **What a page does by itself after a yes.** You allow an order; if the page then also cancels or deletes something by itself, that goes out as well. A first fix could leave a real order half done, so it was not merged (#398).
 - **Wrong hold through an unusual button.** A value nobody typed, which the result's heading repeats, with a button that sounds like a question ("Get room"), a button that only opens a page ("Hold room"), or a link whose address a script sets. The old value can still be sent.
 - **Ways to send that are not seen:** a timer that sends nothing at first, an answer that streams for longer than 1.5 s, a page that keeps asking for its status, and the requests of a pop-up window.
+- **Opening an address can itself do something.** When saved read-only steps run ahead, a page with a frame that opens an acting address (`/cancel/12`), or a link that the site sends on to one, still reaches the site. So does a WebSocket opened by a worker, a last message a frame sends as the window closes, and a link called "Accept invite", which is taken for a cookie notice. Found on 24 Dec by the review of #400.
+- After a first step that fails because something covers the button, what the page sends later is treated as if the step had been done.
 - The words that mark a step as one that commits are English. The approval is a safeguard, not a guarantee.
 
 ## Repeats that now ask the model
