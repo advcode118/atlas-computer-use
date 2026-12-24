@@ -73,3 +73,15 @@ def test_what_the_route_finds_out_is_not_typed_into_it():
     assert fits("Find monthly payment on $9,200 at 7.2% over 54 months", principal="9,200") == {**two, "loan": "9,200"}
     said = "Weight in stone of {weight} pounds"
     assert fitted(["weight"], {"mass": "60"}, said, "Weight in stone of 60 kg") is None and fitted(["weight"], {"mass": "60"}, said, "Weight in stone of 60 lbs") == {"weight": "60"}
+    assert fitted(["hex"], {"color": "#e76f51"}, "Find closest websafe color for {hex}", "Find the closest websafe color of the hex color #e76f51") == {"hex": "#e76f51"}
+
+
+def test_one_of_a_kind_left_on_both_sides():
+    route = {"summary": "Redundancy pay on {date}, age {age}, {years} full years, \u00a3{weekly_pay} weekly", "params": ["age", "date", "weekly_pay", "years"], "steps": [
+        {"verb": "fill", "value": f"{{{n}}}", "target": {"name": n}} for n in ("age", "date", "weekly_pay", "years")], "kinds": {"age": "number", "date": "day", "weekly_pay": "number", "years": "number"}}
+    given = {"date": "3 June 2025", "age": "34", "years": "7"}
+    task = "Redundancy pay on 3 June 2025, age 34, 7 full years, gross wage \u00a3600"
+    assert loosely(route, {**given, "wage": "600"}, task)[0] == {**given, "weekly_pay": "600"}
+    assert loosely(route, {**given, "wage": "600", "bonus": "50"}, task + " and a bonus of \u00a350") is None  # which of the two?
+    assert loosely(route, {**given, "wage": "600"}, task.replace("\u00a3", "$")) is None
+    assert loosely(route, {**given, "wage": "600"}, task + " a month") is None

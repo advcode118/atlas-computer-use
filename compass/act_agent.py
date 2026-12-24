@@ -241,13 +241,16 @@ def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str
     return out
 
 
+_BETWEEN = frozenset("over under through during between until per".split())
+
+
 def _next_to(text: str, values: dict[str, str]) -> tuple[set[str], set[str]]:
     """The words that say something right before and right after the things a task names: "which team beat {team}" or "did {team} beat"."""
     text = re.sub(r"https?://\S+", " ", text).casefold()
-    for v in sorted((str(v).casefold() for v in values.values() if v), key=len, reverse=True):
+    for v in sorted((str(v).casefold() for v in values.values() if v and not re.search(r"\d", str(v))), key=len, reverse=True):  # a number has only labels beside it
         text = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", "*", text)
     text = re.sub(r"\{[^{}]*\}", "*", text)
-    said = lambda words: {_stem(w) for w in words if w not in _PLAINLY and w not in _LITTLE and w not in ("over", "under", "through", "during", "between", "until", "per")}  # noqa: E731
+    said = lambda words: {_stem(w) for w in words if w not in _PLAINLY and w not in _LITTLE and w not in _BETWEEN}  # noqa: E731
     return said(re.findall(r"([^\W\d_]+) (?:the |an? )?(?=\*)", text)), said(re.findall(r"\* ([^\W\d_]+)", text))
 
 
@@ -352,7 +355,7 @@ def _no_input(said: str, gap: str, name: str, value: str, task: str) -> bool:
     """Can this value not be what a saved route has under ``gap``? "$425 monthly payment" is no {loan} where the monthly payment is what the
     route finds out, whatever the client calls it, nor are 60 kg its "{weight} pounds"."""
     one = lambda w: _UNITS.get(w) or _UNITS.get(_stem(w)) or _stem(w)  # noqa: E731
-    words = lambda t: {one(w) for w in re.findall(r"[a-z]{4,}", t.casefold())}  # noqa: E731
+    words = lambda t: {one(w) for w in re.findall(r"[a-z]{4,}", t.casefold()) if w not in _PLAINLY and w not in _BETWEEN}  # noqa: E731
     low, at = task.casefold(), rf"(?<![\w.,]){re.escape(value.casefold())}"
     places = list(re.finditer(at + r"(?!\w|[.,]\d)", low))
     gaps = list(re.finditer(rf"\{{{re.escape(gap)}(?::\w+)?\}}", said))
@@ -361,9 +364,14 @@ def _no_input(said: str, gap: str, name: str, value: str, task: str) -> bool:
         known = set(_UNITS.values()) | {"lb"}
         if mine and its and (mine[0] != its[0] and {mine[0], its[0]} <= known or len(mine) == len(its) == 2 and mine[1] != its[1] or mine[0] == its[0] and mine[0] in _MONEY and len(mine) != len(its)):
             return True
+    beside = re.search(r"((?:[a-z]+ ){1,2})\W?$", low[:places[0].start()]) if places else None
+    label = beside[1].split() if beside else []
+    label = label[-1:] if label and (label[0] in _LITTLE or label[0] in _PLAINLY) else label  # what it is called right before it
+    if label and label[-1] not in _LITTLE and {one(w) for w in label} & {one(w) for w in re.findall(r"[a-z]+", gap.lower())}:
+        return False  # "the hex color #e76f51" for {hex}, though a color is also what the route finds
     called = words(re.sub(r"[_\W]+", " ", name)) | {one(m[1]) for m in re.finditer(rf"([a-z]{{4,}}) (?:of|is|was) \W?{at}(?![\d.,]*\d)", low)} | {
         w for m in re.finditer(rf"{at}((?: [a-z]{{3,}}){{1,2}})", low) for w in words(m[1])}
-    its_own = words(gap.replace("_", " ")) | {w for g in gaps for w in words((re.match(r"\W*((?: ?[a-z]{3,}){1,2})", said[g.end():].casefold()) or [""])[0])} | {
+    its_own = words(gap.replace("_", " ")) | {w for g in gaps for w in words((re.match(r"\W*((?: ?[a-z]{3,}){1,3})", said[g.end():].casefold()) or [""])[0])} | {
         w for g in gaps for w in words((re.search(r"([a-z]{4,}) (?:of|is|was|:)? ?\W?$", said[:g.start()].casefold()) or [""])[0])}
     return bool((called - its_own) & words(re.sub(r"\{[^{}]*\}", " ", said)))
 
@@ -385,7 +393,7 @@ def fitted(params: list[str], values: dict[str, str], said: str = "", task: str 
     return out if len(out) == len(params) and not left else None
 
 
-_KIN = [{"from", "start", "begin", "since", "between"}, {"to", "end", "until", "till", "through"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
+_KIN = [{"from", "start", "begin", "since", "between", "origin"}, {"to", "end", "until", "till", "through", "destination"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
 
 
 def by_unit(route: dict, task: str, given: dict[str, str]) -> dict[str, str] | None:
@@ -433,6 +441,14 @@ def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[st
             rivals = [q for q in route["params"] if q not in out and q != p and len(fit) == 1 and _kind_ok(q, fit[0], left[fit[0]]) and same(q, fit[0])]
             if len(fit) == 1 and not rivals:
                 out[p] = left.pop(fit[0])
+    said = route.get("summary") or ""
+    spots = lambda text, rx: [_unit_beside(text, *m.span()) for m in re.finditer(rx, text)]  # noqa: E731
+    wants = {p: got[0] for p in route.get("params") or [] if p not in out and kinds.get(p) == "number" and len(got := spots(said, rf"\{{{re.escape(p)}\}}")) == 1 and got[0]}
+    has = {n: got[0] for n, v in left.items() if kind_of(v) == "number" and len(got := spots(task, rf"(?<![\w.,]){re.escape(v)}(?!\w|[.,]\d)")) == 1 and got[0]}
+    for p, unit in wants.items():  # "wage" for {weekly_pay}: the only pounds left on both sides
+        fit = [n for n, u in has.items() if u == unit and n in left]
+        if len(fit) == 1 and list(wants.values()).count(unit) == 1 and not _no_input(said, p, fit[0], left[fit[0]], task):
+            out[p] = left.pop(fit[0])
     needed = acting_params({**route, "shown": None})
     if len(rest := [p for p in route.get("params") or [] if p not in out and p in needed]) == 1:
         # the one word nobody else has a use for
