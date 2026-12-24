@@ -2243,7 +2243,7 @@ class ActionRunner:
         # the number that chose the page, where the page says it: another one's has that one's number
         by_address = json.dumps([[s.get("value") if s["verb"] == "goto" else "", s.get("leads"), (s.get("after") or {}).get("url")] for s in steps] + [skill["start_url"]])
         skill["says_number"] = [n for n in skill["makes"] if "{" + n in by_address and says_number(text, params[n])]
-        skill["says_none"] = bool(NO_RESULT.search(text))
+        skill["says_none"], skill["length"] = bool(NO_RESULT.search(text)), len(text)  # how much it said: see ``AgentActions._lacks``
         skill |= {k: True for k in ("seen", "struck") if out.get(k)}
         if not moved and not any((s.get("after") or {}).get("url") for s in steps):
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))

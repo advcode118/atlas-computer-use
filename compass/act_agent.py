@@ -931,10 +931,10 @@ class AgentActions:
         store = self.eng.store
         tab, ok, why, answer, line, skill = got
         if how in ("likely", "ahead") and web.held_back and tab is not None:  # the page may lack what it asked for
-            if not ok or allow_sends or self._lacks(web, tab, answer):
+            if why not in ("", "answer_missing") or allow_sends or self._lacks(web, tab, skill, answer if ok else None):
                 self._shut(tab, web)
                 return {"ok": False, "status": "approval_required", "error": "the page asks to send something before it shows everything"}
-            how, answer = "ahead", None
+            how = "ahead"
         if how == "pieces":
             trace.mode = "pieces"
         elif how == "ahead" and tab is not None and (ok or why == "answer_missing"):
@@ -1022,26 +1022,29 @@ class AgentActions:
         said = {**(skill.get("unused") or {}), **values}
         named = says(task, said, names=True) - says(task, said) - says(skill["summary"], said, names=True)  # "the discount on ... with {discount} off"
         mine, its = which(task, said), which(skill["summary"], {})  # a number of its own summary is a value that was not told apart
+        shown = answer
         if named or asks_other(task, skill["summary"], said) or mine - its or any(not x[0].isdigit() for x in its - mine):
-            answer = None  # the page may well have it, but not where the other one's stood
-        out = self._page(s, status="driving", look=look, result=(answer is not None and not skill.get("unused")))
+            shown = None  # the page may well have it, but not where the other one's stood
+        out = self._page(s, status="driving", look=look, result=(shown is not None and not skill.get("unused") and not web.held_back))
         if web.held_back:  # also what came while the page was looked at
-            if allow_sends or self._lacks(web, tab, answer):
+            if allow_sends or self._lacks(web, tab, skill, answer):
                 self._end(s, "")
                 return {"ok": False, "status": "approval_required", "error": "the page asks to send something before it shows everything"}
-            answer = None
+            shown = None
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
-                              **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}
+                              **({"its_answer": shown, **({"on_the_line": squash(line)[:200]} if line and squash(line) != shown else {})} if shown is not None else {})}
         out["hint"] = ("Saved steps ran with your values. " + ("Mind held_back before you answer from this page." if web.held_back else
                                                                "If this page answers the task, tell the user; act_done is only needed to save this wording.")
                        + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
         return out
 
     @staticmethod
-    def _lacks(web: Web, tab: Tab, answer: str | None) -> bool:
-        """Something the page posted by itself was held back. Does it look as if the page needed that for what it shows?"""
+    def _lacks(web: Web, tab: Tab, skill: dict, answer: str | None) -> bool:
+        """Something the page posted by itself was held back. Does it look as if the page needed that for what it shows? Without the
+        saved answer to go by, it has to say about as much as the page did when the way was learned."""
         text = tab.state()[1]
-        return any(_SEARCHY.search(x) for x in web.held_back) or re.fullmatch(r"\D*0(?:[.,]0+)?\D*", answer or "") is not None or bool(NO_RESULT.search(text) or _BARE.search(text))
+        return any(_SEARCHY.search(x) for x in web.held_back) or bool(NO_RESULT.search(text) or _BARE.search(text)) or (
+            len(text) < 0.6 * skill.get("length", 1e9) if answer is None else re.fullmatch(r"\D*0(?:[.,]0+)?\D*", answer) is not None)
 
     def _signed_out(self, tab: Tab | None, web: Web, url: str, *, close_on_fail: bool = True) -> dict[str, Any] | None:
         login = getattr(web, "login", None)

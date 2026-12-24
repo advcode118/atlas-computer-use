@@ -57,7 +57,7 @@ _NO_DATA = re.compile(
     r"|mc\.yandex\.(?:ru|com)|analytics\.google\.com|pubgw\.yahoo\.com|(?:[\w-]+-)?id5-sync\.com|ad-delivery\.net|privacymanager\.io|raptive\.com|clarity\.ms|media\.net|ay\.delivery|nr-data\.net|sentry\.io|applicationinsights\.azure\.com|bat\.bing\.com|px\.ads\.linkedin\.com|(?:analytics|ct)\.(?:tiktok|pinterest)\.com)(?=/|$)"
     r"|/openrtb2?/|/g/collect$|\d\.(?:ts|m4s)$|\.m3u8$", re.I)
 # A count of visitors and nothing else, by the address on the site itself: "/stats", "/events" or "/hits" may be what a page shows.
-_COUNTS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|rum|pixel|hit|counter)(?:[/.]|$)|/cdn-cgi/|/log_?events?\b|page-?views?\b|web-?vitals|csp-?report|/monorail/", re.I)
+_COUNTS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|rum|pixel|hit|counter)(?:[/.]|$)|/cdn-cgi/|/log_?events?\b|page-?views?\b|web-?vitals|csp-?report|/monorail/|/gen_?204\b", re.I)
 # What a search or a query is posted with when it also changes something.
 _ALSO_ACTS = re.compile(r"""^\s*mutation\b|["']query["']\s*:\s*["'](?:\s|\\n)*mutation\b|(?:^|[&,{\s"'])(?:save|subscribe|newsletter|notify|alert|opt_?in)\w*["']?\s*[=:]\s*["']?(?:1|true|on|yes)\b""", re.I)
 

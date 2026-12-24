@@ -292,6 +292,20 @@ def test_an_answer_that_would_be_likely_is_not_given_when_something_was_held_bac
     assert "held_back" not in second and not _sent(srv)
 
 
+@pytest.mark.parametrize("short", [False, True])
+def test_a_page_without_the_saved_line_is_only_kept_when_it_says_as_much_as_it_did(tmp_path, site, short):  # noqa: F811
+    """What the offers cost is written another way now. Whether the page lacks something is told by how much it says."""
+    pages = _shop()
+    real = lambda path, q, cookie: pages(path, q, cookie) if path != "/offer/jam" else f"<h1>jam</h1>{'' if short else LONG}<p>Lasts 3 days</p>{COUNT}"  # noqa: E731
+    srv, ag = site(real), _agent(tmp_path)
+    out = ag.start("What is the price on the tea offer?", srv.url + "/", values={"thing": "tea"})
+    ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "tea")}])
+    assert ag.done(out["session_id"], "12", "Price: 12")["learned"]
+    out = ag.start(ASK, srv.url + "/", values={"thing": "jam"})
+    assert ("saved_steps" in out) is not short and ("held_back" in out) is not short and out["status"] == "driving", out
+    ag.close(out["session_id"])
+
+
 def test_the_note_goes_once_the_client_has_opened_another_page(tmp_path, site):  # noqa: F811
     ag, srv, now, _ = _open(tmp_path, site)
     now.offer = COUNT + "<a href='/offer/rice'>rice</a>"
