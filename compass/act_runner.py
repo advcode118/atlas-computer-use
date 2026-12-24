@@ -971,6 +971,7 @@ class ActionRunner:
         if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
             tab.brisk = False
             tab.settle()  # a result that appears within the page may come from anywhere
+        tab.catch_up()
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
         if (spec.get("list") or {}).get("more"):
@@ -1144,6 +1145,7 @@ class ActionRunner:
         if spec.get("kind") != "pattern" or spec.get("row") or len(re.findall(r"[^\W\d_]{3,}", _GAP.sub(" ", f"{spec.get('pre')} {spec.get('post')}"))) < 2:
             return None
         tab.settle()
+        tab.catch_up()
         answer, line, _ = self._read(tab, skill, tab.state()[1], values, False, exact)
         return (answer, line) if answer is not None else None
 
@@ -1894,6 +1896,7 @@ class ActionRunner:
         return why
 
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
+        tab.catch_up()
         if data.get("table"):
             text = _low(tab.state()[1])
             lost = [v for r in data["table"]["rows"] for v in r if v and _low(v) not in text]
