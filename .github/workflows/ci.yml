@@ -53,7 +53,7 @@ jobs:
       - run: pip install -e '.[dev,mcp]' -r atlas/requirements-postgres.txt
       - run: python -m playwright install --with-deps chromium
       - run: ruff check .
-      - run: pytest -q -n 3 bench/test_harness.py tests  # 19 minutes one at a time
+      - run: pytest -q -n 4 --durations=0 --durations-min=0.05 bench/test_harness.py tests
 
   atlas:
     name: Atlas tests
@@ -91,4 +91,4 @@ jobs:
         working-directory: atlas
         env:
           ATLAS_TEST_PG_URL: postgresql://atlas:atlas@127.0.0.1:${{ job.services.postgres.ports[5432] }}/atlas_test
-        run: python -m pytest -q tests
+        run: python -m pytest -q --durations=0 --durations-min=0.05 tests
