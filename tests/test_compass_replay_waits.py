@@ -313,9 +313,9 @@ def test_what_was_allowed_and_comes_a_moment_after_the_click_is_not_lost_at_clos
 def test_adverts_are_not_waited_for_and_any_other_site_is():
     of = lambda u: bool(_NO_DATA.search("".join(urlsplit(u)[1:3])))  # noqa: E731
     for u in ("https://mc.yandex.com/webvisor/215359?x=1", "https://g.ezoic.net/detroitchicago/ce.gif", "https://t.teads.tv/track?a=1", "https://region1.google-analytics.com/g/collect?v=2",
-              "https://prebid-eu.production.adthrive.com/openrtb2/auction", "https://cdn.x.com/a/file-5928k-00004.ts", "https://o1.ingest.sentry.io/api/1/envelope/"):
+              "https://prebid-eu.production.adthrive.com/openrtb2/auction", "https://cdn.x.com/a/file-5928k-00004.ts", "https://o1.ingest.sentry.io/api/1/envelope/", "https://lb.eu-1-id5-sync.com/lb/v1", "https://region1.analytics.google.com/measurement/conversion?x=1"):
         assert of(u), u
-    for u in ("https://api.shop.com/price/12", "https://api.parcels.com/track/12", "https://d1.cloudfront.net/data.json", "https://x.algolia.net/1/indexes/a/query", "https://firestore.googleapis.com/v1/a",
+    for u in ("https://api.shop.com/price/12", "https://api.parcels.com/track/12", "https://d1.cloudfront.net/data.json", "https://x.algolia.net/1/indexes/a/query", "https://firestore.googleapis.com/v1/a", "https://www.google.com/maps/data",
               "https://media.network.com/a", "https://teadsomething.com/a", "https://www.criteria.com/list", "https://api.site.com/analytics/page/3", "https://shop.com/teads.tv/x"):
         assert not of(u), u
 

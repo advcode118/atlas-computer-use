@@ -52,9 +52,9 @@ _PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googlet
 # names of those who run them, or an address that only an advert auction has. Whoever is not known here may bring data.
 _NO_DATA = re.compile(
     r"^[^/]*(?:^|\.)(?:(?:google-?analytics|googletagmanager|googlesyndication|googleadservices|doubleclick|2mdn|teads|ezoic|adthrive|rubiconproject|3lift|smartadserver|optable|criteo|pubmatic"
-    r"|openx|adnxs|amazon-adsystem|casalemedia|indexww|sharethrough|taboola|outbrain|quantserve|scorecardresearch|hotjar|mixpanel|amplitude|fullstory|bugsnag|liadm|id5-sync|33across|gumgum|sovrn|lijit|bidswitch"
+    r"|openx|adnxs|amazon-adsystem|casalemedia|indexww|sharethrough|taboola|outbrain|quantserve|scorecardresearch|hotjar|mixpanel|amplitude|fullstory|bugsnag|liadm|33across|gumgum|sovrn|lijit|bidswitch"
     r"|adsrvr|ttdcdn|demdex|omtrdc|brainlyads|trustedstack|akctvcontrol|smartlook|mouseflow|crazyegg|chartbeat|parsely|adform|yieldmo|connatix|primis)\.[a-z.]{2,6}"
-    r"|mc\.yandex\.(?:ru|com)|clarity\.ms|media\.net|ay\.delivery|nr-data\.net|sentry\.io|applicationinsights\.azure\.com|bat\.bing\.com|px\.ads\.linkedin\.com|(?:analytics|ct)\.(?:tiktok|pinterest)\.com)(?=/|$)"
+    r"|mc\.yandex\.(?:ru|com)|analytics\.google\.com|pubgw\.yahoo\.com|(?:[\w-]+-)?id5-sync\.com|ad-delivery\.net|privacymanager\.io|raptive\.com|clarity\.ms|media\.net|ay\.delivery|nr-data\.net|sentry\.io|applicationinsights\.azure\.com|bat\.bing\.com|px\.ads\.linkedin\.com|(?:analytics|ct)\.(?:tiktok|pinterest)\.com)(?=/|$)"
     r"|/openrtb2?/|/prebid\b|/g/collect\b|\.(?:m3u8|ts|m4s)$", re.I)
 # What a search or a query is posted with when it also changes something.
 _ALSO_ACTS = re.compile(r"""^\s*mutation\b|["']query["']\s*:\s*["'](?:\s|\\n)*mutation\b|(?:^|[&,{\s"'])(?:save|subscribe|newsletter|notify|alert|opt_?in)\w*["']?\s*[=:]\s*["']?(?:1|true|on|yes)\b""", re.I)
