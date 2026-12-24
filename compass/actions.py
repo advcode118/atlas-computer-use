@@ -40,7 +40,7 @@ from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata,
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
+from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, another_act, commits, commits_request, grave_question, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
@@ -59,6 +59,7 @@ STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
+WAITS = ("wait", "scroll")  # steps that do nothing to the page
 _CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|complete the verification|press (?:&|and) hold|"
                         r"checking your browser|security verification|just a moment", re.I)
 
@@ -1489,6 +1490,10 @@ class Tab:
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
         self.committed = ""  # what the last step committed to, as its control says
+        self._agreed: str | None = ""  # the words of what was said yes to; None: not known
+        self._asked = ""  # what the last yes was asked for after the page itself had stopped a step
+        self._doing = False  # a step is being done, on the page it was started on
+        web._strays = self._strays
         self._unasked: list[str] = []  # browser dialogs refused because nobody had said yes
         if self.confirm is not None:
             web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
@@ -1563,6 +1568,9 @@ class Tab:
             except Exception:  # noqa: BLE001
                 pass
 
+        def moved(frame):  # what comes from now on is the next page's own
+            self._doing = self._doing and frame.parent_frame is not None
+
         def dialog(d):
             try:
                 self.dialogs.append(squash(d.message)[:300])
@@ -1584,6 +1592,7 @@ class Tab:
         page.on("response", answered)
         page.on("dialog", dialog)
         page.on("download", download)
+        page.on("framenavigated", moved)
 
     def _capture_download(self, dl: Any) -> None:
         """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
@@ -2056,14 +2065,24 @@ class Tab:
                 return loc.evaluate(script, arg, timeout=8000)  # it is there; the page was busy
             raise Gone("the element is gone from the page") from None
 
+    def _strays(self, method: str, url: str, opens: bool) -> bool:
+        """With sending allowed: is this something the page does by itself that no yes covers? On the page a step is done on, all
+        that comes while it is being done is taken for its own."""
+        web = self.session._web
+        if self._doing and web._acted and not web._waits or self._agreed is None:
+            return False
+        return (self.cleared or not web._acted or web._waits) and another_act(self._agreed, method, url, opens)
+
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
         """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
         and invalidate immediately if live page values drift between approval and execution."""
         self.cleared, self.committed = cleared, ""
+        if verb not in WAITS:
+            self._agreed, self._asked = self._asked or (None if cleared else ""), ""
         self._unasked.clear()
         if verb == "upload":
             meta = attachment_metadata(value)
-            self.committed = "disclose a local file"
+            self.committed = self._agreed = "disclose a local file"
             if self.confirm is not None and not cleared:
                 preview = capture_commit_preview(
                     self, action="upload", effect=self.committed, sel=sel,
@@ -2080,6 +2099,8 @@ class Tab:
         else:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
         self.committed = commits("click" if verb != "press" else verb, value, about)
+        if self.committed or not cleared:
+            self._agreed = f"{self.committed} {str(about.get('submit' if verb == 'press' else 'name') or '')[:80]} {self._agreed or ''}"
         if self.committed and self.confirm is not None and not cleared:
             ctrl = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
             preview = capture_commit_preview(
@@ -2110,7 +2131,7 @@ class Tab:
     def _confirmed(self, about: dict[str, Any]) -> None:
         if not self.confirm(about):
             raise NeedsConfirm(about)
-        self.cleared = True
+        self.cleared, self._asked = True, str(about.get("dialog") or "")
 
     def _confirmed_bound(
         self,
@@ -2175,6 +2196,13 @@ class Tab:
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
+        self._doing = True
+        try:
+            self._do(verb, sel, value, sel2, cleared, calendar)
+        finally:
+            self._doing = False
+
+    def _do(self, verb: str, sel: str, value: str, sel2: str, cleared: bool, calendar: str) -> None:
         s = self.session
         self._ask(verb, sel, value, cleared)
         self._say = str(value or "") if verb == "click" else ""
@@ -2184,7 +2212,7 @@ class Tab:
             self._typed = str(value or "")
         elif verb == "press" and re.fullmatch(r"enter", str(value or "Enter"), re.I):
             self.fresh_offers(self._typed)  # Enter takes the first of them
-        s._web._acted, s._web._step = True, self._purpose(verb, sel, value)
+        s._web._acted, s._web._waits, s._web._step = True, verb in WAITS, self._purpose(verb, sel, value)
         s._touched = True
         opens: list[bool] = []
         comes: list[tuple[int, str]] = []  # the link is to a file: how many there were, and the page it stands on
