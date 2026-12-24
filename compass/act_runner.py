@@ -1285,8 +1285,13 @@ class ActionRunner:
         # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
         # looked for by both names. And where the answer was the name itself ("Found Nerds"), it has to be that again
         whose, el = spec.get("whose") or {}, fill_in(spec["el"], values) if spec.get("el") else None
+        if el and re.match(r"[#*\u2020\u2021\u00a7]+ ", got[0]) and (cell := tab.read_el(el)) and squash(cell) == re.sub(r"^\S+ ", "", got[0]):
+            got = (cell, *got[1:])  # the mark belongs to the name before it ("Red lentils # 21")
+        # "The past tense of teach is taught.": the line says whose it is in the same words as when it was learned, and nothing else
+        line = {n for n in re.findall(r"\{(\w+)\}", str(spec.get("pre") or "")) if got[2] == "line" and re.search(r"\} \w+[^{}]* $", str(spec["pre"]))
+                and _low(got[1]).startswith(_low(fill_in(spec["pre"], values) + got[0]))}
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
-        values = {n: v for n, v in values.items() if "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
+        values = {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]

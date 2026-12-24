@@ -188,6 +188,23 @@ def test_other_pages_never_answer_for_another_one_either(search, tmp_path, which
     assert all(got[n] in (None, x) for n, x in want.items()), got
 
 
+def test_a_line_that_names_it_is_enough(search, tmp_path):
+    rows = {"forgive": [("forgive", "forgave")], "teach": [("teach", "taught")], "steal": [("steel", "steeled")]}
+    url = search(listing("<div><p>The past tense of {n} is {i}.</p><ul><li>Forms: <b>{i}</b></li></ul></div>", rows, "<h2>What is the past tense of {q}?</h2>"))
+    a = Actor([{"steps": [("fill", ("textbox", "Name"), "forgive"), ("click", ("button", "Search"), "")]},
+               {"done": True, "answer": "forgave", "evidence": "The past tense of forgive is forgave.", "params": {"verb": "forgive"}}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act("what is the past tense of forgive?", url, fallback=False).learned
+        for verb, want in (("teach", "taught"), ("steal", None)):
+            a.turns = [{"done": False, "impossible": "asked the model"}]
+            assert e.act(f"what is the past tense of {verb}?", url, fallback=False).answer == want
+
+
+def test_the_mark_after_a_name_is_no_part_of_the_answer(search, tmp_path):
+    url = search(listing("<tr><td>{n}</td><td>{i}</td><td>15</td></tr>", {"rye bread": [("Rye bread", "62")], "red lentils": [("Red lentils #", "21")]}))
+    assert repeats(url, tmp_path / "c.sqlite", "what is the index of {}?", ("Rye bread", "62"), ["Red lentils"], "Rye bread", "Rye bread 62 15") == {"Red lentils": "21"}
+
+
 def test_a_heading_that_repeats_the_search_says_nothing(search, tmp_path):
     rows = {"emil sutovsky": [("Sutovsky, Emil", "2802007")], "nigel short": [("Short, N.", "400999")]}
     url = search(listing("<li><b>{n}</b> <span>{i}</span></li>", rows, "<section><h2>Players named {q}</h2>"))
