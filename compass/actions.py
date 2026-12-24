@@ -705,8 +705,11 @@ _BESIDE = _LABEL + r"""
     return [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
+  // "Weeks:" before the 10 in the same line, which says what it is on a card that is drawn with other classes too
+  const before = e => { const t = norm(e.parentElement.innerText), i = t.indexOf(norm(e.innerText)), x = i > 0 ? low(t.slice(0, i)).trim() : ''; return /^[\p{L} ]{2,30}:$/u.test(x) ? x : ''; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
+      if (!f.length && b.before) f = [...A.querySelectorAll(':scope > ' + b.rel.replace(/\.(?:\\.|[^ .:>\\])+/g, ''))].filter(x => before(x) === b.before);
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
@@ -723,7 +726,7 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
         if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
         parts.unshift(x); }
-      const b = { up: k, rel: parts.join(' > ') }; if (t) { b.name = nameWith(t, value);
+      const b = { up: k, rel: parts.join(' > ') }; if (before(here[0])) b.before = before(here[0]); if (t) { b.name = nameWith(t, value);
         // which of the row's cells: the only one that looks so (the winner in bold), else the one under a heading that is asked for
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
@@ -3465,7 +3468,17 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         # Enter in a box that offers as one types does nothing until its offers are in: once more, then
         again = verb == "press" and re.fullmatch(r"enter", str(value or "Enter"), re.I) and (step.get("target") or {}).get("role") == "combobox" and not (
             step.get("commits") or step.get("sends")) and prev and prev["verb"] == "fill"
-        came = tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=1.0 if again else 2.0)
+        # a click that was to open another page and did nothing at all: the page was not ready for it. Once more, unless something was sent
+        dead = verb == "click" and step["after"].get("url") and not (step.get("commits") or step.get("sends")) and not alts and not banner and _path_key(
+            fill_in(step["after"]["url"], values)).partition("?")[0] != _path_key(before_url).partition("?")[0]
+        sent = len(tab.sent)
+        came = tab.wait_until(landed, 2.5 if dead else STEP_POST_WAIT_S, quiet_s=1.0 if again else 2.0)
+        if not came and dead:
+            still = tab.state()[0] == before_url and len(tab.sent) == sent and not tab.loading() and tab.resolve(spec)
+            if still and still.get("ok"):
+                tab.act(verb, still["sel"], value, sel2)
+                info["again"] = True
+            came = tab.wait_until(landed, STEP_POST_WAIT_S - (0 if still else 2.5), quiet_s=2.0)
         if not came and again and tab.focused(str(fill_in(prev.get("value") or "", values))):
             tab.act(verb, sel, value, sel2)
             info["again"] = True
@@ -3651,6 +3664,8 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
             name = " ".join(words[i:i + n])
             if sum(w[0].isupper() for w in words[i:i + n]) >= 2 and len(re.findall(_bounded(name), rest)) == 1 and not any(
                     _low(name) in _low(v) or _low(v) in _low(name) for v in params.values()):
+                if squash(spec["pre"]).endswith(name + ":"):
+                    return ""  # "Listing Date: 25 January 1954" says what it is, whatever it is about
                 return name
     return ""
 

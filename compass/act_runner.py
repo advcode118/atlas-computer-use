@@ -323,7 +323,10 @@ def best_by_place(skill: dict) -> bool:
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
     best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-    return bool(best.search(str(skill.get("summary") or "")) and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
+    of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
+    if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:
+        return False  # "the mean daily maximum" is what its column is called
+    return bool(of and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
                 and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
                 and not el.get("label") and not el.get("lead")
                 and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]] + [skill["start_url"]]), re.I))
@@ -1045,13 +1048,39 @@ class ActionRunner:
     def _named_by(step: dict, values: dict[str, str]) -> str:
         """The value of the task that says by name what this step clicks."""
         t = step.get("target") or {}
-        gaps = re.findall(r"\{(\w+)\}", str(t.get("name") or "")) if step["verb"] == "click" else []
-        return _low(values.get(gaps[0])) if len(gaps) == 1 else ""
+        gaps = dict.fromkeys(re.findall(r"\{(\w+)\}", str(t.get("name") or ""))) if step["verb"] == "click" else {}
+        return " | ".join(_low(values.get(n)) for n in gaps) if all(values.get(n) for n in gaps) else ""
+
+    @staticmethod
+    def _the_only_one(name: str, near: list[dict], values: dict[str, str], task: str) -> dict | None:
+        """The one element whose name says every value that the saved name says, a number beside the same word as there, one the
+        task uses too: "D-Max Sep 2022 - onwards TESTED 2022" for "OLD MODEL {car} Mar {year} - Mar 2026 TESTED {year}". None if two do, or if it
+        names one value only."""
+        words = lambda x: re.findall(r"\{\w+\}|[^\W_]+", _low(x))  # noqa: E731
+        was, gaps = words(name), {n.lower(): v for n, v in values.items() if "{" + n + "}" in name}
+        if len(gaps) < 2:
+            return None
+        asked = {w[:4] for w in words(re.sub(r"https?://\S+", " ", task)) if w.isalpha() and len(w) > 3}
+
+        def fits(e: dict) -> bool:
+            its = words(e.get("name"))
+            for n, v in gaps.items():
+                v = words(v)
+                at = [i for i in range(len(its) - len(v) + 1) if its[i:i + len(v)] == v]
+                if re.search(r"\d", " ".join(v)) and len(" ".join(v)) < 6:
+                    sides = [(was[i - 1] if i else "", was[i + 1] if i + 1 < len(was) else "") for i, w in enumerate(was) if w == "{" + n + "}"]
+                    at = [i for i in at if any(b[:4] in asked and i and its[i - 1] == b or a[:4] in asked and its[i + len(v):i + len(v) + 1] == [a] for b, a in sides)]
+                if not at:
+                    return False
+            return True
+        got = [e for e in near if fits(e)]
+        return got[0] if len(got) == 1 else None
 
     def _which(self, tab: Tab, step: dict, values: dict[str, str], *, task: str, trace: Trace, meter, deadline: float) -> dict | None:
         """The step again, on the element the model says is meant: one short question about the few that could be it, where
         doing the rest of the route afresh takes several long ones. None when there is nothing to choose or no clear choice."""
-        t, value = step["target"], fill_in(re.search(r"\{\w+\}", step["target"]["name"])[0], values)
+        t = step["target"]
+        value = ", ".join(str(values.get(n)) for n in dict.fromkeys(re.findall(r"\{(\w+)\}", t["name"])))
         parts = lambda x: set(re.findall(r"[^\W_]{2,}|\d", _low(x)))  # noqa: E731
         tab.words = task_words(task)
         obs = tab.observe()
@@ -1060,6 +1089,10 @@ class ActionRunner:
         if not near:
             return None
         t0, el = time.monotonic(), None
+        if only := self._the_only_one(t["name"], [e for _, e in near], values, task):
+            target = self._spec(tab, only, only["i"])
+            if not target.get("weak"):
+                return self.picked_step(step, target, values)
         try:
             reply = self.eng._call_llm(meter, system=PICK_SYSTEM, max_out=300, effort="low", tag="act_pick", deadline=deadline, most_s=SHORT_S,
                                        json_schema=PICK_SCHEMA, schema_name="pick", messages=[{"role": "user", "content": json.dumps(
