@@ -42,7 +42,7 @@ from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
-from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
+from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
@@ -1485,6 +1485,12 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self._asked: list[Any] = []  # the requests that may count as sent, in the order they were made
+        self._sent_by: list[Any] = []  # the request behind each one of ``sent``
+        self._whose: dict[Any, tuple] = {}  # the document that made a request: its page and which one of that page's it was
+        self._document: tuple = ()  # the one that is open now
+        self._opens = False  # the step being done opens an address or follows a plain link
+        self.begin: Callable[[], None] | None = None  # called once, right before the next step is done
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -1553,13 +1559,38 @@ class Tab:
         return s._run(work, limit=limit or CALL_S)
 
     def _watch(self, page: Any) -> None:
+        came: list[Any] = []  # the answered request for a page that is about to be shown
+        number = 0
+
+        def counted(request) -> bool:
+            counter = _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)  # visitor statistics
+            return (request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch")
+                    and not (counter and request.resource_type != "document"))
+
+        def asked(request):
+            try:
+                if counted(request):
+                    self._asked.append(request)
+                    if self._its_own(page, request):
+                        self._whose[request] = (page, number)
+            except Exception:  # noqa: BLE001 - nobody knows whose it is
+                pass
+
+        def shown(frame):  # a new document, not another address in the one that is open
+            nonlocal number
+            if frame == page.main_frame and came and came[-1].url.partition("#")[0] == frame.url.partition("#")[0]:
+                number += 1
+                self._document = (page, number)
+                came.clear()
+
         def answered(response):  # not when the reply is read to its end: some pages never do that
             try:
                 request = response.request
-                counter = _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)  # visitor statistics
-                if (request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch")
-                        and not (counter and request.resource_type != "document")):
+                if request.is_navigation_request() and request.frame == page.main_frame:
+                    came[:] = [request]
+                if counted(request):
                     self.sent.append(f"{request.method} {request.url[:200]}")
+                    self._sent_by.append(request)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -1581,9 +1612,34 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
+        page.on("request", asked)
+        page.on("framenavigated", shown)
         page.on("response", answered)
         page.on("dialog", dialog)
         page.on("download", download)
+
+    def _its_own(self, page: Any, request: Any) -> bool:
+        """Did the document that is open in ``page``, or a frame in it, ask for this, and is it nothing that a page needs to show
+        what it is read for? Once a new document has come, the frames of the one before are gone, and what that one still posts names
+        another address."""
+        frame = top = request.frame
+        while top.parent_frame is not None:
+            top = top.parent_frame
+        if top != page.main_frame or frame.is_detached() or request.is_navigation_request() or _SEARCHY.search(urlsplit(request.url).path):
+            return False
+        said = str(request.headers.get("referer") or "")  # to another site often only the site
+        return frame != top or urlsplit(said).path in ("", "/") or said.partition("#")[0] == page.url.partition("#")[0]
+
+    def so_far(self) -> tuple:
+        """Where things stand before a step, for ``by_page``."""
+        return len(self._asked), len(self._sent_by), self._document
+
+    def by_page(self, before: tuple) -> bool:
+        """Was all that was sent since then posted by the page that the step opened, by itself? Not when in doubt: a request of the
+        page before it, of a click's own script, of a form, of another tab, or one made before the step."""
+        asked, sent, document = before
+        return self._opens and not self.cleared and not self.committed and self._document != document and self._document[:1] == (self.session._tab,) and all(
+            self._whose.get(r) == self._document for r in [*self._asked[asked:], *self._sent_by[sent:]])
 
     def _capture_download(self, dl: Any) -> None:
         """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
@@ -2080,6 +2136,7 @@ class Tab:
         """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
         and invalidate immediately if live page values drift between approval and execution."""
         self.cleared, self.committed = cleared, ""
+        self._opens = verb == "goto"
         self._unasked.clear()
         if verb == "upload":
             meta = attachment_metadata(value)
@@ -2100,6 +2157,7 @@ class Tab:
         else:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
         self.committed = commits("click" if verb != "press" else verb, value, about)
+        self._opens = verb == "click" and bool(about.get("link")) and not about.get("button")
         if self.committed and self.confirm is not None and not cleared:
             ctrl = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
             preview = capture_commit_preview(
@@ -2197,6 +2255,9 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
+        if self.begin is not None:
+            self.begin()
+            self.begin = None
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
         if verb == "fill":

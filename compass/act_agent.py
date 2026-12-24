@@ -6,6 +6,7 @@ saved exactly as when Compass's own model drives (``act_runner.ActionRunner``), 
 """
 from __future__ import annotations
 
+import contextlib
 import difflib
 import hashlib
 import json
@@ -21,9 +22,9 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
-from atlas.compass.pageweb import Web, squash
+from atlas.compass.pageweb import _SEARCHY, PageError, Web, squash
 from compass import sessions, several, told
-from compass.act_runner import ActionRunner, called_like, commit_steps
+from compass.act_runner import NO_RESULT, ActionRunner, called_like, commit_steps
 from compass.actions import (
     AMOUNT,
     _low,
@@ -47,7 +48,7 @@ from compass.actions import (
 )
 from compass.approvals import Yes, binding
 from compass.fields import PART_FORMS, kind_of, month_of, only_counts
-from compass.guards import commits_request, only_reads
+from compass.guards import commits_request, only_reads, opens_only
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
 SESSION_S = 1800.0  # how long one session may take in all
 IDLE_S = 600.0  # a session nobody touched for this long is closed
 READ_S = 180.0  # the same for a page that saved steps led to: mostly it is read and left
+_BARE = re.compile(r"(?im)^\W*(?:loading|please wait|one moment)\b.{0,20}$|\b(?:results?|matches|entries|records|found)\s*[:(]\s*0\b(?![.,]?\d)|^\W*0 (?:entries|records|reviews|offers)\b")  # a page without what it asked for; "Items: 0" is a cart
 MOST_STEPS = 20  # in one call: every box of a form and the button after them
 
 
@@ -519,7 +521,8 @@ class AgentActions:
             s.task = task
             s.commit_approved = bool(allow_sends)  # for this task; the last one's does not carry over
             s.web.yes.turn()
-            self._allow(s)
+            if not s.web._sends_nothing:  # else with the client's first step
+                self._allow(s)
             s.tab.words = task_words(task)
             s.tab.start_url = cur_url or s.tab.start_url
             s.tab.start_text = cur_text
@@ -597,6 +600,8 @@ class AgentActions:
                 skill, vals, how, near, guess, ahead = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None, None)
                 if skill is None and other[0]:
                     skill, vals, how = other
+                if allow_sends or login is not None or basic:  # once the client has begun, such a page might send by itself what was held back
+                    guess, ahead = (x if x and not any(opens_only(st) for st in x[0]["steps"]) else None for x in (guess, ahead))
                 if skill is None and guess and not skill_id and not pieces:
                     if (out := self._replay(task, url, site, key, allow_sends, web, *guess, "likely"))["status"] == "approval_required":
                         return afresh()
@@ -608,7 +613,7 @@ class AgentActions:
                 if skill is None and ahead and not skill_id and not pieces and login is None:
                     out = self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look)
                     return afresh() if out["status"] == "approval_required" else out
-            if how == "ahead" and login is not None:
+            if how == "ahead" and (login is not None or (allow_sends or basic) and any(opens_only(st) for st in skill["steps"])):
                 skill = None  # in someone's account a page may change something by being opened
             if skill_id not in ("", "new") and skill is None:
                 web.close()
@@ -631,7 +636,8 @@ class AgentActions:
                         web.close()
                         return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
                                 "error": "the saved route for this task commits to something", "note": "nothing was opened"}
-                return self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look)
+                out = self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look)
+                return afresh() if how == "ahead" and out["status"] == "approval_required" else out
             offered = pieces_for(likeliest([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], task, 40), url, may_send=allow_sends)
             if pieces:
                 joined = join(offered, [{"piece_id": p.get("piece_id"), "params": [{"name": k, "value": v} for k, v in (p.get("values") or {}).items()]}
@@ -703,8 +709,8 @@ class AgentActions:
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
             return gone  # still signed out, or in the wrong account: do nothing there
-        if s.web._sends_nothing:
-            self._allow(s)  # these are the client's own steps again
+        if s.web._sends_nothing:  # these are the client's own steps again, from the first one that is really done
+            s.tab.confirm, s.tab.begin = s.web.yes if s.commit_approved else None, lambda: self._begin(s)
         s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
         try:
             batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history, most=MOST_STEPS)
@@ -768,6 +774,8 @@ class AgentActions:
                              "params": _with_passwords([{**p, "name": gap_name(p.get("name"))} for p in params or []]
                                                        or named_values(s.task, s.given, s.recorded), s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)
+        if ok and s.web.held_back:
+            ok, why = False, "this page asked to send something when it opened, which was held back, so it may lack something; act_start with skill_id=\"new\" opens it the ordinary way"
         if not ok:
             if s.tab.strayed:
                 s.tab.strayed, why = False, f"{why}. The page now shows a later part of the list; go back to its start"
@@ -922,6 +930,11 @@ class AgentActions:
         """The result of a replay, or the page where it stopped for the client to go on from (``s``: in the session it has)."""
         store = self.eng.store
         tab, ok, why, answer, line, skill = got
+        if how in ("likely", "ahead") and web.held_back and tab is not None:  # the page may lack what it asked for
+            if why not in ("", "answer_missing") or allow_sends or self._lacks(web, tab, skill, answer if ok else None):
+                self._shut(tab, web)
+                return {"ok": False, "status": "approval_required", "error": "the page asks to send something before it shows everything"}
+            how = "ahead"
         if how == "pieces":
             trace.mode = "pieces"
         elif how == "ahead" and tab is not None and (ok or why == "answer_missing"):
@@ -1009,14 +1022,29 @@ class AgentActions:
         said = {**(skill.get("unused") or {}), **values}
         named = says(task, said, names=True) - says(task, said) - says(skill["summary"], said, names=True)  # "the discount on ... with {discount} off"
         mine, its = which(task, said), which(skill["summary"], {})  # a number of its own summary is a value that was not told apart
+        shown = answer
         if named or asks_other(task, skill["summary"], said) or mine - its or any(not x[0].isdigit() for x in its - mine):
-            answer = None  # the page may well have it, but not where the other one's stood
-        out = self._page(s, status="driving", look=look, result=(answer is not None and not skill.get("unused")))
+            shown = None  # the page may well have it, but not where the other one's stood
+        out = self._page(s, status="driving", look=look, result=(shown is not None and not skill.get("unused") and not web.held_back))
+        if web.held_back:  # also what came while the page was looked at
+            if allow_sends or self._lacks(web, tab, skill, answer):
+                self._end(s, "")
+                return {"ok": False, "status": "approval_required", "error": "the page asks to send something before it shows everything"}
+            shown = None
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
-                              **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}
-        out["hint"] = ("Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording."
+                              **({"its_answer": shown, **({"on_the_line": squash(line)[:200]} if line and squash(line) != shown else {})} if shown is not None else {})}
+        out["hint"] = ("Saved steps ran with your values. " + ("Mind held_back before you answer from this page." if web.held_back else
+                                                               "If this page answers the task, tell the user; act_done is only needed to save this wording.")
                        + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
         return out
+
+    @staticmethod
+    def _lacks(web: Web, tab: Tab, skill: dict, answer: str | None) -> bool:
+        """Something the page posted by itself was held back. Does it look as if the page needed that for what it shows? Without the
+        saved answer to go by, it has to say about as much as the page did when the way was learned."""
+        text = tab.state()[1]
+        return any(_SEARCHY.search(x) for x in web.held_back) or bool(NO_RESULT.search(text) or _BARE.search(text)) or (
+            len(text) < 0.6 * skill.get("length", 1e9) if answer is None else re.fullmatch(r"\D*0(?:[.,]0+)?\D*", answer) is not None)
 
     def _signed_out(self, tab: Tab | None, web: Web, url: str, *, close_on_fail: bool = True) -> dict[str, Any] | None:
         login = getattr(web, "login", None)
@@ -1031,6 +1059,15 @@ class AgentActions:
         if kind == "wrong_account":
             return {"ok": False, "status": "wrong_account", "error": f"WRONG_ACCOUNT: {why}"}
         return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
+
+    def _begin(self, s: _Session) -> None:
+        """The client does its first step on a page that saved steps opened."""
+        with contextlib.suppress(Exception):
+            s.tab.on(lambda t: t.wait_for_timeout(1))  # what the page asked for by itself meanwhile is judged as before
+        if s.commit_approved and s.web.held_back:  # with this yes the page could send it now, though nobody asked for that
+            raise PageError("not done: the page asks to send something by itself (see held_back). Call act_start with skill_id=\"new\"")
+        self._allow(s)
+        s.web._acted = True  # what the page posts from now on is no longer part of opening it
 
     @staticmethod
     def _allow(s: _Session) -> None:
@@ -1064,6 +1101,9 @@ class AgentActions:
         out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
+        if s.web.held_back:
+            out["held_back"] = ("This page asked to send something by itself when the saved steps opened it. That was held back, so parts of the page may be missing or wrong. "
+                                "If what you need is not plainly there, call act_start with skill_id=\"new\": it opens the page the ordinary way")
         return out
 
     def _get(self, sid: str) -> _Session | None:
