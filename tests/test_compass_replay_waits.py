@@ -314,9 +314,11 @@ def test_what_would_follow_from_a_held_request_is_not_sent_at_close(tmp_path, si
     ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Send")}], ask=lambda about: True)
     go.set()
     time.sleep(0.5)
+    before_close = list(srv.log)
     ag.close(out["session_id"])
     time.sleep(0.4)
-    assert ("GET", "/go") in srv.log and not [x for x in srv.log if x[0] != "GET"]
+    assert ("GET", "/go") in before_close and ("GET", "/tok") not in before_close
+    assert ("GET", "/tok") in srv.log and not [x for x in srv.log if x[0] != "GET"]
 
 
 @pytest.mark.parametrize("name, first", [("Send", 0), ("Save", 0), ("Send", 0.3)])

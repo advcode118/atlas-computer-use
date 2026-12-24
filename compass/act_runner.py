@@ -333,10 +333,16 @@ def best_by_place(skill: dict) -> bool:
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
     best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-    of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
-    row = re.match(r"[^\W\d_]{3,}", _low(spec.get("pre")))
+    summary = _low(skill.get("summary"))
+    of = {_low(x) for x in best.findall(summary)}
     if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:  # it is what its column is called
-        if "{" in str(spec.get("pre") or "") or row and re.search(rf"\b{re.escape(row[0])}", _low(skill.get("summary"))):
+        pre = _low(spec.get("pre"))
+        acting = acting_params({**skill, "answer": {}})
+        lead_gap = re.match(r"^\{(\w+)\}\b", pre)
+        lead_words = [w for w in re.findall(r"[^\W\d_]{3,}", re.split(r"[\d{]", pre)[0])
+                      if w not in ("the", "and", "for", "with", "from", "that", "this", "its", "all", "are", "per", "high", "low", "max", "min") and not best.fullmatch(w)]
+        sum_words = set(re.findall(r"[^\W\d_]{3,}", summary))
+        if (lead_gap and lead_gap[1] not in acting) or (lead_words and all(w in sum_words or any(fields.same_month(w, sw) for sw in sum_words) for w in lead_words)):
             return False  # "the mean daily maximum in July": the task names the row
         if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
             return True  # "the highest temperature in {city}" was in the row of July there
@@ -1086,20 +1092,22 @@ class ActionRunner:
             return None
         asked = {w[:4] for w in words(re.sub(r"https?://\S+", " ", task)) if w.isalpha() and len(w) > 3}
 
+        date_word = re.compile(r"(?:19|20)\d\d|onwards|present|now|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?")
+        has_date = any(date_word.fullmatch(w) for w in was)
+
         def fits(e: dict) -> bool:
-            its, last, left = words(e.get("name")), -1, set(words(e.get("name"))) - {w for v in gaps.values() for w in words(v)} - set(was)
-            if any(not re.fullmatch(r"(?:19|20)\d\d|onwards|present|now|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]{0,6}", w) for w in left) or any(w.isalpha() and w[:4] in asked and w not in its for w in was):
+            its, last, left = words(e.get("name")), 0, set(words(e.get("name"))) - {w for v in gaps.values() for w in words(v)} - set(was)
+            if any(not (has_date and date_word.fullmatch(w)) for w in left) or any(w.isalpha() and w[:4] in asked and w not in its for w in was):
                 return False
             for n in dict.fromkeys(w[1:-1] for w in was if w[0] == "{"):
-                v = gaps[n]
-                v = words(v)
+                v = words(gaps[n])
                 at = [i for i in range(len(its) - len(v) + 1) if its[i:i + len(v)] == v]
                 if re.search(r"\d", " ".join(v)) and len(" ".join(v)) < 6:
                     sides = [(was[i - 1] if i else "", was[i + 1] if i + 1 < len(was) else "") for i, w in enumerate(was) if w == "{" + n + "}"]
                     at = [i for i in at if any(b[:4] in asked and i and its[i - 1] == b or a[:4] in asked and its[i + len(v):i + len(v) + 1] == [a] for b, a in sides)]
-                if not at or at[-1] <= last:
+                if not at or at[-1] < last:
                     return False
-                last = min(i for i in at if i > last)
+                last = min(i for i in at if i >= last) + len(v)
             return True
         got = [e for e in near if fits(e)]
         return got[0] if len(got) == 1 else None

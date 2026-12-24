@@ -175,6 +175,24 @@ def test_a_card_drawn_with_other_classes(site, tmp_path):
 
 
 @pytest.mark.parametrize("a, b, same", [("2025/26", "25/26", True), ("2025-2026", "2025/26", True), ("2024/25", "25/26", False), ("2025/26", "2025", False),
-                                        ("12/10", "2012/10", False), ("1925/26", "25/26", False), ("99/100", "99/00", False)])
+                                        ("12/10", "2012/10", False), ("1925/26", "25/26", False), ("99/100", "99/00", False), ("2099-2000", "2099/00", False)])
 def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):
     assert same_option(a, b) == same
+
+
+def test_the_only_one_rejects_month_prefix_words_and_overlapping_gaps():
+    was = "OLD MODEL {car} Mar {year} - Mar 2026 TESTED {year}"
+    for bad in ("Mercedes-Benz Maybach Sep 2022 - onwards TESTED 2022", "VW Golf Mark Sep 2022 - onwards TESTED 2022",
+                "John Smith Junior Sep 2022 - onwards TESTED 2022"):
+        car = bad.split()[0] + " " + bad.split()[1] if "Mercedes" not in bad else "Mercedes-Benz"
+        assert ActionRunner._the_only_one(was, [{"name": bad}], {"car": car, "year": "2022"}, f"open the rating of {car} tested in 2022") is None
+    assert ActionRunner._the_only_one("Order {item} {sku}", [{"name": "Decline Order Chair SKU-200"}], {"item": "Chair", "sku": "SKU-200"}, "order chair SKU-200") is None
+    assert ActionRunner._the_only_one("{city} to {dest}", [{"name": "New York to"}], {"city": "New York", "dest": "York"}, "route from New York to York") is None
+
+
+def test_best_by_place_does_not_treat_the_or_high_or_acting_param_as_named_row():
+    el = {"sel": "table > tr:nth-child(3) > td", "col": "highest rate"}
+    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "The Ritz 5 "}, "steps": [], "start_url": "http://x/"})
+    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "High Season 5 "}, "steps": [], "start_url": "http://x/"})
+    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "{city} Jul 117 "},
+                          "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})

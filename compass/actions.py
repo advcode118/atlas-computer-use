@@ -735,7 +735,7 @@ _BESIDE = _LABEL + r"""
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   // "Weeks:" before the 10 in the same line, which says what it is on a card that is drawn with other classes too
-  const before = e => { const t = norm(e.parentElement.innerText), i = t.indexOf(norm(e.innerText)), x = i > 0 ? low(t.slice(0, i)).trim() : ''; return /^[\p{L} ]{2,30}:$/u.test(x) ? x : ''; };
+  const before = e => { const r = document.createRange(); r.setStart(e.parentElement, 0); r.setEndBefore(e); const x = low(norm(r.toString())).trim(); return /^[\p{L} ]{2,30}:$/u.test(x) ? x : ''; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
       if (!f.length && b.before) f = [...A.querySelectorAll(':scope > ' + b.rel.replace(/\.(?:\\.|[^ .:>\\])+/g, ''))].filter(x => before(x) === b.before);
@@ -966,7 +966,7 @@ def _own_marks(shown: str, typed: str) -> bool:
 def _year_to_year(x: Any) -> str:
     """"2025/26", "25/26" and "2025-2026" as "2025/26": a tax year, a season. Two years that follow each other, in this century."""
     m = re.fullmatch(r"(20)?(\d\d) ?[/\u2013-] ?(20)?(\d\d)", _low(x))
-    return f"20{m[2]}/{m[4]}" if m and int(m[4]) == (int(m[2]) + 1) % 100 and (m[1] or not m[3]) else ""
+    return f"20{m[2]}/{m[4]}" if m and int(m[4]) == (int(m[2]) + 1) % 100 and (m[1] or not m[3]) and not (m[2] == "99" and m[3] == "20") else ""
 
 
 def same_option(a: Any, b: Any, months: bool = False) -> bool:
