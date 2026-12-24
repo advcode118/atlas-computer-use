@@ -285,7 +285,7 @@ const byAddress = (spec, shown = true) => { const key = u => { try { const x = n
 // links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
 const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
 const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
-const findAll = (spec) => {
+const findAny = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
     const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
     if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
@@ -365,6 +365,9 @@ const findAll = (spec) => {
       /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
     if (hit.length && new Set(hit.map(e => e.href)).size === 1) return [hit.slice(0, 1), 'menu']; }
   return [[], 'none']; };
+// "the 2025 report": a number that the task itself says, and the saved name too, is not one of the things that may differ
+const findAll = (spec) => { const [hit, how] = findAny(spec);
+  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
@@ -1485,6 +1488,7 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -3339,6 +3343,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
+        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){n}(?!\d)", str(step["target"].get("name") or ""))]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once

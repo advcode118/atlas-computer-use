@@ -831,6 +831,7 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
+        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
