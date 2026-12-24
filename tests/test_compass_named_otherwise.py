@@ -21,6 +21,7 @@ SHOP = {"summary": "How many laptops under ${max} are listed", "params": ["max"]
     (LOAN, "Find monthly payment on $9,200 with a 3% fee over 36 months", {"loan": "9,200", "interest": "3", "months": "36"}, None),
     (LOAN, "Find monthly payment on $9,200 with 3% interest over 36 months", {"loan": "9,200", "interest rate": "3", "months": "36"}, {"loan": "9,200", "interest": "3", "months": "36"}),
     (LOAN, "Calculate the loan for $425 monthly payment at 7.2% over 54 months", {"amount": "425", "interest": "7.2", "months": "54"}, None),
+    (LOAN, "Calculate the loan for a $425 payment at 6% interest over 180 months", {"loan": "425", "interest": "6", "months": "180"}, None),
     (LOAN, "How much can I borrow for $425 a month at 7.2% over 54 months", {"amount": "425", "interest": "7.2", "months": "54"}, None),
     (LOAN, "Find monthly payment on $9,200 at 2% a month over 36 months", {"principal": "9,200", "rate": "2", "term": "36"}, None),
     (LOAN, "Find monthly payment on $9,200 at 8.35% over 3 years", {"principal": "9,200", "rate": "8.35", "term": "3"}, None),

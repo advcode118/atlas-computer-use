@@ -371,9 +371,8 @@ def _another(said: str, gap: str, name: str, value: str, task: str, given: dict[
         return True
     parts = lambda n: {_stem(w) for w in re.findall(r"[a-z]+", n.lower())}  # noqa: E731
     if parts(gap) & parts(name):  # "car price" for {price}: what stands right beside it must then be something the route says there
-        said_there = parts(gap) | {w for x in its for part in x for w in part[:4]}
-        beside = {w for x in mine for w in (x[0][:1] + (x[1][1:2] if x[1][:1] and x[1][0] in _UNITS.values() else x[1][:1])) if w not in (".", "#", _stem("there"), _stem("here")) and w not in _PLAINLY | _LITTLE}
-        return bool(beside - said_there)
+        there = [parts(gap) | {w for x in its for w in x[side][:4]} | {".", "#", _stem("there"), _stem("here")} | _PLAINLY | _LITTLE for side in (0, 1)]
+        return any(set(x[0][:1]) - there[0] or set(x[1][1:2] if x[1][:1] and x[1][0] in _UNITS.values() else x[1][:1]) - there[1] for x in mine)
     return len(mine) != 1 or len(its) != 1 or (mine[0][0][:2], (mine[0][1] + ["."])[:2]) != (its[0][0][:2], (its[0][1] + ["."])[:2])
 
 
@@ -382,6 +381,8 @@ def _swallowed(value: str, given: dict[str, str]) -> bool:
     said = lambda t: re.findall(r"[^\W_]+", t.casefold())  # noqa: E731
     all_of, names = said(value), {w for n in given for w in said(n.replace("_", " "))}
     parts = [p for v in given.values() if (p := said(v))]
+    if any(only_counts(value, str(v)) for v in given.values()):
+        return False  # "45 dollars" for its "45"
     return all_of not in parts and any(all_of[i:i + len(p)] == p and set(all_of[:i] + all_of[i + len(p):]) - names for p in parts for i in range(len(all_of)))
 
 
