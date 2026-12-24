@@ -1015,7 +1015,7 @@ class ActionRunner:
                     if not exact and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
                         continue
                     if not tab.rested(answer):
-                        first, moves = None, True
+                        first, moves, end = None, True, min(most, time.monotonic() + ANSWER_WAIT_S)  # between two looks it may read as nothing
                         break
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
@@ -1104,13 +1104,15 @@ class ActionRunner:
     def _keep_again(self, tab: Tab, skill: dict, step: dict, values: dict, by_position: bool, exact: bool) -> bool:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
         end = time.monotonic() + ANSWER_WAIT_S
+        most = end + COUNTS_S
         while True:
             text = tab.state()[1]
             answer, line, _ = self._read(tab, {**skill, "answer": step["fact"]}, text, values, by_position, exact)
             if answer is not None and not tab.rested(answer):
-                if time.monotonic() < end + COUNTS_S:
-                    continue
-                return False
+                if time.monotonic() > most:
+                    return False
+                end = time.monotonic() + ANSWER_WAIT_S
+                continue
             if answer is not None:
                 tab.kept.append({"name": fill_in(step["value"], values), "answer": answer, "line": line})
                 return True
