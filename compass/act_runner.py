@@ -256,13 +256,13 @@ ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longes
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
 
-A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|listing|item|product|entry) (?:for|when)\b|\bsearch\w*\b[^.?!]*\b(?:first|top|1st) (?:search )?(?:results?|hits?)\b", re.I)  # whatever that one is called
+A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|listing|item|product|entry) (?:for|when)\b|\b(?:first|top|1st) (?:\w+ )?(?:still shown|shown|visible)\b|\bsearch\w*\b[^.?!]*\b(?:first|top|1st) (?:search )?(?:results?|hits?)\b", re.I)  # whatever that one is called
 
 
 def _a_name(value: Any) -> bool:
     """Words, and not a day or an amount: those are written in too many ways to look for them in a row."""
     v = str(value or "")
-    return bool(re.search(r"[^\W\d_]{3,}|[^\W\d_]{2,}\W+[^\W\d_]{2,}|[^\W\d_\u0000-\u024f]{2,}", v)) and not re.match(r"\W?\d", v) and not A_DATE.search(v) and also_called(v) == [v]
+    return bool(re.search(r"[^\W\d_]{3,}|[^\W\d_]{2,}\W+[^\W\d_]{2,}|[^\W\d_\u0000-\u024f]{2,}", v)) and not re.match(r"\W?\d", v) and not A_DATE.search(v) and not fields.when(v) and also_called(v) == [v]
 
 
 def in_full(text: str, name: str) -> bool:
@@ -1327,14 +1327,22 @@ class ActionRunner:
         whose, el = spec.get("whose") or {}, fill_in(spec["el"], values) if spec.get("el") else None
         if el and re.match(r"[#*\u2020\u2021\u00a7]+ ", got[0]) and (cell := tab.read_el(el)) and squash(cell) == re.sub(r"^\S+ ", "", got[0]):
             got = (cell, *got[1:])  # the mark belongs to the name before it ("Red lentils # 21")
-        # "The past tense of teach is taught.": the line says whose it is in the same words as when it was learned, and nothing else
-        line = {n for n in re.findall(r"\{(\w+)\}", str(spec.get("pre") or "")) if got[2] == "line" and re.search(r"\} \w+[^{}]* $", str(spec["pre"]))
-                and _low(got[1]).startswith(_low(fill_in(spec["pre"], values) + got[0]))}
+        # "The past tense of teach is taught." / "Quote for Widget Beta: $42.50" / "1 results for steel bottle":
+        # the line says whose it is in the same words as when it was learned, and nothing else
+        pre, post = str(spec.get("pre") or ""), str(spec.get("post") or "")
+        line = {n for n in re.findall(r"\{(\w+)\}", pre) if got[2] == "line" and re.search(r"\}(?: \w+[^{}]*|:) $", pre)
+                and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0]))}
+        line |= {n for n in re.findall(r"\{(\w+)\}", post) if got[2] == "line" and re.search(r"^ \w+[^{}]*\{", post)
+                 and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0] + fill_in(post, values)))}
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
+        card |= {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
+                 and not (st.get("target") or {}).get("lead") and not (st.get("target") or {}).get("last_first")}
         words = lambda x: set(re.findall(r"[^\W\d_]{3,}", _low(x)))  # noqa: E731
         if line:  # unless the page is headed by somebody else who is called so: then the line repeats the search
             line -= {n for n in line for _, h in tab.heads() if words(h) & words(values[n]) and not words(values[n]) <= words(h)}
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
+        if not whose and got[2] == "beside" and spec.get("card") and (pre or post):
+            line |= set(re.findall(r"\{(\w+)\}", str(spec["card"][0] or "")))  # read_card matched a line equal to this exact name
         values = {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
