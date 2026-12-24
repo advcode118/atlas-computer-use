@@ -57,6 +57,7 @@ MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
+REST_MS = 350  # a number that a script wrote is what it will be after this long: the last one before the end stands for up to 0.3 s
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
 _CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|complete the verification|press (?:&|and) hold|"
@@ -666,6 +667,13 @@ OTHER_CARD_JS = "([parts, things]) => {" + _PRELUDE + r""" const has = e => part
       return !!a && a.href.split('#')[0] !== location.href.split('#')[0] && !of(h.innerText); }
     return false; };
   return down(document.body).every(card); }"""
+# What scripts wrote in the page lately, and when: a number may be running up to what it will be ("$1,320" on the way to "$1,471").
+WRITES_JS = r"""if (document.body && !window.__compassWrote) { const wrote = window.__compassWrote = [];
+  new MutationObserver(ms => { for (const m of ms.slice(-200)) for (const n of m.type === 'childList' ? m.addedNodes : [m.target]) { const t = (n.nodeType === 3 && n.parentElement || n).textContent || '';
+      if (/\d/.test(t) && t.length <= 2000) wrote.push([performance.now(), t.toLowerCase().replace(/\s+/g, '')]); } wrote.splice(0, wrote.length - 200);
+  }).observe(document.body, {childList: true, subtree: true, characterData: true}); }"""
+# How many ms ago one was seen to write this.
+WRITTEN_JS = r"""said => { const it = said.toLowerCase().replace(/\s+/g, ''), at = (window.__compassWrote || []).filter(w => w[1].includes(it)).pop(); return at ? performance.now() - at[0] : null; }"""
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -2032,7 +2040,7 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
                                            "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
@@ -2620,6 +2628,17 @@ class Tab:
             return bool(self.on(lambda tab: tab.evaluate(OTHER_CARD_JS, [parts, things])))
         except Exception:  # noqa: BLE001
             return False
+
+    def rested(self, said: str) -> bool:
+        """Is this no number that a script wrote just now? If it is, wait until it would have rested: then it must be read again."""
+        try:
+            ago = self.on(lambda tab: tab.evaluate(WRITTEN_JS, said)) if re.search(r"\d", said) else None
+        except Exception:  # noqa: BLE001
+            return True
+        if ago is None or ago >= REST_MS:
+            return True
+        self.on(lambda tab: tab.wait_for_timeout(REST_MS - ago))
+        return False
 
     def struck(self, said: str) -> bool:
         """Does the page show this only crossed out?"""

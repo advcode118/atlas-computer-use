@@ -200,6 +200,7 @@ TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
 READ_CHARS = 8000  # of the page's text
+COUNTS_S = 4.0  # and a number that runs up to its value, to get there
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
 _PAIRS: dict[str, Any] = {
@@ -996,7 +997,9 @@ class ActionRunner:
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
+        most = time.monotonic() + COUNTS_S
         while True:
+            moves = False  # a script is still writing the number
             text = tab.state()[1]
             for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
                                    and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
@@ -1011,12 +1014,17 @@ class ActionRunner:
                         continue
                     if not exact and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
                         continue
+                    if not tab.rested(answer):
+                        first, moves = None, True
+                        break
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
                         break
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
                     return first
+            if moves and time.monotonic() < most:
+                continue
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 break
@@ -1099,6 +1107,10 @@ class ActionRunner:
         while True:
             text = tab.state()[1]
             answer, line, _ = self._read(tab, {**skill, "answer": step["fact"]}, text, values, by_position, exact)
+            if answer is not None and not tab.rested(answer):
+                if time.monotonic() < end + COUNTS_S:
+                    continue
+                return False
             if answer is not None:
                 tab.kept.append({"name": fill_in(step["value"], values), "answer": answer, "line": line})
                 return True
