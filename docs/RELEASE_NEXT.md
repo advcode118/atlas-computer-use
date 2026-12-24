@@ -8,8 +8,8 @@ Prepared on 24 Dec 2026. **Not released.** A release needs Alex's yes. No new sp
 |---|---|---|---|
 | A repeat can book the wrong day, room, nights or guests | A form already shows "4 August" and the first task only typed a name. The same task for another day books 4 August again | #399 | Eight small booking pages, learned with 1.2.0 and repeated for another value. 1.2.0 sent the old value in 8 of 8 and called 6 of them verified. The new version sent nothing in 8 of 8, also with the file 1.2.0 had saved, and the very same task still worked |
 | An old value is taken as proof | The page shows a number from before and replaces it a moment later. The old one is returned as verified | #393 | The tests in `tests/test_compass_replay_waits.py`, run against 1.2.0: it returned 10 where 31 was right, and 1 where 185 was right |
-| Something is sent without the yes it needs | A page that sends when another button is pressed, a moment later, or from a frame | #389, #393 | 13 test pages that try to: 6 get through in 1.2.0, none now |
-| `act_start` cannot open a page on a computer that has only Chrome | Agents get an error at the first call | #378 to #392 | Tests; not tried again on such a computer |
+| Something is sent without the yes it needs | "Save this search", a search that also subscribes, a GraphQL change, a request sent as the page closes, a "Search" button that sends DELETE or PUT | #383, #389 | 13 ways to send something without a yes: 6 get through in 1.2.0, none on `main` since #389 |
+| `act_start` cannot open a page on a computer that has Chrome but not Playwright's own browser | Agents get an error at the first call | #377 | It falls back to the Chrome or Edge on the computer, as lookups did already |
 
 Saved steps from 1.2.0 can be kept. The new rule is worked out each time a route is used, so it covers them too.
 
@@ -30,7 +30,8 @@ The new rule is stricter. Routes where a value is only in the address, or where 
 >
 > - In 1.2.0 a repeated booking could go out with the day, room or number of guests of the first one, and be reported as done. This happened when the form already had a value and the first task did not change it.
 > - Pages that replace a number a moment after loading could give the old number as a checked answer.
-> - Some pages could send something without the separate yes it should have needed.
+> - Some buttons could send something without the separate yes they should have needed, such as "Save this search".
+> - `act_start` now works on computers that have Chrome but not Playwright's own browser.
 >
 > Your saved steps keep working. Some repeats will ask the model once more, because the new rules are stricter.
 >
