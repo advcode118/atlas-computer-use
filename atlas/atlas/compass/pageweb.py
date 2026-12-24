@@ -799,11 +799,18 @@ def _refuse_the_rest(where) -> None:
 
 def _close_tab(tab, own_context, thread: BrowserThread | None = None, sends: bool = False) -> None:
     popups = thread._tab_popups.pop(tab, []) if thread is not None else []
-    if sends:  # what was said yes to may still wait here: it is judged as ever, and only the rest is refused
+    places = [own_context] if own_context is not None else [tab, *popups]
+    if sends:  # what was said yes to may wait here already: that is judged as ever. Nothing that follows from it, and no other page
+        for where in places:
+            with contextlib.suppress(Exception):
+                where.route("**/*", lambda route: route.abort() if route.request.is_navigation_request() else route.fallback())
         with contextlib.suppress(Exception):
-            tab.wait_for_timeout(100)
-    for where in [own_context] if own_context is not None else [tab, *popups]:
+            tab.wait_for_timeout(1)
+    for where in places:
         _refuse_the_rest(where)
+    if sends:
+        with contextlib.suppress(Exception):
+            tab.wait_for_timeout(100)  # for what was let go to leave
     for popup in popups:
         try:
             popup.close()

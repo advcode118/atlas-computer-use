@@ -2052,9 +2052,9 @@ class Tab:
             return
 
         def work(tab):
+            begun = time.monotonic()
             with contextlib.suppress(Exception):  # another page is coming
                 tab.evaluate("0")  # now it is known what the page has asked for and got meanwhile
-            begun = time.monotonic()
             site, idle = registrable(urlsplit(tab.url).hostname or ""), begun - 1
             while (now := time.monotonic()) < begun + most_s:
                 if busy.leaving() or busy.on_its_way("" if now - begun < 1.5 else site):
