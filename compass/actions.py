@@ -2206,6 +2206,8 @@ class Tab:
             self.fresh_offers(self._typed)  # Enter takes the first of them
         s._web._acted, s._web._step = True, self._purpose(verb, sel, value)
         s._touched = True
+        if getattr(s, "_busy", None) is not None:
+            s._busy.again.clear()  # what the step makes the page ask for again is no listening
         opens: list[bool] = []
         comes: list[tuple[int, str]] = []  # the link is to a file: how many there were, and the page it stands on
 

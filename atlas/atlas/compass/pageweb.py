@@ -52,10 +52,10 @@ _PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googlet
 # names of those who run them, or an address that only an advert auction has. Whoever is not known here may bring data.
 _NO_DATA = re.compile(
     r"^[^/]*(?:^|\.)(?:(?:google-?analytics|googletagmanager|googlesyndication|googleadservices|doubleclick|2mdn|teads|ezoic|adthrive|rubiconproject|3lift|smartadserver|optable|criteo|pubmatic"
-    r"|openx|adnxs|amazon-adsystem|casalemedia|indexww|sharethrough|taboola|outbrain|quantserve|scorecardresearch|hotjar|mixpanel|amplitude|fullstory|bugsnag|liadm|33across|gumgum|sovrn|lijit|bidswitch"
-    r"|adsrvr|ttdcdn|demdex|omtrdc|brainlyads|trustedstack|akctvcontrol|smartlook|mouseflow|crazyegg|chartbeat|parsely|adform|yieldmo|connatix|primis)\.[a-z.]{2,6}"
+    r"|openx|adnxs|amazon-adsystem|casalemedia|indexww|sharethrough|taboola|outbrain|quantserve|scorecardresearch|hotjar|fullstory|bugsnag|liadm|33across|gumgum|sovrn|lijit|bidswitch"
+    r"|adsrvr|ttdcdn|demdex|brainlyads|trustedstack|akctvcontrol|smartlook|mouseflow|crazyegg|chartbeat|adform|yieldmo|connatix)\.[a-z.]{2,6}"
     r"|mc\.yandex\.(?:ru|com)|analytics\.google\.com|pubgw\.yahoo\.com|(?:[\w-]+-)?id5-sync\.com|ad-delivery\.net|privacymanager\.io|raptive\.com|clarity\.ms|media\.net|ay\.delivery|nr-data\.net|sentry\.io|applicationinsights\.azure\.com|bat\.bing\.com|px\.ads\.linkedin\.com|(?:analytics|ct)\.(?:tiktok|pinterest)\.com)(?=/|$)"
-    r"|/openrtb2?/|/prebid\b|/g/collect\b|\.(?:m3u8|ts|m4s)$", re.I)
+    r"|/openrtb2?/|/g/collect$|\d\.(?:ts|m4s)$|\.m3u8$", re.I)
 # What a search or a query is posted with when it also changes something.
 _ALSO_ACTS = re.compile(r"""^\s*mutation\b|["']query["']\s*:\s*["'](?:\s|\\n)*mutation\b|(?:^|[&,{\s"'])(?:save|subscribe|newsletter|notify|alert|opt_?in)\w*["']?\s*[=:]\s*["']?(?:1|true|on|yes)\b""", re.I)
 
@@ -792,12 +792,9 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
 
 def _refuse_the_rest(where) -> None:
     """Every request waits for this program's yes. One made since the last call still waits, and the browser would let it go as the
-    window closes, whatever it is: refuse those, also where the task may send, and cut off a window of its own from the network."""
+    window closes, whatever it is: refuse those, also where the task may send."""
     with contextlib.suppress(Exception):
         where.route("**/*", lambda route: route.abort())
-    if hasattr(where, "set_offline"):
-        with contextlib.suppress(Exception):
-            where.set_offline(True)
 
 
 def _close_tab(tab, own_context, thread: BrowserThread | None = None, sends: bool = False) -> None:
@@ -851,13 +848,16 @@ class _Busy(set):
 
     POLL_S = 3.0
     SLOW_S = 6.0
+    BODY_S = 1.5
     NEXT_PAGE_S = 10.0
 
     def __init__(self):
         super().__init__()
         self.begun: dict[object, float] = {}
         self.next_page: dict[object, float] = {}  # asked for, and the site has not answered yet
-        self.again: dict[tuple, int] = {}  # how often the page has asked just this
+        self.new_page = 0.0  # when the page now open came
+        self.again: dict[tuple, int] = {}  # how often the page has asked just this since the last step
+        self.answered: dict[object, float] = {}  # the site has begun to answer
 
     def leaving(self) -> bool:
         """Is another page on its way in place of this one?"""
@@ -872,20 +872,26 @@ class _Busy(set):
     @staticmethod
     def _what(request) -> tuple:
         try:
-            return request.method, request.url, request.post_data
-        except Exception:  # noqa: BLE001 - what it sends is no text
+            return request.method, request.url, request.post_data_buffer
+        except Exception:  # noqa: BLE001 - the page is gone
             return request.method, request.url, None
 
     def on_its_way(self, site: str = "") -> bool:
-        """The same, before something counts as proof: a slow answer is waited for longer. Asked for a third time in the same words,
-        it is the page listening for news."""
+        """The same, before something counts as proof: a slow answer is waited for longer. Not adverts, nor what the page before
+        this one asked for. Asked for a third time in the same words, it is the page listening for news; and a page that never reads
+        an answer is never told to be done with it, so one that has begun to come has ``BODY_S`` to do so."""
         now = time.monotonic()
-        return any(now - t < self.SLOW_S and self.again.get(self._what(r), 0) < 3 and (not site or registrable(urlsplit(r.url).hostname or "") == site)
-                   for r, t in list(self.begun.items()))
+
+        def counts(r, t) -> bool:
+            at = urlsplit(r.url)
+            return now - t < self.SLOW_S and t >= self.new_page and now - self.answered.get(r, now) < self.BODY_S and self.again.get(self._what(r), 0) < 3 and (
+                registrable(at.hostname or "") == site if site else not (_NO_DATA.search(f"{at.hostname}{at.path}") and _other_site(r)))
+        return any(counts(r, t) for r, t in list(self.begun.items()))
 
     def discard(self, request) -> None:
         super().discard(request)
         self.begun.pop(request, None)
+        self.answered.pop(request, None)
 
     def loading(self, site: str = "") -> bool:
         """Is anything still loading, or anything from ``site``?"""
@@ -900,9 +906,7 @@ def _loading(tab) -> _Busy:
 
     def begun(request):
         if request.resource_type in ("xhr", "fetch"):
-            at = urlsplit(request.url)
-            if not (_NO_DATA.search(f"{at.hostname}{at.path}") and _other_site(request)):
-                busy.add(request)
+            busy.add(request)
         elif request.resource_type == "document" and request.is_navigation_request() and not _in_frame(request):
             busy.next_page.clear()
             busy.next_page[request] = time.monotonic()
@@ -911,7 +915,14 @@ def _loading(tab) -> _Busy:
         busy.discard(request)
         busy.next_page.pop(request, None)
     tab.on("request", begun)
-    tab.on("response", lambda response: busy.next_page.pop(response.request, None))
+
+    def answered(response):
+        request = response.request
+        if busy.next_page.pop(request, None) is not None:
+            busy.new_page = time.monotonic()
+        if request in busy.begun:
+            busy.answered[request] = time.monotonic()
+    tab.on("response", answered)
     tab.on("requestfinished", ended)
     tab.on("requestfailed", ended)
     return busy

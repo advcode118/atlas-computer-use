@@ -310,13 +310,62 @@ def test_what_was_allowed_and_comes_a_moment_after_the_click_is_not_lost_at_clos
     assert srv.log.count(("POST", "/note")) == 1
 
 
+@pytest.fixture
+def advert(site):
+    """Another site (localhost, where the page is on 127.0.0.1) whose advert auction takes 1.4 s."""
+    def pages(path, q, cookie):
+        time.sleep(1.4)
+        return "ok"
+    return site(pages).url.replace("127.0.0.1", "localhost") + "/openrtb2/auction"
+
+
+@pytest.mark.parametrize("comes", ["timer", "script", "frame"])
+def test_a_page_kept_busy_by_an_advert_is_still_given_the_time_it_had(tmp_path, site, advert, comes):
+    """What stands there first is from the last visit; the page's own comes after 1 s in a way that no request tells of."""
+    show = {"timer": "setTimeout(()=>{o.textContent='Price: '+v},SLOW)",
+            "script": "{const s=document.createElement('script');s.src='/late.js?v='+v;document.head.append(s)}",
+            "frame": "{const f=document.createElement('iframe');f.src='/late.html?v='+v;f.hidden=true;document.body.append(f)}"}[comes]
+
+    def pages(path, q, cookie):
+        if path != "/":
+            time.sleep(srv.slow)
+            does = f"D.getElementById('o').textContent='Price: {q.get('v')}'"
+            return does.replace("D.", "document.") if path.endswith(".js") else f"<script>{does.replace('D.', 'parent.document.')}</script>"
+        return (f"<h1>Shop</h1>{LONG}<label>Find <input id=x></label><button onclick=\"const v={{tea:20,jam:31}}[x.value];o.textContent='Price: 10';"
+                f"fetch('{advert}',{{mode:'no-cors'}}).then(r=>r.text());{show.replace('SLOW', str(srv.slow * 1000))}\">Search</button><p id=o></p>")
+    steps = [("fill", ("textbox", "Find"), "tea"), ("click", ("button", "Search"), "")]
+    srv = site(pages)
+    assert _replayed(tmp_path, srv, "What is the price of {thing}? (localhost has the adverts)", "tea", steps, "Price: 20", "jam", 1.0) == "31"
+
+
+@pytest.mark.parametrize("asks", ["fetch('/log')", "fetch('/log').then(r=>r.ok)"])
+def test_an_answer_that_the_page_never_reads_is_not_waited_for_long(tmp_path, site, asks):
+    srv = site(lambda path, q, cookie: "ok" if path != "/" else f"<h1>Tea</h1>{LONG}<p>Price: 10</p><script>setTimeout(()=>{asks},4000)</script>")
+    ag = _agent(tmp_path)
+    out = ag.start("What is the price of tea?", srv.url + "/")
+    time.sleep(3)
+    t0 = time.monotonic()
+    assert ag.done(out["session_id"], "10", "Price: 10")["status"] == "verified" and time.monotonic() - t0 < 2.5
+
+
+def test_a_frozen_page_is_closed_at_once_and_the_next_task_starts(tmp_path, site):
+    srv = site(lambda path, q, cookie: f"<h1>Tea</h1>{LONG}<p>Price: 10</p>" + ("<script>setTimeout(()=>{for(;;);},900)</script>" if path == "/stuck" else ""))
+    ag = _agent(tmp_path)
+    out = ag.start("What is the price of tea?", srv.url + "/stuck")
+    time.sleep(1.5)
+    t0 = time.monotonic()
+    ag.close(out["session_id"])
+    assert time.monotonic() - t0 < 10
+    assert "Price: 10" in ag.start("What is the price of tea?", srv.url + "/")["page"] and time.monotonic() - t0 < 20
+
+
 def test_adverts_are_not_waited_for_and_any_other_site_is():
     of = lambda u: bool(_NO_DATA.search("".join(urlsplit(u)[1:3])))  # noqa: E731
     for u in ("https://mc.yandex.com/webvisor/215359?x=1", "https://g.ezoic.net/detroitchicago/ce.gif", "https://t.teads.tv/track?a=1", "https://region1.google-analytics.com/g/collect?v=2",
               "https://prebid-eu.production.adthrive.com/openrtb2/auction", "https://cdn.x.com/a/file-5928k-00004.ts", "https://o1.ingest.sentry.io/api/1/envelope/", "https://lb.eu-1-id5-sync.com/lb/v1", "https://region1.analytics.google.com/measurement/conversion?x=1"):
         assert of(u), u
     for u in ("https://api.shop.com/price/12", "https://api.parcels.com/track/12", "https://d1.cloudfront.net/data.json", "https://x.algolia.net/1/indexes/a/query", "https://firestore.googleapis.com/v1/a", "https://www.google.com/maps/data",
-              "https://media.network.com/a", "https://teadsomething.com/a", "https://www.criteria.com/list", "https://api.site.com/analytics/page/3", "https://shop.com/teads.tv/x"):
+              "https://media.network.com/a", "https://teadsomething.com/a", "https://raw.x.com/main.ts", "https://a.tt.omtrdc.net/m2/x/mbox/json", "https://x.com/g/collect-points/leeds", "https://flag.lab.amplitude.com/v1/a", "https://www.criteria.com/list", "https://api.site.com/analytics/page/3", "https://shop.com/teads.tv/x"):
         assert not of(u), u
 
 
