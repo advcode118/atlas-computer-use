@@ -653,7 +653,10 @@ ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...
 COUNTING_JS = "([said, ms]) => {" + _PRELUDE + r""" const bare = t => low(t).replace(/\s+/g, ''), want = bare(said), bears = e => bare(e.textContent).includes(want);
   const at = [...document.querySelectorAll('body *')].filter(e => (e.textContent || '').length < 2000 && !/^(SCRIPT|STYLE)$/.test(e.tagName) && bears(e) && ![...e.children].some(bears)).slice(0, 50);
   const was = at.map(e => bare(e.textContent)); if (!at.length) return false;
-  return new Promise(done => setTimeout(() => done(at.some((e, i) => e.isConnected ? bare(e.textContent) !== was[i] : !bare(document.body.textContent).includes(want))), ms)); }"""
+  const moved = () => at.some((e, i) => e.isConnected ? bare(e.textContent) !== was[i] : !bare(document.body.textContent).includes(want));
+  // some frames as well as some time: a page that is busy draws none for a while
+  return new Promise(done => { const t0 = performance.now(); let n = 0; const end = () => done(moved()); setTimeout(end, ms + 1000);
+    const f = () => ++n >= 5 && performance.now() - t0 >= ms || moved() ? end() : requestAnimationFrame(f); requestAnimationFrame(f); }); }"""
 
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
@@ -2585,10 +2588,10 @@ class Tab:
         except Exception:  # noqa: BLE001
             return False
 
-    def counting(self, said: str) -> bool:
+    def counting(self, said: str, ms: int = 120) -> bool:
         """Does the page change this very number while it is looked at?"""
         try:
-            return bool(self.on(lambda tab: tab.evaluate(COUNTING_JS, [said, 120])))
+            return bool(self.on(lambda tab: tab.evaluate(COUNTING_JS, [said, ms])))
         except Exception as exc:  # noqa: BLE001 - the page was replaced: read the new one
             return "context was destroyed" in str(exc)
 

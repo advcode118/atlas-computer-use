@@ -999,7 +999,7 @@ class ActionRunner:
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
-        most = end + COUNTS_S
+        most, moves = end + COUNTS_S, False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         while True:
             text = tab.state()[1]
@@ -1014,11 +1014,13 @@ class ActionRunner:
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
-                    if re.search(r"\d", answer) and time.monotonic() < most and tab.counting(answer):
-                        end = min(most, max(end, time.monotonic() + ANSWER_WAIT_S))
-                        break
-                    if re.search(r"\d", answer) and time.monotonic() >= most:
-                        break  # it never came to rest
+                    if re.search(r"\d", answer):
+                        if not self._rests(tab, answer, moves, lambda: self._read(tab, cand, tab.state()[1], values, by_position, exact, before)[0]):  # noqa: B023
+                            if time.monotonic() >= most:
+                                break  # it never comes to rest
+                            moves, end = True, min(most, time.monotonic() + ANSWER_WAIT_S)
+                            text = ""  # look again at once
+                            break
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
                         break
@@ -1032,6 +1034,12 @@ class ActionRunner:
             return first
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
+
+    @staticmethod
+    def _rests(tab: Tab, answer: str, moved: bool, again: Callable[[], str | None]) -> bool:
+        """Is a number what it will be? The page must leave it alone for a moment, and a second look must read the same: by the first
+        look at rest it may already be another one than was read. One that was seen to move has to rest longer (9, 10, 11 of 12)."""
+        return not tab.counting(answer, 800 if moved else 120) and again() == answer
 
     @staticmethod
     def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
@@ -1104,9 +1112,17 @@ class ActionRunner:
     def _keep_again(self, tab: Tab, skill: dict, step: dict, values: dict, by_position: bool, exact: bool) -> bool:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
         end = time.monotonic() + ANSWER_WAIT_S
+        most, moves = end + COUNTS_S, False
         while True:
             text = tab.state()[1]
-            answer, line, _ = self._read(tab, {**skill, "answer": step["fact"]}, text, values, by_position, exact)
+            fact = {**skill, "answer": step["fact"]}
+            answer, line, _ = self._read(tab, fact, text, values, by_position, exact)
+            if answer is not None and re.search(r"\d", answer) and not self._rests(
+                    tab, answer, moves, lambda: self._read(tab, fact, tab.state()[1], values, by_position, exact)[0]):  # noqa: B023
+                if time.monotonic() > most:
+                    return False
+                moves, end = True, min(most, time.monotonic() + ANSWER_WAIT_S)
+                continue
             if answer is not None:
                 tab.kept.append({"name": fill_in(step["value"], values), "answer": answer, "line": line})
                 return True
@@ -1928,6 +1944,11 @@ class ActionRunner:
             evidence = cut if _low(evidence) == _low(answer) else evidence
             answer = data["answer"] = cut
             data["evidence"] = evidence
+        if answer and (named := re.match(r'\[\d+\] [a-z]+ "(.+?)"(?: near ".*)?$', evidence)) and not _shown(evidence, text, loose=False):
+            # quoted from our own list of controls, which runs the lines of one together ('[24] tab "Coastal Circuit2006 to date 1.550 miles"')
+            its = {_low(x): x for x in text.split("\n") if _low(x) and _low(x) in _low(named[1]) and whole_at(answer, x) >= 0}
+            if len(its) == 1:
+                evidence = data["evidence"] = squash(next(iter(its.values())))
         if not _shown(evidence, text, loose=False):
             return False, f"the line {evidence[:80]!r} is not on the page"
         lines = [x for x in text.split("\n") if _low(x)]

@@ -15,6 +15,7 @@ import threading
 import time
 import unicodedata
 from collections import Counter
+from itertools import permutations
 from dataclasses import dataclass, field
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -46,7 +47,7 @@ from compass.actions import (
     templatize,
 )
 from compass.approvals import Yes, binding
-from compass.fields import PART_FORMS, kind_of, month_of, only_counts
+from compass.fields import _MONEY, _UNITS, PART_FORMS, kind_of, month_of, only_counts
 from compass.guards import commits_request, only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
@@ -246,7 +247,7 @@ def _next_to(text: str, values: dict[str, str]) -> tuple[set[str], set[str]]:
     for v in sorted((str(v).casefold() for v in values.values() if v), key=len, reverse=True):
         text = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", "*", text)
     text = re.sub(r"\{[^{}]*\}", "*", text)
-    said = lambda words: {_stem(w) for w in words if w not in _PLAINLY and w not in _LITTLE}  # noqa: E731
+    said = lambda words: {_stem(w) for w in words if w not in _PLAINLY and w not in _LITTLE and w not in ("over", "under", "through", "during", "between", "until", "per")}  # noqa: E731
     return said(re.findall(r"([^\W\d_]+) (?:the |an? )?(?=\*)", text)), said(re.findall(r"\* ([^\W\d_]+)", text))
 
 
@@ -331,7 +332,43 @@ def _strip_prefixed_sign(vals: dict[str, str], summary: str) -> dict[str, str]:
     return out
 
 
-def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[str, str] | None:
+def _unit_beside(text: str, a: int, b: int) -> tuple[str, ...]:
+    """What is counted, where a text writes it right beside a number: ("$",) of "$9,200", ("calorie", "hour") of "610 cal/hr"."""
+    got: list[str] = []
+    rest = text[b:]
+    if money := re.search(r"([$\u20ac\u00a3\u00a5\u20b9])\s?$", text[:a]):
+        got.append(_UNITS[money[1]])
+    while len(got) < 2:
+        m = re.match(r"(?:\s*/\s*|\s+(?:per|an|a|each)\s+)([^\W\d_]+)", rest) if got else re.match(r"[\s-]*(\u00b0?[^\W\d_]+|%)", rest)
+        word = m[1].casefold() if m else ""
+        if not word or not got and (word in _LITTLE or word in _PLAINLY):
+            break
+        got.append({"cal": "calory", "cals": "calory", "pound": "lb", "pounds": "lb"}.get(word) or _UNITS.get(word) or _stem(word))
+        rest = rest[m.end():]
+    return ("%",) if got == ["%", "year"] else tuple(got)  # a rate is a yearly one unless something else is said
+
+
+def _no_input(said: str, gap: str, name: str, value: str, task: str) -> bool:
+    """Can this value not be what a saved route has under ``gap``? "$425 monthly payment" is no {loan} where the monthly payment is what the
+    route finds out, whatever the client calls it, nor are 60 kg its "{weight} pounds"."""
+    one = lambda w: _UNITS.get(w) or _UNITS.get(_stem(w)) or _stem(w)  # noqa: E731
+    words = lambda t: {one(w) for w in re.findall(r"[a-z]{4,}", t.casefold())}  # noqa: E731
+    low, at = task.casefold(), rf"(?<![\w.,]){re.escape(value.casefold())}"
+    places = list(re.finditer(at + r"(?!\w|[.,]\d)", low))
+    gaps = list(re.finditer(rf"\{{{re.escape(gap)}(?::\w+)?\}}", said))
+    if re.search(r"\d", value) and len(places) == 1 == len(gaps):
+        mine, its = _unit_beside(low, *places[0].span()), _unit_beside(said, *gaps[0].span())
+        known = set(_UNITS.values()) | {"lb"}
+        if mine and its and (mine[0] != its[0] and {mine[0], its[0]} <= known or len(mine) == len(its) == 2 and mine[1] != its[1] or mine[0] == its[0] and mine[0] in _MONEY and len(mine) != len(its)):
+            return True
+    called = words(re.sub(r"[_\W]+", " ", name)) | {one(m[1]) for m in re.finditer(rf"([a-z]{{4,}}) (?:of|is|was) \W?{at}(?![\d.,]*\d)", low)} | {
+        w for m in re.finditer(rf"{at}((?: [a-z]{{3,}}){{1,2}})", low) for w in words(m[1])}
+    its_own = words(gap.replace("_", " ")) | {w for g in gaps for w in words((re.match(r"\W*((?: ?[a-z]{3,}){1,2})", said[g.end():].casefold()) or [""])[0])} | {
+        w for g in gaps for w in words((re.search(r"([a-z]{4,}) (?:of|is|was|:)? ?\W?$", said[:g.start()].casefold()) or [""])[0])}
+    return bool((called - its_own) & words(re.sub(r"\{[^{}]*\}", " ", said)))
+
+
+def fitted(params: list[str], values: dict[str, str], said: str = "", task: str = "") -> dict[str, str] | None:
     """The client's values under the names a saved route has for them: by name, and what is left when only one way is open.
     ``said``: the route's own words; a value that is one of them is part of what the route does."""
     plain = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
@@ -341,9 +378,9 @@ def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[st
             (n for n in left if len(plain(n)) > 3 and (plain(n) in plain(p) or plain(p) in plain(n) and len(plain(p)) > 3)), None)
         if hit:
             out[p] = left.pop(hit)
-    left = {n: v for n, v in left.items() if not re.search(rf"(?<![^\W_]){re.escape(str(v).casefold())}(?![^\W_])", said.casefold())}
+    left = {n: v for n, v in left.items() if not re.search(rf"(?<![^\W_]){re.escape(str(v).casefold())}(?![^\W_])", re.sub(r"\{[^{}]*\}", " ", said).casefold())}
     rest = [p for p in params if p not in out]
-    if len(rest) == 1 and len(left) == 1:
+    if len(rest) == 1 and len(left) == 1 and not _no_input(said, rest[0], *next(iter(left.items())), task):
         out[rest[0]] = left.popitem()[1]
     return out if len(out) == len(params) and not left else None
 
@@ -351,7 +388,30 @@ def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[st
 _KIN = [{"from", "start", "begin", "since", "between"}, {"to", "end", "until", "till", "through"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
 
 
-def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[str, str]] | None:
+def by_unit(route: dict, task: str, given: dict[str, str]) -> dict[str, str] | None:
+    """The client's numbers for a saved route that has other names for them ("principal" for {loan}): each goes where the route's own
+    words write the same unit beside the gap. None unless that gives every gap one value and every number one gap, and the names do not
+    say otherwise: a payment of $425 is no loan where the payment is what the route finds out."""
+    said, params = route.get("summary") or "", route.get("params") or []
+    numbers = {n: v for n, v in given.items() if re.fullmatch(r"\d[\d.,]*", v)}
+    if not params or len(numbers) != len(params) or any((route.get("kinds") or {}).get(p) != "number" for p in params):
+        return None
+    wants, has = {}, {}
+    for p in params:
+        at = list(re.finditer(rf"\{{{re.escape(p)}\}}", said))
+        wants[p] = _unit_beside(said, *at[0].span()) if len(at) == 1 else ()
+    for n, v in numbers.items():
+        at = list(re.finditer(rf"(?<![\w.,]){re.escape(v)}(?!\w|[.,]\d)", task))
+        has[n] = _unit_beside(task, *at[0].span()) if len(at) == 1 else ()
+    if not all(wants.values()) or sorted(wants.values()) != sorted(has.values()) or len(set(wants.values())) != len(params):
+        return None
+    out = {p: next(n for n in has if has[n] == wants[p]) for p in params}
+    if any(_no_input(said, p, n, given[n], task) for p, n in out.items()):
+        return None
+    return {p: given[n] for p, n in out.items()}
+
+
+def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[str, str], dict[str, str]] | None:
     """The client's values for a saved route that may be asked another question: (one for each of its gaps, those it has none for),
     by name, by what they are called elsewhere, then by what they are, as long as only one fits. None when a gap that a step needs
     stays empty: a name that only the page says may be missing."""
@@ -380,6 +440,11 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
         fit = [n for n, v in left.items() if kinds.get(rest[0]) == kind_of(v) != "number" and not as_said(v, said)]
         if len(fit) == 1:
             out[rest[0]] = left.pop(fit[0])
+        elif len(fit) > 1 and task and (whole := next((w for names in permutations(fit) if (w := " ".join(left[n] for n in names)) and re.search(
+                rf"(?<![^\W_]){re.escape(w.casefold())}(?![^\W_])", task.casefold())), "")) and len(fit) < 4:
+            out[rest[0]] = whole  # "Dragon" and "carrots", side by side in the task: one name in two parts
+            for n in fit:
+                left.pop(n)
     if needed <= set(out) and len(idle := [p for p in route.get("shown") or {} if p not in out]) == 1 and len(left) == 1 and kind_of(next(iter(left.values()))) == "words":
         out[idle[0]] = left.popitem()[1]  # the page has to say it, whatever it is
     return (_strip_prefixed_sign(out, route.get("summary") or ""), left) if needed <= set(out) else None
@@ -672,7 +737,7 @@ class AgentActions:
             tab.words = [*task_words(look), *tab.words]
         out = self._page(s, status="driving", look=look)
         # one that only reads the kind of page that is open now saves nothing
-        near = [x for x in near if (x.pop("steps") or not x.pop("here"))]
+        near = [{k: v for k, v in x.items() if k not in ("steps", "here")} for x in near if x["steps"] or not x["here"]]
         routes = near if near or skill_id == "new" else [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or []}
                   for r in likeliest([r for r in self.eng.store.action_skills_for_site(site)
                                       if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)], task, 4)]
@@ -834,6 +899,9 @@ class AgentActions:
         if not skill or skill.get("site") != site or not set(skill.get("params") or []) <= acting_params(skill) or \
                 not says_fixed(skill, task):
             return None, {}, ""
+        same = {re.sub(r"[^a-z0-9]", "", n.lower()): n for n in skill.get("params") or []}  # "rfc" for its {RFC}
+        values = {(same.get(re.sub(r"[^a-z0-9]", "", n.lower())) or n) if n not in (skill.get("params") or []) and len(same) == len(skill.get("params") or []) else n: v
+                  for n, v in values.items()} if len({same.get(re.sub(r"[^a-z0-9]", "", n.lower()), n) for n in values}) == len(values) else values
         vals = {n: str(v) for n, v in values.items() if n in (skill.get("params") or []) and as_said(squash(str(v)), task)}
         if set(vals) != set(skill.get("params") or []) or own_page(skill) and not same_kind(skill["start_url"], url):
             return None, {}, ""
@@ -865,9 +933,10 @@ class AgentActions:
                 if (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) and not asks_other(task, x, given) for x in [r["summary"], *(r.get("aliases") or [])]):
                     return {**r, "about": sorted(given), "read_at": url}, given, "template", [], None, None
                 continue
-            vals = fitted(r.get("params") or [], given, re.sub(r"\{[^{}]*\}", " ", r["summary"]))
+            vals = fitted(r.get("params") or [], given, r["summary"], task)
             if vals is not None:
                 vals = _strip_prefixed_sign(vals, r["summary"])
+            unit = by_unit(r, task, given) if vals is None else None
             here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
             mine = says(task, vals or given, site)
             wordings = [says(x, vals or given, site) for x in [r["summary"], *(r.get("aliases") or [])] if not asks_other(task, x, vals or given)]
@@ -878,7 +947,7 @@ class AgentActions:
             if mine and mine in wordings and not here and reads_like(r, url, given):
                 return {**r, "about": sorted(given), "read_at": url}, {**given, **(vals or {})}, "template", [], None, None
             alike = max(len(mine & w) / (min(len(mine), len(w)) or 1) for w in wordings)
-            loose = loosely(r, given) if r.get("params") and only_reads(r) else None
+            loose = (loosely(r, given, task) or (unit and (unit, {n: v for n, v in given.items() if v not in unit.values()}))) if r.get("params") and only_reads(r) else None
             if loose and alike > ahead and (self.runner._start_ok(r, url, loose[0]) or same_kind(r["start_url"], url) or leads_there(r, url, loose[0])):
                 ahead, step_ahead = alike, ({**r, "shown": {n: v for n, v in (r.get("shown") or {}).items() if n in loose[0]}, "unused": {n: v for n, v in loose[1].items() if not as_said(v, r["summary"])}}, loose[0])
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
