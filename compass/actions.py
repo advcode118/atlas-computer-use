@@ -697,12 +697,14 @@ UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
 _BESIDE = _LABEL + r"""
+  // "Cramling, Pia" is Pia Cramling. Without the comma it may be something else ("Hotel Grand").
+  const lastFirst = v => { const p = norm(v).split(' '); return p.length > 1 && p.length < 4 && p.every(x => /^[\p{L}.'\u2019-]+$/u.test(x)) ? [p[p.length - 1] + ', ' + p.slice(0, -1).join(' ')] : []; };
   // ``name``: the value is only part of what is written there ("{} World Series" for 1986)
   const written = test => { const out = []; for (const r of [document.body, ...roots()]) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
       while (w.nextNode() && out.length < 60) { const t = norm(w.currentNode.data), e = w.currentNode.parentElement;
         if (t && t.length <= 60 && e && !['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) && test(t) && vis(e)) out.push([t, e]); } } return out; };
   const labels = (v, name) => { if (name) return written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]);
-    return [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; };
+    return [...new Set([...alsoCalled(v), ...lastFirst(v)].flatMap(x => plainAll(x)))]; };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
@@ -755,6 +757,21 @@ CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells(
   return null; }"""
 READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
+# Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order; and whether
+# that row or card says another value too.
+_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) || [];
+  const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
+  const saysAll = (e, v) => { const all = new Set(wordsIn(e.innerText)); return wordsIn(v).every(w => all.has(w)); };
+"""
+WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = get(el.sel) || el.short && get(el.short); if (!e) return out;
+  for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length || saysAll(e, v)) continue;
+    for (let A = e.parentElement, k = 1; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) if (saysAll(A, v)) { out[n] = k; break; } }
+  return out; }"""
+IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+  if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => vis(e) && !['SCRIPT', 'STYLE'].includes(e.tagName) && low(e.innerText).includes(low(said)));
+    at = all.filter(e => !all.some(x => x !== e && e.contains(x))); }
+  if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
+  return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, k]) => { let A = e; while (A && k-- > 0) A = A.parentElement; return A && saysAll(A, values[n] || ''); })); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
 # A checkbox or radio that cannot take a click itself because its own label draws something over it.
@@ -2770,6 +2787,21 @@ class Tab:
             return self.on(lambda tab: tab.evaluate(BESIDE_JS, [answer, value]))
         except Exception:  # noqa: BLE001
             return None
+
+    def whose(self, el: dict | None, values: dict[str, str]) -> dict[str, int] | None:
+        """For each value of the task that the row or card of the answer says: how far up from the answer that is. None: not known."""
+        try:
+            return self.on(lambda tab: tab.evaluate(WHOSE_JS, [el, values])) if el and el.get("sel") else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def is_its(self, el: dict | None, said: str, values: dict[str, str], ups: dict[str, int], row: bool = False) -> bool:
+        """Does the row or card in which ``said`` stands now say this task's values? In doubt it does not. ``row``: it was read
+        beside such a value, so the same words in other rows ("Yes") don't matter."""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row])))
+        except Exception:  # noqa: BLE001
+            return False
 
     def read_beside(self, value: str, way: dict) -> str | None:
         try:
