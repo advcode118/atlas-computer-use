@@ -12,6 +12,7 @@ import pytest
 from atlas.compass.pageweb import _NO_DATA, Web
 from compass.act_agent import AgentActions
 from compass.act_runner import site_of
+from compass.actions import _path_matches
 from compass.guards import only_reads
 from tests.test_compass_actions import Actor, _eng
 
@@ -388,3 +389,57 @@ def test_what_a_step_was_allowed_to_send_has_gone_before_the_window_closes(tmp_p
     ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Keep it")}], ask=lambda about: True)
     ag.close(out["session_id"])
     assert ("POST", "/note") in srv.log
+
+
+# ---- a day in an address that nobody chose --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("day", "other", "said"), [("2026-08-04", "2027-03-18", "2026-08-04"), ("4 August 2026", "18 March 2027", "2026-08-04"), ("4 August 2026", "18 March 2027", "04.08.2026")])
+def test_a_day_the_box_already_said_makes_no_route_for_another(tmp_path, site, day, other, said):
+    """Only the name was typed: the next booking for another day would be for this one."""
+    srv = site(lambda path, q, cookie: f"<h1>Booked</h1>{LONG}<p>Your number: 7741</p>" if path.startswith("/booked") else
+               f"<h1>Inn</h1>{LONG}<input id=d aria-label=Arrival value={said}><input id=w aria-label=Name><button onclick=\"location='/booked/'+d.value+'/'+w.value\">Book</button>")
+    actor = Actor([{"steps": [("fill", ("textbox", "Name"), "Adalbert"), ("click", ("button", "Book"), "")], "expect": "Your number: 7741", "answer": "7741",
+                    "params": {"name": "Adalbert", "day": day}, "last": True}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(f"Book a room for Adalbert on {day} and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
+    actor.turns = [{"done": False, "impossible": "asked the model"}]
+    r = eng.act(f"Book a room for Beatrice on {other} and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
+    assert not r.ok and not [x for x in srv.log if "Beatrice" in x[1]], (r.answer, srv.log)
+    eng.close()
+
+
+def test_a_day_that_was_typed_is_followed_for_another(tmp_path, site):
+    srv = site(lambda path, q, cookie: f"<h1>Booked</h1>{LONG}<p>Your number: {path[8:18].replace('-', '')}</p>" if path.startswith("/booked") else
+               f"<h1>Inn</h1>{LONG}<input id=d aria-label=Arrival><button onclick=\"location='/booked/'+d.value\">Book</button>")
+    actor = Actor([{"steps": [("fill", ("textbox", "Arrival"), "2026-08-04"), ("click", ("button", "Book"), "")], "expect": "Your number: 20260804", "answer": "20260804",
+                    "params": {"day": "2026-08-04"}, "last": True}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("Book a room on 2026-08-04 and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
+    r = eng.act("Book a room on 2027-03-18 and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
+    assert r.ok and r.answer == "20270318" and actor.calls == 1
+    eng.close()
+
+
+def test_a_page_for_another_day_is_not_the_one_asked_for():
+    of = {"day": "18 March 2027"}
+    assert _path_matches("/booked/{day:date10}/12", "https://a.com/booked/2027-03-18/14", of) and _path_matches("/on/{day}", "https://a.com/on/18_march_2027", of)
+    assert not _path_matches("/booked/{day:date10}/12", "https://a.com/booked/2026-08-04/12", of)  # it kept the day it had
+
+
+@pytest.mark.parametrize(("box", "value", "say", "task", "other"), [
+    ("Guests", "120", "Booked", "with 120 guests", "with 150 guests"), ("Nights", "2", "Booked for 2 nights", "for 2 nights", "for 5 nights"),
+    ("Arrival", "2026-08-04", "Booked for 2026-08-04", "on 2026-08-04", "on 2027-03-18"), ("Room", "Double", "Booked: Double", "in a Double room", "in a Single room")])
+def test_nothing_is_booked_with_what_a_box_already_had(tmp_path, site, box, value, say, task, other):
+    """Noted before, or said in the heading of the page that comes: neither is chosen, and the heading is seen too late."""
+    srv = site(lambda path, q, cookie: f"<h1>{say}</h1>{LONG}<p>Your number: 7741</p>" if path.startswith("/booked") else
+               f"<h1>Hall</h1>{LONG}<p>120 guests: $80.00</p><p>150 guests: $95.00</p><input id=d aria-label={box} value={value}><input id=w aria-label=Name>"
+               "<button onclick=\"location='/booked/'+d.value+'/'+w.value\">Book</button>")
+    keep = [("keep", None, "price = $80.00")] if box == "Guests" else []
+    actor = Actor([{"steps": [*keep, ("fill", ("textbox", "Name"), "Adalbert"), ("click", ("button", "Book"), "")], "expect": "Your number: 7741", "answer": "7741",
+                    "params": {"name": "Adalbert", "what": value}, "last": True}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(f"Book the hall for Adalbert {task} and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
+    actor.turns = [{"done": False, "impossible": "asked the model"}]
+    r = eng.act(f"Book the hall for Beatrice {other} and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
+    assert not r.ok and not [x for x in srv.log if "Beatrice" in x[1]], (r.answer, srv.log)
+    eng.close()

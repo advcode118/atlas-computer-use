@@ -1230,13 +1230,13 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
     want = _decoded(fill_in(recorded, values))
     have = _decoded(_path_key(current_url))
-    if ids_follow and any(_low(fill_in(gap, values)) not in have for gap in _DAY_GAP.findall(recorded)):
+    dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
+    if any(dashed(_low(fill_in(gap, values))) not in dashed(have) for gap in _DAY_GAP.findall(recorded) if ids_follow or ":time" not in gap):
         return False  # a day is no number that comes with the thing
     if "{*}" in want:
         want = _taken(want, have)
     if want == have:
         return True
-    dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
     want, have = dashed(want), dashed(have)
     if ids_follow and "{" in recorded and all(str(v).isascii() for v in values.values()):
         native = lambda x: re.sub(r"[^\x00-\x7f]+", "~", _ids(x))  # noqa: E731 - /kanji/321-bamboo-\u7af9: its number and its own sign
@@ -3204,6 +3204,17 @@ def acting_params(skill: dict) -> set[str]:
         st.get("value"), st.get("leads"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []))) + str(skill.get("start_url") or "")
     set_ = any(st.get("verb") in ("fill", "choose") and rx.search(str(st.get("value") or "")) for st in skill.get("steps") or [])
     used -= {n for n in skill.get("numbers") or [] if set_ and n not in rx.findall(said)}
+    # nor does anything else nobody typed or chose that only the address says (the day or the room a box already had): another
+    # task's would go unsaid, and this one's be sent. That the page's heading has to say it comes too late where something was
+    # sent. Where nothing is typed or sent a link only opens a page, and its address has to say this task's value
+    steps, told = skill.get("steps") or [], str(skill.get("start_url") or "")
+    sent = any(st.get("commits") or st.get("sends") and not st.get("asks") for st in steps)
+    looks = not sent and all(st.get("verb") in ("click", "goto", "scroll", "wait", "hover") for st in steps)
+    for st in steps:
+        to = str((st.get("after") or {}).get("url") or "")
+        told += " ".join(str(x) for k, x in st.items() if k not in ("before", "after", "fact"))
+        told += to if looks and (st.get("target") or {}).get("role") == "link" and not _DAY_GAP.search(to) else ""
+    used &= {*rx.findall(told), *(() if sent else (*(skill.get("about") or []), *(skill.get("shown") or {})))}
     if tied and not used:
         return used  # the page of one thing: another name is not on it
     # A value can also pick the line or the card the answer is read from. That is enough only when nothing was clicked
