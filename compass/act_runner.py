@@ -256,7 +256,7 @@ ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longes
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
 
-A_FIRST = re.compile(r"\b(?:first|top|1st)\b[^.?!]{0,30}\b(?:results?|hits?|match(?:es)?|listing|item|product|entry)\b", re.I)  # whatever that one is called
+A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|listing|item|product|entry) (?:for|when)\b|\bsearch\w*\b[^.?!]*\b(?:first|top|1st) (?:search )?(?:results?|hits?)\b", re.I)  # whatever that one is called
 
 
 def _a_name(value: Any) -> bool:
@@ -1269,21 +1269,31 @@ class ActionRunner:
         return ActionRunner._read_its(tab, spec, skill, text, values, by_position, exact, before, old)
 
     @staticmethod
+    def _whose(tab: Tab, el: dict | None, answer: str, names: dict[str, str]) -> dict | None:
+        own = {n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}
+        got = tab.whose(el, names)
+        return got if got is None and not own else {**(got or {}), **own}
+
+    @staticmethod
     def _read_its(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
                   old: set[str]) -> tuple[str | None, str, str]:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
-        if exact or got[0] is None or got[2] not in ("position", "line", "beside", "label") or spec.get("cross") or A_FIRST.search(str(skill.get("summary") or "")):
-            return got  # (a cell known by its row and its column has been looked for by both names)
-        # a button in the card of that name was pressed: what came of it is about that one. So is an answer that is the name itself
-        card = {(st.get("target") or {}).get(k) for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check") for k in ("near", "within")}
-        values = {n: v for n, v in values.items() if "{" + n + "}" not in card and _low(v) != _low(got[0])}
+        if exact or got[0] is None or got[2] not in ("position", "line", "beside", "label") or A_FIRST.search(str(skill.get("summary") or "")):
+            return got
+        # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
+        # looked for by both names. And where the answer was the name itself ("Found Nerds"), it has to be that again
+        whose, el = spec.get("whose") or {}, fill_in(spec["el"], values) if spec.get("el") else None
+        card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
+        values = {n: v for n, v in values.items() if "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
+            (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
-        if got[1].startswith('Box "') and _path_key(tab.state()[0]) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
-            return got  # what a converter makes of the typed words, on the same page: no list that somebody is looked up in
-        if ups := {n: k for n, k in (spec.get("whose") or {}).items() if _a_name(values.get(n))}:
-            return got if tab.is_its(spec.get("el"), got[0], values, ups, got[2] in ("beside", "label")) else (None, "", "")
+        boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]
+        if got[1].startswith('Box "') and len(boxes) == 1 and _path_key(tab.state()[0]) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
+            return got  # what a converter makes of the typed words, on the same page: no record of somebody, which has more boxes
+        if ups := {n: k for n, k in whose.items() if _a_name(values.get(n))}:
+            return got if tab.is_its(el, got[0], values, ups, got[2] in ("beside", "label")) else (None, "", "")
         for n, v in values.items():
             if len(re.findall(r"[^\W\d_]{2,}", str(v or ""))) < 2 or not _a_name(v):
                 continue
@@ -2002,7 +2012,7 @@ class ActionRunner:
                 el["quoted"] = True
                 break
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el, "cross": tab.cross(answer, params), "whose": tab.whose(el, {n: v for n, v in params.items() if _a_name(v)})}
+                "answer_el": el, "cross": tab.cross(answer, params), "whose": ActionRunner._whose(tab, el, answer, {n: v for n, v in params.items() if _a_name(v)})}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
