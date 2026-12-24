@@ -672,8 +672,10 @@ WRITES_JS = r"""if (document.body && !window.__compassWrote) { const wrote = win
   new MutationObserver(ms => { for (const m of ms.slice(-200)) for (const n of m.type === 'childList' ? m.addedNodes : [m.target]) { const t = (n.nodeType === 3 && n.parentElement || n).textContent || '';
       if (/\d/.test(t) && t.length <= 2000) wrote.push([performance.now(), t.toLowerCase().replace(/\s+/g, '')]); } wrote.splice(0, wrote.length - 200);
   }).observe(document.body, {childList: true, subtree: true, characterData: true}); }"""
-# How many ms ago one was seen to write this.
-WRITTEN_JS = r"""said => { const it = said.toLowerCase().replace(/\s+/g, ''), at = (window.__compassWrote || []).filter(w => w[1].includes(it)).pop(); return at ? performance.now() - at[0] : null; }"""
+# How many ms ago one was first seen to write this: a page may write the same number over and over, and it is at rest all the same.
+WRITTEN_JS = r"""said => { const it = said.toLowerCase().replace(/\s+/g, ''), whole = t => { for (let i = t.indexOf(it); i >= 0; i = t.indexOf(it, i + 1))
+    if (!(/^\d/.test(it) && /[\d.,]/.test(t[i - 1] || '')) && !(/\d$/.test(it) && /^[.,]?\d/.test(t.slice(i + it.length)))) return true; return false; };
+  const at = (window.__compassWrote || []).find(w => whole(w[1])); return at ? performance.now() - at[0] : null; }"""
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };

@@ -10,6 +10,7 @@ from tests.test_compass_other_things import FORM, SEARCH, site  # noqa: F401
 UP = "const t0 = performance.now(), f = () => { const x = Math.min(1, (performance.now() - t0) / MS); o.textContent = Math.round(N * (x < 1 ? 1 - 2 ** (-10 * x) : 1)) + ' cars'; if (x < 1) requestAnimationFrame(f); }; f();"
 STEPS = "let n = 0; const t = setInterval(() => { o.textContent = (n += Math.ceil(N / 9)) >= N ? 'N cars' : n + ' cars'; if (n >= N) clearInterval(t); }, 200);"
 ONCE = "o.textContent = 'N cars'; const u = document.createElement('p'); document.body.append(u); setInterval(() => { u.textContent = 'At ' + Date.now(); }, 50);"  # beside a clock
+OVER = "setInterval(() => { o.textContent = 'N cars'; }, 40);"  # a page that is drawn again all the time, with the same number
 
 
 def _pages(tmp_path, site, script):  # noqa: F811
@@ -37,7 +38,7 @@ def test_it_is_not_read_on_its_way(tmp_path, site, script):  # noqa: F811
         assert ask(n).get("answer") == f"{3 * int(n)} cars"
 
 
-@pytest.mark.parametrize("script", ["", ONCE])
+@pytest.mark.parametrize("script", ["", ONCE, OVER])
 def test_one_that_stands_still_is_read_as_before(tmp_path, site, script):  # noqa: F811
     ask = _pages(tmp_path, site, script)
     assert ask("471").get("answer") == "1413 cars"
