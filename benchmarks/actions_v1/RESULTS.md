@@ -76,7 +76,7 @@ Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser
 
 ## Set 21: after the reuse work, repeats 3.7x faster, three wrong answers
 
-[Preregistered](PREREGISTRATION_v21.md), 60 tasks on 11 new sites, run once per arm at commit `dbe422d1` (`results/blind21_r1_*`, bars in `results/blind21_compare.json`). It measures the work done after set 20, on sites that work had never seen. The 5 tasks on NutritionValue.org are left out by the preregistered rule: the site showed Compass a human check. **Browser Use got all 5 of them right.**
+[Preregistered](PREREGISTRATION_v21.md), 60 tasks on 11 new sites, run once per arm at commit `dbe422d1` (`results/blind21_r1_*`, bars in `results/blind21_compare.json`). It measures the work done after set 20, on sites that work had never seen. The 5 tasks on NutritionValue.org are left out by the preregistered rule: the site showed Compass a human check. **Browser Use got all 5 of them right.** That is a gap in Compass and not only the site's doing: see [the note under set 20](#the-ten-tasks-without-an-answer).
 
 | | Compass | Browser Use |
 |---|---:|---:|
@@ -128,6 +128,12 @@ Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser
 - **Compass could not do GSMArena at all** (5 unsure): the site showed it a human check. Browser Use got through on all five. Compass does not work round such checks.
 - Browser Use's 3 unsure answers are Companies House returning "502 Bad Gateway" to it.
 - **Repeats.** 15 of the 44 needed no model call: 3.7 s. The other 29 took most of the time, for reasons that have little to do with the sites: links not found again because the text beside them had changed, blank pages shown to the model between two views, waits for tracking requests, and a model call to match each new wording.
+
+### The ten tasks without an answer
+
+In sets 20 and 21 two sites (GSMArena and NutritionValue.org, 5 tasks each) asked Compass whether it was a person, and Compass stopped. **Browser Use did all ten, with an ordinary browser setup**: Chrome's current headless mode (`--headless=new`), with images, fonts and WebSockets loading as usual. It used nothing that solves or gets round a check. So these ten are a real gap for Compass. Leaving them out, as the rule for set 21 does, flatters it.
+
+What Compass does differently: it uses Playwright's older, smaller headless browser, and on pages it only reads it loads no images or fonts and opens no WebSockets, which is part of why it is fast. We have not tested which of these made the difference, and we do not try settings out against a site's check. Compass will still not disguise itself or answer a check.
 
 ## Set 19: every bar passed, two wrong answers on repeats
 

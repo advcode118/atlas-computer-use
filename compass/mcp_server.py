@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
 import anyio.from_thread
-from mcp.server.mcpserver import Context
+from mcp.server.mcpserver import Context, Image
 from mcp_types import ElicitRequest, ElicitRequestFormParams, InputRequiredResult
 from mcp_types.version import is_version_at_least
 from pydantic import Field
@@ -55,6 +55,8 @@ ACT_STEPS_HELP = (
     "keep (el -1; notes a value of this page before you leave it, for a task that needs values from several pages: value = 'name = the value as the page shows it'; "
     "give it to act_done in the table), "
     "drag (value = number of the element to drop on, or its exact text), wait (value = seconds, at most 5), "
+    "see (last in the list; shows you a picture: el -1 and value empty = the window as a person sees it, value 'x,y,WxH' = that part of it, or an el. "
+    "Only for what no words on the page say: a map, a chart, a drawing, the look of a thing. The task's answer from a picture cannot be saved: tell the user, then act_close), "
     "click_at (LAST RESORT for <canvas>/visual widgets listed in VISUAL REGIONS: el -1, value = 'x,y' inside the listed rect). "
     "A click that opens a new tab moves there; alerts are accepted and show as 'Dialog:' lines. "
     "Send all the steps for the page you see in one call: every field and the button after them. A step that opens another page must be the last one."
@@ -292,7 +294,10 @@ def build_mcp(
         return agent["a"]
 
     def said(out: Any) -> Any:
-        return as_text(brief(out)) if isinstance(out, dict) else out
+        if not isinstance(out, dict):
+            return out
+        image = out.pop("image", None)
+        return [as_text(brief(out)), Image(data=image, format="jpeg")] if image else as_text(brief(out))
 
     @mcp.tool(structured_output=False)
     def act_start(

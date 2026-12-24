@@ -305,3 +305,21 @@ def test_a_cookie_notice_that_does_not_come_back_stops_no_route(tmp_path, shop, 
     at = _files(shop, page, [("/feet", "Feet to inches", form)])
     out = acts.start("How many inches are 9 feet", at("/feet"), values={"feet": "9"})
     assert out.get("answer") == "108", out
+
+
+def test_a_site_that_goes_straight_to_the_page_skips_the_click_for_it(tmp_path, shop, page):  # noqa: F811
+    find = "<label>Find <input id=q aria-label=Find></label><button onclick=\"const v=q.value;location.href=({Mort:'/two/Mort',Pyramids:'/book/Pyramids',Eric:'/film/Eric'})[v]\">Go</button>"
+    at = _files(shop, page, [("/wiki", "Wiki", find), ("/two/Mort", "Two pages", "<a href='/book/Mort'>Mort</a> <a href='/film/Mort'>the film</a>"),
+                             ("/book/Mort", "Book", "<p>ISBN 111</p>"), ("/book/Pyramids", "Book", "<p>ISBN 222</p>"), ("/film/Eric", "Film", "<p>ISBN 999</p>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    ask = "Search for the book {} and tell me its ISBN"
+    one = acts.start(ask.format("Mort"), at("/wiki"), values={"book": "Mort"})
+    el = lambda name: next(e["i"] for e in acts._sessions[one["session_id"]].obs["els"] if e.get("name") == name)  # noqa: E731
+    acts.step(one["session_id"], [{"verb": "fill", "el": el("Find"), "value": "Mort"}, {"verb": "click", "el": el("Go")}])
+    acts.step(one["session_id"], [{"verb": "click", "el": el("Mort")}])
+    assert acts.done(one["session_id"], "111", "ISBN 111")["learned"]
+    out = acts.start(ask.format("Pyramids"), at("/wiki"), values={"book": "Pyramids"})
+    assert out.get("answer") == "222" and out["status"] == "verified", out
+    out = acts.start(ask.format("Eric"), at("/wiki"), values={"book": "Eric"})  # another page than the click led to
+    assert "answer" not in out, out
+    acts.close(out["session_id"])

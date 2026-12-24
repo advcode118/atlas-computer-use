@@ -38,7 +38,7 @@ There are two ways to use it:
 
 So repeats were 2.7 times faster and 4 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed one or passed only as marked by the program. Together they miss two of the three: 2.7 times is under 3, and 252 against 266 right answers is 94.7%, just under 95%.
 
-**What went wrong.** All seven wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, or a filter menu. We fixed each cause after its run, and only the first of those fixes is in 1.2.0. The ten without an answer were two websites that asked for a human check. Compass never works round one: it stops and says so. Browser Use wasn't stopped there.
+**What went wrong.** All seven wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, or a filter menu. We fixed each cause after its run, and only the first of those fixes is in 1.2.0. The ten without an answer were two websites that asked for a human check. Compass never works round one: it stops and says so. Browser Use did all ten with an ordinary browser setup, so this is a real gap in Compass and not only the sites' doing ([more](benchmarks/actions_v1/RESULTS.md#the-ten-tasks-without-an-answer)).
 
 **What favours Compass here:**
 
@@ -183,6 +183,7 @@ asyncio.run(main())
 compass run "What is the latest version of requests?" --url https://pypi.org/
 compass act "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/
 compass act "Search for {tool} and tell me its price" --each "Claw Hammer" --each "Bolt Cutters" --url https://practicesoftwaretesting.com/  # after 1.2.0
+compass watch "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/ --every 1h  # after 1.2.0
 compass stats
 compass skills
 ```
@@ -228,6 +229,7 @@ rows = compass.act_each("Open the {category} category and tell me the title of i
 ```
 
 - **Lists:** by number or date it can pick the lowest, the highest, all under or over a limit, or count them. When it isn't certain what a column means (two currencies, `03/04/2024`), it says so and doesn't guess.
+- **Changes:** `compass watch` (or `for r in compass.watch(...)`) looks again every so often and tells you when the answer changes. It never sends a form, looks a second time 45 seconds later before it tells you, and costs nothing while the saved steps work. If the number or the currency is suddenly gone ("Loading...", "Sold out" where a price stood), it doesn't call that a change: it stops after three such looks and tells you what the page says. `--until-change` ends at the first change, `--max-usd` stops it once the looks have cost that much.
 - **Many things:** `act_each` only reads. It never sends or buys, whatever you approve.
 - **Several pages:** "which is cheaper, A or B" is noted page by page and shown with a line from each.
 - **Files:** `download_dir="..."` keeps what a task downloads. `picture="page.png"` saves the page that shows the answer.
@@ -239,7 +241,7 @@ rows = compass.act_each("Open the {category} category and tell me the title of i
 - **A site that is down or limits requests** is named as that. The saved route isn't blamed for it.
 - **A wrong route:** `compass forget <id>` deletes it (`compass skills` lists them).
 
-Agents get the same: tables and `pick` in `act_done`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. While an agent stays on a page it is only told what changed on it.
+Agents get the same: tables and `pick` in `act_done`, `act_forget`, and `resume` in `act_step` to let a saved route go on after the one step it couldn't do. A `see` step shows the agent a picture of the page, or of a part of it, for what no words on the page say: a map, a chart, a drawing. If some images could not be loaded any more, it says so. While an agent stays on a page it is only told what changed on it.
 
 An agent names the values of a task when it starts (`values={"from": "miles", "amount": "12"}`), so the next task finds the saved route by those values, whatever words it is in. If a saved route fits but may answer a slightly different question, the status is `likely` instead of `verified` and `answers` says which question it answered, and the agent can ask for a fresh start with `skill_id="new"`. If several fit, it gets the list and nothing is opened.
 

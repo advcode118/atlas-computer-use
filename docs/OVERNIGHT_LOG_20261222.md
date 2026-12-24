@@ -263,3 +263,23 @@ The first full test run on them failed six tests: the card rule also fired on pa
 
 - **Whole test suite: finished.** 1,821 passed, 1 skipped, and only the 2 known failures, which need Linux `strace` (`tests/test_offline_baseline.py`). `ruff check .` passes.
 - **Free replays, right with no model:** set 11: 62 of 72, 12: 81 of 95, 13: 70 of 86, 14: 63 of 78, 16: 50 of 59, 20: 37 of 39, 21: 30 of 36, 22: 22 of 24, 17: 42 of 57, 23: 34 of 49. In total 491 of 595, no wrong answer.
+
+## 9. Blind agent set 4 and what comes before it (23 December, evening; branch `compass/round-43`, PR #392)
+
+**Finished**
+
+- **Damage check on `main` (`2faf476d`), done again after the computer slept from 19:33 to 22:51:** ten older sets, 592 repeats: 482 right with no model, 110 needed the model, 0 wrong. Whole test suite: only the 2 known failures, which need Linux `strace`.
+- **A fresh review of #391** found 12 ways to a confident wrong answer (another currency, "BCP 793" for "RFC 793", "did you mean" pages, two boxes with the same number, and so on). All are fixed in #392 and are tests now (`tests/test_compass_other_things.py`).
+- **Two more fresh reviews, of #392 itself,** found 13 further ways to a wrong answer (where for when, km to miles for miles to km, kg for lb, "0 results" with popular items below, a price crossed out in a sale, a list in another order), 6 needless refusals, and 11 faults in `see` and `watch`. Fixed, and tests now. Left: "150 lb" and "68 in" given in one task still start afresh, as on `main`.
+- **What the stricter rules cost in reuse** (free replays on `e178d9f8`): nothing to speak of. Ten sets: 488 of 595 with no model, 0 wrong. Agent set 2: 23 of 48 starts. Agent set 3: 33 of 48, the same as before them on the same day.
+- **Two new abilities in #392:** an agent can ask for a picture of the page (`see`), and `compass watch` says when an answer changes.
+- **The ten blanks of sets 20 and 21** are now called what they are: a gap in Compass (`benchmarks/actions_v1/RESULTS.md`).
+
+**How to go on from here if the computer sleeps**
+
+1. #392: the whole suite on the last commit, then merge.
+2. Freeze `main`, and only then have the tasks of set 4 written, by an author who has not seen this repository. Push `PREREG_blind4.md` and the tasks before any run.
+3. Compass first, then Playwright MCP, `--cap 1.0` each, with nothing else running. **If a sleep cuts a paid run, don't quietly run it again:** write it down as interrupted, and say in the results what was run again and why.
+4. Spent before set 4: $89.30 of the $100 on the shared ledger (`~/.cu-optimisation/openai-spend-compass-v1.json`). At least $4 stays unspent after set 4.
+
+Not to be done without Alex: a release, PyPI, the website, the old trace files.

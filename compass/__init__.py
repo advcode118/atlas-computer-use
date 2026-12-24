@@ -12,6 +12,7 @@ Drop-in Browser Use wrapper:
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
 from importlib import import_module
 import os
 from typing import TYPE_CHECKING, Any, Callable
@@ -98,6 +99,7 @@ __all__ = [
     "CommitOutcome",
     "act",
     "act_each",
+    "watch",
     "attachment_metadata",
     "capture_commit_preview",
     "capture_visual_crop",
@@ -238,6 +240,30 @@ def act_each(
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
     try:
         return eng.act_each(task, things, start_url, **how)
+    finally:
+        eng.close()
+
+
+def watch(
+    task: str,
+    start_url: str = "",
+    *,
+    db_path: str | os.PathLike | None = None,
+    model: str = "gpt-6.2-sol",
+    api_key: str | None = None,
+    headless: bool = True,
+    browser: str | BrowserChoice = "",
+    **how: Any,
+) -> Iterator[CompassResult]:
+    """Look again every so often and give each new answer: ``for r in watch("the price of the kettle", url, every_s=3600): ...``.
+
+    See ``compass.watching.watch``."""
+    from compass import watching
+    from compass.engine import Compass
+
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
+    try:
+        yield from watching.watch(eng, task, start_url, **how)
     finally:
         eng.close()
 
