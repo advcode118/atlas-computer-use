@@ -3199,16 +3199,22 @@ def acting_params(skill: dict) -> set[str]:
                        (st.get("after") or {}).get("url"), t2.get("name"), t2.get("near")):
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
-    # what nobody typed or chose and only the address says that came of it: a setting left as it was ("28 days", the day a box
-    # already said). Another task's would go unsaid, and this one's be sent. Where nothing is typed, a link sends nothing, and the
-    # address it opens has to say this task's value
-    steps, said = skill.get("steps") or [], str(skill.get("start_url") or "")
-    looks = all(st.get("verb") in ("click", "goto", "scroll", "wait", "hover") for st in steps)
+    # a number nobody typed or chose, in the address after values that were: a setting left as it was ("28 days")
+    said = " ".join(str(x or "") for st in skill.get("steps") or [] for t in (st.get("target") or {}, st.get("target2") or {}) for x in (
+        st.get("value"), st.get("leads"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []))) + str(skill.get("start_url") or "")
+    set_ = any(st.get("verb") in ("fill", "choose") and rx.search(str(st.get("value") or "")) for st in skill.get("steps") or [])
+    used -= {n for n in skill.get("numbers") or [] if set_ and n not in rx.findall(said)}
+    # nor does anything else nobody typed or chose that only the address says (the day or the room a box already had): another
+    # task's would go unsaid, and this one's be sent. That the page's heading has to say it comes too late where something was
+    # sent. Where nothing is typed or sent a link only opens a page, and its address has to say this task's value
+    steps, told = skill.get("steps") or [], str(skill.get("start_url") or "")
+    sent = any(st.get("commits") or st.get("sends") and not st.get("asks") for st in steps)
+    looks = not sent and all(st.get("verb") in ("click", "goto", "scroll", "wait", "hover") for st in steps)
     for st in steps:
         to = str((st.get("after") or {}).get("url") or "")
-        said += " ".join(str(x) for k, x in st.items() if k not in ("before", "after"))
-        said += to if looks and (st.get("target") or {}).get("role") == "link" and not _DAY_GAP.search(to) else ""
-    used &= {*rx.findall(said), *(skill.get("about") or []), *(skill.get("shown") or {})}
+        told += " ".join(str(x) for k, x in st.items() if k not in ("before", "after", "fact"))
+        told += to if looks and (st.get("target") or {}).get("role") == "link" and not _DAY_GAP.search(to) else ""
+    used &= {*rx.findall(told), *(() if sent else (*(skill.get("about") or []), *(skill.get("shown") or {})))}
     if tied and not used:
         return used  # the page of one thing: another name is not on it
     # A value can also pick the line or the card the answer is read from. That is enough only when nothing was clicked
