@@ -400,6 +400,7 @@ class Web:
         self.unseen: set[str] = set()  # images that were asked for before that, and not again since
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
+        self.held: list[str] | None = None  # while saved steps run ahead: the addresses that act which were refused
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
         self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
@@ -666,8 +667,9 @@ def _guard_for(web: Web, refused: list | None = None):
             if refused is not None:
                 refused.append(f"{request.method} {request.url[:300]}")
             return route.abort()
-        if web._sends_nothing and web._acted and request.is_navigation_request() and not _in_frame(request) and OPENED_ACTS.search(urlsplit(request.url).path):
-            for log in (web.blocked, refused):
+        if web._sends_nothing and request.is_navigation_request() and OPENED_ACTS.search(urlsplit(request.url).path) and (
+                web.held is not None or web._acted and not _in_frame(request)):
+            for log in (web.blocked, refused, web.held):
                 if log is not None:
                     log.append(f"{request.method} {request.url[:300]}")
             return route.abort()
@@ -769,6 +771,21 @@ _NO_UNLOAD_SEND_JS = """(() => {
 })();"""
 
 
+def _watch_redirects(page, web: Web) -> None:
+    """Where a site sends a page or a frame on to does not come by the guard: while saved steps run ahead, not to an address that acts."""
+    cdp = page.context.new_cdp_session(page)
+
+    def paused(event):
+        to, stop = event["request"]["url"], {}
+        if web.held is not None and OPENED_ACTS.search(urlsplit(to).path):
+            web.held.append(f"GET {to[:300]}")
+            stop = {"errorReason": "BlockedByClient"}
+        with contextlib.suppress(Exception):  # the page is gone
+            cdp.send("Fetch.failRequest" if stop else "Fetch.continueRequest", {"requestId": event["requestId"], **stop})
+    cdp.on("Fetch.requestPaused", paused)
+    cdp.send("Fetch.enable", {"patterns": [{"resourceType": "Document"}]})
+
+
 def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):
     """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
     if web._approved or getattr(web, "_fresh", False):
@@ -781,6 +798,9 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
             context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
             context.add_init_script(_NO_UNLOAD_SEND_JS)
         tab = context.new_page()
+        if web.held is not None:
+            _watch_redirects(tab, web)
+            context.on("page", lambda popup: _watch_redirects(popup, web))
         return tab, context
     context = thread._ensure_warm_context(browser)
     guard = _guard_for(web, refused)

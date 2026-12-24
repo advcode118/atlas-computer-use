@@ -200,6 +200,7 @@ TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
 READ_CHARS = 8000  # of the page's text
+COUNTS_S = 4.0  # and a number that runs up to its value, to get there
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
 _PAIRS: dict[str, Any] = {
@@ -253,6 +254,15 @@ NO_PROGRESS_LIMIT = 3  # repeating the exact same failing or no-op step this man
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
 ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longest value they may match
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
+
+
+A_FIRST = re.compile(r"\b(?:first|top|1st)\b[^.?!]{0,30}\b(?:results?|hits?|match(?:es)?|listing|item|product|entry)\b", re.I)  # whatever that one is called
+
+
+def _a_name(value: Any) -> bool:
+    """Words, and not a day or an amount: those are written in too many ways to look for them in a row."""
+    v = str(value or "")
+    return bool(re.search(r"[^\W\d_]{3,}|[^\W\d_]{2,}\W+[^\W\d_]{2,}|[^\W\d_\u0000-\u024f]{2,}", v)) and not re.match(r"\W?\d", v) and not A_DATE.search(v) and also_called(v) == [v]
 
 
 def in_full(text: str, name: str) -> bool:
@@ -834,6 +844,7 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
+        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
@@ -998,7 +1009,9 @@ class ActionRunner:
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
+        most = time.monotonic() + COUNTS_S
         while True:
+            moves = False  # a script is still writing the number
             text = tab.state()[1]
             for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
                                    and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
@@ -1011,12 +1024,19 @@ class ActionRunner:
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
+                    if not exact and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
+                        continue
+                    if not tab.rested(answer):
+                        first, moves, end = None, True, min(most, time.monotonic() + ANSWER_WAIT_S)  # between two looks it may read as nothing
+                        break
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
                         break
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
                     return first
+            if moves and time.monotonic() < most:
+                continue
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 break
@@ -1126,9 +1146,15 @@ class ActionRunner:
     def _keep_again(self, tab: Tab, skill: dict, step: dict, values: dict, by_position: bool, exact: bool) -> bool:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
         end = time.monotonic() + ANSWER_WAIT_S
+        most = end + COUNTS_S
         while True:
             text = tab.state()[1]
             answer, line, _ = self._read(tab, {**skill, "answer": step["fact"]}, text, values, by_position, exact)
+            if answer is not None and not tab.rested(answer):
+                if time.monotonic() > most:
+                    return False
+                end = time.monotonic() + ANSWER_WAIT_S
+                continue
             if answer is not None:
                 tab.kept.append({"name": fill_in(step["value"], values), "answer": answer, "line": line})
                 return True
@@ -1271,9 +1297,35 @@ class ActionRunner:
                 return None, "", ""
             spec, old = {**spec, "fresh": False}, set()
             lines = [_low(x) for x in text.split("\n")]
-            got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+            got = ActionRunner._read_its(tab, spec, skill, text, values, by_position, exact, before, old)
             return got if got[0] is not None and any(_low(got[0]) in x for x in lines) else (None, "", "")
-        return ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+        return ActionRunner._read_its(tab, spec, skill, text, values, by_position, exact, before, old)
+
+    @staticmethod
+    def _read_its(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
+                  old: set[str]) -> tuple[str | None, str, str]:
+        """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
+        where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
+        got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+        if exact or got[0] is None or got[2] not in ("position", "line", "beside", "label") or spec.get("cross") or A_FIRST.search(str(skill.get("summary") or "")):
+            return got  # (a cell known by its row and its column has been looked for by both names)
+        # a button in the card of that name was pressed: what came of it is about that one. So is an answer that is the name itself
+        card = {(st.get("target") or {}).get(k) for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check") for k in ("near", "within")}
+        values = {n: v for n, v in values.items() if "{" + n + "}" not in card and _low(v) != _low(got[0])}
+        typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
+        if got[1].startswith('Box "') and _path_key(tab.state()[0]) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
+            return got  # what a converter makes of the typed words, on the same page: no list that somebody is looked up in
+        if ups := {n: k for n, k in (spec.get("whose") or {}).items() if _a_name(values.get(n))}:
+            return got if tab.is_its(spec.get("el"), got[0], values, ups, got[2] in ("beside", "label")) else (None, "", "")
+        for n, v in values.items():
+            if len(re.findall(r"[^\W\d_]{2,}", str(v or ""))) < 2 or not _a_name(v):
+                continue
+            if "whose" not in spec:  # saved before this was looked at: once more by the model, which saves it anew
+                if got[2] == "position" and "{" + n in typed:
+                    return None, "", ""
+            elif "{" + n in typed and not (re.search(r"\{" + n + r"\}", typed) and tab.is_headed([str(v)])):
+                return None, "", ""  # nothing by the answer said whose it is; a page that has the whole name for its heading does
+        return got
 
     @staticmethod
     def _read_in(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
@@ -1983,7 +2035,7 @@ class ActionRunner:
                 el["quoted"] = True
                 break
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el, "cross": tab.cross(answer, params)}
+                "answer_el": el, "cross": tab.cross(answer, params), "whose": tab.whose(el, {n: v for n, v in params.items() if _a_name(v)})}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -2346,6 +2398,8 @@ class ActionRunner:
             known = {**answer_spec, "kind": "pattern", "pre": "", "post": squash(answer_spec["line"])[len(counted[1]):], "answer": counted[1]}
             if read_answer(known, out.get("final_text") or "", params, start_text=out.get("start_text") or "")[0] == counted[1]:
                 return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
+        if got.get("whose") is not None:
+            answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]

@@ -40,7 +40,9 @@ def site():
                 got = got[0] if isinstance(got, tuple) else got
                 body = (f"<!doctype html><meta charset=utf-8><title>Page</title>{got}" if got.startswith("<") else got).encode()
                 try:
-                    self.send_response(200)
+                    self.send_response(302 if got.startswith("-> ") else 200)
+                    if got.startswith("-> "):
+                        self.send_header("Location", got[3:])
                     self.send_header("Content-Type", "text/javascript" if at.path.endswith(".js") else "text/html" if got.startswith("<") else "text/plain")
                     self.send_header("Cache-Control", "no-store")
                     if cookie:

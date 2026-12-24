@@ -57,6 +57,7 @@ MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
+REST_MS = 350  # a number that a script wrote is what it will be after this long: the last one before the end stands for up to 0.3 s
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
 _CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|complete the verification|press (?:&|and) hold|"
@@ -285,7 +286,7 @@ const byAddress = (spec, shown = true) => { const key = u => { try { const x = n
 // links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
 const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
 const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
-const findAll = (spec) => {
+const findAny = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
     const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
     if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
@@ -365,6 +366,9 @@ const findAll = (spec) => {
       /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
     if (hit.length && new Set(hit.map(e => e.href)).size === 1) return [hit.slice(0, 1), 'menu']; }
   return [[], 'none']; };
+// "the 2025 report": a number that the task itself says, and the saved name too, is not one of the things that may differ
+const findAll = (spec) => { const [hit, how] = findAny(spec);
+  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
@@ -649,6 +653,29 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 # Does this stand under another name than ``col`` in every table that has it?
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+# Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
+# own heading is about one of ``things``? A card is a block under a heading that links elsewhere, without the page's own heading in it. A heading
+# in a block of its own with more text, or in a cell of a table's row beside others, says nothing about what comes after that block.
+OTHER_CARD_JS = "([parts, things]) => {" + _PRELUDE + r""" const has = e => parts.every(p => low(e.innerText).includes(low(p))), of = t => things.some(v => holds(t, v));
+  if (!document.body || !has(document.body) || ![...document.querySelectorAll('h1')].some(h => of(h.innerText))) return false;
+  const down = e => { const k = [...e.children].filter(has); return k.length ? k.flatMap(down) : [e]; };
+  const card = e => { const past = []; for (let p = e; p && p !== document.body && p.tagName !== 'MAIN' && !p.querySelector('h1'); p = p.parentElement) {
+      const h = [...p.querySelectorAll('h2,h3,h4,h5,h6')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !past.some(b => b.contains(x))).pop(); if (!h) continue;
+      let c = h; while (c.parentElement !== p) c = c.parentElement;
+      if (low(c.innerText).length > low(h.innerText).length + 40 || /^T(R|ABLE|BODY|HEAD)$/.test(c.tagName) && low(c.innerText) !== low(h.innerText)) { past.push(c); continue; }
+      const a = h.closest('a[href]') || [...h.querySelectorAll('a[href]')].find(x => low(x.innerText).length * 2 >= low(h.innerText).length);
+      return !!a && a.href.split('#')[0] !== location.href.split('#')[0] && !of(h.innerText); }
+    return false; };
+  return down(document.body).every(card); }"""
+# What scripts wrote in the page lately, and when: a number may be running up to what it will be ("$1,320" on the way to "$1,471").
+WRITES_JS = r"""if (document.body && !window.__compassWrote) { const wrote = window.__compassWrote = [];
+  new MutationObserver(ms => { for (const m of ms.slice(-200)) for (const n of m.type === 'childList' ? m.addedNodes : [m.target]) { const t = (n.nodeType === 3 && n.parentElement || n).textContent || '';
+      if (/\d/.test(t) && t.length <= 2000) wrote.push([performance.now(), t.toLowerCase().replace(/\s+/g, '')]); } wrote.splice(0, wrote.length - 200);
+  }).observe(document.body, {childList: true, subtree: true, characterData: true}); }"""
+# How many ms ago one was first seen to write this: a page may write the same number over and over, and it is at rest all the same.
+WRITTEN_JS = r"""said => { const it = said.toLowerCase().replace(/\s+/g, ''), whole = t => { for (let i = t.indexOf(it); i >= 0; i = t.indexOf(it, i + 1))
+    if (!(/^\d/.test(it) && /[\d.,]/.test(t[i - 1] || '')) && !(/\d$/.test(it) && /^[.,]?\d/.test(t.slice(i + it.length)))) return true; return false; };
+  const at = (window.__compassWrote || []).find(w => whole(w[1])); return at ? performance.now() - at[0] : null; }"""
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -697,12 +724,14 @@ UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
 _BESIDE = _LABEL + r"""
+  // "Cramling, Pia" is Pia Cramling. Without the comma it may be something else ("Hotel Grand").
+  const lastFirst = v => { const p = norm(v).split(' '); return p.length > 1 && p.length < 4 && p.every(x => /^[\p{L}.'\u2019-]+$/u.test(x)) ? [p[p.length - 1] + ', ' + p.slice(0, -1).join(' ')] : []; };
   // ``name``: the value is only part of what is written there ("{} World Series" for 1986)
   const written = test => { const out = []; for (const r of [document.body, ...roots()]) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
       while (w.nextNode() && out.length < 60) { const t = norm(w.currentNode.data), e = w.currentNode.parentElement;
         if (t && t.length <= 60 && e && !['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) && test(t) && vis(e)) out.push([t, e]); } } return out; };
   const labels = (v, name) => { if (name) return written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]);
-    return [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; };
+    const as = [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; return as.length ? as : lastFirst(v).flatMap(x => plainAll(x)); };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   // "Weeks:" before the 10 in the same line, which says what it is on a card that is drawn with other classes too
@@ -758,6 +787,40 @@ CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells(
   return null; }"""
 READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
+# Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
+# in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
+_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+/gu) || [];
+  const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
+  const saysAll = (e, v) => { const all = new Set(wordsIn(e.innerText)); return wordsIn(v).every(w => all.has(w)); };
+  const echo = e => /\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b/i.test(e.innerText) && norm(e.innerText).length < 160;
+  const kind = e => e.tagName + [...e.classList].filter(c => !/\d/.test(c)).map(c => '.' + c).join('');
+  const road = (e, A) => { const p = []; for (; e && e !== A; e = e.parentElement) p.unshift([...e.parentElement.children].indexOf(e)); return p; };
+  const walk = (A, p) => { for (const i of p) A = A && A.children[i]; return A; };
+  const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
+  const tight = x => low(x).replace(/\s+/g, '');
+  const only = (e, v) => wordsIn(e.innerText).sort().join(' ') === wordsIn(v).sort().join(' ');
+  const titled = v => every('h1').some(h => vis(h) && only(h, v));  // the whole page is about it
+  const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+"""
+WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = get(el.sel) || el.short && get(el.short); if (!e) return out;
+  for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
+    for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
+      const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
+      if (k > 4 && titled(v)) { out[n] = { page: true }; break; }
+      const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e) }; break; } }
+  return out; }"""
+IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+  if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && tight(e.textContent).includes(tight(said)) && vis(e));
+    at = all.filter(e => ![...e.children].some(x => all.includes(x))); }
+  if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
+  const its = (e, w, v) => { if (w.page) return titled(v); let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
+    let x = JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
+    if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = (w.before ? like.pop() : like[0]) || (saysAll(e, v) ? spots(e, v).find(x => !echo(x)) : null); }
+    if (!x || !saysAll(x, v) || echo(x)) return false;
+    // "iPhone 15 Pro" while an "iPhone 15" is on the page
+    return only(x, v) || ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && only(y, v) && vis(y)); };
+  return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => w && its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
 # A checkbox or radio that cannot take a click itself because its own label draws something over it.
@@ -1494,6 +1557,7 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -2023,7 +2087,7 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
                                            "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
@@ -2608,6 +2672,24 @@ class Tab:
         except Exception:  # noqa: BLE001
             return False
 
+    def on_other_card(self, parts: list[str], things: list[str]) -> bool:
+        """Does this page about one of ``things`` say this only on the cards of other ones?"""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(OTHER_CARD_JS, [parts, things])))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def rested(self, said: str) -> bool:
+        """Is this no number that a script wrote just now? If it is, wait until it would have rested: then it must be read again."""
+        try:
+            ago = self.on(lambda tab: tab.evaluate(WRITTEN_JS, said)) if re.search(r"\d", said) else None
+        except Exception:  # noqa: BLE001
+            return True
+        if ago is None or ago >= REST_MS:
+            return True
+        self.on(lambda tab: tab.wait_for_timeout(REST_MS - ago))
+        return False
+
     def struck(self, said: str) -> bool:
         """Does the page show this only crossed out?"""
         try:
@@ -2782,6 +2864,21 @@ class Tab:
             return self.on(lambda tab: tab.evaluate(BESIDE_JS, [answer, value]))
         except Exception:  # noqa: BLE001
             return None
+
+    def whose(self, el: dict | None, values: dict[str, str]) -> dict[str, int] | None:
+        """For each value of the task that the row or card of the answer says: how far up from the answer that is. None: not known."""
+        try:
+            return self.on(lambda tab: tab.evaluate(WHOSE_JS, [el, values])) if el and el.get("sel") else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def is_its(self, el: dict | None, said: str, values: dict[str, str], ups: dict[str, int], row: bool = False) -> bool:
+        """Does the row or card in which ``said`` stands now say this task's values? In doubt it does not. ``row``: it was read
+        beside such a value, so the same words in other rows ("Yes") don't matter."""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row])))
+        except Exception:  # noqa: BLE001
+            return False
 
     def read_beside(self, value: str, way: dict) -> str | None:
         try:
@@ -3351,6 +3448,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
+        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){n}(?!\d)", str(step["target"].get("name") or ""))]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
