@@ -1002,10 +1002,10 @@ class ActionRunner:
         most, moves = end + COUNTS_S, False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         while True:
-            text = tab.state()[1]
+            at, text = tab.state()
             for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
                                    and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
-                answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
+                answer, line, how = self._read(tab, cand, text, values, by_position, exact, before, at)
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
@@ -1015,7 +1015,7 @@ class ActionRunner:
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
                     if re.search(r"\d", answer):
-                        if not self._rests(tab, answer, moves, lambda: self._read(tab, cand, tab.state()[1], values, by_position, exact, before)[0]):  # noqa: B023
+                        if not self._rests(tab, answer, moves, lambda: self._read(tab, cand, (now := tab.state())[1], values, by_position, exact, before, now[0])[0]):  # noqa: B023
                             if time.monotonic() >= most:
                                 break  # it never comes to rest
                             moves, end = True, min(most, time.monotonic() + ANSWER_WAIT_S)
@@ -1241,11 +1241,11 @@ class ActionRunner:
 
     @staticmethod
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
-              before: list[str] | None = None) -> tuple[str | None, str, str]:
-        """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
+              before: list[str] | None = None, at: str = "") -> tuple[str | None, str, str]:
+        """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt. `at` is the address `text` was read at."""
         spec = skill.get("answer") or {}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
-            got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
+            got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before, at)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
         if spec.get("kind") == "fact":
             if not tab.is_about([str(v) for v in values.values()]):
@@ -1255,7 +1255,7 @@ class ActionRunner:
             n, v = next(iter(found.items()), ("", None))
             return (v, f"{n}: {v}", "label") if len({_low(x) for x in found.values()}) == 1 else (None, "", "")
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
-        if _path_key(tab.url()) != _path_key(tab.start_url):
+        if _path_key(at or tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
