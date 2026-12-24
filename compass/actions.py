@@ -902,10 +902,9 @@ def same_option(a: Any, b: Any, months: bool = False) -> bool:
 
 
 def same_but_bracket(a: Any, b: Any) -> bool:
-    """"Light Exercise (1-2 days/week)" for "light exercise (1-2 days a week)": the same name, and in brackets the same numbers of the same things."""
-    one, two = (re.fullmatch(r"([^()]*[^\W\d_][^()]*?)\s*\(([^()]*\d[^()]*)\)", squash(str(x or ""))) for x in (a, b))
-    of = lambda x: set(re.findall(r"[^\W\d_]+", _low(x))) - {"a", "an", "the", "per", "each", "every"}  # noqa: E731
-    return bool(one and two) and same_option(one[1], two[1]) and re.findall(r"\d+", one[2]) == re.findall(r"\d+", two[2]) and of(one[2]) == of(two[2])
+    """"Light Exercise (1-2 days/week)" for "light exercise (1-2 days a week)": every letter and sign the same but for "/week", "a week", "per week"."""
+    one, two = (re.sub(r"(\([^()]*\d ?[^\W\d_]+) ?(?:/ ?|(?<= )(?:an?|per) )(?=[^\W\d_]+\)$)", r"\1/", _low(x)) for x in (a, b))
+    return bool(one) and one == two
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
@@ -1059,15 +1058,14 @@ def part_of(typed: str, params: dict[str, str]) -> str:
 
 
 def says_place(text: str, value: str) -> bool:
-    """Does the page say of which country (or state) a place is, as the task does: "Reykjav\u00edk, Iceland"? Only the place was typed, and
-    "Paris" for "Paris, Texas" finds the other one. A page that has the same name with something else after it does not say."""
+    """Do the headings of a page say of which country (or state) a place is, as the task does: "Reykjav\u00edk, Iceland"? Only the place was
+    typed, and "Paris" for "Paris, Texas" finds the other one. Wherever they name the place they have to say it, and whole."""
     bare = lambda x: "".join(c for c in unicodedata.normalize("NFKD", x) if not unicodedata.combining(c))  # noqa: E731
     head, _, rest = (squash(x) for x in bare(value).partition(","))
     if not rest:
         return True
-    after = re.findall(r"(?<!\w)" + re.escape(head) + r"\s*,\s*(?=([^\W\d_][^\n]{0,80}))", bare(text), re.I)
-    after = [x for x in after if x[0].isupper() or _low(x).startswith(_low(rest))]  # "In Paris, the sun rises at ..."
-    return bool(after) and all(re.match(re.escape(_low(rest)) + r"(?!\w)", _low(x)) for x in after)
+    after = re.findall(r"(?<![\w-])" + re.escape(head) + r"(?![\w-])([^\n]{0,80})", bare(text), re.I)
+    return bool(after) and all(re.match(r"\s*,\s*" + re.escape(rest) + r"\s*(?:$|[.,;:()|/]|[-\u2013\u2014]\s)", x, re.I) for x in after)
 
 
 def _filled(m: re.Match, values: dict[str, str]) -> str:
@@ -2258,8 +2256,8 @@ class Tab:
             elif verb == "right_click":
                 loc.click(button="right", timeout=6000)
             elif verb == "fill" and calendar == "here":  # the one that stands on the page
-                from compass.calendars import pick_day
-                if not (day := when(str(value))) or (why := pick_day(tab, None, day, tab.wait_for_timeout, False)):
+                from compass.calendars import pick_here
+                if not (day := when(str(value))) or (why := pick_here(tab, day, tab.wait_for_timeout)):
                     raise PageError(why if day else f"{str(value)[:40]!r} is no day")
             elif verb == "fill" and self._of(loc, SLIDER_JS):
                 self._slide(loc, str(value))
@@ -2854,20 +2852,26 @@ class Tab:
         from compass.calendars import AT_JS
         return self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, AT_JS)) or {}
 
-    def day_cell(self, answer: str, value: str) -> dict | None:
+    def day_cell(self, answer: str, value: str, task: str) -> dict | None:
         """Where the answer stands in the cell of a day in a calendar of a whole month, when that is the day ``value`` means."""
-        return self._by_day(value, answer, None)
+        return self._by_day(value, answer, None, task)
 
     def read_day(self, way: dict, value: str) -> dict | None:
         """The same place in the cell of another day: {value, line}."""
         return self._by_day(value, None, way)
 
-    def _by_day(self, value: str, answer: str | None, way: dict | None) -> dict | None:
+    def day_shown(self, value: str) -> dict | None:
+        """How the calendar that stands on the page shows a day now."""
+        from compass.calendars import taken
+        got = self.on(lambda tab: taken(tab, when(value))) if when(value) else None
+        return got and {k: got[k] for k in ("look", "holds")}
+
+    def _by_day(self, value: str, answer: str | None, way: dict | None, task: str = "") -> dict | None:
         from compass.calendars import DAY_CELL_JS
         if not (day := when(value)):
             return None
         try:
-            return self.on(lambda tab: tab.evaluate(DAY_CELL_JS, [day.year, day.month, day.day, answer, way]))
+            return self.on(lambda tab: tab.evaluate(DAY_CELL_JS, [day.year, day.month, day.day, answer, way, task]))
         except Exception:  # noqa: BLE001
             return None
 
@@ -3395,24 +3399,32 @@ def _took(tab: Tab, sel: str, verb: str, value: str, got: list[str] | None) -> b
     return got[0] == ("true" if verb == "check" else "false")
 
 
-def undone(tab: Tab, steps: list[dict], values: dict[str, str]) -> bool:
-    """Has the page forgotten what one of these steps set on it, because another control was set after it (a country that empties the
-    city)? Those before the last new page do not count."""
-    for step in reversed(steps):
-        if (step.get("after") or {}).get("url"):
-            return False
-        if step["verb"] not in ("fill", "choose", "check", "uncheck") or (step.get("target") or {}).get("type") == "password" or step.get("calendar"):
-            continue
-        got = tab.resolve(fill_in(step["target"], values))
-        now = tab.value_of(got["sel"]) if got.get("ok") else None
-        value = str(fill_in(step.get("value") or "", values))
-        if step.get("bracket") and now and same_but_bracket(now[0], value):
-            continue
-        try:
-            if now is None or not _took(tab, got["sel"], step["verb"], value, now):
+def holds(tab: Tab, step: dict, values: dict[str, str]) -> Any:
+    """What the control that a step sets says now, or None: a box, a list, a tick, a radio button that was clicked, a day in a calendar."""
+    if step.get("calendar") == "here":
+        return tab.day_shown(str(fill_in(step["value"], values)))
+    got = tab.resolve(fill_in(step["target"], values))
+    return tab.value_of(got["sel"]) if got.get("ok") else None
+
+
+def sets(step: dict) -> bool:
+    """Does a step only set something, for a form that is sent later?"""
+    return step["verb"] in ("fill", "choose", "check", "uncheck") or step["verb"] == "click" and (step.get("target") or {}).get("role") == "radio"
+
+
+def lost(tab: Tab, kept: list[tuple[dict, Any, str]], values: dict[str, str]) -> bool:
+    """Has the page put back something that was set on it (a country that empties the city)? ``kept``: the steps that set something, what
+    each control said right after, and the address then. Looked at twice, since a page may do it a moment later."""
+    tab.settle()
+    for again in (False, True):
+        if again:
+            tab.on(lambda t: t.wait_for_timeout(400))
+        for step, was, url in kept:
+            now = holds(tab, step, values)
+            if now is None and _path_key(tab.url()) != url:
+                continue  # it was sent with the page before
+            if now is None or step["verb"] == "click" and now[0] != "true" or now != was and step["verb"] != "click" and (step.get("calendar") or not _took(tab, "", step["verb"], str(fill_in(step.get("value") or "", values)), now)):
                 return True
-        except ValueError:
-            return True
     return False
 
 

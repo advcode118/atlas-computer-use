@@ -144,6 +144,25 @@ def only_reads(route: dict[str, Any]) -> bool:
     return True
 
 
+_BOOKS = re.compile(r"^\W*(?:please |can you |could you |i(?: want|'d like| would like) to )?(?:rent|hire|reserve|order|book|schedule|request|send|submit|apply|register|sign|cancel|change|update|add|create|save|post|make)\b", re.I)
+
+
+def only_asks(task: str, url: str, rows: list[dict[str, Any]]) -> bool:
+    """Did a first visit only look something up? Every click and key press was one that asks ("Calculate", "Get fares") or looks (a link),
+    none is called like something done, and the task does not start with one. In doubt it did not."""
+    if _BOOKS.match(task) or _COMMIT.match(task) or DOES_FOR_YOU.match(task) or check_safe_request(task, url):
+        return False
+    for r in rows:
+        name = str((r.get("target") or {}).get("name") or "")
+        if r.get("commits") or r["verb"] in ("upload", "drag") or r["verb"] in ("click", "press") and not r.get("asks"):
+            return False
+        if r["verb"] == "click" and not _ANSWERS.match(name) and len(name) <= 80 and (_COMMIT.match(name) or _DOES.search(name)):
+            return False
+        if r["verb"] in ("fill", "choose") and ((r.get("target") or {}).get("type") in ("password", "email", "tel", "file") or _PERSONAL.search(name)):
+            return False
+    return True
+
+
 def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     """What a click or key press would commit to, in a few words, or nothing."""
     name = str(about.get("name") or "")

@@ -97,7 +97,7 @@ AT_JS = "el => (" + CALENDAR_JS + ")([0, 0, 0, 'at', el])"  # what a person's cl
 
 # A page that shows a whole month with something in each day: the cell of one day, when the days of exactly one month stand there, in
 # order, and the page says over them which month of which year that is. With ``answer``: the way to it in that cell. With ``way``: what stands there.
-DAY_CELL_JS = "([y, m, d, answer, way]) => {" + _PRELUDE + "return (() => {" + _DATES_JS + r"""
+DAY_CELL_JS = "([y, m, d, answer, way, task]) => {" + _PRELUDE + "return (() => {" + _DATES_JS + r"""
   const week = new Map(); for (const l of langs) for (const weekday of ['long', 'short', 'narrow']) for (let i = 0; i < 7; i++) {
     let n = ''; try { n = low(new Intl.DateTimeFormat(l, {weekday}).format(new Date(2026, 1, 1 + i))).replace(/\./g, ''); } catch (err) { continue; }
     for (const w of new Set([n, n.slice(0, 2)])) week.set(w, (week.get(w) || new Set()).add(i)); }
@@ -115,29 +115,66 @@ DAY_CELL_JS = "([y, m, d, answer, way]) => {" + _PRELUDE + "return (() => {" + _
   const tr = cell.closest('tr'), at = tr ? [...tr.cells].indexOf(cell) : -1, head = tr && [...tr.closest('table').rows].find(r => [...r.cells].filter(c => week.has(low(c.innerText).replace(/\./g, '').slice(0, 99))).length >= 7);
   if (head && at >= 0 && [...tr.cells].every(c => c.colSpan === 1) && head.cells.length === tr.cells.length) {
     const t = low(head.cells[at].innerText); if (!(week.get(t) || new Set()).has(new Date(y, m - 1, d).getDay())) return null; }
-  if (!says) {  // the nearest month with its year above the days, that is no link to another one
+  let over = ''; if (!says) {  // the nearest month with its year above the days, that is no link to another one
     const link = 'a,button,[role=button],select,option,script,style,noscript,textarea';
     const bare = e => { const out = [], walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest(link)) out.push(n.data); return low(out.join(' ')); };
     const both = new RegExp('(?<![\\p{L}\\d])(' + word + ')\\.?,? ((?:19|20)\\d{2})(?!\\d)|(?<!\\d)((?:19|20)\\d{2}),? (' + word + ')(?![\\p{L}])', 'gu');
     const above_ = every('*').filter(e => (e.textContent || '').length <= 160 && !e.closest(link) && !e.contains(run[0]) && (e.compareDocumentPosition(run[0]) & Node.DOCUMENT_POSITION_FOLLOWING) && vis(e));
-    let said = null; for (const e of above_.reverse()) { const got = [...bare(e).matchAll(both)].map(k => [+(k[2] || k[3]), names.get(k[1] || k[4])].join()); if (got.length) { said = new Set(got); break; } }
+    let said = null; for (const e of above_.reverse()) { const got = [...bare(e).matchAll(both)].map(k => [+(k[2] || k[3]), names.get(k[1] || k[4])].join()); if (got.length) { said = new Set(got); over = norm(e.innerText); break; } }
     if (!said || said.size !== 1 || !said.has([y, m].join())) return null; }
   const text = e => norm(e.innerText), line = low(text(cell)).length <= 200 ? text(cell) : text(cell).slice(0, 200);
-  const stable = c => c && !/\d|^(active|selected|hover|focus|open|show|today|current)$/i.test(c), kin = e => [...e.parentElement.children].filter(x => x.tagName === e.tagName && vis(x));
+  // what says which of the things in a cell this is: a class of the page's that the task names ("sunrise"), or that it is the only one
+  const stem = w => low(w).slice(0, 5), named = c => (c.match(/[a-z]{4,}/gi) || []).some(w => (task.match(/\p{L}{4,}/gu) || []).some(x => stem(x) === stem(w)));
+  const alone = e => { const t = low(text(e)), all = low(text(cell)); return !!t && all.endsWith(t) && !!dayOf({textContent: all, innerText: all.slice(0, -t.length)}); };
   if (!way) { const want = low(answer), hits = [...cell.querySelectorAll('*')].filter(e => vis(e) && low(text(e)) === want), leaf = hits.filter(e => !hits.some(x => x !== e && e.contains(x)));
     if (!want || leaf.length !== 1) return null; const e = leaf[0];
-    for (const c of [...e.classList].filter(stable)) { const sel = e.tagName.toLowerCase() + '.' + CSS.escape(c); if (cell.querySelectorAll(sel).length === 1) return {sel}; }
-    const path = []; for (let x = e; x !== cell; x = x.parentElement) path.unshift([x.tagName.toLowerCase(), kin(x).indexOf(x), kin(x).length, x.parentElement.children.length]); return {path}; }
-  let e = cell; if (way.sel) { const f = [...cell.querySelectorAll(way.sel)].filter(vis); e = f.length === 1 ? f[0] : null; }
-  else for (const [tag, k, n, all] of way.path) { const x = e && e.children.length === all ? [...e.children].filter(c => c.tagName.toLowerCase() === tag && vis(c)) : []; e = x.length === n ? x[k] : null; }
-  return e && text(e) ? {value: text(e), line} : null; })(); }"""
+    for (const c of [...e.classList].filter(c => !/\d/.test(c) && named(c))) { const sel = e.tagName.toLowerCase() + '.' + CSS.escape(c); if (cell.querySelectorAll(sel).length === 1) return {sel, over}; }
+    return alone(e) ? {sel: e.tagName.toLowerCase(), only: true, over} : null; }
+  const f = [...cell.querySelectorAll(way.sel)].filter(e => vis(e) && (!way.only || alone(e)));
+  return f.length === 1 && text(f[0]) ? {value: text(f[0]), line, over} : null; })(); }"""
+
+# Has a click on a day been taken? How the marked cell looks beside the other days, whether it says that it is chosen, and which
+# boxes of the page hold that day.
+DAY_TAKEN_JS = "([y, m, d]) => {" + _PRELUDE + "return (() => {" + _DATES_JS + r"""
+  const e = document.querySelector('[data-compass-day="day"]'); if (!e) return null; if (document.activeElement && e.contains(document.activeElement)) document.activeElement.blur();
+  const look = e => [e, ...e.querySelectorAll('*')].slice(0, 6).map(x => { const s = getComputedStyle(x); return [x.tagName, x.className, x.getAttribute('aria-selected'), x.getAttribute('aria-pressed'), x.getAttribute('aria-current'),
+    s.backgroundColor, s.color, s.fontWeight, s.borderColor, s.boxShadow].join('|'); }).join(' / ');
+  const cell = e.closest('td,[role=gridcell]') || e, box = cell.closest('table,[role=grid]') || above(cell), all = [...box.querySelectorAll(cell.tagName)].filter(x => vis(x) && /^\d{1,2}$/.test(norm(x.innerText)));
+  const mine = look(cell), says = [cell, ...cell.querySelectorAll('*')].some(x => ['aria-selected', 'aria-pressed', 'aria-checked'].some(a => x.getAttribute(a) === 'true'));
+  const holds = [...every('input')].filter(x => (x.value || '').length < 40 && (dateOf(x.value) || []).join() === [y, m, d].join()).map(x => x.name || x.id);
+  return {look: mine, unlike: all.filter(x => look(x) === mine).length === 1, says, holds, page: performance.timeOrigin}; })(); }"""
 
 
-def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:
+def taken(frame: Any, day: date) -> dict | None:
+    """How the page shows ``day`` in the one calendar that stands on it, now. None when it cannot be seen."""
+    try:
+        frame.mouse.move(0, 0)  # what the pointer is on looks another way
+        if frame.evaluate(CALENDAR_JS, [0, 0, 0, False]) != 1 or not frame.evaluate(CALENDAR_JS, [day.year, day.month, day.day, False]).get("day"):
+            return None
+        return frame.evaluate(DAY_TAKEN_JS, [day.year, day.month, day.day])
+    except Exception:  # noqa: BLE001 - it is going to another page
+        return None
+
+
+def pick_here(frame: Any, day: date, wait: Callable[[int], None]) -> str:
+    """Clicks ``day`` in the calendar that stands on the page, which then has to show it as chosen. Returns "" or why it could not."""
+    was: list = []
+    if why := pick_day(frame, None, day, wait, False, lambda: was.append(taken(frame, day))):
+        return why
+    before, end = (was or [None])[0] or {}, time.monotonic() + 4.0
+    while time.monotonic() < end:
+        now = taken(frame, day)
+        if now and (now["says"] or now["holds"] or now["unlike"] and (now["look"] != before.get("look") or now["page"] != before.get("page"))):
+            return ""
+        wait(150)
+    return "the calendar does not show that day as chosen"
+
+
+def with_days(rows: list[dict], params: dict[str, str], stands: bool = True) -> list[dict]:
     """The steps of a first visit, with each day of the task that was clicked in a calendar as one step: that day, for the
     control that opened it. How often its pages were turned was right for this one day only, and "5" is the 5th of whichever month
     shows. A day the task words another way ("from 5 to 9 January") is kept whole. A calendar that stands on the page without
-    anything that opens it is used where it stands, if it is the only one."""
+    anything that opens it is used where it stands, if it is the only one and ``stands``."""
     means = {day.isoformat(): said for said in params.values() if (day := when(said))}
     out: list[dict] = []
     for row in rows:
@@ -150,14 +187,14 @@ def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:
         opener = kept.pop() if kept else {}
         again = opener.get("calendar")  # the second day of a stay, in the calendar that is still open
         if not again and (opener.get("verb") != "click" or not opener.get("target") or (opener.get("after") or {}).get("url") or opener.get("day")):
-            here = row.get("alone") and row["day"] in means and not row.get("commits") and not (row.get("target") or {}).get("frame")
+            here = stands and row.get("alone") and row["day"] in means and not row.get("commits") and not (row.get("target") or {}).get("frame")
             out = [*kept, *([opener] if opener else []), {**row, "verb": "fill", "target": None, "value": means[row["day"]], "calendar": "here"}] if here else [*out, row]
             continue
         out = [*kept, *([opener] if again else []), {**opener, "verb": "fill", "value": means.get(row["day"], row["day"]), "after": {}, "calendar": "open" if again else "opens"}]
     return out
 
 
-def pick_day(frame: Any, loc: Any, day: date, wait: Callable[[int], None], opens: bool = True) -> str:
+def pick_day(frame: Any, loc: Any, day: date, wait: Callable[[int], None], opens: bool = True, first: Callable[[], Any] = lambda: None) -> str:
     """Opens the calendar of ``loc``, or takes the one that is open, and clicks ``day`` in it. Returns "" or why it could not."""
     look = lambda last=False: frame.evaluate(CALENDAR_JS, [day.year, day.month, day.day, last])  # noqa: E731
     find = lambda mark: frame.locator(f'[data-compass-day="{mark}"]').first  # noqa: E731
@@ -185,6 +222,7 @@ def pick_day(frame: Any, loc: Any, day: date, wait: Callable[[int], None], opens
         if seen.get("off"):
             return f"the calendar does not offer {day.isoformat()}"
         if seen.get("day"):
+            first()
             find("day").click(timeout=4000)
             wait(200)
             return ""

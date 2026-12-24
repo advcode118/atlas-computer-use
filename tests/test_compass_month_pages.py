@@ -41,7 +41,7 @@ def _sun(draw=_table, title=None, cell=None, days=0):
                     "<button>Show</button></form>")
         y, m = map(int, q["month"].split("-"))
         full = FULL.get(q["place"].lower(), "Nowhere, Atlantis")
-        shows = cell or (lambda p, y, m, d: f"<b class=up>{_at(p, y, m, d)}</b><br><b class=down>8:{d + 10}:11 pm</b>")
+        shows = cell or (lambda p, y, m, d: f"<b class=sunrise>{_at(p, y, m, d)}</b><br><b class=sunset>8:{d + 10}:11 pm</b>")
         head = title(y, m) if title else f"{calendar.month_name[m]} {y}"
         return (f"<h1>Sunrise calendar</h1>{LONG}<p>Updated each year.</p><h2>{head} - {full}</h2><a href=/x>« February 2027</a> <a href=/y>January 2030 »</a>"
                 + draw(y, m, lambda d: f"<span>{calendar.month_abbr[m]} {d}</span><br>{shows(full, y, m, d)}", days))
@@ -87,8 +87,8 @@ def test_a_page_that_does_not_say_the_country_serves_no_other_place(tmp_path, si
     ("another month stands over the days", _sun(title=lambda y, m: "March 2027"), "15 May 2027"),
     ("another year stands over the days", _sun(title=lambda y, m: f"{calendar.month_name[m]} 2027"), "15 March 2028"),
     ("the month has no such day", _sun(), "31 April 2027"),
-    ("nothing rises that day", _sun(cell=lambda p, y, m, d: "<i>polar night</i>" if m == 12 else f"<b class=up>{_at(p, y, m, d)}</b>"), "15 December 2027"),
-    ("it stands there twice", _sun(cell=lambda p, y, m, d: f"<b class=up>{_at(p, y, m, d)}</b>" * (2 if m == 5 else 1)), "15 May 2027"),
+    ("nothing rises that day", _sun(cell=lambda p, y, m, d: "<i>polar night</i>" if m == 12 else f"<b class=sunrise>{_at(p, y, m, d)}</b>"), "15 December 2027"),
+    ("it stands there twice", _sun(cell=lambda p, y, m, d: f"<b class=sunrise>{_at(p, y, m, d)}</b>" * (2 if m == 5 else 1)), "15 May 2027"),
     ("two months stand there", lambda *a: _sun()(*a) + ("" if a[1].get("month", "2027-03") == "2027-03" else _table(2027, 4, lambda d: f"<b>{d}</b>")), "15 May 2027"),
 ])
 def test_in_doubt_the_model_is_asked(tmp_path, site, why, page, day):  # noqa: F811
@@ -140,5 +140,5 @@ def test_a_month_box_for_a_month(tmp_path, site, preset):  # noqa: F811
                     "expect": "You sent: m=2027-03 / town=Bergen", "answer": "m=2027-03 / town=Bergen", "last": True, "params": {"town": "Bergen", "month": "March 2027"}}])
     eng = _eng(tmp_path, actor)
     assert eng.act(ask.format("Bergen", "March 2027"), srv.url + "/", commit_approved=True, fallback=False).ok
-    assert _again(eng, actor, srv, ask.format("Oslo", "May 2028")) == "m=2028-05 / town=Oslo"
+    assert _again(eng, actor, srv, ask.format("Oslo", "May 2028")) == ("" if preset else "m=2028-05 / town=Oslo")  # what stood in a box is not set again
     eng.close()
