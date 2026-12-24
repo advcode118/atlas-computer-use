@@ -213,6 +213,54 @@ def test_an_old_value_is_not_proven_while_the_new_one_is_on_its_way(tmp_path, si
     assert done["status"] != "verified" or done["answer"] == "20", done
 
 
+@pytest.mark.parametrize("waits, thinks", [((2.9, 0.6), 3.5), ((2.9, 0.6, 0.6, 0.6), 3.5), ((4.5,), 0)])
+def test_a_value_is_not_proof_while_the_page_still_waits_for_its_own_data(tmp_path, site, waits, thinks):
+    """The page is handed over with the price of the last visit. What it asks for next waits until Compass looks at it again."""
+    def pages(path, q, cookie):
+        if path != "/":
+            time.sleep(waits[int(path[1:]) - 1])
+            return "Price: 20" if path == f"/{len(waits)}" else "ok"
+        return (f"<h1>Tea</h1>{LONG}<p id=o>Price: 10</p><script>(async()=>{{let x;for(const i of {[*range(1, len(waits) + 1)]})"
+                "x=await(await fetch('/'+i)).text();o.textContent=x})()</script>")
+    ag = _agent(tmp_path)
+    out = ag.start("What is the price of tea?", site(pages).url + "/")
+    assert "Price: 10" in out["page"]
+    time.sleep(thinks)
+    done = ag.done(out["session_id"], "10", "Price: 10")
+    assert done["status"] == "driving" and "Price: 20" in done["page"], done
+    assert ag.done(out["session_id"], "20", "Price: 20")["status"] == "verified"
+
+
+@pytest.mark.parametrize("asks", ["", "fetch('/news')", "setInterval(()=>fetch('/tick'),700)"])
+def test_a_page_that_waits_for_nothing_or_listens_for_news_is_proven_soon(tmp_path, site, asks):
+    def pages(path, q, cookie):
+        if path == "/news":
+            time.sleep(25)
+        return "ok" if path != "/" else f"<h1>Tea</h1>{LONG}<p>Price: 10</p><script>{asks}</script>"
+    ag = _agent(tmp_path)
+    out = ag.start("What is the price of tea?", site(pages).url + "/")
+    time.sleep(4)
+    t0 = time.monotonic()
+    assert ag.done(out["session_id"], "10", "Price: 10")["status"] == "verified"
+    assert time.monotonic() - t0 < 1.5
+
+
+@pytest.mark.parametrize("slow", [0.6, 1.5, 2.9, 4.5])
+@pytest.mark.parametrize("by", ["link", "search"])
+def test_saved_steps_do_not_prove_a_value_that_the_page_is_about_to_replace(tmp_path, site, slow, by):
+    def pages(path, q, cookie):
+        if path == "/now":
+            time.sleep(srv.slow)
+            return {"tea": "Price: 20", "jam": "Price: 31"}[q["x"]]
+        if path == "/":
+            return f"<h1>Shop</h1>{LONG}" + ("<a href='/p?x=tea'>tea</a> <a href='/p?x=jam'>jam</a>" if by == "link" else
+                                             "<form action=/p><label>Find <input name=x></label><button>Search</button></form>")
+        return f"<h1>{q['x']}</h1>{LONG}<p id=o>Price: 10</p><script>fetch('/now?x={q['x']}').then(r=>r.text()).then(x=>o.textContent=x)</script>"
+    srv = site(pages)
+    steps = [("click", ("link", "tea"), "")] if by == "link" else [("fill", ("textbox", "Find"), "tea"), ("click", ("button", "Search"), "")]
+    assert _replayed(tmp_path, srv, "What is the price of {thing}?", "tea", steps, "Price: 20", "jam", slow) == "31"
+
+
 # ---- 6: a first estimate -------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("ms", [300, 450])

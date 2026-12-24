@@ -839,12 +839,14 @@ class _Busy(set):
     """Requests under way. One that has been open for ``POLL_S`` is the page listening for news, not loading."""
 
     POLL_S = 3.0
+    SLOW_S = 6.0
     NEXT_PAGE_S = 10.0
 
     def __init__(self):
         super().__init__()
         self.begun: dict[object, float] = {}
         self.next_page: dict[object, float] = {}  # asked for, and the site has not answered yet
+        self.again: dict[tuple, int] = {}  # how often the page has asked just this
 
     def leaving(self) -> bool:
         """Is another page on its way in place of this one?"""
@@ -854,6 +856,21 @@ class _Busy(set):
     def add(self, request) -> None:
         super().add(request)
         self.begun[request] = time.monotonic()
+        self.again[self._what(request)] = self.again.get(self._what(request), 0) + 1
+
+    @staticmethod
+    def _what(request) -> tuple:
+        try:
+            return request.method, request.url, request.post_data
+        except Exception:  # noqa: BLE001 - what it sends is no text
+            return request.method, request.url, None
+
+    def on_its_way(self, site: str = "") -> bool:
+        """The same, before something counts as proof: a slow answer is waited for longer. Asked for a third time in the same words,
+        it is the page listening for news."""
+        now = time.monotonic()
+        return any(now - t < self.SLOW_S and self.again.get(self._what(r), 0) < 3 and (not site or registrable(urlsplit(r.url).hostname or "") == site)
+                   for r, t in list(self.begun.items()))
 
     def discard(self, request) -> None:
         super().discard(request)

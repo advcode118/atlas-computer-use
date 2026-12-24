@@ -2044,6 +2044,26 @@ class Tab:
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
             self.nav_log.append(cur_u)
 
+    def catch_up(self, most_s: float = 8.0) -> None:
+        """Let the data come in that the page still waits for, before what it shows is taken as proof: the price of the last visit
+        may stand there until then. What the page asked for since the last look has waited for this program, however long that was."""
+        busy = getattr(self.session, "_busy", None)
+        if busy is None:
+            return
+
+        def work(tab):
+            with contextlib.suppress(Exception):  # another page is coming
+                tab.evaluate("0")  # now it is known what the page has asked for and got meanwhile
+            begun = time.monotonic()
+            site, idle = registrable(urlsplit(tab.url).hostname or ""), begun - 1
+            while (now := time.monotonic()) < begun + most_s:
+                if busy.leaving() or busy.on_its_way("" if now - begun < 1.5 else site):
+                    idle = now
+                elif now - idle >= 0.2:  # nothing was asked for, or the page has had time to show it
+                    return
+                tab.wait_for_timeout(50)
+        self.on(work)
+
     @staticmethod
     def _of(loc: Any, script: str, arg: Any = None) -> Any:
         """Ask a control something before touching it. It is there now or it is gone: the driver would wait 30 s for it."""
