@@ -789,7 +789,7 @@ READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Se
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
-_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+/gu) || [];
+_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+|(?<=[\p{L}\p{N}])\+/gu) || [];  // the "S24+" is no "S24"
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
   const saysAll = (e, v) => { const all = new Set(wordsIn(e.innerText)); return wordsIn(v).every(w => all.has(w)); };
   const echo = e => /\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b/i.test(e.innerText) && norm(e.innerText).length < 160;
@@ -800,8 +800,6 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const tight = x => low(x).replace(/\s+/g, '');
   const only = (e, v) => wordsIn(e.innerText).sort().join(' ') === wordsIn(v).sort().join(' ');
   const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => !own.has(w)); };
-  // words by which "iPhone 15 Pro" is another thing than "iPhone 15", and "Daughter of Pia Cramling" somebody else
-  const other = /^(?:of|to|with|by|in|for|from|and|or|vs|versus|against|beat|lost|like|than|your|pro|max|plus|mini|ultra|lite|air|se|fe|xl|ii|iii|iv|jr|sr|junior|senior|refurbished|used|case|cover)$/;
   const titled = v => every('h1').some(h => vis(h) && only(h, v));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 """
@@ -811,19 +809,21 @@ WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = g
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
       if (k > 4 && titled(v)) { out[n] = { page: true }; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
-      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e), more: more(x, v).filter(w => other.test(w)) }; break; } }
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e), more: more(x, v).slice(0, 20) }; break; } }
   return out; }"""
-IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let placed = false, at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && tight(e.textContent).includes(tight(said)) && vis(e));
     at = all.filter(e => ![...e.children].some(x => all.includes(x))); }
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
   if (row) { const same = at.filter(e => tight(e.innerText) === tight(said)); if (same.length) at = same;  // not the 15 for a 1, nor the losses for the wins
-    if (el && el.label) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === low(el.label)) || leadOf(e) === low(el.label)); }
-  const its = (e, w, v) => { if (w.self) return false; if (w.page) return titled(v); let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
-    let x = JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
+    placed = !(el && el.label); if (!placed) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === low(el.label)) || leadOf(e) === low(el.label)); }
+  const its = (e, w, v) => { if (w.self) return false; if (w.page) return titled(v);
+    // "28 losses", "15 wins": nothing but its place says which of the two it is
+    let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
+    const same = JSON.stringify(road(e, A)) === JSON.stringify(w.me); if (placed && !same) return false; let x = same ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
     if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
     if (!x || !saysAll(x, v) || echo(x)) return false; if (only(x, v)) return true;
-    if (more(x, v).some(m => other.test(m) && !(w.more || []).includes(m))) return false;
+    if (more(x, v).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
     // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
     return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, v).length <= more(x, v).length && low(y.innerText) !== low(x.innerText)); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => w && its(e, w, values[n] || ''))); }"""
