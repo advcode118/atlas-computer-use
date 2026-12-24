@@ -171,3 +171,19 @@ with Spider into one program. **Not legal advice; check before we ship.**
 3. ~~Merge with Spider?~~ Day 2: **merged** (§9). Still open: do we accept AGPL for the shipped product, or keep the import boundary narrow?
 4. Map sharing: if one customer's agent maps a site, can another customer reuse the map? It's a big cost win, but has privacy and contract implications.
 5. Price of `gpt-6.2-sol` (unconfirmed, budgeted at an assumed $5/$25 per Mtok).
+---
+
+## Next Roadmap: Interactions Layer & Subtask Node Architecture (added 17 Dec 2026)
+
+### 1. Browser use / interaction layer (next build priority)
+- **Priority:** Build real page interactions — clicking buttons, filling fields, submitting forms, and completing tasks on social media pages — **before** any database or hosted backend work.
+- **Design rule:** Design the interaction primitives so they can later be expressed cleanly as composable subtask nodes (explicit inputs, outputs, and preconditions), even though we build them on top of the current skill format first.
+
+### 2. Subtask node architecture (future refactor)
+- **Current state (as of v1.1.0, 17 Dec 2026):**
+  - `atlas.triager` is a deprecated compatibility shim pointing to `atlas.compass`.
+  - The old Atlas automapper (`atlas/atlas/automap.py`) is not imported or used by `compass/`.
+  - `compass/engine.py` saves one parameterised skill per whole task (reusable for sibling lookups of the same type, not decomposed sub-steps).
+  - The MCP server (`compass/mcp_server.py` + `atlas/atlas/compass/connector.py`) passively logs opened page URLs, titles, and clickable link/control names into a lightweight SQLite site map (`get_site_map`).
+- **Target architecture:** Store every subtask as its own node with typed inputs, outputs, and dependencies. A parent task is a directed graph pointing at those nodes, so any future task can splice in just the subtask nodes it needs.
+- **Sequencing:** Keep this as a later refactor. Build the interaction layer on the current skill format first, get the demo working end to end, and then swap storage without changing behavior.
