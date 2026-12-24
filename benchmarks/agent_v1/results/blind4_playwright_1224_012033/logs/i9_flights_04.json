@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "http://www.gcmap.com/dist?P=EDI-AGP&DU=km"
+  },
+  "s": 2.64,
+  "chars": 229,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_BLOCKED_BY_CLIENT at http://www.gcmap.com/dist?P=EDI-AGP&DU=km\nCall log:\n\u001b[2m  - navigating to \"http://www.gcmap.com/dist?P=EDI-AGP&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gcmap.com/dist?P=EDI-AGP&DU=km"
+  },
+  "s": 2.79,
+  "chars": 232,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_CONNECTION_REFUSED at https://www.gcmap.com/dist?P=EDI-AGP&DU=km\nCall log:\n\u001b[2m  - navigating to \"https://www.gcmap.com/dist?P=EDI-AGP&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>{let r=Math.PI/180;return 6371*Math.acos(Math.sin(55.95*r)*Math.sin(36.6749*r)+Math.cos(55.95*r)*Math.cos(36.6749*r)*Math.cos((4.4991-3.3725)*r))}"
+  },
+  "s": 2.24,
+  "chars": 238,
+  "text": "### Result\n2144.9681238587955\n### Ran Playwright code\n```js\nawait page.evaluate('()=>{let r=Math.PI/180;return 6371*Math.acos(Math.sin(55.95*r)*Math.sin(36.6749*r)+Math.cos(55.95*r)*Math.cos(36.6749*r)*Math.cos((4.4991-3.3725)*r))}');\n```"
+ }
+]

@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Which category does DOC give for Anti Crow Hut in Arthur's Pass National Park? One word used on the hut page.",
+   "start_url": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/anti-crow-hut/",
+   "values": {
+    "hut": "Anti Crow Hut",
+    "park": "Arthur's Pass National Park"
+   },
+   "look": "Category"
+  },
+  "s": 8.16,
+  "chars": 3749,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f38e72f1d00c770b\",\"hint\":\"A saved route for a task like this already did 2 step(s) on this page:\\n  1. fill textbox \\\"Search\\\" = \\\"Anti Crow Hut\\\"\\n  2. click button \\\"Search\\\"\\nIts next step (click link \\\"{hut}: {park}, Hawke's Bay region\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.doc.govt.nz/search-results/?query=Anti%20Crow%20Hut\nTITLE: Search results\nELEMENTS (use the number in `el`):\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\" near \"Log in\"\n[14] textbox \"Search\"\n[15] button \"Search\"\n[16] link \"Anti Crow Hut: Arthur's Pass National Park, Canterbury region\" near \"This is a standard eight-bunk hut in the North Canterbury an\" href=/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-pa\n[17] link \"https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arth\" href=/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-pa\n[18] link \"DOC reveals “dream-makeover” of rat-infested hut: Media release 30 July 2025\" near \"Anti Crow Hut up the Waimakariri River valley was rat-infest\" href=/news/media-releases/2025-media-releases/doc-reveals-dream-makeover-of-rat-in\n[26] link \"Poor behaviour at Mangatutu Hot Springs could cause closure: Media release 1 Jul\" href=/news/media-releases/2022-media-relea…\n[28] link \"Defending New Zealand: New Zealand historic heritage topics\" href=/our-work/heritage/heritage-topics/de…\n[34] link \"st james cycle trail\" href=/search-results/?query=st james cycle trail\n[36] link \"hawdon hut\" near \"hawdon hut <>,\" href=/search-results/?query=hawdon hut\n[40] link \"Page 1\" href=/search-results/?query=Anti+Crow+Hut&p=1\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nSearch results\n9 results for \"Anti Crow Hut\"\nAnti Crow Hut: Arthur's Pass National Park, Canterbury region\nThis is a standard eight-bunk hut in the North Canterbury and Arthur's Pass area.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/anti-crow-hut/\nDOC reveals “dream-makeover” of rat-infested hut: Media release 30 July 2025\nAnti Crow Hut up the Waimakariri River valley was rat-infested and a tree had fallen through one of its walls.\nhttps://www.doc.govt.nz/news/media-releases/2025-media-releases/doc-reveals-dream-makeover-of-rat-infested-hut/\nArthurs Pass East hunting block: North Canterbury and Arthur's Pass hunting\nArthur's Pass National Park straddles the main divide—the 'back bone' of the South Island—between Canterbury and the West Coast. Red deer, chamois and pigs are present.\nhttps://www.doc.govt.nz/parks-and-recreation/things-to-do/hunting/where\n…(further down)\nBackcountry Hut Pass exclusions\nThe huts and accommodation listed here are not covered by the Backcountry Hut Pass. See individual hut pages for how to pay.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-stay/stay-in-a-hut/booking-and-paying/backcountry-hut-pass/backcountry-hut-pass-exclusions/\nPoor behaviour at Mangatutu Hot Springs could cause closure: Media release 1 July 2022\nOngoing anti-social behaviour at Hawke’s Bay’s Mangatutu Hot Springs Campsite could force DOC to close the popular site.\n…(further down)\nhttps://www.doc.govt.nz/news/media-releases/2024-media-releases/quad-bikers-trash-national-park-track/\nRelated searches: st james cycle trail <>, shallow bay <>, hawdon hut <>, goat pass hut <>, crow hut <>, carroll hut\nPage\n1\n…(more text below)\n(39 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f38e72f1d00c770b",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 2.85,
+  "chars": 1416,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f38e72f1d00c770b\",\"did\":[\"- click link \\\"Anti Crow Hut: Arthur's Pass National Park, Canterbury region\\\" -> ok\"]}\nURL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/anti-crow-hut/\nTITLE: Anti Crow Hut: Arthur's Pass National Park, Canterbury region\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[19] button \"Show image caption\" near \"Located in Arthur's Pass National Park in the Canterbury reg\"\n[21] link \"Arthur's Pass National Park\" near \"Located in Arthur's Pass National Park in the Canterbury reg\"\n[24] button \"Save\" near \"View saved (0)\"\n[30] button \"Expand all\"\n[31] button \"Fees and bookings\"\n[32] button \"Getting there\"\n[33] button \"Know before you go\"\n[35] link \"arthurspassvc@doc.govt.nz\" near \"Email: arthurspassvc@doc.govt.nz\" href=mailto:arthurspassvc@doc.govt.nz\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nHome\nParks & recreation\nPlaces to go\nCanterbury\nArthur's Pass\n…\nLINES THAT SAY \"Category\":\nWalking time from nearest road\n1-3 hours\nCategory\nStandard\nBookings\n(37 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f38e72f1d00c770b",
+   "answer": "Standard",
+   "evidence": "Standard"
+  },
+  "s": 0.19,
+  "chars": 241,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Standard\",\"evidence\":\"Standard\",\"url\":\"https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/anti-crow-hut/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

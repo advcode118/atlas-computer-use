@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://nces.ed.gov/ccd/schoolsearch/"
+  },
+  "s": 4.78,
+  "chars": 392,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://nces.ed.gov/ccd/schoolsearch/');\n```\n### Page\n- Page URL: https://nces.ed.gov/ccd/schoolsearch/\n- Page Title: Search for Public Schools\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-20-42-896Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-39-456Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('input,select')).map(x=>[x.name,x.type,x.value])"
+  },
+  "s": 0.56,
+  "chars": 3202,
+  "text": "### Result\n[\n  [\n    \"Search\",\n    \"hidden\",\n    \"1\"\n  ],\n  [\n    \"InstName\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"SchoolID\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"Address\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"City\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"State\",\n    \"select-one\",\n    \"\"\n  ],\n  [\n    \"Zip\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"Miles\",\n    \"select-one\",\n    \"\"\n  ],\n  [\n    \"County\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"PhoneAreaCode\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"Phone\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"DistrictName\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"DistrictID\",\n    \"text\",\n    \"\"\n  ],\n  [\n    \"SchoolType\",\n    \"checkbox\",\n    \"1\"\n  ],\n  [\n    \"SchoolType\",\n    \"checkbox\",\n    \"2\"\n  ],\n  [\n    \"SchoolType\",\n    \"checkbox\",\n    \"3\"\n  ],\n  [\n    \"SchoolType\",\n    \"checkbox\",\n    \"4\"\n  ],\n  [\n    \"SpecificSchlTypes\",\n    \"radio\",\n    \"all\"\n  ],\n  [\n    \"SpecificSchlTypes\",\n    \"radio\",\n    \"charter\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"-1\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"0\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"1\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"2\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"3\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"4\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"5\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"6\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"7\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"8\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"9\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"10\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"11\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"12\"\n  ],\n  [\n    \"IncGrade\",\n    \"radio\",\n    \"13\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"-1\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"0\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"1\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"2\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"3\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"4\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"5\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"6\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"7\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"8\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"9\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"10\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"11\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"12\"\n  ],\n  [\n    \"LoGrade\",\n    \"radio\",\n    \"13\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"-1\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"0\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"1\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"2\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"3\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"4\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"5\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"6\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"7\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"8\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"9\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"10\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"11\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"12\"\n  ],\n  [\n    \"HiGrade\",\n    \"radio\",\n    \"13\"\n  ],\n  [\n    \"\",\n    \"submit\",\n    \"Search\"\n  ],\n  [\n    \"\",\n    \"button\",\n    \"Clear\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'input,select\\')).map(x=>[x.name,x.type,x.value])');\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.fill('[name=InstName]','Lincoln Elementary');await p.fill('[name=City]','Casper');await p.click('[type=submit]');return await p.locator('a').evaluateAll(a=>a.filter(x=>x.textContent.includes('Lincoln')).map(x=>x.href))}"
+  },
+  "s": 3.22,
+  "chars": 807,
+  "text": "### Result\n[]\n### Ran Playwright code\n```js\nawait (async p=>{await p.fill('[name=InstName]','Lincoln Elementary');await p.fill('[name=City]','Casper');await p.click('[type=submit]');return await p.locator('a').evaluateAll(a=>a.filter(x=>x.textContent.includes('Lincoln')).map(x=>x.href))})(page);\n```\n### Page\n- Page URL: https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Lincoln+Elementary&SchoolID=&Address=&City=Casper&State=&Zip=&Miles=&County=&PhoneAreaCode=&Phone=&DistrictName=&DistrictID=&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1\n- Page Title: Search for Public Schools - Search Results\n- Console: 1 errors, 0 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-39-456Z.log#L3-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Lincoln"
+  },
+  "s": 0.06,
+  "chars": 1514,
+  "text": "### Result\nFound 3 matches for \"Lincoln\":\n\n- generic [active] [ref=f1e1]:\n  - generic [ref=f1e2]:\n    - generic [ref=f1e79]:\n      - generic [ref=f1e80]:\n        - generic [ref=f1e85]:\n          - generic [ref=f1e86]: \"Search Results: 1\"\n          - generic [ref=f1e87]:\n            - link \"Modify Search\" [ref=f1e88] [cursor=pointer]:\n              - /url: index.asp?Search=1&InstName=Lincoln+Elementary&SchoolID=&Address=&City=Casper&State=&Zip=&Miles=&County=&PhoneAreaCode=&Phone=&DistrictName=&DistrictID=&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1\n            - link \"Data Notes/Grant IDs\" [ref=f1e89] [cursor=pointer]:\n              - /url: JavaScript:AboutDataPopup();\n            - link \"Help\" [ref=f1e90] [cursor=pointer]:\n\n----\n\n- generic [active] [ref=f1e1]:\n  - generic [ref=f1e2]:\n    - generic [ref=f1e79]:\n      - generic [ref=f1e80]:\n        - generic [ref=f1e91]:\n          - generic [ref=f1e99]:\n            - generic [ref=f1e100]: \"1.\"\n            - generic [ref=f1e101]:\n              - link \"lincoln elementary school\" [ref=f1e102] [cursor=pointer]:\n                - /url: school_detail.asp?Search=1&InstName=Lincoln+Elementary&City=Casper&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=560451000249\n              - text: 945 North Jane Street, Casper, WY 82601\n            - generic [ref=f1e103]: (307)253-4100\n            - generic [ref=f1e104]: Natrona County"
+ }
+]

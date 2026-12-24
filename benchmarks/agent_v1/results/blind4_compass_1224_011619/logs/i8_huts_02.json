@@ -1,0 +1,74 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many bunk beds does Sunrise Hut in Ruahine Forest Park have?",
+   "start_url": "https://www.doc.govt.nz/",
+   "values": {
+    "hut": "Sunrise Hut",
+    "park": "Ruahine Forest Park"
+   },
+   "look": "bunk beds"
+  },
+  "s": 5.71,
+  "chars": 3839,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d8c5281a5ff599b9\"}\nURL: https://www.doc.govt.nz/\nTITLE: Department of Conservation\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[14] button \"Show image caption\"\n[15] img \"A family walking along a cliff track with sweeping views of the coastline below.\" near \"Haere mai\"\n[16] link \"Online bookings\"\n[17] link \"Walking\" href=/parks-and-recreation/things-to-do/walking-and-tramping/\n[18] link \"Know before you go\"\n[19] link \"Huts\" href=/parks-and-recreation/places-to-stay/stay-in-a-hut/\n[20] link \"Camping\" href=/parks-and-recreation/places-to-stay/stay-at-a-campsite/\n[23] link \"Predator Free 2050\"\n[29] img \"Know before you go\" near \"Take care of Aotearoa, and always be prepared for your trip.\"\n[33] img \"Wear your love for nature\" near \"Love nature? Wear it on your chest like a tuft of white plum\"\n[35] img \"Do your bit for nature\" near \"Discover small ways you can reconnect with nature and make a\"\n[37] img \"Short Walks\" near \"Discover some of our best short walks. They’re easy to get t\"\n[39] img \"How you can help with H5 bird flu\" near \"Give wildlife space. Don’t touch it. Report it.\"\n[42] img \"Temporary pause on paid parking at Kura Tāwhiti/Castle Hill\" near \"DOC will temporarily pause recently introduced parking fees \"\n[43] link \"Temporary pause on paid parking at Kura Tāwhiti/Castle Hill\" near \"DOC will temporarily pause recently introduced parking fees \" href=/news/media-releases/2026-media-releases/temporary-pause-on-paid-parking-at-kura-tawhiticastle-hill/\n[44] img \"Innovation investment for Fiordland islands\" near \"Innovative predator detection technology will help protect i\"\n[46] img \"Water dragon concerns at Levin reserve\" near \"DOC is urging people not to release unwanted pets into the w\"\n[48] img \"Effort to reopen tracks makes great progress\" near \"DOC rangers are this week continuing the massive job of repa\"\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nShow image caption\nHaere mai\nOnline bookings\nWalking\nKnow before you go\nHuts\nCamping\nHunting\nFishing\nPredator Free 2050\nPermissions\nHeritage\nPublications\nMaps\nRoyal Cam\nKnow before you go\nTake care of Aotearoa, and always be prepared for your trip.\nBlog\n21 December 2026\nInto the wild – a partnership dream\nThe Takahē Recovery Programme is the longest running species conservation programme in New Zealand.\nMore\nconservation blog posts\nFeatured\nWear your love for nature\nLove nature? Wear it on your chest like a tuft of white plumage.\nDo your bit for nature\nDiscover small ways you can reconnect with nature and make a big difference.\nShort Walks\nDiscover some of our best short walks. They’re easy to get to and great for families – there’s something for everyone.\nHow you can help with H5 bird flu\nGive wildlife space. Don’t touch it. Report it.\nMore\nnew pages on this site\nMedia releases\nTemporary pause on paid parking at Kura Tāwhiti/C\n…(further down)\nDOC will temporarily pause recently introduced parking fees at the Kura Tāwhiti/Castle Hill carpark, following road safety concerns at the busy State Highway 73 site.\nInnovation investment for Fiordland islands\nInnovative predator detection technology will help protect important Fiordland island sanctuaries thanks to investment from the Leslie Hutchins Conservation Foundation (LHCF).\nWater dragon concerns at Levin reserve\nDOC is urging people not to release unwanted pets into the wild, following repeated sightings of exotic water dragons at Papaitonga Scenic Reserve, near Levin.\n…(more text below)\n(No line says \"bunk beds\".)\n(40 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d8c5281a5ff599b9",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "Sunrise Hut"
+    },
+    {
+     "verb": "click",
+     "el": 13
+    }
+   ]
+  },
+  "s": 3.74,
+  "chars": 4147,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d8c5281a5ff599b9\",\"did\":[\"- fill textbox \\\"Search\\\" = \\\"Sunrise Hut\\\" -> ok\",\"- click button \\\"Search\\\" -> ok\"]}\nURL: https://www.doc.govt.nz/search-results/?query=Sunrise%20Hut\nTITLE: Search results\nELEMENTS (use the number in `el`):\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\" near \"Log in\"\n[14] textbox \"Search\"\n[15] button \"Search\"\n[16] link \"Sunrise Track: Ruahine Forest Park, Hawke's Bay region\" href=/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-p\n[17] link \"https://www.doc.govt.nz/parks-and-recreation/places-to-go/manawatu-whanganui/pla\" href=/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-p\n[18] link \"Sunrise Hut: Ruahine Forest Park, Hawke's Bay region\" near \"This is a serviced twenty-bunk hut in the Hawke's Bay area.\" href=/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-p\n[21] link \"https://www.doc.govt.nz/news/media-releases/2021-media-releases/popular-sunrise-\" href=/news/media-releases/2021-media-releases/popular-sunrise-hut-revamped/\n[26] link \"Lauper Biv: Rangitata/Rakaia Rivers area, Canterbury region\" near \"This is a basic two-bunk hut in the Mid and South Canterbury\" href=/parks-and-recreation/places-to-go/ca…\n[28] link \"Veil Biv: Rangitata & Rakaia Rivers area\" near \"This is a basic two bunk hut in the Mid and South Canterbury\" href=/parks-and-recreation/places-to-go/ca…\n[46] link \"Page 1\" href=/search-results/?query=Sunrise+Hut&p=1\n[47] link \"Page 2\" href=/search-results/?query=Sunrise+Hut&p=2\n[48] link \"Page 3\" href=/search-results/?query=Sunrise+Hut&p=3\n[49] link \"Page 4\" href=/search-results/?query=Sunrise+Hut&p=4\n[50] link \"Page 5\" href=/search-results/?query=Sunrise+Hut&p=5\n[51] link \"Page 6\" href=/search-results/?query=Sunrise+Hut&p=6\n[52] link \"Page 7\" href=/search-results/?query=Sunrise+Hut&p=7\n[53] link \"Page 8\" href=/search-results/?query=Sunrise+Hut&p=8\n[54] link \"Page 9\" href=/search-results/?query=Sunrise+Hut&p=9\n[55] link \"Page 10\" href=/search-results/?query=Sunrise+Hut&p=10\n[57] link \"Next\" href=/search-results/?query=Sunrise+Hut&p=2\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nSearch results\n2428 results for \"Sunrise Hut\"\nSunrise Track: Ruahine Forest Park, Hawke's Bay region\nThis well-graded track is a great overnight tramp for families with children and new trampers - it passes through changing forest types to the open tops, with great views of the Hawke’s Bay plains and excellent sunrises from the hut.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-park/things-to-do/tracks/sunrise-track/\nSunrise Hut: Ruahine Forest Park, Hawke's Bay region\nThis is a serviced twenty-bunk hut in the Hawke's Bay area.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-park/things-to-do/huts/sunrise-hut/\nPopular Sunrise Hut revamped: media release 6 May 2021\nLocally-loved Sunrise Hut and Sunrise Track in the Ruahine Forest Park are open once again following renovations and improvements, says the Department of Conservati\n…(further down)\nThis is a two-bunk bivvy in the Tararua Forest Park.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/wellington-kapiti/places/tararua-forest-park/things-to-do/huts/winchcombe-biv/\n…(further down)\nhttps://www.doc.govt.nz/parks-and-recreation/things-to-do/hunting/what-to-hunt/tahr/where-to-hunt-tahr/west-coast-tai-poutini/rubicon-rock-biv/\nWaipawa Forks Hut Track: Ruahine Forest Park\nThis track takes you from Sunrise Track to Waipawa Forks Hut.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-park/things-to-do/tracks/waipawa-forks-hut-track/\nKauritatahi Hut Track: Kaimai Mamaku Conservation Park\nThis rugged track provides access to Kauritatahi Hut from the North-South Track.\n…(more text below)\n(No line says \"bunk beds\".)\n(47 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d8c5281a5ff599b9",
+   "answer": "20",
+   "evidence": "This is a serviced twenty-bunk hut in the Hawke's Bay area."
+  },
+  "s": 0.15,
+  "chars": 327,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"d8c5281a5ff599b9\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`\"}\nURL: https://www.doc.govt.nz/search-results/?query=Sunrise%20Hut\nTITLE: Search results\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d8c5281a5ff599b9",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 18
+    }
+   ]
+  },
+  "s": 2.28,
+  "chars": 1626,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d8c5281a5ff599b9\",\"did\":[\"- click link \\\"Sunrise Hut: Ruahine Forest Park, Hawke's Bay region\\\" -> ok\"]}\nURL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-park/things-to-do/huts/sunrise-hut/\nTITLE: Sunrise Hut: Ruahine Forest Park, Hawke's Bay region\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[19] button \"Show image caption\" near \"Located in Ruahine Forest Park in the Hawke’s Bay region\"\n[21] link \"Ruahine Forest Park\" near \"Located in Ruahine Forest Park in the Hawke’s Bay region\"\n[24] button \"Save\" near \"View saved (0)\"\n[33] button \"Next slide\" near \"Sunrise Hut Image: Lucy Rattray | DOC\"\n[34] tab \"Go to slide #1\" near \"Sunrise Hut Image: Lucy Rattray | DOC\"\n[35] tab \"Go to slide #2\" near \"Sunrise Hut Image: Lucy Rattray | DOC\"\n[36] tab \"Go to slide #3\" near \"Sunrise Hut Image: Lucy Rattray | DOC\"\n[37] button \"Expand all\" near \"About this hut\"\n[38] button \"About this hut\"\n[39] button \"Fees and bookings\"\n[40] button \"Getting there\"\n[41] button \"Know before you go\"\nPAGE TEXT:\nPicture \"Sunrise Hut\": Sunrise Hut at dawn.\nPicture \"Sunrise Hut\": ESNZ Logo\nSkip to main content\nParks & recreation\nPar\n…\nLINES THAT SAY \"bunk beds\":\nBookings required\nFacilities\n20 bunk beds\nImage gallery\nSunrise Hut Image: Lucy Rattray | DOC\n(46 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d8c5281a5ff599b9",
+   "answer": "20",
+   "evidence": "20 bunk beds"
+  },
+  "s": 0.23,
+  "chars": 238,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"20\",\"evidence\":\"20 bunk beds\",\"url\":\"https://www.doc.govt.nz/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-park/things-to-do/huts/sunrise-hut/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

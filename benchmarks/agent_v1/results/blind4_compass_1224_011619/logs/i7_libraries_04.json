@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "what year did the wakefield library in the bronx open?",
+   "start_url": "https://www.nypl.org/locations/wakefield/about",
+   "values": {
+    "library": "Wakefield Library",
+    "borough": "Bronx"
+   },
+   "look": "opened"
+  },
+  "s": 3.45,
+  "chars": 172,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3a86d162cd83350b\"}\nURL: https://www.nypl.org/404\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\n\n(No line says \"opened\".)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "3a86d162cd83350b",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.nypl.org/locations/wakefield"
+    }
+   ]
+  },
+  "s": 2.82,
+  "chars": 1881,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3a86d162cd83350b\",\"did\":[\"- goto = \\\"https://www.nypl.org/locations/wakefield\\\" -> ok\"]}\nURL: https://www.nypl.org/locations/wakefield\nTITLE: Wakefield Library | The New York Public Library\nALERTS: Wakefield Library will reopen on Monday, January 4. See information about ongoing renovation work and nearby branches below.\nELEMENTS (use the number in `el`):\n[5] link \"wakefield@nypl.org\" href=mailto:wakefield@nypl.org\n[7] tab \"Regular Hours\"\n[8] tab \"Upcoming Hours\"\n[12] link \"Allerton Library\" near \"Allerton Library (2740 Barnes Avenue) ♿Fully accessible\" href=/locations/allerton\n[13] link \"Edenwald Library\" near \"Edenwald Library (1255 E 233rd Street) ♿Fully accessible\" href=/locations/edenwald\n[14] link \"Eastchester Library\" near \"Eastchester Library (1385 East Gun Hill Road) ♿Fully accessi\" href=/locations/eastchester\n[28] link \"Get Event Updates for Wakefield Library\" href=https://pub.email.nypl.org/updates-location?location=Wakefield%20Library\n[35] link \"See all events For Kids at Wakefield Library\" href=/events/calendar?location=82&audience=kids\n[52] link \"Get a Library Card\" href=/library-card\nPAGE TEXT:\nPicture \"Discover all the Library has to offer! Visit your local branch for books, Wi-Fi,\": Red rectangle graphic with b\n…\nLINES THAT SAY \"opened\":\nCheck out explorations on a wide array of topics, programs, and services across the Library.\nAbout the Library\nThe Wakefield Branch of The New York Public Library is located one block west of 229th Street and White Plains Road, adjacent to the offices of Bronx Community Board #12. Opened in 1938, its main floor houses the adult, young adult, and children's collections available for borrowing and use in the library.\nLearn more about this location\nLearn about capital construction projects at this location\n(54 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "3a86d162cd83350b",
+   "answer": "1938",
+   "evidence": "The Wakefield Branch of The New York Public Library is located one block west of 229th Street and White Plains Road, adjacent to the offices of Bronx Community Board #12. Opened in 1938, its main floor houses the adult, young adult, and children's collections available for borrowing and use in the library."
+  },
+  "s": 0.43,
+  "chars": 374,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1938\",\"evidence\":\"The Wakefield Branch of The New York Public Library is located one block west of 229th Street and White Plains Road, adjacent to the offices of Bronx Community Board #12. Opened in 1938, its main floor houses the adult, young adult, and chi\",\"url\":\"https://www.nypl.org/locations/wakefield\",\"by\":\"you\",\"saved\":true}"
+ }
+]

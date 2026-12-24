@@ -1,0 +1,65 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.concept2.com/training/calorie-calculator"
+  },
+  "s": 0.84,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.concept2.com/training/calorie-calculator');\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-23-244Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-22-447Z.log#L1-L21"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "weight adjustment"
+  },
+  "s": 0.14,
+  "chars": 283,
+  "text": "### Result\nNo matches found for \"weight adjustment\".\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-22-447Z.log#L22"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.links].filter(a=>/weight/i.test(a.href)).map(a=>a.href)"
+  },
+  "s": 0.52,
+  "chars": 212,
+  "text": "### Result\n[\n  \"https://www.concept2.com/training/weight-adjustment-calculator\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.links].filter(a=>/weight/i.test(a.href)).map(a=>a.href)');\n```"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.concept2.com/training/weight-adjustment-calculator"
+  },
+  "s": 0.76,
+  "chars": 447,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.concept2.com/training/weight-adjustment-calculator');\n```\n### Page\n- Page URL: https://www.concept2.com/training/weight-adjustment-calculator\n- Page Title: Weight Adjustment Calculator\n- Console: 10 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-31-033Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-30-317Z.log#L1-L21"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('input')].map(x=>x.outerHTML)"
+  },
+  "s": 0.52,
+  "chars": 3042,
+  "text": "### Result\n[\n  \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"weight-adjustment-calculator-body-weight-pounds-helper-text\\\" id=\\\"weight-adjustment-calculator-body-weight-pounds\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1c7jru1\\\" type=\\\"text\\\" name=\\\"weight-adjustment-calculator-body-weight-pounds\\\" value=\\\"\\\" inputmode=\\\"numeric\\\">\",\n  \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"weight-adjustment-calculator-body-weight-kilograms-helper-text\\\" id=\\\"weight-adjustment-calculator-body-weight-kilograms\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1c7jru1\\\" type=\\\"text\\\" name=\\\"weight-adjustment-calculator-body-weight-kilograms\\\" value=\\\"\\\" inputmode=\\\"numeric\\\">\",\n  \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"weight-adjustment-calculator-time-hours-helper-text\\\" id=\\\"weight-adjustment-calculator-time-hours\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1c7jru1\\\" type=\\\"text\\\" name=\\\"weight-adjustment-calculator-time-hours\\\" value=\\\"\\\" inputmode=\\\"numeric\\\">\",\n  \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"weight-adjustment-calculator-time-minutes-helper-text\\\" id=\\\"weight-adjustment-calculator-time-minutes\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1c7jru1\\\" type=\\\"text\\\" name=\\\"weight-adjustment-calculator-time-minutes\\\" value=\\\"\\\" inputmode=\\\"numeric\\\">\",\n  \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"weight-adjustment-calculator-time-seconds-helper-text\\\" id=\\\"weight-adjustment-calculator-time-seconds\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1c7jru1\\\" type=\\\"text\\\" name=\\\"weight-adjustment-calculator-time-seconds\\\" value=\\\"\\\" inputmode=\\\"numeric\\\">\",\n  \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"weight-adjustment-calculator-distance-helper-text\\\" id=\\\"weight-adjustment-calculator-distance\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1c7jru1\\\" type=\\\"text\\\" name=\\\"weight-adjustment-calculator-distance\\\" value=\\\"\\\" inputmode=\\\"numeric\\\">\",\n  \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"functionality_storage\\\" disabled=\\\"\\\">\",\n  \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"security_storage\\\" disabled=\\\"\\\">\",\n  \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"personalization_storage\\\">\",\n  \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"ad_storage\\\">\",\n  \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"ad_user_data\\\">\",\n  \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"ad_personalization\\\">\",\n  \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"analytics_storage\\\">\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'input\\')].map(x=>x.outerHTML)');\n```\n### Page\n- Page URL: https://www.concept2.com/training/weight-adjustment-calculator\n- Page Title: Weight Adjustment Calculator\n- Console: 10 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-30-317Z.log#L22"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async page=>{for(const [k,v] of Object.entries({'body-weight-pounds':'180','time-minutes':'7','time-seconds':'52',distance:'2000'})) await page.locator('#weight-adjustment-calculator-'+k).fill(v); await page.locator('#weight-adjustment-calculator-distance').press('Tab'); return (await page.locator('main').innerText()).slice(0,2600)}"
+  },
+  "s": 0.7,
+  "chars": 2486,
+  "text": "### Result\n\"Browse This Section\\nkeyboard_arrow_down\\nWeight Adjustment Calculator\\n\\nGenerally, a larger, heavier athlete is capable of producing more power than their smaller teammate. In many cases this results in the larger person scoring better on the erg. This does not tell the whole story, because in on water rowing, greater body weight submerges the boat deeper in the water. This creates drag that must be overcome by the power of the rowers. The heavier the rower, the more drag on the boat, and the more power that rower will have to produce to be equal to their lighter teammate. The erg does not penalize the heavier rower in this way, so a heavier rower may appear to have a higher potential than they really have when it is time to get into the boat.\\n\\nThe Concept2 Indoor Rower is a very useful tool for rowing coaches, because it provides a controlled, measurable way to compare their athlete's potential. However, it is important that coaches take into account the body weight of their rowers as well. This is where the Weight Adjustment Formula comes in. Indeed, many coaches have been using this formula over the years but it required a love of math and a pretty powerful calculator! Now it’s easy with our Online Weight Adjustment Calculator!\\n\\nImportant: Your adjusted score cannot be entered into the Concept2 Online Ranking. Ranking results must be raw times and distances only.\\n\\nDoesn’t the damper setting have to be taken into account?\\nkeyboard_arrow_down\\nIs this formula applicable to women as well as men?\\nkeyboard_arrow_down\\nWhat is the weight of the standard rower being used for this adjustment?\\nkeyboard_arrow_down\\nWhat is this adjustment telling me?\\nkeyboard_arrow_down\\nWhy should a coach use this adjustment calculator?\\nkeyboard_arrow_down\\nHow can an individual make use of this calculator?\\nkeyboard_arrow_down\\nWhat is the weight adjustment formula?\\nkeyboard_arrow_down\\nBody Weight\\n​\\n\\nPounds\\n\\nOR\\n\\n​\\n\\nKilograms\\n\\nWorkout Time\\n​\\n\\nHours\\n\\n​\\n\\nMinutes\\n\\n​\\n\\nSeconds\\n\\nDistance\\n​\\n\\nMeters\\n\\nCalculate\\n\\n0\\n\\nAdjusted Weight Factor\"\n### Ran Playwright code\n```js\nawait (async page=>{for(const [k,v] of Object.entries({'body-weight-pounds':'180','time-minutes':'7','time-seconds':'52',distance:'2000'})) await page.locator('#weight-adjustment-calculator-'+k).fill(v); await page.locator('#weight-adjustment-calculator-distance').press('Tab'); return (await page.locator('main').innerText()).slice(0,2600)})(page);\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.getByRole('button',{name:'Calculate',exact:true}).click(); return (await p.locator('main').innerText()).slice(-350)}"
+  },
+  "s": 0.62,
+  "chars": 591,
+  "text": "### Result\n\"ard_arrow_down\\nBody Weight\\n​\\n\\nPounds\\n\\nOR\\n\\n​\\n\\nKilograms\\n\\nWorkout Time\\n​\\n\\nHours\\n\\n​\\n\\nMinutes\\n\\n​\\n\\nSeconds\\n\\nDistance\\n​\\n\\nMeters\\n\\nCalculate\\n\\n0.914\\n\\nAdjusted Weight Factor\\n\\n07:11.4\\n\\nAdjusted Time\\n\\n2188m\\n\\nAdjusted Distance\\n\\nImportant:Your adjusted score cannot be entered into the Concept2 Online Ranking. Ranking results must be raw times and distances only.\"\n### Ran Playwright code\n```js\nawait (async p=>{await p.getByRole('button',{name:'Calculate',exact:true}).click(); return (await p.locator('main').innerText()).slice(-350)})(page);\n```"
+ }
+]

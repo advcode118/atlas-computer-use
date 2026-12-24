@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find days to maturity for Rouge Sang Carrot",
+   "start_url": "https://www.highmowingseeds.com/",
+   "values": {
+    "product": "Rouge Sang Carrot"
+   },
+   "look": "days"
+  },
+  "s": 6.53,
+  "chars": 3391,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8dca53d24193141c\"}\nURL: https://www.highmowingseeds.com/\nTITLE: Quality 100% Organic, NON-GMO Seeds- High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] img \"High Mowing Seeds Logo\" near \"About Blog Seed Racks My Account\"\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"'TIS THE SEASON This Holiday Season, Choose from Our Excellent Selection of Gard\" href=/gifts.html\n[27] img \"Organic Non-GMO Seed Varieties\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[28] img \"100% Non-GMO\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[29] link \"Learn more here\" href=/ordering-information\n[39] link \"Fantasia Carrot\" href=/organic-non-gmo-fantasia-carrot.html\n[60] button \"Previous products\"\n[61] button \"Next products\"\n[65] button \"Video description: Introducing 108 New Items for 2027\"\n[85] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[86] button \"submit\" near \"Sign Up for Our Newsletter:\"\n[92] button \"Play video\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[93] button \"Hide player controls\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[95] link \"High Mowing Organic Seeds\" in frame \"pagebuilder-video-1\"\n[96] button \"thumbnail-image\" near \"5.11k subscribers\" in frame \"pagebuilder-video-1\"\n[97] button \"Share\" near \"Watch on\" in frame \"pagebuilder-video-1\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nFree Shipping on Orders over $200*\n'TIS THE SEASON\nThis Holiday Season,\nChoose from Our\nExcellent Selection of\nGardening Gifts!\nshop now\nHOLIDAY MUSHROOM SALE!\n10% Off Polar Bear and Santa\nKits with Discount Code \nFUNGUY10 at Checkout\nshop now\nHIGH MOWING GIFT CERTIFICATES\nThe Perfect Last Minute Gift\nFor Green Thumbs!\nshop now\nWhy Buy\nHIGH MOWING NON-GMO ORGANIC SEEDS  \nWe offer 100% certified organic seed, bred to perform best in organic conditions with robust, vigorous genetics and modern disease resistances. All of our organic, Non-GMO se\n…(further down)\nOutdoor Log Growing Mushroom Kit: Lion's Mane\nFantasia Carrot\nTemptress F1 Sweet Corn\nHarvest Shears: Long, Straight Carbon Steel\n…(further down)\nOutdoor Log Growing Mushroom Kit: Lion's Mane\nFantasia Carrot\nTemptress F1 Sweet Corn\nHarvest Shears: Long, Straight Carbon Steel\n…(more text below)\n(No line says \"days\".)\n(71 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "8dca53d24193141c",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.highmowingseeds.com/organic-non-gmo-rouge-sang-carrot.html"
+    }
+   ]
+  },
+  "s": 3.93,
+  "chars": 1997,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8dca53d24193141c\",\"did\":[\"- goto = \\\"https://www.highmowingseeds.com/organic-non-gmo-rouge-sang-carrot.html\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/organic-non-gmo-rouge-sang-carrot.html\nTITLE: Organic Non-GMO Rouge Sang Carrot Seeds from High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[26] button \"250 seeds - $4.35 ( backordered - ships by 02/04/2027 )\"\n[27] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[28] button \"add to cart\"\n[32] link \"Dragon Carrot\" near \"Like Dragon Carrot, ombre colors are only on the skin (core \" href=/organic-non-gmo-dragon-carrot.html\n[33] tab \"seed specifications\"\n[34] tab \"growing information\"\n[36] link \"Cosmic Purple Carrot\" near \"Dragon Carrot\" href=/organic-non-gmo-cosmic-purple-carrot.html\n[40] link \"Starburst Carrot Blend\" near \"Cosmic Purple Carrot\" href=/organic-non-gmo-starburst-carrot-blend.html\n[42] link \"Lila Lu Carrot\" near \"Cosmic Purple Carrot\" href=/organic-non-gmo-lila-lu-carrot.html\n[59] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[60] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, per\n…\nLINES THAT SAY \"days\":\nDaucus carota\nROUGE SANG CARROT\nDays to Maturity: 90 DAYS\nSKU 7304-A\n$4.35\n(45 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8dca53d24193141c",
+   "answer": "90 DAYS",
+   "evidence": "Days to Maturity: 90 DAYS"
+  },
+  "s": 0.29,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"90 DAYS\",\"evidence\":\"Days to Maturity: 90 DAYS\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-rouge-sang-carrot.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

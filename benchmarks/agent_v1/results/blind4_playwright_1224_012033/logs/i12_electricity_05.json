@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html"
+  },
+  "s": 0.21,
+  "chars": 333,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.rapidtables.com/calc/electric/electricity-calculator.html');\n```\n### Page\n- Page URL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\n- Page Title: Electricity Bill Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-23-35-886Z.yml)"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('input,select,button')].map(e=>[e.id,e.value,e.textContent.slice(0,35)]).slice(0,45)"
+  },
+  "s": 0.53,
+  "chars": 937,
+  "text": "### Result\n[\n  [\n    \"\",\n    \"\",\n    \"Custom applianceRefrigerator (avera\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"×\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"W\",\n    \"WkW\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"add\",\n    \"\",\n    \"+ Add appliance\"\n  ],\n  [\n    \"cur\",\n    \"USD\",\n    \"United States – US dollar ($)Canada\"\n  ],\n  [\n    \"pr\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"pu\",\n    \"s\",\n    \"¢/kWh$/kWh\"\n  ],\n  [\n    \"fx\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"tx\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"= Calculate\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"× Reset\"\n  ],\n  [\n    \"cmo\",\n    \"\",\n    \"\"\n  ],\n  [\n    \"share\",\n    \"\",\n    \" Copy link\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"Submit Feedback\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'input,select,button\\')].map(e=>[e.id,e.value,e.textContent.slice(0,35)]).slice(0,45)');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>[...document.querySelectorAll('input')].map(e=>e.outerHTML)"
+  },
+  "s": 0.52,
+  "chars": 952,
+  "text": "### Result\n[\n  \"<input type=\\\"text\\\" class=\\\"pw\\\" inputmode=\\\"decimal\\\" placeholder=\\\"100\\\" aria-label=\\\"Power\\\">\",\n  \"<input type=\\\"text\\\" class=\\\"hr\\\" inputmode=\\\"decimal\\\" placeholder=\\\"5\\\" aria-label=\\\"Hours of use per day\\\">\",\n  \"<input type=\\\"text\\\" class=\\\"dy\\\" inputmode=\\\"decimal\\\" placeholder=\\\"7\\\" aria-label=\\\"Days of use per week\\\">\",\n  \"<input type=\\\"text\\\" class=\\\"qt\\\" inputmode=\\\"decimal\\\" placeholder=\\\"1\\\" aria-label=\\\"Number of appliances\\\">\",\n  \"<input type=\\\"text\\\" id=\\\"pr\\\" inputmode=\\\"decimal\\\" spellcheck=\\\"false\\\" autocapitalize=\\\"off\\\" placeholder=\\\"15\\\">\",\n  \"<input type=\\\"text\\\" id=\\\"fx\\\" inputmode=\\\"decimal\\\" placeholder=\\\"0\\\" spellcheck=\\\"false\\\" autocapitalize=\\\"off\\\">\",\n  \"<input type=\\\"text\\\" id=\\\"tx\\\" inputmode=\\\"decimal\\\" placeholder=\\\"0\\\" spellcheck=\\\"false\\\" autocapitalize=\\\"off\\\">\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>[...document.querySelectorAll(\\'input\\')].map(e=>e.outerHTML)');\n```"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>{for(const [s,v] of Object.entries({'.pw':60,'.hr':5,'.dy':7,'.qt':4,'#pr':15}))document.querySelector(s).value=v;[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Calculate')).click();return document.body.innerText.match(/.{0,35}438.{0,50}/g)}"
+  },
+  "s": 0.53,
+  "chars": 549,
+  "text": "### Result\n[\n  \"Year\\t438.3 kWh\\t$65.75\"\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>{for(const [s,v] of Object.entries({\\'.pw\\':60,\\'.hr\\':5,\\'.dy\\':7,\\'.qt\\':4,\\'#pr\\':15}))document.querySelector(s).value=v;[...document.querySelectorAll(\\'button\\')].find(x=>x.textContent.includes(\\'Calculate\\')).click();return document.body.innerText.match(/.{0,35}438.{0,50}/g)}');\n```\n### Page\n- Page URL: https://www.rapidtables.com/calc/electric/electricity-calculator.html?r=,60,W,5,7,4&p=15&pu=s&c=USD\n- Page Title: Electricity Bill Calculator"
+ }
+]

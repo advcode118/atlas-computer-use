@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://pacompendium.com/water-activities/"
+  },
+  "s": 0.31,
+  "chars": 868,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://pacompendium.com/water-activities/');\n```\n### Open tabs\n- 0: [2024 Adult Compendium – Compendium of Physical Activities](https://pacompendium.com/adult-compendium/)\n- 1: [2024 Adult Compendium – Compendium of Physical Activities](https://pacompendium.com/adult-compendium/)\n- 2: [2024 Adult Compendium – Compendium of Physical Activities](https://pacompendium.com/adult-compendium/)\n- 3: [2024 Adult Compendium – Compendium of Physical Activities](https://pacompendium.com/adult-compendium/)\n- 4: (current) [Water Activities – Compendium of Physical Activities](https://pacompendium.com/water-activities/)\n### Page\n- Page URL: https://pacompendium.com/water-activities/\n- Page Title: Water Activities – Compendium of Physical Activities\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-23-15-705Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "paddle boat"
+  },
+  "s": 0.06,
+  "chars": 572,
+  "text": "### Result\nFound 1 match for \"paddle boat\":\n\n- generic [active] [ref=f2e1]:\n  - generic [ref=f2e2]:\n    - main [ref=f2e10]:\n      - article [ref=f2e11]:\n        - figure [ref=f2e15]:\n          - table [ref=f2e16]:\n            - rowgroup [ref=f2e17]:\n              - row [ref=f2e85]:\n                - cell [ref=f2e86]:\n                  - mark [ref=f2e87]: \"18110\"\n                - cell \"4.0\" [ref=f2e88]\n                - cell \"Paddle boat\" [ref=f2e89]\n              - row [ref=f2e90]:\n                - cell \"18112\" [ref=f2e91]\n                - cell \"15.5\" [ref=f2e92]"
+ }
+]

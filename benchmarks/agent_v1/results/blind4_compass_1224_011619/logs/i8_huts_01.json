@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many bunk beds does Hidden Falls Hut in Fiordland National Park have?",
+   "start_url": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/",
+   "values": {
+    "hut": "Hidden Falls Hut",
+    "park": "Fiordland National Park"
+   },
+   "look": "bunk"
+  },
+  "s": 6.53,
+  "chars": 2226,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5cd0a2f24d75874a\"}\nURL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/\nTITLE: Hidden Falls Hut: Fiordland National Park: Fiordland region\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[17] link \"Fiordland\" near \"Home\" href=/parks-and-recreation/places-to-go/fiordland/\n[19] button \"Show image caption\" near \"Located in Fiordland National Park and Hollyford Valley area\"\n[21] link \"Fiordland National Park\" near \"Located in Fiordland National Park and Hollyford Valley area\"\n[23] link \"Fiordland\" near \"Located in Fiordland National Park and Hollyford Valley area\" href=/parks-and-recreation/places-to-go/fiordland\n[24] button \"Slip on Hollyford Track | Storm damaged bridges on Hollyford Track\"\n[26] button \"Save\" near \"View saved (0)\"\n[32] button \"Expand all\"\n[33] button \"Fees and bookings\"\n[34] button \"Getting there\"\n[35] button \"Know before you go\"\n[38] link \"fiordlandvc@doc.govt.nz\" near \"Email: fiordlandvc@doc.govt.nz\" href=mailto:fiordlandvc@doc.govt.nz\n[55] button \"Zoom in\" near \"3D\" disabled in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[56] button \"Zoom out\" near \"3D\" disabled in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[57] button \"3D\" near \"Base map ▼\" in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[58] button \"Base map ▼\" in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[59] button \"DOC features ▼\" in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\nPAGE TEXT:\nPicture \"Hidden Falls Hut\": Hidden Falls hut, Fiordland.\nSkip to main content\nParks & recreation\nParks & recreation\nHome\n…\nLINES THAT SAY \"bunk\":\nView saved (0)\nIntroduction\nThis is serviced 12-bunk hut is in northern Fiordland.\nOpen in full window\nWalking time from nearest road\n…\nBookings required\nFacilities\n12 bunk beds\nExpand all\nFees and bookings\n(37 more elements/text omitted; use look or steps=[])"
+ }
+]

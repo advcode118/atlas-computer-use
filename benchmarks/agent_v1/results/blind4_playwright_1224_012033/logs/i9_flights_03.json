@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "http://www.gcmap.com/dist?P=NCL-SPU&DU=km"
+  },
+  "s": 2.84,
+  "chars": 229,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_BLOCKED_BY_CLIENT at http://www.gcmap.com/dist?P=NCL-SPU&DU=km\nCall log:\n\u001b[2m  - navigating to \"http://www.gcmap.com/dist?P=NCL-SPU&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gcmap.com/dist?P=NCL-SPU&DU=km"
+  },
+  "s": 2.86,
+  "chars": 232,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_CONNECTION_REFUSED at https://www.gcmap.com/dist?P=NCL-SPU&DU=km\nCall log:\n\u001b[2m  - navigating to \"https://www.gcmap.com/dist?P=NCL-SPU&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>{let r=Math.PI/180;let [a,b,c,d]=[55.0375,-1.691667,43.538889,16.298056].map(x=>x*r);return 6371*Math.acos(Math.sin(a)*Math.sin(c)+Math.cos(a)*Math.cos(c)*Math.cos(b-d))}"
+  },
+  "s": 0.65,
+  "chars": 262,
+  "text": "### Result\n1816.6470791832976\n### Ran Playwright code\n```js\nawait page.evaluate('()=>{let r=Math.PI/180;let [a,b,c,d]=[55.0375,-1.691667,43.538889,16.298056].map(x=>x*r);return 6371*Math.acos(Math.sin(a)*Math.sin(c)+Math.cos(a)*Math.cos(c)*Math.cos(b-d))}');\n```"
+ }
+]

@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use electricity bill calculator with US dollars for one appliance 2,200 watts, 2 hours a day, 5 days a week, at 14.2 cents per kWh. Find monthly cost.",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "values": {
+    "currency": "US dollars",
+    "appliances": "1",
+    "watts": "2200",
+    "hours": "2",
+    "days": "5",
+    "cents": "14.2"
+   },
+   "allow_sends": true
+  },
+  "s": 2.81,
+  "chars": 516,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"$13.58\",\"answers\":\"Use electricity bill calculator with US dollars: monthly cost for one 2,200 watt appliance 2 hours a day 5 days a week at 14.2 cents per kWh\",\"evidence\":\"$13.58\",\"url\":\"https://www.rapidtables.com/calc/electric/electricity-calculator.html?r=,2200,W,2,5,1&p=14.2&pu=s&c=USD\",\"by\":\"saved route\",\"skill_id\":\"act_b7dde08766cc48a7\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

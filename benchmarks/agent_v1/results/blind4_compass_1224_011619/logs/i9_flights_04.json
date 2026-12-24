@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "how many km is it edinburgh to malaga by plane (EDI - AGP)? use http://www.gcmap.com/dist, whole number, no comma",
+   "start_url": "http://www.gcmap.com/dist?P=EDI-AGP&DU=km",
+   "values": {
+    "origin": "EDI",
+    "origin_name": "edinburgh",
+    "destination": "AGP",
+    "destination_name": "malaga",
+    "unit": "km"
+   },
+   "look": "km"
+  },
+  "s": 7.97,
+  "chars": 2140,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"43d272d14792d94b\",\"saved_steps\":{\"for\":\"Find distance {origin_name} ({origin}) to {destination_name} ({destination}) in {unit}\",\"done_with\":{\"destination\":\"AGP\",\"destination_name\":\"malaga\",\"origin\":\"EDI\",\"origin_name\":\"edinburgh\",\"unit\":\"km\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: http://www.gcmap.com/dist?P=EDI-AGP&DU=km&DM=&SG=&SU=mph\nTITLE: - Great Circle Mapper\nELEMENTS (use the number in `el`):\n[0] textbox \"Q\" value=\"EDI-AGP\"\n[1] button \"Map\" value=\"Map\"\n[2] button \"Distance\" value=\"Distance\"\n[3] button \"Search\" value=\"Search\"\n[4] button \"Airport Info\" value=\"Airport Info\"\n[7] link \"More\"\n[9] button \"Distances\"\n[13] link \"EDI\" near \"EDI AGP 183° (S) 183° (S) 2,144 km\"\n[14] link \"AGP\" near \"EDI AGP 183° (S) 183° (S) 2,144 km\"\n[15] button \"Code Dictionary\"\n[17] link \"Edinburgh [Edinburgh Airport (RAF Turnhouse)], Midlothian, SCT, GB\" near \"EDI AIP Edinburgh [Edinburgh Airport (RAF Turnhouse)], Midlo\" href=/airport/EDI\n[19] button \"Controls\"\n[21] textbox \"P\" near \"Paths\" value=\"EDI-AGP\"\n[22] button \"Calculate\" value=\"Calculate\"\n[23] combobox \"DU\" near \"Units\" value=\"kilometers\" options=[\"statute miles\", \"nautical miles\", \"kilometers\", \"meters\", \"centimeters\", \"milliimeters\"] (8 in all)\n[24] textbox \"DM\" near \"Minimum\"\n[25] textbox \"SG\" near \"Ground Speed or Mach\"\n[26] combobox \"SU\" near \"Ground Speed or Mach\" value=\"miles/hour\" options=[\"miles/hour\", \"knots\", \"km/hour\", \"feet/second\", \"Mach\", \"furlongs/fortnight\"]\n[29] link \"credits\"\n[31] link \"The Great Circle Mapper on LinkedIn\" href=https://www.linkedin.com/company/great-circle-mapper\nPAGE TEXT:\nGreat Circle Mapper®\nFrom\tTo\tInitial\nHeading\tMagnetic\nHeading\tDistance\nTotal:\t2,144 km\nShow latitude and longitude\nShow \n…\nLINES THAT SAY \"km\":\nHeading\tMagnetic\nHeading\tDistance\nTotal:\t2,144 km\nShow latitude and longitude\nShow fractional heading\nEDI\tAGP\t183°\t(S)\t183°\t(S)\t2,144 km\n Code Dictionary\nCode\tSource\tLocation\n…\nmiles/hour\nknots\nkm/hour\nfeet/second\nMach\n(13 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,67 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.concept2.com/training/calorie-calculator"
+  },
+  "s": 3.71,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.concept2.com/training/calorie-calculator');\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-20-41-704Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-38-976Z.log#L1-L22"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "textbox|Calculate|minutes|pounds"
+  },
+  "s": 0.04,
+  "chars": 3050,
+  "text": "### Result\nFound 7 matches for /textbox|Calculate|minutes|pounds/:\n\n- generic [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e21]:\n      - generic [ref=e25]:\n        - generic [ref=e42]:\n          - generic [ref=e67]:\n            - generic [ref=e68]:\n              - generic [ref=e69]: Calories\n              - generic [ref=e70]:\n                - generic [ref=e71]:\n                  - textbox \"Calories\" [ref=e72]:\n                    - /placeholder: \"0\"\n                  - group [aria-hidden]\n                - paragraph [ref=e73]: Enter the average calories/hour value from the PM.\n\n----\n\n- generic [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e21]:\n      - generic [ref=e25]:\n        - generic [ref=e42]:\n          - generic [ref=e67]:\n            - generic [ref=e76]:\n              - generic [ref=e78]:\n                - generic [ref=e79]: Body Weight\n                - generic [ref=e80]:\n                  - generic [ref=e81]:\n                    - textbox \"Body Weight\" [ref=e82]:\n                      - /placeholder: \"0\"\n                    - group [aria-hidden]\n                  - paragraph [ref=e83]: Pounds\n              - paragraph [ref=e85]: OR\n              - generic [ref=e88]:\n                - generic [ref=e89]:\n                  - textbox \"Body Weight (Kg)\" [ref=e90]:\n                    - /placeholder: \"0\"\n                  - group [aria-hidden]\n                - paragraph [ref=e91]: Kilograms\n\n----\n\n- generic [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e21]:\n      - generic [ref=e25]:\n        - generic [ref=e42]:\n          - generic [ref=e67]:\n            - generic [ref=e94]:\n              - generic [ref=e95]:\n                - generic [ref=e96]:\n                  - generic [ref=e97]: Workout Time\n                  - generic [ref=e98]:\n                    - generic [ref=e99]:\n                      - textbox \"Workout Time\" [ref=e100]:\n                        - /placeholder: \"0\"\n                      - group [aria-hidden]\n                    - paragraph [ref=e101]: Hours\n\n----\n\n- generic [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e21]:\n      - generic [ref=e25]:\n        - generic [ref=e42]:\n          - generic [ref=e67]:\n            - generic [ref=e94]:\n              - generic [ref=e102]:\n                - generic [ref=e104]:\n                  - generic [ref=e105]:\n                    - textbox \"Workout Time (Minutes)\" [ref=e106]:\n                      - /placeholder: \"0\"\n                    - group [aria-hidden]\n                  - paragraph [ref=e107]: Minutes\n                - text: \":\"\n              - generic [ref=e110]:\n                - generic [ref=e111]:\n                  - textbox \"Workout Time (Seconds)\" [ref=e112]:\n                    - /placeholder: \"0\"\n                  - group [aria-hidden]\n                - paragraph [ref=e113]: Seconds\n            - separator [ref=e115]\n            - button \"Calculate\" [ref=e116] [cursor=pointer]\n            - paragraph [ref=e118]:\n              - strong [ref=e119]: \"0\"\n            - paragraph [ref=e120]: True Calories/hour burned"
+ },
+ {
+  "tool": "browser_fill_form",
+  "args": {
+   "fields": [
+    {
+     "target": "e72",
+     "name": "Calories",
+     "type": "textbox",
+     "value": "720"
+    },
+    {
+     "target": "e82",
+     "name": "Weight",
+     "type": "textbox",
+     "value": "150"
+    },
+    {
+     "target": "e106",
+     "name": "Minutes",
+     "type": "textbox",
+     "value": "35"
+    }
+   ]
+  },
+  "s": 0.13,
+  "chars": 273,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Calories' }).fill('720');\nawait page.getByRole('textbox', { name: 'Body Weight', description: 'Pounds' }).fill('150');\nawait page.getByRole('textbox', { name: 'Workout Time (Minutes)' }).fill('35');\n```"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "e116"
+  },
+  "s": 1.11,
+  "chars": 404,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Calculate' }).click();\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 11 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-20-47-623Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-38-976Z.log#L23"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "strong|burned",
+   "maxResults": 12
+  },
+  "s": 0.03,
+  "chars": 2475,
+  "text": "### Result\nFound 8 matches for /strong|burned/:\n\n- generic [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e21]:\n      - generic [ref=e25]:\n        - generic [ref=e42]:\n          - generic [ref=e46]:\n            - heading \"Calorie Calculator\" [level=1] [ref=e47]\n            - paragraph [ref=e48]: To determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\n            - paragraph [ref=e49]: \"To use this calculator, you need the following values:\"\n            - list [ref=e50]:\n              - listitem [ref=e51]: • Your weight.\n              - listitem [ref=e52]:\n                - text: • The\n                - strong [ref=e53]: average Calories/hour burned for your entire workout\n                - text: as displayed by your PM. See below for more information on how to find this on your PM.\n              - listitem [ref=e54]: • Your workout duration.\n            - heading \"Formula Used\" [level=2] [ref=e55]\n            - paragraph [ref=e56]: \"The formulas used in this calculator are as follows:\"\n            - list [ref=e57]:\n              - listitem [ref=e58]: • True Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\n              - listitem [ref=e59]: • Calorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\n            - heading \"Which Calorie Value Do I Use?\" [level=2] [ref=e60]\n            - paragraph [ref=e61]: To use this calculator, you need to obtain the Calorie value from the workout summary, NOT the Calorie value that you see on your last stroke/pull.\n          - generic [ref=e67]:\n\n----\n\n- generic [ref=e1]:\n  - generic [ref=e2]:\n    - main [ref=e21]:\n      - generic [ref=e25]:\n        - generic [ref=e42]:\n          - generic [ref=e67]:\n            - separator [ref=e115]\n            - button \"Calculate\" [active] [ref=e116] [cursor=pointer]\n            - paragraph [ref=e118]:\n              - strong [ref=e119]: \"677\"\n            - paragraph [ref=e120]: True Calories/hour burned\n            - paragraph [ref=e121]:\n              - strong [ref=e122]: \"395\"\n            - paragraph [ref=e123]: Calories burned during workout\n    - contentinfo \"Site Footer\" [ref=e124]:\n      - generic [ref=e128]:\n        - img \"Concept2 logo\" [ref=e130]"
+ }
+]

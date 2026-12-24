@@ -1,0 +1,34 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the 12-digit NCES school ID for Ben Franklin Elementary in Grand Forks, North Dakota",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Ben Franklin Elementary",
+    "city": "Grand Forks",
+    "state": "North Dakota",
+    "digits": "12"
+   }
+  },
+  "s": 9.7,
+  "chars": 3326,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fa9c7a61fcd6d34b\",\"hint\":\"A saved route for a task like this already did 4 step(s) on this page:\\n  1. fill textbox \\\"School Name:\\\" = \\\"Ben\\\"\\n  2. fill textbox \\\"City ( Browse ):\\\" = \\\"Grand Forks\\\"\\n  3. choose combobox \\\"State:\\\" = \\\"North Dakota\\\"\\n  4. press textbox \\\"City ( Browse ):\\\" = \\\"Enter\\\"\\nIts next step (click link \\\"{school}\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): the saved route then does the other 0 step(s) and reads the answer.\"}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Ben&SchoolID=&Address=&City=Grand+Forks&State=38&Zip=&Miles=&County=&PhoneAreaCode=&Phone=&DistrictName=&DistrictID=&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1\nTITLE: Search for Public Schools - Search Results\nELEMENTS (use the number in `el`):\n[0] link \"The Nation's Report Card\" href=https://www.nationsreportcard.gov/\n[1] link \"ERIC database for education research\" href=https://eric.ed.gov/\n[2] link \"Home page\" near \"What we do\" href=https://ies.ed.gov\n[3] link \"Home page\" near \"What we do\" href=https://nces.ed.gov\n[4] button \"What we do\"\n[5] button \"Use our work\"\n[6] button \"Explore funding\"\n[7] button \"Learn with us\"\n[8] button \"About us\"\n[9] button \"search\"\n[10] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[11] link \"IES Logo\" near \"Search for Public Schools\" href=https://ies.ed.gov/\n[13] link \"Data Notes/Grant IDs\"\n[15] link \"Ben Franklin Elementary School\" near \"1016 S 20th St, Grand Forks, ND 58201\" href=school_detail.asp?Search=1&InstName=Ben&City=Grand+Forks&State=38&SchoolType=1&SchoolType=2&SchoolTy\n[16] link \"Public School Districts\" near \"Public School Districts | Private Schools | Public Libraries\" href=/ccd/districtsearch/district_list.asp?Search=1&State=38&City=Grand+Forks\n[17] link \"Private Schools\" near \"Public School Districts | Private Schools | Public Libraries\" href=/surveys/pss/privateschoolsearch/school_list.asp?Search=1&State=38&City=Grand+Forks\nPAGE TEXT:\nSearch for Public Schools\nSearch Results: 1\nModify Search\nData Notes/Grant IDs\nHelp\nSchool Name\nPhone\nCounty\nStudents\nGrades\n1.\nBen Franklin Elementary School\n1016 S 20th St, Grand Forks, ND 58201\n(701)746-2250\nGrand Forks County\n346\nPK-5\nNote: The inclusion or exclusion of a school in this locator does NOT constitute an endorsement of the school and should NOT be used in any way to infer the accreditation status of the school.\nSource: CCD public school data for 2025-2026 school year\nNotes:\n[ † ] indicates that the data are not applicable.\n[ – ] indicates that the data are missing.\n[ ‡ ] indicates that the data do not meet NCES data quality standards.\nSimilar Search\nBased on your search for Public Schools,\nyou can also search for:\nPublic School Districts\t  |  \tPrivate Schools\t  |  \tPublic Libraries\nDownload This Data\nDownload\nExcel File\t\tA data file will be created based on the entered criteria.\nDepending on the amount of data, this may take a few minutes. There will be an option to do\n…(more text below)\n(16 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "fa9c7a61fcd6d34b",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 15
+    }
+   ],
+   "resume": true
+  },
+  "s": 2.74,
+  "chars": 369,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"380813000252\",\"evidence\":\"380813000252\",\"url\":\"https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Ben&City=Grand+Forks&State=38&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=380813000252\",\"by\":\"saved route\",\"skill_id\":\"act_49184eaa68d7838f\"}"
+ }
+]

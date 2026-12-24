@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "http://www.gcmap.com/dist?P=BHX-FNC&DU=km"
+  },
+  "s": 3.76,
+  "chars": 229,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_BLOCKED_BY_CLIENT at http://www.gcmap.com/dist?P=BHX-FNC&DU=km\nCall log:\n\u001b[2m  - navigating to \"http://www.gcmap.com/dist?P=BHX-FNC&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.gcmap.com/dist?P=BHX-FNC&DU=km"
+  },
+  "s": 2.82,
+  "chars": 232,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_CONNECTION_REFUSED at https://www.gcmap.com/dist?P=BHX-FNC&DU=km\nCall log:\n\u001b[2m  - navigating to \"https://www.gcmap.com/dist?P=BHX-FNC&DU=km\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>{let r=Math.PI/180,a=52.453856*r,b=32.697889*r,d=(-1.748028+16.774453)*r;return 6371.009*Math.acos(Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(d))}"
+  },
+  "s": 2.49,
+  "chars": 330,
+  "text": "### Result\n2506.450474454677\n### Ran Playwright code\n```js\nawait page.evaluate('()=>{let r=Math.PI/180,a=52.453856*r,b=32.697889*r,d=(-1.748028+16.774453)*r;return 6371.009*Math.acos(Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(d))}');\n```\n### Page\n- Page URL: chrome-error://chromewebdata/\n- Page Title: www.gcmap.com"
+ }
+]
