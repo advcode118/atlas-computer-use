@@ -57,6 +57,7 @@ MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
+REST_MS = 350  # a number that a script wrote is what it will be after this long: the last one before the end stands for up to 0.3 s
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
 _CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|complete the verification|press (?:&|and) hold|"
@@ -285,7 +286,7 @@ const byAddress = (spec, shown = true) => { const key = u => { try { const x = n
 // links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
 const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
 const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
-const findAll = (spec) => {
+const findAny = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
     const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
     if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
@@ -365,6 +366,9 @@ const findAll = (spec) => {
       /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
     if (hit.length && new Set(hit.map(e => e.href)).size === 1) return [hit.slice(0, 1), 'menu']; }
   return [[], 'none']; };
+// "the 2025 report": a number that the task itself says, and the saved name too, is not one of the things that may differ
+const findAll = (spec) => { const [hit, how] = findAny(spec);
+  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
@@ -649,6 +653,29 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 # Does this stand under another name than ``col`` in every table that has it?
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+# Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
+# own heading is about one of ``things``? A card is a block under a heading that links elsewhere, without the page's own heading in it. A heading
+# in a block of its own with more text, or in a cell of a table's row beside others, says nothing about what comes after that block.
+OTHER_CARD_JS = "([parts, things]) => {" + _PRELUDE + r""" const has = e => parts.every(p => low(e.innerText).includes(low(p))), of = t => things.some(v => holds(t, v));
+  if (!document.body || !has(document.body) || ![...document.querySelectorAll('h1')].some(h => of(h.innerText))) return false;
+  const down = e => { const k = [...e.children].filter(has); return k.length ? k.flatMap(down) : [e]; };
+  const card = e => { const past = []; for (let p = e; p && p !== document.body && p.tagName !== 'MAIN' && !p.querySelector('h1'); p = p.parentElement) {
+      const h = [...p.querySelectorAll('h2,h3,h4,h5,h6')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !past.some(b => b.contains(x))).pop(); if (!h) continue;
+      let c = h; while (c.parentElement !== p) c = c.parentElement;
+      if (low(c.innerText).length > low(h.innerText).length + 40 || /^T(R|ABLE|BODY|HEAD)$/.test(c.tagName) && low(c.innerText) !== low(h.innerText)) { past.push(c); continue; }
+      const a = h.closest('a[href]') || [...h.querySelectorAll('a[href]')].find(x => low(x.innerText).length * 2 >= low(h.innerText).length);
+      return !!a && a.href.split('#')[0] !== location.href.split('#')[0] && !of(h.innerText); }
+    return false; };
+  return down(document.body).every(card); }"""
+# What scripts wrote in the page lately, and when: a number may be running up to what it will be ("$1,320" on the way to "$1,471").
+WRITES_JS = r"""if (document.body && !window.__compassWrote) { const wrote = window.__compassWrote = [];
+  new MutationObserver(ms => { for (const m of ms.slice(-200)) for (const n of m.type === 'childList' ? m.addedNodes : [m.target]) { const t = (n.nodeType === 3 && n.parentElement || n).textContent || '';
+      if (/\d/.test(t) && t.length <= 2000) wrote.push([performance.now(), t.toLowerCase().replace(/\s+/g, '')]); } wrote.splice(0, wrote.length - 200);
+  }).observe(document.body, {childList: true, subtree: true, characterData: true}); }"""
+# How many ms ago one was first seen to write this: a page may write the same number over and over, and it is at rest all the same.
+WRITTEN_JS = r"""said => { const it = said.toLowerCase().replace(/\s+/g, ''), whole = t => { for (let i = t.indexOf(it); i >= 0; i = t.indexOf(it, i + 1))
+    if (!(/^\d/.test(it) && /[\d.,]/.test(t[i - 1] || '')) && !(/\d$/.test(it) && /^[.,]?\d/.test(t.slice(i + it.length)))) return true; return false; };
+  const at = (window.__compassWrote || []).find(w => whole(w[1])); return at ? performance.now() - at[0] : null; }"""
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -1521,6 +1548,7 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -2050,7 +2078,7 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
                                            "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
@@ -2631,6 +2659,24 @@ class Tab:
             return bool(self.on(lambda tab: tab.evaluate(ELSEWHERE_JS, [said, col])))
         except Exception:  # noqa: BLE001
             return False
+
+    def on_other_card(self, parts: list[str], things: list[str]) -> bool:
+        """Does this page about one of ``things`` say this only on the cards of other ones?"""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(OTHER_CARD_JS, [parts, things])))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def rested(self, said: str) -> bool:
+        """Is this no number that a script wrote just now? If it is, wait until it would have rested: then it must be read again."""
+        try:
+            ago = self.on(lambda tab: tab.evaluate(WRITTEN_JS, said)) if re.search(r"\d", said) else None
+        except Exception:  # noqa: BLE001
+            return True
+        if ago is None or ago >= REST_MS:
+            return True
+        self.on(lambda tab: tab.wait_for_timeout(REST_MS - ago))
+        return False
 
     def struck(self, said: str) -> bool:
         """Does the page show this only crossed out?"""
@@ -3390,6 +3436,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
+        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){n}(?!\d)", str(step["target"].get("name") or ""))]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
