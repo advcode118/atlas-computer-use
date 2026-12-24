@@ -312,3 +312,14 @@ What an agent pays more for with Compass (set 4, a task): about 860 new tokens a
 **Old set 23 again, everything live, on `main` of 24 Dec with an idea that was taken out afterwards** (`results/dev23main_compass_1224_112631`; the set was seen before, so this is development data and no claim): 60 of 60 right, repeats 4.7 s on average against 6.1 s on 22 Dec. Browser Use took 15.0 s on the same repeats that day. Whether repeats are 3 times as fast is decided by the next fresh blind set.
 
 **A fault found on the way, in 1.2.0 too:** a form that already shows a day, a room or a number of guests, where only the name was typed. A repeat for another day sent the old one and was called verified. Fixed in #399; see `RELEASE_NEXT.md`.
+
+## 11. After blind set 24 (24 Dec)
+
+Set 24: repeats 2.08 times as fast as Browser Use, 3 wrong answers of 42 (`benchmarks/actions_v1/RESULTS.md`). The nine repeats without a model were 5.5 times as fast, the twenty with one 1.6 times. So the work since then is about two things: no wrong answer, and more repeats that need no model.
+
+| Change | Rule set before | Result |
+|---|---|---|
+| Run saved steps that only read ahead of the model, on sites that post something just by being opened; close the window after any unknown post that was held back (#402, full version) | Keep if at least as many repeats need no model, none wrong | Dropped: 47 of 96 against 56. Only the stricter part was merged: addresses that act are not opened by frames or redirects meanwhile |
+| Three causes of a wrong or missing number, among them one that still counts up (#403) | Keep if sets 20 to 23 lose nothing and none is wrong | Kept: 123 right and 25 to the model either way, 0 wrong, 0.03 s slower |
+| The answer has to be that of the one the task names (#405) | No wrong answer on the reviewers' pages, no more than a few repeats lost | First version sent back by its review (8 kinds of page still wrong). Second version: see the PR |
+| What a form already shows becomes a step; dates in month calendars (#406) | No wrong answer, nothing sent with an old value | First version sent back by its review: a reset form was sent with the old value, once after a yes. Not merged |
