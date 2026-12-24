@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import threading
 import time
+import types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 import pytest
 
 from compass.act_agent import AgentActions
-from compass.act_runner import called_like, straight_there
+from compass.act_runner import ActionRunner, called_like, straight_there
 from compass.fields import in_boxes, makes, month_of, other_make
 from tests.test_compass_actions import Actor, _eng
 
@@ -100,6 +101,40 @@ def _index(path, q):
     return f"<h1>Result</h1><p>Index: {year * 3}</p>" if year >= 1913 else ("/r?year1=191301",)
 
 
+def _runs_up(path, q):
+    if path == "/":
+        return FORM
+    return (f"<h1>Loan</h1><p>Monthly: <b id=o>$0.00</b></p><script>const to={float(q['q'].replace(',', '')) / 100},t0=Date.now(),f=()=>{{const k=Math.min(1,(Date.now()-t0)/1500);"
+            "o.textContent='$'+(to*(1-(1-k)**3)).toFixed(2);if(k<1)requestAnimationFrame(f)};setTimeout(f,100)</script>")
+
+
+def _few(path, q):
+    """A small number that stands still on every step of its way: 9, 10, 11 of 12."""
+    return _runs_up(path, q).replace("'$'+(to*(1-(1-k)**3)).toFixed(2)", "Math.floor(100*to*(1-(1-k)**3)+1e-9)+' cars'").replace("$0.00", "0 cars").replace("Monthly", "Needed")
+
+
+def _rate(path, q):
+    return ("<h1>Loan</h1><label>Amount <input id=a aria-label=Amount></label><label>Rate <input id=r aria-label=Rate></label>"
+            "<button onclick=\"o.textContent='Interest: '+(a.value*r.value/100).toFixed(1)\">Work out</button><p id=o></p>")
+
+
+HUTS = {"Dawn Hut": [("Pine Park", "Hawke Bay", 20)], "Crow Hut": [("Pine Park", "Hawke Bay", 7), ("Snow Park", "Alps", 10)], "Fern Hut": [("Snow Park Annex", "Alps", 4)], "Moss Hut": [("Snow Park", "Alps", 6), ("Snow Park", "Coast", 8)]}
+
+
+def _huts(path, q):
+    if path == "/":
+        return FORM
+    if path == "/r":
+        return "<h1>Results</h1>" + "".join(f"<p><a href='/hut/{h}/{p}/{r}'>{h}: {p}, {r} region</a></p>" for h, x in HUTS.items() if q["q"].split()[0] in h or h == "Dawn Hut" for p, r, _ in x)
+    _, _, h, p, r = unquote(path).split("/")
+    return f"<h1>{h}</h1><p>{p}</p><p>Bunks: {next(n for a, b, n in HUTS[h] if (a, b) == (p, r))}</p>"
+
+
+def _pays(path, q):
+    return ("<h1>Loan calculator</h1><label>Loan <input aria-label=Loan></label><label>Rate <input aria-label=Rate></label><label>Months <input aria-label=Months></label><button onclick=\"const [l,r,m]="
+            "[...document.querySelectorAll('input')].map(x=>+x.value.replace(',','')),i=r/1200;o.textContent='Monthly payment: $'+(l*i/(1-(1+i)**-m)).toFixed(2)\">Work out</button><p id=o></p>")
+
+
 def _late(path, q):
     return ("<h1>Loan</h1>" + BOX.format("Amount", 100, "text") + BOX.format("Years", 10, "text") + "<p id=o>Interest: 50</p><script>const [a,y]=document.querySelectorAll('input'),"
             "f=t=>()=>{const n=a.value*y.value*0.05;setTimeout(()=>o.textContent='Interest: '+n,t)};a.oninput=f(50);y.oninput=f(1200)</script>")
@@ -180,6 +215,23 @@ CASES = {
         "How many {color} cars are listed?", {"color": "red"}, [("fill", "Find", "red"), SEARCH], "Found: 17 cars", [({"color": "blue"}, "23 cars")]),
     "another airline": (_found({"BA117": "<h1>Flight BA117</h1><p>Status: On time</p>", "AA100": "<h1>Flight AA100</h1><p>Status: Delayed</p>", "AF117": "<h1>Flight BA117</h1><p>Status: On time</p>"}),
         "What is the status of flight {flight}?", {"flight": "BA117"}, [("fill", "Find", "BA117"), SEARCH], "Status: On time", [({"flight": "AA100"}, "Delayed"), ({"flight": "AF117"}, None)]),
+    "a number that runs up to its value": (_runs_up, "What is the monthly cost of a {amount} loan?", {"amount": "18000"}, [("fill", "Find", "18000"), SEARCH, ("wait", "", "2")], "Monthly: $180.00", [
+        ({"amount": "40000"}, "$400.00"), ({"amount": "26600"}, "$266.00")]),
+    "a small number that runs up": (_few, "How many cars for {amount} people?", {"amount": "7"}, [("fill", "Find", "7"), SEARCH, ("wait", "", "2")], "Needed: 7 cars", [
+        ({"amount": "12"}, "12 cars"), ({"amount": "31"}, "31 cars")]),
+    "a rate that looks like a time": (_rate, "Interest on {amount} at {rate}%", {"amount": "2000", "rate": "5.5"}, [("fill", "Amount", "2000"), ("fill", "Rate", "5.5"), ("click", "Work out", "")], "Interest: 110.0", [
+        ({"amount": "4000", "rate": "6.25"}, "250.0"), ({"amount": "4000", "rate": "10"}, "400.0")]),
+    "a link with words of the first thing in it": (_huts, "How many bunks does {hut} in {park} have?", {"hut": "Dawn Hut", "park": "Pine Park"}, [
+        ("fill", "Find", "Dawn Hut"), SEARCH, ("click", "Dawn Hut: Pine Park, Hawke Bay region", "")], "Bunks: 20", [
+        ({"hut": "Crow Hut", "park": "Snow Park"}, None), ({"hut": "Fern Hut", "park": "Snow Park"}, None), ({"hut": "Moss Hut", "park": "Snow Park"}, None)]),
+    "a calculation the other way round": (_pays, "Find monthly payment on ${loan} at {interest}% over {months} months", {"loan": "18,500", "interest": "6.4", "months": "48"}, [
+        ("fill", "Loan", "18,500"), ("fill", "Rate", "6.4"), ("fill", "Months", "48"), ("click", "Work out", "")], "Monthly payment: $437.87", [
+        ("Calculate loan amount from ${payment} monthly payment at {interest}% over {months} months", {"payment": "425", "interest": "7.2", "months": "54"}, None),
+        ("Calculate loan amount from ${amount} monthly payment at {interest}% over {months} months", {"amount": "425", "interest": "7.2", "months": "54"}, None),
+        ("Loan that costs ${amount} a month at {interest}% over {months} months", {"amount": "425", "interest": "7.2", "months": "54"}, None),
+        ("Find monthly payment on ${principal} at {rate}% a year over {term} months", {"principal": "23,750", "rate": "7.9", "term": "60"}, None)]),
+    "who beat whom": (_found({t: f"<h1>{t}</h1><p>Beat: {a}</p><p>Lost to: {b}</p>" for t, a, b in (("Leeds", "Derby", "Luton"), ("Fulham", "Bolton", "Wigan"))}), "Which team did {team} beat?", {"team": "Leeds"}, [
+        ("fill", "Find", "Leeds"), SEARCH], "Beat: Derby", [("Which team beat {team}?", {"team": "Fulham"}, None), ({"team": "Fulham"}, "Bolton"), ("Tell me which team {team} beat", {"team": "Fulham"}, "Bolton")]),
     "a result that comes late": (_late, "Interest on {amount} over {years} years", {"amount": "300", "years": "20"}, [("fill", "Amount", "300"), ("fill", "Years", "20"), ("wait", "", "2")], "Interest: 300", [
         ({"amount": "500", "years": "30"}, "750")]),
 }
@@ -203,6 +255,15 @@ def test_another_thing_never_gets_this_ones_answer(tmp_path, site, case):
         if out.get("session_id"):
             acts.close(out["session_id"])
         time.sleep(0.05)
+
+
+def test_a_number_counts_only_when_a_second_look_reads_the_same():
+    looks = []
+    still = types.SimpleNamespace(counting=lambda said, ms: looks.append(ms) or False)
+    assert not ActionRunner._rests(still, "$1,227.31", False, lambda: "$1,970.30")  # it had moved on before anything was looked at
+    assert not ActionRunner._rests(still, "$1,227.31", False, lambda: None) and ActionRunner._rests(still, "$1,970.30", True, lambda: "$1,970.30")
+    assert looks[0] < looks[-1]  # one that was seen to move rests longer
+    assert not ActionRunner._rests(types.SimpleNamespace(counting=lambda said, ms: True), "11", False, lambda: "11")
 
 
 def test_how_a_value_is_written():

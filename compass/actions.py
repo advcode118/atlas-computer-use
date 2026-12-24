@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import html
 import json
 import re
 import secrets
@@ -285,7 +286,7 @@ const byAddress = (spec, shown = true) => { const key = u => { try { const x = n
 // links that lead somewhere, not the "#" some pictures have; and whether several all lead to one place
 const leads = es => es.filter(e => !(e.tagName === 'A' && e.href.split('#')[0] === location.href.split('#')[0] && /#/.test(e.href)));
 const oneAddress = es => es.length && es.every(e => e.tagName === 'A' && /^https?:/.test(e.href)) && new Set(es.map(e => e.href.split('#')[0])).size === 1;
-const findAll = (spec) => {
+const findAny = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
     const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
     if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
@@ -365,6 +366,11 @@ const findAll = (spec) => {
       /^https?:/.test(e.href) && e.host === location.host && e.href.split('#')[0] !== here);
     if (hit.length && new Set(hit.map(e => e.href)).size === 1) return [hit.slice(0, 1), 'menu']; }
   return [[], 'none']; };
+// "the 2025 report": a number that the task itself says is not one of those that may differ
+const findAll = (spec) => { const [hit, how] = findAny(spec);
+  // "1 kettle" is no "1 l": where there is one of 2 l as well, nobody said which
+  if ((spec.other_count || []).length && hit.length && listed().filter(e => vis(e) && same(Object.assign({}, spec, {near: ''}), e, true)).length > 1) return [[], 'none'];
+  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
@@ -570,6 +576,16 @@ _LABEL = r"""
   const choices = e => { const picks = [...e.querySelectorAll('a,button,select,input,[role=option],[role=checkbox],[role=radio]')].filter(x => x.tagName !== 'A' ||
       x.hasAttribute('aria-pressed') || x.hasAttribute('aria-selected') || x.search && x.origin === location.origin && x.pathname === location.pathname);
     return picks.length > 1; };
+  // Is this about another thing than the page: in a block without the page's own heading, under a heading that is a link to
+  // somewhere else (a card)? Gives what that block is called. A heading inside a block of its own next to this one says nothing here,
+  // nor does one in a cell of a table's row beside others, nor a link that is not the heading's name ("Origin [edit]").
+  const apart = e => { const past = []; for (let p = e; p && p !== document.body && p.tagName !== 'MAIN'; p = p.parentElement) {
+      if (p.querySelector('h1')) return '';
+      const h = [...p.querySelectorAll('h2,h3,h4,h5,h6,[role=heading]')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !past.some(b => b.contains(x))).pop(); if (!h) continue;
+      let c = h; while (c.parentElement !== p) c = c.parentElement; if (low(c.innerText).length > low(h.innerText).length + 40 || /^T(R|ABLE|BODY|HEAD)$/.test(c.tagName) && low(c.innerText) !== low(h.innerText)) { past.push(c); continue; }
+      const a = h.closest('a[href]') || [...h.querySelectorAll('a[href]')].find(x => low(x.innerText) && low(x.innerText).length * 2 >= low(h.innerText).length && low(h.innerText).startsWith(low(x.innerText)));
+      return a && a.href.split('#')[0] !== location.href.split('#')[0] ? low(h.innerText) || ' ' : ''; }
+    return ''; };
   // The name right before it in running text: "Order: <a>Boletales</a> - Family: <a>Boletaceae</a>".
   const leadOf = e => { for (let k = 0; e && e !== document.body && k < 3; k++, e = e.parentElement) {
       let p = e.previousSibling; while (p && !(p.nodeType === 3 ? norm(p.data) : p.nodeType === 1 && norm(p.textContent))) p = p.previousSibling;
@@ -649,6 +665,15 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 # Does this stand under another name than ``col`` in every table that has it?
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+# Is the number still running up to what it will be ("$1,320" on the way to "$1,471")? Such a page changes it with every frame.
+COUNTING_JS = "([said, ms]) => {" + _PRELUDE + r""" const bare = t => low(t).replace(/\s+/g, ''), want = bare(said), bears = e => bare(e.textContent).includes(want);
+  const at = [...document.querySelectorAll('body *')].filter(e => (e.textContent || '').length < 2000 && !/^(SCRIPT|STYLE)$/.test(e.tagName) && bears(e) && ![...e.children].some(bears)).slice(0, 50);
+  const was = at.map(e => bare(e.textContent)); if (!at.length) return false;
+  const moved = () => at.some((e, i) => e.isConnected ? bare(e.textContent) !== was[i] : !bare(document.body.textContent).includes(want));
+  // some frames as well as some time: a page that is busy draws none for a while
+  return new Promise(done => { const t0 = performance.now(); let n = 0; const end = () => done(moved()); setTimeout(end, ms + 1000);
+    const f = () => ++n >= 5 && performance.now() - t0 >= ms || moved() ? end() : requestAnimationFrame(f); requestAnimationFrame(f); }); }"""
+
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -674,25 +699,30 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
   const got = new Set([...document.querySelectorAll('body *')].filter(e => leadOf(e) === low(spec.lead) && vis(e)).map(text));
   return got.size === 1 ? [...got][0] : null; }"""
 
-READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
+# Every value under this label, whether it stands outside the cards of other things, and whether it is a list. ``block``: in plain blocks, not in a table.
+READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = [], add = (v, e) => got.push([whole(norm(v.innerText), v), !apart(e), v.querySelectorAll('li').length > 1]);
   if (block) { for (const e of document.querySelectorAll('body *')) { const v = e.nextElementSibling;
       if (!v || e.parentElement.children.length !== 2 || e.parentElement.children[0] !== e || (e.textContent || '').length > 80 ||
           !vis(e) || !vis(v) || word(e.innerText) !== low(label) || choices(v)) continue;
-      got.add(whole(norm(v.innerText), v)); }
-    return got.size === 1 ? [...got][0] : null; }
+      add(v, e); }
+    return got; }
   for (const e of document.querySelectorAll('dt,th,td')) { if (!vis(e) || word(e.innerText) !== low(label)) continue;
     const v = e.nextElementSibling; if (!v || !vis(v)) continue; const pair = pairOf(v); if (!pair || pair[0] !== e || choices(v)) continue;
-    if (v.tagName === 'DD' && v.nextElementSibling && v.nextElementSibling.tagName === 'DD') return null;  // more than one value
-    got.add(whole(norm(v.innerText), v)); }
-  return got.size === 1 ? [...got][0] : null; }"""
+    if (v.tagName === 'DD' && v.nextElementSibling && v.nextElementSibling.tagName === 'DD') return [['one', true, true], ['more', true, true]];
+    add(v, e); }
+  return got; }"""
 
+# Does every place that says this line belong to another thing's card, on a page whose own heading is one of these things?
+APART_JS = "([said, things]) => {" + _PRELUDE + _LABEL + r""" const has = e => low(e.innerText).includes(low(said)), at = [...document.querySelectorAll('body *')].filter(e => vis(e) && has(e) && ![...e.children].some(has));
+  const of = t => things.some(v => holds(t, v)); if (things.length && ![...document.querySelectorAll('h1')].some(h => of(h.innerText))) return false;
+  return at.length > 0 && at.every(e => { const card = apart(e); return card && !(things.length && of(card)); }); }"""
 # The one value under a heading of a table with a single row of values ("Species | Personality" over "Cat | Snooty").
-UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
+UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = [];
   for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label)) continue; const r = e.parentElement, v = r.nextElementSibling;
     if (!v || v.children.length !== r.children.length || r.children.length < 2 || [...r.children].some(x => x.tagName !== 'TH') || [...v.children].some(x => x.tagName !== 'TD')) continue;
-    const below = v.nextElementSibling; if (below && below.children.length === r.children.length && [...below.children].every(x => x.tagName === 'TD')) return null;  // which row?
-    const x = v.children[[...r.children].indexOf(e)]; if (vis(x) && norm(x.innerText)) got.add(whole(norm(x.innerText), x)); }
-  return got.size === 1 ? [...got][0] : null; }"""
+    const below = v.nextElementSibling; if (below && below.children.length === r.children.length && [...below.children].every(x => x.tagName === 'TD')) return [];  // which row?
+    const x = v.children[[...r.children].indexOf(e)]; if (vis(x) && norm(x.innerText)) got.push([whole(norm(x.innerText), x), !apart(e), false]); }
+  return got; }"""
 
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
@@ -1485,6 +1515,9 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.said_numbers: list[str] = []  # those of the saved task that are no value of it
+        self.counted: list[tuple[str, str]] = []  # and what each counts there: ("1", "{thing}")
+        self._document: Any = None  # the request that brought the page now open
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -1581,7 +1614,15 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
+        def fetched(request):
+            try:
+                if request.is_navigation_request() and request.frame.parent_frame is None:
+                    self._document = request
+            except Exception:  # noqa: BLE001
+                pass
+
         page.on("response", answered)
+        page.on("requestfinished", fetched)
         page.on("dialog", dialog)
         page.on("download", download)
 
@@ -2596,6 +2637,30 @@ class Tab:
         except Exception:  # noqa: BLE001
             return False
 
+    def counting(self, said: str, ms: int = 120) -> bool:
+        """Does the page change this very number while it is looked at?"""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(COUNTING_JS, [said, ms])))
+        except Exception as exc:  # noqa: BLE001 - the page was replaced: read the new one
+            return "context was destroyed" in str(exc)
+
+    def served(self, said: str) -> bool:
+        """Was this number in the page as the site sent it, outside its scripts, as often as it is there now? One that a script writes may
+        still be on its way, also when the page has the same number somewhere else."""
+        def look(tab):
+            request = self._document
+            if request is None or request.url.partition("#")[0] != tab.url.partition("#")[0]:
+                return "", ""
+            return request.response().text(), tab.evaluate("() => [...document.querySelectorAll('body *')].filter(e => !/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(e.tagName)).map("
+                                                           "e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ')).join(' ')")
+        try:
+            sent, now = self.on(look)
+        except Exception:  # noqa: BLE001
+            return False
+        sent = html.unescape(re.sub(r"(?is)<(script|style|template|noscript|head)\b.*?</\1\s*>|<[^>]*>", " ", sent))
+        times = [len(re.findall(rf"(?<![\d.,]){re.escape(squash(said))}(?!\d|[.,]\d)", squash(x))) for x in (sent, now)]
+        return times[0] >= times[1] > 0
+
     def struck(self, said: str) -> bool:
         """Does the page show this only crossed out?"""
         try:
@@ -2726,11 +2791,22 @@ class Tab:
             self.on(lambda t: t.wait_for_timeout(100))
         return None
 
+    def elsewhere(self, line: str, things: list[str] | None = None) -> bool:
+        """Does the page say this only in the card of something else ("People also buy: Kettle, Stock: 4")? With ``things``: where the page is about one of them."""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(APART_JS, [squash(line), things or []])))
+        except Exception:  # noqa: BLE001
+            return False
+
     def read_label(self, label: str, block: bool = False) -> str | None:
+        got = {v for v, *_ in self._labelled(label, block)}
+        return got.pop() if len(got) == 1 else None
+
+    def _labelled(self, label: str, block: bool) -> list[list]:
         try:
             return self.on(lambda tab: tab.evaluate(READ_LABEL_JS, [label, block]))
         except Exception:  # noqa: BLE001
-            return None
+            return []
 
     TITLE_JS = "() => { const of = (tag) => [...document.querySelectorAll(tag)].map(e => e.innerText.trim()).filter(Boolean); return [document.title, ...(of('h1').length ? of('h1').slice(0, 4) : of('h2').slice(0, 1))]; }"
     HEAD_JS = "() => [document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 6).map(e => e.innerText)]"
@@ -2757,12 +2833,14 @@ class Tab:
         return bool(named) and all(value_in(shown, {"v": v}) for v in named) and any(value_in(head, {"v": v}) for v in named)
 
     def read_fact(self, name: str) -> str | None:
-        """What the page says beside or after this very name ("Family" for "family"), if it says one thing only."""
-        got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
-        got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I))]
-        got = [re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v) for v in got if v]  # footnotes
-        got = {_low(v): v for v in got if v}
-        return next(iter(got.values())) if len(got) == 1 and len(next(iter(got))) <= 120 else None
+        """What the page says beside or after this very name ("Family" for "family"), if it says one thing only, and not only in the card of another thing."""
+        got = [*self._labelled(name, False), *self._labelled(name, True), *self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
+        got += [[m[1], not self.elsewhere(x), False] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I))]
+        if any(many for *_, many in got) and not name.endswith("s"):
+            return None  # "Color: Red Blue Green" is what one may choose from
+        got = [(re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v), own) for v, own, _ in got if v]  # footnotes
+        said = {_low(v): v for v, _ in got if v}
+        return next(iter(said.values())) if len(said) == 1 and len(next(iter(said))) <= 120 and any(own for v, own in got if v) else None
 
     def beside(self, answer: str, value: str) -> dict | None:
         """The way from a name the task gives to the answer in its card or row, if there is one."""
@@ -3339,6 +3417,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
+        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
+        spec["other_count"] = [n for n, what in tab.counted if (m := re.search(rf"(?<!\d){n} ?([^\W\d_]+)", str(step["target"].get("name") or ""))) and all(_low(m[1]) != _low(w) for k, w in tab.counted if k == n)]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
@@ -4139,7 +4219,7 @@ def other_question(summary: str, low_task: str) -> tuple[re.Match, list[str]] | 
         if not new or new == old or any(re.search(r"[,;:]|\b(?:and|then|or)\b", x) or len(x.split()) > 9 for x in (old, new)):
             return None
         fact = re.sub(r"^(?:(?:the|its|their|his|her|a|an|what|which) )+", "", _ITS_PAGE.sub("", new))
-        names = [fact, *(re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact),)]
+        names = [fact, re.sub(r"^(?:name|number|amount) of (?:the |its )?", "", fact), *(re.sub(rf"\b(?:{a})\b", b, fact) for a, b in (("colour", "color"), ("color", "colour"), ("licence", "license"), ("license", "licence")))]
         return m, [x for x in dict.fromkeys(names) if re.search(r"[^\W\d_]{2}", x) and len(x) <= 40]
     return None
 

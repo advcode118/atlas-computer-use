@@ -200,6 +200,7 @@ TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
 READ_CHARS = 8000  # of the page's text
+COUNTS_S = 4.0  # and a number that runs up to its value, to get there
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
 _PAIRS: dict[str, Any] = {
@@ -831,6 +832,8 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
+        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", said := _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
+        tab.counted = [] if exact else re.findall(r"(?<![\w{:])(\d+) (\{\w+\}|[^\W\d_]+)", said)
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
@@ -991,15 +994,16 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
-        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
+        typed = _path_key(tab.url()) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
+        most, moves = end + COUNTS_S, False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         while True:
-            text = tab.state()[1]
+            at, text = tab.state()
             for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
                                    and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
-                answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
+                answer, line, how = self._read(tab, cand, text, values, by_position, exact, before, at)
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
@@ -1008,6 +1012,15 @@ class ActionRunner:
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
+                    if not exact and values and cand["answer"].get("kind") != "fact" and tab.elsewhere(line or answer, [str(v) for v in values.values() if v]):
+                        continue
+                    if re.search(r"\d", answer):
+                        if not self._rests(tab, answer, moves or not tab.served(answer), lambda: self._read(tab, cand, (now := tab.state())[1], values, by_position, exact, before, now[0])[0]):  # noqa: B023
+                            if time.monotonic() >= most:
+                                break  # it never comes to rest
+                            moves, end = True, min(most, time.monotonic() + ANSWER_WAIT_S)
+                            text = ""  # look again at once
+                            break
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
                         break
@@ -1021,6 +1034,12 @@ class ActionRunner:
             return first
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
+
+    @staticmethod
+    def _rests(tab: Tab, answer: str, moved: bool, again: Callable[[], str | None]) -> bool:
+        """Is a number what it will be? The page must leave it alone for a moment, and a second look must read the same: by the first
+        look at rest it may already be another one than was read. ``moved``: a script wrote it, or it was seen to move; then it has to rest longer (9, 10, 11 of 12)."""
+        return not tab.counting(answer, 800 if moved else 120) and again() == answer
 
     @staticmethod
     def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
@@ -1093,9 +1112,17 @@ class ActionRunner:
     def _keep_again(self, tab: Tab, skill: dict, step: dict, values: dict, by_position: bool, exact: bool) -> bool:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
         end = time.monotonic() + ANSWER_WAIT_S
+        most, moves = end + COUNTS_S, False
         while True:
             text = tab.state()[1]
-            answer, line, _ = self._read(tab, {**skill, "answer": step["fact"]}, text, values, by_position, exact)
+            fact = {**skill, "answer": step["fact"]}
+            answer, line, _ = self._read(tab, fact, text, values, by_position, exact)
+            if answer is not None and re.search(r"\d", answer) and not self._rests(
+                    tab, answer, moves or not tab.served(answer), lambda: self._read(tab, fact, tab.state()[1], values, by_position, exact)[0]):  # noqa: B023
+                if time.monotonic() > most:
+                    return False
+                moves, end = True, min(most, time.monotonic() + ANSWER_WAIT_S)
+                continue
             if answer is not None:
                 tab.kept.append({"name": fill_in(step["value"], values), "answer": answer, "line": line})
                 return True
@@ -1215,18 +1242,18 @@ class ActionRunner:
 
     @staticmethod
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
-              before: list[str] | None = None) -> tuple[str | None, str, str]:
-        """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
+              before: list[str] | None = None, at: str = "") -> tuple[str | None, str, str]:
+        """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt. `at` is the address `text` was read at."""
         spec = skill.get("answer") or {}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
-            got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
+            got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before, at)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
         if spec.get("kind") == "fact":
             if not tab.is_about([str(v) for v in values.values()]):
                 return None, "", ""
             return next(((v, f"{n}: {v}", "label") for n in spec["names"] if (v := tab.read_fact(n))), (None, "", ""))
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
-        if _path_key(tab.state()[0]) != _path_key(tab.start_url):
+        if _path_key(at or tab.state()[0]) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (

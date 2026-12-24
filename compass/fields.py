@@ -60,7 +60,7 @@ def kind_of(value: str) -> str:
         return "day"
     if month_of(v):
         return "month"
-    if re.fullmatch(r"\d{1,2}(?::\d{2}){1,2}", v) or clock(v):
+    if re.fullmatch(r"\d{1,2}(?::\d{2}){1,2}", v) or clock(v) and not re.fullmatch(r"\d+\.\d+", v):  # 6.25 is a rate, or a price
         return "time"
     if re.fullmatch(r"[$\u20ac\u00a3]? ?-?\d[\d.,]*(?: ?(?:%|[^\W\d_]{1,8}))?", v):
         return "number"
@@ -127,7 +127,7 @@ def _make(value: str, task: str, whole: bool = True) -> dict[str, str]:
         + r"([A-Z]{2,5})[- ]?" + re.escape(v) + r"(?!\w)", task) if re.search(r"\d$", v) else None
     scale, unit, own = _counts(v, task)
     sign = re.sub(r"[^$\u00a3\u20ac\u00a5]", "", m[0])[:1] if m else unit if unit in _MONEY or unit == "%" else ""
-    return {"scale": scale, "unit": "" if unit == sign else unit, "own": own, "sign": sign, "lead": lead[1].casefold() if lead else "", "kind": kind_of(v),
+    return {**({"comma": "1"} if re.search(r"\d,\d{1,2}(?!\d)(?!,)|\.\d{3},\d", v) and kind_of(v) == "number" else {}), "scale": scale, "unit": "" if unit == sign else unit, "own": own, "sign": sign, "lead": lead[1].casefold() if lead else "", "kind": kind_of(v),
             **({"frame": re.sub(r"\s+", "", re.sub(r"\d+", "#", re.sub(r"^(?:[^\W\d_]+\s+)+(?=\d)", "", v.casefold())))} if whole else {})}
 
 
@@ -151,6 +151,8 @@ def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task:
         now = _make(values[n], task, "frame" in was)
         if any(now["lead"] and now["lead"] in str(v).casefold().split() for k, v in values.items() if k != n):
             now["lead"] = ""  # it is a value of its own ("NYC 10001")
+        if now.get("comma") != was.get("comma") and re.search(r"[.,]", str(values[n])) and now["kind"] == "number":
+            return n  # "1.500,50" for a box that took "2,000.50"
         full = was["part"] == "all"  # all of it is typed, with whatever it says of itself
         if not (full and now["own"]) and "unit" in was and (now["scale"] != was["scale"] or now["unit"] and not _same_unit(now["unit"], was["unit"] or was["sign"]) and (
                 was["unit"] or was["sign"] or now["unit"] not in _TIMES)):
