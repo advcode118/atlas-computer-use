@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import html
 import json
 import re
 import secrets
@@ -317,12 +318,6 @@ const findAll = (spec) => {
       hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)) === inv);
       if (hit.length === 1) return [hit, 'inverted'];
     } }
-  // two values of the task or more, then words that only the first thing had ("Crow Hut: Arthur's Pass National Park, Canterbury region"):
-  // the one link that says all of it up to there, with the same sign after it
-  if (spec.role === 'link' && new Set(((spec.firm || {}).name || []).map(low)).size > 1) { const n = low(spec.name);
-    const to = Math.max(...spec.firm.name.map(v => n.lastIndexOf(low(v)) < 0 ? NaN : n.lastIndexOf(low(v)) + low(v).length)), next = n.charAt(to);
-    if (to && next && !/[\p{L}\p{N}]/u.test(next)) { hit = all.filter(e => roleOf(e) === 'link' && low(nameOf(e)).startsWith(n.slice(0, to + 1)));
-      if (hit.length === 1 || oneAddress(hit)) return [hit.slice(0, 1), 'both-said']; } }
   // "Mannock, Edward Corringham" for "Mannock, Edward", when no other of that name is there
   if (spec.last_first) { const n = low(spec.name) + ' '; hit = all.filter(e => roleOf(e) === spec.role && low(nameOf(e)).startsWith(n) && /^[\p{L}.'’ -]+$/u.test(low(nameOf(e)).slice(n.length)));
     if (hit.length === 1 || oneAddress(hit)) return [hit.slice(0, 1), 'lead']; }
@@ -576,6 +571,13 @@ _LABEL = r"""
   const choices = e => { const picks = [...e.querySelectorAll('a,button,select,input,[role=option],[role=checkbox],[role=radio]')].filter(x => x.tagName !== 'A' ||
       x.hasAttribute('aria-pressed') || x.hasAttribute('aria-selected') || x.search && x.origin === location.origin && x.pathname === location.pathname);
     return picks.length > 1; };
+  // Is this about another thing than the page: in a block without the page's own heading that has a heading which is a link to
+  // somewhere else (a card), or that is an article or an aside of its own?
+  const apart = e => { for (let p = e; p && p !== document.body && p.tagName !== 'MAIN'; p = p.parentElement) {
+      if (p.querySelector('h1')) return false; if (/^(ARTICLE|ASIDE)$/.test(p.tagName) && document.querySelector('h1')) return true;
+      const h = p.querySelector('h2,h3,h4,h5,h6,[role=heading]'); if (!h) continue; const a = h.closest('a[href]') || h.querySelector('a[href]');
+      return !!a && a.href.split('#')[0] !== location.href.split('#')[0]; }
+    return false; };
   // The name right before it in running text: "Order: <a>Boletales</a> - Family: <a>Boletaceae</a>".
   const leadOf = e => { for (let k = 0; e && e !== document.body && k < 3; k++, e = e.parentElement) {
       let p = e.previousSibling; while (p && !(p.nodeType === 3 ? norm(p.data) : p.nodeType === 1 && norm(p.textContent))) p = p.previousSibling;
@@ -692,23 +694,21 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
 READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
   if (block) { for (const e of document.querySelectorAll('body *')) { const v = e.nextElementSibling;
       if (!v || e.parentElement.children.length !== 2 || e.parentElement.children[0] !== e || (e.textContent || '').length > 80 ||
-          !vis(e) || !vis(v) || word(e.innerText) !== low(label) || choices(v)) continue;
+          !vis(e) || !vis(v) || word(e.innerText) !== low(label) || choices(v) || apart(e)) continue;
       got.add(whole(norm(v.innerText), v)); }
     return got.size === 1 ? [...got][0] : null; }
-  for (const e of document.querySelectorAll('dt,th,td')) { if (!vis(e) || word(e.innerText) !== low(label)) continue;
+  for (const e of document.querySelectorAll('dt,th,td')) { if (!vis(e) || word(e.innerText) !== low(label) || apart(e)) continue;
     const v = e.nextElementSibling; if (!v || !vis(v)) continue; const pair = pairOf(v); if (!pair || pair[0] !== e || choices(v)) continue;
     if (v.tagName === 'DD' && v.nextElementSibling && v.nextElementSibling.tagName === 'DD') return null;  // more than one value
     got.add(whole(norm(v.innerText), v)); }
   return got.size === 1 ? [...got][0] : null; }"""
 
 # The one value under a heading of a table with a single row of values ("Species | Personality" over "Cat | Snooty").
-INLINE_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();  // "<p>Company number <strong>00445790</strong></p>"
-  for (const e of document.querySelectorAll('p,li,div,td')) { const at = [...e.childNodes].filter(n => norm(n.textContent)); if (at.length !== 2 || at[0].nodeType !== 3 ||
-      word(at[0].data) !== low(label) || !/^(STRONG|B|EM|SPAN)$/.test(at[1].tagName || '') || !vis(e) || !vis(at[1]) || e.closest('a,button,label,nav,form') || choices(e)) continue;
-    const v = norm(at[1].innerText); if (/\d/.test(v)) got.add(whole(v, at[1])); }
-  return got.size === 1 ? [...got][0] : null; }"""
+# Does every place that says this line belong to another thing's card?
+APART_JS = "(said) => {" + _PRELUDE + _LABEL + r""" const has = e => low(e.innerText).includes(low(said)), at = [...document.querySelectorAll('body *')].filter(e => vis(e) && has(e) && ![...e.children].some(has));
+  return at.length > 0 && at.every(apart); }"""
 UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
-  for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label)) continue; const r = e.parentElement, v = r.nextElementSibling;
+  for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label) || apart(e)) continue; const r = e.parentElement, v = r.nextElementSibling;
     if (!v || v.children.length !== r.children.length || r.children.length < 2 || [...r.children].some(x => x.tagName !== 'TH') || [...v.children].some(x => x.tagName !== 'TD')) continue;
     const below = v.nextElementSibling; if (below && below.children.length === r.children.length && [...below.children].every(x => x.tagName === 'TD')) return null;  // which row?
     const x = v.children[[...r.children].indexOf(e)]; if (vis(x) && norm(x.innerText)) got.add(whole(norm(x.innerText), x)); }
@@ -1505,6 +1505,8 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
+        self.said_numbers: list[str] = []  # those of the saved task that are no value of it
+        self._document: Any = None  # the request that brought the page now open
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -1601,7 +1603,15 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
+        def fetched(request):
+            try:
+                if request.is_navigation_request() and request.frame.parent_frame is None:
+                    self._document = request
+            except Exception:  # noqa: BLE001
+                pass
+
         page.on("response", answered)
+        page.on("requestfinished", fetched)
         page.on("dialog", dialog)
         page.on("download", download)
 
@@ -2601,6 +2611,19 @@ class Tab:
         except Exception as exc:  # noqa: BLE001 - the page was replaced: read the new one
             return "context was destroyed" in str(exc)
 
+    def served(self, said: str) -> bool:
+        """Was this number in the page as the site sent it, outside its scripts? One that a script writes may still be on its way."""
+        def look(tab):
+            request = self._document
+            if request is None or request.url.partition("#")[0] != tab.url.partition("#")[0]:
+                return ""
+            return request.response().text()
+        try:
+            text = re.sub(r"(?is)<(script|style|template|noscript)\b.*?</\1\s*>|<[^>]*>", " ", self.on(look))
+        except Exception:  # noqa: BLE001
+            return False
+        return re.search(rf"(?<![\d.,]){re.escape(squash(said))}(?![\d]|[.,]\d)", squash(html.unescape(text))) is not None
+
     def struck(self, said: str) -> bool:
         """Does the page show this only crossed out?"""
         try:
@@ -2763,8 +2786,8 @@ class Tab:
 
     def read_fact(self, name: str) -> str | None:
         """What the page says beside or after this very name ("Family" for "family"), if it says one thing only."""
-        got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name)), self.on(lambda tab: tab.evaluate(INLINE_JS, name))]
-        got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I))]
+        got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
+        got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I)) and not self.on(lambda tab: tab.evaluate(APART_JS, squash(x)))]  # noqa: B023
         got = [re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v) for v in got if v]  # footnotes
         got = {_low(v): v for v in got if v}
         return next(iter(got.values())) if len(got) == 1 and len(next(iter(got))) <= 120 else None
@@ -3333,6 +3356,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
+        # "the 2025 report": a number that the task itself says is not one of those that may differ
+        spec["firm"]["name"] += [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
@@ -4103,36 +4128,39 @@ _ITS_PAGE = re.compile(
     r"|(?:listed|shown|given|stated|there|(?:listed |shown |given )?(?:on|in) (?:its|the|this|that) (?:page|profile|table|infobox|article|summary|list|box|entry)))(?: there| here| for it)?$")
 
 
+_A_DAY = r"\d{1,2}(?:st|nd|rd|th)? [^\W\d_]{3,9}\.?,? \d{4}|[^\W\d_]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{4}-\d{2}-\d{2}"
+_IN_BRACKETS = r"(?:\s*\([^()\d]*\))?"  # "17 Dec 1938 (Kiel)"
+
+
 def label_names(fact: str) -> list[str]:
     """What a page may call the fact a task asks for in a few more words: "date it was commissioned" as "Commissioned", "cook time in minutes"
-    as "Cook time". Whether what stands there is one of that sort is seen by ``fact_as_asked``."""
+    as "Cook time". Whether what stands there is one of that sort is seen by ``fact_as_asked``. A word that says which one ("first") stays."""
     out = []
-    if m := re.fullmatch(r"(date|day|year) (?:it|they|he|she) (?:was|were)(?: first| officially)? ([a-z]{4,}ed|built|born|founded|made|won)(?: on| in)?", fact):
-        out += [m[2], f"date {m[2]}", f"{m[2]} on", f"year {m[2]}"] + ([f"first {m[2]}"] if " first " in fact else [])
-    elif m := re.fullmatch(r"([a-z][a-z ]{2,30}?) (?:it|they|he|she) (?:was|were|is|are) (?:on|in|from|by)|([a-z][a-z ]{2,30}?) of this [a-z]+", fact):
-        out.append(m[1] or m[2])
+    if m := re.fullmatch(r"(?:date|day|year) (?:it|they|he|she) (?:was|were) ((?:first |originally |officially )?)([a-z]{4,}ed|built|founded)", fact):
+        done = m[1] + m[2]
+        out += [done, f"date {done}", f"year {done}"]
+    elif m := re.fullmatch(r"([a-z][a-z ]{2,30}?) (?:it|they|he|she) (?:was|were|is|are) (?:on|in|from)", fact):
+        out.append(m[1])
     elif m := re.fullmatch(r"([a-z][a-z ]{2,30}?) in (\S+|square \w+)", fact):
         out.append(m[1])
     elif m := re.fullmatch(r"who (discovered|designed|developed|directed|published|founded|composed|invented|created) (?:it|them)", fact):
         out.append(f"{m[1]} by")
-    for x in [fact, *out]:
-        out += [b for a, b in (("colour", x.replace("colour", "color")), ("color", x.replace("color", "colour")), ("licence", x.replace("licence", "license")), ("license", x.replace("license", "licence")))
-                if a in x and "colour" not in b.replace("colour", "", 1)] if re.search(r"\b(?:colou?r|licen[cs]e)\b", x) else []
+    if re.search(r"\b(?:color|license)\b", us := re.sub(r"\blicence\b", "license", re.sub(r"\bcolour\b", "color", fact))):
+        out += [x for x in (us, us.replace("color", "colour").replace("license", "licence")) if x != fact]
     return out
 
 
 def fact_as_asked(asked: str, said: str) -> str | None:
-    """What a page says beside a label, as the task asks for it: only the year of "17 Dec 1938", the date of "17 Dec 1938 (Kiel)". None
-    when it is nothing of that sort, or says it in another unit."""
+    """What a page says beside a label that only means the fact, as the task asks for it: the year of "17 Dec 1938 (Kiel)". None when what
+    stands there is not all of that sort ("2000 units", "120 km/h" for km)."""
     if re.match(r"(?:date|day|year) ", asked):
-        rx = r"(?<![\d.,])(?:1[0-9]|20)\d\d(?![\d.,]*\d)" if asked.startswith("year") else (
-            r"\d{1,2}(?:st|nd|rd|th)? [^\W\d_]{3,9}\.?,? \d{4}|[^\W\d_]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}")
-        got = list(dict.fromkeys(re.findall(rx, said)))
-        return got[0] if len(got) == 1 else None
+        year = asked.startswith("year")
+        m = re.fullmatch(rf"({_A_DAY}{'|(?:1[0-9]|20)[0-9][0-9]' if year else ''}){_IN_BRACKETS}", said)
+        return (re.search(r"\d{4}", m[1])[0] if year else m[1]) if m else None
     if m := re.search(r" in (\S+|square \w+)$", asked):
-        unit = m[1].casefold().strip(".")
-        counts = {_UNITS.get(x.casefold(), x.casefold()) for x in re.findall(r"\d\s?(\u00b0?[^\W\d_]+|%)", said)}
-        return said if counts == {_UNITS.get(unit, unit)} else None
+        unit, number = m[1].casefold().strip("."), r"\d[\d.,]*"
+        got = re.fullmatch(rf"{number}(?:\s?[-\u2013]\s?{number})?\s?(\u00b0?[^\W\d_]+|%)\.?", said)
+        return said if got and _UNITS.get(got[1].casefold(), got[1].casefold()) == _UNITS.get(unit, unit) else None
     if asked.startswith("who "):
         return said if re.fullmatch(r"[^\d:]{3,80}", said) else None
     return said

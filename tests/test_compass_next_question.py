@@ -91,26 +91,39 @@ def test_a_label_in_other_words_counts_only_for_a_value_of_the_sort_asked(tmp_pa
     page("/boats", "<h1>Boats</h1>" + "".join(f"<p><a href='/b{i}'>{n}</a></p>" for i, n in enumerate(("Vesta", "Juno", "Ceres"))))
     page("/b0", "<h1>Vesta</h1><table>" + row("Crew", "44") + "</table>", "Vesta")
     page("/b1", "<h1>Juno</h1><table>" + row("Crew", "39") + row("Commissioned", "17 Dec 1938 (Kiel)") + row("Range", "8,700 miles") + row("Genres", "Submarine") + row("Designed by", "Otto Ruge")
-         + "</table><p>Hull number <strong>0047</strong></p><h2>Network <b>12 news</b></h2><div>Home <b>port</b></div>", "Juno")
-    page("/b2", "<h1>Ceres</h1><table>" + row("Crew", "40") + row("Commissioned", "in Kiel") + row("Launched", "3 May 1939, again 9 June 1941") + row("Range", "14,000 km (8,700 miles)") + row("Designed by", "1938") + "</table>"
-         "<p>Hull number <strong>unknown</strong></p><a>Hull <b>12</b></a>", "Ceres")
+         + row("Built", "2000 units") + row("Top speed", "120 km/h") + row("Weight", "12 kg/m") + row("Ratings", "1,204") + row("Orders", "88") + row("Opened", "3 May 1950") + row("Published", "4 June 1994")
+         + row("Original edition", "1951") + row("Owners", "Red Line") + "</table>"
+         "<h2>People also look at</h2><div><h3><a href='/b0'>Vesta</a></h3><p>Stock <strong>4</strong></p><p>Berth: 9</p><table>" + row("Draught", "7 m") + "</table><div><span>Mooring</span><span>North</span></div></div>", "Juno")
+    page("/b2", "<h1>Ceres</h1><table>" + row("Crew", "40") + row("Commissioned", "in Kiel") + row("Launched", "3 May 1939, again 9 June 1941") + row("Range", "14,000 km (8,700 miles)") + row("Designed by", "1938")
+         + row("Genres", "2") + "</table>", "Ceres")
     asked = [("Juno", "the date it was commissioned", "17 Dec 1938"), ("Juno", "the year it was commissioned", "1938"), ("Juno", "its range in miles", "8,700 miles"), ("Juno", "its genre", "Submarine"),
-             ("Juno", "who designed it", "Otto Ruge"), ("Juno", "its hull number", "0047"), ("Juno", "its range in km", None), ("Juno", "its network", None), ("Juno", "its home", None),
-             ("Ceres", "the date it was commissioned", None), ("Ceres", "the year it was launched", None), ("Ceres", "its range in miles", None), ("Ceres", "who designed it", None),
-             ("Ceres", "its hull number", None), ("Ceres", "its hull", None)]
+             ("Juno", "who designed it", "Otto Ruge"), ("Juno", "the year it was opened", "1950"), ("Juno", "its range in km", None),
+             ("Juno", "its rating", None), ("Juno", "its order", None), ("Juno", "its owner", None),  # how many of them, or all of them
+             ("Juno", "the date it was first published", None), ("Juno", "the date it was originally published", None), ("Juno", "the date it was first opened", None), ("Juno", "the date it was officially opened", None),
+             ("Juno", "the year it was built", None), ("Juno", "its top speed in km", None), ("Juno", "its weight in kg", None),
+             ("Juno", "its stock", None), ("Juno", "its berth", None), ("Juno", "its draught", None), ("Juno", "its mooring", None),  # those of the Vesta
+             ("Ceres", "the date it was commissioned", None), ("Ceres", "the year it was launched", None), ("Ceres", "its range in miles", None), ("Ceres", "who designed it", None), ("Ceres", "its genre", None)]
     eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Vesta"), "")], "expect": "Crew {answer}", "answer": "44", "params": {"boat": "Vesta"}}]))
     assert _go(eng, shop, "/boats", "open the page of Vesta and tell me its crew").answer == "44"
-    acts = AgentActions(eng)
+    acts, wrong = AgentActions(eng), []
     for boat, what, want in asked:
         out = acts.start(f"On {shop.url}/boats open the page of {boat} and tell me {what}", f"{shop.url}/boats")
-        assert out.get("answer") == want, (boat, what, out.get("answer"))
+        if out.get("answer") != want:
+            wrong.append((boat, what, out.get("answer")))
         if out.get("session_id"):
             acts.close(out["session_id"])
     eng.close()
+    assert not wrong
 
 
 def test_what_a_page_may_call_a_fact():
     assert label_names("date it was commissioned")[0] == "commissioned" and label_names("cook time in minutes") == ["cook time"] and label_names("network it was on") == ["network"]
     assert "color of its streak" in label_names("colour of its streak") and "license" in label_names("licence") and label_names("stack size") == []
+    assert all("first" in x for x in label_names("date it was first published")) and all("originally" in x for x in label_names("year it was originally built"))
+    assert label_names("speed of this car") == [] and label_names("price it was sold for") == []
     assert fact_as_asked("boiling point in \u00b0c", "184.4 \u00b0C") and not fact_as_asked("boiling point in \u00b0c", "363 \u00b0F") and not fact_as_asked("average rain in may", "40 mm")
     assert fact_as_asked("cook time in minutes", "10 mins") and not fact_as_asked("cook time in minutes", "1 hr 10 mins") and not fact_as_asked("price in euros", "$45")
+    for asked, said in (("top speed in km", "120 km/h"), ("top speed in km", "120 km per hour"), ("weight in kg", "12 kg/m"), ("weight in kg", "12 kg per box"), ("area in km", "30 km\u00b2"), ("length in m", "5 m x 3 m"),
+                        ("year it was built", "2000 units"), ("year it was built", "1990 of them"), ("year it was built", "1990-2004"), ("year it was built", "2,000"), ("date it was opened", "3 May 1950 (again 1960)"),
+                        ("date it was opened", "not before 3 May 1950"), ("year it was sold", "c. 1950 or 1951")):
+        assert fact_as_asked(asked, said) is None, (asked, said)

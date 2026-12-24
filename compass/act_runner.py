@@ -45,6 +45,7 @@ from compass.actions import (
     numbered_link,
     numbered_page,
     fact_as_asked,
+    label_names,
     other_question,
     own_page,
     own_part,
@@ -552,7 +553,7 @@ class ActionRunner:
                         and s["summary"] == skill["summary"] and how != "related"]
                 t_rep = time.monotonic()
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
-                                                                 by_position=how not in ("routed", "alias", "reworded") or same_place_asked(skill, task, values),
+                                                                 by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
                                                                  exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
@@ -708,10 +709,6 @@ class ActionRunner:
                     continue
                 if self._start_ok(s, url, values):
                     return s, values, "template" if said == s["summary"] else "alias"
-        from compass.reworded import values_for  # it builds on act_agent, which builds on this
-        fit = [(s, v) for s in skills if (v := values_for(s, task, site)) and self._start_ok(s, url, v)]
-        if fit and len({s["summary"] for s, _ in fit}) == 1:
-            return *fit[0], "reworded"
         for s in likeliest([s for s in skills if s["steps"] and says_fixed(s, task)], task, 40) if aligned else []:
             # the way is known, only the question at its end is new: a name on the page may answer it, else one look at the text
             m, names = other_question(s["summary"], low_task) or (None, [])
@@ -837,6 +834,7 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
+        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
@@ -1038,8 +1036,8 @@ class ActionRunner:
     @staticmethod
     def _rests(tab: Tab, answer: str, moved: bool, again: Callable[[], str | None]) -> bool:
         """Is a number what it will be? The page must leave it alone for a moment, and a second look must read the same: by the first
-        look at rest it may already be another one than was read. One that was seen to move has to rest longer (9, 10, 11 of 12)."""
-        return not tab.counting(answer, 800 if moved else 120) and again() == answer
+        look at rest it may already be another one than was read. One that a script wrote, or that was seen to move, has to rest longer (9, 10, 11 of 12)."""
+        return not tab.counting(answer, 120 if not moved and tab.served(answer) else 800) and again() == answer
 
     @staticmethod
     def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
@@ -1250,8 +1248,12 @@ class ActionRunner:
         if spec.get("kind") == "fact":
             if not tab.is_about([str(v) for v in values.values()]):
                 return None, "", ""
-            more = [f"{n}s" for n in spec["names"][:1] if re.fullmatch(r"[a-z]{3,}[a-rt-xz]", n)]  # "genre" under "Genres"
-            found = {n: v for n in [*spec["names"], *more] if (said := tab.read_fact(n)) and (v := fact_as_asked(spec["names"][0], said))}
+            derived = label_names(spec["names"][0])
+            for n in [x for x in spec["names"] if x not in derived]:  # the words of the task itself
+                if v := tab.read_fact(n):
+                    return v, f"{n}: {v}", "label"
+            more = [f"{n}s" for n in spec["names"][:1] if n in ("genre", "language", "author", "color", "colour")]  # "Genres", but never "Orders" or "Ratings"
+            found = {n: v for n in [*derived, *more] if (said := tab.read_fact(n)) and (n not in more or not re.search(r"\d", said)) and (v := fact_as_asked(spec["names"][0], said))}
             n, v = next(iter(found.items()), ("", None))
             return (v, f"{n}: {v}", "label") if len({_low(x) for x in found.values()}) == 1 else (None, "", "")
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
@@ -1944,11 +1946,6 @@ class ActionRunner:
             evidence = cut if _low(evidence) == _low(answer) else evidence
             answer = data["answer"] = cut
             data["evidence"] = evidence
-        if answer and (named := re.match(r'\[\d+\] [a-z]+ "(.+?)"(?: near ".*)?$', evidence)) and not _shown(evidence, text, loose=False):
-            # quoted from our own list of controls, which runs the lines of one together ('[24] tab "Coastal Circuit2006 to date 1.550 miles"')
-            its = {_low(x): x for x in text.split("\n") if _low(x) and _low(x) in _low(named[1]) and whole_at(answer, x) >= 0}
-            if len(its) == 1:
-                evidence = data["evidence"] = squash(next(iter(its.values())))
         if not _shown(evidence, text, loose=False):
             return False, f"the line {evidence[:80]!r} is not on the page"
         lines = [x for x in text.split("\n") if _low(x)]
