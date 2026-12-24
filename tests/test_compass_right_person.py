@@ -108,8 +108,8 @@ OTHER_PAGES = {  # how the page lists them, the rows per search, the task, the f
     "short names": (ROW, {"lee": [("Yan Lee", "1111")], "li bo": [("Xu Bo", "5550"), ("Li Bo", "5551")], "李娜": [("李娜娜", "2220")]}, FIDE, ("Yan Lee", "1111"), {"Li Bo": "5551", "李娜": None}),
     "a longer name first": (ROW, {"pixel 9": [("Google Pixel 9", "$799")], "iphone 15": [("iPhone 15 Pro", "$1199"), ("iPhone 15", "$699")],
                                  "galaxy s24": [("Galaxy A55, trade in your S24", "$399"), ("Galaxy S24", "$650")]}, PRICE, ("Pixel 9", "$799"), {"iPhone 15": "$699", "Galaxy S24": "$650"}),
-    "named in another one's answer": (ROW, {"sutovsky": [("Emil Sutovsky", "beat Jan Timman")], "cramling": [("Anna Cramling", "lost to Pia Cramling"), ("Pia Cramling", "beat Nona Berg")]},
-                                      "how did the last game of {} end?", ("Emil Sutovsky", "beat Jan Timman"), {"Pia Cramling": "beat Nona Berg"}),
+    "named in another one's answer": (ROW, {"sutovsky": [("Emil Sutovsky", "beat Jan Timman")], "cramling": [("Anna Cramling", "lost to Pia Cramling"), ("Pia Cramling", "beat Nona Berg")], "short": [("Nadia Short", "lost to Nigel Short")]},
+                                      "how did the last game of {} end?", ("Emil Sutovsky", "beat Jan Timman"), {"Pia Cramling": "beat Nona Berg", "Nigel Short": None}),
     "both ways round": (ROW, {"emil sutovsky": [("Emil Sutovsky", "1977")], "james henry": [("Henry, James", "1843"), ("James Henry", "1798")]},
                         "what is the birth year of {}?", ("Emil Sutovsky", "1977"), {"James Henry": "1798"}),
 }
