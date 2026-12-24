@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart"
+  },
+  "s": 6.24,
+  "chars": 461,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.kingarthurbaking.com/learn/ingredient-weight-chart');\n```\n### Page\n- Page URL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\n- Page Title: Ingredient Weight Chart | King Arthur Baking\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-20-44-472Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-41-358Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "leeks"
+  },
+  "s": 0.19,
+  "chars": 663,
+  "text": "### Result\nFound 1 match for \"leeks\":\n\n- generic [active] [ref=e1]:\n  - generic [ref=e4]:\n    - main [ref=e60]:\n      - article [ref=e67]:\n        - generic [ref=e68]:\n          - table [ref=e89]:\n            - rowgroup [ref=e96]:\n              - row [ref=e1025]:\n                ...\n                - cell \"4\" [ref=e1028]\n                - cell \"113\" [ref=e1029]\n              - row [ref=e1030]:\n                - cell \"Leeks (diced)\" [ref=e1031]\n                - cell \"1 cup\" [ref=e1032]\n                - cell \"3 1/4\" [ref=e1033]\n                - cell \"92\" [ref=e1034]\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-41-358Z.log#L3"
+ }
+]

@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.highmowingseeds.com/organic-non-gmo-rouge-sang-carrot.html"
+  },
+  "s": 6.17,
+  "chars": 504,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.highmowingseeds.com/organic-non-gmo-rouge-sang-carrot.html');\n```\n### Page\n- Page URL: https://www.highmowingseeds.com/organic-non-gmo-rouge-sang-carrot.html\n- Page Title: Organic Non-GMO Rouge Sang Carrot Seeds from High Mowing Organic Seeds\n- Console: 3 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-22-39-565Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-35-754Z.log#L1-L10"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "days"
+  },
+  "s": 0.09,
+  "chars": 473,
+  "text": "### Result\nFound 1 match for /days/:\n\n- generic [ref=e1]:\n  - generic [ref=e31]:\n    - main [ref=e85]:\n      - generic [ref=e87]:\n        - generic [ref=e98]:\n          - heading \"Daucus carota\" [level=2] [ref=e99]\n          - heading \"Rouge Sang Carrot\" [level=1] [ref=e101]\n          - generic [ref=e102]:\n            - paragraph [ref=e103]: \"Days to Maturity: 90 days\"\n            - generic [ref=e105]:\n              - strong [ref=e106]: SKU\n              - text: 7304-A"
+ }
+]

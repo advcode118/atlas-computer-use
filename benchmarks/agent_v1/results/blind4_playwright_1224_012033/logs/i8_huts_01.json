@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/"
+  },
+  "s": 3.67,
+  "chars": 585,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/');\n```\n### Page\n- Page URL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/\n- Page Title: Hidden Falls Hut: Fiordland National Park: Fiordland region\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-52-992Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-50-216Z.log#L1"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "bunk"
+  },
+  "s": 0.04,
+  "chars": 1246,
+  "text": "### Result\nFound 2 matches for \"bunk\":\n\n- generic [ref=e2]:\n  - generic [ref=e5]:\n    - main [ref=e111]:\n      - generic [ref=e112]:\n        - generic [ref=e125]:\n          - generic [ref=e126]:\n            - generic [ref=e130]:\n              - generic [ref=e133]:\n                ...\n                - link \"View saved (0)\" [ref=e137] [cursor=pointer]:\n                  - /url: /parks-and-recreation/my-saved-list/\n              - generic [ref=e139]:\n                - heading \"Introduction\" [level=2] [ref=e140]\n                - generic [ref=e141]: This is serviced 12-bunk hut is in northern Fiordland.\n            - generic [ref=e143]:\n              - iframe [ref=e145]:\n                - generic [ref=f2e4]:\n\n----\n\n- generic [ref=e2]:\n  - generic [ref=e5]:\n    - main [ref=e111]:\n      - generic [ref=e112]:\n        - generic [ref=e125]:\n          - generic [ref=e126]:\n            - generic [ref=e150]:\n              - heading \"Facilities\" [level=3] [ref=e177]\n              - generic [ref=e195]:\n                - heading [level=3] [ref=e196]\n                - generic [ref=e197]: 12 bunk beds\n          - generic [ref=e201]:\n            - button \"Expand all\" [ref=e203] [cursor=pointer]\n            - button [ref=e205] [cursor=pointer]:"
+ }
+]

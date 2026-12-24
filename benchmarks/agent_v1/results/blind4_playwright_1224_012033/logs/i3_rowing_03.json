@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.concept2.com/training/calorie-calculator"
+  },
+  "s": 0.55,
+  "chars": 417,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.concept2.com/training/calorie-calculator');\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-03-277Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-02-728Z.log#L1-L21"
+ },
+ {
+  "tool": "browser_evaluate",
+  "args": {
+   "function": "()=>Array.from(document.querySelectorAll('input')).map(x=>[x.id,x.placeholder,x.outerHTML.slice(0,200)])"
+  },
+  "s": 0.52,
+  "chars": 2789,
+  "text": "### Result\n[\n  [\n    \"calorie-calculator-calories\",\n    \"0\",\n    \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"calorie-calculator-calories-helper-text\\\" id=\\\"calorie-calculator-calories\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1c7jr\"\n  ],\n  [\n    \"calorie-calculator-body-weight-pounds\",\n    \"0\",\n    \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"calorie-calculator-body-weight-pounds-helper-text\\\" id=\\\"calorie-calculator-body-weight-pounds\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-i\"\n  ],\n  [\n    \"calorie-calculator-body-weight-kilograms\",\n    \"0\",\n    \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"calorie-calculator-body-weight-kilograms-helper-text\\\" id=\\\"calorie-calculator-body-weight-kilograms\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedI\"\n  ],\n  [\n    \"calorie-calculator-time-hours\",\n    \"0\",\n    \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"calorie-calculator-time-hours-helper-text\\\" id=\\\"calorie-calculator-time-hours\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-style-1\"\n  ],\n  [\n    \"calorie-calculator-time-minutes\",\n    \"0\",\n    \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"calorie-calculator-time-minutes-helper-text\\\" id=\\\"calorie-calculator-time-minutes\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-sty\"\n  ],\n  [\n    \"calorie-calculator-time-seconds\",\n    \"0\",\n    \"<input aria-invalid=\\\"false\\\" aria-describedby=\\\"calorie-calculator-time-seconds-helper-text\\\" id=\\\"calorie-calculator-time-seconds\\\" placeholder=\\\"0\\\" class=\\\"MuiInputBase-input MuiOutlinedInput-input mui-sty\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"functionality_storage\\\" disabled=\\\"\\\">\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"security_storage\\\" disabled=\\\"\\\">\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"personalization_storage\\\">\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"ad_storage\\\">\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"ad_user_data\\\">\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"ad_personalization\\\">\"\n  ],\n  [\n    \"\",\n    \"\",\n    \"<input class=\\\"c-tgl\\\" type=\\\"checkbox\\\" value=\\\"analytics_storage\\\">\"\n  ]\n]\n### Ran Playwright code\n```js\nawait page.evaluate('()=>Array.from(document.querySelectorAll(\\'input\\')).map(x=>[x.id,x.placeholder,x.outerHTML.slice(0,200)])');\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-02-728Z.log#L22"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{for(const [k,v] of Object.entries({'calories':'610','body-weight-pounds':'132','time-minutes':'50'}))await p.locator('#calorie-calculator-'+k).fill(v);return (await p.locator('main').innerText()).slice(-3500)}"
+  },
+  "s": 0.58,
+  "chars": 1589,
+  "text": "### Result\n\"Browse This Section\\nkeyboard_arrow_down\\nCalorie Calculator\\n\\nTo determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\\n\\nTo use this calculator, you need the following values:\\n\\nYour weight.\\nThe average Calories/hour burned for your entire workout as displayed by your PM. See below for more information on how to find this on your PM.\\nYour workout duration.\\nFormula Used\\n\\nThe formulas used in this calculator are as follows:\\n\\nTrue Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\\nCalorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\\nWhich Calorie Value Do I Use?\\n\\nTo use this calculator, you need to obtain the Calorie value from the workout summary, NOT the Calorie value that you see on your last stroke/pull.\\n\\nCalories\\n​\\n\\nEnter the average calories/hour value from the PM.\\n\\nBody Weight\\n​\\n\\nPounds\\n\\nOR\\n\\n​\\n\\nKilograms\\n\\nWorkout Time\\n​\\n\\nHours\\n\\n​\\n\\nMinutes\\n\\n​\\n\\nSeconds\\n\\nCalculate\\n\\n0\\n\\nTrue Calories/hour burned\\n\\n0\\n\\nCalories burned during workout\"\n### Ran Playwright code\n```js\nawait (async p=>{for(const [k,v] of Object.entries({'calories':'610','body-weight-pounds':'132','time-minutes':'50'}))await p.locator('#calorie-calculator-'+k).fill(v);return (await p.locator('main').innerText()).slice(-3500)})(page);\n```"
+ },
+ {
+  "tool": "browser_run_code_unsafe",
+  "args": {
+   "code": "async p=>{await p.getByRole('button',{name:'Calculate',exact:true}).click();return (await p.locator('main').innerText()).slice(-140)}"
+  },
+  "s": 1.06,
+  "chars": 593,
+  "text": "### Result\n\"\\n​\\n\\nKilograms\\n\\nWorkout Time\\n​\\n\\nHours\\n\\n​\\n\\nMinutes\\n\\n​\\n\\nSeconds\\n\\nCalculate\\n\\n536\\n\\nTrue Calories/hour burned\\n\\n447\\n\\nCalories burned during workout\"\n### Ran Playwright code\n```js\nawait (async p=>{await p.getByRole('button',{name:'Calculate',exact:true}).click();return (await p.locator('main').innerText()).slice(-140)})(page);\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 11 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-02-728Z.log#L23"
+ }
+]

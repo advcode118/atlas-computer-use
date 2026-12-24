@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find exact weight in lb from Dimensions for 11 inch square griddle seasoned cast iron",
+   "start_url": "https://www.lodgecastiron.com/",
+   "values": {
+    "product": "11 inch square griddle",
+    "material": "seasoned cast iron",
+    "unit": "lb",
+    "section": "Dimensions"
+   }
+  },
+  "s": 8.9,
+  "chars": 5208,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ead6870df1f564c2\",\"saved_routes\":[{\"skill_id\":\"act_78eacab1126aa430\",\"task\":\"Find the weight in pounds under dimensions for the {product}\",\"params\":[\"product\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.lodgecastiron.com/\nTITLE: Lodge Cast Iron | USA Made Cookware, Bakeware, Pans & More\nELEMENTS (use the number in `el`):\n[0] img \"logo\" near \"This website uses cookies\"\n[1] link \"Cookiebot by Usercentrics - opens in a new window\" href=https://www.cookiebot.com/en/what-is-behind-powered-by-cooki…\n[2] link \"Terms of Use\" href=/policies/terms-of-service\n[3] link \"Privacy Policy\"\n[4] link \"Show details\"\n[13] link \"Closeout prices on USA skillets + Buy select iron and get a FREE gift →\" href=/collections/online-overstock-sale\n[14] button \"Previous\" near \"Closeout prices on USA skillets + Buy select iron and get a \"\n[15] button \"Next\" near \"Closeout prices on USA skillets + Buy select iron and get a \"\n[25] link \"Cart\"\n[26] link \"Use code: ENAMEL20 →\"\n[42] link \"10.35 Inch Enameled Cast Iron Bread Oven\" href=/products/enameled-cast-iron-bread-oven\n[43] link \"5.0 (10) — 5.0 out of 5 stars. 10 reviews for 10.35 Inch Enameled Cast Iron Brea\" href=/products/enameled-cast-iron-bread-oven?variant=54976252019060\n[45] link \"10.35 Inch Enameled Cast Iron Bread Oven - Emerald\" href=/products/enameled-cast-iron-bread-oven?variant=54976252019060\n[46] link \"10.35 Inch Enameled Cast Iron Bread Oven - Oyster\" href=/products/enameled-cast-iron-bread-oven?variant=54909530800500\n[48] link \"Seasoned Cast Iron 5 Piece Set\"\n[82] button \"Sold out\" near \"Chef Collection™ Seasoned Cast Iron Bread Oven\" disabled\n[94] button \"Open detail modal: lodgecastiron's instagram video: Do you think it’ll fit down \"\n[95] button \"Open detail modal: lodgecastiron's instagram video: Because christmas breakfast \"\n[96] button \"Open detail modal: lodgecastiron's instagram video: We brought the jungles of @j\"\n[97] button \"Open detail modal: lodgecastiron's instagram video: We want to share the holiday\"\n[98] button \"Open detail modal: lodgecastiron's instagram video: Did you know you can make an\"\n[99] button \"Open detail modal: lodgecastiron's instagram video: Does your enamel dutch oven \"\n[100] button \"Open detail modal: lodgecastiron's instagram video: Adventurers, beware: do not \"\n[101] button \"Open detail modal: lodgecastiron's instagram video: Christmas morning, solved. P\"\n[102] button \"Open detail modal: lodgecastiron's instagram video: Our new campfire treat, and \"\n[103] button \"Open detail modal: lodgecastiron's instagram video: And the only deliverables ar\"\n[104] button \"Open detail modal: lodgecastiron's instagram video: The secret to the crispiest \"\n[105] button \"Open detail modal: lodgecastiron's instagram video: We will never make a grilled\"\n[106] button \"Open detail modal: lodgecastiron's instagram video: Recently, we were tagged in \"\n[107] button \"Open detail modal: lodgecastiron's instagram video: Hi everyone, Katie, the soci\"\n[108] button \"Open detail modal: lodgecastiron's instagram video: Behold! A cast iron skillet \"\nPAGE TEXT:\nPicture \"Holiday Gift Shop\": Cast iron skillet on a festive holiday background featuring the engraved Gnome design on back.\nPicture \"© 2026 Lodge Cast Iron.\": American Express\nPicture \"© 2026 Lodge Cast Iron.\": Apple Pay\nPicture \"© 2026 Lodge Cast Iron.\": Diners Club\nPicture \"© 2026 Lodge Cast Iron.\": Discover\nPicture \"© 2026 Lodge Cast Iron.\": Google Pay\nPicture \"© 2026 Lodge Cast Iron.\": Mastercard\nPicture \"© 2026 Lodge Cast Iron.\": PayPal\nPicture \"© 2026 Lodge Cast Iron.\": Shop Pay\nPicture \"© 2026 Lodge Cast Iron.\": Venmo\nPicture \"© 2026 Lodge Cast Iron.\": Visa\nThis website uses cookies\nCookies and skillets go together! By clicking “OK,” you agree to our Terms of Use and Privacy Policy, and consent to the use of cookies and similar tracking technologies to, among other things, serve you relevant ads ourselves or through our third-party ad partners with whom data from cookies is shared.\nShow details\nOK\nDo not sell or share my personal information\nSkip to content\nCloseout prices on US\n…(further down)\nPause slideshow\nLodge Cast Iron\nLodge Cast Iron\nCart\nPause slideshow\n…(further down)\n(10)\n10.35 Inch Enameled Cast Iron Bread Oven\nSale price\n$79.90\n…(further down)\n(26)\nSeasoned Cast Iron 5 Piece Set\nSale price\n$99.90\n…(further down)\nAdd to cart\n12 Inch Seasoned Cast Iron Skillet, John Deere Hometown\nSale price\n$34.90\n…(further down)\n(14)\nBlacklock Lightweight Cast Iron Skillet Set\nSale price\n$99.95\n…(further down)\n(10)\nClassic Cast Iron Skillets\nSale price\nFrom $24.90\n…(further down)\n(10)\nChef Collection™ Seasoned Cast Iron Bread Oven\n$119.95\nSave 20%\nSold out\nLuxe 11 Inch Enameled Cast Iron Skillet\nSale price\n$79.90\n…(further down)\n$799.95\nDiscover tips and tricks for cast iron cooking.\nView all cast iron guides\nTrending in cast iron\nMedia Carousel\nCarousel with product photos. Use the previous and next buttons to navigate.\n…(further down)\nCreating heirloom-quality cast iron cookware in Tennessee since 1896\n…(more text below)\n(116 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the weight in pounds under dimensions for the 11 Inch Seasoned Cast Iron Square Griddle",
+   "skill_id": "act_78eacab1126aa430",
+   "values": {
+    "product": "11 Inch Seasoned Cast Iron Square Griddle"
+   },
+   "start_url": "https://www.lodgecastiron.com/"
+  },
+  "s": 24.93,
+  "chars": 241,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5.58 LB\",\"evidence\":\"Weight: 5.58 LB\",\"url\":\"https://www.lodgecastiron.com/products/seasoned-square-cast-iron-griddle?_pos=1&_sid=4debc2146&_ss=r\",\"by\":\"saved route\",\"skill_id\":\"act_78eacab1126aa430\"}"
+ }
+]

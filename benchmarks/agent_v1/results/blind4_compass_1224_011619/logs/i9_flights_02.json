@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use distance calculator for Cork (ORK) to Faro (FAO) in kilometers",
+   "start_url": "http://www.gcmap.com/dist",
+   "values": {
+    "origin": "ORK",
+    "destination": "FAO",
+    "origin_name": "Cork",
+    "destination_name": "Faro",
+    "unit": "kilometers"
+   },
+   "allow_sends": true
+  },
+  "s": 3.79,
+  "chars": 389,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"1,648\",\"answers\":\"Find distance Cork (ORK) to Faro (FAO) in kilometers\",\"evidence\":\"Total: 1,648 km\",\"url\":\"http://www.gcmap.com/dist?P=ORK-FAO&DU=km&DM=&SG=&SU=mph\",\"by\":\"saved route\",\"skill_id\":\"act_70df3d7d22581011\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

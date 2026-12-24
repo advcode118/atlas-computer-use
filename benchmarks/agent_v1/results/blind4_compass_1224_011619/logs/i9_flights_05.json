@@ -1,0 +1,52 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find flying time Calgary (YYC) to Honolulu (HNL) at 480 miles per hour, hours:minutes",
+   "start_url": "http://www.gcmap.com/dist",
+   "values": {
+    "origin": "YYC",
+    "origin_name": "Calgary",
+    "destination": "HNL",
+    "destination_name": "Honolulu",
+    "speed": "480",
+    "unit": "miles per hour"
+   },
+   "allow_sends": true
+  },
+  "s": 7.96,
+  "chars": 2241,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"352dafc541b02f28\",\"hint\":\"A saved route for a task like this already did 1 step(s) on this page:\\n  1. fill textbox \\\"P\\\" = \\\"YYC-HNL\\\"\\nIts next step (choose combobox \\\"DU\\\" = \\\"{unit}\\\") failed its check: step_error.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: http://www.gcmap.com/dist\nTITLE: - Great Circle Mapper\nELEMENTS (use the number in `el`):\n[0] textbox \"Q\"\n[1] button \"Map\" value=\"Map\"\n[2] button \"Distance\" value=\"Distance\"\n[3] button \"Search\" value=\"Search\"\n[4] button \"Airport Info\" value=\"Airport Info\"\n[5] link \"FAQ\"\n[6] link \"Featured Maps\"\n[7] link \"More\"\n[8] link \"Home\"\n[9] button \"Controls\"\n[10] img \"\" near \"Controls\"\n[11] textbox \"P\" near \"Paths\" value=\"YYC-HNL\"\n[12] button \"Calculate\" value=\"Calculate\"\n[13] combobox \"DU\" near \"Units\" value=\"statute miles\" options=[\"statute miles\", \"nautical miles\", \"centimeters\"] (8 in all)\n[14] textbox \"DM\" near \"Minimum\"\n[15] textbox \"SG\" near \"Ground Speed or Mach\"\n[16] combobox \"SU\" near \"Ground Speed or Mach\" value=\"miles/hour\" options=[\"miles/hour\", \"knots\", \"km/hour\", \"feet/second\", \"Mach\", \"furlongs/fortnight\"]\n[17] link \"Karl L. Swartz\" href=http://www.kls2.com/~karl/\n[18] link \"Great Circle Mapper\" href=/\n[19] link \"credits\"\n[20] link \"Follow the Great Circle Mapper on Facebook\" href=https://www.facebook.com/gcmap\n[21] link \"The Great Circle Mapper on LinkedIn\" href=https://www.linkedin.com/company/great-circle-mapper\n[22] link \"The Great Circle Mapper on BlueSky\" href=https://bsky.app/profile/gcmap.bsky.social\nPAGE TEXT:\nGreat Circle Mapper®\nPaths\nDistance and Time\nUnits\nMinimum\nGround Speed or Mach\nInformation on this site may not be accurate or current and is not valid for flight planning or navigation. No warranty of fitness for any purpose is made or implied. Flight planning and navigation should only be done using official charts.\nCopyright © 1996-2026 Karl L. Swartz. All rights reserved.\nThe Great Circle Mapper® name is a registered trademark.\nThe Great Circle Mapper logo is a trademark of the Great Circle Mapper®.\nAll other trademarks mentioned herein belong to their respective owners.\nPlease see credits for attributions and further copyright information."
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "352dafc541b02f28",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "480"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.74,
+  "chars": 2979,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"352dafc541b02f28\",\"did\":[\"- fill textbox \\\"SG\\\" = \\\"480\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: http://www.gcmap.com/dist?P=YYC-HNL&DU=mi&DM=&SG=480&SU=mph\nTITLE: - Great Circle Mapper\nELEMENTS (use the number in `el`):\n[0] textbox \"Q\" value=\"YYC-HNL\"\n[1] button \"Map\" value=\"Map\"\n[2] button \"Distance\" value=\"Distance\"\n[3] button \"Search\" value=\"Search\"\n[4] button \"Airport Info\" value=\"Airport Info\"\n[5] link \"FAQ\"\n[6] link \"Featured Maps\"\n[7] link \"More\"\n[8] link \"Home\"\n[9] button \"Distances\"\n[10] img \"\" near \"Distances\"\n[11] link \"Show\" near \"Show latitude and longitude\"\n[12] link \"Show\" near \"Show fractional heading\"\n[13] link \"YYC\" near \"YYC HNL 246° (SW) 232° (SW) 3,126 mi 6:31\"\n[14] link \"HNL\" near \"YYC HNL 246° (SW) 232° (SW) 3,126 mi 6:31\"\n[15] button \"Code Dictionary\"\n[17] link \"Calgary [Intl], AB, CA\" near \"YYC AIP Calgary [Intl], AB, CA\" href=/airport/YYC\n[18] link \"Honolulu [Daniel K Inouye Intl], Oahu, HI, US\" near \"HNL FAA Honolulu [Daniel K Inouye Intl], Oahu, HI, US\" href=/airport/HNL\n[19] button \"Controls\"\n[21] textbox \"P\" near \"Paths\" value=\"YYC-HNL\"\n[22] button \"Calculate\" value=\"Calculate\"\n[23] combobox \"DU\" near \"Units\" value=\"statute miles\" options=[\"statute miles\", \"nautical miles\", \"centimeters\"] (8 in all)\n[24] textbox \"DM\" near \"Minimum\"\n[25] textbox \"SG\" near \"Ground Speed or Mach\" value=\"480\"\n[26] combobox \"SU\" near \"Ground Speed or Mach\" value=\"miles/hour\" options=[\"miles/hour\", \"knots\", \"km/hour\", \"feet/second\", \"Mach\", \"furlongs/fortnight\"]\n[27] link \"Karl L. Swartz\" href=http://www.kls2.com/~karl/\n[28] link \"Great Circle Mapper\" href=/\n[29] link \"credits\"\n[30] link \"Follow the Great Circle Mapper on Facebook\" href=https://www.facebook.com/gcmap\n[31] link \"The Great Circle Mapper on LinkedIn\" href=https://www.linkedin.com/company/great-circle-mapper\n[32] link \"The Great Circle Mapper on BlueSky\" href=https://bsky.app/profile/gcmap.bsky.social\nPAGE TEXT:\nGreat Circle Mapper®\nFrom\tTo\tInitial\nHeading\tMagnetic\nHeading\tDistance\tTime\nTotal:\t3,126 mi\t6:31\nShow latitude and longitude\nShow fractional heading\nYYC\tHNL\t246°\t(SW)\t232°\t(SW)\t3,126 mi\t6:31\nCode Dictionary\nCode\tSource\tLocation\nYYC\tAIP\tCalgary [Intl], AB, CA\nHNL\tFAA\tHonolulu [Daniel K Inouye Intl], Oahu, HI, US\nControls\nPaths\nDistance and Time\nUnits\nMinimum\nGround Speed or Mach\nInformation on this site may not be accurate or current and is not valid for flight planning or navigation. No warranty of fitness for any purpose is made or implied. Flight planning and navigation should only be done using official charts.\nCopyright © 1996-2026 Karl L. Swartz. All rights reserved.\nThe Great Circle Mapper® name is a registered trademark.\nThe Great Circle Mapper logo is a trademark of the Great Circle Mapper®.\nAll other trademarks mentioned herein belong to their respective owners.\nPlease see credits for attributions and further copyright information.\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "352dafc541b02f28",
+   "answer": "6:31",
+   "evidence": "YYC\tHNL\t246°\t(SW)\t232°\t(SW)\t3,126 mi\t6:31"
+  },
+  "s": 0.2,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6:31\",\"evidence\":\"YYC HNL 246° (SW) 232° (SW) 3,126 mi 6:31\",\"url\":\"http://www.gcmap.com/dist?P=YYC-HNL&DU=mi&DM=&SG=480&SU=mph\",\"by\":\"you\",\"saved\":true}"
+ }
+]

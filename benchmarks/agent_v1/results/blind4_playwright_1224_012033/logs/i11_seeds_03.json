@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html"
+  },
+  "s": 1.95,
+  "chars": 486,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html');\n```\n### Page\n- Page URL: https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html\n- Page Title: Organic Non-GMO Cherokee Purple Tomato Seeds from High Mowing Organic Seeds\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-22-53-907Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-52-164Z.log#L1-L4"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "\\d+ days"
+  },
+  "s": 0.27,
+  "chars": 823,
+  "text": "### Result\nFound 1 match for /\\d+ days/:\n\n- generic [ref=f8e1]:\n  - generic [ref=f8e31]:\n    - main [ref=f8e85]:\n      - generic [ref=f8e87]:\n        - generic [ref=f8e98]:\n          - heading \"Solanum lycopersicum\" [level=2] [ref=f8e99]\n          - heading \"Cherokee Purple Tomato\" [level=1] [ref=f8e101]\n          - generic [ref=f8e102]:\n            - paragraph [ref=f8e103]: \"Days to Maturity: 72 days\"\n            - generic [ref=f8e105]:\n              - strong [ref=f8e106]: SKU\n              - text: 3052-A\n### Page\n- Page URL: https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html\n- Page Title: Organic Non-GMO Cherokee Purple Tomato Seeds from High Mowing Organic Seeds\n- Console: 0 errors, 4 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-52-164Z.log#L5-L8"
+ }
+]

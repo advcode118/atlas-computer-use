@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the MET number for planting trees under lawn & garden",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "values": {
+    "activity": "planting trees",
+    "category": "lawn & garden"
+   },
+   "look": "planting trees"
+  },
+  "s": 3.88,
+  "chars": 1974,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c59da4a8ed64c2ea\",\"saved_steps\":{\"for\":\"Find MET value for playing the {activity}, one decimal\",\"done_with\":{\"activity\":\"planting trees\"},\"not_used\":{\"category\":\"lawn & garden\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording. Mind not_used: set it with act_step if it changes the answer.\"}\nURL: https://pacompendium.com/music-playing/\nTITLE: Music Playing – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/music-playing/\nELEMENTS (use the number in `el`):\n[0] link \"Compendium of Physical Activities\" href=/\n[2] link \"A WordPress.com Website\" href=https://wordpress.com/?ref=footer_custom_acom\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nMusic Playing\nSpecific Activity Code\tMET Value\tActivity Description\n10010\t1.8\tAccordion, sitting\n10020\t2.3\tCello, sitting\n10030\t2.3\tConducting orchestra, standing\n10035\t2.5\tDouble bass, standing\n10040\t3.8\tDrums, sitting\n10045\t3.0\tDrumming (e.g., bongo, conga, benbe), moderate, sitting\n10048\t8.3\tDrumming, concert/live show\n10050\t2.0\tFlute, sitting\n10060\t1.8\tHorn, standing\n10070\t2.3\tPiano, sitting\n10074\t2.0\tPlaying musical instruments, general\n10077\t2.0\tOrgan, sitting\n10080\t3.5\tTrombone, standing\n10090\t2.5\tTrumpet, standing\n10100\t2.5\tViolin, sitting\n10110\t1.8\tWoodwind instruments, sitting\n10115\t1.8\tBrass instruments, sitting\n10120\t2.0\tGuitar, classical, folk, sitting\n10125\t3.0\tGuitar, rock and roll band, standing\n10130\t4.0\tMarching band, baton twirling, walking, moderate pace, general\n10131\t5.5\tMarching band, playing an instrument, walking, brisk pace, general\n10135\t3.5\tMarching band, drum major, walking\nSpecific Activity Codes in red are estimated MET values. All other v\n…(more text below)\n(No line says \"planting trees\".)\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c59da4a8ed64c2ea",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://pacompendium.com/lawn-garden/"
+    }
+   ]
+  },
+  "s": 0.63,
+  "chars": 884,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c59da4a8ed64c2ea\",\"did\":[\"- goto = \\\"https://pacompendium.com/lawn-garden/\\\" -> ok\"]}\nURL: https://pacompendium.com/lawn-garden/\nTITLE: Lawn & Garden – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/lawn-garden/\nELEMENTS (use the number in `el`):\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nLawn & Garden\nSpecific Activity Code\tMET Value\tActivity Description\n08009\t4.1\tCarrying, loading or stack\n…\nLINES THAT SAY \"planting trees\":\n08140\t4.3\tPlanting seedlings, shrubs, stooping, moderate effort\n08145\t4.3\tPlanting crops or garden, stooping, moderate effort\n08150\t4.5\tPlanting trees\n08160\t4.0\tRaking lawn or leaves, moderate effort\n08165\t4.0\tRaking lawn (Taylor Code 600)\n(3 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c59da4a8ed64c2ea",
+   "answer": "4.5",
+   "evidence": "08150\t4.5\tPlanting trees"
+  },
+  "s": 0.16,
+  "chars": 154,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"4.5\",\"evidence\":\"08150 4.5 Planting trees\",\"url\":\"https://pacompendium.com/lawn-garden/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

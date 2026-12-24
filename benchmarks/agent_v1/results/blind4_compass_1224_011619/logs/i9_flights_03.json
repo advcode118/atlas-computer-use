@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find great-circle distance from Newcastle in England (NCL) to Split in Croatia (SPU) in whole kilometers without a comma",
+   "start_url": "http://www.gcmap.com/dist?P=NCL-SPU&DU=km",
+   "values": {
+    "origin": "NCL",
+    "origin_name": "Newcastle",
+    "destination": "SPU",
+    "destination_name": "Split",
+    "unit": "km"
+   }
+  },
+  "s": 1.95,
+  "chars": 3260,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"50ff937647dff9ca\",\"saved_routes\":[{\"skill_id\":\"act_70df3d7d22581011\",\"task\":\"Find distance {origin_name} ({origin}) to {destination_name} ({destination}) in {unit}\",\"params\":[\"destination\",\"destination_name\",\"origin\",\"origin_name\",\"unit\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: http://www.gcmap.com/dist?P=NCL-SPU&DU=km\nTITLE: - Great Circle Mapper\nELEMENTS (use the number in `el`):\n[0] textbox \"Q\" value=\"NCL-SPU\"\n[1] button \"Map\" value=\"Map\"\n[2] button \"Distance\" value=\"Distance\"\n[3] button \"Search\" value=\"Search\"\n[4] button \"Airport Info\" value=\"Airport Info\"\n[5] link \"FAQ\"\n[6] link \"Featured Maps\"\n[7] link \"More\"\n[8] link \"Home\"\n[9] button \"Distances\"\n[10] img \"\" near \"Distances\"\n[11] link \"Show\" near \"Show latitude and longitude\"\n[12] link \"Show\" near \"Show fractional heading\"\n[13] link \"NCL\" near \"NCL SPU 127° (SE) 127° (SE) 1,820 km\"\n[14] link \"SPU\" near \"NCL SPU 127° (SE) 127° (SE) 1,820 km\"\n[15] button \"Code Dictionary\" near \"Distances\"\n[17] link \"Newcastle upon Tyne [Newcastle Intl], Northumberland, ENG, GB\" near \"NCL AIP Newcastle upon Tyne [Newcastle Intl], Northumberland\" href=/airport/NCL\n[18] link \"Split [Kastel], 15, HR\" near \"SPU DAFIF Split [Kastel], 15, HR\" href=/airport/SPU\n[19] button \"Controls\" near \"Distances\"\n[21] textbox \"P\" near \"Paths\" value=\"NCL-SPU\"\n[22] button \"Calculate\" value=\"Calculate\"\n[23] combobox \"DU\" near \"Units\" value=\"kilometers\" options=[\"kilometers\"] (8 in all)\n[24] textbox \"DM\" near \"Minimum\"\n[25] textbox \"SG\" near \"Ground Speed or Mach\"\n[26] combobox \"SU\" near \"Ground Speed or Mach\" value=\"miles/hour\" options=[\"miles/hour\", \"knots\", \"km/hour\", \"feet/second\", \"Mach\", \"furlongs/fortnight\"]\n[27] link \"Karl L. Swartz\" href=http://www.kls2.com/~karl/\n[28] link \"Great Circle Mapper\" href=/\n[29] link \"credits\"\n[30] link \"Follow the Great Circle Mapper on Facebook\" href=https://www.facebook.com/gcmap\n[31] link \"The Great Circle Mapper on LinkedIn\" href=https://www.linkedin.com/company/great-circle-mapper\n[32] link \"The Great Circle Mapper on BlueSky\" href=https://bsky.app/profile/gcmap.bsky.social\nPAGE TEXT:\nGreat Circle Mapper®\nFAQ\nFeatured Maps\nMore\nHome\nDistances\nFrom\tTo\tInitial\nHeading\tMagnetic\nHeading\tDistance\nTotal:\t1,820 km\nShow latitude and longitude\nShow fractional heading\nNCL\tSPU\t127°\t(SE)\t127°\t(SE)\t1,820 km\nCode Dictionary\nCode\tSource\tLocation\nNCL\tAIP\tNewcastle upon Tyne [Newcastle Intl], Northumberland, ENG, GB\nSPU\tDAFIF\tSplit [Kastel], 15, HR\nControls\nPaths\nDistance and Time\nUnits\nMinimum\nGround Speed or Mach\nInformation on this site may not be accurate or current and is not valid for flight planning or navigation. No warranty of fitness for any purpose is made or implied. Flight planning and navigation should only be done using official charts.\nCopyright © 1996-2026 Karl L. Swartz. All rights reserved.\nThe Great Circle Mapper® name is a registered trademark.\nThe Great Circle Mapper logo is a trademark of the Great Circle Mapper®.\nAll other trademarks mentioned herein belong to their respective owners.\nPlease see credits for attributions and further copyright information.\n(2 more elements/text omitted; use look or steps=[])"
+ }
+]

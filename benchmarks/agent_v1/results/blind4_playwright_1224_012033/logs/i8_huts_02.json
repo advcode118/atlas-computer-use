@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/hawkes-bay/places/ruahine-forest-park/things-to-do/huts/sunrise-hut/"
+  },
+  "s": 0.48,
+  "chars": 585,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.doc.govt.nz/parks-and-recreation/places-to-go/hawkes-bay/places/ruahine-forest-park/things-to-do/huts/sunrise-hut/');\n```\n### Page\n- Page URL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/hawkes-bay/places/ruahine-forest-park/things-to-do/huts/sunrise-hut/\n- Page Title: Page could not be loaded\n- HTTP status: 404\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-57-581Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-57-114Z.log#L1"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/hawkes-bay/places/ruahine-forest-park/things-to-do/sunrise-hut/"
+  },
+  "s": 0.38,
+  "chars": 575,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.doc.govt.nz/parks-and-recreation/places-to-go/hawkes-bay/places/ruahine-forest-park/things-to-do/sunrise-hut/');\n```\n### Page\n- Page URL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/hawkes-bay/places/ruahine-forest-park/things-to-do/sunrise-hut/\n- Page Title: Page could not be loaded\n- HTTP status: 404\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-59-574Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-59-201Z.log#L1"
+ }
+]

@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate calories burned for 25 min, 930 cals/hour avg, 201 lbs",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "values": {
+    "minutes": "25",
+    "rate": "930",
+    "weight": "201"
+   }
+  },
+  "s": 4.25,
+  "chars": 2908,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5741bebb70adff3b\",\"saved_steps\":{\"for\":\"Use the calorie calculator for {rate} calories per hour, {weight} pounds, {minutes} minutes. Return calories burned.\",\"done_with\":{\"minutes\":\"25\",\"rate\":\"930\",\"weight\":\"201\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.concept2.com/training/calorie-calculator\nTITLE: Calorie Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Concept2 Logo\"\n[1] link \"Search\"\n[2] link \"View Cart\"\n[3] link \"Account Sign in or Register\"\n[4] button \"Menu\"\n[5] button \"Browse This Section keyboard_arrow_down\"\n[6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\" value=\"930\"\n[7] textbox \"Body Weight\" near \"Pounds\" value=\"201\"\n[8] textbox \"Body Weight (Kg)\" near \"Kilograms\"\n[9] textbox \"Workout Time\" near \"Hours\"\n[10] textbox \"Workout Time (Minutes)\" value=\"25\"\n[11] textbox \"Workout Time (Seconds)\"\n[12] button \"Calculate\" near \"Calories\"\n[13] img \"Concept2 logo\" near \"Need help?\"\n[14] link \"Contact Us!\"\n[15] link \"info@concept2.com\" href=mailto:info@concept2.com\n[16] button \"Open About menu\"\n[17] button \"Open Customer Service menu\"\n[18] button \"Open Policies menu\"\n[19] button \"Get News from C2\"\n[20] link \"Facebook\" href=https://www.facebook.com/Concept2Inc/\n[21] link \"Instagram\" href=https://www.instagram.com/concept2inc/?hl=en\n[25] button \"Open chat\"\n[26] button \"Dismiss\" near \"Hi. Need any help?\"\n[27] button \"Chat with Concept2\"\nPAGE TEXT:\nBrowse This Section\nkeyboard_arrow_down\nCalorie Calculator\nTo determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\nTo use this calculator, you need the following values:\nYour weight.\nThe average Calories/hour burned for your entire workout as displayed by your PM. See below for more information on how to find this on your PM.\nYour workout duration.\nFormula Used\nThe formulas used in this calculator are as follows:\nTrue Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\nCalorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\nWhich Calorie Value Do I Use?\nTo use this calculator, you need to obtain the Calorie value from the workout summary, NOT the Calorie value that you see on your la\n…(further down)\nCalories\n​\nEnter the average calories/hour value from the PM.\nBody Weight\n​\n…(further down)\n​\nHours\n​\nMinutes\n​\nSeconds\nCalculate\n975\nTrue Calories/hour burned\n406\nCalories burned during workout\ninfo@concept2.com\nGet Updates and Training Tips from Concept2\n…(more text below)\n(3 more elements/text omitted; use look or steps=[])"
+ }
+]

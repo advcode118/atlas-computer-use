@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What telephone number does https://www.nypl.org/locations list for the Tottenville Library on Staten Island? Write it as 000-000-0000.",
+   "start_url": "https://www.nypl.org/locations",
+   "values": {
+    "library": "Tottenville Library",
+    "borough": "Staten Island"
+   },
+   "look": "Tottenville"
+  },
+  "s": 8.41,
+  "chars": 2771,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"525e689d0475b4ad\",\"saved_routes\":[{\"skill_id\":\"act_16e3bd2b6e005025\",\"task\":\"what year did the wakefield library in the bronx open?\",\"params\":[]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.nypl.org/locations\nTITLE: Location Finder | The New York Public Library\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"NYPL Header Logo\" rect=(16,184,172x97); svg \"prefix__Layer_1\" rect=(16,336,281x140); svg \"svg\" rect=(656,1501,165x60); svg \"svg\" rect=(885,1487,165x88)\nELEMENTS (use the number in `el`):\n[1] button \"My Account\"\n[7] combobox \"Select Language\" near \"English\" value=\"English\" options=[\"Select Language\", \"English\", \"العربية\", \"বাংলা\", \"简体中文\", \"繁體中文\"] (15 in all)\n[15] button \"Open Search\"\n[18] combobox \"Enter an address or landmark to search nearby or type in a Library name.\" (opens a list: choose from it) near \"Open now\"\n[19] textbox \"Enter an address or landmark to search nearby or type in a Library name.\" near \"Open now\"\n[20] button \"Search\" near \"Enter an address or landmark to search nearby or type in a L\"\n[21] checkbox \"Borough minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[22] checkbox \"Accessibility minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[23] checkbox \"Amenities minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[24] checkbox \"Subject Specialties minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[25] checkbox \"Media Types minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[26] link \"125th Street Library\" href=/locations/125th-street\n[27] button \"View on Map\" near \"Get Directions\"\n[29] link \"53rd Street Library\" href=/locations/53rd-street\n[32] link \"58th Street Library\" href=/locations/58th-street\n[35] link \"67th Street Library\" href=/locations/67th-street\n[37] link \"96th Street Library\" href=/locations/96th-street\n[39] link \"Aguilar Library\" href=/locations/aguilar\n[41] link \"Allerton Library\" href=/locations/allerton\n[43] link \"Andrew Heiskell Braille and Talking Book Library\" href=/locations/heiskell\n[47] link \"Battery Park City Library\" href=/locations/battery-park-city\n[49] link \"Baychester Library\" href=/locations/baychester\n[51] link \"Belmont Library and Enrico Fermi Cultural Center\" href=/locations/belmont\n[54] link \"Bloomingdale Library\" href=/locations/bloomingdale\nPAGE TEXT:\nPicture \"Language\": The New York Public Library\nSkip to Main Content\nClick to learn about accessibility at the Library\nP\n…\nLINES THAT SAY \"Tottenville\":\n|\nGet Directions\nTottenville Library\n7430 Amboy Road\nStaten Island, NY 10307\n(69 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "525e689d0475b4ad",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "10307"
+    }
+   ]
+  },
+  "s": 0.16,
+  "chars": 152,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"525e689d0475b4ad\"}\nTottenville Library\n7430 Amboy Road\nStaten Island, NY 10307\n718-984-0945\nFully Accessible"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "525e689d0475b4ad",
+   "answer": "718-984-0945",
+   "evidence": "718-984-0945"
+  },
+  "s": 0.65,
+  "chars": 144,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"718-984-0945\",\"evidence\":\"718-984-0945\",\"url\":\"https://www.nypl.org/locations\",\"by\":\"you\",\"saved\":true}"
+ }
+]

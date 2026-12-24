@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the 5-digit activity code for paddle boat",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "values": {
+    "activity": "paddle boat"
+   },
+   "look": "Water Activities"
+  },
+  "s": 3.14,
+  "chars": 2250,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9a5d9d8f697fbe81\",\"saved_steps\":{\"for\":\"Find MET value for playing the {activity}, one decimal\",\"done_with\":{\"activity\":\"paddle boat\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://pacompendium.com/music-playing/\nTITLE: Music Playing – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/music-playing/\nELEMENTS (use the number in `el`):\n[0] link \"Compendium of Physical Activities\" near \"Quantifying Physical Activity Energy Expenditure\" href=/\n[2] link \"A WordPress.com Website\" near \"Compendium of Physical Activities, A WordPress.com Website.\" href=https://wordpress.com/?ref=footer_custom_acom\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nCompendium of Physical Activities\nQuantifying Physical Activity Energy Expenditure\nMusic Playing\nSpecific Activity Code\tMET Value\tActivity Description\n10010\t1.8\tAccordion, sitting\n10020\t2.3\tCello, sitting\n10030\t2.3\tConducting orchestra, standing\n10035\t2.5\tDouble bass, standing\n10040\t3.8\tDrums, sitting\n10045\t3.0\tDrumming (e.g., bongo, conga, benbe), moderate, sitting\n10048\t8.3\tDrumming, concert/live show\n10050\t2.0\tFlute, sitting\n10060\t1.8\tHorn, standing\n10070\t2.3\tPiano, sitting\n10074\t2.0\tPlaying musical instruments, general\n10077\t2.0\tOrgan, sitting\n10080\t3.5\tTrombone, standing\n10090\t2.5\tTrumpet, standing\n10100\t2.5\tViolin, sitting\n10110\t1.8\tWoodwind instruments, sitting\n10115\t1.8\tBrass instruments, sitting\n10120\t2.0\tGuitar, classical, folk, sitting\n10125\t3.0\tGuitar, rock and roll band, standing\n10130\t4.0\tMarching band, baton twirling, walking, moderate pace, general\n10131\t5.5\tMarching band, playing an instrument, walking, brisk pace, general\n10135\t3.5\tMarching band, drum \n…(further down)\nSpecific Activity Codes in red are estimated MET values. All other values are supported with published literature. See Reference Page.\n2024 Adult Compendium of Physical Activities\nCompendium of Physical Activities, A WordPress.com Website.\n…(more text below)\n(No line says \"Water Activities\".)\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9a5d9d8f697fbe81",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://pacompendium.com/water-activities/"
+    }
+   ]
+  },
+  "s": 0.46,
+  "chars": 960,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9a5d9d8f697fbe81\",\"did\":[\"- goto = \\\"https://pacompendium.com/water-activities/\\\" -> ok\"]}\nURL: https://pacompendium.com/water-activities/\nTITLE: Water Activities – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/water-activities/\nELEMENTS (use the number in `el`):\n[0] link \"Compendium of Physical Activities\" near \"Quantifying Physical Activity Energy Expenditure\" href=/\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nCompendium of Physical Activities\nQuantifying Physical Activity Energy Expenditure\nWater Activities\nSpec\n…\nLINES THAT SAY \"Water Activities\":\nCompendium of Physical Activities\nQuantifying Physical Activity Energy Expenditure\nWater Activities\nSpecific Activity Code\tMET Value\tActivity Description\n18010\t2.5\tBoating, power, driving\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9a5d9d8f697fbe81",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "paddle boat | paddleboat"
+    }
+   ]
+  },
+  "s": 0.01,
+  "chars": 340,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9a5d9d8f697fbe81\"}\n18104\t13.5\tkayaking, competition\n18106\t9.0\tkayaking, slalom, flat water\n18110\t4.0\tPaddle boat\n18112\t15.5\tRowing, simulated crew in a water tank, single oar, 33 strokes/min,\n18114\t15.5\tRowing, single scull, ergometer, ergometer on slides, racing speed (32+ strokes/min, >10 mph)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9a5d9d8f697fbe81",
+   "answer": "18110",
+   "evidence": "18110\t4.0\tPaddle boat"
+  },
+  "s": 0.14,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"18110\",\"evidence\":\"18110 4.0 Paddle boat\",\"url\":\"https://pacompendium.com/water-activities/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "In which year did the Allerton Library open according to its branch page?",
+   "start_url": "https://www.nypl.org/locations/allerton",
+   "values": {
+    "branch": "Allerton Library"
+   },
+   "look": "opened"
+  },
+  "s": 4.87,
+  "chars": 2115,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c299d0f956909157\"}\nURL: https://www.nypl.org/locations/allerton\nTITLE: Allerton Library | The New York Public Library\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"NYPL Header Logo\" rect=(16,81,172x97)\nELEMENTS (use the number in `el`):\n[1] button \"My Account\"\n[7] combobox \"Select Language\" near \"English\" value=\"English\" options=[\"Select Language\", \"English\", \"العربية\", \"বাংলা\", \"简体中文\", \"繁體中文\"] (15 in all)\n[15] button \"Open Search\"\n[21] link \"allerton@nypl.org\" href=mailto:allerton@nypl.org\n[23] tab \"Regular Hours\"\n[24] tab \"Upcoming Hours\"\n[38] link \"Allerton Multimedia Studio\" near \"Allerton Multimedia Studio is a creative space equipped with\"\n[48] link \"Get Event Updates for Allerton Library\" href=https://pub.email.nypl.org/updates-location?location=Allerton%20Library\n[49] link \"See all events For Kids at Allerton Library\" href=/events/calendar?location=45&audience=kids\n[53] link \"See all events For Teens at Allerton Library\" href=/events/calendar?location=45&audience=teens\n[57] link \"See all events For Adults at Allerton Library\" href=/events/calendar?location=45&audience=adults\n[72] link \"Get a Library Card\" href=/library-card\nPAGE TEXT:\nPicture \"Discover all the Library has to offer! Visit your local branch for books, Wi-Fi,\": White text on a red backgrou\n…\nLINES THAT SAY \"opened\":\nDuring these challenging times, the Library is here to help our communities to find the resources they need. NYPL has collected a selection of links to help our patrons find important information and help.\nAbout the Library\nThe Allerton branch of The New York Public Library opened January 20, 1959. The adult, reference, and young adult areas are on the first floor, while the children's collection and a separate story-hour room are located on the second. There is a 50-seat auditorium used for library programs in the basement.\nLearn more about this location\nLearn about capital construction projects at this location\n(87 more elements/text omitted; use look or steps=[])"
+ }
+]

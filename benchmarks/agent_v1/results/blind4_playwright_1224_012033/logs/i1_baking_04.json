@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart"
+  },
+  "s": 0.59,
+  "chars": 429,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.kingarthurbaking.com/learn/ingredient-weight-chart');\n```\n### Page\n- Page URL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\n- Page Title: Ingredient Weight Chart | King Arthur Baking\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-20-59-440Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-58-860Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "hazelnut spread"
+  },
+  "s": 0.2,
+  "chars": 879,
+  "text": "### Result\nFound 1 match for \"hazelnut spread\":\n\n- generic [active] [ref=f9e1]:\n  - generic [ref=f9e4]:\n    - main [ref=f9e60]:\n      - article [ref=f9e67]:\n        - generic [ref=f9e68]:\n          - table [ref=f9e89]:\n            - rowgroup [ref=f9e96]:\n              - row [ref=f9e941]:\n                ...\n                - cell \"5 1/2\" [ref=f9e944]\n                - cell \"156\" [ref=f9e945]\n              - row [ref=f9e946]:\n                - cell \"Hazelnut spread\" [ref=f9e947]\n                - cell \"1/2 cup\" [ref=f9e948]\n                - cell \"5 5/8\" [ref=f9e949]\n                - cell \"160\" [ref=f9e950]\n### Page\n- Page URL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\n- Page Title: Ingredient Weight Chart | King Arthur Baking\n- Console: 1 errors, 0 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-58-860Z.log#L3"
+ }
+]

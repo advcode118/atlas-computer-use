@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "how many bunks at Pinnacles Hut near Mt Somers in Canterbury NZ?",
+   "start_url": "https://www.doc.govt.nz/",
+   "values": {
+    "hut": "Pinnacles Hut",
+    "location": "Mt Somers",
+    "region": "Canterbury",
+    "country": "NZ"
+   },
+   "look": "bunk"
+  },
+  "s": 4.41,
+  "chars": 3821,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e19ab0df998f35c2\",\"saved_routes\":[{\"skill_id\":\"act_5f8ed7bfe94f09e5\",\"task\":\"How many bunk beds does {hut} in {park} have?\",\"params\":[\"hut\",\"park\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.doc.govt.nz/\nTITLE: Department of Conservation\nELEMENTS (use the number in `el`):\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[14] button \"Show image caption\"\n[15] img \"A family walking along a cliff track with sweeping views of the coastline below.\" near \"Haere mai\"\n[16] link \"Online bookings\"\n[17] link \"Walking\"\n[18] link \"Know before you go\"\n[19] link \"Huts\" href=/parks-and-recreation/places-to-stay/stay-in-a-hut/\n[20] link \"Camping\"\n[21] link \"Hunting\"\n[22] link \"Fishing\"\n[23] link \"Predator Free 2050\"\n[24] link \"Permissions\"\n[25] link \"Heritage\"\n[26] link \"Publications\"\n[27] link \"Maps\"\n[29] img \"Know before you go\" near \"Take care of Aotearoa, and always be prepared for your trip.\"\n[33] img \"Wear your love for nature\" near \"Love nature? Wear it on your chest like a tuft of white plum\"\n[35] img \"Do your bit for nature\" near \"Discover small ways you can reconnect with nature and make a\"\n[37] img \"Short Walks\" near \"Discover some of our best short walks. They’re easy to get t\"\n[39] img \"How you can help with H5 bird flu\" near \"Give wildlife space. Don’t touch it. Report it.\"\n[42] img \"Temporary pause on paid parking at Kura Tāwhiti/Castle Hill\" near \"DOC will temporarily pause recently introduced parking fees \"\n[44] img \"Innovation investment for Fiordland islands\" near \"Innovative predator detection technology will help protect i\"\n[46] img \"Water dragon concerns at Levin reserve\" near \"DOC is urging people not to release unwanted pets into the w\"\n[48] img \"Effort to reopen tracks makes great progress\" near \"DOC rangers are this week continuing the massive job of repa\"\nPAGE TEXT:\nSkip to main content\nShow image caption\nHaere mai\nOnline bookings\nWalking\nKnow before you go\nHuts\nCamping\nHunting\nFishing\nPredator Free 2050\nPermissions\nHeritage\nPublications\nMaps\nRoyal Cam\nKnow before you go\nTake care of Aotearoa, and always be prepared for your trip.\nBlog\n21 December 2026\nInto the wild – a partnership dream\nThe Takahē Recovery Programme is the longest running species conservation programme in New Zealand.\nMore\nconservation blog posts\nFeatured\nWear your love for nature\nLove nature? Wear it on your chest like a tuft of white plumage.\nDo your bit for nature\nDiscover small ways you can reconnect with nature and make a big difference.\nShort Walks\nDiscover some of our best short walks. They’re easy to get to and great for families – there’s something for everyone.\nHow you can help with H5 bird flu\nGive wildlife space. Don’t touch it. Report it.\nMore\nnew pages on this site\nMedia releases\nTemporary pause on paid parking at Kura Tāwhiti/Castle Hill\nDOC will temporarily pause \n…(further down)\nInnovation investment for Fiordland islands\nInnovative predator detection technology will help protect important Fiordland island sanctuaries thanks to investment from the Leslie Hutchins Conservation Foundation (LHCF).\nWater dragon concerns at Levin reserve\nDOC is urging people not to release unwanted pets into the wild, following repeated sightings of exotic water dragons at Papaitonga Scenic Reserve, near Levin.\nEffort to reopen tracks makes great progress\nDOC rangers are this week continuing the massive job of repairing damage from intense rain and wind in the Southland and Otago region earlier in the month.\n…(more text below)\n(No line says \"bunk\".)\n(36 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many bunk beds does Pinnacles Hut near Mt Somers in Canterbury NZ have?",
+   "skill_id": "act_5f8ed7bfe94f09e5",
+   "values": {
+    "hut": "Pinnacles Hut",
+    "park": "Mount Somers Conservation Area"
+   }
+  },
+  "s": 0.0,
+  "chars": 268,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"that route does not fit this task: every one of its params needs a value copied word for word from the task, and one that starts on the page of a thing needs that page as start_url (skill_id=\\\"new\\\" starts without a saved route)\"}"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e19ab0df998f35c2",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "Pinnacles Hut Mount Somers"
+    },
+    {
+     "verb": "click",
+     "el": 13
+    }
+   ]
+  },
+  "s": 3.14,
+  "chars": 1842,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e19ab0df998f35c2\",\"did\":[\"- fill textbox \\\"Search\\\" = \\\"Pinnacles Hut Mount Somers\\\" -> ok\",\"- click button \\\"Search\\\" -> ok\"]}\nURL: https://www.doc.govt.nz/search-results/?query=Pinnacles%20Hut%20Mount%20Somers\nTITLE: Search results\nELEMENTS (use the number in `el`):\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[14] textbox \"Search\"\n[15] button \"Search\"\n[16] link \"Pinnacles Hut: Mount Somers area, Canterbury region\" near \"This is a serviced 19-bunk hut in the Mt Somers area.\" href=/parks-and-recreation/places-to-go/canterbury/places/mount-somers-area/things\n[17] link \"https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/moun\" href=/parks-and-recreation/places-to-go/canterbury/places/mount-somers-area/things\n[18] link \"Rockfall closes section on popular Canterbury track: Media release 11 November 2\" href=/news/media-releases/2026-media-releases/rockfall-closes-section-on-popular-c\n[36] link \"Page 1\" href=/search-results/?query=Pinnacles+Hut+…\n[37] link \"Page 2\" href=/search-results/?query=Pinnacles+Hut+…\n[38] link \"Next\" href=/search-results/?query=Pinnacles+Hut+…\nPAGE TEXT:\nSkip to main content\nSearch results\n18 results for \"Pinnacles Hut Mount Somers\"\nPinnacles Hut: Mount Somers area, Canter\n…\nLINES THAT SAY \"bunk\":\n18 results for \"Pinnacles Hut Mount Somers\"\nPinnacles Hut: Mount Somers area, Canterbury region\nThis is a serviced 19-bunk hut in the Mt Somers area.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/mount-somers-area/things-to-do/huts/pinnacles-hut/\nRockfall closes section on popular Canterbury track: Media release 11 November 2026\n(40 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e19ab0df998f35c2",
+   "answer": "19",
+   "evidence": "This is a serviced 19-bunk hut in the Mt Somers area."
+  },
+  "s": 0.29,
+  "chars": 223,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"19\",\"evidence\":\"This is a serviced 19-bunk hut in the Mt Somers area.\",\"url\":\"https://www.doc.govt.nz/search-results/?query=Pinnacles%20Hut%20Mount%20Somers\",\"by\":\"you\",\"saved\":true}"
+ }
+]
