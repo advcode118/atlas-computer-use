@@ -1025,7 +1025,8 @@ class ActionRunner:
     def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
         """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
-        head, path, text = tab.head(), unquote(urlsplit(tab.state()[0]).path), tab.state()[1]
+        (at, text, *_), head = tab.state(), tab.head()
+        path = unquote(urlsplit(at).path)
         if any(re.fullmatch(r"\D*\d{3,}", str(values.get(n) or "").strip()) and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
                 skill.get("says_none") is False and NO_RESULT.search(text)) or tab.status() >= 400:
             return False
@@ -2332,6 +2333,8 @@ class ActionRunner:
         if (label := (answer_spec.get("el") or {}).get("label")) is not None:
             answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and asked_for(label, task, params)
             answer_spec["el"]["label"] = templatize(label, params)
+        if (col := (answer_spec.get("el") or {}).get("col")) and (got.get("cross") or any(_low(v) in col for v in params.values())):
+            del answer_spec["el"]["col"]  # another value stands in another column
         if lead := (answer_spec.get("el") or {}).get("lead"):
             answer_spec["el"]["lead"] = templatize(lead, params)
         near_name = min(((n, way) for n, way in (got.get("beside") or {}).items() if n in params),

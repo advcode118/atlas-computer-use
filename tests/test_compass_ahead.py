@@ -32,7 +32,8 @@ def test_the_page_that_saved_steps_lead_to_is_given_for_another_question(tmp_pat
     acts, url = _learn(tmp_path, shop, page)
     out = acts.start("What is the total interest on a $12,000 car paid off in 24 months?", url, values={"car price": "12000", "months": "24"})
     assert out["status"] == "driving" and "answer" not in out and "Total interest: 1200.00" in out["page"], out
-    assert out["saved_steps"]["done_with"] == {"price": "12,000", "months": "24"} and "not_used" not in out["saved_steps"] and out["saved_steps"]["its_answer"] == "USD 500.00", out
+    assert out["saved_steps"]["done_with"] == {"price": "12,000", "months": "24"} and "not_used" not in out["saved_steps"], out
+    assert "its_answer" not in out["saved_steps"], out  # what it is a month is not the total
     assert len(acts.eng.store.all_action_skills()) == 1  # nothing is known of that question yet
     assert acts.done(out["session_id"], "1200.00", "Total interest: 1200.00")["learned"]
     out = acts.start("What is the total interest on a $15,000 car paid off in 30 months?", url, values={"car price": "15000", "months": "30"})

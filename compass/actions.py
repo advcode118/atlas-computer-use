@@ -579,7 +579,7 @@ _LABEL = r"""
   // The name over the column of a table that the cell is in.
   const headOf = e => { const td = e.closest && e.closest('td'), tr = td && td.parentElement, box = td && td.closest('table'); if (!box) return '';
     const at = (row, cell) => { let n = 0; for (const c of row.cells) { if (c === cell) return n; n += c.colSpan || 1; } return -1; };
-    const head = [...box.rows].slice(0, 3).find(r => r !== tr && [...r.cells].filter(c => c.tagName === 'TH').length > 1); if (!head) return '';
+    const head = [...box.rows].slice(0, Math.min(4, tr.rowIndex)).findLast(r => [...r.cells].filter(c => c.tagName === 'TH').length > 1); if (!head) return '';
     let k = at(tr, td); for (const c of head.cells) { k -= c.colSpan || 1; if (k < 0) return low(c.innerText); } return ''; };
   // how many of its kind stand in the same running text ("Directed by <a>..</a> and <a>..</a>"); 0: it stands in none
   const inText = e => { const p = e.parentElement; return p && [...p.childNodes].some(n => n.nodeType === 3 && /\p{L}/u.test(n.data)) ?
