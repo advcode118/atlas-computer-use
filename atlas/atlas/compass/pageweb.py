@@ -400,7 +400,7 @@ class Web:
         self.unseen: set[str] = set()  # images that were asked for before that, and not again since
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
-        self.held: list[str] | None = None  # while saved steps run ahead: what was refused that the page may have needed
+        self.held: list[str] | None = None  # while saved steps run ahead: the addresses that act which were refused
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
         self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
@@ -662,21 +662,14 @@ def _guard_for(web: Web, refused: list | None = None):
                              most_s=25.0 if request.is_navigation_request() else 4.0)
             except PageError:
                 return route.abort()
-        at = urlsplit(request.url)
-        if web.held is not None and (request.method.upper() not in ("GET", "HEAD", "OPTIONS") or request.is_navigation_request() and OPENED_ACTS.search(at.path)):
-            if not (request.method.upper() == "POST" and not request.is_navigation_request()
-                    and (at.path in ("/g/collect", "/cdn-cgi/rum") or f".{at.hostname}".endswith(".akstat.io") or _NO_DATA.search(f"{at.hostname}/"))):  # known services and paths, not words
-                for log in (web.held, web.blocked, refused):
-                    if log is not None:
-                        log.append(f"{request.method} {request.url[:300]}")
-            return route.abort()
         if web._approved and web._stops is not None and web._acted and not _other_site(request) and web._stops(
                 request.method, request.url, request.is_navigation_request()):
             if refused is not None:
                 refused.append(f"{request.method} {request.url[:300]}")
             return route.abort()
-        if web._sends_nothing and web._acted and request.is_navigation_request() and not _in_frame(request) and OPENED_ACTS.search(urlsplit(request.url).path):
-            for log in (web.blocked, refused):
+        if web._sends_nothing and request.is_navigation_request() and OPENED_ACTS.search(urlsplit(request.url).path) and (
+                web.held is not None or web._acted and not _in_frame(request)):
+            for log in (web.blocked, refused, web.held):
                 if log is not None:
                     log.append(f"{request.method} {request.url[:300]}")
             return route.abort()
@@ -799,7 +792,6 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
         context = browser.new_context(
             user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
             storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
-            service_workers="allow" if web.held is None else "block",  # what one sends does not come by the guard
         )
         context.route("**/*", _guard_for(web, refused))
         if not web._approved:

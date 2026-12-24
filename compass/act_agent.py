@@ -903,8 +903,8 @@ class AgentActions:
             web._approved, web.confirm, web._sends_nothing, web.held = False, None, True, []
         got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
-        held = {"ok": False, "status": "approval_required", "error": "the page asked to send something while saved steps were done ahead"}
-        if web.held:  # it may lack just that: nothing is read from it
+        held = {"ok": False, "status": "approval_required", "error": "the page went to an address that acts while saved steps were done ahead"}
+        if web.held:  # not the page it was: nothing is read from it
             self._shut(got[0], web)
             return held
         out = self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
