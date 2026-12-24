@@ -365,6 +365,8 @@ class Web:
                  fresh: bool = False, state: dict | None = None, choice: BrowserChoice | None = None):
         self._choice = choice or BrowserChoice()
         self.pictures = False  # load images and fonts too: only when a picture of the page is wanted
+        self.plain = False  # the page as the site sends it: no scripts, styles or images
+        self.fetched: list[str] = []  # data the scripts of the page now open have asked for
         self.seen = False  # images only, once the client has asked to see the page
         self.unseen: set[str] = set()  # images that were asked for before that, and not again since
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
@@ -610,10 +612,23 @@ def _no_picture(url: str) -> bool:
         OPENED_ACTS.search(at.path) or _STATISTICS.search(at.path) or re.search(r"/(?:cart|basket|bag|wish-?list)/add\b", at.path, re.I)) is not None
 
 
+_NO_CONTENT = re.compile(r"(?:^|\.)(?:cookielaw\.org|onetrust\.(?:com|io)|cookiebot\.(?:com|eu)|usercentrics\.eu|trustarc\.com|osano\.com|iubenda\.com|didomi\.io|quantcast\.(?:com|mgr\.consensu\.org)"
+                         r"|gigya\.com|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|segment\.(?:com|io)|sentry\.io|nr-data\.net|newrelic\.com|datadoghq\.(?:com|eu)|hotjar\.(?:com|io)"
+                         r"|clarity\.ms|facebook\.(?:com|net)|bugsnag\.com|amplitude\.com|mixpanel\.com|fullstory\.com|launchdarkly\.com|optimizely\.com|go-mpulse\.net|recaptcha\.net)$", re.I)
+
+
+def _brings_data(url: str) -> bool:
+    """Could what a script asks for here change what the page says? Not a consent notice, a statistic, a drawing or a style."""
+    at = urlsplit(url)
+    return not (_NO_CONTENT.search(at.hostname or "") or _STATISTICS.search(at.path) or re.search(r"\.(?:svg|png|jpe?g|gif|webp|css|m?js|map|woff2?|wasm)$", at.path, re.I))
+
+
 def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
         kind = request.resource_type
+        if web.plain and kind != "document":
+            return route.abort()
         if kind in ("media", "ping", "beacon") or kind == "font" and not web.pictures or kind == "image" and _no_picture(request.url):
             return route.abort()
         if kind == "image":
@@ -630,6 +645,8 @@ def _guard_for(web: Web, refused: list | None = None):
                              most_s=25.0 if request.is_navigation_request() else 4.0)
             except PageError:
                 return route.abort()
+        if kind in ("xhr", "fetch", "eventsource") and len(web.fetched) < 50 and _brings_data(request.url):
+            web.fetched.append(request.url[:200])
         if web._approved and web._stops is not None and web._acted and not _other_site(request) and web._stops(
                 request.method, request.url, request.is_navigation_request()):
             if refused is not None:
@@ -662,6 +679,7 @@ def _guard_for(web: Web, refused: list | None = None):
             _new_page_soon(web, request)
             if not _in_frame(request):
                 web.unseen.clear()
+                web.fetched.clear()
             headers = dict(request.headers)
             headers["cache-control"] = "no-cache"
             return route.continue_(headers=headers)
@@ -743,7 +761,7 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
     if web._approved or getattr(web, "_fresh", False):
         context = browser.new_context(
             user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
-            storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
+            java_script_enabled=not web.plain, storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
         )
         context.route("**/*", _guard_for(web, refused))
         if not web._approved:

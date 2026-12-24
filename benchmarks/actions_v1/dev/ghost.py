@@ -191,6 +191,10 @@ def family(args: tuple) -> list[dict]:
                 if res.learned:
                     out[-1]["note"]["answer"] = [s["answer"] for s in eng.store.action_skills_for_site(tr["site"])][:1]
             learned = learned or bool(res and res.learned)
+            with contextlib.suppress(ImportError):
+                from compass import plain as pages
+                pages.wait()  # what is found out in the background after a visit is there by the next one
+            out[-1]["plain"] = tr.get("plain") and "plain" or str([s.get("plain", {}).get("no") or bool(s.get("plain")) for s in eng.store.all_action_skills()][:1])
             if not learned and err:
                 break
         with contextlib.suppress(Exception):
@@ -219,7 +223,7 @@ def main() -> None:
                 flag = "first" if r["first"] else "ok" if r["right"] else "MODEL" if r["got"] == "(model needed)" else "WRONG"
                 print(f"{flag:6}{r['id']:28}{str(r['role']):9}{r['s']:6}s was {r['was_s']:6}s {str(r['how'])[:16]:17}{r['got'][:40]!r}"
                       + ("" if flag in ("ok", "first") and "-v" not in sys.argv else f"  want {r['want']!r} why {r['why']}")
-                      + ("\n        " + " | ".join(r["steps"]) + f" | open {r['open']} {json.dumps(r.get('note'), ensure_ascii=False)}" if "-v" in sys.argv else ""), flush=True)
+                      + ("\n        " + " | ".join(r["steps"]) + f" | {r.get('plain')} | open {r['open']} {json.dumps(r.get('note'), ensure_ascii=False)}" if "-v" in sys.argv else ""), flush=True)
     rep = [r for r in done if not r["first"]]
     ok = [r for r in rep if r["right"]]
     print(f"repeats {len(rep)}: right with no model at the wheel {len(ok)}, needed the model {sum(r['got'] == '(model needed)' for r in rep)}, "

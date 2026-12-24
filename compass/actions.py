@@ -1340,6 +1340,7 @@ class Trace:
     phases: dict[str, float] = field(default_factory=dict)  # phase -> cumulative seconds (open, route, replay, observe, model, act, fallback)
     downloads: list[dict[str, Any]] = field(default_factory=list)
     private: bool = False  # signed-in/private session trace: always redacted and marked isolated
+    plain: bool = False  # the steps ran on the pages as the site sends them, without scripts
 
     def at(self) -> float:
         """Seconds into the run. Every step and turn has the moment it ended, so time spent between them shows."""
@@ -2002,7 +2003,17 @@ class Tab:
     def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
         busy = getattr(self.session, "_busy", None)
 
+        def plain(tab):
+            end = time.monotonic() + 10
+            while busy and busy.leaving() and time.monotonic() < end:
+                tab.wait_for_timeout(10)
+            with contextlib.suppress(Exception):
+                tab.wait_for_load_state("load", timeout=5000)
+            return str(tab.url or "")
+
         def work(tab):
+            if self.web.plain:
+                return plain(tab)
             try:
                 tab.wait_for_load_state("domcontentloaded", timeout=int(most_s * 1000))
             except Exception:  # noqa: BLE001
@@ -2808,7 +2819,7 @@ class Tab:
 
     def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0) -> bool:
         """Poll until ``pred`` holds. With ``quiet_s``, give up early once the page has not changed for that long."""
-        end = time.monotonic() + most_s
+        end = time.monotonic() + (min(most_s, 0.15) if self.web.plain else most_s)
         last, since = None, time.monotonic()
         busy = getattr(self.session, "_busy", None)
         while True:
@@ -2828,7 +2839,7 @@ class Tab:
                 return False
             if now > end and not (busy and busy.leaving()):
                 return False
-            self.on(lambda tab: tab.wait_for_timeout(100))
+            self.on(lambda tab: tab.wait_for_timeout(15 if self.web.plain else 100))
 
     def status(self) -> int:
         return getattr(self.session, "_status", 200)

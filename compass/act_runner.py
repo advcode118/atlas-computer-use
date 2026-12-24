@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
-from compass import choose, sessions, several
+from compass import choose, plain, sessions, several
 from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
@@ -549,9 +549,16 @@ class ActionRunner:
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
                         and s["summary"] == skill["summary"] and how != "related"]
                 t_rep = time.monotonic()
-                tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
-                                                                 by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
-                                                                 exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
+                steer = {"by_position": how not in ("routed", "alias") or same_place_asked(skill, task, values), "exact": how == "exact",
+                         "begin": url if (by_id := ":id}" in skill["start_url"]) else "", "headed": by_id}
+                fast = plain.replay(self, task, url, skill, values, **steer) if login is None and not basic and not self.picture and not alts and how != "related" else None
+                if fast is not None:
+                    web.close()
+                    web, trace_of, got = fast
+                    trace.steps, trace.open_s, trace.plain = trace_of.steps, trace_of.open_s, True
+                    tab, ok, why, answer, line, skill = got
+                else:
+                    tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts, **steer,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
@@ -559,6 +566,8 @@ class ActionRunner:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
                     if tab.picked and learn and login is None:
                         self._keep_picks(skill, tab.picked)
+                    if learn and login is None and not basic and not alts and tab.table is None and how != "related":
+                        plain.try_later(self, task, url, skill, values, str(answer), line, list(web.fetched))
                     if how == "routed" and learn and login is None:
                         self._also_said(skill, task, values)
                     if how not in ("exact", "related") and learn:
@@ -1997,7 +2006,7 @@ class ActionRunner:
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
-                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
+                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "fetched": list(tab.web.fetched), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
 
     def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict], about: list[str], text: str) -> dict[str, Any] | None:
         """Where one value of a table came from: a page noted earlier, the page now, or the task's own words. ``about``: the other
@@ -2264,6 +2273,8 @@ class ActionRunner:
         if fixed:
             skill["fixed"] = sorted(fixed.values())
         self.eng.store.save_action_skill(skill, replaces=replaces)
+        if not secret and not out.get("table"):
+            plain.try_later(self, task, url, skill, params, str(out["answer"]), str(out.get("evidence") or ""), out.get("fetched") or [])
         spans = spans_for(task, params)
         if spans is not None:
             self.eng.store.save_action_pointer(key, skill["skill_id"], spans)

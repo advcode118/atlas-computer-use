@@ -283,3 +283,14 @@ The first full test run on them failed six tests: the card rule also fired on pa
 4. Spent before set 4: $89.30 of the $100 on the shared ledger (`~/.cu-optimisation/openai-spend-compass-v1.json`). At least $4 stays unspent after set 4.
 
 Not to be done without Alex: a release, PyPI, the website, the old trace files.
+
+## 10. Bolder speed experiments (24 Dec)
+
+Where the time of a repeat goes, blind set 23 (48 right repeats, mean 6.2 s, Browser Use 15.1 s): 37% in the 13 that ran saved steps and then needed a repair (8.5 s each), 22% in the 9 that started from scratch (7.3 s), 17% in the 6 put together from pieces (8.6 s), 15% in the 14 that needed no model (3.2 s), 8% in the 6 where only the route was chosen by a model (3.8 s). By activity: the pages 40%, choosing the route 15%, the model at the wheel and reading the rest. If every repeat needed no model: 4.7x as fast as Browser Use. If its page time halved as well: about 8x.
+
+An opened page (10 sites, quiet computer): the site's answer 0.12 s, the document there after 0.41 s, act_start as a whole 1.11 s. So 0.7 s of 1.1 s is Compass.
+
+| Experiment | Rule set before | Result |
+|---|---|---|
+| Keep scripts, styles and images between tasks | Keep if later visits are at least 15% faster | Dropped: 1.34 s with it, 1.11 s before |
+| Replay on the page without its scripts | Keep if at least 40% of the repeats that need no model also give the same answer that way, in at most half the time, none wrong | Dropped (branch `compass/plain-pages`). Where it works it is 4 times as fast (0.65 s against 2.4 s), but once a route may only use it when the page's scripts fetch no data of their own (else a newer price or stock could be missed), it fits 8 of 34 repeats, 2 sites of 11. Without that rule 11 of 34 as saved, perhaps 19 with a way of reading learned for the plain page: too few, and not safe. |
