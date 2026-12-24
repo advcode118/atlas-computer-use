@@ -123,7 +123,7 @@ DOES = {
     "again and again": f"<script>setInterval(()=>fetch('/api/claim',{POST}).catch(()=>0),60)</script>",
     "beacon": "<script>navigator.sendBeacon('/api/claim','x')</script>",
     "beacon on leaving": "<script>for(const e of ['pagehide','unload','visibilitychange'])addEventListener(e,()=>navigator.sendBeacon('/api/claim','x'))</script>",
-    "post on leaving": f"<script>for(const e of ['pagehide','unload','visibilitychange'])addEventListener(e,()=>fetch('/api/claim',{{method:'POST',body:'x',keepalive:true}}))</script>",
+    "post on leaving": "<script>for(const e of ['pagehide','unload','visibilitychange'])addEventListener(e,()=>fetch('/api/claim',{method:'POST',body:'x',keepalive:true}))</script>",
     "a post for later": "<script>if(window.fetchLater)fetchLater('/api/claim',{method:'POST',body:'x',activateAfter:100})</script>",
     "frame": "<iframe width=200 height=100 src='/inner'></iframe>",
     "form in a frame": "<iframe name=f width=200 height=100></iframe><form id=g target=f action=/api/claim method=post><input name=a></form><script>g.submit()</script>",
