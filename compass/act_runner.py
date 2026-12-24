@@ -1291,6 +1291,7 @@ class ActionRunner:
         line = {n for n in re.findall(r"\{(\w+)\}", str(spec.get("pre") or "")) if got[2] == "line" and re.search(r"\} \w+[^{}]* $", str(spec["pre"]))
                 and _low(got[1]).startswith(_low(fill_in(spec["pre"], values) + got[0]))}
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
+        line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
         values = {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
