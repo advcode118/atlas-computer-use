@@ -231,12 +231,17 @@ def test_a_route_the_client_chose_for_words_that_only_look_the_same(tmp_path, si
     assert set(_given(acts.start(asked, f"{url}/", values={"x": "Juno"}))) <= {_line("Return fare", "Juno")}  # what the page says under that very label, or nothing
 
 
-def test_the_pages_own_facts_beside_a_card_are_its_own(tmp_path, site):  # noqa: F811
-    """A reviewer's card before the facts, a list of other things after them: neither takes the facts away from the page."""
+@pytest.mark.parametrize("has", ["card", "table", "wiki"])
+def test_the_pages_own_facts_beside_a_card_are_its_own(tmp_path, site, has):  # noqa: F811
+    """A reviewer's card before the facts, a list of other things after them: neither takes the facts away from the page. Nor do a linked
+    heading in a cell of the table of facts, and the "edit" link that a wiki has in every heading."""
+    fact = {"card": "<div><a href='/author/ann'><h3>Ann Lee</h3></a><p>This is what I would take along on every single one of my trips.</p></div><ul><li>Stock: %s</li></ul>",
+            "table": "<table><tr><td><h3>Type</h3></td><td><h3><a href='/types/7'>VII</a></h3></td></tr><tr><td>Weight</td><td>9</td></tr></table><table><tr><td><h3>Type</h3></td><td><h3><a href='/types/7'>VII</a></h3></td></tr><tr><td colspan=2>Stock: %s</td></tr></table>",
+            "wiki": "<h2>In numbers <span>[<a href='/edit?s=1'>edit</a>]</span></h2><p>Stock: %s</p>"}[has]
+
     def at(path, q):
         x = q.get("q")
-        return FORM if path == "/" else (f"<header><h1>{x}</h1></header><section><div><a href='/author/ann'><h3>Ann Lee</h3></a><p>{x} is what I would take along on every single one of my trips.</p></div>"
-                                         f"<ul><li>Stock: {_line('Stock', x)}</li></ul><h2><a href='/all'>Others like it</a></h2><p>Many</p></section>")
+        return FORM if path == "/" else (f"<header><h1>{x}</h1></header><section>{fact % _line('Stock', x)}<h2><a href='/all'>Others like it</a></h2><p>Many</p></section>")
     url, acts = site(at), AgentActions(_eng(tmp_path, Actor([])))
     _learned(acts, f"{url}/", "Find {item} and tell me its stock", {"item": "Vesta"}, [("fill", "Find", "Vesta"), SEARCH], f"Stock: {_line('Stock', 'Vesta')}")
     assert _given(acts.start("Find Juno and tell me its stock", f"{url}/", values={"item": "Juno"})) == [_line("Stock", "Juno")]

@@ -573,11 +573,13 @@ _LABEL = r"""
       x.hasAttribute('aria-pressed') || x.hasAttribute('aria-selected') || x.search && x.origin === location.origin && x.pathname === location.pathname);
     return picks.length > 1; };
   // Is this about another thing than the page: in a block without the page's own heading, under a heading that is a link to
-  // somewhere else (a card)? Gives what that block is called. A heading inside a block of its own next to this one says nothing here.
-  const apart = e => { for (let p = e; p && p !== document.body && p.tagName !== 'MAIN'; p = p.parentElement) {
+  // somewhere else (a card)? Gives what that block is called. A heading inside a block of its own next to this one says nothing here,
+  // nor does one in a cell of a table's row beside others, nor a link that is not the heading's name ("Origin [edit]").
+  const apart = e => { const past = []; for (let p = e; p && p !== document.body && p.tagName !== 'MAIN'; p = p.parentElement) {
       if (p.querySelector('h1')) return '';
-      const h = [...p.querySelectorAll('h2,h3,h4,h5,h6,[role=heading]')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING).pop(); if (!h) continue;
-      let c = h; while (c.parentElement !== p) c = c.parentElement; if (low(c.innerText).length > low(h.innerText).length + 40) continue; const a = h.closest('a[href]') || h.querySelector('a[href]');
+      const h = [...p.querySelectorAll('h2,h3,h4,h5,h6,[role=heading]')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !past.some(b => b.contains(x))).pop(); if (!h) continue;
+      let c = h; while (c.parentElement !== p) c = c.parentElement; if (low(c.innerText).length > low(h.innerText).length + 40 || /^T(R|ABLE|BODY|HEAD)$/.test(c.tagName) && low(c.innerText) !== low(h.innerText)) { past.push(c); continue; }
+      const a = h.closest('a[href]') || [...h.querySelectorAll('a[href]')].find(x => low(x.innerText) && low(x.innerText).length * 2 >= low(h.innerText).length && low(h.innerText).startsWith(low(x.innerText)));
       return a && a.href.split('#')[0] !== location.href.split('#')[0] ? low(h.innerText) || ' ' : ''; }
     return ''; };
   // The name right before it in running text: "Order: <a>Boletales</a> - Family: <a>Boletaceae</a>".
