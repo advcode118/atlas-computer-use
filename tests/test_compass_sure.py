@@ -175,9 +175,10 @@ def test_a_number_that_a_slow_script_counts_up_is_not_read_on_its_way(tmp_path, 
     url, acts = site(at), AgentActions(_eng(tmp_path, Actor([])))
     task = "How many for {people} people?"
     sid = acts.start(task.format(people="8"), f"{url}/", values={"people": "8"})["session_id"]
-    for verb, name, value in (("fill", "Find", "8"), SEARCH, ("wait", "", "3")):
+    for verb, name, value in (("fill", "Find", "8"), SEARCH):
         el = next((e["i"] for e in acts._sessions[sid].obs["els"] if name and e.get("name") == name), -1)
         acts.step(sid, [{"verb": verb, "el": el, "value": value}])
+    time.sleep(2.5)  # the client looked late: no step of the route waits for the number
     said = f"8 {unit}".strip()
     assert acts.done(sid, said, f"Needed: {said}")["learned"]
     for n in (12, 40):

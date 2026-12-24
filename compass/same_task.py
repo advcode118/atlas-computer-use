@@ -111,7 +111,7 @@ def hides_other(task: str, said: str, values: dict[str, str], site: str = "", na
     a, b = words(task, values, site, named), words(_with_gaps(said, values), {}, site, named)
     if (set(a) ^ set(b)) & small or (" number of " in f" {' '.join(a)} ") != (" number of " in f" {' '.join(b)} "):
         return True
-    if {_stem(w) for w in set(a) - set(b)} & {_stem(w) for w in set(b) - set(a)}:
+    if {_stem(w) for w in set(a) - set(b)} & {_stem(w) for w in set(b) - set(a)} - {_stem(w) for n in values for w in re.findall(r"[a-z]+", n.lower())}:
         return True
     both = {w for w in set(a) & set(b) if w[0] != "{" and w not in _SAY_LITTLE}
     if [w for w in dict.fromkeys(a) if w in both] != [w for w in dict.fromkeys(b) if w in both]:

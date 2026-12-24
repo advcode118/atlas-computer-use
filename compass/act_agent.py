@@ -373,7 +373,7 @@ def _another(said: str, gap: str, name: str, value: str, task: str, given: dict[
     parts = lambda n: {_stem(w) for w in re.findall(r"[a-z]+", n.lower())}  # noqa: E731
     if parts(gap) & parts(name):  # "car price" for {price}: what stands right beside it must then be something the route says there
         said_there = parts(gap) | {w for x in its for part in x for w in part[:4]}
-        beside = {w for x in mine for w in (x[0][:1] + (x[1][1:2] if x[1][:1] and x[1][0] in _UNITS.values() else x[1][:1])) if w not in (".", "#") and w not in _PLAINLY | _LITTLE}
+        beside = {w for x in mine for w in (x[0][:1] + (x[1][1:2] if x[1][:1] and x[1][0] in _UNITS.values() else x[1][:1])) if w not in (".", "#", _stem("there"), _stem("here")) and w not in _PLAINLY | _LITTLE}
         return bool(beside - said_there)
     return len(mine) != 1 or len(its) != 1 or (mine[0][0][:2], (mine[0][1] + ["."])[:2]) != (its[0][0][:2], (its[0][1] + ["."])[:2])
 
