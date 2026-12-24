@@ -15,8 +15,7 @@ from compass.fields import when
 TURNS = 40  # pages of a calendar to turn before giving up
 
 # ([y, m, d], mark) -> {months, day, off, go, lists}: the months shown as [year, month], and the marked thing to click next.
-CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
-  document.querySelectorAll('[data-compass-day]').forEach(e => e.removeAttribute('data-compass-day'));
+_DATES_JS = r"""
   const langs = [...new Set([document.documentElement.lang || 'en', 'en'])]; const names = new Map();
   for (const l of langs) for (const month of ['long', 'short']) for (let i = 0; i < 12; i++) {
     let n = ''; try { n = new Intl.DateTimeFormat(l, {month}).format(new Date(2026, i, 15)); } catch (err) { continue; }
@@ -28,6 +27,9 @@ CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
     return yr && dd ? [+yr[1], names.get(k[1]), +dd[1]] : null; };
   const own = e => { for (const x of [e, ...e.querySelectorAll('*')]) for (const a of ['data-date', 'data-day', 'datetime', 'aria-label', 'title', 'data-iso', 'data-value']) {
     const got = x.getAttribute(a) && dateOf(x.getAttribute(a)); if (got) return got; } return null; };
+"""
+CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + "return (() => {" + _DATES_JS + r"""
+  document.querySelectorAll('[data-compass-day]').forEach(e => e.removeAttribute('data-compass-day'));
   const num = e => { const k = /^(\d{1,2})(?![\d:.,\/-])/.exec(norm(e.innerText || '')); return k && e.innerText.length <= 24 && +k[1] > 0 && +k[1] < 32 &&
     !e.innerText.trim().split(/\s*[\n\t]\s*/).slice(1).some(x => /^\d{1,2}$/.test(x)) ? +k[1] : 0; };  // a day, with its price maybe; not a week
   const small = [...every('td,button,a,span,div,li,abbr,[role=gridcell]')].filter(e => (e.innerText || '').length <= 24 && num(e) && vis(e) &&
@@ -92,6 +94,43 @@ CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
   return out; })(); }"""
 
 AT_JS = "el => (" + CALENDAR_JS + ")([0, 0, 0, 'at', el])"  # what a person's click on ``el`` means in a calendar
+
+# A page that shows a whole month with something in each day: the cell of one day, when the days of exactly one month stand there, in
+# order, and the page says over them which month of which year that is. With ``answer``: the way to it in that cell. With ``way``: what stands there.
+DAY_CELL_JS = "([y, m, d, answer, way]) => {" + _PRELUDE + "return (() => {" + _DATES_JS + r"""
+  const week = new Map(); for (const l of langs) for (const weekday of ['long', 'short', 'narrow']) for (let i = 0; i < 7; i++) {
+    let n = ''; try { n = low(new Intl.DateTimeFormat(l, {weekday}).format(new Date(2026, 1, 1 + i))).replace(/\./g, ''); } catch (err) { continue; }
+    for (const w of new Set([n, n.slice(0, 2)])) week.set(w, (week.get(w) || new Set()).add(i)); }
+  // 15 for "15", "Mar 15" and "Mon, 15 March"; -1 for a day of another month
+  const dayOf = e => { if ((e.textContent || '').length > 600) return 0; const line = low((e.innerText || '').trim().split('\n')[0]).split('\t')[0]; let day = 0, other = false;
+    for (const w of line.split(/[\s,.]+/).filter(w => /[\p{L}\p{N}]/u.test(w))) { const n = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(w); if (n) { if (day) return 0; day = +n[1]; }
+      else if (names.has(w)) other = names.get(w) !== m; else if (!week.has(w) || w.length < 2) return 0; }
+    return day < 1 || day > 31 ? 0 : other ? -1 : day; };
+  const boxes = new Map(); for (const e of every('td,[role=gridcell],li,div')) { const n = dayOf(e); if (!n || !vis(e)) continue;
+    const box = e.matches('td,[role=gridcell]') ? e.closest('table,[role=grid]') : above(e); if (box) boxes.set(box, [...(boxes.get(box) || []), [n, e]]); }
+  const runs = []; for (const kin of boxes.values()) { let run = []; const full = () => { if (run.length >= 28) runs.push(run); };
+    for (const [n, e] of kin) if (n === run.length + 1) run.push(e); else { full(); run = n === 1 ? [e] : []; } full(); }
+  if (runs.length !== 1 || runs[0].length !== new Date(y, m, 0).getDate()) return null;
+  const run = runs[0], cell = run[d - 1], says = own(cell); if (!cell || says && says.join() !== [y, m, d].join()) return null;
+  const tr = cell.closest('tr'), at = tr ? [...tr.cells].indexOf(cell) : -1, head = tr && [...tr.closest('table').rows].find(r => [...r.cells].filter(c => week.has(low(c.innerText).replace(/\./g, '').slice(0, 99))).length >= 7);
+  if (head && at >= 0 && [...tr.cells].every(c => c.colSpan === 1) && head.cells.length === tr.cells.length) {
+    const t = low(head.cells[at].innerText); if (!(week.get(t) || new Set()).has(new Date(y, m - 1, d).getDay())) return null; }
+  if (!says) {  // the nearest month with its year above the days, that is no link to another one
+    const link = 'a,button,[role=button],select,option,script,style,noscript,textarea';
+    const bare = e => { const out = [], walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest(link)) out.push(n.data); return low(out.join(' ')); };
+    const both = new RegExp('(?<![\\p{L}\\d])(' + word + ')\\.?,? ((?:19|20)\\d{2})(?!\\d)|(?<!\\d)((?:19|20)\\d{2}),? (' + word + ')(?![\\p{L}])', 'gu');
+    const above_ = every('*').filter(e => (e.textContent || '').length <= 160 && !e.closest(link) && !e.contains(run[0]) && (e.compareDocumentPosition(run[0]) & Node.DOCUMENT_POSITION_FOLLOWING) && vis(e));
+    let said = null; for (const e of above_.reverse()) { const got = [...bare(e).matchAll(both)].map(k => [+(k[2] || k[3]), names.get(k[1] || k[4])].join()); if (got.length) { said = new Set(got); break; } }
+    if (!said || said.size !== 1 || !said.has([y, m].join())) return null; }
+  const text = e => norm(e.innerText), line = low(text(cell)).length <= 200 ? text(cell) : text(cell).slice(0, 200);
+  const stable = c => c && !/\d|^(active|selected|hover|focus|open|show|today|current)$/i.test(c), kin = e => [...e.parentElement.children].filter(x => x.tagName === e.tagName && vis(x));
+  if (!way) { const want = low(answer), hits = [...cell.querySelectorAll('*')].filter(e => vis(e) && low(text(e)) === want), leaf = hits.filter(e => !hits.some(x => x !== e && e.contains(x)));
+    if (!want || leaf.length !== 1) return null; const e = leaf[0];
+    for (const c of [...e.classList].filter(stable)) { const sel = e.tagName.toLowerCase() + '.' + CSS.escape(c); if (cell.querySelectorAll(sel).length === 1) return {sel}; }
+    const path = []; for (let x = e; x !== cell; x = x.parentElement) path.unshift([x.tagName.toLowerCase(), kin(x).indexOf(x), kin(x).length, x.parentElement.children.length]); return {path}; }
+  let e = cell; if (way.sel) { const f = [...cell.querySelectorAll(way.sel)].filter(vis); e = f.length === 1 ? f[0] : null; }
+  else for (const [tag, k, n, all] of way.path) { const x = e && e.children.length === all ? [...e.children].filter(c => c.tagName.toLowerCase() === tag && vis(c)) : []; e = x.length === n ? x[k] : null; }
+  return e && text(e) ? {value: text(e), line} : null; })(); }"""
 
 
 def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:

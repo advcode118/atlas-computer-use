@@ -37,7 +37,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, MONTH_FORMS, NUMBER_FORMS, ONLY_MONTH, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, month_of, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -1018,7 +1018,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "id": lambda v: "",  # the site's own number for it: only an address the client gives has another one's
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
-    "digits": lambda v: (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
+    "digits": lambda v: "" if month_of(v) else (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
     # "#2a9d8f" -> "2a9d8f", "$250" -> "250", "20%" -> "20"
     "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else v.strip()[:-1].rstrip() if re.fullmatch(r"\d[\d.,]* ?[%$\u00a3\u20ac\u00a5]", v.strip()) else "",
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
@@ -1028,7 +1028,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "first": lambda v: (v.split() or [""])[0],
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
-    **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
+    "head": lambda v: v.split(",")[0].strip(),  # the "Reykjavik" that is typed for "Reykjavik, Iceland": see says_place
+    **DATE_FORMS, **MONTH_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
 }
 
 
@@ -1050,9 +1051,23 @@ def part_of(typed: str, params: dict[str, str]) -> str:
             got.append("{" + name + ":plain}")
         elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
+        elif len(typed) > 2 and re.fullmatch(r"[^\W\d_][^\d,]+, ?[^\W\d_][^\d]+", v) and _low(_PARTS["head"](v)) == _low(typed):
+            got.append("{" + name + ":head}")
         elif len(v.split()) > 1 and len(typed) > 2:
             got += ["{" + name + ":" + k + "}" for k in ("last", "first") if _low(_PARTS[k](v)) == _low(typed)]
     return got[0] if len(got) == 1 else ""
+
+
+def says_place(text: str, value: str) -> bool:
+    """Does the page say of which country (or state) a place is, as the task does: "Reykjav\u00edk, Iceland"? Only the place was typed, and
+    "Paris" for "Paris, Texas" finds the other one. A page that has the same name with something else after it does not say."""
+    bare = lambda x: "".join(c for c in unicodedata.normalize("NFKD", x) if not unicodedata.combining(c))  # noqa: E731
+    head, _, rest = (squash(x) for x in bare(value).partition(","))
+    if not rest:
+        return True
+    after = re.findall(r"(?<!\w)" + re.escape(head) + r"\s*,\s*(?=([^\W\d_][^\n]{0,80}))", bare(text), re.I)
+    after = [x for x in after if x[0].isupper() or _low(x).startswith(_low(rest))]  # "In Paris, the sun rises at ..."
+    return bool(after) and all(re.match(re.escape(_low(rest)) + r"(?!\w)", _low(x)) for x in after)
 
 
 def _filled(m: re.Match, values: dict[str, str]) -> str:
@@ -1232,7 +1247,7 @@ def _names_same(recorded: str, want: str, have: str) -> bool:
     return len(name) > 5 and _low(h[-1]).startswith(name + "-")
 
 
-_DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to)\d+\}")
+_DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to|ofmonth)\d+\}")
 
 
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
@@ -2839,6 +2854,23 @@ class Tab:
         from compass.calendars import AT_JS
         return self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, AT_JS)) or {}
 
+    def day_cell(self, answer: str, value: str) -> dict | None:
+        """Where the answer stands in the cell of a day in a calendar of a whole month, when that is the day ``value`` means."""
+        return self._by_day(value, answer, None)
+
+    def read_day(self, way: dict, value: str) -> dict | None:
+        """The same place in the cell of another day: {value, line}."""
+        return self._by_day(value, None, way)
+
+    def _by_day(self, value: str, answer: str | None, way: dict | None) -> dict | None:
+        from compass.calendars import DAY_CELL_JS
+        if not (day := when(value)):
+            return None
+        try:
+            return self.on(lambda tab: tab.evaluate(DAY_CELL_JS, [day.year, day.month, day.day, answer, way]))
+        except Exception:  # noqa: BLE001
+            return None
+
     def free(self, sel: str, most_s: float = 5.0) -> bool:
         """Can the control be used? One that a busy page has put away for a moment would not be sent with its form."""
         off = lambda tab: self._in(tab, sel).evaluate("(sel) => {" + DEEP_JS + " const e = allDeep(document, sel)[0]; return !e || e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true'; }", sel)  # noqa: E731
@@ -3265,6 +3297,15 @@ def acting_params(skill: dict) -> set[str]:
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own
     used.update(x for p in ans.get("pick") or [] for x in rx.findall(p["value"]))  # "under {price}": the choice is made by it
+    # nothing was given to the site with it: a box or a tick that is set makes many a page post how it is used, which is no such thing
+    given = any(st.get("commits") or st.get("sends") and not st.get("asks") and st.get("verb") in ("click", "press", "upload", "drag") for st in steps)
+    # A day of which only the month was put in ("2027-03") steers nothing by itself: the answer has to be read in the cell of that day
+    facts = [c.get("fact") or {} for r in ans.get("cells") or [] for c in r] or [ans]
+    told += " ".join(str(x.get(k) or "") for x in facts for k in ("pre", "post", "section", "cross", "beside")) + str(ans.get("pick") or "")
+    for n in [n for n, kind in (skill.get("kinds") or {}).items() if kind == "day" and n in used and n not in (skill.get("about") or [])]:
+        ways = set(re.findall(r"\{" + re.escape(n) + r"(?::(\w+))?\}", told))
+        if ways and ways <= ONLY_MONTH and (given or not all((x.get("by_day") or {}).get("param") == n for x in facts)):
+            used.discard(n)
     return used
 
 

@@ -75,6 +75,7 @@ from compass.actions import (
     COVERABLE,
     same_but_bracket,
     same_option,
+    says_place,
     undone,
     make_answer_spec,
     on_top,
@@ -989,7 +990,7 @@ class ActionRunner:
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
         if (spec.get("list") or {}).get("more"):
-            rows, off = tab.read_on(dict(spec["list"]), web._left(120.0)) if reacted and (exact or by_position) else ([], "")
+            rows, off = tab.read_on(dict(spec["list"]), web._left(120.0)) if reacted and (exact or by_position) and self._right_place(skill, tab.state()[1], values) else ([], "")
             trace.add(verb="read", ok=bool(rows), check=off or "passed", how="to the end")
             if rows:
                 table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows}
@@ -1037,6 +1038,11 @@ class ActionRunner:
         return tab, False, "answer_missing", None, "", skill
 
     @staticmethod
+    def _right_place(skill: dict, text: str, values: dict[str, str]) -> bool:
+        """Only "Paris" was typed for "Paris, Texas": is this not the one in France?"""
+        return all(says_place(text, str(values.get(n) or "")) for n in set(re.findall(r"\{(\w+):head\}", json.dumps(skill["steps"]))))
+
+    @staticmethod
     def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
         """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
@@ -1050,6 +1056,8 @@ class ActionRunner:
             if was["part"] == "all" and was["lead"] and (m := re.fullmatch(r"([^\W\d_]{1,5})[-\u2010\u2011 ]?\d+", str(values.get(n) or "").strip())) and (
                     m[1].casefold() != was["lead"]) and bare(values[n]) not in bare(text):
                 return False
+        if not ActionRunner._right_place(skill, text, values):
+            return False
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
         if skill.get("shown") and shows_other(skill, values, text):
             return False
@@ -1246,6 +1254,12 @@ class ActionRunner:
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
+        if way := spec.get("by_day"):
+            got = tab.read_day(way, str(values.get(way["param"]) or "")) or {}
+            if got and _low(got["value"]) not in old and (exact or bool(re.search(r"\d", got["value"])) == bool(re.search(r"\d", str(spec.get("answer") or "")))):
+                return got["value"], got["line"], "day"
+            if not exact:
+                return None, "", ""
         if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
             text = in_section(spec["section"], text, tab.sections(), values)
             if text is None:
@@ -1984,12 +1998,13 @@ class ActionRunner:
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
         ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
         el = tab.answer_el(answer, words)
+        days = [(n, way) for n, v in params.items() if fields.when(v) and (way := tab.day_cell(answer, v))]
         for a, b in ([] if el else ('""', "\u201c\u201d", "''")):  # the whole element is the answer in quotes
             if el := tab.answer_el(a + answer + b, words):
                 el["quoted"] = True
                 break
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el, "cross": tab.cross(answer, params)}
+                **({"by_day": {"param": days[0][0], **days[0][1]}} if len(days) == 1 else {}), "answer_el": el, "cross": tab.cross(answer, params)}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -2120,6 +2135,8 @@ class ActionRunner:
             if v_name is None and row["verb"] == "choose" and value and not row.get("gap") and len(said := [n for n, v in params.items() if same_but_bracket(value, v)]) == 1:
                 v_name = said[0]
             part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) or len(value) < 2 else part_of(value, params)
+            if part.endswith(":head}") and not says_place(out.get("final_text") or "", params[part[1:-6]]):
+                part = ""
             if part and not row.get("gap"):
                 parts[value] = part
             if v_name:
@@ -2335,6 +2352,10 @@ class ActionRunner:
             under = None
         answer_spec = make_answer_spec(got["answer"], under[1] if under else got["evidence"], out.get("final_text") or "", params,
                                        start_text=out.get("start_text") or "", el=dict(got["answer_el"]) if got.get("answer_el") else None)
+        if (got.get("by_day") or {}).get("param") in params:  # in a calendar of a month, in the cell of the day the task names
+            for k in ("col", "label"):
+                (answer_spec.get("el") or {}).pop(k, None)
+            return {**answer_spec, "by_day": got["by_day"]}, None
         if under:
             if answer_spec["kind"] == "literal":  # the whole line is the answer
                 answer_spec.update(kind="pattern", pre="", post="")
