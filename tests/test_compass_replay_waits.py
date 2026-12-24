@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
-from atlas.compass.pageweb import Web
+from atlas.compass.pageweb import _NO_DATA, Web
 from compass.act_agent import AgentActions
 from compass.act_runner import site_of
 from compass.guards import only_reads
@@ -292,7 +292,32 @@ def test_what_waits_for_a_yes_when_the_window_closes_is_not_sent(tmp_path, site,
     time.sleep(1.2)  # nobody looks at the page meanwhile
     ag.close(out["session_id"])
     time.sleep(0.4)
-    assert [x for x in srv.log if x[1] != "/favicon.ico"] == [("GET", "/")]
+    went = [x for x in srv.log if x[1] != "/favicon.ico"]
+    assert went == [("GET", "/")] or sends and "DELETE" not in does and len(went) == 2  # a task that may send may do that then too
+
+
+@pytest.mark.parametrize("name, first", [("Send", 0), ("Save", 0), ("Send", 0.3)])
+def test_what_was_allowed_and_comes_a_moment_after_the_click_is_not_lost_at_close(tmp_path, site, name, first):
+    """The page says "Sent" at once and sends a moment later; whoever drives it thinks meanwhile, and closes."""
+    does = "fetch('/note',{method:'POST',body:'x'})"
+    srv = site(lambda path, q, cookie: f"<h1>Notes</h1>{LONG}<button onclick=\"o.textContent='Sent';setTimeout(()=>{does},800)\">{name}</button><p id=o></p>")
+    ag = _agent(tmp_path)
+    out = ag.start("Send the note", srv.url + "/", allow_sends=True)
+    assert ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, name)}], ask=lambda about: True)["status"] == "driving"
+    time.sleep(2 + first)
+    ag.close(out["session_id"])
+    time.sleep(0.4)
+    assert srv.log.count(("POST", "/note")) == 1
+
+
+def test_adverts_are_not_waited_for_and_any_other_site_is():
+    of = lambda u: bool(_NO_DATA.search("".join(urlsplit(u)[1:3])))  # noqa: E731
+    for u in ("https://mc.yandex.com/webvisor/215359?x=1", "https://g.ezoic.net/detroitchicago/ce.gif", "https://t.teads.tv/track?a=1", "https://region1.google-analytics.com/g/collect?v=2",
+              "https://prebid-eu.production.adthrive.com/openrtb2/auction", "https://cdn.x.com/a/file-5928k-00004.ts", "https://o1.ingest.sentry.io/api/1/envelope/"):
+        assert of(u), u
+    for u in ("https://api.shop.com/price/12", "https://api.parcels.com/track/12", "https://d1.cloudfront.net/data.json", "https://x.algolia.net/1/indexes/a/query", "https://firestore.googleapis.com/v1/a",
+              "https://media.network.com/a", "https://teadsomething.com/a", "https://www.criteria.com/list", "https://api.site.com/analytics/page/3", "https://shop.com/teads.tv/x"):
+        assert not of(u), u
 
 
 def test_what_a_step_was_allowed_to_send_has_gone_before_the_window_closes(tmp_path, site):

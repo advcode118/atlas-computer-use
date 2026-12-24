@@ -48,6 +48,14 @@ OPENED_ACTS = re.compile(r"(?<![a-z])(?:cancel|vote|(?:un)?subscribe|delete|remo
                          r"|(?:(?<![a-z]-)|(?<=and-)|(?<=to-)|(?<=now-)|(?<=quick-)|(?<=click-)|(?<=auto-)|(?<=bill-))pay)(?![a-z])", re.I)  # not "sick-pay"
 _PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googletagmanager|scorecardresearch|quantserve|hotjar|clarity)\.|bat\.bing\.com/|px\.ads\.linkedin\.com/"
                      r"|(?:analytics|ct|t|p)\.(?:tiktok|pinterest|twitter|x|co)\b|google\.[a-z.]{2,6}/(?:ads|pagead)/)", re.I)
+# Adverts, visitor statistics and film: they go on for as long as a page is open and never bring what it is read for. By the
+# names of those who run them, or an address that only an advert auction has. Whoever is not known here may bring data.
+_NO_DATA = re.compile(
+    r"^[^/]*(?:^|\.)(?:(?:google-?analytics|googletagmanager|googlesyndication|googleadservices|doubleclick|2mdn|teads|ezoic|adthrive|rubiconproject|3lift|smartadserver|optable|criteo|pubmatic"
+    r"|openx|adnxs|amazon-adsystem|casalemedia|indexww|sharethrough|taboola|outbrain|quantserve|scorecardresearch|hotjar|mixpanel|amplitude|fullstory|bugsnag|liadm|id5-sync|33across|gumgum|sovrn|lijit|bidswitch"
+    r"|adsrvr|ttdcdn|demdex|omtrdc|brainlyads|trustedstack|akctvcontrol|smartlook|mouseflow|crazyegg|chartbeat|parsely|adform|yieldmo|connatix|primis)\.[a-z.]{2,6}"
+    r"|mc\.yandex\.(?:ru|com)|clarity\.ms|media\.net|ay\.delivery|nr-data\.net|sentry\.io|applicationinsights\.azure\.com|bat\.bing\.com|px\.ads\.linkedin\.com|(?:analytics|ct)\.(?:tiktok|pinterest)\.com)(?=/|$)"
+    r"|/openrtb2?/|/prebid\b|/g/collect\b|\.(?:m3u8|ts|m4s)$", re.I)
 # What a search or a query is posted with when it also changes something.
 _ALSO_ACTS = re.compile(r"""^\s*mutation\b|["']query["']\s*:\s*["'](?:\s|\\n)*mutation\b|(?:^|[&,{\s"'])(?:save|subscribe|newsletter|notify|alert|opt_?in)\w*["']?\s*[=:]\s*["']?(?:1|true|on|yes)\b""", re.I)
 
@@ -792,8 +800,11 @@ def _refuse_the_rest(where) -> None:
             where.set_offline(True)
 
 
-def _close_tab(tab, own_context, thread: BrowserThread | None = None) -> None:
+def _close_tab(tab, own_context, thread: BrowserThread | None = None, sends: bool = False) -> None:
     popups = thread._tab_popups.pop(tab, []) if thread is not None else []
+    if sends:  # what was said yes to may still wait here: it is judged as ever, and only the rest is refused
+        with contextlib.suppress(Exception):
+            tab.wait_for_timeout(100)
     for where in [own_context] if own_context is not None else [tab, *popups]:
         _refuse_the_rest(where)
     for popup in popups:
@@ -889,7 +900,9 @@ def _loading(tab) -> _Busy:
 
     def begun(request):
         if request.resource_type in ("xhr", "fetch"):
-            busy.add(request)
+            at = urlsplit(request.url)
+            if not (_NO_DATA.search(f"{at.hostname}{at.path}") and _other_site(request)):
+                busy.add(request)
         elif request.resource_type == "document" and request.is_navigation_request() and not _in_frame(request):
             busy.next_page.clear()
             busy.next_page[request] = time.monotonic()
@@ -1127,7 +1140,7 @@ class BrowserSession:
         """Close the tab (keeping the shared warm context alive). Safe to call twice."""
         if not self._closed:
             self._closed = True
-            shut = lambda _b: _close_tab(self._tab, self._own_context, self._thread)  # noqa: E731
+            shut = lambda _b: _close_tab(self._tab, self._own_context, self._thread, self._web._approved)  # noqa: E731
             try:
                 if self._stuck:
                     self._thread.submit(shut)  # if it ever wakes up
