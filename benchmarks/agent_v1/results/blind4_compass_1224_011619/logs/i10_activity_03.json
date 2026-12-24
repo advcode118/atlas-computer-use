@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find METs for snow shoeing at moderate effort, one decimal",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "values": {
+    "activity": "snow shoeing",
+    "effort": "moderate"
+   },
+   "look": "Winter"
+  },
+  "s": 3.31,
+  "chars": 1957,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"52c4c7f52ea347f9\",\"saved_steps\":{\"for\":\"Find MET value for playing the {activity}, one decimal\",\"done_with\":{\"activity\":\"snow shoeing\"},\"not_used\":{\"effort\":\"moderate\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording. Mind not_used: set it with act_step if it changes the answer.\"}\nURL: https://pacompendium.com/music-playing/\nTITLE: Music Playing – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/music-playing/\nELEMENTS (use the number in `el`):\n[0] link \"Compendium of Physical Activities\" href=/\n[2] link \"A WordPress.com Website\" href=https://wordpress.com/?ref=footer_custom_acom\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nMusic Playing\nSpecific Activity Code\tMET Value\tActivity Description\n10010\t1.8\tAccordion, sitting\n10020\t2.3\tCello, sitting\n10030\t2.3\tConducting orchestra, standing\n10035\t2.5\tDouble bass, standing\n10040\t3.8\tDrums, sitting\n10045\t3.0\tDrumming (e.g., bongo, conga, benbe), moderate, sitting\n10048\t8.3\tDrumming, concert/live show\n10050\t2.0\tFlute, sitting\n10060\t1.8\tHorn, standing\n10070\t2.3\tPiano, sitting\n10074\t2.0\tPlaying musical instruments, general\n10077\t2.0\tOrgan, sitting\n10080\t3.5\tTrombone, standing\n10090\t2.5\tTrumpet, standing\n10100\t2.5\tViolin, sitting\n10110\t1.8\tWoodwind instruments, sitting\n10115\t1.8\tBrass instruments, sitting\n10120\t2.0\tGuitar, classical, folk, sitting\n10125\t3.0\tGuitar, rock and roll band, standing\n10130\t4.0\tMarching band, baton twirling, walking, moderate pace, general\n10131\t5.5\tMarching band, playing an instrument, walking, brisk pace, general\n10135\t3.5\tMarching band, drum major, walking\nSpecific Activity Codes in red are estimated MET values. All other v\n…(more text below)\n(No line says \"Winter\".)\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "52c4c7f52ea347f9",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://pacompendium.com/winter-activities/"
+    }
+   ]
+  },
+  "s": 0.53,
+  "chars": 845,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"52c4c7f52ea347f9\",\"did\":[\"- goto = \\\"https://pacompendium.com/winter-activities/\\\" -> ok\"]}\nURL: https://pacompendium.com/winter-activities/\nTITLE: Winter Activities – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/winter-activities/\nELEMENTS (use the number in `el`):\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nWinter Activities\nSpecific Activity Code\tMET Value\tActivity Description\n19005\t7.5\tDog sledding, mushing\n\n…\nLINES THAT SAY \"Winter\":\nCompendium of Physical Activities\nQuantifying Physical Activity Energy Expenditure\nWinter Activities\nSpecific Activity Code\tMET Value\tActivity Description\n19005\t7.5\tDog sledding, mushing\n(3 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "52c4c7f52ea347f9",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "snow shoeing"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 388,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"52c4c7f52ea347f9\"}\n19174\t7.3\tSkiing, Alpine skiing high-intensity training\n19180\t7.0\tSledding, tobogganing, bobsledding, luge (Taylor Code 370)\n19190\t5.3\tSnow shoeing, moderate effort\n19192\t10.0\tSnow shoeing, vigorous effort\n19200\t3.8\tSnowmobiling, driving, moderate pace, flat land\n19201\t7.5\tsnowboarding, recreational, moderate pace, mountain"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "52c4c7f52ea347f9",
+   "answer": "5.3",
+   "evidence": "19190\t5.3\tSnow shoeing, moderate effort"
+  },
+  "s": 0.33,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5.3\",\"evidence\":\"19190 5.3 Snow shoeing, moderate effort\",\"url\":\"https://pacompendium.com/winter-activities/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

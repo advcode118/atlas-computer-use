@@ -1,0 +1,58 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find monthly payment on $18,500 at 6.4% over 48 months",
+   "start_url": "https://www.dinkytown.net/java/amortizing-loan-calculator.html",
+   "values": {
+    "loan": "18,500",
+    "interest": "6.4",
+    "months": "48"
+   }
+  },
+  "s": 3.75,
+  "chars": 4641,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3d3dd9934c6e9ac7\"}\nURL: https://www.dinkytown.net/java/amortizing-loan-calculator.html\nTITLE: Amortizing Loan Calculator\nALERTS: Calculate: Calculate Payment Amount | Loan amount:* Enter an amount between $0 and $100,000,000 ? $0 $10k $100k $1m | Monthly payment: ? | Interest rate:* Enter an amount between 0% and 36% ? 0% 12% 24% 36% | Term in months:* Enter an amount between 1 and 480 ? 1 161 320 480\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): canvas \"Line Graph: Balances for a $15,000.00 loan: Please use the c\" rect=(44,863,846x350)\nELEMENTS (use the number in `el`):\n[0] textbox \"Search Calculators\" type=search\n[1] button \"Search\" near \"Order Calculators\"\n[2] link \"Order Calculators\"\n[4] link \"Calculators\"\n[8] img \"Loan Calculators\" near \"all loan calculators\"\n[9] link \"all loan calculators\" near \"Enter your desired payment - and the tool will calculate you\"\n[10] link \"Put this on your site!\"\n[11] button \"Additional Functions\" near \"Monthly loan payment is $343.14 for 60 payments at 13.24%.\"\n[12] button \"Define: Additional functions\" near \"Monthly loan payment is $343.14 for 60 payments at 13.24%.\"\n[13] button \"Calculate\" near \"Monthly loan payment is $343.14 for 60 payments at 13.24%.\" value=\"Calculate\"\n[14] button \"View Report\" near \"Monthly loan payment is $343.14 for 60 payments at 13.24%.\" value=\"View Report\"\n[15] button \"Loan inputs:\" expanded\n[16] radio \"Payment\" type=radio near \"Amount\" value=\"on\" checked\n[17] radio \"Amount\" type=radio near \"Payment\" value=\"on\" unchecked\n[18] button \"Define: Loan amount\" near \"Loan amount:*\"\n[19] textbox \"Loan amount:*This entry is required.Enter an amount between $0 and $100,000,000\" value=\"$15,000\"\n[20] slider \"Loan amount slider\" type=range near \"$0\" value=\"35.18\"\n[21] button \"Define: Monthly payment\" near \"Monthly payment:\"\n[22] textbox \"Monthly payment:Enter an amount between $0.00 and $100,000,000.00\" value=\"$343.14\" disabled\n[23] button \"Define: Interest rate\" near \"Interest rate:*\"\n[24] textbox \"Interest rate:*This entry is required.Enter an amount between 0% and 36%\" value=\"13.24%\"\n[25] slider \"Interest rate slider\" type=range near \"0%\" value=\"36.77\"\n[26] button \"Define: Term in months\" near \"Term in months:*\"\n[27] textbox \"Term in months:*This entry is required.Enter an amount between 1 and 480\" value=\"60\"\n[28] slider \"Term in months slider\" type=range near \"161\" value=\"12.32\"\n[29] button \"Balances for a $15,000.00 loan\" near \"Line Graph: Please use the calculator's report to see detail\" expanded\n[30] button \"Total Principal and Interest by Payment\" near \"Stacked Column Graph: Please use the calculator's report to \"\n[31] link \"Amortizing Loan Calculator\"\n[32] link \"Home Equity Line of Credit\"\n[33] link \"Loan Comparison Calculator\"\n[34] link \"Loan Early Payoff Calculator\"\nPAGE TEXT:\n[Skip to Content]\nSearch\nOrder Calculators\nall loan calculators\nAmortizing Loan Calculator\nEnter your desired payment - and the tool will calculate your loan amount. Or, enter the loan amount and the tool will calculate your monthly payment. You can then examine your principal balances by payment, total of all payments made, and total interest paid.\nPut this on\nyour site!\nBy changing any value in the following form fields, calculated values are immediately provided for displayed output values. Click the view report button to see all of your results.\n?\nMonthly loan payment is $343.14 for 60 payments at 13.24%.\n*indicates required.\nLoan inputs:\nCalculate:\nCalculate\nPayment\nAmount\nLoan amount:*\nEnter an amount between $0 and $100,000,000\n?\n$0\n$10k\n$100k\n$1m\nMonthly payment:\n?\nInterest rate:*\nEnter an amount between 0% and 36%\n?\n0%\n12%\n24%\n36%\nTerm in months:*\nEnter an amount between 1 and 480\n?\n1\n161\n320\n480\nTotal interest paid:\n$5,588.60\nTotal payments:\n$20,588.60\nBalances for a $15,000.\n…(further down)\nBalances for a $15,000.00 loan\nTotal Principal and Interest by Payment\nStacked Column Graph: Please use the calculator's report to see detailed calculation results in tabular form.\nTotal Principal and Interest by Payment\nAmortizing Loan Calculator Definitions\nMonthly payment\nMonthly payment for this loan.\nTerm in months\nNumber of months for this loan.\nLoan amount\nTotal amount of your loan.\nInterest rate\nAnnual interest rate for this loan. Interest is calculated monthly on the current outstanding balance of your loan at 1/12 of the annual rate.\nNo recent calculations yet\nCalculations you run will appear here with your saved inputs.\n…(more text below)\n(6 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "3d3dd9934c6e9ac7",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 19,
+     "value": "18,500"
+    },
+    {
+     "verb": "fill",
+     "el": 24,
+     "value": "6.4"
+    },
+    {
+     "verb": "fill",
+     "el": 27,
+     "value": "48"
+    },
+    {
+     "verb": "click",
+     "el": 13
+    }
+   ]
+  },
+  "s": 1.69,
+  "chars": 5292,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3d3dd9934c6e9ac7\",\"did\":[\"- fill textbox \\\"Loan amount:*This entry is required.Enter an amount between $0 and $100,000,000\\\" = \\\"18,500\\\" -> ok\",\"- fill textbox \\\"Interest rate:*This entry is required.Enter an amount between 0% and 36%\\\" = \\\"6.4\\\" -> ok\",\"- fill textbox \\\"Term in months:*This entry is required.Enter an amount between 1 and 480\\\" = \\\"48\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.dinkytown.net/java/amortizing-loan-calculator.html\nTITLE: Amortizing Loan Calculator\nALERTS: Calculate: Calculate Payment Amount | Loan amount:* Enter an amount between $0 and $100,000,000 ? $0 $10k $100k $1m | Monthly payment: ? | Interest rate:* Enter an amount between 0% and 36% ? 0% 12% 24% 36% | Term in months:* Enter an amount between 1 and 480 ? 1 161 320 480\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): canvas \"Line Graph: Balances for a $18,500.00 loan: Please use the c\" rect=(44,863,846x350)\nELEMENTS (use the number in `el`):\n[0] textbox \"Search Calculators\" type=search\n[1] button \"Search\" near \"Order Calculators\"\n[2] link \"Order Calculators\"\n[4] link \"Calculators\"\n[8] img \"Loan Calculators\" near \"all loan calculators\"\n[9] link \"all loan calculators\" near \"Enter your desired payment - and the tool will calculate you\"\n[10] link \"Put this on your site!\"\n[11] button \"Additional Functions\" near \"Monthly loan payment is $437.87 for 48 payments at 6.4%.\"\n[12] button \"Define: Additional functions\" near \"Monthly loan payment is $437.87 for 48 payments at 6.4%.\"\n[13] button \"Calculate\" near \"Monthly loan payment is $437.87 for 48 payments at 6.4%.\" value=\"Calculate\"\n[14] button \"View Report\" near \"Monthly loan payment is $437.87 for 48 payments at 6.4%.\" value=\"View Report\"\n[15] button \"Loan inputs:\" expanded\n[16] radio \"Payment\" type=radio near \"Amount\" value=\"on\" checked\n[17] radio \"Amount\" type=radio near \"Payment\" value=\"on\" unchecked\n[18] button \"Define: Loan amount\" near \"Loan amount:*\"\n[19] textbox \"Loan amount:*This entry is required.Enter an amount between $0 and $100,000,000\" value=\"$18,500\"\n[20] slider \"Loan amount slider\" type=range near \"$0\" value=\"36.48\"\n[21] button \"Define: Monthly payment\" near \"Monthly payment:\"\n[22] textbox \"Monthly payment:Enter an amount between $0.00 and $100,000,000.00\" value=\"$437.87\" disabled\n[23] button \"Define: Interest rate\" near \"Interest rate:*\"\n[24] textbox \"Interest rate:*This entry is required.Enter an amount between 0% and 36%\" value=\"6.4%\"\n[25] slider \"Interest rate slider\" type=range near \"0%\" value=\"17.78\"\n[26] button \"Define: Term in months\" near \"Term in months:*\"\n[27] textbox \"Term in months:*This entry is required.Enter an amount between 1 and 480\" value=\"48\"\n[28] slider \"Term in months slider\" type=range near \"161\" value=\"9.81\"\n[29] button \"Balances for a $18,500.00 loan\" near \"Line Graph: Please use the calculator's report to see detail\" expanded\n[30] button \"Total Principal and Interest by Payment\" near \"Stacked Column Graph: Please use the calculator's report to \"\n[31] link \"Amortizing Loan Calculator\"\n[32] link \"Home Equity Line of Credit\"\n[33] link \"Loan Comparison Calculator\"\n[34] link \"Loan Early Payoff Calculator\"\nPAGE TEXT:\n[Skip to Content]\nSearch\nOrder Calculators\nall loan calculators\nAmortizing Loan Calculator\nEnter your desired payment - and the tool will calculate your loan amount. Or, enter the loan amount and the tool will calculate your monthly payment. You can then examine your principal balances by payment, total of all payments made, and total interest paid.\nPut this on\nyour site!\nBy changing any value in the following form fields, calculated values are immediately provided for displayed output values. Click the view report button to see all of your results.\n?\nMonthly loan payment is $437.87 for 48 payments at 6.4%.\n*indicates required.\nLoan inputs:\nCalculate:\nCalculate\nPayment\nAmount\nLoan amount:*\nEnter an amount between $0 and $100,000,000\n?\n$0\n$10k\n$100k\n$1m\nMonthly payment:\n?\nInterest rate:*\nEnter an amount between 0% and 36%\n?\n0%\n12%\n24%\n36%\nTerm in months:*\nEnter an amount between 1 and 480\n?\n1\n161\n320\n480\nTotal interest paid:\n$2,517.93\nTotal payments:\n$21,017.93\nBalances for a $18,500.00\n…(further down)\nBalances for a $18,500.00 loan\nTotal Principal and Interest by Payment\nStacked Column Graph: Please use the calculator's report to see detailed calculation results in tabular form.\nTotal Principal and Interest by Payment\nAmortizing Loan Calculator Definitions\nMonthly payment\nMonthly payment for this loan.\nTerm in months\nNumber of months for this loan.\nLoan amount\nTotal amount of your loan.\nInterest rate\nAnnual interest rate for this loan. Interest is calculated monthly on the current outstanding balance of your loan at 1/12 of the annual rate.\nNo recent calculations yet\nCalculations you run will appear here with your saved inputs.\n…(more text below)\n(6 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Loan amount:*This entry is required.Enter an amount between $0 and $100,000,000\": $18,500\nBox \"Monthly payment:Enter an amount between $0.00 and $100,000,000.00\": $437.87\nBox \"Interest rate:*This entry is required.Enter an amount between 0% and 36%\": 6.4%"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "3d3dd9934c6e9ac7",
+   "answer": "$437.87",
+   "evidence": "Monthly loan payment is $437.87 for 48 payments at 6.4%."
+  },
+  "s": 0.19,
+  "chars": 215,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$437.87\",\"evidence\":\"Monthly loan payment is $437.87 for 48 payments at 6.4%.\",\"url\":\"https://www.dinkytown.net/java/amortizing-loan-calculator.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

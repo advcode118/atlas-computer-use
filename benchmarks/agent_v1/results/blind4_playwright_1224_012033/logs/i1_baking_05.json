@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart"
+  },
+  "s": 0.72,
+  "chars": 461,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.kingarthurbaking.com/learn/ingredient-weight-chart');\n```\n### Page\n- Page URL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\n- Page Title: Ingredient Weight Chart | King Arthur Baking\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-21-05-178Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-04-460Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "Pears"
+  },
+  "s": 0.24,
+  "chars": 720,
+  "text": "### Result\nFound 1 match for \"Pears\":\n\n- generic [active] [ref=f12e1]:\n  - generic [ref=f12e4]:\n    - main [ref=f12e60]:\n      - article [ref=f12e67]:\n        - generic [ref=f12e68]:\n          - table [ref=f12e89]:\n            - rowgroup [ref=f12e96]:\n              - row [ref=f12e1311]:\n                ...\n                - cell \"5\" [ref=f12e1314]\n                - cell \"142\" [ref=f12e1315]\n              - row [ref=f12e1316]:\n                - cell \"Pears (peeled and diced)\" [ref=f12e1317]\n                - cell \"1 cup\" [ref=f12e1318]\n                - cell \"5 3/4\" [ref=f12e1319]\n                - cell \"163\" [ref=f12e1320]\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-21-04-460Z.log#L3"
+ }
+]

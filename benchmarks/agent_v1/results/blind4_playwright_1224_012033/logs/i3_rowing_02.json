@@ -1,0 +1,75 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.concept2.com/training/calorie-calculator"
+  },
+  "s": 0.48,
+  "chars": 290,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.concept2.com/training/calorie-calculator');\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-20-51-631Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "textbox|spinbutton|calculate"
+  },
+  "s": 0.03,
+  "chars": 3196,
+  "text": "### Result\nFound 6 matches for /textbox|spinbutton|calculate/:\n\n- generic [ref=f5e1]:\n  - generic [ref=f5e2]:\n    - main [ref=f5e71]:\n      - generic [ref=f5e75]:\n        - generic [ref=f5e98]:\n          - generic [ref=f5e123]:\n            - generic [ref=f5e124]:\n              - generic [ref=f5e125]: Calories\n              - generic [ref=f5e126]:\n                - generic [ref=f5e127]:\n                  - textbox \"Calories\" [ref=f5e128]:\n                    - /placeholder: \"0\"\n                  - group [aria-hidden]\n                - paragraph [ref=f5e129]: Enter the average calories/hour value from the PM.\n\n----\n\n- generic [ref=f5e1]:\n  - generic [ref=f5e2]:\n    - main [ref=f5e71]:\n      - generic [ref=f5e75]:\n        - generic [ref=f5e98]:\n          - generic [ref=f5e123]:\n            - generic [ref=f5e132]:\n              - generic [ref=f5e134]:\n                - generic [ref=f5e135]: Body Weight\n                - generic [ref=f5e136]:\n                  - generic [ref=f5e137]:\n                    - textbox \"Body Weight\" [ref=f5e138]:\n                      - /placeholder: \"0\"\n                    - group [aria-hidden]\n                  - paragraph [ref=f5e139]: Pounds\n              - paragraph [ref=f5e141]: OR\n              - generic [ref=f5e144]:\n                - generic [ref=f5e145]:\n                  - textbox \"Body Weight (Kg)\" [ref=f5e146]:\n                    - /placeholder: \"0\"\n                  - group [aria-hidden]\n                - paragraph [ref=f5e147]: Kilograms\n\n----\n\n- generic [ref=f5e1]:\n  - generic [ref=f5e2]:\n    - main [ref=f5e71]:\n      - generic [ref=f5e75]:\n        - generic [ref=f5e98]:\n          - generic [ref=f5e123]:\n            - generic [ref=f5e150]:\n              - generic [ref=f5e151]:\n                - generic [ref=f5e152]:\n                  - generic [ref=f5e153]: Workout Time\n                  - generic [ref=f5e154]:\n                    - generic [ref=f5e155]:\n                      - textbox \"Workout Time\" [ref=f5e156]:\n                        - /placeholder: \"0\"\n                      - group [aria-hidden]\n                    - paragraph [ref=f5e157]: Hours\n\n----\n\n- generic [ref=f5e1]:\n  - generic [ref=f5e2]:\n    - main [ref=f5e71]:\n      - generic [ref=f5e75]:\n        - generic [ref=f5e98]:\n          - generic [ref=f5e123]:\n            - generic [ref=f5e150]:\n              - generic [ref=f5e158]:\n                - generic [ref=f5e160]:\n                  - generic [ref=f5e161]:\n                    - textbox \"Workout Time (Minutes)\" [ref=f5e162]:\n                      - /placeholder: \"0\"\n                    - group [aria-hidden]\n                  - paragraph [ref=f5e163]: Minutes\n                - text: \":\"\n              - generic [ref=f5e166]:\n                - generic [ref=f5e167]:\n                  - textbox \"Workout Time (Seconds)\" [ref=f5e168]:\n                    - /placeholder: \"0\"\n                  - group [aria-hidden]\n                - paragraph [ref=f5e169]: Seconds\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 10 errors, 1 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-51-161Z.log#L1-L22"
+ },
+ {
+  "tool": "browser_fill_form",
+  "args": {
+   "fields": [
+    {
+     "name": "Calories",
+     "target": "f5e128",
+     "type": "textbox",
+     "value": "850"
+    },
+    {
+     "name": "Weight",
+     "target": "f5e138",
+     "type": "textbox",
+     "value": "185"
+    },
+    {
+     "name": "Minutes",
+     "target": "f5e162",
+     "type": "textbox",
+     "value": "40"
+    }
+   ]
+  },
+  "s": 0.14,
+  "chars": 273,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('textbox', { name: 'Calories' }).fill('850');\nawait page.getByRole('textbox', { name: 'Body Weight', description: 'Pounds' }).fill('185');\nawait page.getByRole('textbox', { name: 'Workout Time (Minutes)' }).fill('40');\n```"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "burned|\\b5[0-9]{2}\\b"
+  },
+  "s": 0.02,
+  "chars": 2528,
+  "text": "### Result\nFound 6 matches for /burned|\\b5[0-9]{2}\\b/:\n\n- generic [ref=f5e1]:\n  - generic [ref=f5e2]:\n    - main [ref=f5e71]:\n      - generic [ref=f5e75]:\n        - generic [ref=f5e98]:\n          - generic [ref=f5e102]:\n            - heading \"Calorie Calculator\" [level=1] [ref=f5e103]\n            - paragraph [ref=f5e104]: To determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\n            - paragraph [ref=f5e105]: \"To use this calculator, you need the following values:\"\n            - list [ref=f5e106]:\n              - listitem [ref=f5e107]: • Your weight.\n              - listitem [ref=f5e108]:\n                - text: • The\n                - strong [ref=f5e109]: average Calories/hour burned for your entire workout\n                - text: as displayed by your PM. See below for more information on how to find this on your PM.\n              - listitem [ref=f5e110]: • Your workout duration.\n            - heading \"Formula Used\" [level=2] [ref=f5e111]\n            - paragraph [ref=f5e112]: \"The formulas used in this calculator are as follows:\"\n            - list [ref=f5e113]:\n              - listitem [ref=f5e114]: • True Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\n              - listitem [ref=f5e115]: • Calorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\n            - heading \"Which Calorie Value Do I Use?\" [level=2] [ref=f5e116]\n            - paragraph [ref=f5e117]: To use this calculator, you need to obtain the Calorie value from the workout summary, NOT the Calorie value that you see on your last stroke/pull.\n          - generic [ref=f5e123]:\n\n----\n\n- generic [ref=f5e1]:\n  - generic [ref=f5e2]:\n    - main [ref=f5e71]:\n      - generic [ref=f5e75]:\n        - generic [ref=f5e98]:\n          - generic [ref=f5e123]:\n            - button \"Calculate\" [ref=f5e172] [cursor=pointer]\n            - paragraph [ref=f5e174]:\n              - strong [ref=f5e175]: \"0\"\n            - paragraph [ref=f5e176]: True Calories/hour burned\n            - paragraph [ref=f5e177]:\n              - strong [ref=f5e178]: \"0\"\n            - paragraph [ref=f5e179]: Calories burned during workout\n    - contentinfo \"Site Footer\" [ref=f5e180]:\n      - generic [ref=f5e185]:\n        - img \"Concept2 logo\" [ref=f5e187]"
+ },
+ {
+  "tool": "browser_click",
+  "args": {
+   "target": "f5e172"
+  },
+  "s": 1.1,
+  "chars": 404,
+  "text": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Calculate' }).click();\n```\n### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 11 errors, 1 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-20-58-616Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-20-51-161Z.log#L23"
+ },
+ {
+  "tool": "browser_snapshot",
+  "args": {
+   "target": "f5e178"
+  },
+  "s": 0.06,
+  "chars": 193,
+  "text": "### Page\n- Page URL: https://www.concept2.com/training/calorie-calculator\n- Page Title: Calorie Calculator\n- Console: 11 errors, 1 warnings\n### Snapshot\n```yaml\n- strong [ref=f5e178]: \"578\"\n```"
+ }
+]

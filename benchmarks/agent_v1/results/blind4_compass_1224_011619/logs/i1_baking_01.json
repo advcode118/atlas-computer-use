@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On the Ingredient Weight Chart, how many grams does 1 cup of diced leeks weigh?",
+   "start_url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart",
+   "values": {
+    "ingredient": "diced leeks",
+    "volume": "1 cup"
+   },
+   "look": "Leeks"
+  },
+  "s": 3.57,
+  "chars": 1127,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"56792995187e2276\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[83] link \"Mini Diced Ginger\" near \"Mini Diced Ginger 1/2 cup 2 1/2 73\"\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" expanded\n[151] button \"For Professional Bakers\" expanded\n[157] button \"Our Company\" expanded\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSAVE 20% ON ON-DEMAND BAKING CLASSES \nView your cart\nIngredient Weight Chart\nFor best results, we r\n…\nLINES THAT SAY \"Leeks\":\nKey Lime Juice\t1 cup\t8\t227\nLard\t1/2 cup\t4\t113\nLeeks (diced)\t1 cup\t3 1/4\t92\nLemon Crumbles\t1 cup\t6 1/3\t180\nLemon Curd\t1/2 cup\t4\t113\n(150 more elements/text omitted; use look or steps=[])"
+ }
+]

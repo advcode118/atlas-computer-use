@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find days to maturity for Waltham Butternut Squash",
+   "start_url": "https://www.highmowingseeds.com/organic-non-gmo-waltham-butternut-squash.html",
+   "values": {
+    "product": "Waltham Butternut Squash"
+   },
+   "look": "days"
+  },
+  "s": 5.01,
+  "chars": 230,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"105 DAYS\",\"evidence\":\"Days to Maturity: 105 DAYS\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-waltham-butternut-squash.html\",\"by\":\"saved route\",\"skill_id\":\"act_67afbe9778fb643b\"}"
+ }
+]

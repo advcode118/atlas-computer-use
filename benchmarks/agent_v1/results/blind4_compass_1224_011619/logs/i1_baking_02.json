@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find grams in 1 cup of packed almond paste on the Ingredient Weight Chart",
+   "start_url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart",
+   "values": {
+    "ingredient": "almond paste",
+    "quantity": "1 cup",
+    "form": "packed"
+   },
+   "look": "Almond Paste"
+  },
+  "s": 2.65,
+  "chars": 1263,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b05a1eddc4e554a3\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[19] link \"Almond Flour\" near \"Almond Flour 1 cup 3 3/8 96\"\n[20] link \"Almond paste (packed)\" near \"Almond paste (packed) 1 cup 9 1/8 259\" href=/recipes/diy-almond-paste-recipe\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" expanded\n[151] button \"For Professional Bakers\" expanded\n[157] button \"Our Company\" expanded\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSAVE 20% ON ON-DEMAND BAKING CLASSES \nView your cart\nIngredient Weight Chart\nFor best results, we r\n…\nLINES THAT SAY \"Almond Paste\":\nAlmond Flour\t1 cup\t3 3/8\t96\nAlmond meal\t1 cup\t3\t84\nAlmond paste (packed)\t1 cup\t9 1/8\t259\nAlmonds (sliced)\t1/2 cup\t1 1/2\t43\nAlmonds (slivered)\t1/2 cup\t2\t57\n(149 more elements/text omitted; use look or steps=[])"
+ }
+]

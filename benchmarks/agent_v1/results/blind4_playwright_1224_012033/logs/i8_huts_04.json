@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.doc.govt.nz/"
+  },
+  "s": 0.71,
+  "chars": 242,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.doc.govt.nz/');\n```\n### Page\n- Page URL: https://www.doc.govt.nz/\n- Page Title: Department of Conservation\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-22-09-551Z.yml)"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/mount-somers-area/things-to-do/huts/pinnacles-hut/"
+  },
+  "s": 1.43,
+  "chars": 596,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/mount-somers-area/things-to-do/huts/pinnacles-hut/');\n```\n### Page\n- Page URL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/mount-somers-area/things-to-do/huts/pinnacles-hut/\n- Page Title: Pinnacles Hut: Mount Somers area, Canterbury region\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-22-12-596Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-11-175Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "bunks"
+  },
+  "s": 0.15,
+  "chars": 381,
+  "text": "### Result\nNo matches found for \"bunks\".\n### Page\n- Page URL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/mount-somers-area/things-to-do/huts/pinnacles-hut/\n- Page Title: Pinnacles Hut: Mount Somers area, Canterbury region\n- Console: 55 errors, 0 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-11-175Z.log#L3-L56"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "bunk|19|beds"
+  },
+  "s": 0.04,
+  "chars": 4899,
+  "text": "### Result\nFound 10 matches for /bunk|19|beds/:\n\n- generic [ref=f11e2]:\n  - generic [ref=f11e5]:\n    - banner [ref=f11e6]:\n      - generic [ref=f11e9]:\n        - generic [ref=f11e10]:\n          - navigation \"Main Navigation\" [ref=f11e14]:\n            - list [ref=f11e15]:\n              - listitem [ref=f11e16]:\n                - generic [ref=f11e18] [cursor=pointer]:\n                  - link \"Parks & recreation\" [ref=f11e19]:\n                    - /url: /parks-and-recreation/\n                  - button \"Parks & recreation submenu\" [ref=f11e20]:\n                    - generic [ref=f11e21]:\n\n----\n\n- generic [ref=f11e2]:\n  - generic [ref=f11e5]:\n    - main [ref=f11e111]:\n      - generic [ref=f11e113]:\n        - generic [ref=f11e114]:\n          - generic [ref=f11e118]:\n            - generic [ref=f11e121]:\n              ...\n              - link \"View saved (0)\" [ref=f11e125] [cursor=pointer]:\n                - /url: /parks-and-recreation/my-saved-list/\n            - generic [ref=f11e127]:\n              - heading \"Introduction\" [level=2] [ref=f11e128]\n              - generic [ref=f11e129]: This is a serviced 19-bunk hut in the Mt Somers area.\n          - generic [ref=f11e131]:\n            - iframe [ref=f11e133]:\n              - generic [ref=f14e5]:\n\n----\n\n- generic [ref=f11e2]:\n  - generic [ref=f11e5]:\n    - main [ref=f11e111]:\n      - generic [ref=f11e113]:\n        - generic [ref=f11e114]:\n          - generic [ref=f11e131]:\n            - iframe [ref=f11e133]:\n              - generic [ref=f14e5]:\n                ...\n                - generic:\n                  ...\n                  - generic:\n                    ...\n                    - generic [ref=f14e15]:\n                      ...\n                      - button \"DOC features ▼\" [ref=f14e17] [cursor=pointer]\n                    - generic [ref=f14e30]: 5 km\n            - link \"Open in full window\" [ref=f11e134] [cursor=pointer]:\n              - /url: /map/index.html?banner=0&layerlist=0&base=Topo&layers=Huts&extent=1470135.5948043694,5171248.563767455,2193,13&search=Huts:100061482\n          - generic [ref=f11e138]:\n            - generic [ref=f11e143]:\n              - heading \"Category\" [level=3] [ref=f11e144]\n\n----\n\n- generic [ref=f11e2]:\n  - generic [ref=f11e5]:\n    - main [ref=f11e111]:\n      - generic [ref=f11e113]:\n        - generic [ref=f11e114]:\n          - generic [ref=f11e138]:\n            - heading \"Facilities\" [level=3] [ref=f11e156]\n            - generic [ref=f11e174]:\n              - heading [level=3] [ref=f11e175]\n              - generic [ref=f11e176]: 19 bunk beds\n            - paragraph [ref=f11e179]:\n              - iframe [ref=f11e180]:\n                - generic [ref=f13e2]:\n\n----\n\n- generic [ref=f11e2]:\n  - generic [ref=f11e5]:\n    - main [ref=f11e111]:\n      - generic [ref=f11e113]:\n        - generic [ref=f11e114]:\n          - generic [ref=f11e138]:\n            - paragraph [ref=f11e179]:\n              - iframe [ref=f11e180]:\n                - generic [ref=f13e2]:\n                  - generic [ref=f13e8]:\n                    - generic [ref=f13e9]:\n                      - generic [ref=f13e16]:\n                        - generic \"minimum temperature 15°\" [ref=f13e17]: 15°\n                        - generic [ref=f13e18]: /\n                        - generic \"maximum temperature 26°\" [ref=f13e19]: 26°\n                    - generic [ref=f13e20]:\n                      - generic [ref=f13e21]:\n                        - generic [ref=f13e22]:\n\n----\n\n- generic [ref=f11e2]:\n  - generic [ref=f11e5]:\n    - main [ref=f11e111]:\n      - generic [ref=f11e113]:\n        - generic [ref=f11e183]:\n          - button \"Expand all\" [ref=f11e185] [cursor=pointer]\n          - button [ref=f11e187] [cursor=pointer]:\n            - heading \"About this hut\" [level=2] [ref=f11e188]\n          - button [ref=f11e192] [cursor=pointer]:\n            - heading \"Fees and bookings\" [level=2] [ref=f11e193]\n          - button [ref=f11e197] [cursor=pointer]:\n            - heading \"Getting there\" [level=2] [ref=f11e198]\n          - button [ref=f11e202] [cursor=pointer]:\n            - heading \"Know before you go\" [level=2] [ref=f11e203]\n        - generic [ref=f11e206]:\n\n----\n\n- generic [ref=f11e2]:\n  - generic [ref=f11e5]:\n    - main [ref=f11e111]:\n      - generic [ref=f11e113]:\n        - generic [ref=f11e206]:\n          - generic [ref=f11e208]:\n            - table [ref=f11e212]:\n              - rowgroup [ref=f11e213]:\n                - row [ref=f11e214]:\n                  ...\n                  - cell [ref=f11e216]:\n                    - link \"+64 3 435 1186\" [ref=f11e217] [cursor=pointer]:\n                      - /url: tel:+64 3 435 1186\n                - row [ref=f11e218]:\n                  - cell \"Email:\" [ref=f11e219]\n                  - cell [ref=f11e220]:\n                    - link \"mtcookvc@doc.govt.nz\" [ref=f11e221] [cursor=pointer]:\n                      - /url: mailto:mtcookvc@doc.govt.nz"
+ }
+]

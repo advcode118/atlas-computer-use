@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find grams in 1/2 cup of hazelnut spread using the weight chart",
+   "start_url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart",
+   "values": {
+    "amount": "1/2 cup",
+    "ingredient": "hazelnut spread"
+   },
+   "look": "Hazelnut Spread"
+  },
+  "s": 1.54,
+  "chars": 1250,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"492ede2dedd6251d\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[78] link \"Marshmallow spread, homemade\" near \"Marshmallow spread, homemade 1 cup 2 1/2 72\" href=/recipes/homemade-marshmallow-spread-recipe\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" expanded\n[151] button \"For Professional Bakers\" expanded\n[157] button \"Our Company\" expanded\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSAVE 20% ON ON-DEMAND BAKING CLASSES \nView your cart\nIngredient Weight Chart\nFor best results, we r\n…\nLINES THAT SAY \"Hazelnut Spread\":\nHazelnut flour\t1 cup\t3 1/8\t89\nHazelnut Praline Paste\t1/2 cup\t5 1/2\t156\nHazelnut spread\t1/2 cup\t5 5/8\t160\nHazelnuts (whole)\t1 cup\t5\t142\nHi-Maize Natural Fiber\t1/4 cup\t1 1/8\t32\n(150 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,55 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find distance Birmingham (BHX) to Funchal (FNC) in kilometers",
+   "start_url": "http://www.gcmap.com/dist",
+   "values": {
+    "origin": "BHX",
+    "destination": "FNC",
+    "origin_name": "Birmingham",
+    "destination_name": "Funchal",
+    "unit": "kilometers"
+   }
+  },
+  "s": 4.22,
+  "chars": 1853,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a07df7b29aa2034d\"}\nURL: http://www.gcmap.com/dist\nTITLE: - Great Circle Mapper\nELEMENTS (use the number in `el`):\n[0] textbox \"Q\"\n[1] button \"Map\" value=\"Map\"\n[2] button \"Distance\" value=\"Distance\"\n[3] button \"Search\" value=\"Search\"\n[4] button \"Airport Info\" value=\"Airport Info\"\n[5] link \"FAQ\"\n[6] link \"Featured Maps\"\n[7] link \"More\"\n[8] link \"Home\"\n[9] button \"Controls\"\n[10] img \"\" near \"Controls\"\n[11] textbox \"P\" near \"Paths\"\n[12] button \"Calculate\" value=\"Calculate\"\n[13] combobox \"DU\" near \"Units\" value=\"statute miles\" options=[\"kilometers\"] (8 in all)\n[14] textbox \"DM\" near \"Minimum\"\n[15] textbox \"SG\" near \"Ground Speed or Mach\"\n[16] combobox \"SU\" near \"Ground Speed or Mach\" value=\"miles/hour\" options=[\"miles/hour\", \"knots\", \"km/hour\", \"feet/second\", \"Mach\", \"furlongs/fortnight\"]\n[17] link \"Karl L. Swartz\" href=http://www.kls2.com/~karl/\n[18] link \"Great Circle Mapper\"\n[19] link \"credits\"\n[20] link \"Follow the Great Circle Mapper on Facebook\" href=https://www.facebook.com/gcmap\n[22] link \"The Great Circle Mapper on BlueSky\" href=https://bsky.app/profile/gcmap.bsky.social\nPAGE TEXT:\nGreat Circle Mapper®\nPaths\nDistance and Time\nUnits\nMinimum\nGround Speed or Mach\nInformation on this site may not be accurate or current and is not valid for flight planning or navigation. No warranty of fitness for any purpose is made or implied. Flight planning and navigation should only be done using official charts.\nCopyright © 1996-2026 Karl L. Swartz. All rights reserved.\nThe Great Circle Mapper® name is a registered trademark.\nThe Great Circle Mapper logo is a trademark of the Great Circle Mapper®.\nAll other trademarks mentioned herein belong to their respective owners.\nPlease see credits for attributions and further copyright information.\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a07df7b29aa2034d",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "BHX-FNC"
+    },
+    {
+     "verb": "choose",
+     "el": 13,
+     "value": "kilometers"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.87,
+  "chars": 2959,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a07df7b29aa2034d\",\"did\":[\"- fill textbox \\\"P\\\" = \\\"BHX-FNC\\\" -> ok\",\"- choose combobox \\\"DU\\\" = \\\"kilometers\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: http://www.gcmap.com/dist?P=BHX-FNC&DU=km&DM=&SG=&SU=mph\nTITLE: - Great Circle Mapper\nELEMENTS (use the number in `el`):\n[0] textbox \"Q\" value=\"BHX-FNC\"\n[1] button \"Map\" value=\"Map\"\n[2] button \"Distance\" value=\"Distance\"\n[3] button \"Search\" value=\"Search\"\n[4] button \"Airport Info\" value=\"Airport Info\"\n[5] link \"FAQ\"\n[6] link \"Featured Maps\"\n[7] link \"More\"\n[8] link \"Home\"\n[9] button \"Distances\"\n[10] img \"\" near \"Distances\"\n[11] link \"Show\" near \"Show latitude and longitude\"\n[12] link \"Show\" near \"Show fractional heading\"\n[13] link \"BHX\" near \"BHX FNC 215° (SW) 214° (SW) 2,506 km\"\n[14] link \"FNC\" near \"BHX FNC 215° (SW) 214° (SW) 2,506 km\"\n[15] button \"Code Dictionary\" near \"Distances\"\n[17] link \"Birmingham [Birmingham Airport (Birmingham Intl)], Warwickshire, ENG, GB\" near \"BHX AIP Birmingham [Birmingham Airport (Birmingham Intl)], W\" href=/airport/BHX\n[18] link \"Funchal [Cristiano Ronaldo Intl (Madeira Airport)], 30, PT\" near \"FNC DAFIF Funchal [Cristiano Ronaldo Intl (Madeira Airport)]\" href=/airport/FNC\n[19] button \"Controls\" near \"Distances\"\n[21] textbox \"P\" near \"Paths\" value=\"BHX-FNC\"\n[22] button \"Calculate\" value=\"Calculate\"\n[23] combobox \"DU\" near \"Units\" value=\"kilometers\" options=[\"kilometers\"] (8 in all)\n[24] textbox \"DM\" near \"Minimum\"\n[25] textbox \"SG\" near \"Ground Speed or Mach\"\n[26] combobox \"SU\" near \"Ground Speed or Mach\" value=\"miles/hour\" options=[\"miles/hour\", \"knots\", \"km/hour\", \"feet/second\", \"Mach\", \"furlongs/fortnight\"]\n[27] link \"Karl L. Swartz\" href=http://www.kls2.com/~karl/\n[28] link \"Great Circle Mapper\"\n[29] link \"credits\"\n[30] link \"Follow the Great Circle Mapper on Facebook\" href=https://www.facebook.com/gcmap\nPAGE TEXT:\nGreat Circle Mapper®\nFAQ\nFeatured Maps\nMore\nHome\nDistances\nFrom\tTo\tInitial\nHeading\tMagnetic\nHeading\tDistance\nTotal:\t2,506 km\nShow latitude and longitude\nShow fractional heading\nBHX\tFNC\t215°\t(SW)\t214°\t(SW)\t2,506 km\nCode Dictionary\nCode\tSource\tLocation\nBHX\tAIP\tBirmingham [Birmingham Airport (Birmingham Intl)], Warwickshire, ENG, GB\nFNC\tDAFIF\tFunchal [Cristiano Ronaldo Intl (Madeira Airport)], 30, PT\nControls\nPaths\nDistance and Time\nUnits\nMinimum\nGround Speed or Mach\nInformation on this site may not be accurate or current and is not valid for flight planning or navigation. No warranty of fitness for any purpose is made or implied. Flight planning and navigation should only be done using official charts.\nCopyright © 1996-2026 Karl L. Swartz. All rights reserved.\nThe Great Circle Mapper® name is a registered trademark.\nThe Great Circle Mapper logo is a trademark of the Great Circle Mapper®.\nAll other trademarks mentioned herein belong to their respective owners.\nPlease see credits for attri\n…(more text below)\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a07df7b29aa2034d",
+   "answer": "2,506",
+   "evidence": "Total:\t2,506 km"
+  },
+  "s": 0.37,
+  "chars": 166,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2,506\",\"evidence\":\"Total: 2,506 km\",\"url\":\"http://www.gcmap.com/dist?P=BHX-FNC&DU=km&DM=&SG=&SU=mph\",\"by\":\"you\",\"saved\":true}"
+ }
+]

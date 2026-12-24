@@ -1,0 +1,21 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/"
+  },
+  "s": 1.25,
+  "chars": 609,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/');\n```\n### Page\n- Page URL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/\n- Page Title: Crow Hut: Arthur's Pass National Park, Canterbury region\n- Console: 1 errors, 0 warnings\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-22-03-696Z.yml)\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-02-447Z.log#L1-L2"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "text": "bunk",
+   "maxResults": 4
+  },
+  "s": 0.82,
+  "chars": 1623,
+  "text": "### Result\nFound 2 matches for \"bunk\":\n\n- generic [ref=f8e2]:\n  - generic [ref=f8e5]:\n    - main [ref=f8e110]:\n      - generic [ref=f8e112]:\n        - generic [ref=f8e113]:\n          - generic [ref=f8e114]:\n            - generic [ref=f8e117]:\n              ...\n              - link \"View saved (0)\" [ref=f8e121] [cursor=pointer]:\n                - /url: /parks-and-recreation/my-saved-list/\n            - generic [ref=f8e123]:\n              - heading \"Introduction\" [level=2] [ref=f8e124]\n              - generic [ref=f8e125]: This is a standard 10-bunk hut in the North Canterbury and Arthur's Pass area.\n          - generic [ref=f8e127]:\n            - iframe [ref=f8e129]:\n              - generic [ref=f9e4]:\n\n----\n\n- generic [ref=f8e2]:\n  - generic [ref=f8e5]:\n    - main [ref=f8e110]:\n      - generic [ref=f8e112]:\n        - generic [ref=f8e113]:\n          - generic [ref=f8e131]:\n            - generic [ref=f8e134]:\n              - heading \"Facilities\" [level=3] [ref=f8e152]\n              - generic [ref=f8e170]:\n                - heading [level=3] [ref=f8e171]\n                - generic [ref=f8e172]: 10 bunk beds\n              - generic [ref=f8e178]:\n                - heading \"Seasonal restrictions\" [level=3] [ref=f8e179]\n                - paragraph [ref=f8e184]:\n### Page\n- Page URL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/\n- Page Title: Crow Hut: Arthur's Pass National Park, Canterbury region\n- Console: 55 errors, 0 warnings\n### Events\n- New console entries: .playwright-mcp\\console-2026-12-24T01-22-02-447Z.log#L3-L56"
+ }
+]

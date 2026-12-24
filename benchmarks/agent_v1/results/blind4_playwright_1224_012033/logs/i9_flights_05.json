@@ -1,0 +1,11 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "http://www.gcmap.com/dist?P=YYC-HNL&GS=480&DU=mi"
+  },
+  "s": 2.89,
+  "chars": 243,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_BLOCKED_BY_CLIENT at http://www.gcmap.com/dist?P=YYC-HNL&GS=480&DU=mi\nCall log:\n\u001b[2m  - navigating to \"http://www.gcmap.com/dist?P=YYC-HNL&GS=480&DU=mi\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ }
+]

@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.nypl.org/locations/mosholu/about"
+  },
+  "s": 1.39,
+  "chars": 244,
+  "text": "### Error\nError: browserBackend.callTool: net::ERR_HTTP_RESPONSE_CODE_FAILURE at https://www.nypl.org/locations/mosholu/about\nCall log:\n\u001b[2m  - navigating to \"https://www.nypl.org/locations/mosholu/about\", waiting until \"domcontentloaded\"\u001b[22m\n"
+ },
+ {
+  "tool": "browser_navigate",
+  "args": {
+   "url": "https://www.nypl.org/locations/mosholu"
+  },
+  "s": 1.72,
+  "chars": 289,
+  "text": "### Ran Playwright code\n```js\nawait page.goto('https://www.nypl.org/locations/mosholu');\n```\n### Page\n- Page URL: https://www.nypl.org/locations/mosholu\n- Page Title: Mosholu Library | The New York Public Library\n### Snapshot\n- [Snapshot](.playwright-mcp\\page-2026-12-24T01-22-05-208Z.yml)"
+ },
+ {
+  "tool": "browser_find",
+  "args": {
+   "regex": "opened|about"
+  },
+  "s": 0.05,
+  "chars": 4347,
+  "text": "### Result\nFound 9 matches for /opened|about/:\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e5]:\n    - main [ref=f4e14]:\n      - generic [ref=f4e29]:\n        - generic [ref=f4e133]:\n          - generic [ref=f4e143]:\n            - generic [ref=f4e146]:\n              - paragraph [ref=f4e147]: The New York Public Library is committed to sustainability and energy-efficiency across our locations, whether we’re building new net-zero libraries or continually improving and updating our existing infrastructure with energy-efficient lighting and systems, support for alternative energy, participation in demand response programs, and much more.\n              - paragraph [ref=f4e148]:\n                - text: Learn more about the\n                - link \"energy efficiency projects\" [ref=f4e149] [cursor=pointer]:\n                  - /url: https://www.nypl.org/about/energy-efficiency-projects\n                - text: completed at NYPL locations across New York City.\n          - generic [ref=f4e150]:\n            - heading [level=2] [ref=f4e151]:\n              - link \"Request a Class Visit or Group Tour\" [ref=f4e152] [cursor=pointer]:\n                - /url: /locations/request-visit?id=mosholu\n            - paragraph [ref=f4e153]: Learn more about the Library’s wide array of free resources, classes, events, and more! Book an in-person or virtual class visit or group tour now.\n            - link \"Request\" [ref=f4e154] [cursor=pointer]:\n              - /url: /locations/request-visit?id=mosholu\n          - generic [ref=f4e155]:\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e5]:\n    - main [ref=f4e14]:\n      - generic [ref=f4e29]:\n        - generic [ref=f4e133]:\n          - generic [ref=f4e155]:\n            - list [ref=f4e157]:\n              - listitem [ref=f4e186]:\n                - generic [ref=f4e188]:\n                  - generic [ref=f4e194]:\n                    - heading [level=3] [ref=f4e195]:\n                      - link \"Get NYPL Updates\" [ref=f4e196] [cursor=pointer]:\n                        - /url: https://www.nypl.org/nyplconnect\n                    - paragraph [ref=f4e199]: Sign up for NYPL Connect to get updates and information about digital resources and services.\n              - listitem [ref=f4e200]:\n                - generic [ref=f4e202]:\n                  - img \"STEAM Discovery Kits\" [ref=f4e207]\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e5]:\n    - main [ref=f4e14]:\n      - generic [ref=f4e29]:\n        - generic [ref=f4e133]:\n          - generic [ref=f4e345]:\n            - heading \"About the Library\" [level=2] [ref=f4e346]\n            - img \"Interior view of Mosholu\" [ref=f4e348]\n            - paragraph [ref=f4e350]: The Mosholu Branch of The New York Public Library is located on 205th Street, adjacent to Whalen Park and the Perry Avenue exit of the D train.The branch's name comes from the Weckguasgeeck Indian word, mosholu, which has been interpreted to mean \"smooth stones\" or \"small stones\" and once described a local brook. The one-story structure, which features modernist design, opened in 1955.\n            - list [ref=f4e351]:\n              - listitem [ref=f4e352]:\n                - link \"Learn more about this location\" [ref=f4e353] [cursor=pointer]:\n                  - /url: /about/locations/mosholu\n              - listitem [ref=f4e354]:\n                - link \"Learn about capital construction projects at this location\" [ref=f4e355] [cursor=pointer]:\n                  - /url: https://atlas.nypl.org/locations/mosholu\n          - generic [ref=f4e356]:\n            - navigation [ref=f4e357]:\n\n----\n\n- generic [active] [ref=f4e1]:\n  - generic [ref=f4e5]:\n    - main [ref=f4e14]:\n      - generic [ref=f4e29]:\n        - generic [ref=f4e133]:\n          - generic [ref=f4e356]:\n            - navigation [ref=f4e382]:\n              - list [ref=f4e384]:\n                - listitem [ref=f4e385]:\n                  - link \"Volunteer\" [ref=f4e386] [cursor=pointer]:\n                    - /url: /help/about-nypl/volunteer-nypl\n                - listitem [ref=f4e387]:\n                  - link \"Support Your Library\" [ref=f4e388] [cursor=pointer]:\n                    - /url: https://secure.nypl.org/site/Donation2?7825_donation=form1&amp;df_id=7825&amp;mfc_pref=T&amp;set_custom_Donation_Direction=Mid-Manhattan%20at%2042nd%20Street%20Library&amp;s_src=FRQXXZZ_QWLPN"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find ounces for 1 cup of peeled and diced pears in Ingredient Weight Chart, as a whole number and fraction",
+   "start_url": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart",
+   "values": {
+    "ingredient": "pears, peeled and diced",
+    "volume": "1 cup",
+    "unit": "ounces"
+   },
+   "look": "Pears"
+  },
+  "s": 1.87,
+  "chars": 1704,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"400526c3e2ce93e7\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[44] link \"Dried whole milk (powdered)\" near \"Dried whole milk (powdered) 1/2 cup 1 3/4 50\" href=https://shop.kingarthurbaking.com/items/dried-whole-milk-8-oz\n[83] link \"Mini Diced Ginger\" near \"Mini Diced Ginger 1/2 cup 2 1/2 73\"\n[109] link \"Whole Wheat Flour (Premium 100%)\" near \"Whole Wheat Flour (Premium 100%) 1 cup 4 113\" href=https://shop.kingarthurbaking.com/items/king-arthur-premium-100-whole-wheat-flo…\n[110] link \"Whole Wheat Pastry Flour / Graham Flour\" near \"Whole Wheat Pastry Flour / Graham Flour 1 cup 3 3/8 96\" href=https://shop.kingarthurbaking.com/items/king-arthur-whole-wheat-pastry-flour-/-…\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" expanded\n[151] button \"For Professional Bakers\" expanded\n[157] button \"Our Company\" expanded\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSAVE 20% ON ON-DEMAND BAKING CLASSES \nView your cart\nIngredient Weight Chart\nFor best results, we r\n…\nLINES THAT SAY \"Pears\":\nPeanut butter\t1/2 cup\t4 3/4\t135\nPeanuts (whole, shelled)\t1 cup\t5\t142\nPears (peeled and diced)\t1 cup\t5 3/4\t163\nPecan Meal\t1 cup\t2 3/4\t80\nPecans (diced)\t1/2 cup\t2\t57\n(147 more elements/text omitted; use look or steps=[])"
+ }
+]
