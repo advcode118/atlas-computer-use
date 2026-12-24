@@ -838,10 +838,12 @@ class ActionRunner:
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False):
+                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False,
+                ahead: bool = False):
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
         ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
-        and with ``headed`` (the address has the site's own number for the thing in it) in its heading."""
+        and with ``headed`` (the address has the site's own number for the thing in it) in its heading. ``ahead``: the client reads the
+        page itself, so an answer that is not on a page standing still, with nothing on its way, is not waited for."""
         alts = list(alts or [])
         if tab is not None:
             trace.failed_at, trace.failure, tab.brisk = None, "", True
@@ -1043,7 +1045,7 @@ class ActionRunner:
                         trace.add(verb="read", check="passed", ok=True, how=how)
                     return first
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
-            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
+            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic(), 0.3 if ahead else 0.0):  # noqa: B023
                 break
         if first:
             return first

@@ -232,19 +232,33 @@ def test_a_second_look_waits_for_the_rest_of_the_page(tmp_path, site):
         ag.close(out["session_id"])
 
 
-def test_a_step_waits_for_what_it_asked_for_and_not_for_what_the_page_asked_before(tmp_path, site):
+def test_a_step_within_a_page_waits_for_what_it_asked_for(tmp_path, site):
     def pages(path, q, cookie):
-        if path in ("/news", "/sum"):
-            time.sleep(2.6 if path == "/news" else 0.9)
+        if path == "/sum":
+            time.sleep(0.9)
             return "Sum: 12"
-        return (f"<h1>Sums</h1>{LONG}<button onclick=\"fetch('/sum').then(r=>r.text()).then(t=>o.textContent=t)\">Work out</button>"
-                "<button onclick=\"o.textContent='Sum: none'\">Clear</button><p id=o>Sum: 0</p><script>fetch('/news')</script>")
+        return (f"<h1>Sums</h1>{LONG}<button onclick=\"fetch('/sum').then(r=>r.text()).then(t=>o.textContent=t)\">Work out</button><p id=o>Sum: 0</p>")
     srv = site(pages)
     ag, out = _agent(tmp_path, srv, "What is the sum?")
     try:
-        el = {n: next(e["i"] for e in ag._sessions[out["session_id"]].obs["els"] if e["name"] == n) for n in ("Work out", "Clear")}
-        t0 = time.monotonic()
-        assert "Sum: none" in ag.step(out["session_id"], [{"verb": "click", "el": el["Clear"]}])["page"] and time.monotonic() - t0 < 1.4
-        assert "Sum: 12" in ag.step(out["session_id"], [{"verb": "click", "el": el["Work out"]}])["page"]
+        el = next(e["i"] for e in ag._sessions[out["session_id"]].obs["els"] if e["name"] == "Work out")
+        assert "Sum: 12" in ag.step(out["session_id"], [{"verb": "click", "el": el}])["page"]
     finally:
         ag.close(out["session_id"])
+
+
+def test_what_a_page_sends_as_it_loads_is_not_taken_for_the_work_of_a_step(tmp_path, site):
+    def pages(path, q, cookie):
+        if path == "/slow":
+            time.sleep(0.8)
+            return "ok"
+        return (f"<h1>Rates</h1>{LONG}<label>Rate <input oninput=\"o.textContent='Rate: '+this.value\"></label><p id=o></p>"
+                "<script>fetch('/slow').then(()=>fetch('/settings/save',{method:'POST',body:'x'}).catch(()=>0))</script>")
+    ag = AgentActions(_eng(tmp_path, Actor([])))
+    out = ag.start("Which rate is shown for 850?", site(pages).url + "/")
+    try:
+        box = next(e["i"] for e in ag._sessions[out["session_id"]].obs["els"] if e["role"] == "textbox")
+        out = ag.step(out["session_id"], [{"verb": "fill", "el": box, "value": "850"}])
+        assert out["status"] == "driving" and "Rate: 850" in out["page"], out
+    finally:
+        ag.close(out.get("session_id") or "")

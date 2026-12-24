@@ -1494,8 +1494,8 @@ class Tab:
         self.driven = driven
         self.unfinished = False  # the page was handed over while something was still under way (see ``rested``)
         self.lacks = False  # and that was data from its own site
+        self._handed_at = 0.0
         self.acted = False
-        self._did_at = 0.0  # when the last step was begun: what was asked for before it is not its result
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.soon: Callable[[Tab], bool] | None = None  # the same for the step after the one being done
         self.session = BrowserSession(web, url, settle=False, until="commit" if soon else "domcontentloaded")
@@ -2094,11 +2094,11 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    *now_sig, coming = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                    *now_sig, stage = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
                                            "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
-                                           "document.readyState === 'loading']; }")
+                                           "document.readyState]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t, pause = time.monotonic(), 50.0
@@ -2116,17 +2116,16 @@ class Tab:
                     pass  # as when the page is blank
                 elif busy and busy.leaving():
                     pass  # the site has not answered yet
-                elif self.driven and now_sig and now_sig[3] != document and still >= 0.3 and not coming and not (
+                elif self.driven and now_sig and now_sig[3] != document and still >= 0.3 and stage != "loading" and not (
                         busy and still < 0.6 and busy.loading("" if now_sig[1] < FEW else site)):
-                    self.unfinished = (t - since) * 1000 < quiet_ms or bool(busy and busy.loading())
+                    self.unfinished = stage != "complete" or (t - since) * 1000 < quiet_ms or bool(busy and busy.loading())
+                    self._handed_at = t
                     self.lacks = bool(busy and busy.loading(site))
                     self._was, self._rest = now_sig, (now_sig, since, text_since)
                     return str(now_sig[0])  # a new page whose words stand still: whoever drives can look again
-                elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site, self._did_at if self.driven else 0.0):
+                elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
                     pass
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms):
-                    if self.driven and busy:  # what was asked for before the step
-                        self.unfinished, self.lacks = busy.loading(), busy.loading(site)
                     self._was = now_sig or self._was
                     self._rest = (now_sig, since, text_since) if now_sig else None
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
@@ -2140,9 +2139,13 @@ class Tab:
 
     def rested(self) -> None:
         """The page was handed over while something was still under way: before anything is held against what it says, wait for the
-        rest. The time since then counts, so this seldom takes any."""
+        rest. The time since then counts, so this seldom takes any. What a page sends by itself as it loads would also be taken for
+        the work of a step done meanwhile."""
         if not self.unfinished:
             return
+        if (left := self._handed_at + 3.0 - time.monotonic()) > 0:
+            with contextlib.suppress(Exception):
+                self.on(lambda tab: tab.wait_for_load_state("load", timeout=left * 1000))
         driven, self.driven, brisk, self.brisk = self.driven, False, self.brisk, False
         try:
             self.settle(go_on=True)
@@ -2284,7 +2287,7 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
-        self._did_at, self.acted = time.monotonic(), True
+        self.acted = True
         self._rest = None  # how long the page stood still before a step says nothing about after it
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
@@ -3424,7 +3427,7 @@ def known_address(step: dict, values: dict[str, str]) -> str:
     """The address a saved step is known to open, to the letter, or "". Not when the task picked the link by its name and the
     saved address does not say so: then another thing's page has another address. Nothing that sends or commits."""
     t, goes = step.get("target") or {}, str((step.get("after") or {}).get("url") or "")
-    if step.get("sends") or step.get("commits") or step.get("value_from_page"):
+    if step.get("sends") and step["verb"] != "goto" or step.get("commits") or step.get("value_from_page"):  # what opening an address sent, the page it led to did
         return ""
     if step["verb"] == "goto":
         goes = str(step.get("value") or "")

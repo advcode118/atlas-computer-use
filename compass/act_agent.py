@@ -512,6 +512,7 @@ class AgentActions:
                 }
             s.shown = ""  # another task: it may be another reader, so the whole page
             s.seen_chrome.clear()
+            s.tab.rested()
             cur_url, cur_text = s.tab.state()
             blocked = check_safe_request(task, cur_url or s.url, commit_approved=allow_sends)
             if blocked:
@@ -688,8 +689,8 @@ class AgentActions:
         looks = [str(x.get("value") or "") for x in steps if x.get("verb") == "look"]
         if all(x.get("verb") in ("look", "see") for x in steps):
             s.tab.rested()
-        elif s.tab.unfinished and not s.tab.acted:
-            s.tab.start_text = s.tab.state()[1]  # what came since the page was handed over is not the work of these steps
+        elif next(x for x in steps if x.get("verb") not in ("look", "see")).get("verb") != "goto":
+            s.tab.rested()  # what comes, or is sent, as the page loads is not the work of these steps
         if looks and len(looks) == len(steps):
             s.obs = s.tab.observe()
             s.touched = time.monotonic()
@@ -909,7 +910,7 @@ class AgentActions:
         if how in ("likely", "ahead"):  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
             web._approved, web.confirm, web._sends_nothing = False, None, True
         got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
-                                  exact=how == "exact", account=(login.account or login.name) if login is not None else "")
+                                  exact=how == "exact", account=(login.account or login.name) if login is not None else "", ahead=how == "ahead")
         return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
 
     def _go_on(self, s: _Session, skill: dict, how: str) -> dict[str, Any]:

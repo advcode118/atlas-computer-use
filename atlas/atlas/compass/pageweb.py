@@ -849,10 +849,10 @@ class _Busy(set):
         super().discard(request)
         self.begun.pop(request, None)
 
-    def loading(self, site: str = "", since: float = 0.0) -> bool:
-        """Is anything still loading, or anything from ``site``, that was asked for after ``since``?"""
+    def loading(self, site: str = "") -> bool:
+        """Is anything still loading, or anything from ``site``?"""
         now = time.monotonic()
-        return any(since <= t and now - t < self.POLL_S and (not site or registrable(urlsplit(r.url).hostname or "") == site)
+        return any(now - t < self.POLL_S and (not site or registrable(urlsplit(r.url).hostname or "") == site)
                    for r, t in list(self.begun.items()))
 
 
