@@ -572,11 +572,12 @@ _LABEL = r"""
   const choices = e => { const picks = [...e.querySelectorAll('a,button,select,input,[role=option],[role=checkbox],[role=radio]')].filter(x => x.tagName !== 'A' ||
       x.hasAttribute('aria-pressed') || x.hasAttribute('aria-selected') || x.search && x.origin === location.origin && x.pathname === location.pathname);
     return picks.length > 1; };
-  // Is this about another thing than the page: in a block without the page's own heading that has a heading which is a link to
-  // somewhere else (a card), or that is an article or an aside of its own? Gives what that block is called.
+  // Is this about another thing than the page: in a block without the page's own heading, under a heading that is a link to
+  // somewhere else (a card)? Gives what that block is called. A heading inside a block of its own next to this one says nothing here.
   const apart = e => { for (let p = e; p && p !== document.body && p.tagName !== 'MAIN'; p = p.parentElement) {
-      if (p.querySelector('h1')) return ''; if (/^(ARTICLE|ASIDE)$/.test(p.tagName) && document.querySelector('h1')) return low(p.innerText).slice(0, 200) || ' ';
-      const h = p.querySelector('h2,h3,h4,h5,h6,[role=heading]'); if (!h) continue; const a = h.closest('a[href]') || h.querySelector('a[href]');
+      if (p.querySelector('h1')) return '';
+      const h = [...p.querySelectorAll('h2,h3,h4,h5,h6,[role=heading]')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING).pop(); if (!h) continue;
+      let c = h; while (c.parentElement !== p) c = c.parentElement; if (low(c.innerText).length > low(h.innerText).length + 40) continue; const a = h.closest('a[href]') || h.querySelector('a[href]');
       return a && a.href.split('#')[0] !== location.href.split('#')[0] ? low(h.innerText) || ' ' : ''; }
     return ''; };
   // The name right before it in running text: "Order: <a>Boletales</a> - Family: <a>Boletaceae</a>".

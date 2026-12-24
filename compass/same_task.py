@@ -52,6 +52,7 @@ def words(task: str, values: dict[str, str], site: str = "", named: frozenset[st
         text = re.sub(rf"\b(?:of|for|about) (?:the )?{re.escape(one)}(?=\s*(?:[,.;:!?]|$|and\b))|(?:the )?{re.escape(one)}'s\b", " ", text)
     text = re.sub(r"\b(?:what |which )([a-z]+) (?:a|an|the) ([a-z]+) has\b", r"\2 \1", text)  # "what volume a box has"
     text = re.sub(rf"\b(?:for|with|whose) (?=[a-z]+ (?:is |of )?{_GAP})", " ", text)  # "for length {a}", "whose length is {a}"
+    text = re.sub(rf"\b(?:is|are|was|were) ({_GAP}) (?=[a-z]+(?:ed|en|wn|ght|lt|ld|de|rn|un)\b)", r"\1 is ", text)  # "when was {x} built", "when {x} was built"
     text = re.sub(rf"\b(?:is|was|of) (?={_GAP})", " ", text)
     raw = re.findall(rf"{_GAP}|'s\b|[^\W_]+(?:[-'][^\W_]+)*|[$\u20ac\u00a3\u00a5%\u00b0]|[,.;:!?]", text)
     out: list[str] = []
@@ -108,7 +109,8 @@ def hides_other(task: str, said: str, values: dict[str, str], site: str = "", na
     words stand the other way round. Then the answer to the one is not even given as a likely one."""
     from compass.act_agent import _LITTLE, _PLAINLY, _stem
     small = (_PLAINLY | _LITTLE | {"is"}) - _SAY_LITTLE
-    a, b = words(task, values, site, named), words(_with_gaps(said, values), {}, site, named)
+    when = lambda t: re.sub(r"\b(?:in |on )?(?:which|what) (?:year|date|day)\b", "when", t, flags=re.I)  # noqa: E731
+    a, b = words(when(task), values, site, named), words(when(_with_gaps(said, values)), {}, site, named)
     if (set(a) ^ set(b)) & small or (" number of " in f" {' '.join(a)} ") != (" number of " in f" {' '.join(b)} "):
         return True
     if {_stem(w) for w in set(a) - set(b)} & {_stem(w) for w in set(b) - set(a)} - {_stem(w) for n in values for w in re.findall(r"[a-z]+", n.lower())}:
