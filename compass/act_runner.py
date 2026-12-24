@@ -996,7 +996,7 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
-        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
+        typed = _path_key(tab.url()) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         most, moves = end + COUNTS_S, False
@@ -1255,7 +1255,7 @@ class ActionRunner:
             n, v = next(iter(found.items()), ("", None))
             return (v, f"{n}: {v}", "label") if len({_low(x) for x in found.values()}) == 1 else (None, "", "")
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
-        if _path_key(tab.state()[0]) != _path_key(tab.start_url):
+        if _path_key(tab.url()) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
         if not exact and any(
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
