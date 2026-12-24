@@ -277,9 +277,11 @@ The first full test run on them failed six tests: the card rule also fired on pa
 
 **How to go on from here if the computer sleeps**
 
-1. #392: the whole suite on the last commit, then merge.
+1. Done: #392 is merged and `main` is frozen for set 4 at `297420ad`.
 2. Freeze `main`, and only then have the tasks of set 4 written, by an author who has not seen this repository. Push `PREREG_blind4.md` and the tasks before any run.
 3. Compass first, then Playwright MCP, `--cap 1.0` each, with nothing else running. **If a sleep cuts a paid run, don't quietly run it again:** write it down as interrupted, and say in the results what was run again and why.
 4. Spent before set 4: $89.30 of the $100 on the shared ledger (`~/.cu-optimisation/openai-spend-compass-v1.json`). At least $4 stays unspent after set 4.
 
 Not to be done without Alex: a release, PyPI, the website, the old trace files.
+
+**What a more ordinary browser would cost** (free, ten ordinary sites, three visits each, the four ways in turn; mean of the medians, seconds to open and read a page): as now 0.99, with images 1.02, with Chrome's current headless mode 1.09, with both 1.07. Whether to make that the default is Alex's choice. Not tried on any site that shows a check.
