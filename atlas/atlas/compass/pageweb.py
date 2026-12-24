@@ -665,7 +665,7 @@ def _guard_for(web: Web, refused: list | None = None):
         at = urlsplit(request.url)
         if web.held is not None and (request.method.upper() not in ("GET", "HEAD", "OPTIONS") or request.is_navigation_request() and OPENED_ACTS.search(at.path)):
             if not (request.method.upper() == "POST" and not request.is_navigation_request()
-                    and (at.path in ("/g/collect", "/cdn-cgi/rum") or _NO_DATA.search(f"{at.hostname}/"))):  # known services and paths, not words
+                    and (at.path in ("/g/collect", "/cdn-cgi/rum") or f".{at.hostname}".endswith(".akstat.io") or _NO_DATA.search(f"{at.hostname}/"))):  # known services and paths, not words
                 for log in (web.held, web.blocked, refused):
                     if log is not None:
                         log.append(f"{request.method} {request.url[:300]}")

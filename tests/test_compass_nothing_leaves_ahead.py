@@ -84,7 +84,7 @@ def test_nor_does_what_no_visit_ever_sends(tmp_path, site, does):  # noqa: F811
     assert "saved_steps" in out and not began and not _sent(srv.log), (out, srv.log)
 
 
-@pytest.mark.parametrize("path", ["/g/collect?v=2&en=page_view", "/cdn-cgi/rum"])
+@pytest.mark.parametrize("path", ["/g/collect?v=2&en=page_view", "/cdn-cgi/rum", "https://aceeeddb.akstat.io/"])
 def test_known_visitor_statistics_do_not_leave_either_but_are_nothing_the_page_needs(tmp_path, site, path):  # noqa: F811
     ag, srv, now, began = _learned(tmp_path, site)
     now.start = now.offer = f"<script>fetch('{path}',{POST})</script>"
