@@ -130,7 +130,8 @@ def test_which_link_is_the_only_one():
     def pick(name, near, values):
         return ActionRunner._the_only_one(name, near, values, "open the rating of the Isuzu D-MAX tested in 2022")
     assert pick(was, els, year) is els[0]
-    assert pick(was, els + [{"name": "Isuzu D-Max Blade TESTED 2022"}], year) is None  # two would do
+    assert pick(was, els + [{"name": "Isuzu D-Max Jan 2022 - onwards TESTED 2022"}], year) is None  # two would do
+    assert pick(was, els + [{"name": "Isuzu D-Max Blade TESTED 2022"}], year) is els[0]  # that is another one
     assert pick("{car} details", els, year) is None  # one value says too little
     assert pick(was, [{"name": "Isuzu D-Max Sportback Sep 2022 - onwards TESTED 2022"}], year) is None  # another car
 
