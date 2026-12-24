@@ -229,7 +229,7 @@ if __name__ == "__main__":
             by.setdefault(t["family"], []).append(t)
     outdir = ROOT / "benchmarks" / "agent_v1" / "results" / f"{a.label}_{a.server}_{time.strftime('%m%d_%H%M%S')}"
     (outdir / "logs").mkdir(parents=True)
-    ledger = SpendLedger(LEDGER, cap_usd=100.0)
+    ledger = SpendLedger(LEDGER, cap_usd=110.0)  # Alex added $10 on 24 Dec 2026
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a, outdir, ledger), by.values()) for r in rs]
     text = report(rows)

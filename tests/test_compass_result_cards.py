@@ -133,6 +133,8 @@ def test_a_setting_left_as_it_was_is_not_what_the_task_names(tmp_path, shop, pag
 def test_which_numbers_steer_a_route():
     steps = [{"verb": "choose", "target": {"name": "Day"}, "value": "{day}"}, {"verb": "click", "target": {"name": "Go"}, "after": {"url": "/r/{cycle}/{day}-8"}}]
     assert acting_params({"steps": steps, "numbers": ["cycle", "day"]}) == {"day"}
-    assert acting_params({"steps": steps, "numbers": []}) == {"cycle", "day"}  # a word in the address is checked there
+    assert acting_params({"steps": steps, "numbers": []}) == {"day"}  # nor does a word: the address is checked, but only after "Go"
+    link = {"verb": "click", "target": {"name": "Tiger", "role": "link"}, "after": {"url": "/sharks/{shark}"}}
+    assert acting_params({"steps": [link]}) == {"shark"} and acting_params({"steps": [steps[0], link]}) == {"day"}
     typed = [steps[0], {**steps[0], "value": "{cycle}"}, steps[1]]
     assert acting_params({"steps": typed, "numbers": ["cycle", "day"]}) == {"cycle", "day"}
