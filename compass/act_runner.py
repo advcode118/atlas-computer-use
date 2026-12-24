@@ -978,7 +978,7 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
                 return tab, False, "off_route", None, "", skill
             follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
-                step["after"]["url"], tab.state()[0], values)
+                step["after"]["url"], tab.url(), values)
             if info.get("branch") is not None:
                 skill = twins[info["branch"]]  # carry on along the branch the page took
                 trace.steps[-1]["branch"] = skill["skill_id"]
@@ -988,7 +988,7 @@ class ActionRunner:
             trace.sent = list(tab.sent)
             return tab, True, "", None, "", skill
         reacted = True
-        if not (skill.get("answer") or {}).get("fresh") and _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(
+        if not (skill.get("answer") or {}).get("fresh") and _path_key(tab.url()) == _path_key(tab.start_url) and any(
                 s["verb"] in ("fill", "choose") for s in skill["steps"]):
             # The answer may already have stood on the start page (a list that gets filtered, perhaps a moment after the
             # typing): it counts only once the page has answered what was typed, and has come to rest.
@@ -1019,7 +1019,7 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
-        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
+        typed = _path_key(tab.url()) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
