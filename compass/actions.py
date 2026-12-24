@@ -767,26 +767,29 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const road = (e, A) => { const p = []; for (; e && e !== A; e = e.parentElement) p.unshift([...e.parentElement.children].indexOf(e)); return p; };
   const walk = (A, p) => { for (const i of p) A = A && A.children[i]; return A; };
   const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
+  const tight = x => low(x).replace(/\s+/g, '');
+  const only = (e, v) => wordsIn(e.innerText).sort().join(' ') === wordsIn(v).sort().join(' ');
+  const titled = v => every('h1').some(h => vis(h) && only(h, v));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 """
 WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = get(el.sel) || el.short && get(el.short); if (!e) return out;
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
-      const x = own.filter(x => isBefore(x, e)).pop() || own[0];
+      if (k > 4 && titled(v)) { out[n] = { page: true }; break; }
+      const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
       out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e) }; break; } }
   return out; }"""
 IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
-  if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && low(e.textContent).includes(low(said)) && vis(e));
+  if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && tight(e.textContent).includes(tight(said)) && vis(e));
     at = all.filter(e => ![...e.children].some(x => all.includes(x))); }
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
-  const its = (e, w, v) => { let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
-    let x = JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
+  const its = (e, w, v) => { if (w.page) return titled(v); let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
+    let x = saysAll(e, v) ? spots(e, v).find(x => !echo(x)) : JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
     if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
     if (!x || !saysAll(x, v) || echo(x)) return false;
     // "iPhone 15 Pro" while an "iPhone 15" is on the page
-    const say = wordsIn(v).sort().join(' '), mine = y => wordsIn(y.innerText).sort().join(' ') === say;
-    return mine(x) || ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && mine(y) && vis(y)); };
+    return only(x, v) || ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && only(y, v) && vis(y)); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => w && its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 

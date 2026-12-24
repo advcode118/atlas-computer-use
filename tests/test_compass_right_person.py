@@ -188,3 +188,21 @@ def test_the_first_result_is_whatever_comes_first(search, tmp_path):
 def test_the_name_in_a_table_row_is_still_read_without_the_model(search, tmp_path):
     url = search(listing("<tr><td>{n}</td><td>{i}</td></tr>", CRAMLINGS))
     assert repeats(url, tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Pia Cramling"], "Sutovsky") == {"Pia Cramling": "1700030"}
+
+
+FOUND_AGAIN = {  # repeats that an earlier form of the check gave to the model for no reason
+    "the maker is called like the film": ("<div class=card><div class=title>{n}</div><div class=maker>{n} LLC</div><p>PG</p><p>{i}</p></div>",
+                                          {"whiplash": [("Whiplash", "49066")], "coraline": [("Coraline", "45001")]}, "Whiplash", "Coraline"),
+    "a mark beside the number": ("<tr><td>{n}</td><td><i>#</i> <b>{i}</b></td><td>15</td></tr>",
+                                 {"rye bread": [("Rye bread", "62")], "red lentils": [("Red lentils", "21")]}, "Rye bread", "Red lentils"),
+    "a page about one thing": ("<h1>{n}</h1><p>" + "A long story about it. " * 80 + "</p><ul><li>Network</li><li>More of {n} here</li></ul><div><div><div><div><div><p>{i}</p></div></div></div></div></div>",
+                               {"breaking bad": [("Breaking Bad", "48 minutes")], "twin peaks": [("Twin Peaks", "53 minutes")]}, "Breaking Bad", "Twin Peaks"),
+}
+
+
+@pytest.mark.parametrize("which", list(FOUND_AGAIN))
+def test_its_own_answer_is_still_read_without_the_model(search, tmp_path, which):
+    shape, rows, first, then = FOUND_AGAIN[which]
+    said = rows[then.lower()][0][1]
+    got = repeats(search(listing(shape, rows)), tmp_path / "c.sqlite", "what is the number or length given for {}?", (first, rows[first.lower()][0][1]), [then], first)
+    assert said in str(got[then])
