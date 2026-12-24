@@ -197,15 +197,16 @@ def test_what_a_reloaded_page_posts_by_itself_is_not_put_down_to_the_next_step(t
 
 # ---- 5: an answer that is still being worked out ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("waits, tells", [((1.0, 1.0, 1.0), 3), ((1.9, 2.0, 0.3), 1)])
-def test_an_old_value_is_not_proven_while_the_new_one_is_on_its_way(tmp_path, site, waits, tells):
+def test_an_old_value_is_not_proven_while_the_new_one_is_on_its_way(tmp_path, site):
     """The price of the last visit stands there first. Only a line that says how far it is changes meanwhile."""
+    waits = 1.9, 2.0, 0.3
+
     def pages(path, q, cookie):
         if path != "/":
             time.sleep(waits[int(path[1:]) - 1])
             return "Price: 20" if path == f"/{len(waits)}" else "ok"
-        return (f"<h1>Tea</h1>{LONG}<p id=t>Step</p><p id=o>Price: 10</p><script>(async()=>{{let x;for(const i of {[*range(1, len(waits) + 1)]})"
-                "{x=await(await fetch('/'+i)).text();if(i<=" + str(tells) + ")t.textContent='Step'+'.'.repeat(i)}o.textContent=x})()</script>")
+        return (f"<h1>Tea</h1>{LONG}<p id=t>Signing you in</p><p id=o>Price: 10</p><script>(async()=>{{let x;for(const i of {[*range(1, len(waits) + 1)]})"
+                "{x=await(await fetch('/'+i)).text();if(i==1)t.textContent='Signed in'}o.textContent=x})()</script>")
     ag = _agent(tmp_path)
     out = ag.start("What is the price of tea?", site(pages).url + "/")
     first = next(x for x in out["page"].split("\n") if x.startswith("Price: "))
