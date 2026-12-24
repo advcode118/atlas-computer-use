@@ -56,6 +56,8 @@ _NO_DATA = re.compile(
     r"|adsrvr|ttdcdn|demdex|brainlyads|trustedstack|akctvcontrol|smartlook|mouseflow|crazyegg|chartbeat|adform|yieldmo|connatix)\.[a-z.]{2,6}"
     r"|mc\.yandex\.(?:ru|com)|analytics\.google\.com|pubgw\.yahoo\.com|(?:[\w-]+-)?id5-sync\.com|ad-delivery\.net|privacymanager\.io|raptive\.com|clarity\.ms|media\.net|ay\.delivery|nr-data\.net|sentry\.io|applicationinsights\.azure\.com|bat\.bing\.com|px\.ads\.linkedin\.com|(?:analytics|ct)\.(?:tiktok|pinterest)\.com)(?=/|$)"
     r"|/openrtb2?/|/g/collect$|\d\.(?:ts|m4s)$|\.m3u8$", re.I)
+# A count of visitors and nothing else, by the address on the site itself: "/stats", "/events" or "/hits" may be what a page shows.
+_COUNTS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|rum|pixel|hit|counter)(?:[/.]|$)|/cdn-cgi/|/log_?events?\b|page-?views?\b|web-?vitals|csp-?report|/monorail/", re.I)
 # What a search or a query is posted with when it also changes something.
 _ALSO_ACTS = re.compile(r"""^\s*mutation\b|["']query["']\s*:\s*["'](?:\s|\\n)*mutation\b|(?:^|[&,{\s"'])(?:save|subscribe|newsletter|notify|alert|opt_?in)\w*["']?\s*[=:]\s*["']?(?:1|true|on|yes)\b""", re.I)
 
@@ -399,7 +401,8 @@ class Web:
         self.seen = False  # images only, once the client has asked to see the page
         self.unseen: set[str] = set()  # images that were asked for before that, and not again since
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
-        self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
+        self._sends_nothing = False  # not even a search or a sum, nor what a page posts by itself, nor an address that acts when it is opened
+        self.held_back: list[str] = []  # what a page then posted by itself and would have been let to on an ordinary visit: it may lack the answers
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
         self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
@@ -666,7 +669,7 @@ def _guard_for(web: Web, refused: list | None = None):
             if refused is not None:
                 refused.append(f"{request.method} {request.url[:300]}")
             return route.abort()
-        if web._sends_nothing and web._acted and request.is_navigation_request() and not _in_frame(request) and OPENED_ACTS.search(urlsplit(request.url).path):
+        if web._sends_nothing and (web._acted or not _first(request)) and request.is_navigation_request() and not _in_frame(request) and OPENED_ACTS.search(urlsplit(request.url).path):
             for log in (web.blocked, refused):
                 if log is not None:
                     log.append(f"{request.method} {request.url[:300]}")
@@ -689,6 +692,10 @@ def _guard_for(web: Web, refused: list | None = None):
                         if log is not None:
                             log.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
+            if web._sends_nothing:  # the page's own, which an ordinary visit lets out
+                if not _only_counts(request) and len(web.held_back) < 50:
+                    web.held_back.append(path)
+                return route.abort()
         if request.is_navigation_request() and request.method.upper() == "GET":
             _new_page_soon(web, request)
             if not _in_frame(request):
@@ -698,6 +705,21 @@ def _guard_for(web: Web, refused: list | None = None):
             return route.continue_(headers=headers)
         return route.continue_()
     return guard
+
+
+def _first(request) -> bool:
+    """Is this the address the tab is opened with, and not one that a page goes on to?"""
+    try:
+        return request.frame.url in ("", "about:blank")
+    except Exception:  # noqa: BLE001 - a popup has no page yet
+        return False
+
+
+def _only_counts(request) -> bool:
+    """Visitor statistics beyond doubt: nothing on the page can come from the answer."""
+    at = urlsplit(request.url)
+    where = f"{at.hostname}{at.path}"
+    return bool(_COUNTS.search(at.path) or _PIXELS.search(where) or _other_site(request) and (_STATISTICS.search(at.path) or _NO_DATA.search(where)))
 
 
 def _in_frame(request) -> bool:
@@ -725,6 +747,8 @@ def _new_page_soon(web: Web, request) -> None:
         def arrived(now):
             if now == page.main_frame:
                 web._acted = web._read_only
+                if not web._sends_nothing:
+                    web.held_back.clear()
                 page.remove_listener("framenavigated", arrived)
                 page.remove_listener("requestfailed", not_a_page)
 
@@ -775,11 +799,14 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
         context = browser.new_context(
             user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
             storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
+            **({"service_workers": "block"} if web._sends_nothing else {}),  # what a worker of the whole site sends passes by the guard
         )
         context.route("**/*", _guard_for(web, refused))
         if not web._approved:
             context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
             context.add_init_script(_NO_UNLOAD_SEND_JS)
+        if web._sends_nothing:
+            context.add_init_script("delete window.SharedWorker; delete window.fetchLater")
         tab = context.new_page()
         return tab, context
     context = thread._ensure_warm_context(browser)

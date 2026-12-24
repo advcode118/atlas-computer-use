@@ -161,19 +161,19 @@ def _claims(path, q, cookie):
             f"<script>fetch('/slow').then(()=>fetch('/api/claim/{n}',{{method:'POST',body:'x'}}))</script>") if path.startswith("/offer/") else "ok"
 
 
-def test_what_a_page_posts_a_moment_after_it_opened_is_put_down_to_the_step(tmp_path, site):
+def test_what_a_page_posts_a_moment_after_it_opened_is_not_sent_when_its_steps_are_done_ahead(tmp_path, site):
     srv = site(_claims)
     ag = _agent(tmp_path)
     out = ag.start("What is the price on the tea offer?", srv.url + "/", values={"thing": "tea"})
     ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "tea")}])
     assert ag.done(out["session_id"], "12", "Price: 12", params=[{"name": "thing", "value": "tea"}])["learned"]
     (skill,) = ag.eng.store.action_skills_for_site(site_of(srv.url + "/"))
-    assert skill["steps"][0].get("sends") and not only_reads(skill)
+    assert skill["steps"][0].get("sends") and only_reads(skill)
     srv.log.clear()
     out = ag.start("How long does the jam offer last?", srv.url + "/", values={"thing": "jam"})
     time.sleep(1.0)
     ag.close(out["session_id"])
-    assert "saved_steps" not in out and not [x for x in srv.log if x[0] != "GET"]
+    assert "saved_steps" in out and not [x for x in srv.log if x[0] != "GET"]
 
 
 def test_what_a_reloaded_page_posts_by_itself_is_not_put_down_to_the_next_step(tmp_path, site):

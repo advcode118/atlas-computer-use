@@ -119,9 +119,20 @@ _PERSONAL = re.compile(r"password|e-?mail|courriel|correo|phone|\btel\b|t[e\u00e
 _MOVES_ON = re.compile(r"^\W*(?:next|continue|apply (?:the )?filters?)\W*$", re.I)
 
 
+_DOES_BY_LINK = re.compile(r"(?<![a-z])(?:un)?(?:likes?|follow|favou?rites?|react|wish-?list|claims?|redeem|upvote|save|bookmark)(?![a-z])", re.I)
+
+
+def opens_only(step: dict[str, Any]) -> bool:
+    """Was all that this step sent posted by the page it opened, by itself ("by_page", see ``Tab.by_page``), and does no name say that
+    opening it does something? Nothing of the kind goes out when the step is done ahead."""
+    to = str((step.get("after") or {}).get("url") or "")
+    return bool(step.get("by_page") and to) and step["verb"] in ("click", "goto") and not any(
+        _DOES_BY_LINK.search(re.sub(r"\{[^{}]*\}", "0", x)) for x in (str((step.get("target") or {}).get("name") or ""), urlsplit(to).path))
+
+
 def only_reads(route: dict[str, Any]) -> bool:
     """May the steps of a saved route be done for a task that asks something else? Only when they sent nothing at all but the
-    answer to a cookie notice, and no name or address among them can be taken for doing something. In doubt they may not: a page
+    answer to a cookie notice and what a page posts by being opened, and no name or address among them can be taken for doing something. In doubt they may not: a page
     may call it "Calculate" and post an application, or act by being opened ("/cancel/12")."""
     said = re.sub(r"^\W*(?:please|go to \S+ and|on \S+,?)\s+", "", str(route.get("summary") or ""), flags=re.I)
     start_url = str(route.get("start_url") or "")
@@ -131,7 +142,7 @@ def only_reads(route: dict[str, Any]) -> bool:
         t = step.get("target") or {}
         name = str(t.get("name") or "")
         notice = step.get("asks") and bool(_ANSWERS.match(name))
-        if step.get("commits") or step.get("sends") and not notice or step["verb"] == "upload":
+        if step.get("commits") or step.get("sends") and not notice and not opens_only(step) or step["verb"] == "upload":
             return False
         to = [str((step.get("after") or {}).get("url") or ""), str(t.get("href") or ""), str(step.get("value") or "") if step["verb"] == "goto" else ""]
         if any(OPENED_ACTS.search(re.sub(r"\{[^{}]*\}", "0", urlsplit(x).path)) for x in to):  # a gap's own name says nothing
