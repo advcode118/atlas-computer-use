@@ -2,7 +2,6 @@
 it is done. Every page here changes a moment after it first looks finished. Also what may not go out when a window closes."""
 from __future__ import annotations
 
-import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,7 +12,7 @@ import pytest
 from atlas.compass.pageweb import _NO_DATA, Web
 from compass.act_agent import AgentActions
 from compass.act_runner import site_of
-from compass.actions import fill_in, templatize
+from compass.actions import _path_matches, fill_in, templatize
 from compass.guards import only_reads
 from tests.test_compass_actions import Actor, _eng
 
@@ -392,73 +391,36 @@ def test_what_a_step_was_allowed_to_send_has_gone_before_the_window_closes(tmp_p
     assert ("POST", "/note") in srv.log
 
 
-# ---- another question at the end of a known way ---------------------------------------------------------------------------
-
-def _asked_anew(tmp_path, site, late_ms, reads):
-    """Learns the price of tea, then asks for something else about jam: the page has no label of that name, so the model reads it."""
-    def pages(path, q, cookie):
-        if path == "/":
-            return f"<h1>Shop</h1>{LONG}<a href=/item/tea>tea</a> <a href=/item/jam>jam</a>"
-        n = path[6:]
-        say = f"Best within {len(n) * 4} days of opening {n}"
-        return f"<h1>{n}</h1>{LONG}<p>Price: {len(n) * 4}</p><p id=o></p><script>setTimeout(()=>o.textContent={say!r},{late_ms})</script>"
-    srv = site(pages)
-    actor = Actor([{"steps": [("click", ("link", "tea"), "")], "expect": "Price: 12", "answer": "12", "params": {"thing": "tea"}, "last": True}])
-    eng = _eng(tmp_path, actor)
-    assert eng.act("Open tea and tell me its price", srv.url + "/", fallback=False).learned
-    actor.turns = [{"read": x} for x in reads]
-    r = eng.act("Open jam and tell me its shelf life", srv.url + "/", fallback=False)
-    eng.close()
-    return r, actor
-
-
-READ = {"answer": "12 days", "evidence": "Best within 12 days of opening jam"}
-
-
-def test_a_new_question_on_a_known_page_is_read_at_once(tmp_path, site):
-    r, actor = _asked_anew(tmp_path, site, 0, [READ])
-    assert r.ok and r.answer == "12 days" and r.metadata["route"] == "related" and len(actor.reads) == 1
-    trace = r.metadata["trace"]
-    last = [s for s in trace["steps"] if s["verb"] == "click"][-1]
-    assert trace["phases"]["replay"] - (trace.get("open_s") or 0) - last["ms"] / 1000 < 1.2, trace  # no wait for a label that is not there
-
-
-def test_what_comes_while_it_is_read_is_read_again(tmp_path, site):
-    r, actor = _asked_anew(tmp_path, site, 1600, [{"sleep": 2.0}, READ])
-    assert r.ok and r.answer == "12 days" and len(actor.reads) == 2 and "Best within" not in actor.reads[0]
-
-
-# ---- a reworded question about a page that needs no steps -----------------------------------------------------------------
-
-def test_a_reworded_question_about_a_table_is_answered_by_its_saved_route(tmp_path, site):
-    rows = "".join(f"<tr><td>{ft}</td><td>{212 - ft / 500:.1f}</td><td>{100 - ft / 900:.1f}</td></tr>" for ft in (1000, 2000, 3000, 4000))
-    srv = site(lambda path, q, cookie: f"<h1>Boiling points</h1>{LONG}<table><tr><th>Altitude (ft)</th><th>F</th><th>C</th></tr>{rows}</table>")
-    actor = Actor([{"done": True, "answer": "97.8", "evidence": "2000\t208.0\t97.8", "params": {"height": "2000"}}])
-    eng = _eng(tmp_path, actor)
-    assert eng.act("Tell me the boiling point in C at an altitude of 2000 ft", srv.url + "/", fallback=False).learned
-    (skill,) = eng.store.action_skills_for_site(site_of(srv.url + "/"))
-    asked, picked = [], {"skill_id": skill["skill_id"], "params": [{"name": "height", "value": "4000"}], "pieces": [], "whole": False}
-    turns = eng._complete
-
-    def router(**kw):
-        if kw.get("tag") != "act_route":
-            return turns(**kw)
-        asked.append(json.loads(kw["messages"][-1]["content"]))
-        return {"json": picked, "text": "", "usd": 0.0, "attempts": 1}
-    eng._complete = router
-    r = eng.act("How hot is boiling water in C 4000 feet up?", srv.url + "/", fallback=False)
-    assert r.ok and r.answer == "95.6" and r.source == "action_routed_replay" and actor.calls == 1
-    assert asked[0]["routes"][0]["steps"] == ["read it on the start page"]
-    picked = {"skill_id": "", "params": [], "pieces": [], "whole": False}  # the router says it is another question: the model reads the page
-    actor.turns = [{"done": True, "answer": "204.0", "evidence": "4000\t204.0\t95.6", "params": {"height": "4000"}}]
-    r = eng.act("How hot is boiling water in F 4000 feet up?", srv.url + "/", fallback=False)
-    assert r.ok and r.answer == "204.0" and r.source == "action_cold" and actor.calls == 2
-    eng.close()
-
+# ---- a day and an amount in an address ------------------------------------------------------------------------------------
 
 def test_an_address_may_write_a_day_and_an_amount_in_its_own_way():
-    of = {"start": "4 August 2026", "cycle": "28 days"}
-    other = {"start": "18 March 2027", "cycle": "31"}
-    for was, now in (("/results/28/4-8-2026", "/results/31/18-3-2027"), ("/r?from=2026-8-4&len=28", "/r?from=2027-3-18&len=31"), ("/r/28-of-128", "/r/28-of-128")):
-        assert fill_in(templatize(was, of, url=True), other) == now
+    of, other = {"start": "4 August 2026", "stay": "3 weeks"}, {"start": "18 March 2027", "stay": "5"}
+    for was, now in (("/trip/3/4-8-2026", "/trip/5/18-3-2027"), ("/r?from=2026-8-4&len=3", "/r?from=2027-3-18&len=5"), ("/r/3-of-128", "/r/3-of-128")):
+        saved = templatize(was, of, url=True)
+        assert fill_in(saved, other) == now and _path_matches(saved, "https://a.com" + now, other)
+        assert "{" not in saved or not _path_matches(saved, "https://a.com" + was, other)
     assert templatize("/r/5-5-2026", {"start": "5 May 2026"}, url=True) == "/r/5-5-2026"  # which of the two comes first is not known
+
+
+def test_an_amount_in_an_address_that_nobody_chose_makes_no_route_for_another(tmp_path, site):
+    """The box said 3 nights already, and only the name was typed: "5 nights" would book 3."""
+    srv = site(lambda path, q, cookie: f"<h1>Booked</h1>{LONG}<p>Your number: 7741</p>" if path.startswith("/booked") else
+               f"<h1>Inn</h1>{LONG}<input id=n aria-label=Nights value=3><input id=w aria-label=Name><button onclick=\"location='/booked/'+n.value+'/'+w.value\">Book</button>")
+    actor = Actor([{"steps": [("fill", ("textbox", "Name"), "Adalbert"), ("click", ("button", "Book"), "")], "expect": "Your number: 7741", "answer": "7741",
+                    "params": {"name": "Adalbert", "nights": "3 nights"}, "last": True}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("Book a room for Adalbert for 3 nights and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
+    actor.turns = [{"done": False, "impossible": "asked the model"}]
+    r = eng.act("Book a room for Beatrice for 5 nights and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
+    assert not r.ok and ("GET", "/booked/3/Beatrice") not in srv.log
+    eng.close()
+
+
+def test_a_page_with_the_sites_own_number_is_not_taken_for_another_amount(tmp_path, site):
+    srv = site(lambda path, q, cookie: f"<h1>Standard</h1>{LONG}<p>Price: $45</p>" if path != "/" else f"<h1>Plans</h1>{LONG}<a href=/plan/30>Standard plan</a>")
+    actor = Actor([{"steps": [("click", ("link", "Standard plan"), "")], "expect": "Price: $45", "answer": "$45", "params": {"time": "30 days"}, "last": True}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("Tell me the price of the standard plan for 30 days", srv.url + "/", fallback=False).ok
+    actor.turns = [{"done": False, "impossible": "asked the model"}]
+    assert not eng.act("Tell me the price of the standard plan for 90 days", srv.url + "/", fallback=False).ok
+    eng.close()

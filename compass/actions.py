@@ -1224,7 +1224,7 @@ def _names_same(recorded: str, want: str, have: str) -> bool:
     return len(name) > 5 and _low(h[-1]).startswith(name + "-")
 
 
-_DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to)\d+\}")
+_DAY_GAP = re.compile(r"\{\w+:(?:(?:date|time|from|to)\d+|first)\}")
 
 
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
@@ -1232,8 +1232,8 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
     want = _decoded(fill_in(recorded, values))
     have = _decoded(_path_key(current_url))
-    if ids_follow and any(_low(fill_in(gap, values)) not in have for gap in _DAY_GAP.findall(recorded)):
-        return False  # a day is no number that comes with the thing
+    if any(not re.search(_bounded(_low(fill_in(gap, values))), have) for gap in _DAY_GAP.findall(recorded)):
+        return False  # a day, or how many days, is no number that comes with the thing
     if "{*}" in want:
         want = _taken(want, have)
     if want == have:
@@ -3190,6 +3190,10 @@ def acting_params(skill: dict) -> set[str]:
     """
     used: set[str] = {*(skill.get("about") or []), *(skill.get("shown") or {})}  # the page the answer is read from has to say them
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
+    # "/booked/3/" for "3 nights" may be what a box already said, or the site's own number: only what was typed or chosen steers
+    bare = lambda x: re.sub(r"\{\w+:first\}", "0", x) if isinstance(x, str) else [bare(y) for y in x] if isinstance(x, list) else {k: bare(v) for k, v in x.items()} if isinstance(x, dict) else x  # noqa: E731
+    skill = {**skill, "steps": [{**st, **{k: bare(st[k]) for k in ("leads", "before", "after") if k in st},
+                                 **{t: {**st[t], "cands": bare(st[t].get("cands") or [])} for t in ("target", "target2") if st.get(t)}} for st in skill.get("steps") or []]}
     tied = False
     for st in skill.get("steps") or []:
         if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):

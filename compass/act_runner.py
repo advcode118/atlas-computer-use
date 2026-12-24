@@ -603,7 +603,7 @@ class ActionRunner:
                         prefix.append(acted)
                     trace.mode = "repair"
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
-                                     hint=self._repair_hint(skill, trace, why, tab) if skill["steps"] else "",
+                                     hint=self._repair_hint(skill, trace, why, tab),
                                      read_first=len(prefix) == len(skill["steps"]) and bool(prefix or how == "exact"))
                     if out["ok"]:
                         # the page changed under the route: replace it. The route worked but led elsewhere (a wrong
@@ -712,19 +712,18 @@ class ActionRunner:
             values = {n: task[slice(*m.span(n))].strip() for n in s.get("params") or [] if n in m.re.groupindex} if m else {}
             if m and set(values) == set(s.get("params") or []) and all(values.values()) and self._start_ok(s, url, values) and not any(
                     x.get("commits") for x in s["steps"]):
-                return {**s, "answer": {"kind": "fact", "names": names, "new": True}}, values, "related"
+                return {**s, "answer": {"kind": "fact", "names": names}}, values, "related"
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
         # one small model call to map a reworded task onto a saved route, or its first part onto pieces of saved routes
-        # one without steps reads the start page, where its values stand (a row and a column of a table): no longer than the page takes to open
-        skills = likeliest([s for s in skills if (s["steps"] or self._start_ok(s, url, {})) and says_fixed(s, task)], task, 8)
+        skills = likeliest([s for s in skills if s["steps"] and says_fixed(s, task)], task, 8)  # reading the start page takes the model no longer than this
         pieces = pieces_for(likeliest([s for s in saved if s["steps"]], task, 40), url, may_send=may_send)
         if not skills and not pieces:
             return None, {}, ""
         if ahead:
             ahead()
         listing = [{"skill_id": s["skill_id"], "task": s["summary"], "params": s.get("params") or [],
-                    "steps": [_describe(x) for x in s["steps"]][:14] or ["read it on the start page"]} for s in skills]
+                    "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
                                        deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
@@ -993,9 +992,7 @@ class ActionRunner:
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
-        # A new question at the end of a known way: when its name is not on a page at rest with its data in, the model reads it at
-        # once. What still comes while it reads makes it look again (``_look``).
-        end = time.monotonic() + (0 if by_model or spec.get("new") and pick else ANSWER_WAIT_S)
+        end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         while True:
