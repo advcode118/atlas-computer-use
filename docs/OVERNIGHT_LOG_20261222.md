@@ -287,3 +287,19 @@ Not to be done without Alex: a release, PyPI, the website, the old trace files.
 **What a more ordinary browser would cost** (free, ten ordinary sites, three visits each, the four ways in turn; mean of the medians, seconds to open and read a page): as now 0.99, with images 1.02, with Chrome's current headless mode 1.09, with both 1.07. Whether to make that the default is Alex's choice. Not tried on any site that shows a check.
 
 **Blind agent set 4 is done (24 Dec, 01:16 to 01:24).** Compass 59 of 60 right, Playwright MCP 54; Compass cost 1.38x and took 1.29x as long. Reuse 17 of 48 at the first call. The largest piece of Compass's time is `act_start` handing over a page, 5.0 s a call. See `benchmarks/agent_v1/RESULTS_blind4.md`. Ledger after it: $90.19 of $100.
+
+## 10. Bolder speed experiments (24 Dec)
+
+Where the time of a repeat goes, blind set 23 (48 right repeats, mean 6.2 s, Browser Use 15.1 s): 37% in the 13 that ran saved steps and then needed a repair (8.5 s each), 22% in the 9 that started from scratch (7.3 s), 17% in the 6 put together from pieces (8.6 s), 15% in the 14 that needed no model (3.2 s), 8% in the 6 where only the route was chosen by a model (3.8 s). By activity: the pages 40%, choosing the route 15%, the model at the wheel and reading the rest. If every repeat needed no model: 4.7x as fast as Browser Use. If its page time halved as well: about 8x.
+
+An opened page (10 sites, quiet computer): the site's answer 0.12 s, the document there after 0.41 s, `act_start` as a whole 1.11 s. So 0.7 s of 1.1 s is Compass.
+
+| Experiment | Rule set before | Result |
+|---|---|---|
+| Keep scripts, styles and images between tasks | Keep if later visits are at least 15% faster | Dropped: 1.34 s with it, 1.11 s before |
+| Replay on the page without its scripts | Keep if at least 40% of the repeats that need no model also give the same answer that way, in at most half the time, none wrong | Dropped (branch `compass/plain-pages`). Where it works it is 4 times as fast (0.65 s against 2.4 s), but it is only safe where the page's scripts fetch no data of their own: 8 of 34 repeats, 2 sites of 11 |
+| Load pages as an ordinary browser does (images, Chrome's current headless mode; branch `compass/normal-browser`) | Default if more right answers, or as many at no more than 5% extra time | Not the default. Sets 23, 21, 22 and 17: 126 right against 123, all of the difference in one family that varies by itself, none wrong either way, about 13% slower. `--browser chrome` still gives the current headless mode. Not tried on any site that shows a check |
+| Take the answer from the words the agent looks for, to save its `act_done` turn | Keep if it fits a good part of the recorded tasks | Dropped: 7 of 172 |
+| Tell an agent less of each page: no links that have nothing to do with the task, a short list of other buttons, "what changed" more often | Keep if at least 10% less to read and at most 1% of the elements used are lost (agent sets 2 to 4 as recorded, 330 elements used) | Dropped: at the most 9.4%, with 3 of the 330 lost; 6.4% with none lost |
+
+What an agent pays more for with Compass (set 4, a task): about 860 new tokens a turn after the first against 420 with Playwright MCP, whose agent searches a page it is not shown. Shorter pages do not close that; saved steps that already fit at the first call do (17 of 48 in set 4).
