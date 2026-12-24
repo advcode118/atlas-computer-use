@@ -3200,8 +3200,14 @@ def acting_params(skill: dict) -> set[str]:
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
     # what nobody typed or chose and only the address says that came of it: a setting left as it was ("28 days", the day a box
-    # already said). Another task's would go unsaid, and this one's be sent
-    said = " ".join(str(x) for st in skill.get("steps") or [] for k, x in st.items() if k not in ("before", "after")) + str(skill.get("start_url") or "")
+    # already said). Another task's would go unsaid, and this one's be sent. Where nothing is typed, a link sends nothing, and the
+    # address it opens has to say this task's value
+    steps, said = skill.get("steps") or [], str(skill.get("start_url") or "")
+    looks = all(st.get("verb") in ("click", "goto", "scroll", "wait", "hover") for st in steps)
+    for st in steps:
+        to = str((st.get("after") or {}).get("url") or "")
+        said += " ".join(str(x) for k, x in st.items() if k not in ("before", "after"))
+        said += to if looks and (st.get("target") or {}).get("role") == "link" and not _DAY_GAP.search(to) else ""
     used &= {*rx.findall(said), *(skill.get("about") or []), *(skill.get("shown") or {})}
     if tied and not used:
         return used  # the page of one thing: another name is not on it
