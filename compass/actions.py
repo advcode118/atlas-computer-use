@@ -1150,6 +1150,8 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
             if f and f in rest:  # also right after a sign that is written as a code (%27Varanus)
                 rx = _bounded(f).replace("(?<![A-Za-z0-9])", "(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))", 1)
                 rest = _outside_gaps(rest, lambda x, rx=rx, gap=gap: re.sub(rx, lambda _m: gap, x))
+        if rest == before_rest and (count := re.fullmatch(r"(\d[\d.,]*) [^\W\d_]+", v)):  # /results/31/ for "31 days", only as a whole piece
+            rest = _outside_gaps(rest, lambda x, n=count[1], name=name: re.sub(r"(?<=[=/])" + re.escape(n) + r"(?=$|[&/#?])", "{" + name + ":first}", x))
         if rest == before_rest and v.isdigit() and len(v) >= 3:
             # /info/rfc2616 when param is {"rfc": "2616"}
             pref = re.sub(r"[^a-z]", "", name.lower())

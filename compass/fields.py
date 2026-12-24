@@ -292,7 +292,8 @@ def _names(kind: str, day: date) -> str:
 DATE_FORMS: dict[str, Callable[[str], str]] = {
     f"date{i}": _said(fmt) for i, fmt in enumerate((
         "%A, %B %-d, %Y", "%A, %-d %B %Y", "%A %-d %B %Y", "%a, %b %-d, %Y", "%a, %-d %b %Y", "%a %-d %b %Y", "%B %-d, %Y", "%-d %B %Y", "%b %-d, %Y", "%-d %b %Y",
-        "%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%d/%m/%Y", "%m/%d/%Y", "%d.%m.%Y", "%d-%m-%Y", "%m-%d-%Y", "%-d/%-m/%Y", "%-m/%-d/%Y", "%-d.%-m.%Y"))}
+        "%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%d/%m/%Y", "%m/%d/%Y", "%d.%m.%Y", "%d-%m-%Y", "%m-%d-%Y", "%-d/%-m/%Y", "%-m/%-d/%Y", "%-d.%-m.%Y",
+        "%-d-%-m-%Y", "%-m-%-d-%Y", "%Y-%-m-%-d"))}  # new ones at the end: saved routes know them by number
 
 
 # The first and the last day of a period that the task writes as one.
@@ -422,7 +423,7 @@ def period_gap(text: str, params: dict[str, str]) -> str:
     return "" if None in ends else "{" + ends[0] + "} to {" + ends[1] + "}"
 
 
-_TWO_WAYS = {f"date{i}" for i in (13, 14, 16, 17, 18, 19)}  # 05/05/2027 does not say which comes first
+_TWO_WAYS = {f"date{i}" for i in (13, 14, 16, 17, 18, 19, 21, 22)}  # 05/05/2027 does not say which comes first
 def dated(text: str, value: str) -> bool:
     """Does ``text`` name the day, the time or both days of a period that ``value`` means, in any form?"""
     kinds = [DATE_FORMS] if when(value) else [{f: s for f, s in SPAN_FORMS.items() if f.startswith(end)} for end in ("from", "to")] if span(value) else [TIME_FORMS] if clock(value) else []
