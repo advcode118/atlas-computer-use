@@ -110,6 +110,19 @@ OTHER_PAGES = {  # how the page lists them, the rows per search, the task, the f
                                  "galaxy s24": [("Galaxy A55, trade in your S24", "$399"), ("Galaxy S24", "$650")]}, PRICE, ("Pixel 9", "$799"), {"iPhone 15": "$699", "Galaxy S24": "$650"}),
     "named in another one's answer": (ROW, {"sutovsky": [("Emil Sutovsky", "beat Jan Timman")], "cramling": [("Anna Cramling", "lost to Pia Cramling"), ("Pia Cramling", "beat Nona Berg")], "short": [("Nadia Short", "lost to Nigel Short")]},
                                       "how did the last game of {} end?", ("Emil Sutovsky", "beat Jan Timman"), {"Pia Cramling": "beat Nona Berg", "Nigel Short": None}),
+    "the losses of one are the wins of the other": ("<div class=card><h3>{n}</h3><dl><dt>Wins</dt><dd>{i}</dd><dt>Losses</dt><dd>5</dd></dl></div>", {"sutovsky": [("Emil Sutovsky", "7")], "cramling": [("Anna Cramling", "5"), ("Pia Cramling", "3")]},
+                                                    "how many wins does {} have?", ("Emil Sutovsky", "7"), {"Pia Cramling": "3"}),
+    "the first number is in the other": ("<div class=card><h3>{n}</h3><dl><dt>Wins</dt><dd>{i}</dd></dl></div>", {"sutovsky": [("Emil Sutovsky", "7")], "cramling": [("Anna Cramling", "1"), ("Pia Cramling", "15")]},
+                                         "how many wins does {} have?", ("Emil Sutovsky", "7"), {"Pia Cramling": "15"}),
+    "the answer is a name too": (ROW, {"sutovsky": [("Emil Sutovsky", "Jan Timman")], "cramling": [("Anna Cramling", "Pia Cramling"), ("Pia Cramling", "Nona Berg")], "short": [("Nadia Berg", "Nigel Short")]},
+                                 "who was the last opponent of {}?", ("Emil Sutovsky", "Jan Timman"), {"Pia Cramling": "Nona Berg", "Nigel Short": None}),
+    "longer names with more words": (ROW, {"pixel 9": [("Google Pixel 9 128GB", "$799")], "iphone 15": [("Apple iPhone 15 Pro 128GB", "$1199"), ("Apple iPhone 15 128GB", "$699")], "iphone 16": [("iPhone 16 Pro", "$1299")]},
+                                     PRICE, ("Pixel 9", "$799"), {"iPhone 15": "$699", "iPhone 16": None}),
+    "her daughter": ("<div class=c><p>{n}</p><p>{i}</p></div>", {"sutovsky": [("GM Emil Sutovsky</p><p>Coach of GM Jan Timman", "2802007")],
+                                                               "cramling": [("WFM Anna Cramling</p><p>Daughter of GM Pia Cramling", "32009232"), ("GM Pia Cramling</p><p>Coach of Juan Bellon", "1700030")]},
+                     FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030"}),
+    "the first match of somebody": (ROW, {"sutovsky": [("GM Emil Sutovsky", "1998")], "cramling": [("WFM Anna Cramling", "2015"), ("GM Pia Cramling", "1977")]},
+                                    "in what year was the first match of {}?", ("Emil Sutovsky", "1998"), {"Pia Cramling": "1977"}),
     "both ways round": (ROW, {"emil sutovsky": [("Emil Sutovsky", "1977")], "james henry": [("Henry, James", "1843"), ("James Henry", "1798")]},
                         "what is the birth year of {}?", ("Emil Sutovsky", "1977"), {"James Henry": "1798"}),
 }
@@ -181,10 +194,34 @@ def test_a_heading_that_repeats_the_search_says_nothing(search, tmp_path):
     assert repeats(url, tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Nigel Short"], "Emil Sutovsky") == {"Nigel Short": None}
 
 
-def test_a_record_shown_in_boxes_on_the_same_page_is_not_of_the_first_who_is_called_so(tmp_path, shop, page):  # noqa: F811
-    page("/who", "<h1>Players</h1><input id=q aria-label=Name><button onclick=\"const r = {sutovsky: ['Emil Sutovsky', '2802007'], cramling: ['Anna Cramling', '32009232']}[q.value.toLowerCase()]; "
+def test_the_button_of_another_one_is_not_what_was_asked_for(search, tmp_path):
+    shape = "<div class=c><h3>{n}</h3><p>GM</p><button onclick=\"this.nextElementSibling.textContent='{i}'\">Show ID</button><span></span></div>"
+    url = search(listing(shape, CRAMLINGS, "<h2>Results for {q}</h2>"))
+    a = Actor([{"steps": [("fill", ("textbox", "Name"), "Emil Sutovsky"), ("click", ("button", "Search"), "")]}, {"steps": [("click", ("button", "Show ID"), "")]},
+               {"done": True, "answer": "2802007", "evidence": "2802007", "params": {"player": "Emil Sutovsky"}}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act(FIDE.format("Emil Sutovsky"), url, fallback=False).learned
+        for name, want in (("Pia Cramling", "1700030"), ("Nigel Short", None)):
+            a.turns = [{"done": False, "impossible": "asked the model"}]
+            assert e.act(FIDE.format(name), url, fallback=False).answer == want
+
+
+def test_the_table_on_the_page_of_another_one(search, tmp_path):
+    years = "<table><tr><th>Year</th><th>Rapid</th><th>Blitz</th></tr><tr><td>2023</td><td>{i}</td><td>99</td></tr><tr><td>2024</td><td>98</td><td>97</td></tr></table>"
+    url = search(lambda q: (lambda n, i: f"<h2>{n}</h2>" + years.replace("{i}", i))(*{"sutovsky": ("Sutovsky, Emil", "2611"), "short": ("Short, Nadia", "1811")}[q.lower().split()[-1]]))
+    say, who = "what was the {} rating of {} in {}?", {"player": "Emil Sutovsky", "format": "Rapid", "year": "2023"}
+    a = Actor([{"steps": [("fill", ("textbox", "Name"), "Sutovsky"), ("click", ("button", "Search"), "")]}, {"done": True, "answer": "2611", "evidence": "2611", "params": who}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act(say.format("Rapid", "Emil Sutovsky", "2023"), url, fallback=False).learned
+        a.turns = [{"done": False, "impossible": "asked the model"}]
+        assert e.act(say.format("Rapid", "Nigel Short", "2023"), url, fallback=False).answer is None
+
+
+@pytest.mark.parametrize("typed", ["Sutovsky", "Emil Sutovsky"])
+def test_a_record_shown_in_boxes_on_the_same_page_is_not_of_the_first_who_is_called_so(typed, tmp_path, shop, page):  # noqa: F811
+    page("/who", "<h1>Players</h1><input id=q aria-label=Name><button onclick=\"const r = {sutovsky: ['Emil Sutovsky', '2802007'], cramling: ['Anna Cramling', '32009232']}[q.value.toLowerCase().split(' ').pop()]; "
                  "a.value = r[0]; b.value = r[1]\">Search</button><p>Found: <input id=a aria-label=Player> <input id=b aria-label=FIDE></p>")
-    assert repeats(shop.url + "/who", tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Pia Cramling"], "Sutovsky", 'Box "FIDE": 2802007') == {"Pia Cramling": None}
+    assert repeats(shop.url + "/who", tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Pia Cramling"], typed, 'Box "FIDE": 2802007') == {"Pia Cramling": None}
 
 
 def test_the_first_result_is_whatever_comes_first(search, tmp_path):

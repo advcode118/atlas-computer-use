@@ -799,6 +799,9 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
   const tight = x => low(x).replace(/\s+/g, '');
   const only = (e, v) => wordsIn(e.innerText).sort().join(' ') === wordsIn(v).sort().join(' ');
+  const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => !own.has(w)); };
+  // words by which "iPhone 15 Pro" is another thing than "iPhone 15", and "Daughter of Pia Cramling" somebody else
+  const other = /^(?:of|to|with|by|in|for|from|and|or|vs|versus|against|beat|lost|like|than|your|pro|max|plus|mini|ultra|lite|air|se|fe|xl|ii|iii|iv|jr|sr|junior|senior|refurbished|used|case|cover)$/;
   const titled = v => every('h1').some(h => vis(h) && only(h, v));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 """
@@ -808,18 +811,21 @@ WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = g
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
       if (k > 4 && titled(v)) { out[n] = { page: true }; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
-      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e) }; break; } }
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e), more: more(x, v).filter(w => other.test(w)) }; break; } }
   return out; }"""
-IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && tight(e.textContent).includes(tight(said)) && vis(e));
     at = all.filter(e => ![...e.children].some(x => all.includes(x))); }
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
-  const its = (e, w, v) => { if (w.page) return titled(v); let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
+  if (row) { const same = at.filter(e => tight(e.innerText) === tight(said)); if (same.length) at = same;  // not the 15 for a 1, nor the losses for the wins
+    if (el && el.label) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === low(el.label)) || leadOf(e) === low(el.label)); }
+  const its = (e, w, v) => { if (w.self) return false; if (w.page) return titled(v); let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
     let x = JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
-    if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = (w.before ? like.pop() : like[0]) || (saysAll(e, v) ? spots(e, v).find(x => !echo(x)) : null); }
-    if (!x || !saysAll(x, v) || echo(x)) return false;
-    // "iPhone 15 Pro" while an "iPhone 15" is on the page
-    return only(x, v) || ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && only(y, v) && vis(y)); };
+    if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
+    if (!x || !saysAll(x, v) || echo(x)) return false; if (only(x, v)) return true;
+    if (more(x, v).some(m => other.test(m) && !(w.more || []).includes(m))) return false;
+    // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
+    return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, v).length <= more(x, v).length && low(y.innerText) !== low(x.innerText)); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => w && its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
