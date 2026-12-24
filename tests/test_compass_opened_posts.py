@@ -36,6 +36,7 @@ def _open(tmp_path, site, offer=COUNT, link="", start="", more=None, **how):  # 
     srv = site(pages)
     ag = _agent(tmp_path)
     out = ag.start("What is the price on the tea offer?", srv.url + "/", values={"thing": "tea"}, **how)
+    assert out.get("session_id"), out
     ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "tea")}])
     got = ag.done(out["session_id"], "12", "Price: 12", params=[{"name": "thing", "value": "tea"}])
     assert got.get("learned"), got
@@ -227,6 +228,34 @@ def test_with_a_yes_a_page_that_begins_to_post_is_left_and_opened_the_ordinary_w
     out = ag.start(ASK, srv.url + "/", values={"thing": "jam"}, allow_sends=True)
     ag.close(out["session_id"])
     assert "saved_steps" not in out and not _sent(srv), out
+
+
+@pytest.mark.parametrize("step", ["nothing there", "the user says no", "a real one"])
+def test_with_a_yes_what_a_page_begins_to_post_later_waits_for_a_step_that_is_done(tmp_path, site, step):  # noqa: F811
+    ag, srv, now, _ = _open(tmp_path, site, offer="")
+    now.offer = f"<button>Delete account</button><button>More</button><script>setTimeout(()=>setInterval(()=>fetch('/api/claim',{POST}).catch(()=>0),40),4500)</script>"
+    out = ag.start(ASK, srv.url + "/", values={"thing": "jam"}, allow_sends=True)
+    assert "saved_steps" in out and "held_back" not in out, out
+    time.sleep(4.5)
+    el = 9999 if step == "nothing there" else _el(ag, out, "Delete account" if step == "the user says no" else "More")
+    got = ag.step(out["session_id"], [{"verb": "click", "el": el}], ask=lambda about: False)
+    time.sleep(0.3)
+    assert not got["ok"] and not _sent(srv), got
+    if step == "a real one":
+        assert "held_back" in got and "skill_id" in str(got["did"]) + str(got["held_back"]), got
+    ag.close(out["session_id"])
+    time.sleep(0.2)
+    assert not _sent(srv)
+
+
+def test_a_page_that_posts_all_the_time_gets_none_out_as_an_ordinary_window_closes(tmp_path, site):  # noqa: F811
+    srv, ag = site(lambda path, q, cookie: f"<h1>Tea</h1>{LONG}<button onclick=\"setInterval(()=>fetch('/like',{POST}).catch(()=>0),25)\">Go</button>"), _agent(tmp_path)
+    for _ in range(3):
+        out = ag.start("What is on the page?", srv.url + "/")
+        ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Go")}])
+        ag.close(out["session_id"])
+    time.sleep(0.2)
+    assert not _sent(srv)
 
 
 # ---- a page that lacks what it asked for -----------------------------------------------------------------------------------

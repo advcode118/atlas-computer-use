@@ -838,6 +838,10 @@ def _close_tab(tab, own_context, thread: BrowserThread | None = None, sends: boo
     if sends:
         with contextlib.suppress(Exception):
             tab.wait_for_timeout(100)  # for what was let go to leave
+    else:  # a page that posts again and again has always one waiting: it ends with the page
+        for page in own_context.pages if own_context is not None else places:
+            with contextlib.suppress(Exception):
+                page.goto("about:blank", wait_until="commit", timeout=1000)
     for popup in popups:
         try:
             popup.close()

@@ -1490,6 +1490,7 @@ class Tab:
         self._whose: dict[Any, tuple] = {}  # the document that made a request: its page and which one of that page's it was
         self._document: tuple = ()  # the one that is open now
         self._opens = False  # the step being done opens an address or follows a plain link
+        self.begin: Callable[[], None] | None = None  # called once, right before the next step is done
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -2254,6 +2255,9 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
+        if self.begin is not None:
+            self.begin()
+            self.begin = None
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
         if verb == "fill":

@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
-from atlas.compass.pageweb import _SEARCHY, Web, squash
+from atlas.compass.pageweb import _SEARCHY, PageError, Web, squash
 from compass import sessions, several, told
 from compass.act_runner import NO_RESULT, ActionRunner, called_like, commit_steps
 from compass.actions import (
@@ -59,7 +59,7 @@ if TYPE_CHECKING:
 SESSION_S = 1800.0  # how long one session may take in all
 IDLE_S = 600.0  # a session nobody touched for this long is closed
 READ_S = 180.0  # the same for a page that saved steps led to: mostly it is read and left
-_BARE = re.compile(r"(?im)^\W*(?:loading|please wait|one moment)\b.{0,20}$|\b(?:results?|matches|items?|products?|entries|records|found|total)\s*[:(]\s*0\b(?![.,]?\d)|^\W*0 (?:entries|records|reviews|offers)\b")  # a page without what it asked for
+_BARE = re.compile(r"(?im)^\W*(?:loading|please wait|one moment)\b.{0,20}$|\b(?:results?|matches|entries|records|found)\s*[:(]\s*0\b(?![.,]?\d)|^\W*0 (?:entries|records|reviews|offers)\b")  # a page without what it asked for; "Items: 0" is a cart
 MOST_STEPS = 20  # in one call: every box of a form and the button after them
 
 
@@ -709,13 +709,8 @@ class AgentActions:
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
             return gone  # still signed out, or in the wrong account: do nothing there
-        if s.web._sends_nothing and steps:
-            with contextlib.suppress(Exception):
-                s.tab.on(lambda t: t.wait_for_timeout(1))  # what the page asked for by itself meanwhile is judged as before
-            if s.commit_approved and s.web.held_back:  # with this yes the page could send it now, though nobody asked for that
-                return {**self._page(s, status="driving", ok=False), "error": "nothing was done: see held_back, and call act_start with skill_id=\"new\""}
-            self._allow(s)  # these are the client's own steps again
-            s.web._acted = True  # and what the page posts from now on is no longer part of opening it
+        if s.web._sends_nothing:  # these are the client's own steps again, from the first one that is really done
+            s.tab.confirm, s.tab.begin = s.web.yes if s.commit_approved else None, lambda: self._begin(s)
         s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
         try:
             batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history, most=MOST_STEPS)
@@ -1037,7 +1032,8 @@ class AgentActions:
             answer = None
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
                               **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}
-        out["hint"] = ("Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording."
+        out["hint"] = ("Saved steps ran with your values. " + ("Mind held_back before you answer from this page." if web.held_back else
+                                                               "If this page answers the task, tell the user; act_done is only needed to save this wording.")
                        + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
         return out
 
@@ -1060,6 +1056,15 @@ class AgentActions:
         if kind == "wrong_account":
             return {"ok": False, "status": "wrong_account", "error": f"WRONG_ACCOUNT: {why}"}
         return {"ok": False, "status": "signed_out", "error": sessions.ended(login, why)}
+
+    def _begin(self, s: _Session) -> None:
+        """The client does its first step on a page that saved steps opened."""
+        with contextlib.suppress(Exception):
+            s.tab.on(lambda t: t.wait_for_timeout(1))  # what the page asked for by itself meanwhile is judged as before
+        if s.commit_approved and s.web.held_back:  # with this yes the page could send it now, though nobody asked for that
+            raise PageError("not done: the page asks to send something by itself (see held_back). Call act_start with skill_id=\"new\"")
+        self._allow(s)
+        s.web._acted = True  # what the page posts from now on is no longer part of opening it
 
     @staticmethod
     def _allow(s: _Session) -> None:
