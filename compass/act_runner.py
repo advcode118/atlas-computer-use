@@ -1009,6 +1009,8 @@ class ActionRunner:
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
+                    if not exact and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
+                        continue
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
                         break

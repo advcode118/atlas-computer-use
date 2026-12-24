@@ -652,6 +652,20 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 # Does this stand under another name than ``col`` in every table that has it?
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+# Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
+# own heading is about one of ``things``? A card is a block under a heading that links elsewhere, without the page's own heading in it. A heading
+# in a block of its own with more text, or in a cell of a table's row beside others, says nothing about what comes after that block.
+OTHER_CARD_JS = "([parts, things]) => {" + _PRELUDE + r""" const has = e => parts.every(p => low(e.innerText).includes(low(p))), of = t => things.some(v => holds(t, v));
+  if (!document.body || !has(document.body) || ![...document.querySelectorAll('h1')].some(h => of(h.innerText))) return false;
+  const down = e => { const k = [...e.children].filter(has); return k.length ? k.flatMap(down) : [e]; };
+  const card = e => { const past = []; for (let p = e; p && p !== document.body && p.tagName !== 'MAIN' && !p.querySelector('h1'); p = p.parentElement) {
+      const h = [...p.querySelectorAll('h2,h3,h4,h5,h6')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !past.some(b => b.contains(x))).pop(); if (!h) continue;
+      let c = h; while (c.parentElement !== p) c = c.parentElement;
+      if (low(c.innerText).length > low(h.innerText).length + 40 || /^T(R|ABLE|BODY|HEAD)$/.test(c.tagName) && low(c.innerText) !== low(h.innerText)) { past.push(c); continue; }
+      const a = h.closest('a[href]') || [...h.querySelectorAll('a[href]')].find(x => low(x.innerText).length * 2 >= low(h.innerText).length);
+      return !!a && a.href.split('#')[0] !== location.href.split('#')[0] && !of(h.innerText); }
+    return false; };
+  return down(document.body).every(card); }"""
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -2597,6 +2611,13 @@ class Tab:
         """Is this in a column of another name: the table of this page has them in another order?"""
         try:
             return bool(self.on(lambda tab: tab.evaluate(ELSEWHERE_JS, [said, col])))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def on_other_card(self, parts: list[str], things: list[str]) -> bool:
+        """Does this page about one of ``things`` say this only on the cards of other ones?"""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(OTHER_CARD_JS, [parts, things])))
         except Exception:  # noqa: BLE001
             return False
 
