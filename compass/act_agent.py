@@ -240,6 +240,16 @@ def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str
     return out
 
 
+def _next_to(text: str, values: dict[str, str]) -> tuple[set[str], set[str]]:
+    """The words that say something right before and right after the things a task names: "which team beat {team}" or "did {team} beat"."""
+    text = re.sub(r"https?://\S+", " ", text).casefold()
+    for v in sorted((str(v).casefold() for v in values.values() if v), key=len, reverse=True):
+        text = re.sub(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", "*", text)
+    text = re.sub(r"\{[^{}]*\}", "*", text)
+    said = lambda words: {_stem(w) for w in words if w not in _PLAINLY and w not in _LITTLE}  # noqa: E731
+    return said(re.findall(r"([^\W\d_]+) (?:the |an? )?(?=\*)", text)), said(re.findall(r"\* ([^\W\d_]+)", text))
+
+
 def asks_other(a: str, b: str, values: dict[str, str]) -> bool:
     """Do two tasks ask for different things, though they have the same words or nearly: when and where someone was born, miles to km
     and km to miles, before and after tax?"""
@@ -251,7 +261,8 @@ def asks_other(a: str, b: str, values: dict[str, str]) -> bool:
         return (set(re.findall(r"\b(?:when|where|who|whose|why)\b", text)), set(re.findall(r"\b(?:before|after|with|without|including|excluding|net|gross)\b", text)),
                 {(_stem(x), _stem(y)) for x, y in re.findall(r"\b([^\W\d_]+) (?:to|into) (?:an? |the )?([^\W\d_]+)", text)})
     (asks, sides, turns), (asks_b, sides_b, turns_b) = of(a), of(b)
-    return bool(asks and asks_b and not asks & asks_b) or any((x in sides and y in sides_b and x not in sides_b) or (y in sides and x in sides_b and y not in sides_b) for x, y in (
+    (left, right), (left_b, right_b) = _next_to(a, values), _next_to(b, values)
+    return bool((left & right_b) - left_b - right or (left_b & right) - left - right_b) or bool(asks and asks_b and not asks & asks_b) or any((x in sides and y in sides_b and x not in sides_b) or (y in sides and x in sides_b and y not in sides_b) for x, y in (
         ("before", "after"), ("with", "without"), ("including", "excluding"), ("net", "gross"))) or any(x != y and (y, x) in turns_b for x, y in turns)
 
 

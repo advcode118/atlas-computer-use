@@ -200,6 +200,7 @@ TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
 READ_CHARS = 8000  # of the page's text
+COUNTS_S = 4.0  # and a number that runs up to its value, to get there
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
 _PAIRS: dict[str, Any] = {
@@ -997,6 +998,7 @@ class ActionRunner:
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
+        most = end + COUNTS_S
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         while True:
             text = tab.state()[1]
@@ -1011,6 +1013,11 @@ class ActionRunner:
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
+                    if re.search(r"\d", answer) and time.monotonic() < most and tab.counting(answer):
+                        end = min(most, max(end, time.monotonic() + ANSWER_WAIT_S))
+                        break
+                    if re.search(r"\d", answer) and time.monotonic() >= most:
+                        break  # it never came to rest
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
                         break

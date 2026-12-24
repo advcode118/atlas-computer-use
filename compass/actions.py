@@ -649,6 +649,12 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 # Does this stand under another name than ``col`` in every table that has it?
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+# Is the number still running up to what it will be ("$1,320" on the way to "$1,471")? Such a page changes it with every frame.
+COUNTING_JS = "([said, ms]) => {" + _PRELUDE + r""" const bare = t => low(t).replace(/\s+/g, ''), want = bare(said), bears = e => bare(e.textContent).includes(want);
+  const at = [...document.querySelectorAll('body *')].filter(e => (e.textContent || '').length < 2000 && !/^(SCRIPT|STYLE)$/.test(e.tagName) && bears(e) && ![...e.children].some(bears)).slice(0, 50);
+  const was = at.map(e => bare(e.textContent)); if (!at.length) return false;
+  return new Promise(done => setTimeout(() => done(at.some((e, i) => e.isConnected ? bare(e.textContent) !== was[i] : !bare(document.body.textContent).includes(want))), ms)); }"""
+
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -2573,6 +2579,13 @@ class Tab:
             return bool(self.on(lambda tab: tab.evaluate(ELSEWHERE_JS, [said, col])))
         except Exception:  # noqa: BLE001
             return False
+
+    def counting(self, said: str) -> bool:
+        """Does the page change this very number while it is looked at?"""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(COUNTING_JS, [said, 120])))
+        except Exception as exc:  # noqa: BLE001 - the page was replaced: read the new one
+            return "context was destroyed" in str(exc)
 
     def struck(self, said: str) -> bool:
         """Does the page show this only crossed out?"""
