@@ -122,6 +122,9 @@ def test_only_the_very_same_words_are_the_same_task():
     two = lambda a, b: surely_same(a, b, {"a": "10", "b": "20"})  # noqa: E731
     assert two("trains from 10 to 20", "trains from {a} to {b}") and not two("trains to 10 from 20", "trains from {a} to {b}") and not two("trains to 20 from 10", "trains from {a} to {b}")
     assert not two("rooms under $10 with 20 beds", "rooms over ${a} with {b} beds") and not two("rooms over $10 with 20 beds", "rooms over \u20ac{a} with {b} beds")
+    beds = lambda a, b="Price for 2 adults and 2 children": surely_same(a, b, {"adults": "3", "children": "1"})  # noqa: E731
+    assert beds("Price for 3 adults and 1 children") and not beds("Price for 1 adults and 3 children") and not beds("Price for 3 adults and 1 children", "Price for 2 adults, 2 adults and 2 children")
+    assert not beds("Price for 3 adults and 1 children", "Price for 2 adults and 2 small children") and not beds("Price for 3 adults and 1 children", "Price for $2 adults and 2 children")
     n = lambda a, b: surely_same(a, b, {"n": "10"}, "", frozenset({"n"}))  # noqa: E731
     assert not n("Convert 10 from binary to decimal", "Convert {n} from decimal to binary") and not n("Find the binary of decimal 10", "Find the decimal of binary {n}") and not n("What is 10 miles in km", "What is {n} km in miles")
 
@@ -214,3 +217,13 @@ def test_a_line_of_another_things_card_is_not_the_answer(tmp_path, site):  # noq
         got = _given(acts.start(task.format(item=item), f"{url}/", values={"item": item}))
         assert got in ([], right), (item, got)
     assert not _given(acts.start("Find Toaster and tell me its weight", f"{url}/", values={"item": "Toaster"}))
+
+
+def test_a_route_the_client_chose_for_words_that_only_look_the_same(tmp_path, site):  # noqa: F811
+    url, acts = site(_site(["Fare", "Return fare"])), AgentActions(_eng(tmp_path, Actor([])))
+    _learned(acts, f"{url}/", "Search for the town {x} and tell me the fare", {"x": "Vesta"}, [("fill", "Find", "Vesta"), SEARCH], f"Fare: {_line('Fare', 'Vesta')}")
+    asked, sid = "Search for the town Juno and tell me the return fare", acts.eng.store.all_action_skills()[0]["skill_id"]
+    out = acts.start(asked, f"{url}/", values={"x": "Juno"}, skill_id=sid)
+    assert out["status"] == "likely" and out["answers"] == "Search for the town Juno and tell me the fare", out
+    assert not acts.eng.store.all_action_skills()[0].get("aliases")
+    assert set(_given(acts.start(asked, f"{url}/", values={"x": "Juno"}))) <= {_line("Return fare", "Juno")}  # what the page says under that very label, or nothing

@@ -223,13 +223,13 @@ CASES = {
         ({"amount": "4000", "rate": "6.25"}, "250.0"), ({"amount": "4000", "rate": "10"}, "400.0")]),
     "a link with words of the first thing in it": (_huts, "How many bunks does {hut} in {park} have?", {"hut": "Dawn Hut", "park": "Pine Park"}, [
         ("fill", "Find", "Dawn Hut"), SEARCH, ("click", "Dawn Hut: Pine Park, Hawke Bay region", "")], "Bunks: 20", [
-        ({"hut": "Crow Hut", "park": "Snow Park"}, "10"), ({"hut": "Fern Hut", "park": "Snow Park"}, None), ({"hut": "Moss Hut", "park": "Snow Park"}, None)]),
+        ({"hut": "Crow Hut", "park": "Snow Park"}, None), ({"hut": "Fern Hut", "park": "Snow Park"}, None), ({"hut": "Moss Hut", "park": "Snow Park"}, None)]),
     "a calculation the other way round": (_pays, "Find monthly payment on ${loan} at {interest}% over {months} months", {"loan": "18,500", "interest": "6.4", "months": "48"}, [
         ("fill", "Loan", "18,500"), ("fill", "Rate", "6.4"), ("fill", "Months", "48"), ("click", "Work out", "")], "Monthly payment: $437.87", [
         ("Calculate loan amount from ${payment} monthly payment at {interest}% over {months} months", {"payment": "425", "interest": "7.2", "months": "54"}, None),
         ("Calculate loan amount from ${amount} monthly payment at {interest}% over {months} months", {"amount": "425", "interest": "7.2", "months": "54"}, None),
         ("Loan that costs ${amount} a month at {interest}% over {months} months", {"amount": "425", "interest": "7.2", "months": "54"}, None),
-        ("Find monthly payment on ${principal} at {rate}% a year over {term} months", {"principal": "23,750", "rate": "7.9", "term": "60"}, "$480.43")]),
+        ("Find monthly payment on ${principal} at {rate}% a year over {term} months", {"principal": "23,750", "rate": "7.9", "term": "60"}, None)]),
     "who beat whom": (_found({t: f"<h1>{t}</h1><p>Beat: {a}</p><p>Lost to: {b}</p>" for t, a, b in (("Leeds", "Derby", "Luton"), ("Fulham", "Bolton", "Wigan"))}), "Which team did {team} beat?", {"team": "Leeds"}, [
         ("fill", "Find", "Leeds"), SEARCH], "Beat: Derby", [("Which team beat {team}?", {"team": "Fulham"}, None), ({"team": "Fulham"}, "Bolton"), ("Tell me which team {team} beat", {"team": "Fulham"}, "Bolton")]),
     "a result that comes late": (_late, "Interest on {amount} over {years} years", {"amount": "300", "years": "20"}, [("fill", "Amount", "300"), ("fill", "Years", "20"), ("wait", "", "2")], "Interest: 300", [

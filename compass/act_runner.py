@@ -1015,7 +1015,7 @@ class ActionRunner:
                     if not exact and values and tab.elsewhere(line or answer, [str(v) for v in values.values() if v]):
                         continue
                     if re.search(r"\d", answer):
-                        if not self._rests(tab, answer, moves, lambda: self._read(tab, cand, (now := tab.state())[1], values, by_position, exact, before, now[0])[0]):  # noqa: B023
+                        if not self._rests(tab, answer, moves or not tab.served(answer), lambda: self._read(tab, cand, (now := tab.state())[1], values, by_position, exact, before, now[0])[0]):  # noqa: B023
                             if time.monotonic() >= most:
                                 break  # it never comes to rest
                             moves, end = True, min(most, time.monotonic() + ANSWER_WAIT_S)
@@ -1038,8 +1038,8 @@ class ActionRunner:
     @staticmethod
     def _rests(tab: Tab, answer: str, moved: bool, again: Callable[[], str | None]) -> bool:
         """Is a number what it will be? The page must leave it alone for a moment, and a second look must read the same: by the first
-        look at rest it may already be another one than was read. One that a script wrote, or that was seen to move, has to rest longer (9, 10, 11 of 12)."""
-        return not tab.counting(answer, 120 if not moved and tab.served(answer) else 800) and again() == answer
+        look at rest it may already be another one than was read. ``moved``: a script wrote it, or it was seen to move; then it has to rest longer (9, 10, 11 of 12)."""
+        return not tab.counting(answer, 800 if moved else 120) and again() == answer
 
     @staticmethod
     def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
@@ -1118,7 +1118,7 @@ class ActionRunner:
             fact = {**skill, "answer": step["fact"]}
             answer, line, _ = self._read(tab, fact, text, values, by_position, exact)
             if answer is not None and re.search(r"\d", answer) and not self._rests(
-                    tab, answer, moves, lambda: self._read(tab, fact, tab.state()[1], values, by_position, exact)[0]):  # noqa: B023
+                    tab, answer, moves or not tab.served(answer), lambda: self._read(tab, fact, tab.state()[1], values, by_position, exact)[0]):  # noqa: B023
                 if time.monotonic() > most:
                     return False
                 moves, end = True, min(most, time.monotonic() + ANSWER_WAIT_S)

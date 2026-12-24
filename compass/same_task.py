@@ -79,10 +79,19 @@ def words(task: str, values: dict[str, str], site: str = "", named: frozenset[st
     return out
 
 
+def _with_gaps(said: str, values: dict[str, str]) -> str:
+    """"2 adults and 2 children": two values that were alike left no gaps when the route was saved, but each stands beside its own name."""
+    for n in values:
+        if "{" + n + "}" not in said and len(re.findall(number := rf"(?<![\w.,$\u20ac\u00a3\u00a5])\d+ (?={re.escape(n)}\b)", said)) == 1:
+            said = re.sub(number, "{" + n + "} ", said)
+    return said
+
+
 def surely_same(task: str, said: str, values: dict[str, str], site: str = "", named: frozenset[str] = frozenset()) -> bool:
     """``said``: the saved wording with its gaps; ``values``: the values of ``task`` under the names of those gaps, ``named`` those the
     client calls just so too."""
     gaps = lambda t: set(re.findall(_GAP, t))  # noqa: E731
+    said = _with_gaps(said, values)
     if gaps(said) != {"{" + n + "}" for n in values}:
         return False
     mine = words(task, values, site, named)
@@ -94,12 +103,15 @@ _SAY_LITTLE = frozenset("in of for on at it".split())
 
 def hides_other(task: str, said: str, values: dict[str, str], site: str = "", named: frozenset[str] = frozenset()) -> bool:
     """Is one task more than the other in other words? Yes when a small word of one is not in the other ("sold to", "sold by", "was sold"),
-    when a word stands right beside a shared one and the other task has none like it ("old price", "return fare"), and when the shared
+    when a word stands right beside a shared one and the other task has none like it ("old price", "return fare"), when one word is
+    in another form ("rating", "ratings"), and when the shared
     words stand the other way round. Then the answer to the one is not even given as a likely one."""
     from compass.act_agent import _LITTLE, _PLAINLY, _stem
     small = (_PLAINLY | _LITTLE | {"is"}) - _SAY_LITTLE
-    a, b = words(task, values, site, named), words(said, {}, site, named)
+    a, b = words(task, values, site, named), words(_with_gaps(said, values), {}, site, named)
     if (set(a) ^ set(b)) & small or (" number of " in f" {' '.join(a)} ") != (" number of " in f" {' '.join(b)} "):
+        return True
+    if {_stem(w) for w in set(a) - set(b)} & {_stem(w) for w in set(b) - set(a)}:
         return True
     both = {w for w in set(a) & set(b) if w[0] != "{" and w not in _SAY_LITTLE}
     if [w for w in dict.fromkeys(a) if w in both] != [w for w in dict.fromkeys(b) if w in both]:

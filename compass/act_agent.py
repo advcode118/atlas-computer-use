@@ -671,16 +671,18 @@ class AgentActions:
                 if skill is None and other[0]:
                     skill, vals, how = other
                 if skill is None and guess and not skill_id and not pieces:
-                    if (out := self._replay(task, url, site, key, allow_sends, web, *guess, "likely"))["status"] == "approval_required":
-                        return afresh()
-                    if out["status"] == "verified":
-                        out.update(ok=True, status="likely")
-                        out["answers"] = fill_in(guess[0]["summary"], guess[1])
-                        out["note"] = "This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\"new\""
-                    return out
+                    (skill, vals), how = guess, "likely"
                 if skill is None and ahead and not skill_id and not pieces and login is None:
                     out = self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look)
                     return afresh() if out["status"] == "approval_required" else out
+            if how == "likely" and skill is not None:
+                if (out := self._replay(task, url, site, key, allow_sends, web, skill, vals, "likely"))["status"] == "approval_required":
+                    return afresh()
+                if out["status"] == "verified":
+                    out.update(ok=True, status="likely")
+                    out["answers"] = fill_in(skill["summary"], vals)
+                    out["note"] = "This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\"new\""
+                return out
             if how == "ahead" and login is not None:
                 skill = None  # in someone's account a page may change something by being opened
             if skill_id not in ("", "new") and skill is None:
@@ -908,7 +910,11 @@ class AgentActions:
         if unknown:
             return ({**skill, "unused": unknown}, vals, "ahead") if only_reads(skill) else (None, {}, "")
         # from its own start page, wherever the client would have begun
-        return skill, vals, "template" if self._asks_same(skill, task, vals) else "routed"
+        if self._asks_same(skill, task, vals):
+            return skill, vals, "template"
+        # chosen for words that look the same and are not ("return fare" for "fare"): the client is told what it is the answer to, and nothing is kept
+        looks = says(task, vals, site) in [says(x, vals, site) for x in [skill["summary"], *(skill.get("aliases") or [])]]
+        return skill, vals, "likely" if looks and only_reads(skill) and hides_other(task, skill["summary"], vals, site) else "routed"
 
     @staticmethod
     def _asks_same(skill: dict, task: str, vals: dict[str, str]) -> bool:
