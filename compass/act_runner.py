@@ -256,7 +256,7 @@ ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longes
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
 
-A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|listing|item|product|entry) (?:for|when)\b|\b(?:first|top|1st) (?:\w+ )?(?:still shown|shown|visible)\b|\bsearch\w*\b[^.?!]*\b(?:first|top|1st) (?:search )?(?:results?|hits?)\b", re.I)  # whatever that one is called
+A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|listing|item|product|entry) (?:for|when)\b|\b(?:first|top|1st) (?:\w+ )?still shown\b(?! for\b)|\bsearch\w*\b[^.?!]*\b(?:first|top|1st) (?:search )?(?:results?|hits?)\b", re.I)  # whatever that one is called
 
 
 def _a_name(value: Any) -> bool:
@@ -1328,7 +1328,7 @@ class ActionRunner:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
-        if exact or got[0] is None or got[2] not in ("position", "line", "beside", "label") or A_FIRST.search(str(skill.get("summary") or "")):
+        if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
         # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
         # looked for by both names. And where the answer was the name itself ("Found Nerds"), it has to be that again
@@ -1342,25 +1342,33 @@ class ActionRunner:
                 and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0]))}
         line |= {n for n in re.findall(r"\{(\w+)\}", post) if got[2] == "line" and re.search(r"^ \w+[^{}]*\{", post)
                  and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0] + fill_in(post, values)))}
+        typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
-        card |= {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
-                 and not (st.get("target") or {}).get("lead") and not (st.get("target") or {}).get("last_first")}
-        words = lambda x: set(re.findall(r"[^\W\d_]{3,}", _low(x)))  # noqa: E731
-        if line:  # unless the page is headed by somebody else who is called so: then the line repeats the search
-            line -= {n for n in line for _, h in tab.heads() if words(h) & words(values[n]) and not words(values[n]) <= words(h)}
+        if _path_key(tab.state()[0]) != _path_key(tab.start_url):  # clicked a plain link of that exact name (no search box) to open its own page
+            card |= {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
+                     and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
+                     and not (st.get("target") or {}).get("last_first")
+                     and (m := re.fullmatch(r"\{(\w+)\}", str((st.get("target") or {}).get("name") or ""))) and "{" + m[1] not in typed}
+        toks = lambda x: set(re.findall(r"[^\W_]+|(?<=\w)\+", _low(x)))  # noqa: E731
+        echo_h = re.compile(r"\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b", re.I)
+        plain_h = toks(pre) | toks(post) | {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"}
+        if line:  # unless the page is headed by somebody else or a longer variant ("Nadia Short", "iPhone 15 Pro")
+            bad_h = {n for n in line for _, h in tab.heads() if not echo_h.search(h) and toks(h) & toks(values[n]) and (
+                not toks(values[n]) <= toks(h) or not h.rstrip().endswith("?") and bool(toks(h) - toks(values[n]) - plain_h))}
+            if bad_h:
+                return None, "", ""
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
-        if not whose and got[2] == "beside" and spec.get("card") and (pre or post):
+        if not whose and got[2] == "card" and spec.get("card") and (pre or post):
             line |= set(re.findall(r"\{(\w+)\}", str(spec["card"][0] or "")))  # read_card matched a line equal to this exact name
         values = {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
-        typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]
         if got[1].startswith('Box "') and len(boxes) == 1 and _path_key(tab.state()[0]) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
             return got  # what a converter makes of the typed words, on the same page: no record of somebody, which has more boxes
         if ups := {n: k for n, k in whose.items() if _a_name(values.get(n))}:
-            return got if tab.is_its(el, got[0], values, ups, got[2] in ("beside", "label")) else (None, "", "")
+            return got if tab.is_its(el, got[0], values, ups, got[2] in ("beside", "card", "label")) else (None, "", "")
         for n, v in values.items():
-            if len(re.findall(r"[^\W\d_]{2,}", str(v or ""))) < 2 or not _a_name(v):
+            if len(re.findall(r"[^\W_]+", str(v or ""))) < 2 or not _a_name(v):
                 continue
             if "whose" not in spec:  # saved before this was looked at: once more by the model, which saves it anew
                 if got[2] == "position" and "{" + n in typed:
@@ -1415,7 +1423,7 @@ class ActionRunner:
         if spec.get("card") and (answer is None or alike):
             got, said = read_card(spec, spec["card"], text, values)
             if got:
-                return got, said, "beside"
+                return got, said, "card"
         if spec.get("newest"):  # an older one by the same name further down is no answer
             return (*top, "line") if (top := on_top(spec, text, values)) and (exact or by_position) else (None, "", "")
         if spec.get("kind") == "pattern" and answer is not None:

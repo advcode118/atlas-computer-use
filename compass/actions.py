@@ -798,7 +798,12 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const walk = (A, p) => { for (const i of p) A = A && A.children[i]; return A; };
   const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
   const tight = x => low(x).replace(/\s+/g, '');
-  const only = (e, v) => wordsIn(e.innerText).sort().join(' ') === wordsIn(v).sort().join(' ');
+  const ownWords = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => own.has(w)); };
+  const exactOrder = (e, v) => ownWords(e, v).join(' ') === wordsIn(v).join(' ');
+  const invForm = e => /,/.test(e.innerText) || /^\p{Lu}{2,}\b/u.test(norm(e.innerText));
+  const only = (e, v, inv = true) => { const ew = wordsIn(e.innerText), vw = wordsIn(v);
+    if (ew.join(' ') === vw.join(' ')) return true;
+    return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
   const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => !own.has(w)); };
   const titled = v => every('h1').some(h => vis(h) && only(h, v));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -809,7 +814,7 @@ WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = g
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
       if (k > 4 && titled(v)) { out[n] = { page: true }; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
-      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e), more: more(x, v).slice(0, 20) }; break; } }
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e), inv: !exactOrder(x, v), more: more(x, v).slice(0, 20) }; break; } }
   return out; }"""
 IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let placed = false, at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && tight(e.textContent).includes(tight(said)) && vis(e));
@@ -819,10 +824,14 @@ IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE +
     placed = !(el && el.label); if (!placed) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === low(el.label)) || leadOf(e) === low(el.label)); }
   const its = (e, w, v) => { if (w.self) return false; if (w.page) return titled(v);
     // "28 losses", "15 wins": nothing but its place says which of the two it is
-    let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
-    const same = JSON.stringify(road(e, A)) === JSON.stringify(w.me); if (placed && !same) return false; let x = same ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
-    if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
-    if (!x || !saysAll(x, v) || echo(x)) return false; if (only(x, v)) return true;
+    let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false;
+    let x = e;
+    if (w.up) {
+      const same = JSON.stringify(road(e, A)) === JSON.stringify(w.me); if (placed && !same) return false; x = same ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
+      if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
+    }
+    if (!x || !saysAll(x, v) || echo(x)) return false; if (only(x, v, w.inv)) return true;
+    if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
     if (more(x, v).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
     // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
     return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, v).length <= more(x, v).length && low(y.innerText) !== low(x.innerText)); };

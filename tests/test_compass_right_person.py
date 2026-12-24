@@ -283,3 +283,70 @@ def test_its_own_answer_is_still_read_without_the_model(search, tmp_path, which)
     said = rows[then.lower()][0][1]
     got = repeats(search(listing(shape, rows)), tmp_path / "c.sqlite", "what is the number or length given for {}?", (first, rows[first.lower()][0][1]), [then], first)
     assert said in str(got[then])
+
+
+def test_first_score_shown_for_someone_still_checks_whose_it_is(search, tmp_path):
+    url = search(listing(ROW, CRAMLINGS, "<h2>Results for {q}</h2>"))
+    assert repeats(url, tmp_path / "c.sqlite", "What is the first score shown for {}?", ("Emil Sutovsky", "2802007"), ["Nigel Short"], "Emil Sutovsky") == {"Nigel Short": None}
+
+
+def test_an_autocomplete_option_click_still_checks_whose_result_it_is(tmp_path):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            u = urlsplit(self.path)
+            if u.path == "/ta-s":
+                q = dict(parse_qsl(u.query)).get("search", "")
+                card = "<div class=c><h3>Emil Sutovsky</h3><p>Federation: SWE</p><p>2802007</p></div>" if "sutovsky" in q.lower() else "<div class=c><h3>Nadia Short</h3><p>Federation: SWE</p><p>400999</p></div>"
+                body = f"<!doctype html><meta charset=utf-8><title>T</title><h2>Results for {q}</h2>{card}".encode()
+            else:
+                body = (b"<!doctype html><meta charset=utf-8><title>T</title><h1>Players</h1>"
+                        b"<input id=q aria-label=Name oninput=\"o.textContent=q.value;o.style.display='block'\">"
+                        b"<div id=o role=option style='display:none' onclick=\"location='/ta-s?search='+encodeURIComponent(this.textContent)\"></div>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    s.daemon_threads = True
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{s.server_port}/"
+        a = Actor([{"steps": [("fill", ("textbox", "Name"), "Emil Sutovsky")]},
+                   {"steps": [("click", ("option", "Emil Sutovsky"), "")]},
+                   {"done": True, "answer": "2802007", "evidence": "2802007", "expect": "2802007", "params": {"player": "Emil Sutovsky"}}])
+        with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+            assert e.act("What is the FIDE ID of Emil Sutovsky?", url, fallback=False).learned
+            a.turns = [{"done": False, "impossible": "asked the model"}]
+            assert e.act("What is the FIDE ID of Nigel Short?", url, fallback=False).answer is None
+    finally:
+        s.shutdown()
+
+
+def test_flat_fallback_beside_does_not_bypass_right_person_check(search, tmp_path):
+    def body(q: str) -> str:
+        who, val = ("Emil Sutovsky", "2802007") if "sutovsky" in q.lower() else ("Nadia Short", "400999")
+        return f"<h2>Results for {q}</h2><h3>{who}</h3><p>rating: <span>{val}</span></p><h3>Other</h3><p>rating: <span>0000000</span></p>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the rating of {}?", ("Emil Sutovsky", "2802007"), ["Nigel Short"], "Emil Sutovsky", "rating: 2802007") == {"Nigel Short": None}
+
+
+def test_a_quote_line_under_a_longer_variant_heading_is_rejected(search, tmp_path):
+    def body(q: str) -> str:
+        head, val = ("Pixel 9", "$799") if "pixel" in q.lower() else ("iPhone 15 Pro", "$1199")
+        return f"<h2>{head}</h2><p>Quote for {q}: {val}</p>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the quote for {}?", ("Pixel 9", "$799"), ["iPhone 15"], "Pixel 9", "Quote for Pixel 9: $799") == {"iPhone 15": None}
+
+
+def test_swapped_name_without_comma_is_another_person(search, tmp_path):
+    rows = {"emil sutovsky": [("Emil Sutovsky", "1977")], "paul george": [("George Paul", "1955")]}
+    assert repeats(search(listing(ROW, rows, "<h2>Results for {q}</h2>")), tmp_path / "c.sqlite", "What is the birth year of {}?", ("Emil Sutovsky", "1977"), ["Paul George"], "Emil Sutovsky") == {"Paul George": None}
+
+
+def test_same_element_answer_still_rejects_extra_variant_word(search, tmp_path):
+    rows = {"pixel 9": [("Pixel 9", "Pixel 9 Standard")], "galaxy s24": [("Galaxy S24", "Galaxy S24+ Standard")]}
+    url = search(listing("<div class=c><p>Model</p><p>{i}</p></div>", rows, "<h2>Results for {q}</h2>"))
+    assert repeats(url, tmp_path / "c.sqlite", "What is the full edition name of {}?", ("Pixel 9", "Pixel 9 Standard"), ["Galaxy S24"], "Pixel 9") == {"Galaxy S24": None}
