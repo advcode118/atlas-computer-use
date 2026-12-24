@@ -12,7 +12,7 @@ import pytest
 from atlas.compass.pageweb import _NO_DATA, Web
 from compass.act_agent import AgentActions
 from compass.act_runner import site_of
-from compass.actions import _path_matches, fill_in, templatize
+from compass.actions import _path_matches
 from compass.guards import only_reads
 from tests.test_compass_actions import Actor, _eng
 
@@ -391,36 +391,36 @@ def test_what_a_step_was_allowed_to_send_has_gone_before_the_window_closes(tmp_p
     assert ("POST", "/note") in srv.log
 
 
-# ---- a day and an amount in an address ------------------------------------------------------------------------------------
+# ---- a day in an address that nobody chose --------------------------------------------------------------------------------
 
-def test_an_address_may_write_a_day_and_an_amount_in_its_own_way():
-    of, other = {"start": "4 August 2026", "stay": "3 weeks"}, {"start": "18 March 2027", "stay": "5"}
-    for was, now in (("/trip/3/4-8-2026", "/trip/5/18-3-2027"), ("/r?from=2026-8-4&len=3", "/r?from=2027-3-18&len=5"), ("/r/3-of-128", "/r/3-of-128")):
-        saved = templatize(was, of, url=True)
-        assert fill_in(saved, other) == now and _path_matches(saved, "https://a.com" + now, other)
-        assert "{" not in saved or not _path_matches(saved, "https://a.com" + was, other)
-    assert templatize("/r/5-5-2026", {"start": "5 May 2026"}, url=True) == "/r/5-5-2026"  # which of the two comes first is not known
-
-
-def test_an_amount_in_an_address_that_nobody_chose_makes_no_route_for_another(tmp_path, site):
-    """The box said 3 nights already, and only the name was typed: "5 nights" would book 3."""
+@pytest.mark.parametrize(("day", "other", "said"), [("2026-08-04", "2027-03-18", "2026-08-04"), ("4 August 2026", "18 March 2027", "2026-08-04"), ("4 August 2026", "18 March 2027", "04.08.2026")])
+def test_a_day_the_box_already_said_makes_no_route_for_another(tmp_path, site, day, other, said):
+    """Only the name was typed: the next booking for another day would be for this one."""
     srv = site(lambda path, q, cookie: f"<h1>Booked</h1>{LONG}<p>Your number: 7741</p>" if path.startswith("/booked") else
-               f"<h1>Inn</h1>{LONG}<input id=n aria-label=Nights value=3><input id=w aria-label=Name><button onclick=\"location='/booked/'+n.value+'/'+w.value\">Book</button>")
+               f"<h1>Inn</h1>{LONG}<input id=d aria-label=Arrival value={said}><input id=w aria-label=Name><button onclick=\"location='/booked/'+d.value+'/'+w.value\">Book</button>")
     actor = Actor([{"steps": [("fill", ("textbox", "Name"), "Adalbert"), ("click", ("button", "Book"), "")], "expect": "Your number: 7741", "answer": "7741",
-                    "params": {"name": "Adalbert", "nights": "3 nights"}, "last": True}])
+                    "params": {"name": "Adalbert", "day": day}, "last": True}])
     eng = _eng(tmp_path, actor)
-    assert eng.act("Book a room for Adalbert for 3 nights and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
+    assert eng.act(f"Book a room for Adalbert on {day} and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
     actor.turns = [{"done": False, "impossible": "asked the model"}]
-    r = eng.act("Book a room for Beatrice for 5 nights and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
-    assert not r.ok and ("GET", "/booked/3/Beatrice") not in srv.log
+    r = eng.act(f"Book a room for Beatrice on {other} and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
+    assert not r.ok and not [x for x in srv.log if "Beatrice" in x[1]], (r.answer, srv.log)
     eng.close()
 
 
-def test_a_page_with_the_sites_own_number_is_not_taken_for_another_amount(tmp_path, site):
-    srv = site(lambda path, q, cookie: f"<h1>Standard</h1>{LONG}<p>Price: $45</p>" if path != "/" else f"<h1>Plans</h1>{LONG}<a href=/plan/30>Standard plan</a>")
-    actor = Actor([{"steps": [("click", ("link", "Standard plan"), "")], "expect": "Price: $45", "answer": "$45", "params": {"time": "30 days"}, "last": True}])
+def test_a_day_that_was_typed_is_followed_for_another(tmp_path, site):
+    srv = site(lambda path, q, cookie: f"<h1>Booked</h1>{LONG}<p>Your number: {path[8:18].replace('-', '')}</p>" if path.startswith("/booked") else
+               f"<h1>Inn</h1>{LONG}<input id=d aria-label=Arrival><button onclick=\"location='/booked/'+d.value\">Book</button>")
+    actor = Actor([{"steps": [("fill", ("textbox", "Arrival"), "2026-08-04"), ("click", ("button", "Book"), "")], "expect": "Your number: 20260804", "answer": "20260804",
+                    "params": {"day": "2026-08-04"}, "last": True}])
     eng = _eng(tmp_path, actor)
-    assert eng.act("Tell me the price of the standard plan for 30 days", srv.url + "/", fallback=False).ok
-    actor.turns = [{"done": False, "impossible": "asked the model"}]
-    assert not eng.act("Tell me the price of the standard plan for 90 days", srv.url + "/", fallback=False).ok
+    assert eng.act("Book a room on 2026-08-04 and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
+    r = eng.act("Book a room on 2027-03-18 and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
+    assert r.ok and r.answer == "20270318" and actor.calls == 1
     eng.close()
+
+
+def test_a_page_for_another_day_is_not_the_one_asked_for():
+    of = {"day": "18 March 2027"}
+    assert _path_matches("/booked/{day:date10}/12", "https://a.com/booked/2027-03-18/14", of) and _path_matches("/on/{day}", "https://a.com/on/18_march_2027", of)
+    assert not _path_matches("/booked/{day:date10}/12", "https://a.com/booked/2026-08-04/12", of)  # it kept the day it had

@@ -1150,8 +1150,6 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
             if f and f in rest:  # also right after a sign that is written as a code (%27Varanus)
                 rx = _bounded(f).replace("(?<![A-Za-z0-9])", "(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))", 1)
                 rest = _outside_gaps(rest, lambda x, rx=rx, gap=gap: re.sub(rx, lambda _m: gap, x))
-        if rest == before_rest and (count := re.fullmatch(r"(\d[\d.,]*) [^\W\d_]+", v)):  # /results/31/ for "31 days", only as a whole piece
-            rest = _outside_gaps(rest, lambda x, n=count[1], name=name: re.sub(r"(?<=[=/])" + re.escape(n) + r"(?=$|[&/#?])", "{" + name + ":first}", x))
         if rest == before_rest and v.isdigit() and len(v) >= 3:
             # /info/rfc2616 when param is {"rfc": "2616"}
             pref = re.sub(r"[^a-z]", "", name.lower())
@@ -1224,7 +1222,7 @@ def _names_same(recorded: str, want: str, have: str) -> bool:
     return len(name) > 5 and _low(h[-1]).startswith(name + "-")
 
 
-_DAY_GAP = re.compile(r"\{\w+:(?:(?:date|time|from|to)\d+|first)\}")
+_DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to)\d+\}")
 
 
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
@@ -1232,13 +1230,13 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
     want = _decoded(fill_in(recorded, values))
     have = _decoded(_path_key(current_url))
-    if any(not re.search(_bounded(_low(fill_in(gap, values))), have) for gap in _DAY_GAP.findall(recorded)):
-        return False  # a day, or how many days, is no number that comes with the thing
+    dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
+    if any(dashed(_low(fill_in(gap, values))) not in dashed(have) for gap in _DAY_GAP.findall(recorded) if ids_follow or ":time" not in gap):
+        return False  # a day is no number that comes with the thing
     if "{*}" in want:
         want = _taken(want, have)
     if want == have:
         return True
-    dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
     want, have = dashed(want), dashed(have)
     if ids_follow and "{" in recorded and all(str(v).isascii() for v in values.values()):
         native = lambda x: re.sub(r"[^\x00-\x7f]+", "~", _ids(x))  # noqa: E731 - /kanji/321-bamboo-\u7af9: its number and its own sign
@@ -3190,10 +3188,6 @@ def acting_params(skill: dict) -> set[str]:
     """
     used: set[str] = {*(skill.get("about") or []), *(skill.get("shown") or {})}  # the page the answer is read from has to say them
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
-    # "/booked/3/" for "3 nights" may be what a box already said, or the site's own number: only what was typed or chosen steers
-    bare = lambda x: re.sub(r"\{\w+:first\}", "0", x) if isinstance(x, str) else [bare(y) for y in x] if isinstance(x, list) else {k: bare(v) for k, v in x.items()} if isinstance(x, dict) else x  # noqa: E731
-    skill = {**skill, "steps": [{**st, **{k: bare(st[k]) for k in ("leads", "before", "after") if k in st},
-                                 **{t: {**st[t], "cands": bare(st[t].get("cands") or [])} for t in ("target", "target2") if st.get(t)}} for st in skill.get("steps") or []]}
     tied = False
     for st in skill.get("steps") or []:
         if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):
@@ -3205,11 +3199,10 @@ def acting_params(skill: dict) -> set[str]:
                        (st.get("after") or {}).get("url"), t2.get("name"), t2.get("near")):
             used.update(rx.findall(str(field_ or "")))
     used.update(rx.findall(str(skill.get("start_url") or "")))
-    # a number nobody typed or chose, in the address after values that were: a setting left as it was ("28 days")
-    said = " ".join(str(x or "") for st in skill.get("steps") or [] for t in (st.get("target") or {}, st.get("target2") or {}) for x in (
-        st.get("value"), st.get("leads"), t.get("name"), t.get("near"), t.get("within"), *(t.get("cands") or []))) + str(skill.get("start_url") or "")
-    set_ = any(st.get("verb") in ("fill", "choose") and rx.search(str(st.get("value") or "")) for st in skill.get("steps") or [])
-    used -= {n for n in skill.get("numbers") or [] if set_ and n not in rx.findall(said)}
+    # what nobody typed or chose and only the address says that came of it: a setting left as it was ("28 days", the day a box
+    # already said). Another task's would go unsaid, and this one's be sent
+    said = " ".join(str(x) for st in skill.get("steps") or [] for k, x in st.items() if k not in ("before", "after")) + str(skill.get("start_url") or "")
+    used &= {*rx.findall(said), *(skill.get("about") or []), *(skill.get("shown") or {})}
     if tied and not used:
         return used  # the page of one thing: another name is not on it
     # A value can also pick the line or the card the answer is read from. That is enough only when nothing was clicked
