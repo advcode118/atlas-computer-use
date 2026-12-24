@@ -1,6 +1,5 @@
 """What was tried to make saved steps and agent use faster, and the ways it went wrong: a page handed over, left or read before
-it is done. Every page here changes a moment after it first looks finished. Also what may not go out when a window closes, and
-the window kept ready for the next task."""
+it is done. Every page here changes a moment after it first looks finished. Also what may not go out when a window closes."""
 from __future__ import annotations
 
 import threading
@@ -10,10 +9,9 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
-from atlas.compass.pageweb import BrowserChoice, BrowserThread, Web
+from atlas.compass.pageweb import Web
 from compass.act_agent import AgentActions
 from compass.act_runner import site_of
-from compass.actions import Tab
 from compass.guards import only_reads
 from tests.test_compass_actions import Actor, _eng
 
@@ -256,28 +254,3 @@ def test_what_a_step_was_allowed_to_send_has_gone_before_the_window_closes(tmp_p
     ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Keep it")}], ask=lambda about: True)
     ag.close(out["session_id"])
     assert ("POST", "/note") in srv.log
-
-
-# ---- the window kept ready -----------------------------------------------------------------------------------------------
-
-def test_the_window_kept_ready_is_used_by_one_task_alone(site):
-    srv = site(lambda path, q, cookie: f"<h1>Sent: {cookie or 'nothing'}</h1><p id=o></p><script>o.textContent='Here '+navigator.language+' had '+(localStorage.w||'nothing');"
-               "localStorage.w='1';document.cookie='who=ada'</script>")
-    thread = BrowserThread()
-
-    def visit(choice=None):
-        web = Web("x " + srv.url, fresh=True, browser=thread, choice=choice)
-        tab = Tab(web, srv.url + "/")
-        text, window = tab.state()[1], tab.session._own_context
-        web.close()
-        return text, window
-
-    def ready():
-        return thread.run(lambda _b: thread._spare and thread._spare[2])
-
-    first, one = visit()
-    kept = ready()
-    second, two = visit()
-    assert "Sent: nothing" in first and "Sent: nothing" in second and "had nothing" in second and kept is two is not one
-    third, other = visit(BrowserChoice(locale="fr-FR"))
-    assert "Here fr-FR" in third and "Sent: nothing" in third and other not in (one, two, kept)

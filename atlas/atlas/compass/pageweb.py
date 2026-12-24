@@ -234,7 +234,6 @@ class BrowserThread:
         self._page_guards: dict[object, object] = {}
         self._tab_popups: dict[object, list[object]] = {}
         self._current_tab = None
-        self._spare: tuple | None = None  # a private window nobody has used, with an empty tab: see ``keep_spare``
         self.warm_reuses = 0
         self._thread = threading.Thread(target=self._loop, daemon=True, name="atlas-pilot-browser")
         self._thread.start()
@@ -244,26 +243,6 @@ class BrowserThread:
         """Start the shared browsers and warm contexts ahead of the first page that needs one."""
         for browser in [cls.shared() for _ in range(cls.SHARED)]:
             browser.submit(lambda b, t=browser: t._ensure_warm_context(b)).add_done_callback(lambda _f, b=browser: b.done())
-            browser.submit(lambda b, t=browser: t.keep_spare(b, _window(b, t.choice)))
-
-    def keep_spare(self, browser, window: dict) -> None:
-        """Have a private window with an empty tab ready for the next task that wants one like this. It is used once, by that task
-        alone. Not in a browser that a person sees."""
-        if self._spare is not None or not self.choice.headless or "://" in self.choice.name:
-            return
-        context = browser.new_context(**window)
-        self._spare = browser, window, context, context.new_page()
-
-    def private_window(self, browser, window: dict):
-        """A private window like this and its tab: the one kept ready, or a new one."""
-        spare, self._spare = self._spare, None
-        if spare is not None:
-            had, like, context, tab = spare
-            if had is browser and like == window and browser.is_connected() and not tab.is_closed():
-                return context, tab
-            with contextlib.suppress(Exception):
-                context.close()
-        return browser.new_context(**window), None
 
     def _on_context_page(self, page) -> None:
         if page in self._page_guards or page is self._warm_anchor:
@@ -782,22 +761,19 @@ _NO_UNLOAD_SEND_JS = """(() => {
 })();"""
 
 
-def _window(browser, choice: BrowserChoice) -> dict:
-    """What a private window is opened with."""
-    return {"user_agent": _browser_ua(browser), "viewport": {"width": 1280, "height": 1600}, **choice.window()}
-
-
 def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):
     """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
     if web._approved or getattr(web, "_fresh", False):
-        own = {k: v for k, v in (("storage_state", getattr(web, "_state", None)), ("http_credentials", getattr(web, "basic", None))) if v}
-        window = _window(browser, web._choice)
-        context, tab = (browser.new_context(**window, **own), None) if own else thread.private_window(browser, window)
+        context = browser.new_context(
+            user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
+            storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
+        )
         context.route("**/*", _guard_for(web, refused))
         if not web._approved:
             context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
             context.add_init_script(_NO_UNLOAD_SEND_JS)
-        return tab or context.new_page(), context
+        tab = context.new_page()
+        return tab, context
     context = thread._ensure_warm_context(browser)
     guard = _guard_for(web, refused)
     tab = context.new_page()
@@ -1142,5 +1118,3 @@ class BrowserSession:
                     self._run(shut)
             finally:
                 self._thread.done()
-                if self._own_context is not None and not self._stuck:
-                    self._thread.submit(lambda b: self._thread.keep_spare(b, _window(b, self._web._choice)))
