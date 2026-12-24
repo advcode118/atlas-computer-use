@@ -334,8 +334,9 @@ def best_by_place(skill: dict) -> bool:
     el = spec.get("el") or {}
     best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
     of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
-    if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:
-        return False  # "the mean daily maximum" is what its column is called
+    row = re.match(r"[^\W\d_]{3,}", _low(spec.get("pre")))
+    if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))} and row and re.search(rf"\b{re.escape(row[0])}", _low(skill.get("summary"))):
+        return False  # "the mean daily maximum in July": what its column is called, and the task names the row
     return bool(of and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
                 and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
                 and not el.get("label") and not el.get("lead")
@@ -1073,25 +1074,29 @@ class ActionRunner:
 
     @staticmethod
     def _the_only_one(name: str, near: list[dict], values: dict[str, str], task: str) -> dict | None:
-        """The one element whose name says every value that the saved name says, a number beside the same word as there, one the
-        task uses too: "D-Max Sep 2022 - onwards TESTED 2022" for "OLD MODEL {car} Mar {year} - Mar 2026 TESTED {year}". None if two do, or if it
-        names one value only."""
-        words = lambda x: re.findall(r"\{\w+\}|[^\W_]+", _low(x))  # noqa: E731
+        """The one element whose name says every value that the saved name says, in its order, a number beside the same word as there, one the
+        task uses too: "D-Max Sep 2022 - onwards TESTED 2022" for "OLD MODEL {car} Mar {year} - Mar 2026 TESTED {year}". None if two do, if it
+        names one value only, or if it has a word that the saved name has not: "Sportback", "Remove"."""
+        words = lambda x: re.findall(r"\{\w+\}|[^\W_]+|(?<=[^\W_])\+", _low(x))  # noqa: E731
         was, gaps = words(name), {n.lower(): v for n, v in values.items() if "{" + n + "}" in name}
         if len(gaps) < 2:
             return None
         asked = {w[:4] for w in words(re.sub(r"https?://\S+", " ", task)) if w.isalpha() and len(w) > 3}
 
         def fits(e: dict) -> bool:
-            its = words(e.get("name"))
-            for n, v in gaps.items():
+            its, last, left = words(e.get("name")), -1, set(words(e.get("name"))) - {w for v in gaps.values() for w in words(v)} - set(was)
+            if any(not re.fullmatch(r"(?:19|20)\d\d|onwards|present|now|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]{0,6}", w) for w in left) or any(w.isalpha() and w[:4] in asked and w not in its for w in was):
+                return False
+            for n in dict.fromkeys(w[1:-1] for w in was if w[0] == "{"):
+                v = gaps[n]
                 v = words(v)
                 at = [i for i in range(len(its) - len(v) + 1) if its[i:i + len(v)] == v]
                 if re.search(r"\d", " ".join(v)) and len(" ".join(v)) < 6:
                     sides = [(was[i - 1] if i else "", was[i + 1] if i + 1 < len(was) else "") for i, w in enumerate(was) if w == "{" + n + "}"]
                     at = [i for i in at if any(b[:4] in asked and i and its[i - 1] == b or a[:4] in asked and its[i + len(v):i + len(v) + 1] == [a] for b, a in sides)]
-                if not at:
+                if not at or at[-1] <= last:
                     return False
+                last = min(i for i in at if i > last)
             return True
         got = [e for e in near if fits(e)]
         return got[0] if len(got) == 1 else None

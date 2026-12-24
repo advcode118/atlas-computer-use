@@ -85,29 +85,16 @@ def test_a_column_called_maximum_is_no_superlative(site, tmp_path):
         assert again(e, a, ask.format("Windhoek"), url).answer == "21.2"
 
 
+def test_the_highest_when_the_task_names_no_month():
+    el = {"sel": "table > tr:nth-child(3) > td", "col": "highest temperature"}
+    assert best_by_place({"summary": "what is the highest temperature in {city}?", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
+
+
 def test_the_highest_of_a_column_is_still_a_superlative():
     el = {"sel": "table > tr:nth-child(3) > td", "col": "mean daily maximum"}
     assert best_by_place({"summary": "the city with the highest mean daily maximum", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the cheapest hotel", "answer": {"el": {**el, "col": "price"}}, "steps": [], "start_url": "http://x/"})
-    assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
-
-
-@pytest.mark.parametrize("sends", [False, True])
-def test_a_click_that_came_too_early_is_made_once_more(site, tmp_path, sends):
-    """The page listens to its button a moment after it is drawn. Once something was sent, the click is not repeated."""
-    def page(path, q, asked):
-        if "q" in q:
-            return f"<h1>{q['q']}</h1><p>Height: {len(q['q'])}00 m</p>"
-        late = 0 if len([x for x in asked if x == "/"]) < 2 else 1500
-        send = "fetch('/order',{method:'POST',body:'x=1'});" if sends else ""
-        return SEARCH + ("<script>let on=false;setTimeout(()=>on=true," + str(late) + ");f.addEventListener('submit',e=>{if(!on){e.preventDefault();" + send + "}})</script>")
-    url, asked = site(page)
-    a = Actor(turns("Triglav", "700 m", "Height: 700 m", {"peak": "Triglav"}))
-    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
-        assert e.act("how high is the mountain Triglav?", url, fallback=False).learned
-        got = again(e, a, "how high is the mountain Krn?", url)
-        assert (got.answer == "300 m") != sends
-        assert len([x for x in asked if x.startswith("POST")]) <= 1
+    assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
 
 
 CARS = {"Subaru Outback": ("OLD MODEL Subaru Outback Mar 2021 - Mar 2026 TESTED 2021", "88%"),
@@ -145,6 +132,15 @@ def test_which_link_is_the_only_one():
     assert pick(was, els, year) is els[0]
     assert pick(was, els + [{"name": "Isuzu D-Max Blade TESTED 2022"}], year) is None  # two would do
     assert pick("{car} details", els, year) is None  # one value says too little
+    assert pick(was, [{"name": "Isuzu D-Max Sportback Sep 2022 - onwards TESTED 2022"}], year) is None  # another car
+
+
+@pytest.mark.parametrize("was, name, values", [
+    ("Open invoice {no} for {who}", "Delete invoice 5520 for Bolt Inc", {"no": "5520", "who": "Bolt Inc"}), ("Edit {who} {role}", "Remove Bob Admin", {"who": "Bob", "role": "Admin"}),
+    ("{thing} {colour}", "Wool Jacket Navy, Red lining", {"thing": "Wool Jacket", "colour": "Red"}), ("{home} v {away}", "Chelsea v Arsenal", {"home": "Arsenal", "away": "Chelsea"}),
+    ("{a} to {b}", "Rome to Paris", {"a": "Paris", "b": "Rome"})])
+def test_another_word_or_another_order_is_another_link(was, name, values):
+    assert ActionRunner._the_only_one(was, [{"name": name}], values, "open invoice, edit the role, jacket in red") is None
 
 
 def test_a_label_in_capitals_is_no_title():

@@ -3581,17 +3581,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         # Enter in a box that offers as one types does nothing until its offers are in: once more, then
         again = verb == "press" and re.fullmatch(r"enter", str(value or "Enter"), re.I) and (step.get("target") or {}).get("role") == "combobox" and not (
             step.get("commits") or step.get("sends")) and prev and prev["verb"] == "fill"
-        # a click that was to open another page and did nothing at all: the page was not ready for it. Once more, unless something was sent
-        dead = verb == "click" and step["after"].get("url") and not (step.get("commits") or step.get("sends")) and not alts and not banner and _path_key(
-            fill_in(step["after"]["url"], values)).partition("?")[0] != _path_key(before_url).partition("?")[0]
-        sent = len(tab.sent)
-        came = tab.wait_until(landed, 2.5 if dead else STEP_POST_WAIT_S, quiet_s=1.0 if again else 2.0)
-        if not came and dead:
-            still = tab.state()[0] == before_url and len(tab.sent) == sent and not tab.loading() and tab.resolve(spec)
-            if still and still.get("ok"):
-                tab.act(verb, still["sel"], value, sel2)
-                info["again"] = True
-            came = tab.wait_until(landed, STEP_POST_WAIT_S - (0 if still else 2.5), quiet_s=2.0)
+        came = tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=1.0 if again else 2.0)
         if not came and again and tab.focused(str(fill_in(prev.get("value") or "", values))):
             tab.act(verb, sel, value, sel2)
             info["again"] = True
