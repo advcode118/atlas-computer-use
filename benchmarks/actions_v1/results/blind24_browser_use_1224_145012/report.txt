@@ -1,0 +1,25 @@
+all          n= 42 right= 26 wrong=16 unsure= 0 mean= 22.84s med= 21.25s p90= 29.25s $1.5536 calls=259
+first visit  n=  9 right=  7 wrong= 2 unsure= 0 mean= 21.18s med= 20.48s p90= 28.00s $0.2588 calls=44
+repeats      n= 29 right= 16 wrong=13 unsure= 0 mean= 23.12s med= 21.80s p90= 29.25s $1.1197 calls=186
+exact        n=  8 right=  5 wrong= 3 unsure= 0 mean= 24.98s med= 22.44s p90= 26.49s $0.3586 calls=59
+same shape   n=  8 right=  5 wrong= 3 unsure= 0 mean= 22.23s med= 19.38s p90= 28.44s $0.3063 calls=51
+reworded     n=  7 right=  3 wrong= 4 unsure= 0 mean= 23.39s med= 23.38s p90= 26.83s $0.2514 calls=43
+related      n=  4 right=  3 wrong= 1 unsure= 0 mean= 24.59s med= 21.33s p90= 21.40s $0.1751 calls=29
+first visit: mean 2.36s of loading pages (2.1 pages), 18.83s without it
+repeats: mean 1.94s of loading pages (2.1 pages), 21.18s without it
+  h1_ferry_fare_01 wrong browser_use class=- failure=- at=None 'The one-way fare from Bainbridge Island to Seattle today (December 24 | want 20.25 | 
+  h1_ferry_fare_02 wrong browser_use class=- failure=- at=None 'The one-way fare from Bainbridge Island to Seattle today (December 24 | want 20.25 | 
+  h1_ferry_fare_03 wrong browser_use class=- failure=- at=None 'The [Washington State Ferries fare calculator](https://wsdot.wa.gov/f | want 12.35 | 
+  h1_ferry_fare_04 wrong browser_use class=- failure=- at=None 'The [WSDOT fare for Anacortes to Friday Harbor today (December 24, 20 | want 64.15 | 
+  h1_ferry_fare_05 wrong browser_use class=- failure=- at=None '**$25.65** today (Dec. 24) for a standard car under 22 ft plus driver | want 25.65 | 
+  h1_ferry_fare_06 wrong browser_use class=- failure=- at=None 'Today’s one-way fare from Coupeville to Port Townsend is **US$7.15**  | want 7.15 | 
+  h2_take_home_04 wrong browser_use class=- failure=- at=None 'According to [Listen to Taxman](https://listentotaxman.com/), you’d t | want 2057.45 | 
+  h2_take_home_05 wrong browser_use class=- failure=- at=None '**£3,934.75 per month** take-home, according to [ListenToTaxman](http | want 3934.75 | 
+  h3_daily_calories_01 wrong browser_use class=- failure=- at=None '[TDEE Calculator](https://tdeecalculator.net/result.php?s=metric&g=ma | want 2707 | 
+  h3_daily_calories_02 wrong browser_use class=- failure=- at=None '[TDEECalculator.net](https://tdeecalculator.net/) estimates your main | want 2707 | 
+  h3_daily_calories_03 wrong browser_use class=- failure=- at=None 'The [TDEE Calculator](https://tdeecalculator.net/result.php?s=metric& | want 1881 | 
+  h3_daily_calories_04 wrong browser_use class=- failure=- at=None '[TDEECalculator.net](https://tdeecalculator.net/result.php?s=metric&g | want 2148 | 
+  h3_daily_calories_05 wrong browser_use class=- failure=- at=None '[TDEECalculator.net](https://tdeecalculator.net/) estimates your main | want 2213 | 
+  h4_chart_weeks_02 wrong browser_use class=- failure=- at=None 'Mary MacGregor’s “Torn Between Two Lovers” spent **10 weeks** on the  | want 10 | 
+  h4_chart_weeks_04 wrong browser_use class=- failure=- at=None 'Nicky Thomas’s version of “[Love Of The Common People](https://www.of | want 14 | 
+  h7_glycemic_index_03 wrong browser_use class=- failure=- at=None 'The non-whole-wheat pearl couscous (Israeli couscous), rehydrated wit | want 52 | 
