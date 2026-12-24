@@ -57,6 +57,7 @@ MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 SAYS_ENOUGH = 400  # characters of text in the HTML of a start page: with fewer, scripts write the page, and it is waited for
 FEW = 2000  # characters of text: with fewer, what a new page still asks for may well be the page itself
+LOADS_ON_S = 3.0  # how long a page handed over early may go on loading before it is taken as it is
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
@@ -548,6 +549,11 @@ MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototyp
     if (!f.isConnected) document.documentElement.appendChild(f);
     window[k] = f.contentWindow[k]; mended = true; }
   f.remove(); return mended; }"""
+STANDS_JS = "() => {" + DEEP_JS + """const b = document.body, r = b ? rootsIn(b) : []; return [location.href,
+  (b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0),
+  (b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0),
+  performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0),
+  document.readyState]; }"""
 FRAMED_JS = "() => {" + DEEP_JS + """ return !document.body || allDeep(document.documentElement, 'iframe,frame,object,embed').some(e => {
   const r = e.getBoundingClientRect(); return r.width >= 60 && r.height >= 40; }); }"""
 
@@ -2094,11 +2100,7 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    *now_sig, stage = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
-                                           "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
-                                           "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
-                                           "document.readyState]; }")
+                    *now_sig, stage = tab.evaluate(STANDS_JS)
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t, pause = time.monotonic(), 50.0
@@ -2137,13 +2139,31 @@ class Tab:
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
             self.nav_log.append(cur_u)
 
+    def keep_loading(self) -> None:
+        """The page was handed over while something was still under way: let it go on until the next call. Every request of a page
+        waits for this program's yes, which is only given while the browser's thread is at work."""
+        thread, page, handed = self.session._thread, self.session._tab, self._handed_at
+
+        def turn(_b):
+            if not self.unfinished or self._handed_at != handed or time.monotonic() > handed + LOADS_ON_S or page.is_closed():
+                return
+            with contextlib.suppress(Exception):  # it may be moving on to another page
+                page.wait_for_timeout(40)
+                now, was = page.evaluate(STANDS_JS)[:-1], self._rest
+                if was and now != was[0]:
+                    t = time.monotonic()
+                    self._rest = now, t, t if now[:2] != was[0][:2] else was[2]
+            thread.submit(turn)  # after whatever else is waiting for this thread
+        if self.unfinished:
+            thread.submit(turn)
+
     def rested(self) -> None:
         """The page was handed over while something was still under way: before anything is held against what it says, wait for the
         rest. The time since then counts, so this seldom takes any. What a page sends by itself as it loads would also be taken for
         the work of a step done meanwhile."""
         if not self.unfinished:
             return
-        if (left := self._handed_at + 3.0 - time.monotonic()) > 0:
+        if (left := self._handed_at + LOADS_ON_S - time.monotonic()) > 0:
             with contextlib.suppress(Exception):
                 self.on(lambda tab: tab.wait_for_load_state("load", timeout=left * 1000))
         driven, self.driven, brisk, self.brisk = self.driven, False, self.brisk, False

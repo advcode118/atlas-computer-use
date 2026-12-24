@@ -1075,6 +1075,7 @@ class AgentActions:
             out["note"] = why
         elif s.tab.lacks:
             out["note"] = "parts of the page may still be loading; if something is missing, look again (act_step with no steps)"
+        s.tab.keep_loading()
         return out
 
     def _get(self, sid: str) -> _Session | None:

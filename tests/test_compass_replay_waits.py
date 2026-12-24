@@ -262,3 +262,25 @@ def test_what_a_page_sends_as_it_loads_is_not_taken_for_the_work_of_a_step(tmp_p
         assert out["status"] == "driving" and "Rate: 850" in out["page"], out
     finally:
         ag.close(out.get("session_id") or "")
+
+
+def test_a_page_goes_on_loading_while_the_agent_thinks(tmp_path, site):
+    asked = []
+
+    def pages(path, q, cookie):
+        if path != "/":
+            asked.append(path)
+            time.sleep(0.4)
+            return "ok"
+        return f"<h1>Rates</h1>{LONG}<p id=o></p><script>(async()=>{{for(const p of ['/one','/two','/three'])await(await fetch(p)).text();o.textContent='Rate: 850'}})()</script>"
+    ag = AgentActions(_eng(tmp_path, Actor([])))
+    out = ag.start("What is the rate?", site(pages).url + "/")
+    try:
+        assert "850" not in out["page"]
+        time.sleep(2.0)
+        assert asked == ["/one", "/two", "/three"]
+        t0 = time.monotonic()
+        out = ag.step(out["session_id"], [{"verb": "look", "el": -1, "value": "rate"}])
+        assert "Rate: 850" in out["page"] and time.monotonic() - t0 < 1.0
+    finally:
+        ag.close(out["session_id"])
