@@ -296,7 +296,8 @@ const findAll = (spec) => {
   if (spec.plain) { const all = plainAll(spec.name); const hit = all.filter(e => same(spec, e, false)); return [hit.length ? hit : all, 'text']; }
   for (const c of spec.cands || []) { let els = []; try { els = every(c).filter(vis); } catch (err) { continue; }
     const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
-  const all = listed().filter(vis);
+  // "the 2025 report": a number that the task itself says is not one of those that may differ
+  const all = listed().filter(e => vis(e) && (spec.must || []).every(v => holds(nameOf(e), v)));
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
   hit = all.filter(e => same(spec, e, true));  // the numbers in it may differ
   // the one of just that name ("Octet 2"), but not where another stands beside what this one stood beside ("9 reviews" under "Top rated")
@@ -572,12 +573,12 @@ _LABEL = r"""
       x.hasAttribute('aria-pressed') || x.hasAttribute('aria-selected') || x.search && x.origin === location.origin && x.pathname === location.pathname);
     return picks.length > 1; };
   // Is this about another thing than the page: in a block without the page's own heading that has a heading which is a link to
-  // somewhere else (a card), or that is an article or an aside of its own?
+  // somewhere else (a card), or that is an article or an aside of its own? Gives what that block is called.
   const apart = e => { for (let p = e; p && p !== document.body && p.tagName !== 'MAIN'; p = p.parentElement) {
-      if (p.querySelector('h1')) return false; if (/^(ARTICLE|ASIDE)$/.test(p.tagName) && document.querySelector('h1')) return true;
+      if (p.querySelector('h1')) return ''; if (/^(ARTICLE|ASIDE)$/.test(p.tagName) && document.querySelector('h1')) return low(p.innerText).slice(0, 200) || ' ';
       const h = p.querySelector('h2,h3,h4,h5,h6,[role=heading]'); if (!h) continue; const a = h.closest('a[href]') || h.querySelector('a[href]');
-      return !!a && a.href.split('#')[0] !== location.href.split('#')[0]; }
-    return false; };
+      return a && a.href.split('#')[0] !== location.href.split('#')[0] ? low(h.innerText) || ' ' : ''; }
+    return ''; };
   // The name right before it in running text: "Order: <a>Boletales</a> - Family: <a>Boletaceae</a>".
   const leadOf = e => { for (let k = 0; e && e !== document.body && k < 3; k++, e = e.parentElement) {
       let p = e.previousSibling; while (p && !(p.nodeType === 3 ? norm(p.data) : p.nodeType === 1 && norm(p.textContent))) p = p.previousSibling;
@@ -704,9 +705,10 @@ READ_LABEL_JS = "([label, block]) => {" + _PRELUDE + _LABEL + r""" const got = n
   return got.size === 1 ? [...got][0] : null; }"""
 
 # The one value under a heading of a table with a single row of values ("Species | Personality" over "Cat | Snooty").
-# Does every place that says this line belong to another thing's card?
-APART_JS = "(said) => {" + _PRELUDE + _LABEL + r""" const has = e => low(e.innerText).includes(low(said)), at = [...document.querySelectorAll('body *')].filter(e => vis(e) && has(e) && ![...e.children].some(has));
-  return at.length > 0 && at.every(apart); }"""
+# Does every place that says this line belong to another thing's card, on a page whose own heading is one of these things?
+APART_JS = "([said, things]) => {" + _PRELUDE + _LABEL + r""" const has = e => low(e.innerText).includes(low(said)), at = [...document.querySelectorAll('body *')].filter(e => vis(e) && has(e) && ![...e.children].some(has));
+  const of = t => things.some(v => holds(t, v)); if (things.length && ![...document.querySelectorAll('h1')].some(h => of(h.innerText))) return false;
+  return at.length > 0 && at.every(e => { const card = apart(e); return card && !(things.length && of(card)); }); }"""
 UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
   for (const e of document.querySelectorAll('th')) { if (!vis(e) || word(e.innerText) !== low(label) || apart(e)) continue; const r = e.parentElement, v = r.nextElementSibling;
     if (!v || v.children.length !== r.children.length || r.children.length < 2 || [...r.children].some(x => x.tagName !== 'TH') || [...v.children].some(x => x.tagName !== 'TD')) continue;
@@ -2612,17 +2614,21 @@ class Tab:
             return "context was destroyed" in str(exc)
 
     def served(self, said: str) -> bool:
-        """Was this number in the page as the site sent it, outside its scripts? One that a script writes may still be on its way."""
+        """Was this number in the page as the site sent it, outside its scripts, as often as it is there now? One that a script writes may
+        still be on its way, also when the page has the same number somewhere else."""
         def look(tab):
             request = self._document
             if request is None or request.url.partition("#")[0] != tab.url.partition("#")[0]:
-                return ""
-            return request.response().text()
+                return "", ""
+            return request.response().text(), tab.evaluate("() => [...document.querySelectorAll('body *')].filter(e => !/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(e.tagName)).map("
+                                                           "e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ')).join(' ')")
         try:
-            text = re.sub(r"(?is)<(script|style|template|noscript)\b.*?</\1\s*>|<[^>]*>", " ", self.on(look))
+            sent, now = self.on(look)
         except Exception:  # noqa: BLE001
             return False
-        return re.search(rf"(?<![\d.,]){re.escape(squash(said))}(?![\d]|[.,]\d)", squash(html.unescape(text))) is not None
+        sent = html.unescape(re.sub(r"(?is)<(script|style|template|noscript|head)\b.*?</\1\s*>|<[^>]*>", " ", sent))
+        times = [len(re.findall(rf"(?<![\d.,]){re.escape(squash(said))}(?!\d|[.,]\d)", squash(x))) for x in (sent, now)]
+        return times[0] >= times[1] > 0
 
     def struck(self, said: str) -> bool:
         """Does the page show this only crossed out?"""
@@ -2754,6 +2760,13 @@ class Tab:
             self.on(lambda t: t.wait_for_timeout(100))
         return None
 
+    def elsewhere(self, line: str, things: list[str] | None = None) -> bool:
+        """Does the page say this only in the card of something else ("People also buy: Kettle, Stock: 4")? With ``things``: where the page is about one of them."""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(APART_JS, [squash(line), things or []])))
+        except Exception:  # noqa: BLE001
+            return False
+
     def read_label(self, label: str, block: bool = False) -> str | None:
         try:
             return self.on(lambda tab: tab.evaluate(READ_LABEL_JS, [label, block]))
@@ -2787,7 +2800,7 @@ class Tab:
     def read_fact(self, name: str) -> str | None:
         """What the page says beside or after this very name ("Family" for "family"), if it says one thing only."""
         got = [self.read_label(name), self.read_label(name, True), self.on(lambda tab: tab.evaluate(UNDER_HEAD_JS, name))]
-        got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I)) and not self.on(lambda tab: tab.evaluate(APART_JS, squash(x)))]  # noqa: B023
+        got += [m[1] for x in self.state()[1].split("\n") if (m := re.fullmatch(re.escape(_low(name)) + r"\s*:\s*(\S.*)", squash(x), re.I)) and not self.elsewhere(x)]
         got = [re.sub(r"(?:\s*\[\w{1,3}\])+$", "", v) for v in got if v]  # footnotes
         got = {_low(v): v for v in got if v}
         return next(iter(got.values())) if len(got) == 1 and len(next(iter(got))) <= 120 else None
@@ -3356,8 +3369,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        # "the 2025 report": a number that the task itself says is not one of those that may differ
-        spec["firm"]["name"] += [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
+        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
+        spec["firm"]["name"] += spec["must"]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once

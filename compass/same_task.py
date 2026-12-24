@@ -89,10 +89,24 @@ def surely_same(task: str, said: str, values: dict[str, str], site: str = "", na
     return bool([w for w in mine if w[0] != "{"]) and mine == words(said, {}, site, named)
 
 
+_SAY_LITTLE = frozenset("in of for on at it".split())
+
+
 def hides_other(task: str, said: str, values: dict[str, str], site: str = "", named: frozenset[str] = frozenset()) -> bool:
-    """Do two tasks differ in something that the looser comparison (``says``) leaves out: "return fare" and "fare", "from" and "to", or the
-    same words the other way round? Then the answer to the one is not even offered as a likely one."""
-    from compass.act_agent import _PLAINLY
-    a, b = ([w for w in x if w[0] != "{"] for x in (words(task, values, site, named), words(said, {}, site, named)))
-    both = set(a) & set(b)
-    return bool((set(a) ^ set(b)) & _PLAINLY) or [w for w in dict.fromkeys(a) if w in both] != [w for w in dict.fromkeys(b) if w in both]
+    """Is one task more than the other in other words? Yes when a small word of one is not in the other ("sold to", "sold by", "was sold"),
+    when a word stands right beside a shared one and the other task has none like it ("old price", "return fare"), and when the shared
+    words stand the other way round. Then the answer to the one is not even given as a likely one."""
+    from compass.act_agent import _LITTLE, _PLAINLY, _stem
+    small = (_PLAINLY | _LITTLE | {"is"}) - _SAY_LITTLE
+    a, b = words(task, values, site, named), words(said, {}, site, named)
+    if (set(a) ^ set(b)) & small or (" number of " in f" {' '.join(a)} ") != (" number of " in f" {' '.join(b)} "):
+        return True
+    both = {w for w in set(a) & set(b) if w[0] != "{" and w not in _SAY_LITTLE}
+    if [w for w in dict.fromkeys(a) if w in both] != [w for w in dict.fromkeys(b) if w in both]:
+        return True
+    for mine, other in ((a, b), (b, a)):
+        has = {_stem(w) for w in other}
+        for i, w in enumerate(mine):
+            if w in both and any(n[0] != "{" and n not in _SAY_LITTLE and _stem(n) not in has for n in mine[max(i - 1, 0):i] + mine[i + 1:i + 2]):
+                return True
+    return False

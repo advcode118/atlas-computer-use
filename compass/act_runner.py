@@ -1012,6 +1012,8 @@ class ActionRunner:
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
                         continue
+                    if not exact and values and tab.elsewhere(line or answer, [str(v) for v in values.values() if v]):
+                        continue
                     if re.search(r"\d", answer):
                         if not self._rests(tab, answer, moves, lambda: self._read(tab, cand, (now := tab.state())[1], values, by_position, exact, before, now[0])[0]):  # noqa: B023
                             if time.monotonic() >= most:

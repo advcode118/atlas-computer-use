@@ -347,11 +347,13 @@ def _around(text: str, a: int, b: int) -> tuple[list[str], list[str]]:
     return of(text[:a])[::-1], of(text[b:])
 
 
-def _another(said: str, gap: str, name: str, value: str, task: str) -> bool:
+def _another(said: str, gap: str, name: str, value: str, task: str, given: dict[str, str]) -> bool:
     """May a value of the task be something else than what a saved route has under ``gap``? A number under another name goes there only with
     the same words beside it, and under a name like it not beside a word that the route does not have there ("3% fee"). It is never one from
     the other side: "over $700" is not "under ${max}". A name must not be called something else: "the artist Thriller" is no {album}."""
     low = task.casefold()
+    for v in sorted({str(v).casefold() for v in given.values()} - {value.casefold()}, key=len, reverse=True):  # "June" beside "1985" is a value of its own
+        low = re.sub(rf"(?<![\w.,]){re.escape(v)}(?!\w|[.,]\d)", "{v}", low) if v and value.casefold() not in v else low
     places = [m.span() for m in re.finditer(rf"(?<![\w.,]){re.escape(value.casefold())}(?!\w|[.,]\d)", low)]
     gaps = [m.span() for m in re.finditer(rf"\{{{re.escape(gap)}(?::\w+)?\}}", said)]
     if not places or not gaps:
@@ -392,7 +394,7 @@ def fitted(params: list[str], values: dict[str, str], said: str = "", task: str 
     if len(rest) == 1 and len(left) == 1:
         named[rest[0]] = next(iter(left))
         out[rest[0]] = left.popitem()[1]
-    return out if len(out) == len(params) and not left and not any(_another(said, p, named[p], v, task) for p, v in out.items()) else None
+    return out if len(out) == len(params) and not left and not any(_another(said, p, named[p], v, task, values) for p, v in out.items()) else None
 
 
 _KIN = [{"from", "start", "begin", "since", "between", "origin"}, {"to", "end", "until", "till", "through", "destination"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
@@ -419,11 +421,11 @@ def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[st
             fit = [n for n, v in left.items() if _kind_ok(p, n, v) and same(p, n)]
             rivals = [q for q in route["params"] if q not in out and q != p and len(fit) == 1 and _kind_ok(q, fit[0], left[fit[0]]) and same(q, fit[0])]
             if len(fit) == 1 and not rivals:
-                if _another(route.get("summary") or "", p, fit[0], left[fit[0]], task):
+                if _another(route.get("summary") or "", p, fit[0], left[fit[0]], task, given):
                     return None
                 out[p] = left.pop(fit[0])
     for p in [p for p in route.get("params") or [] if p not in out and kinds.get(p) == "number"] if task else []:  # "principal" for {loan}: the very words beside it say so
-        fit = [n for n, v in left.items() if kind_of(v) == "number" and not _another(route.get("summary") or "", p, n, v, task)]
+        fit = [n for n, v in left.items() if kind_of(v) == "number" and not _another(route.get("summary") or "", p, n, v, task, given)]
         if len(fit) == 1:
             out[p] = left.pop(fit[0])
     needed = acting_params({**route, "shown": None})
@@ -432,7 +434,7 @@ def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[st
         said = re.sub(r"\{[^{}]*\}", " ", route["summary"])
         fit = [n for n, v in left.items() if kinds.get(rest[0]) == kind_of(v) != "number" and not as_said(v, said)]
         if len(fit) == 1:
-            if _another(route["summary"], rest[0], fit[0], left[fit[0]], task):
+            if _another(route["summary"], rest[0], fit[0], left[fit[0]], task, given):
                 return None
             out[rest[0]] = left.pop(fit[0])
         elif len(fit) > 1 and task and (whole := next((w for names in permutations(fit) if (w := " ".join(left[n] for n in names)) and re.search(
