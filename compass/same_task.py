@@ -122,8 +122,8 @@ def hides_other(task: str, said: str, values: dict[str, str], site: str = "", na
     for asked, mine, other in ((True, a, b), (False, b, a)):
         has = {_stem(w) for w in other}
         for i, w in enumerate(mine):
-            back = 2 if mine[i - 1:i] == ["of"] else 1  # "brands of laptops" are no laptops, "listed in stock" is more than listed
-            on = 2 if mine[i + 1:i + 2] and mine[i + 1] in _SAY_LITTLE and mine[i + 1] != "of" else 1
+            back = 2 if mine[i - 1:i] == ["of"] else 1  # "brands of laptops" are no laptops, "price of used" ones is more than a price
+            on = 2 if mine[i + 1:i + 2] and mine[i + 1] in _SAY_LITTLE else 1
             before, after = mine[max(i - back, 0):max(i - back + 1, 0)], mine[i + on:i + on + 1]
             if w in gaps and asked:  # "the Toaster used"; what stands before a thing may just be what to do with it, unless it is a value the route has no use for
                 before = [n for n in before if n[0] == "{"]
