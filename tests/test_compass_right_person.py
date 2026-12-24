@@ -85,8 +85,106 @@ def test_a_route_saved_before_is_learned_anew(players, tmp_path):
     with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
         assert e.act("what is the FIDE ID of the grandmaster Emil Sutovsky?", url, fallback=False).learned
         (skill,) = e.store.all_action_skills()
-        assert skill["answer"].pop("whose") == {"player": 1}
+        assert skill["answer"].pop("whose") ["player"]["up"] == 1
         skill["answer"].pop("beside", None)
         e.store.save_action_skill(skill)
         assert "whose" not in json.dumps(e.store.all_action_skills())
         assert ask(e, a, url, "Matthew Sadler") is None
+
+
+ROW = "<div class=c><h3>{n}</h3><p>Federation: SWE</p><p>{i}</p></div>"
+CRAMLINGS = {"sutovsky": [("Emil Sutovsky", "2802007")], "cramling": [("Anna Cramling Bellon", "32009232"), ("Pia Cramling", "1700030")], "short": [("Nadia Short", "400999")]}
+FIDE = "what is the FIDE ID of the grandmaster {}?"
+PRICE = "what is the price of the {}?"
+OTHER_PAGES = {  # how the page lists them, the rows per search, the task, the first visit, the repeats and what they may answer besides asking the model
+    "a list without boxes": ("<h3>{n}</h3><p>{i}</p>", CRAMLINGS, FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030", "Nigel Short": None}),
+    "a name row over a data row": ("<tr><td colspan=2>{n}</td></tr><tr><td>Sweden</td><td>{i}</td></tr>", CRAMLINGS, FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030"}),
+    "a name over two rows": ("<tr><td rowspan=2>{n}</td><td>GM</td></tr><tr><td>{i}</td></tr>", CRAMLINGS, FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030"}),
+    "a label in each card": ("<div class=card><h3>{n}</h3><dl><dt>FIDE ID</dt><dd>{i}</dd></dl></div>", CRAMLINGS, FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030"}),
+    "initials only": ("<li><b>{n}</b> <span>{i}</span></li>", {"sutovsky": [("Sutovsky, E.", "2802007")], "cramling": [("Cramling, A.", "32009232"), ("Cramling, P.", "1700030")]},
+                      FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030"}),
+    "long cards": ("<div class=c><h3>{n}</h3><p>" + "Long biography text. " * 90 + "</p><p>{i}</p></div>", CRAMLINGS, FIDE, ("Emil Sutovsky", "2802007"), {"Pia Cramling": "1700030"}),
+    "short names": (ROW, {"lee": [("Yan Lee", "1111")], "li bo": [("Xu Bo", "5550"), ("Li Bo", "5551")], "李娜": [("李娜娜", "2220")]}, FIDE, ("Yan Lee", "1111"), {"Li Bo": "5551", "李娜": None}),
+    "a longer name first": (ROW, {"pixel 9": [("Google Pixel 9", "$799")], "iphone 15": [("iPhone 15 Pro", "$1199"), ("iPhone 15", "$699")],
+                                 "galaxy s24": [("Galaxy A55, trade in your S24", "$399"), ("Galaxy S24", "$650")]}, PRICE, ("Pixel 9", "$799"), {"iPhone 15": "$699", "Galaxy S24": "$650"}),
+    "both ways round": (ROW, {"emil sutovsky": [("Emil Sutovsky", "1977")], "james henry": [("Henry, James", "1843"), ("James Henry", "1798")]},
+                        "what is the birth year of {}?", ("Emil Sutovsky", "1977"), {"James Henry": "1798"}),
+}
+
+
+def listing(shape: str, rows: dict, head: str = ""):
+    """The page of what a search finds, by the whole text or by its last word."""
+    def page(q: str) -> str:
+        found = "".join(shape.format(n=n, i=i) for n, i in rows.get(q.lower()) or rows.get(q.lower().split()[-1], []))
+        return head.format(q=q) + (f"<table>{found}</table>" if shape.startswith("<tr") else f"<div class=list>{found}</div>") + ("</section>" if "<section" in head else "")
+    return page
+
+
+@pytest.fixture
+def search():
+    servers = []
+
+    def start(page) -> str:
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                q = dict(parse_qsl(urlsplit(self.path).query)).get("search", "")
+                body = ("<!doctype html><meta charset=utf-8><title>T</title><h1>Search</h1><form action=/s><input name=search type=search "
+                        f"aria-label=Name><button>Search</button></form>{page(q) if q else ''}").encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        s.daemon_threads = True
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        servers.append(s)
+        return f"http://127.0.0.1:{s.server_port}/"
+
+    yield start
+    for s in servers:
+        s.shutdown()
+
+
+def repeats(url: str, db, task: str, first: tuple[str, str], names, typed: str) -> dict:
+    a = Actor([{"steps": [("fill", ("textbox", "Name"), typed), ("click", ("button", "Search"), "")]},
+               {"done": True, "answer": first[1], "evidence": first[1], "expect": first[1], "params": {"thing": first[0]}}])
+    with closing(Compass(db_path=db, complete=a)) as e:
+        assert e.act(task.format(first[0]), url, fallback=False).learned
+        got = {}
+        for n in names:
+            a.turns = [{"done": False, "impossible": "asked the model"}]
+            got[n] = e.act(task.format(n), url, fallback=False).answer
+        return got
+
+
+@pytest.mark.parametrize("whole", [True, False])
+@pytest.mark.parametrize("which", list(OTHER_PAGES))
+def test_other_pages_never_answer_for_another_one_either(search, tmp_path, which, whole):
+    shape, rows, task, first, want = OTHER_PAGES[which]
+    if not whole and first[0].split()[-1].lower() not in rows:
+        pytest.skip("this page finds nothing by the last word")
+    got = repeats(search(listing(shape, rows)), tmp_path / "c.sqlite", task, first, want, first[0] if whole else first[0].split()[-1])
+    assert all(got[n] in (None, x) for n, x in want.items()), got
+
+
+def test_a_heading_that_repeats_the_search_says_nothing(search, tmp_path):
+    rows = {"emil sutovsky": [("Sutovsky, Emil", "2802007")], "nigel short": [("Short, N.", "400999")]}
+    url = search(listing("<li><b>{n}</b> <span>{i}</span></li>", rows, "<section><h2>Players named {q}</h2>"))
+    assert repeats(url, tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Nigel Short"], "Emil Sutovsky") == {"Nigel Short": None}
+
+
+def test_the_first_result_is_whatever_comes_first(search, tmp_path):
+    rows = {"wireless mouse": [("Logitech M185 Wireless Mouse", "$12")], "running shoes": [("Nike Pegasus 41", "$120")], "laptops": [("Lenovo Laptop E14", "$600")]}
+    url = search(listing(ROW, rows, "<h2>Results for {q}</h2>"))
+    assert repeats(url, tmp_path / "c.sqlite", "what is the price of the first result for {}?", ("wireless mouse", "$12"), ["running shoes", "laptops"],
+                   "wireless mouse") == {"running shoes": "$120", "laptops": "$600"}
+
+
+def test_the_name_in_a_table_row_is_still_read_without_the_model(search, tmp_path):
+    url = search(listing("<tr><td>{n}</td><td>{i}</td></tr>", CRAMLINGS))
+    assert repeats(url, tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Pia Cramling"], "Sutovsky") == {"Pia Cramling": "1700030"}

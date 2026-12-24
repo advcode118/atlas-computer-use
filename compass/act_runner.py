@@ -255,10 +255,13 @@ ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longes
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
 
+A_FIRST = re.compile(r"\b(?:first|top|1st)\b[^.?!]{0,30}\b(?:results?|hits?|match(?:es)?|listing|item|product|entry)\b", re.I)  # whatever that one is called
+
+
 def _a_name(value: Any) -> bool:
     """Words, and not a day or an amount: those are written in too many ways to look for them in a row."""
     v = str(value or "")
-    return bool(re.search(r"[^\W\d_]{3,}", v)) and not re.match(r"\W?\d", v) and not A_DATE.search(v) and also_called(v) == [v]
+    return bool(re.search(r"[^\W\d_]{3,}|[^\W\d_]{2,}\W+[^\W\d_]{2,}|[^\W\d_\u0000-\u024f]{2,}", v)) and not re.match(r"\W?\d", v) and not A_DATE.search(v) and also_called(v) == [v]
 
 
 def in_full(text: str, name: str) -> bool:
@@ -1254,20 +1257,19 @@ class ActionRunner:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
-        if exact or got[0] is None or got[2] not in ("position", "line", "beside"):
+        if exact or got[0] is None or got[2] not in ("position", "line", "beside", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
         if ups := {n: k for n, k in (spec.get("whose") or {}).items() if _a_name(values.get(n))}:
-            return got if tab.is_its(spec.get("el"), got[0], values, ups, got[2] == "beside") else (None, "", "")
-        typed = json.dumps([st.get("value") for st in skill.get("steps") or []])
-        said = set(re.findall(r"[^\W_]+", _low(text)))
+            return got if tab.is_its(spec.get("el"), got[0], values, ups, got[2] in ("beside", "label")) else (None, "", "")
+        typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         for n, v in values.items():
             if len(re.findall(r"[^\W\d_]{2,}", str(v or ""))) < 2 or not _a_name(v):
                 continue
             if "whose" not in spec:  # saved before this was looked at: once more by the model, which saves it anew
                 if got[2] == "position" and "{" + n in typed:
                     return None, "", ""
-            elif re.search(r"\{" + n + r":surname\}", typed) and not set(re.findall(r"[^\W_]+", _low(v))) <= said:
-                return None, "", ""  # only a part of the name was typed, and the page never says the rest
+            elif "{" + n in typed and not (re.search(r"\{" + n + r"\}", typed) and tab.is_headed([str(v)])):
+                return None, "", ""  # nothing by the answer said whose it is; a page that has the whole name for its heading does
         return got
 
     @staticmethod

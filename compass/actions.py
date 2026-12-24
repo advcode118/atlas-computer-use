@@ -704,7 +704,7 @@ _BESIDE = _LABEL + r"""
       while (w.nextNode() && out.length < 60) { const t = norm(w.currentNode.data), e = w.currentNode.parentElement;
         if (t && t.length <= 60 && e && !['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) && test(t) && vis(e)) out.push([t, e]); } } return out; };
   const labels = (v, name) => { if (name) return written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]);
-    return [...new Set([...alsoCalled(v), ...lastFirst(v)].flatMap(x => plainAll(x)))]; };
+    const as = [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; return as.length ? as : lastFirst(v).flatMap(x => plainAll(x)); };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
@@ -757,21 +757,37 @@ CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells(
   return null; }"""
 READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
-# Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order; and whether
-# that row or card says another value too.
-_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) || [];
+# Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
+# in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
+_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+/gu) || [];
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
   const saysAll = (e, v) => { const all = new Set(wordsIn(e.innerText)); return wordsIn(v).every(w => all.has(w)); };
+  const echo = e => /\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b/i.test(e.innerText) && norm(e.innerText).length < 160;
+  const kind = e => e.tagName + [...e.classList].filter(c => !/\d/.test(c)).map(c => '.' + c).join('');
+  const road = (e, A) => { const p = []; for (; e && e !== A; e = e.parentElement) p.unshift([...e.parentElement.children].indexOf(e)); return p; };
+  const walk = (A, p) => { for (const i of p) A = A && A.children[i]; return A; };
+  const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
+  const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 """
 WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = get(el.sel) || el.short && get(el.short); if (!e) return out;
-  for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length || saysAll(e, v)) continue;
-    for (let A = e.parentElement, k = 1; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) if (saysAll(A, v)) { out[n] = k; break; } }
+  for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
+    for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
+      const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
+      const x = own.filter(x => isBefore(x, e)).pop() || own[0];
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e) }; break; } }
   return out; }"""
 IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
-  if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => vis(e) && !['SCRIPT', 'STYLE'].includes(e.tagName) && low(e.innerText).includes(low(said)));
-    at = all.filter(e => !all.some(x => x !== e && e.contains(x))); }
+  if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && low(e.textContent).includes(low(said)) && vis(e));
+    at = all.filter(e => ![...e.children].some(x => all.includes(x))); }
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
-  return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, k]) => { let A = e; while (A && k-- > 0) A = A.parentElement; return A && saysAll(A, values[n] || ''); })); }"""
+  const its = (e, w, v) => { let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
+    let x = JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
+    if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
+    if (!x || !saysAll(x, v) || echo(x)) return false;
+    // "iPhone 15 Pro" while an "iPhone 15" is on the page
+    const say = wordsIn(v).sort().join(' '), mine = y => wordsIn(y.innerText).sort().join(' ') === say;
+    return mine(x) || ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && mine(y) && vis(y)); };
+  return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => w && its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
 # A checkbox or radio that cannot take a click itself because its own label draws something over it.
