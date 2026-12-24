@@ -289,6 +289,9 @@ const findAll = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
     const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
     if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
+  if (spec.group) {  // one of these radio buttons by its label, never one of another group
+    const words = t => low(t).replace(/(?<=\p{L})[\s\u2010-\u2013-]+(?=\p{L})/gu, ' '); let kin = []; try { kin = every(spec.group).filter(vis); } catch (err) {}
+    const own = kin.filter(e => low(nameOf(e)) === low(spec.name)); return [own.length ? own : kin.filter(e => words(nameOf(e)) === words(spec.name)), 'group']; }
   if (spec.within) { const bare = Object.assign({}, spec, {near: ''}); const pool = spec.plain ? plainAll(spec.name) : listed().filter(vis);
     for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
     return [[], 'none']; }  // never a button of another card
@@ -2232,6 +2235,10 @@ class Tab:
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
                 loc.click(button="right", timeout=6000)
+            elif verb == "fill" and calendar == "here":  # the one that stands on the page
+                from compass.calendars import pick_day
+                if not (day := when(str(value))) or (why := pick_day(tab, None, day, tab.wait_for_timeout, False)):
+                    raise PageError(why if day else f"{str(value)[:40]!r} is no day")
             elif verb == "fill" and self._of(loc, SLIDER_JS):
                 self._slide(loc, str(value))
             elif verb == "fill" and (days := _days(value)) and (calendar or self._of(loc, NO_TYPING_JS)):
@@ -2825,6 +2832,16 @@ class Tab:
         from compass.calendars import AT_JS
         return self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, AT_JS)) or {}
 
+    def free(self, sel: str, most_s: float = 5.0) -> bool:
+        """Can the control be used? One that a busy page has put away for a moment would not be sent with its form."""
+        off = lambda tab: self._in(tab, sel).evaluate("(sel) => {" + DEEP_JS + " const e = allDeep(document, sel)[0]; return !e || e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true'; }", sel)  # noqa: E731
+        end = time.monotonic() + most_s
+        while self.on(off):
+            if time.monotonic() > end:
+                return False
+            self.on(lambda tab: tab.wait_for_timeout(100))
+        return True
+
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
 
@@ -3314,6 +3331,36 @@ COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a c
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
+def _took(tab: Tab, sel: str, verb: str, value: str, got: list[str] | None) -> bool:
+    """Does a control that says ``got`` hold what a step sets there? One that cannot be read (None) is not said to be wrong."""
+    if got is None:
+        return True
+    if verb == "fill":
+        return _low(got[0]) in (_low(value), _low(as_field(got[1], value))) or _own_marks(got[0], value) or (
+            tab.day_in == sel and any(re.search(rf"(?<!\d)0?{d.day}(?!\d)|^$", got[0]) for d in _days(value)))  # picked in a calendar: the box has its own form
+    if verb == "choose":
+        return any(_low(value) == _low(own) or same_option(text, value, True) for text, own in zip(got[0].split("\n"), got[1].split("\n")))
+    return got[0] == ("true" if verb == "check" else "false")
+
+
+def undone(tab: Tab, steps: list[dict], values: dict[str, str]) -> bool:
+    """Has the page forgotten what one of these steps set on it, because another control was set after it (a country that empties the
+    city)? Those before the last new page do not count."""
+    for step in reversed(steps):
+        if (step.get("after") or {}).get("url"):
+            return False
+        if step["verb"] not in ("fill", "choose", "check", "uncheck") or (step.get("target") or {}).get("type") == "password" or step.get("calendar"):
+            continue
+        got = tab.resolve(fill_in(step["target"], values))
+        now = tab.value_of(got["sel"]) if got.get("ok") else None
+        try:
+            if now is None or not _took(tab, got["sel"], step["verb"], str(fill_in(step.get("value") or "", values)), now):
+                return True
+        except ValueError:
+            return True
+    return False
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
@@ -3403,6 +3450,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
     if check and verb in ("click", "fill", "choose", "check", "uncheck", "press") and not got.get("to"):
         tab.ready()  # a link needs no script to work
+    if step.get("preset"):  # the form may say it already, as it did then: nothing is touched
+        now = tab.value_of(sel)
+        if now is not None and _took(tab, sel, verb, str(value), now) and (tab.free(sel, 1.0 if step.get("locked") else 5.0) or step.get("locked") and _took(
+                tab, sel, verb, str(value), tab.value_of(sel) or [""])):
+            return True, "", {**info, "stood": True}
     stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
@@ -3423,19 +3475,17 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     if not check:
         return True, "", info
-    if verb == "fill":
+    if verb == "fill" and step.get("calendar") != "here":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None
-        if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not _own_marks(got_v[0], value) and not (
-                tab.day_in == sel and any(re.search(rf"(?<!\d)0?{d.day}(?!\d)|^$", got_v[0]) for d in _days(value))):  # picked in a calendar: the box has its own form
+        if not _took(tab, sel, verb, value, got_v):
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None  # a list the page draws shows its choice in its own way
-        if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value, True)
-                                         for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
+        if not _took(tab, sel, verb, value, got_v):
             return False, "value_mismatch", info
     elif verb in ("check", "uncheck"):
         got_v = tab.value_of(sel)
-        if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
+        if not _took(tab, sel, verb, value, got_v):
             return False, "value_mismatch", info
         if got_v is None and step.get("after"):  # redrawn: the recorded change must show instead
             if not tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow, before_text), STEP_POST_WAIT_S,

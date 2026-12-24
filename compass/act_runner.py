@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
-from compass import choose, sessions, several
+from compass import choose, presets, sessions, several
 from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
@@ -73,6 +73,7 @@ from compass.actions import (
     line_under,
     _NEWEST,
     COVERABLE,
+    undone,
     make_answer_spec,
     on_top,
     observed_change,
@@ -268,6 +269,12 @@ def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
         if _PARAM_NAME.match(name) and value and value in task and name not in out:
             out[name] = value
     return out
+
+
+def _alike(a: str, b: str) -> bool:
+    """Have two names five letters in a row in common: "arrivingterm" and "ddlArrivingTerminal"?"""
+    a, b = a.casefold(), b.casefold()
+    return any(a[i:i + 5].isalpha() and a[i:i + 5] in b for i in range(len(a) - 4))
 
 
 def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], answers: list[str] | None = None) -> list[str]:
@@ -948,7 +955,12 @@ class ActionRunner:
                     [str(v) for n, v in values.items() if "{" + n in step["value"]]):
                 trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
                 return tab, False, "off_route", None, "", skill
-            follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
+            if step.get("preset") and not info.get("stood") and undone(tab, skill["steps"][:i], values):
+                trace.steps[-1].update(ok=False, check="value_mismatch", error="another box lost what was put into it")
+                trace.failed_at, trace.failure = i, "value_mismatch"
+                trace.sent = list(tab.sent)
+                return tab, False, "value_mismatch", None, "", skill
+            follow = follow or chosen_by_task(step) and not step.get("preset") or bool(step.get("typed")) and not _path_matches(
                 step["after"]["url"], tab.state()[0], values)
             if info.get("branch") is not None:
                 skill = twins[info["branch"]]  # carry on along the branch the page took
@@ -1800,7 +1812,11 @@ class ActionRunner:
             if verb == "click" and sel and (dates_in(self._task) or moves(self._task)):
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
-                    row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
+                    row.update({"day": fields.date(*seen["day"]).isoformat(), "alone": bool(seen.get("alone"))} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
+            if verb in ("click", "press") and not row.get("day") and not row.get("turn"):
+                with contextlib.suppress(Exception):
+                    if shown := presets.held(tab, sel, self._task):
+                        row["held"] = shown  # what the form says as it is sent: see compass.presets
             sent_before = len(tab.sent)
             tab.begins = []
             try:
@@ -1810,8 +1826,22 @@ class ActionRunner:
                 if not got.get("ok"):
                     raise
                 tab.act(verb, got["sel"], value, sel2)
+            except (NeedsApproval, BrowserStuck):
+                raise
+            except Exception:
+                if verb != "choose" or not self._says_it(tab, spec, value):
+                    raise
+                row["preset"] = True  # it said so before, and the page was busy when it was to be chosen
+                if not tab.free(tab.resolve(spec)["sel"], 1.0):
+                    row["locked"] = True  # or lets nobody choose
             finally:
                 chosen, tab.begins = tab.begins, None
+            if verb in ("fill", "choose", "check", "uncheck") and sel:
+                with contextlib.suppress(Exception):
+                    sel = sel if tab.count(sel) else tab.resolve(spec)["sel"]
+                    presets.mark(tab, sel)
+                    if verb == "choose" and tab.chose_in != sel and "\n" not in (got_v := tab.value_of(sel) or ["\n"])[0]:
+                        row["own"] = got_v[1]  # the site's own word for it: "7", which its address will say
             if chosen:
                 row["value"] = value = chosen[-1]
             after_url, after_text = tab.state()
@@ -1829,6 +1859,13 @@ class ActionRunner:
         trace.add(verb=verb, target=spec, value=value, ok=row.get("ok", False), check="recorded" if row.get("ok") else "error",
                   ms=row["ms"], url=row.get("url_after", ""), error=row.get("error", ""))
         return row
+
+    @staticmethod
+    def _says_it(tab: Tab, spec: dict | None, value: str) -> bool:
+        """Does the list show the wanted choice, now that the page has come to rest?"""
+        tab.settle()
+        got = tab.resolve(spec or {})
+        return bool(got.get("ok")) and tab.stands(got["sel"], "choose", value)
 
     def _elsewhere_said(self, tab: Tab) -> dict[str, str]:
         """Values that need not stand on the page now, and what shows them: noted on earlier pages, or (then) named by the task."""
@@ -2056,7 +2093,8 @@ class ActionRunner:
             if (s.get("target") or {}).get("type") == "password":
                 secret.update(re.findall(r"\{(\w+)(?::\w+)?\}", str(s.get("value") or "")))
             steps.append(s)
-        out = {**out, "recorded": in_boxes(with_days(out.get("recorded") or [], params), params)}
+        kept = [r for r in out.get("recorded") or [] if not (fixed and presets.names([r]) & set(fixed))]
+        out = {**out, "recorded": in_boxes(with_days(kept, params), params)}
         for at, row in enumerate(out.get("recorded") or []):
             if row.get("verb") == "click_at":
                 return False  # raw coordinate clicks require a fresh visual lease and cannot be replayed blindly
@@ -2109,7 +2147,7 @@ class ActionRunner:
                 if target.get("weak"):
                     return False  # a step we could not pin to one element would replay unreliably
                 target["name"] = templatize(target.get("name") or "", words)
-                target["near"] = units.get(target.get("near") or "") or templatize(target.get("near") or "", words)
+                target["near"] = units.get(target.get("near") or "") or templatize(target.get("near") or "", {n: v for n, v in words.items() if n not in (out.get("preset") or ())})
                 if box and (unit := [n for n, v in words.items() if fill_in("{" + n + ":one}", {n: _low(v)}) == _low(target["name"]) != ""]) and len(unit) == 1:
                     target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, {"unit": target["name"]})]
                     units[target["name"]] = "{" + unit[0] + ":one}"
@@ -2150,10 +2188,11 @@ class ActionRunner:
                 "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, answers))
                           for k, v in (row.get("after") or {}).items()},
                 **({"leads": leads} if leads else {}),
+                **{k: True for k in ("preset", "locked") if row.get(k)},
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
             }
-            fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
-                       if m and "{" in str(step["value"])}
+            fields |= {m.group(1) for c in [*((row.get("target") or {}).get("cands") or []), str((target or {}).get("group") or "")] for m in [re.search(r'\[name="([^"]+)"\]', c)]
+                       if m and ("{" in str(step["value"]) or (target or {}).get("group"))}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:
                 after_u = (step.get("after") or {}).get("url") or ""
                 if not after_u:
@@ -2164,6 +2203,10 @@ class ActionRunner:
                             composed |= {k: "".join(step["value"] if i % 2 else "{*}" if x else "" for i, x in enumerate(re.split(f"({re.escape(str(value))})", v, maxsplit=1)))
                                          for k, v in parse_qsl(urlsplit(nxt_u).query) if str(value) in v and str(value) != v}
                             break
+            if row.get("own") and "{" in str(step["value"]):  # "?arrivingterm=7", for the 7 of "Seattle" in the list ArrivingTerminal
+                called = [m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)] if m]
+                later = [dict(parse_qsl(urlsplit((r.get("after") or {}).get("url") or "").query)) for r in out["recorded"][at + 1:]]
+                fields |= {k for q in later for k, v in q.items() if v == row["own"] and any(_alike(k, c) for c in called)}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
                 said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
                 fields |= {k for k in mirrored(row.get("before") or "", now) if "{" not in said.get(k, "")}
@@ -2177,7 +2220,7 @@ class ActionRunner:
                         where[k] = re.sub(rf"(?<=[?&]){re.escape(key)}=[^&]*", lambda _m, key=key, holds=holds: f"{key}={holds}", where[k])
                     if isinstance(where.get(k), str):
                         where[k] = open_words(open_fields(where[k], fields), beside)
-            if row["verb"] == "fill" and v_name and len(value) > 2:
+            if row["verb"] == "fill" and v_name and len(value) > 2 and row.get("calendar") != "here":
                 entered.append(v_name)
             if step["after"].get("url"):
                 if entered and row["verb"] in ("click", "press") and not chosen_by_task(step) and re.search(
@@ -2250,6 +2293,12 @@ class ActionRunner:
         about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "")]
         if about and ("{" in templatize(out.get("final_url") or "", params, url=True) or ":id}" in skill["start_url"]):
             skill["about"] = about  # it steers nothing, but the page of another one has that one's name in its heading
+        # a value that no step uses may be what the form said already: then setting it is a step too, before the form is sent
+        # (that it stands near another control does not say that it was used: with_presets looks into that)
+        bare = [{**s, "target": {**s["target"], "near": ""}} if s.get("target") else s for s in steps]
+        left = {n: v for n, v in params.items() if n not in acting_params({**{k: v for k, v in skill.items() if k != "about"}, "steps": bare}) and n not in (base_values or {}) and n not in secret and not _PRIVATE.search(n)}
+        if left and fixed is None and not out.get("preset") and (rows := presets.with_presets(out["recorded"], left)):
+            return self._learn(task, url, site, key, {**out, "recorded": rows, "preset": presets.names(rows)}, base_values=base_values, replaces=replaces)
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
                 s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):
             return False  # "next Friday" was typed as a date that is another one next week

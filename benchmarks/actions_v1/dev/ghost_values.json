@@ -119,5 +119,16 @@
   "d10_artist_died_05": ["Barbara Hepworth"],
   "d11_old_lengths_01": ["7", "furlongs"],
   "d11_old_lengths_04": ["14", "rods"],
-  "d11_old_lengths_05": ["9", "leagues"]
+  "d11_old_lengths_05": ["9", "leagues"],
+  "h1_ferry_fare_01": ["Bainbridge Island", "Seattle", "today"],
+  "h1_ferry_fare_03": ["Mukilteo", "Clinton", "today"],
+  "h1_ferry_fare_04": ["Anacortes", "Friday Harbor", "today"],
+  "h1_ferry_fare_05": ["fauntleroy", "vashon", "today"],
+  "h3_daily_calories_01": ["metric", "34", "male", "181", "78", "moderate exercise (3-5 days a week)"],
+  "h3_daily_calories_03": ["metric", "29", "female", "167", "63", "light exercise (1-2 days a week)"],
+  "h3_daily_calories_05": ["metric", "52", "woman", "159", "71", "heavy exercise 6-7 days a week"],
+  "h10_sun_times_01": ["Reykjavik, Iceland", "15 March 2027"],
+  "h10_sun_times_03": ["Tromsø, Norway", "15 March 2027"],
+  "h10_sun_times_04": ["Hobart, Tasmania", "15th of March 2027"],
+  "h10_sun_times_05": ["nairobi", "15 march 2027"]
 }

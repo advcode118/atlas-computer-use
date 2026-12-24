@@ -395,7 +395,7 @@ def test_what_a_step_was_allowed_to_send_has_gone_before_the_window_closes(tmp_p
 
 @pytest.mark.parametrize(("day", "other", "said"), [("2026-08-04", "2027-03-18", "2026-08-04"), ("4 August 2026", "18 March 2027", "2026-08-04"), ("4 August 2026", "18 March 2027", "04.08.2026")])
 def test_a_day_the_box_already_said_makes_no_route_for_another(tmp_path, site, day, other, said):
-    """Only the name was typed: the next booking for another day would be for this one."""
+    """Only the name was typed: the next booking for another day would be for this one. The day is set as well, or the model is asked."""
     srv = site(lambda path, q, cookie: f"<h1>Booked</h1>{LONG}<p>Your number: 7741</p>" if path.startswith("/booked") else
                f"<h1>Inn</h1>{LONG}<input id=d aria-label=Arrival value={said}><input id=w aria-label=Name><button onclick=\"location='/booked/'+d.value+'/'+w.value\">Book</button>")
     actor = Actor([{"steps": [("fill", ("textbox", "Name"), "Adalbert"), ("click", ("button", "Book"), "")], "expect": "Your number: 7741", "answer": "7741",
@@ -404,7 +404,8 @@ def test_a_day_the_box_already_said_makes_no_route_for_another(tmp_path, site, d
     assert eng.act(f"Book a room for Adalbert on {day} and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
     actor.turns = [{"done": False, "impossible": "asked the model"}]
     r = eng.act(f"Book a room for Beatrice on {other} and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
-    assert not r.ok and not [x for x in srv.log if "Beatrice" in x[1]], (r.answer, srv.log)
+    booked = [x[1] for x in srv.log if "Beatrice" in x[1]]
+    assert booked == ([f"/booked/{'18.03.2027' if '.' in said else '2027-03-18'}/Beatrice"] if r.ok else []), (r.answer, srv.log)
     eng.close()
 
 
@@ -441,5 +442,6 @@ def test_nothing_is_booked_with_what_a_box_already_had(tmp_path, site, box, valu
     assert eng.act(f"Book the hall for Adalbert {task} and tell me the number", srv.url + "/", commit_approved=True, fallback=False).ok
     actor.turns = [{"done": False, "impossible": "asked the model"}]
     r = eng.act(f"Book the hall for Beatrice {other} and tell me the number", srv.url + "/", commit_approved=True, fallback=False)
-    assert not r.ok and not [x for x in srv.log if "Beatrice" in x[1]], (r.answer, srv.log)
+    booked, new = [x[1] for x in srv.log if "Beatrice" in x[1]], {"Arrival": "2027-03-18", "Room": "Single"}.get(box)  # a bare number says little
+    assert booked in ([], *([[f"/booked/{new}/Beatrice"]] if new else [])) and (booked or not r.ok), (r.answer, srv.log)  # never with what it had
     eng.close()

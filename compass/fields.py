@@ -348,7 +348,7 @@ def in_boxes(rows: list[dict], params: dict[str, str]) -> list[dict]:
     """The steps of a first visit; where a date or a time of the task was put into one box for each part ("5", "3", "2027"),
     each of them with the ``gap`` it stands for. Which box is which goes by what was typed there and what the box is called."""
     rows, done = list(rows), set()
-    typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip()]
+    typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip() and not r.get("gap")]
     for name, said in params.items():
         got = [] if kind_of(said) != "code" else _code_parts(said)
         for at in range(len(typed) - len(got) + 1) if 1 < len(got) < 7 and not (clock(said) and len(got) == 2) else ():
