@@ -10,6 +10,7 @@ import pytest
 
 from compass import Compass
 from tests.test_compass_actions import Actor
+from tests.test_compass_several import page, shop  # noqa: F401
 
 PEOPLE = {
     "sutovsky": [("Sutovsky", "Emil", "2802007")],
@@ -107,6 +108,8 @@ OTHER_PAGES = {  # how the page lists them, the rows per search, the task, the f
     "short names": (ROW, {"lee": [("Yan Lee", "1111")], "li bo": [("Xu Bo", "5550"), ("Li Bo", "5551")], "李娜": [("李娜娜", "2220")]}, FIDE, ("Yan Lee", "1111"), {"Li Bo": "5551", "李娜": None}),
     "a longer name first": (ROW, {"pixel 9": [("Google Pixel 9", "$799")], "iphone 15": [("iPhone 15 Pro", "$1199"), ("iPhone 15", "$699")],
                                  "galaxy s24": [("Galaxy A55, trade in your S24", "$399"), ("Galaxy S24", "$650")]}, PRICE, ("Pixel 9", "$799"), {"iPhone 15": "$699", "Galaxy S24": "$650"}),
+    "named in another one's answer": (ROW, {"sutovsky": [("Emil Sutovsky", "beat Jan Timman")], "cramling": [("Anna Cramling", "lost to Pia Cramling"), ("Pia Cramling", "beat Nona Berg")]},
+                                      "how did the last game of {} end?", ("Emil Sutovsky", "beat Jan Timman"), {"Pia Cramling": "beat Nona Berg"}),
     "both ways round": (ROW, {"emil sutovsky": [("Emil Sutovsky", "1977")], "james henry": [("Henry, James", "1843"), ("James Henry", "1798")]},
                         "what is the birth year of {}?", ("Emil Sutovsky", "1977"), {"James Henry": "1798"}),
 }
@@ -114,17 +117,17 @@ OTHER_PAGES = {  # how the page lists them, the rows per search, the task, the f
 
 def listing(shape: str, rows: dict, head: str = ""):
     """The page of what a search finds, by the whole text or by its last word."""
-    def page(q: str) -> str:
+    def found_by(q: str) -> str:
         found = "".join(shape.format(n=n, i=i) for n, i in rows.get(q.lower()) or rows.get(q.lower().split()[-1], []))
         return head.format(q=q) + (f"<table>{found}</table>" if shape.startswith("<tr") else f"<div class=list>{found}</div>") + ("</section>" if "<section" in head else "")
-    return page
+    return found_by
 
 
 @pytest.fixture
 def search():
     servers = []
 
-    def start(page) -> str:
+    def start(show) -> str:
         class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
@@ -132,7 +135,7 @@ def search():
             def do_GET(self):
                 q = dict(parse_qsl(urlsplit(self.path).query)).get("search", "")
                 body = ("<!doctype html><meta charset=utf-8><title>T</title><h1>Search</h1><form action=/s><input name=search type=search "
-                        f"aria-label=Name><button>Search</button></form>{page(q) if q else ''}").encode()
+                        f"aria-label=Name><button>Search</button></form>{show(q) if q else ''}").encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html")
                 self.send_header("Content-Length", str(len(body)))
@@ -150,9 +153,9 @@ def search():
         s.shutdown()
 
 
-def repeats(url: str, db, task: str, first: tuple[str, str], names, typed: str) -> dict:
+def repeats(url: str, db, task: str, first: tuple[str, str], names, typed: str, evidence: str = "") -> dict:
     a = Actor([{"steps": [("fill", ("textbox", "Name"), typed), ("click", ("button", "Search"), "")]},
-               {"done": True, "answer": first[1], "evidence": first[1], "expect": first[1], "params": {"thing": first[0]}}])
+               {"done": True, "answer": first[1], "evidence": evidence or first[1], "expect": first[1], "params": {"thing": first[0]}}])
     with closing(Compass(db_path=db, complete=a)) as e:
         assert e.act(task.format(first[0]), url, fallback=False).learned
         got = {}
@@ -176,6 +179,12 @@ def test_a_heading_that_repeats_the_search_says_nothing(search, tmp_path):
     rows = {"emil sutovsky": [("Sutovsky, Emil", "2802007")], "nigel short": [("Short, N.", "400999")]}
     url = search(listing("<li><b>{n}</b> <span>{i}</span></li>", rows, "<section><h2>Players named {q}</h2>"))
     assert repeats(url, tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Nigel Short"], "Emil Sutovsky") == {"Nigel Short": None}
+
+
+def test_a_record_shown_in_boxes_on_the_same_page_is_not_of_the_first_who_is_called_so(tmp_path, shop, page):  # noqa: F811
+    page("/who", "<h1>Players</h1><input id=q aria-label=Name><button onclick=\"const r = {sutovsky: ['Emil Sutovsky', '2802007'], cramling: ['Anna Cramling', '32009232']}[q.value.toLowerCase()]; "
+                 "a.value = r[0]; b.value = r[1]\">Search</button><p>Found: <input id=a aria-label=Player> <input id=b aria-label=FIDE></p>")
+    assert repeats(shop.url + "/who", tmp_path / "c.sqlite", FIDE, ("Emil Sutovsky", "2802007"), ["Pia Cramling"], "Sutovsky", 'Box "FIDE": 2802007') == {"Pia Cramling": None}
 
 
 def test_the_first_result_is_whatever_comes_first(search, tmp_path):

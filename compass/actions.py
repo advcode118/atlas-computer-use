@@ -785,8 +785,8 @@ IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _WHOSE + """ let 
     at = all.filter(e => ![...e.children].some(x => all.includes(x))); }
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
   const its = (e, w, v) => { if (w.page) return titled(v); let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false; if (!w.up) return true;
-    let x = saysAll(e, v) ? spots(e, v).find(x => !echo(x)) : JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
-    if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
+    let x = JSON.stringify(road(e, A)) === JSON.stringify(w.me) ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
+    if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = (w.before ? like.pop() : like[0]) || (saysAll(e, v) ? spots(e, v).find(x => !echo(x)) : null); }
     if (!x || !saysAll(x, v) || echo(x)) return false;
     // "iPhone 15 Pro" while an "iPhone 15" is on the page
     return only(x, v) || ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && only(y, v) && vis(y)); };
