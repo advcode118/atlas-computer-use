@@ -631,7 +631,8 @@ class AgentActions:
                         web.close()
                         return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
                                 "error": "the saved route for this task commits to something", "note": "nothing was opened"}
-                return self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look)
+                out = self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look)
+                return afresh() if web.held else out
             offered = pieces_for(likeliest([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], task, 40), url, may_send=allow_sends)
             if pieces:
                 joined = join(offered, [{"piece_id": p.get("piece_id"), "params": [{"name": k, "value": v} for k, v in (p.get("values") or {}).items()]}
@@ -899,10 +900,19 @@ class AgentActions:
         said = re.sub(r"[-_+./&=?]+", " ", unquote_plus(urlsplit(url).path + "?" + urlsplit(url).query)).casefold()
         headed = own_page(skill) or bool(begin) and not any(re.search(rf"(?<![^\W_]){re.escape(re.sub(r'[-_+./&=?]+', ' ', v).strip().casefold())}(?![^\W_])", said) for v in values.values())
         if how in ("likely", "ahead"):  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
-            web._approved, web.confirm, web._sends_nothing = False, None, True
+            web._approved, web.confirm, web._sends_nothing, web.held = False, None, True, []
         got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
-        return self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
+        held = {"ok": False, "status": "approval_required", "error": "the page asked to send something while saved steps were done ahead"}
+        if web.held:  # it may lack just that: nothing is read from it
+            self._shut(got[0], web)
+            return held
+        out = self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
+        if web.held and (s := self._get(out.get("session_id") or "")):
+            self._end(s, "")
+            return held
+        web.held = None  # the client has the page: from here on it is one as any other
+        return out
 
     def _go_on(self, s: _Session, skill: dict, how: str) -> dict[str, Any]:
         """The client did the one step the saved route could not: the route does the others, on this page."""
