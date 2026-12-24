@@ -806,8 +806,20 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
     return tab, None
 
 
+def _refuse_the_rest(where) -> None:
+    """Every request waits for this program's yes. One made since the last call still waits, and the browser would let it go as the
+    window closes, whatever it is: refuse those, also where the task may send, and cut off a window of its own from the network."""
+    with contextlib.suppress(Exception):
+        where.route("**/*", lambda route: route.abort())
+    if hasattr(where, "set_offline"):
+        with contextlib.suppress(Exception):
+            where.set_offline(True)
+
+
 def _close_tab(tab, own_context, thread: BrowserThread | None = None) -> None:
     popups = thread._tab_popups.pop(tab, []) if thread is not None else []
+    for where in [own_context] if own_context is not None else [tab, *popups]:
+        _refuse_the_rest(where)
     for popup in popups:
         try:
             popup.close()
@@ -935,8 +947,7 @@ def _stays(tab, what: str, most_s: float, busy: set | None = None) -> None:
 def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0) -> None:
     """Wait until the visible text stops growing, at most ``most_s``; less when the document has fully loaded.
 
-    A page that is still fetching data gets up to 3.5 s for it. One with hardly any text may still be about to be drawn: it is
-    given longer to stand still.
+    A page that is still fetching data gets up to 3.5 s for it.
     """
     started = time.monotonic()
     end, last, since = started + most_s, -1, started
@@ -950,8 +961,6 @@ def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6
             pass
         elif size > 200 and (now - since) * 1000 >= (quiet_ms / 2 if loaded and size > 2000 else quiet_ms):
             return
-        elif loaded and size >= 20 and now - since >= 1.5:
-            return  # a page of few words (a sign-in form): it has loaded, nothing is on its way and nothing has moved
         tab.wait_for_timeout(50)
 
 
@@ -967,7 +976,7 @@ def _snapshot(tab, asked: str, response=None) -> Page:
 class BrowserSession:
     """An open browser tab: fill, choose, click, press, wait, then ``page()`` for what it shows now."""
 
-    def __init__(self, web: Web, url: str, settle: bool = True, until: str = "domcontentloaded"):
+    def __init__(self, web: Web, url: str, settle: bool = True):
         self._web = web
         self._thread = web._browser or BrowserThread.shared(web._choice)
         self._asked = url
@@ -986,19 +995,13 @@ class BrowserSession:
             try:
                 self._busy = _loading(self._tab)
                 self._tab.on("response", self._arrived)
-                self._ended: list = []  # requests for a page that have come to their end
-
-                def ended(request):
-                    if request.is_navigation_request() and not _in_frame(request):
-                        self._ended.append(request)
-                self._tab.on("requestfinished", ended)
                 self._files: list = []  # downloads that the address itself started
 
                 def took(download):
                     self._files.append(download)
                 self._tab.on("download", took)
                 try:
-                    self._response = self._tab.goto(url, wait_until=until, timeout=web._left(25.0) * 1000)
+                    self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
                 except Exception as exc:  # noqa: BLE001
                     if "Download is starting" not in str(exc):
                         raise
@@ -1008,18 +1011,12 @@ class BrowserSession:
                             break
                         self._tab.wait_for_timeout(50)
                 self._tab.remove_listener("download", took)
-                if not settle:  # the caller waits for the page and reads it in its own way
-                    status = self._response.status if self._response else 200
-                    return Page(url, self._tab.url, status, "text/html", "", rendered=True, visible_text="")
-                _settle(self._tab, self._busy)
+                if settle:  # callers that wait for the page their own way skip this
+                    _settle(self._tab, self._busy)
                 return _snapshot(self._tab, url, self._response)
             finally:
                 self._thread._current_tab = prev_tab
         web._log(self._run(start))
-
-    def whole(self) -> bool:
-        """Is the HTML of the start page here to its end, however long its scripts take?"""
-        return self._response is not None and self._response.request in self._ended
 
     def _run(self, fn, limit: float | None = None):
         if self._stuck:

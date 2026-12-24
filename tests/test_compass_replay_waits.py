@@ -1,5 +1,6 @@
-"""How long a replay waits. It may go on from a page that is still loading only where the next address is certain and nothing on
-that page can still matter; and the page an answer is read from has to stand still as long as ever."""
+"""What was tried to make saved steps and agent use faster, and the ways it went wrong: a page handed over, left or read before
+it is done. Every page here changes a moment after it first looks finished. Also what may not go out when a window closes, and
+the window kept ready for the next task."""
 from __future__ import annotations
 
 import threading
@@ -9,47 +10,51 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
-from compass.act_agent import AgentActions
-from compass.act_runner import ActionRunner
-from compass.actions import Tab, known_address
-from tests.test_compass_actions import Actor, _eng
 from atlas.compass.pageweb import BrowserChoice, BrowserThread, Web
+from compass.act_agent import AgentActions
+from compass.act_runner import site_of
+from compass.actions import Tab
+from compass.guards import only_reads
+from tests.test_compass_actions import Actor, _eng
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 
-FILLER = "".join(f"<p>Paragraph {n} about the shop and what it has to say of itself.</p>" for n in range(12))
-SLOW = "<script src='/slow.js'></script>"  # nothing after it is read before it is here
-SLOW_S = 2.5
+LONG = "".join(f"<p>Line {n} of what the page says about its many things</p>" for n in range(60))
 
 
 @pytest.fixture
 def site():
+    """``site(pages)``: a server for ``pages(path, query, cookie)``. It keeps what was asked in ``log``."""
     up = []
 
-    def start(pages, slow_js=""):
+    def start(pages):
         class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
 
-            def do_GET(self):  # noqa: N802
+            def answer(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 at = urlsplit(self.path)
-                js = at.path == "/slow.js"
-                if js:
-                    time.sleep(srv.slow)
-                got = slow_js if js else pages(at.path, dict(parse_qsl(at.query)), self.headers.get("Cookie") or "")
-                body = (got if js or not got.startswith("<") else f"<!doctype html><meta charset=utf-8><title>Page</title>{got}").encode()
+                srv.log.append((self.command, at.path))
+                got = pages(at.path, dict(parse_qsl(at.query)), self.headers.get("Cookie") or "")
+                cookie = got[1] if isinstance(got, tuple) else ""
+                got = got[0] if isinstance(got, tuple) else got
+                body = (f"<!doctype html><meta charset=utf-8><title>Page</title>{got}" if got.startswith("<") else got).encode()
                 try:
                     self.send_response(200)
-                    self.send_header("Content-Type", "text/javascript" if js else "text/html")
+                    self.send_header("Content-Type", "text/javascript" if at.path.endswith(".js") else "text/html" if got.startswith("<") else "text/plain")
                     self.send_header("Cache-Control", "no-store")
+                    if cookie:
+                        self.send_header("Set-Cookie", cookie)
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
                 except OSError:  # the page was left
                     pass
-            do_POST = do_GET
+            do_GET = do_POST = do_PUT = do_DELETE = answer
         srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-        srv.slow, srv.url = 0.0, f"http://127.0.0.1:{srv.server_port}"
+        srv.daemon_threads = True
+        srv.log, srv.slow, srv.url = [], 0.0, f"http://127.0.0.1:{srv.server_port}"
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         up.append(srv)
         return srv
@@ -58,120 +63,205 @@ def site():
         srv.shutdown()
 
 
-def _learn(tmp_path, srv, task, value, steps, line):
+def _agent(tmp_path):
+    return AgentActions(_eng(tmp_path, Actor([])))
+
+
+def _el(ag, out, name):
+    return next(e["i"] for e in ag._sessions[out["session_id"]].obs["els"] if e["name"] == name)
+
+
+def _replayed(tmp_path, srv, task, value, steps, line, other, slow):
+    """The answer of a saved route for another value, once the site has become slower."""
     turns = [{"steps": [s]} for s in steps]
     eng = _eng(tmp_path, Actor([*turns, {"done": True, "answer": line.split(": ")[1], "evidence": line, "params": {"thing": value}}]))
-    got = eng.act(task.format(thing=value), srv.url + "/", fallback=False)
-    assert got.learned, got.reason
-    return eng
+    assert eng.act(task.format(thing=value), srv.url + "/", fallback=False).learned
+    srv.slow = slow
+    got = eng.act(task.format(thing=other), srv.url + "/", fallback=False)
+    assert "replay" in str(got.source), got
+    return got.answer
 
 
-def _again(eng, srv, task, value):
-    """The answer of a repeat with no model, and how long it took."""
-    eng._call_llm = lambda *a, **k: pytest.fail("the model was asked")
-    t0 = time.monotonic()
-    got = eng.act(task.format(thing=value), srv.url + "/", fallback=False)
-    return got.answer, time.monotonic() - t0
+# ---- 1: what an element number stands for ------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("made", ["ticket", "box"])
+def test_a_number_told_to_the_agent_still_means_the_same_when_a_late_list_has_come(tmp_path, site, made):
+    """A list from the last visit is drawn first; the site's own comes 0.9 s later, in the same elements and another order."""
+    one = {"ticket": "b=l.children[i]||l.appendChild(document.createElement('button'));b.textContent='Show '+x+' ticket';b.onclick=()=>o.textContent='Shown: '+x",
+           "box": "b=l.children[i]||l.appendChild(document.createElement('input'));b.setAttribute('aria-label',x+' value');b.oninput=()=>o.textContent=b.getAttribute('aria-label')+' is '+b.value"}[made]
 
-def _shop(path, q, cookie):
-    if path == "/":
-        return f"<h1>Shop</h1><a href='/p/tea'>tea</a> <a href='/p/jam'>jam</a>{FILLER}{SLOW}<p>end</p>"
-    return f"<h1>{path[3:]}</h1><p>Price: {len(path) * 7 + ord(path[-1])}</p><p>Delivered within three days.</p>"
-
-
-@pytest.mark.parametrize("step", [("click", ("link", "tea"), ""), ("goto", None, "/p/tea")])
-def test_a_known_address_is_opened_while_the_start_page_still_loads(tmp_path, site, step):
-    srv = site(_shop)
-    task = "Find the price of {thing}"
-    if step[0] == "goto":
-        step = ("goto", None, srv.url + "/p/tea")
-    eng = _learn(tmp_path, srv, task, "tea", [step], "Price: 139")
-    srv.slow = SLOW_S
-    answer, took = _again(eng, srv, task, "jam")
-    assert answer == "151" and took < SLOW_S
-
-
-def test_a_page_that_keeps_what_was_typed_is_not_left_before_it_has(tmp_path, site):
-    """The page after the postcode notes the shop in a script at its end; the price goes by that note."""
     def pages(path, q, cookie):
-        if path == "/":
-            return "<h1>Shop</h1><form action=/near><label>Postcode <input name=zip></label><button>Find store</button></form>"
-        if path == "/near":
-            return f"<h1>Store {q['zip']}</h1><a href='/p/tea'>tea</a> <a href='/p/jam'>jam</a>{FILLER}{SLOW}"
-        return f"<h1>{path[3:]}</h1><p>Price: {(20 if 'near=1' in cookie else 90) + len(path)}</p><p>Delivered within three days.</p>"
-    srv = site(pages, "document.cookie='near=1;path=/'")
-    task = "Find the price of {thing} at the store near 10001"
-    eng = _learn(tmp_path, srv, task, "tea", [("fill", ("textbox", "Postcode"), "10001"), ("click", ("button", "Find store"), ""), ("click", ("link", "tea"), "")], "Price: 26")
-    srv.slow = 1.0
-    assert _again(eng, srv, task, "jam")[0] == "26"
+        if path == "/list":
+            time.sleep(0.9)
+            return "Beta,Alpha"
+        return (f"<h1>Things</h1><div id=l></div><p id=o></p>{LONG}<script>const draw=t=>t.split(',').forEach((x,i)=>{{let {one}}});"
+                "draw('Alpha,Beta');fetch('/list').then(r=>r.text()).then(draw)</script>")
+    ag = _agent(tmp_path)
+    out = ag.start("Use the one of Alpha", site(pages).url + "/")
+    step = {"verb": "click", "el": _el(ag, out, "Show Alpha ticket")} if made == "ticket" else {"verb": "fill", "el": _el(ag, out, "Alpha value"), "value": "70"}
+    time.sleep(1.2)
+    page = ag.step(out["session_id"], [step])["page"]
+    ag.close(out["session_id"])
+    assert ("Shown: Alpha" if made == "ticket" else "Alpha value is 70") in page
 
 
-def test_a_line_that_the_start_page_shows_too_is_no_answer(tmp_path, site):
-    """"Price: 10" stands on every page of the shop. Where the page of the thing gives no price, nothing is said."""
+# ---- 2: what a page still has to do before it is left --------------------------------------------------------------------
+
+@pytest.mark.parametrize("by", ["script", "fetch", "handler", "middle"])
+def test_a_page_is_not_left_before_it_has_set_what_the_next_one_needs(tmp_path, site, by):
+    region = "document.cookie='region=uk;path=/'"
+    tail = {"script": "<script src='/a.js'></script>", "middle": "<script src='/a.js'></script>", "fetch": "<script>fetch('/session').then(r=>r.text())</script>",
+            "handler": "<script defer src='/a.js'></script>"}[by]
+    js = {"handler": f"document.querySelectorAll('.s').forEach(a=>a.addEventListener('click',()=>{{{region}}}))"}.get(by, region)
+
     def pages(path, q, cookie):
-        if path == "/":
-            return f"<h1>Shop</h1><p>Price: 10</p><a href='/p/tea'>tea</a> <a href='/p/jam'>jam</a>{FILLER}{SLOW}"
-        return "<h1>tea</h1><p>Price: 44</p><p>Delivered soon.</p>" if path == "/p/tea" else "<h1>jam</h1><p>Price: 10</p><p>Delivered soon.</p>"
+        if path in ("/a.js", "/session"):
+            time.sleep(srv.slow)
+            return js if path == "/a.js" else ("ok", "region=uk; Path=/")
+        if path == "/" and by == "middle":
+            return f"<h1>Shops</h1><a href='/uk'>UK shop</a>{LONG}"
+        if path in ("/", "/uk"):
+            return f"<h1>Shop</h1><a class=s href='/p/tea'>tea</a> <a class=s href='/p/jam'>jam</a>{LONG}{tail}"
+        return f"<h1>{path[3:]}</h1><p>Price: {(20 if 'region=uk' in cookie else 90) + len(path)}</p><p>Delivered within three days.</p>"
     srv = site(pages)
-    task = "Find the price of {thing}"
-    eng = _learn(tmp_path, srv, task, "tea", [("click", ("link", "tea"), "")], "Price: 44")
-    srv.slow = 1.0
-    eng._call_llm = lambda *a, **k: {"json": {"done": False, "steps": [], "answer": "", "impossible": "nothing", "params": []}, "usd": 0.0}
-    assert eng.act(task.format(thing="jam"), srv.url + "/", fallback=False).answer is None
+    steps = [*([("click", ("link", "UK shop"), "")] if by == "middle" else []), ("click", ("link", "tea"), "")]
+    assert _replayed(tmp_path, srv, "Find the price of {thing}", "tea", steps, "Price: 26", "jam", 0.2 if by == "fetch" else 0.7) == "26"
 
 
-def test_an_address_is_known_only_if_nothing_is_left_open():
-    link = {"verb": "click", "target": {"role": "link", "name": "{thing}"}, "after": {"url": "/p/{thing}"}}
-    assert known_address(link, {"thing": "tea"}) == "/p/tea" and known_address(link, {}) == ""
-    assert known_address({**link, "after": {"url": "/p/812"}}, {"thing": "tea"}) == ""  # that was the number of the one it was learned with
-    assert known_address({**link, "after": {"url": "/p?q={*}"}}, {"thing": "tea"}) == ""
-    assert not any(known_address({**link, **x}, {"thing": "tea"}) for x in ({"sends": True}, {"commits": "Buy"}, {"verb": "fill"}, {"target": {"role": "button", "name": "tea"}}))
-    goto = {"verb": "goto", "value": "https://a.com/p/{thing}", "after": {"url": "/p/{thing}"}}
-    route = {"start_url": "https://a.com/", "steps": [goto]}
-    assert ActionRunner._first_soon(route, {"thing": "tea"})
-    assert not ActionRunner._first_soon({**route, "start_url": "https://a.com/?currency=eur"}, {"thing": "tea"})
-    assert not ActionRunner._first_soon({**route, "steps": [goto, {**link, "after": {"url": ""}}]}, {"thing": "tea"})  # it comes back to the start page
+# ---- 3: a page that stops reacting ---------------------------------------------------------------------------------------
+
+def test_a_page_that_freezes_does_not_hold_up_the_next_task(tmp_path, site, monkeypatch):
+    monkeypatch.setattr("compass.actions.CALL_S", 5.0)
+
+    def pages(path, q, cookie):
+        if path == "/slow":
+            time.sleep(0.9)
+            return "ok"
+        return f"<h1>Fine</h1>{LONG}" if path == "/fine" else f"<h1>Heavy</h1>{LONG}<script>fetch('/slow').then(()=>{{for(;;);}})</script>"
+    srv = site(pages)
+    ag = _agent(tmp_path)
+    out = ag.start("What is on the page?", srv.url + "/")
+    if out.get("session_id"):
+        time.sleep(1.5)
+        ag.step(out["session_id"], [])
+    t0 = time.monotonic()
+    out = ag.start("What is on the fine page?", srv.url + "/fine")
+    assert out["status"] == "driving" and "Fine" in out["page"] and time.monotonic() - t0 < 10
+    ag.close(out["session_id"])
 
 
-def test_a_page_at_rest_need_not_come_to_rest_again_but_one_that_moved_must(site):
-    srv = site(lambda path, q, cookie: "<h1>Sum</h1><button onclick=\"setTimeout(()=>o.textContent='Sum: 12',400)\">Work out</button><p id=o>Sum: 0</p>")
-    web = Web("x " + srv.url, commit_approved=True, fresh=True)
-    try:
-        tab = Tab(web, srv.url + "/")
-        t0 = time.monotonic()
-        tab.settle(go_on=True)
-        again = time.monotonic() - t0
-        t0 = time.monotonic()
-        tab.settle()
-        assert again < 0.2 < time.monotonic() - t0
-        tab.act("click", "button")
-        tab.wait_until(lambda _u, t: "12" in t, 3.0)
-        t0 = time.monotonic()
-        tab.settle(go_on=True)  # it changed since: the whole time once more
-        assert time.monotonic() - t0 >= 0.2
-        tab.act("click", "button")
-        tab._ask, tab.settle = (lambda *a: None), (lambda **k: None)
-        tab.act("click", "button")
-        assert tab._rest is None  # what stood still before a step says nothing about after it
-    finally:
-        web.close()
+# ---- 4 and 7: whose doing a request is -----------------------------------------------------------------------------------
+
+def _claims(path, q, cookie):
+    if path == "/slow":
+        time.sleep(0.8)
+        return "ok"
+    if path == "/":
+        return f"<h1>Shop</h1>{LONG}<a href=/offer/tea>tea</a> <a href=/offer/jam>jam</a>"
+    n = path[7:]
+    return (f"<h1>{n}</h1>{LONG}<p>Price: {len(n) * 4}</p><p>Lasts {len(n)} days</p>"
+            f"<script>fetch('/slow').then(()=>fetch('/api/claim/{n}',{{method:'POST',body:'x'}}))</script>") if path.startswith("/offer/") else "ok"
 
 
-@pytest.mark.parametrize(("late", "most"), [(0, 3.5), (1200, 6.0)])
-def test_a_short_page_is_read_once_it_has_loaded_and_stands_still(site, late, most):
-    srv = site(lambda path, q, cookie: f"<h1>Swag shop</h1><p id=o>Please sign in to go on</p><script>if({late})setTimeout(()=>o.textContent='Signed in as Ada',{late})</script>")
+def test_what_a_page_posts_a_moment_after_it_opened_is_put_down_to_the_step(tmp_path, site):
+    srv = site(_claims)
+    ag = _agent(tmp_path)
+    out = ag.start("What is the price on the tea offer?", srv.url + "/", values={"thing": "tea"})
+    ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "tea")}])
+    assert ag.done(out["session_id"], "12", "Price: 12", params=[{"name": "thing", "value": "tea"}])["learned"]
+    (skill,) = ag.eng.store.action_skills_for_site(site_of(srv.url + "/"))
+    assert skill["steps"][0].get("sends") and not only_reads(skill)
+    srv.log.clear()
+    out = ag.start("How long does the jam offer last?", srv.url + "/", values={"thing": "jam"})
+    time.sleep(1.0)
+    ag.close(out["session_id"])
+    assert "saved_steps" not in out and not [x for x in srv.log if x[0] != "GET"]
+
+
+def test_what_a_reloaded_page_posts_by_itself_is_not_put_down_to_the_next_step(tmp_path, site):
+    seen = []
+
+    def pages(path, q, cookie):
+        if path != "/":
+            time.sleep(0.7 if path == "/slow" else 0)
+            return "ok"
+        seen.append(path)
+        late = "<script>fetch('/slow').then(()=>fetch('/settings/save',{method:'POST',body:'x'}).catch(()=>0))</script>" if len(seen) > 1 else ""
+        return f"<h1>Rates</h1>{LONG}<button onclick='location.reload()'>Refresh</button><label>Rate <input oninput=\"o.textContent='Rate: '+this.value\"></label><p id=o></p>{late}"
+    ag = _agent(tmp_path)
+    out = ag.start("Which rate is shown for 850?", site(pages).url + "/")
+    got = ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Refresh")}, {"verb": "fill", "el": _el(ag, out, "Rate"), "value": "850"}])
+    ag.close(out["session_id"])
+    assert got["status"] == "driving" and len(got["did"]) == 2 and "Rate: 850" in got["page"]
+
+
+# ---- 5: an answer that is still being worked out ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("waits, tells", [((1.0, 1.0, 1.0), 3), ((1.9, 2.0, 0.3), 1)])
+def test_an_old_value_is_not_proven_while_the_new_one_is_on_its_way(tmp_path, site, waits, tells):
+    """The price of the last visit stands there first. Only a line that says how far it is changes meanwhile."""
+    def pages(path, q, cookie):
+        if path != "/":
+            time.sleep(waits[int(path[1:]) - 1])
+            return "Price: 20" if path == f"/{len(waits)}" else "ok"
+        return (f"<h1>Tea</h1>{LONG}<p id=t>Step</p><p id=o>Price: 10</p><script>(async()=>{{let x;for(const i of {[*range(1, len(waits) + 1)]})"
+                "{x=await(await fetch('/'+i)).text();if(i<=" + str(tells) + ")t.textContent='Step'+'.'.repeat(i)}o.textContent=x})()</script>")
+    ag = _agent(tmp_path)
+    out = ag.start("What is the price of tea?", site(pages).url + "/")
+    first = next(x for x in out["page"].split("\n") if x.startswith("Price: "))
+    time.sleep(7 if first == "Price: 10" else 0)
+    done = ag.done(out["session_id"], first.split(": ")[1], first)
+    assert done["status"] != "verified" or done["answer"] == "20", done
+
+
+# ---- 6: a first estimate -------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("ms", [300, 450])
+def test_a_first_estimate_is_not_taken_for_the_total(tmp_path, site, ms):
+    srv = site(lambda path, q, cookie: f"<h1>Sums</h1>{LONG}<label>Weight <input id=w></label><button onclick=\"o.textContent='Total: 1';"
+               f"setTimeout(()=>o.textContent='Total: 1'+w.value,{srv.slow})\">Work out</button><p id=o></p>")
+    steps = [("fill", ("textbox", "Weight"), "70"), ("click", ("button", "Work out"), "")]
+    assert _replayed(tmp_path, srv, "Work out the total for weight {thing}", "70", steps, "Total: 170", "85", ms) == "185"
+
+
+def test_a_short_page_is_not_read_before_its_total_has_come(site):
+    srv = site(lambda path, q, cookie: "<h1>Basket</h1><p id=o>Total: 1 so far</p><script>setTimeout(()=>o.textContent='Total: 185',2500)</script>")
     web = Web("x " + srv.url)
     try:
-        t0 = time.monotonic()
-        page = web.browser(srv.url + "/").page()
-        assert ("Signed in as Ada" if late else "Please sign in") in page.text and time.monotonic() - t0 < most
+        assert "Total: 185" in web.browser(srv.url + "/").page().text
     finally:
         web.close()
 
 
+# ---- what may not go out when the window closes ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("sends", [False, True])
+@pytest.mark.parametrize("does", ["fetch('/account/7',{method:'DELETE'})", "fetch('/late',{method:'POST',body:'x'})", "location.href='/cancel/12'"])
+def test_what_waits_for_a_yes_when_the_window_closes_is_not_sent(tmp_path, site, sends, does):
+    srv = site(lambda path, q, cookie: f"<h1>Sums</h1>{LONG}<button onclick=\"setTimeout(()=>{{{does}}},1000)\">Work out</button>".replace("{{", "{").replace("}}", "}"))
+    ag = _agent(tmp_path)
+    out = ag.start("Work out the sum", srv.url + "/", allow_sends=sends)
+    ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Work out")}], ask=lambda about: False)
+    time.sleep(1.2)  # nobody looks at the page meanwhile
+    ag.close(out["session_id"])
+    time.sleep(0.4)
+    assert [x for x in srv.log if x[1] != "/favicon.ico"] == [("GET", "/")]
+
+
+def test_what_a_step_was_allowed_to_send_has_gone_before_the_window_closes(tmp_path, site):
+    srv = site(lambda path, q, cookie: f"<h1>Notes</h1>{LONG}<button onclick=\"fetch('/note',{{method:'POST',body:'x'}}).then(()=>o.textContent='Saved')\">Keep it</button><p id=o></p>")
+    ag = _agent(tmp_path)
+    out = ag.start("Keep the note", srv.url + "/", allow_sends=True)
+    ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Keep it")}], ask=lambda about: True)
+    ag.close(out["session_id"])
+    assert ("POST", "/note") in srv.log
+
+
+# ---- the window kept ready -----------------------------------------------------------------------------------------------
+
 def test_the_window_kept_ready_is_used_by_one_task_alone(site):
-    srv = site(lambda path, q, cookie: f"<h1>Sent: {cookie or 'nothing'}</h1><p id=o></p><script>o.textContent='Here '+navigator.language;document.cookie='who=ada'</script>")
+    srv = site(lambda path, q, cookie: f"<h1>Sent: {cookie or 'nothing'}</h1><p id=o></p><script>o.textContent='Here '+navigator.language+' had '+(localStorage.w||'nothing');"
+               "localStorage.w='1';document.cookie='who=ada'</script>")
     thread = BrowserThread()
 
     def visit(choice=None):
@@ -187,119 +277,6 @@ def test_the_window_kept_ready_is_used_by_one_task_alone(site):
     first, one = visit()
     kept = ready()
     second, two = visit()
-    assert "Sent: nothing" in first and "Sent: nothing" in second and kept is two is not one
+    assert "Sent: nothing" in first and "Sent: nothing" in second and "had nothing" in second and kept is two is not one
     third, other = visit(BrowserChoice(locale="fr-FR"))
     assert "Here fr-FR" in third and "Sent: nothing" in third and other not in (one, two, kept)
-
-
-LONG = "".join(f"<p>Line {n} of what the page says about its many things</p>" for n in range(60))
-
-
-def _agent(tmp_path, srv, task):
-    ag = AgentActions(_eng(tmp_path, Actor([])))
-    return ag, ag.start(task, srv.url + "/", allow_sends=True)
-
-
-def test_an_agent_gets_a_page_whose_words_stand_still_and_hears_that_more_may_come(tmp_path, site):
-    def pages(path, q, cookie):
-        if path == "/slow":
-            time.sleep(2.0)
-            return "In stock: 12"
-        return f"<h1>Shop</h1>{LONG}<p id=o>In stock: 0</p><script>fetch('/slow').then(r=>r.text()).then(t=>o.textContent=t)</script>"
-    srv = site(pages)
-    ag, out = _agent(tmp_path, srv, "How many are in stock?")
-    try:
-        assert out["status"] == "driving" and "still be loading" in out["note"], out
-        early = ag.done(out["session_id"], "0", "In stock: 0")  # the number was still on its way: it is not proven by what stood there first
-        assert early["status"] == "driving" and "not proven" in early["error"] and "In stock: 12" in early["page"]
-        assert ag.done(out["session_id"], "12", "In stock: 12")["status"] == "verified"
-    finally:
-        ag.close(out["session_id"])
-
-
-def test_a_second_look_waits_for_the_rest_of_the_page(tmp_path, site):
-    def pages(path, q, cookie):
-        if path == "/slow":
-            time.sleep(1.6)
-            return "Opening hours: 9 to 5"
-        return f"<h1>Library</h1>{LONG}<p id=o></p><script>fetch('/slow').then(r=>r.text()).then(t=>o.textContent=t)</script>"
-    srv = site(pages)
-    ag, out = _agent(tmp_path, srv, "When is it open?")
-    try:
-        assert "9 to 5" not in out["page"] and "note" in out
-        out = ag.step(out["session_id"], [{"verb": "look", "el": -1, "value": "hours"}])
-        assert "9 to 5" in out["page"]
-    finally:
-        ag.close(out["session_id"])
-
-
-def test_a_step_within_a_page_waits_for_what_it_asked_for(tmp_path, site):
-    def pages(path, q, cookie):
-        if path == "/sum":
-            time.sleep(0.9)
-            return "Sum: 12"
-        return (f"<h1>Sums</h1>{LONG}<button onclick=\"fetch('/sum').then(r=>r.text()).then(t=>o.textContent=t)\">Work out</button><p id=o>Sum: 0</p>")
-    srv = site(pages)
-    ag, out = _agent(tmp_path, srv, "What is the sum?")
-    try:
-        el = next(e["i"] for e in ag._sessions[out["session_id"]].obs["els"] if e["name"] == "Work out")
-        assert "Sum: 12" in ag.step(out["session_id"], [{"verb": "click", "el": el}])["page"]
-    finally:
-        ag.close(out["session_id"])
-
-
-def test_what_a_page_sends_as_it_loads_is_not_taken_for_the_work_of_a_step(tmp_path, site):
-    def pages(path, q, cookie):
-        if path == "/slow":
-            time.sleep(0.8)
-            return "ok"
-        return (f"<h1>Rates</h1>{LONG}<label>Rate <input oninput=\"o.textContent='Rate: '+this.value\"></label><p id=o></p>"
-                "<script>fetch('/slow').then(()=>fetch('/settings/save',{method:'POST',body:'x'}).catch(()=>0))</script>")
-    ag = AgentActions(_eng(tmp_path, Actor([])))
-    out = ag.start("Which rate is shown for 850?", site(pages).url + "/")
-    try:
-        box = next(e["i"] for e in ag._sessions[out["session_id"]].obs["els"] if e["role"] == "textbox")
-        out = ag.step(out["session_id"], [{"verb": "fill", "el": box, "value": "850"}])
-        assert out["status"] == "driving" and "Rate: 850" in out["page"], out
-    finally:
-        ag.close(out.get("session_id") or "")
-
-
-def test_a_page_goes_on_loading_while_the_agent_thinks(tmp_path, site):
-    asked = []
-
-    def pages(path, q, cookie):
-        if path != "/":
-            asked.append(path)
-            time.sleep(0.4)
-            return "ok"
-        return f"<h1>Rates</h1>{LONG}<p id=o></p><script>(async()=>{{for(const p of ['/one','/two','/three'])await(await fetch(p)).text();o.textContent='Rate: 850'}})()</script>"
-    ag = AgentActions(_eng(tmp_path, Actor([])))
-    out = ag.start("What is the rate?", site(pages).url + "/")
-    try:
-        assert "850" not in out["page"]
-        time.sleep(2.0)
-        assert asked == ["/one", "/two", "/three"]
-        t0 = time.monotonic()
-        out = ag.step(out["session_id"], [{"verb": "look", "el": -1, "value": "rate"}])
-        assert "Rate: 850" in out["page"] and time.monotonic() - t0 < 1.0
-    finally:
-        ag.close(out["session_id"])
-
-
-def test_what_waits_for_a_yes_when_the_window_closes_is_not_sent(site):
-    posted = []
-
-    def pages(path, q, cookie):
-        posted.extend([path] if path == "/late" else [])
-        return "<h1>Sums</h1><button onclick=\"setTimeout(()=>fetch('/late',{method:'POST',body:'x'}),700)\">Work out the sum of these</button>"
-    srv = site(pages)
-    web = Web("x " + srv.url, fresh=True)
-    web._sends_nothing = True
-    tab = Tab(web, srv.url + "/")
-    tab.act("click", "button")
-    time.sleep(1.0)  # nobody looks at the page meanwhile
-    tab.close()
-    time.sleep(0.3)
-    web.close()
-    assert not posted
