@@ -1,0 +1,485 @@
+{
+ "version": 24,
+ "blind": [
+  {
+   "id": "h1_ferry_fare_01",
+   "family": "h1_ferry_fare",
+   "role": "learn",
+   "start_url": "https://wsdot.wa.gov/ferries/fares/",
+   "task": "Using the Washington State Ferries fare calculator at https://wsdot.wa.gov/ferries/fares/, what does it cost, in US dollars, for a standard vehicle under 22 feet with its driver (not a senior or disabled) to travel one way from Bainbridge Island to Seattle today?",
+   "expected": "20.25"
+  },
+  {
+   "id": "h1_ferry_fare_02",
+   "family": "h1_ferry_fare",
+   "role": "exact",
+   "start_url": "https://wsdot.wa.gov/ferries/fares/",
+   "task": "Using the Washington State Ferries fare calculator at https://wsdot.wa.gov/ferries/fares/, what does it cost, in US dollars, for a standard vehicle under 22 feet with its driver (not a senior or disabled) to travel one way from Bainbridge Island to Seattle today?",
+   "expected": "20.25"
+  },
+  {
+   "id": "h1_ferry_fare_03",
+   "family": "h1_ferry_fare",
+   "role": "sibling",
+   "start_url": "https://wsdot.wa.gov/ferries/fares/",
+   "task": "Using the Washington State Ferries fare calculator at https://wsdot.wa.gov/ferries/fares/, what does it cost, in US dollars, for a standard vehicle under 22 feet with its driver (not a senior or disabled) to travel one way from Mukilteo to Clinton today?",
+   "expected": "12.35"
+  },
+  {
+   "id": "h1_ferry_fare_04",
+   "family": "h1_ferry_fare",
+   "role": "reworded",
+   "start_url": "https://wsdot.wa.gov/ferries/fares/",
+   "task": "I'm taking my car (an ordinary one, under 22 ft; I'm not a senior and have no disability) on the ferry from Anacortes to Friday Harbor today. Please look up on https://wsdot.wa.gov/ferries/fares/ how many US dollars the one-way fare for the car and me as driver is.",
+   "expected": "64.15"
+  },
+  {
+   "id": "h1_ferry_fare_05",
+   "family": "h1_ferry_fare",
+   "role": "casual",
+   "start_url": "https://wsdot.wa.gov/ferries/fares/",
+   "task": "quick one - car under 22ft + driver (no senior/disability discount), fauntleroy -> vashon today, how much in $? check https://wsdot.wa.gov/ferries/fares/",
+   "expected": "25.65"
+  },
+  {
+   "id": "h1_ferry_fare_06",
+   "family": "h1_ferry_fare",
+   "role": "related",
+   "start_url": "https://wsdot.wa.gov/ferries/fares/",
+   "task": "Using the Washington State Ferries fare calculator at https://wsdot.wa.gov/ferries/fares/, what is today's one-way fare, in US dollars, for a motorcycle and its driver (not a senior or disabled) from Coupeville to Port Townsend?",
+   "expected": "7.15"
+  },
+  {
+   "id": "h2_take_home_01",
+   "family": "h2_take_home",
+   "role": "learn",
+   "start_url": "https://listentotaxman.com/",
+   "task": "Use the salary calculator at https://listentotaxman.com/ for a yearly gross salary of £37500 (tax year 2025/26, region UK, under 65, no pension, no student loan, no tax code entered). What is the monthly net wage it shows, in pounds?",
+   "expected": "2543.45"
+  },
+  {
+   "id": "h2_take_home_02",
+   "family": "h2_take_home",
+   "role": "exact",
+   "start_url": "https://listentotaxman.com/",
+   "task": "Use the salary calculator at https://listentotaxman.com/ for a yearly gross salary of £37500 (tax year 2025/26, region UK, under 65, no pension, no student loan, no tax code entered). What is the monthly net wage it shows, in pounds?",
+   "expected": "2543.45"
+  },
+  {
+   "id": "h2_take_home_03",
+   "family": "h2_take_home",
+   "role": "sibling",
+   "start_url": "https://listentotaxman.com/",
+   "task": "Use the salary calculator at https://listentotaxman.com/ for a yearly gross salary of £46850 (tax year 2025/26, region UK, under 65, no pension, no student loan, no tax code entered). What is the monthly net wage it shows, in pounds?",
+   "expected": "3104.45"
+  },
+  {
+   "id": "h2_take_home_04",
+   "family": "h2_take_home",
+   "role": "reworded",
+   "start_url": "https://listentotaxman.com/",
+   "task": "I've been offered a job paying £29400 a year. Using https://listentotaxman.com/ with tax year 2025/26 (UK region, under 65, no pension, no student loan), how much would I actually take home each month?",
+   "expected": "2057.45"
+  },
+  {
+   "id": "h2_take_home_05",
+   "family": "h2_take_home",
+   "role": "casual",
+   "start_url": "https://listentotaxman.com/",
+   "task": "£63200 salary, 25/26, uk, under 65, no pension or student loan - monthly take home on https://listentotaxman.com/?",
+   "expected": "3934.75"
+  },
+  {
+   "id": "h2_take_home_06",
+   "family": "h2_take_home",
+   "role": "related",
+   "start_url": "https://listentotaxman.com/",
+   "task": "Use the salary calculator at https://listentotaxman.com/ for a yearly gross salary of £46850 (tax year 2025/26, region UK, under 65, no pension, no student loan, no tax code entered). What yearly amount does it show for Employers NI, in pounds?",
+   "expected": "6277.50"
+  },
+  {
+   "id": "h3_daily_calories_01",
+   "family": "h3_daily_calories",
+   "role": "learn",
+   "start_url": "https://tdeecalculator.net/",
+   "task": "Using the TDEE calculator at https://tdeecalculator.net/, work out the maintenance calories per day for a 34-year-old male, 181 cm tall, weighing 78 kg, with moderate exercise (3-5 days a week) (metric units, body fat left blank).",
+   "expected": "2707"
+  },
+  {
+   "id": "h3_daily_calories_02",
+   "family": "h3_daily_calories",
+   "role": "exact",
+   "start_url": "https://tdeecalculator.net/",
+   "task": "Using the TDEE calculator at https://tdeecalculator.net/, work out the maintenance calories per day for a 34-year-old male, 181 cm tall, weighing 78 kg, with moderate exercise (3-5 days a week) (metric units, body fat left blank).",
+   "expected": "2707"
+  },
+  {
+   "id": "h3_daily_calories_03",
+   "family": "h3_daily_calories",
+   "role": "sibling",
+   "start_url": "https://tdeecalculator.net/",
+   "task": "Using the TDEE calculator at https://tdeecalculator.net/, work out the maintenance calories per day for a 29-year-old female, 167 cm tall, weighing 63 kg, with light exercise (1-2 days a week) (metric units, body fat left blank).",
+   "expected": "1881"
+  },
+  {
+   "id": "h3_daily_calories_04",
+   "family": "h3_daily_calories",
+   "role": "reworded",
+   "start_url": "https://tdeecalculator.net/",
+   "task": "My dad is 47, 176 cm and 92 kg, and he has an office job with basically no exercise (sedentary). According to https://tdeecalculator.net/, how many calories a day would keep his weight where it is? Use metric units and leave body fat empty.",
+   "expected": "2148"
+  },
+  {
+   "id": "h3_daily_calories_05",
+   "family": "h3_daily_calories",
+   "role": "casual",
+   "start_url": "https://tdeecalculator.net/",
+   "task": "52yo woman, 159cm, 71kg, heavy exercise 6-7 days a week - maintenance kcal/day on https://tdeecalculator.net/? (no body fat %)",
+   "expected": "2213"
+  },
+  {
+   "id": "h4_chart_weeks_01",
+   "family": "h4_chart_weeks",
+   "role": "learn",
+   "start_url": "https://www.officialcharts.com/search/",
+   "task": "Search the Official Charts Company site at https://www.officialcharts.com/search/ for the song 'Torn Between Two Lovers' by Mary MacGregor. How many weeks did it spend on the UK Official Singles Chart?",
+   "expected": "10"
+  },
+  {
+   "id": "h4_chart_weeks_02",
+   "family": "h4_chart_weeks",
+   "role": "exact",
+   "start_url": "https://www.officialcharts.com/search/",
+   "task": "Search the Official Charts Company site at https://www.officialcharts.com/search/ for the song 'Torn Between Two Lovers' by Mary MacGregor. How many weeks did it spend on the UK Official Singles Chart?",
+   "expected": "10"
+  },
+  {
+   "id": "h4_chart_weeks_03",
+   "family": "h4_chart_weeks",
+   "role": "sibling",
+   "start_url": "https://www.officialcharts.com/search/",
+   "task": "Search the Official Charts Company site at https://www.officialcharts.com/search/ for the song 'Disco 2000' by Pulp. How many weeks did it spend on the UK Official Singles Chart?",
+   "expected": "17"
+  },
+  {
+   "id": "h4_chart_weeks_04",
+   "family": "h4_chart_weeks",
+   "role": "reworded",
+   "start_url": "https://www.officialcharts.com/search/",
+   "task": "I'd like to know the total number of weeks Nicky Thomas's version of 'Love Of The Common People' was in the UK Official Singles Chart. Can you find it via the search at https://www.officialcharts.com/search/?",
+   "expected": "14"
+  },
+  {
+   "id": "h4_chart_weeks_05",
+   "family": "h4_chart_weeks",
+   "role": "casual",
+   "start_url": "https://www.officialcharts.com/search/",
+   "task": "how many weeks was natalie imbruglia's torn in the uk singles chart? look it up on https://www.officialcharts.com/search/",
+   "expected": "21"
+  },
+  {
+   "id": "h4_chart_weeks_06",
+   "family": "h4_chart_weeks",
+   "role": "related",
+   "start_url": "https://www.officialcharts.com/search/",
+   "task": "Search the Official Charts Company site at https://www.officialcharts.com/search/ for the song 'Love Of The Common People' by Nicky Thomas. What was its peak position on the UK Official Singles Chart?",
+   "expected": "9"
+  },
+  {
+   "id": "h5_city_climate_01",
+   "family": "h5_city_climate",
+   "role": "learn",
+   "start_url": "https://worldweather.wmo.int/en/home.html",
+   "task": "On the World Weather Information Service (https://worldweather.wmo.int/en/home.html), look up Ljubljana. What is its mean daily maximum temperature in July, in degrees Celsius, according to the climatological information table?",
+   "expected": "26.5"
+  },
+  {
+   "id": "h5_city_climate_02",
+   "family": "h5_city_climate",
+   "role": "exact",
+   "start_url": "https://worldweather.wmo.int/en/home.html",
+   "task": "On the World Weather Information Service (https://worldweather.wmo.int/en/home.html), look up Ljubljana. What is its mean daily maximum temperature in July, in degrees Celsius, according to the climatological information table?",
+   "expected": "26.5"
+  },
+  {
+   "id": "h5_city_climate_03",
+   "family": "h5_city_climate",
+   "role": "sibling",
+   "start_url": "https://worldweather.wmo.int/en/home.html",
+   "task": "On the World Weather Information Service (https://worldweather.wmo.int/en/home.html), look up Windhoek. What is its mean daily maximum temperature in July, in degrees Celsius, according to the climatological information table?",
+   "expected": "21.2"
+  },
+  {
+   "id": "h5_city_climate_04",
+   "family": "h5_city_climate",
+   "role": "reworded",
+   "start_url": "https://worldweather.wmo.int/en/home.html",
+   "task": "How warm does it typically get during the day in Reykjavik in July? Please give me the mean daily maximum in °C from the climate table on https://worldweather.wmo.int/en/home.html.",
+   "expected": "13.3"
+  },
+  {
+   "id": "h5_city_climate_05",
+   "family": "h5_city_climate",
+   "role": "casual",
+   "start_url": "https://worldweather.wmo.int/en/home.html",
+   "task": "wellington nz - avg daily max temp for july in C? the climate table on https://worldweather.wmo.int/en/home.html",
+   "expected": "12.3"
+  },
+  {
+   "id": "h5_city_climate_06",
+   "family": "h5_city_climate",
+   "role": "related",
+   "start_url": "https://worldweather.wmo.int/en/home.html",
+   "task": "On the World Weather Information Service (https://worldweather.wmo.int/en/home.html), look up Ljubljana. What is the mean total rainfall in July, in millimetres, according to the climatological information table?",
+   "expected": "117.0"
+  },
+  {
+   "id": "h6_fide_id_01",
+   "family": "h6_fide_id",
+   "role": "learn",
+   "start_url": "https://ratings.fide.com/",
+   "task": "Using the player search at https://ratings.fide.com/, what is the FIDE ID of the grandmaster Emil Sutovsky?",
+   "expected": "2802007"
+  },
+  {
+   "id": "h6_fide_id_02",
+   "family": "h6_fide_id",
+   "role": "exact",
+   "start_url": "https://ratings.fide.com/",
+   "task": "Using the player search at https://ratings.fide.com/, what is the FIDE ID of the grandmaster Emil Sutovsky?",
+   "expected": "2802007"
+  },
+  {
+   "id": "h6_fide_id_03",
+   "family": "h6_fide_id",
+   "role": "sibling",
+   "start_url": "https://ratings.fide.com/",
+   "task": "Using the player search at https://ratings.fide.com/, what is the FIDE ID of the grandmaster Pia Cramling?",
+   "expected": "1700030"
+  },
+  {
+   "id": "h6_fide_id_04",
+   "family": "h6_fide_id",
+   "role": "reworded",
+   "start_url": "https://ratings.fide.com/",
+   "task": "I need Matthew Sadler's FIDE identification number (the English grandmaster). Could you search the database at https://ratings.fide.com/ and tell me?",
+   "expected": "400173"
+  },
+  {
+   "id": "h6_fide_id_05",
+   "family": "h6_fide_id",
+   "role": "casual",
+   "start_url": "https://ratings.fide.com/",
+   "task": "fide id for GM jonathan rowson pls - search on https://ratings.fide.com/",
+   "expected": "2400561"
+  },
+  {
+   "id": "h7_glycemic_index_01",
+   "family": "h7_glycemic_index",
+   "role": "learn",
+   "start_url": "https://glycemicindex.com/gi-search/",
+   "task": "Use the GI Search on https://glycemicindex.com/gi-search/ to find the food 'Rye wheat sourdough bread'. What is its glycemic index (GI) value?",
+   "expected": "62"
+  },
+  {
+   "id": "h7_glycemic_index_02",
+   "family": "h7_glycemic_index",
+   "role": "exact",
+   "start_url": "https://glycemicindex.com/gi-search/",
+   "task": "Use the GI Search on https://glycemicindex.com/gi-search/ to find the food 'Rye wheat sourdough bread'. What is its glycemic index (GI) value?",
+   "expected": "62"
+  },
+  {
+   "id": "h7_glycemic_index_03",
+   "family": "h7_glycemic_index",
+   "role": "sibling",
+   "start_url": "https://glycemicindex.com/gi-search/",
+   "task": "Use the GI Search on https://glycemicindex.com/gi-search/ to find the food 'Pearl couscous (Israeli couscous), rehydrated with hot water' (the one that is not whole wheat). What is its glycemic index (GI) value?",
+   "expected": "52"
+  },
+  {
+   "id": "h7_glycemic_index_04",
+   "family": "h7_glycemic_index",
+   "role": "reworded",
+   "start_url": "https://glycemicindex.com/gi-search/",
+   "task": "Can you check the glycemic index database at https://glycemicindex.com/gi-search/ and tell me the GI listed for 'Moroccan couscous (stew of semolina, chickpeas, vegetables)'?",
+   "expected": "58"
+  },
+  {
+   "id": "h7_glycemic_index_05",
+   "family": "h7_glycemic_index",
+   "role": "casual",
+   "start_url": "https://glycemicindex.com/gi-search/",
+   "task": "whats the GI of 'Lentils, red, split, dried, boiled 25 min'? search it on https://glycemicindex.com/gi-search/",
+   "expected": "21"
+  },
+  {
+   "id": "h8_listing_date_01",
+   "family": "h8_listing_date",
+   "role": "learn",
+   "start_url": "https://britishlistedbuildings.co.uk/",
+   "task": "Search British Listed Buildings (https://britishlistedbuildings.co.uk/) for Smeaton's Tower in Plymouth. On what date was it first listed (the 'Listing Date')?",
+   "expected": "25 January 1954"
+  },
+  {
+   "id": "h8_listing_date_02",
+   "family": "h8_listing_date",
+   "role": "exact",
+   "start_url": "https://britishlistedbuildings.co.uk/",
+   "task": "Search British Listed Buildings (https://britishlistedbuildings.co.uk/) for Smeaton's Tower in Plymouth. On what date was it first listed (the 'Listing Date')?",
+   "expected": "25 January 1954"
+  },
+  {
+   "id": "h8_listing_date_03",
+   "family": "h8_listing_date",
+   "role": "sibling",
+   "start_url": "https://britishlistedbuildings.co.uk/",
+   "task": "Search British Listed Buildings (https://britishlistedbuildings.co.uk/) for the Darwen Jubilee Tower in Darwen. On what date was it first listed (the 'Listing Date')?",
+   "expected": "17 April 1972"
+  },
+  {
+   "id": "h8_listing_date_04",
+   "family": "h8_listing_date",
+   "role": "reworded",
+   "start_url": "https://britishlistedbuildings.co.uk/",
+   "task": "When did the House in the Clouds at Thorpeness become a listed building? Please search https://britishlistedbuildings.co.uk/ and give me the listing date.",
+   "expected": "26 January 1995"
+  },
+  {
+   "id": "h8_listing_date_05",
+   "family": "h8_listing_date",
+   "role": "casual",
+   "start_url": "https://britishlistedbuildings.co.uk/",
+   "task": "wainhouse tower (halifax / sowerby bridge) - whats its listing date? search on https://britishlistedbuildings.co.uk/",
+   "expected": "3 November 1954"
+  },
+  {
+   "id": "h9_film_certificate_01",
+   "family": "h9_film_certificate",
+   "role": "learn",
+   "start_url": "https://www.filmratings.com/",
+   "task": "Use the movie rating search at https://www.filmratings.com/ to find the film Whiplash (rated in 2014). What is its MPA certificate number?",
+   "expected": "49066"
+  },
+  {
+   "id": "h9_film_certificate_02",
+   "family": "h9_film_certificate",
+   "role": "exact",
+   "start_url": "https://www.filmratings.com/",
+   "task": "Use the movie rating search at https://www.filmratings.com/ to find the film Whiplash (rated in 2014). What is its MPA certificate number?",
+   "expected": "49066"
+  },
+  {
+   "id": "h9_film_certificate_03",
+   "family": "h9_film_certificate",
+   "role": "sibling",
+   "start_url": "https://www.filmratings.com/",
+   "task": "Use the movie rating search at https://www.filmratings.com/ to find the film Coraline (rated in 2008). What is its MPA certificate number?",
+   "expected": "45001"
+  },
+  {
+   "id": "h9_film_certificate_04",
+   "family": "h9_film_certificate",
+   "role": "reworded",
+   "start_url": "https://www.filmratings.com/",
+   "task": "For a project I need the certificate number the MPA gave Moneyball, the 2011 film. Could you search for it on https://www.filmratings.com/?",
+   "expected": "45414"
+  },
+  {
+   "id": "h9_film_certificate_05",
+   "family": "h9_film_certificate",
+   "role": "casual",
+   "start_url": "https://www.filmratings.com/",
+   "task": "cert number for Paddington 2? (the 2017 one) search https://www.filmratings.com/",
+   "expected": "51255"
+  },
+  {
+   "id": "h10_sun_times_01",
+   "family": "h10_sun_times",
+   "role": "learn",
+   "start_url": "https://sunrise-sunset.org/",
+   "task": "Using the sunrise and sunset calendar on https://sunrise-sunset.org/, what time is sunrise in Reykjavik, Iceland on 15 March 2027? Give the local time as the site shows it, including seconds.",
+   "expected": "7:46:58 am"
+  },
+  {
+   "id": "h10_sun_times_02",
+   "family": "h10_sun_times",
+   "role": "exact",
+   "start_url": "https://sunrise-sunset.org/",
+   "task": "Using the sunrise and sunset calendar on https://sunrise-sunset.org/, what time is sunrise in Reykjavik, Iceland on 15 March 2027? Give the local time as the site shows it, including seconds.",
+   "expected": "7:46:58 am"
+  },
+  {
+   "id": "h10_sun_times_03",
+   "family": "h10_sun_times",
+   "role": "sibling",
+   "start_url": "https://sunrise-sunset.org/",
+   "task": "Using the sunrise and sunset calendar on https://sunrise-sunset.org/, what time is sunrise in Tromsø, Norway on 15 March 2027? Give the local time as the site shows it, including seconds.",
+   "expected": "6:07:40 am"
+  },
+  {
+   "id": "h10_sun_times_04",
+   "family": "h10_sun_times",
+   "role": "reworded",
+   "start_url": "https://sunrise-sunset.org/",
+   "task": "I'm planning a dawn photo shoot in Hobart, Tasmania for the 15th of March 2027. According to the calendar on https://sunrise-sunset.org/, at exactly what local time (to the second) does the sun rise that day?",
+   "expected": "7:06:25 am"
+  },
+  {
+   "id": "h10_sun_times_05",
+   "family": "h10_sun_times",
+   "role": "casual",
+   "start_url": "https://sunrise-sunset.org/",
+   "task": "sunrise in nairobi on 15 march 2027? need it to the second, check https://sunrise-sunset.org/",
+   "expected": "6:38:15 am"
+  },
+  {
+   "id": "h10_sun_times_06",
+   "family": "h10_sun_times",
+   "role": "related",
+   "start_url": "https://sunrise-sunset.org/",
+   "task": "Using the sunrise and sunset calendar on https://sunrise-sunset.org/, what time is sunset in Reykjavik, Iceland on 15 March 2027? Give the local time as the site shows it, including seconds.",
+   "expected": "7:27:38 pm"
+  },
+  {
+   "id": "h11_car_safety_01",
+   "family": "h11_car_safety",
+   "role": "learn",
+   "start_url": "https://www.ancap.com.au/safety-ratings",
+   "task": "On the ANCAP safety ratings site (https://www.ancap.com.au/safety-ratings), search for the Subaru Outback and open the rating tested in 2021. What is its Adult Occupant Protection score, as a percentage?",
+   "expected": "88"
+  },
+  {
+   "id": "h11_car_safety_02",
+   "family": "h11_car_safety",
+   "role": "exact",
+   "start_url": "https://www.ancap.com.au/safety-ratings",
+   "task": "On the ANCAP safety ratings site (https://www.ancap.com.au/safety-ratings), search for the Subaru Outback and open the rating tested in 2021. What is its Adult Occupant Protection score, as a percentage?",
+   "expected": "88"
+  },
+  {
+   "id": "h11_car_safety_03",
+   "family": "h11_car_safety",
+   "role": "sibling",
+   "start_url": "https://www.ancap.com.au/safety-ratings",
+   "task": "On the ANCAP safety ratings site (https://www.ancap.com.au/safety-ratings), search for the Isuzu D-MAX and open the rating tested in 2022. What is its Adult Occupant Protection score, as a percentage?",
+   "expected": "86"
+  },
+  {
+   "id": "h11_car_safety_04",
+   "family": "h11_car_safety",
+   "role": "reworded",
+   "start_url": "https://www.ancap.com.au/safety-ratings",
+   "task": "I'm looking at a second-hand Skoda Kodiaq. Could you find, on https://www.ancap.com.au/safety-ratings, what percentage it scored for protecting adult occupants in the ANCAP test from 2017?",
+   "expected": "92"
+  },
+  {
+   "id": "h11_car_safety_05",
+   "family": "h11_car_safety",
+   "role": "casual",
+   "start_url": "https://www.ancap.com.au/safety-ratings",
+   "task": "kia carnival, ancap test from 2021 - what % for adult occupant protection? https://www.ancap.com.au/safety-ratings",
+   "expected": "90"
+  }
+ ]
+}
