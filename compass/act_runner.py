@@ -1848,7 +1848,7 @@ class ActionRunner:
                 if verb != "choose" or not self._says_it(tab, spec, value):
                     raise
                 row["preset"] = True  # it said so before, and the page was busy when it was to be chosen
-                if not tab.free(tab.resolve(spec)["sel"], 1.0):
+                if not tab.free(tab.resolve(spec)["sel"]):
                     row["locked"] = True  # or lets nobody choose
             finally:
                 chosen, tab.begins = tab.begins, None

@@ -60,13 +60,13 @@ HELD_JS = "(e) => {" + _PRELUDE + r"""
 }""" % (MOST, STAKES_JS)
 
 
-def held(tab: Any, sel: str, task: str = "", most_s: float = 1.0) -> list[dict[str, Any]] | None:
+def held(tab: Any, sel: str, task: str = "", most_s: float = 5.0) -> list[dict[str, Any]] | None:
     """The controls of the form that a click on ``sel`` (or a key press where the cursor is) belongs to. None: too many to tell.
     One that shows a value of the task and is put away for a moment, while the page is busy, is waited for. If a list stays so, the
     page has made the choice itself (the one port that boats go to from there) and lets nobody change it."""
     look = lambda t: tab._of(tab._in(t, sel).locator(sel).first, HELD_JS) if sel else t.evaluate(f"() => ({HELD_JS})(document.activeElement || document.body)")  # noqa: E731
     end, got = time.monotonic() + most_s, tab.on(look)
-    while any(c.get("busy") and len(c["shows"]) > 2 and _low(c["shows"]) in _low(task) for c in got or []) and time.monotonic() < end:
+    while any(c.get("busy") and not c["used"] and len(c["shows"]) > 2 and _low(c["shows"]) in _low(task) for c in got or []) and time.monotonic() < end:
         tab.on(lambda t: t.wait_for_timeout(100))
         got = tab.on(look)
     return got
@@ -139,7 +139,7 @@ def with_presets(rows: list[dict[str, Any]], idle: dict[str, str]) -> list[dict[
     showed all along, before the first step that sent that form. None when there is none."""
     # a page that was loaded again has lost its marks: the steps so far say which controls they set
     did = lambda at: {c[c.index("[name="):] if "[name=" in c else c for r in rows[:at] if r["verb"] in ("fill", "choose", "check", "uncheck") for c in (r.get("target") or {}).get("cands") or []}  # noqa: E731
-    looks = [(at, {**r, "held": r["held"] and [{**c, "used": c["used"] or bool(set(c["ids"]) & did(at))} for c in r["held"]]}) for at, r in enumerate(rows) if "held" in r]
+    looks = [(at, {**r, "held": r["held"] and [{**c, "used": c["used"] or bool(set(c.get("ids") or []) & did(at))} for c in r["held"]]}) for at, r in enumerate(rows) if "held" in r]
     adds: dict[int, list[tuple[int, dict]]] = {}
     for name, value in idle.items():
         if any(r["held"] is None for _, r in looks):
