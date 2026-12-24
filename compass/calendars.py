@@ -115,23 +115,24 @@ DAY_CELL_JS = "([y, m, d, answer, way, task]) => {" + _PRELUDE + "return (() => 
   const tr = cell.closest('tr'), at = tr ? [...tr.cells].indexOf(cell) : -1, head = tr && [...tr.closest('table').rows].find(r => [...r.cells].filter(c => week.has(low(c.innerText).replace(/\./g, '').slice(0, 99))).length >= 7);
   if (head && at >= 0 && [...tr.cells].every(c => c.colSpan === 1) && head.cells.length === tr.cells.length) {
     const t = low(head.cells[at].innerText); if (!(week.get(t) || new Set()).has(new Date(y, m - 1, d).getDay())) return null; }
-  let over = ''; if (!says) {  // the nearest month with its year above the days, that is no link to another one
+  let over = ''; {  // the nearest month with its year above the days, that is no link to another one
     const link = 'a,button,[role=button],select,option,script,style,noscript,textarea';
     const bare = e => { const out = [], walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest(link)) out.push(n.data); return low(out.join(' ')); };
     const both = new RegExp('(?<![\\p{L}\\d])(' + word + ')\\.?,? ((?:19|20)\\d{2})(?!\\d)|(?<!\\d)((?:19|20)\\d{2}),? (' + word + ')(?![\\p{L}])', 'gu');
     const above_ = every('*').filter(e => (e.textContent || '').length <= 160 && !e.closest(link) && !e.contains(run[0]) && (e.compareDocumentPosition(run[0]) & Node.DOCUMENT_POSITION_FOLLOWING) && vis(e));
     let said = null; for (const e of above_.reverse()) { const got = [...bare(e).matchAll(both)].map(k => [+(k[2] || k[3]), names.get(k[1] || k[4])].join()); if (got.length) { said = new Set(got); over = norm(e.innerText); break; } }
-    if (!said || said.size !== 1 || !said.has([y, m].join())) return null; }
+    if (!said || said.size !== 1 || !said.has([y, m].join())) { if (!says) return null; over = ''; } }
   const text = e => norm(e.innerText), line = low(text(cell)).length <= 200 ? text(cell) : text(cell).slice(0, 200);
   // what says which of the things in a cell this is: a class of the page's that the task names ("sunrise"), or that it is the only one
   const stem = w => low(w).slice(0, 5), named = c => (c.match(/[a-z]{4,}/gi) || []).some(w => (task.match(/\p{L}{4,}/gu) || []).some(x => stem(x) === stem(w)));
+  const by = e => [over, ...[e, cell].flatMap(x => [x.title, x.getAttribute('aria-label')])].filter(Boolean).map(norm).join('\n');  // what stands over the days and is said of this one
   const alone = e => { const t = low(text(e)), all = low(text(cell)); return !!t && all.endsWith(t) && !!dayOf({textContent: all, innerText: all.slice(0, -t.length)}); };
   if (!way) { const want = low(answer), hits = [...cell.querySelectorAll('*')].filter(e => vis(e) && low(text(e)) === want), leaf = hits.filter(e => !hits.some(x => x !== e && e.contains(x)));
     if (!want || leaf.length !== 1) return null; const e = leaf[0];
-    for (const c of [...e.classList].filter(c => !/\d/.test(c) && named(c))) { const sel = e.tagName.toLowerCase() + '.' + CSS.escape(c); if (cell.querySelectorAll(sel).length === 1) return {sel, over}; }
-    return alone(e) ? {sel: e.tagName.toLowerCase(), only: true, over} : null; }
+    for (const c of [...e.classList].filter(c => !/\d/.test(c) && named(c))) { const sel = e.tagName.toLowerCase() + '.' + CSS.escape(c); if (cell.querySelectorAll(sel).length === 1) return {sel, over: by(e)}; }
+    return alone(e) ? {sel: e.tagName.toLowerCase(), only: true, over: by(e)} : null; }
   const f = [...cell.querySelectorAll(way.sel)].filter(e => vis(e) && (!way.only || alone(e)));
-  return f.length === 1 && text(f[0]) ? {value: text(f[0]), line, over} : null; })(); }"""
+  return f.length === 1 && text(f[0]) ? {value: text(f[0]), line, over: by(f[0])} : null; })(); }"""
 
 # Has a click on a day been taken? How the marked cell looks beside the other days, whether it says that it is chosen, and which
 # boxes of the page hold that day.
@@ -140,9 +141,10 @@ DAY_TAKEN_JS = "([y, m, d]) => {" + _PRELUDE + "return (() => {" + _DATES_JS + r
   const look = e => [e, ...e.querySelectorAll('*')].slice(0, 6).map(x => { const s = getComputedStyle(x); return [x.tagName, x.className, x.getAttribute('aria-selected'), x.getAttribute('aria-pressed'), x.getAttribute('aria-current'),
     s.backgroundColor, s.color, s.fontWeight, s.borderColor, s.boxShadow].join('|'); }).join(' / ');
   const cell = e.closest('td,[role=gridcell]') || e, box = cell.closest('table,[role=grid]') || above(cell), all = [...box.querySelectorAll(cell.tagName)].filter(x => vis(x) && /^\d{1,2}$/.test(norm(x.innerText)));
-  const mine = look(cell), says = [cell, ...cell.querySelectorAll('*')].some(x => ['aria-selected', 'aria-pressed', 'aria-checked'].some(a => x.getAttribute(a) === 'true'));
+  const mine = look(cell), unlike = all.filter(x => look(x) === mine).length === 1, says = [cell, ...cell.querySelectorAll('*')].some(x => ['aria-selected', 'aria-pressed', 'aria-checked'].some(a => x.getAttribute(a) === 'true')
+    || unlike && /select|chosen|picked/i.test(x.getAttribute('class') || ''));
   const holds = [...every('input')].filter(x => (x.value || '').length < 40 && (dateOf(x.value) || []).join() === [y, m, d].join()).map(x => x.name || x.id);
-  return {look: mine, unlike: all.filter(x => look(x) === mine).length === 1, says, holds, page: performance.timeOrigin}; })(); }"""
+  return {look: mine, unlike, says, holds, page: performance.timeOrigin}; })(); }"""
 
 
 def taken(frame: Any, day: date) -> dict | None:

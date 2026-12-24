@@ -76,6 +76,16 @@ def test_the_place_of_that_name_in_another_country_is_not_it(tmp_path, site):  #
     eng.close()
 
 
+def test_a_place_that_is_said_of_the_time_itself(tmp_path, site):  # noqa: F811
+    """"Sunrise on March 15 in Reykjavik, Iceland" as the title of the time, and only "March 2027" over the days."""
+    cell = lambda p, y, m, d: f"<b class=sunrise title='Sunrise {m}/{d} in {p}'>{_at(p, y, m, d)}</b><br><b class=sunset>8:{d + 10}:11 pm</b>"  # noqa: E731
+    srv = site(lambda *a: _sun(cell=cell)(*a).replace(" - Reykjavík, Iceland</h2>", "</h2>").replace(" - Paris, France</h2>", "</h2>"))
+    eng, actor = _learned(tmp_path, srv)
+    assert _again(eng, actor, srv, ASK.format("Paris, France", "3 May 2027")) == _at("Paris, France", 2027, 5, 3)
+    assert _again(eng, actor, srv, ASK.format("Paris, Texas", "3 May 2027")) == ""
+    eng.close()
+
+
 def test_a_page_that_does_not_say_the_country_serves_no_other_place(tmp_path, site):  # noqa: F811
     srv = site(lambda *a: _sun()(*a).replace(", Iceland", "").replace(", France", ""))
     eng, actor = _learned(tmp_path, srv, _at("Reykjavík, Iceland", 2027, 3, 15))
