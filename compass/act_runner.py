@@ -73,6 +73,8 @@ from compass.actions import (
     line_under,
     _NEWEST,
     COVERABLE,
+    same_but_bracket,
+    same_option,
     undone,
     make_answer_spec,
     on_top,
@@ -2115,6 +2117,8 @@ class ActionRunner:
             box = (target or {}).get("tag") in ("input", "textarea", "select") and (target or {}).get("role") != "button"
             v_name = _param_for(value, params, password=is_secret, used=used, alike=alike,
                                 box=" ".join(str((target or {}).get(k) or "") for k in ("name", "near")) if box else "") if value and not row.get("gap") else None
+            if v_name is None and row["verb"] == "choose" and value and not row.get("gap") and len(said := [n for n, v in params.items() if same_but_bracket(value, v)]) == 1:
+                v_name = said[0]
             part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) or len(value) < 2 else part_of(value, params)
             if part and not row.get("gap"):
                 parts[value] = part
@@ -2189,6 +2193,7 @@ class ActionRunner:
                           for k, v in (row.get("after") or {}).items()},
                 **({"leads": leads} if leads else {}),
                 **{k: True for k in ("preset", "locked") if row.get(k)},
+                **({"bracket": True} if v_name and row["verb"] == "choose" and same_but_bracket(value, params[v_name]) and not same_option(value, params[v_name]) else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
             }
             fields |= {m.group(1) for c in [*((row.get("target") or {}).get("cands") or []), str((target or {}).get("group") or "")] for m in [re.search(r'\[name="([^"]+)"\]', c)]

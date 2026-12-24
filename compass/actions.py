@@ -901,6 +901,13 @@ def same_option(a: Any, b: Any, months: bool = False) -> bool:
     return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or months and same_month(a, b))
 
 
+def same_but_bracket(a: Any, b: Any) -> bool:
+    """"Light Exercise (1-2 days/week)" for "light exercise (1-2 days a week)": the same name, and in brackets the same numbers of the same things."""
+    one, two = (re.fullmatch(r"([^()]*[^\W\d_][^()]*?)\s*\(([^()]*\d[^()]*)\)", squash(str(x or ""))) for x in (a, b))
+    of = lambda x: set(re.findall(r"[^\W\d_]+", _low(x))) - {"a", "an", "the", "per", "each", "every"}  # noqa: E731
+    return bool(one and two) and same_option(one[1], two[1]) and re.findall(r"\d+", one[2]) == re.findall(r"\d+", two[2]) and of(one[2]) == of(two[2])
+
+
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
                      r"^continue with(?:out)? \b.*\bcookies\b|\b(?:close ad|accept|allow|reject|decline)\b.*"
                      r"(?:\b(?:cookies?|all)\b|\b(?:necessary|essential|optional)(?: only)?$)|^close ad\b|^(?:do not|don['\u2019]t) (?:consent|accept)\b", re.I)  # closing a banner: no choice of the task's
@@ -2842,6 +2849,10 @@ class Tab:
             self.on(lambda tab: tab.wait_for_timeout(100))
         return True
 
+    def offers(self, sel: str) -> list[str]:
+        """What can be chosen in a list."""
+        return self.on(lambda tab: self._in(tab, sel).evaluate("(sel) => {" + DEEP_JS + " const e = allDeep(document, sel)[0]; return e && e.options ? [...e.options].map(o => o.text) : []; }", sel))
+
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
 
@@ -3353,8 +3364,11 @@ def undone(tab: Tab, steps: list[dict], values: dict[str, str]) -> bool:
             continue
         got = tab.resolve(fill_in(step["target"], values))
         now = tab.value_of(got["sel"]) if got.get("ok") else None
+        value = str(fill_in(step.get("value") or "", values))
+        if step.get("bracket") and now and same_but_bracket(now[0], value):
+            continue
         try:
-            if now is None or not _took(tab, got["sel"], step["verb"], str(fill_in(step.get("value") or "", values)), now):
+            if now is None or not _took(tab, got["sel"], step["verb"], value, now):
                 return True
         except ValueError:
             return True
@@ -3399,7 +3413,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if step.get("leads"):
             spec["goes"], spec["goes_first"] = fill_in(step["leads"], values), True
             spec["numbered"] = True
-        if verb == "choose" and "{" in str(step.get("value") or ""):
+        if verb == "choose" and "{" in str(step.get("value") or "") and not step.get("bracket"):
             spec["option"] = fill_in(step["value"], values)
         waiting = True
         start = changed = time.monotonic()
@@ -3434,6 +3448,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         value = tab.read_source(step["value_from_page"]) or ""
         if not value:
             return False, "value_missing", info
+    if step.get("bracket"):  # the option that says the same, in this page's words
+        offers = [text for text in tab.offers(sel) if same_but_bracket(text, value) or same_option(text, value)]
+        if len(offers) != 1:
+            return False, "target_missing", info
+        value = offers[0]
     sel2 = drop_text(value) if verb == "drag" and not step.get("target2") else ""
     if step.get("target2"):
         got2 = tab.resolve(fill_in(step["target2"], values))
@@ -4143,7 +4162,7 @@ def template_regex(summary: str, numbers: list[str] | tuple = ()) -> re.Pattern 
         if m:
             name = m.group(1)
             beside = any(0 < j < len(parts) - 1 and parts[j].isspace() for j in (i - 1, i + 1))
-            rx += f"(?P={name})" if name in seen else f"(?P<{name}>" + (r"\d[\d.,]*" if beside and name in numbers else ".+?") + ")"
+            rx += f"(?P={name})" if name in seen else f"(?P<{name}>" + (r"\d[\d.,]*" if beside and name in numbers else r"(?:[^()]|\([^()]*\))+?") + ")"  # never one half of a bracket
             seen.add(name)
         else:
             rx += re.escape(re.sub(r"\s+", " ", p).casefold())  # keep the spaces at its edges

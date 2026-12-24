@@ -195,3 +195,18 @@ def test_the_first_form_that_is_sent_counts(tmp_path, site):  # noqa: F811
     assert presets.with_presets([click([c]), click([{**c, "field": "Home port"}])], {"b": "Seattle"}) is None  # by then it was another one
     assert presets.with_presets([click([], commits="buy"), click([c])], {"b": "Seattle"}) is None
     assert presets.with_presets([click(None), click([c])], {"b": "Seattle"}) is None  # a form too large to tell
+
+
+def test_an_option_that_says_the_same_in_its_own_words(tmp_path, site):  # noqa: F811
+    often = "".join(f"<option value={v}>{x}" for v, x in ((1, "None"), (2, "Light Exercise (1-2 days/week)"), (3, "Moderate Exercise (3-5 days/week)"), (4, "Heavy Exercise (6-7 days/week)"),
+                                                          (5, "Swimming (2 hours/week)"), (6, "Swimming (2 hours / week)")))
+    srv = site(_pages(f"<label>Activity <select name=act>{often}</select></label>{SEX}{AGE}{GO}"))
+    ask = "Work out the calories for a {} at age {} with {} (metric units) and tell me what was sent"
+    eng, actor = _learn(tmp_path, srv, ask.format("male", 34, "moderate exercise (3-5 days a week)"), [
+        ("choose", ("combobox", "Activity"), "Moderate Exercise (3-5 days/week)"), ("fill", ("textbox", "Age"), "34"), ("click", ("button", "Work it out"), "")],
+        "act=3 / sex=m / age=34", {"sex": "male", "age": "34", "activity": "moderate exercise (3-5 days a week)", "units": "metric"})
+    assert _again(eng, actor, srv, ask.format("female", 29, "light exercise (1-2 days a week)")) == "act=2 / sex=f / age=29"
+    srv.log.clear()
+    for other in ("light exercise (3-5 days a week)", "light exercise (1-2 hours a week)", "swimming (2 hours a week)", "yoga (1-2 days a week)"):
+        assert _again(eng, actor, srv, ask.format("male", 29, other)) == "" and not _sent(srv), other  # not offered, or twice
+    eng.close()
