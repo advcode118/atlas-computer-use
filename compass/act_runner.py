@@ -27,6 +27,7 @@ from compass.actions import (
     DISMISS,
     NO_TARGET,
     Gone,
+    known_address,
     by_number,
     counted_fact,
     cuts_a_word,
@@ -772,7 +773,7 @@ class ActionRunner:
         if said != skill["summary"] and said not in old:
             self.eng.store.save_action_skill({**skill, "aliases": [said, *old][:ALIASES]})
 
-    def _open(self, web: Web, url: str, brisk: bool = False) -> Tab:
+    def _open(self, web: Web, url: str, brisk: bool = False, soon: Callable[[Tab], bool] | None = None) -> Tab:
         """The start page: the one opened while the model looked for a route, if there is one."""
         ahead, self._ahead = self._ahead, None
         if ahead is not None:
@@ -780,7 +781,32 @@ class ActionRunner:
             if tab.start_url == url:
                 return tab
             tab.close()
-        return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
+        return Tab(web, url, brisk=brisk, download_dir=self.download_dir, soon=soon)
+
+    @staticmethod
+    def _first_soon(skill: dict, values: dict) -> Callable[[Tab], bool] | None:
+        """For a route that leaves the start page for good with its first step, by an address that is known: that step can be done
+        while the start page still loads."""
+        steps = skill["steps"]
+        to = known_address(steps[0], values) if steps else ""
+        begun = _low(_path_key(fill_in(skill["start_url"], values)))
+        goes = [_low(_path_key(to)), *(_low(fill_in((s.get("after") or {}).get("url") or "", values)) for s in steps)]
+        if not to or skill.get("seen") or begun in goes or "?" in begun:  # a page may keep what its address says ("?currency=eur")
+            return None
+        return lambda tab: tab.leads_on(steps[0], values)
+
+    @staticmethod
+    def _next_soon(tab: Tab, steps: list[dict], i: int, values: dict, follow: bool, exact: bool) -> Callable[[Tab], bool] | None:
+        """The same for the step after step ``i``: once step ``i`` has opened the page it was saved with. Only where links and
+        addresses alone led there: a script of that page may still have to keep what was typed or chosen (a postcode, a currency)."""
+        step, nxt, was = steps[i], steps[i + 1] if i + 1 < len(steps) else {}, tab.url()
+        link = lambda s: s["verb"] == "goto" or s["verb"] == "click" and (s.get("target") or {}).get("role") == "link"  # noqa: E731
+        plain = lambda s: link(s) and "?" not in ((s.get("after") or {}).get("url") or "?") and not s.get("sends")  # noqa: E731
+        if not nxt or not all(map(plain, steps[:i + 1])) or not known_address(nxt, values) or (
+                step["verb"] == "goto" and not exact and own_page({"start_url": step.get("value")})):  # its heading is looked at first
+            return None
+        return lambda tab: _path_key(tab.url()) != _path_key(was) and _path_matches(
+            step["after"]["url"], tab.url(), values, ids_follow=follow or chosen_by_task(step)) and tab.leads_on(nxt, values, step)
 
     def _from_pieces(self, web: Web, joined: dict, task: str, url: str, trace: Trace, meter, deadline: float, *,
                      account: str = ""):
@@ -823,7 +849,7 @@ class ActionRunner:
             t0 = time.monotonic()
             on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
             if tab is None:
-                tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
+                tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page, soon=None if begin else self._first_soon(skill, values))
                 tab.brisk = True
                 if account:
                     tab.account = account
@@ -833,7 +859,7 @@ class ActionRunner:
             return None, False, trace.failure, None, "", skill
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
-        if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
+        if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start and not tab.left_early:
             tab.ready()
         if begin:
             told = _low(" ".join(tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", tab.url()))
@@ -884,6 +910,7 @@ class ActionRunner:
                 trace.sent = list(tab.sent)
                 return tab, False, "answer_missing", None, "", skill
             try:
+                tab.soon = self._next_soon(tab, skill["steps"], i, values, follow, exact)
                 if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "no need to wait"}
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
@@ -915,6 +942,8 @@ class ActionRunner:
                         step["after"]["url"], self._url(tab), values, ids_follow=follow or chosen_by_task(step)) and not \
                         _path_matches(step.get("before") or "", self._url(tab), values, ids_follow=follow):
                     ok, why = True, ""  # the click was reported late, but the page it leads to is open
+            finally:
+                tab.soon = None
             if (step.get("target") or {}).get("type") == "password":
                 trace.hide.extend(str(values[n]) for n in re.findall(r"\{(\w+)(?::\w+)?\}", str(step.get("value") or "")) if n in values)
             trace.add(verb=step["verb"], target=step.get("target"), value=fill_in(step.get("value"), values) if not
@@ -964,13 +993,13 @@ class ActionRunner:
             # The answer may already have stood on the start page (a list that gets filtered, perhaps a moment after the
             # typing): it counts only once the page has answered what was typed, and has come to rest.
             reacted = tab.wait_until(lambda _u, t: t != tab.start_text, 3.0)
-            tab.settle(quiet_ms=600)
+            tab.settle(quiet_ms=600, go_on=True)
         if before_last not in (None, shows(tab.start_text)):  # it answered the boxes before: what it shows may still be their answer
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
         trace.sent = list(tab.sent)
         if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
             tab.brisk = False
-            tab.settle()  # a result that appears within the page may come from anywhere
+            tab.settle(go_on=True)  # a result that appears within the page may come from anywhere
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
         if (spec.get("list") or {}).get("more"):

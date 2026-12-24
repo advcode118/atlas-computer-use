@@ -42,7 +42,7 @@ from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
-from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
+from atlas.compass.pageweb import (_STATISTICS, BrowserSession, BrowserStuck, NeedsApproval, Page, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
@@ -55,6 +55,7 @@ DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
 MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
+SAYS_ENOUGH = 400  # characters of text in the HTML of a start page: with fewer, scripts write the page, and it is waited for
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
@@ -1477,13 +1478,17 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False):
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False,
+                 soon: Callable[[Tab], bool] | None = None):
+        """``soon``: says when the first step can be done before the page is all there (see ``hasten``)."""
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
+        self._rest: tuple | None = None  # what it looked like then, and since when it, and its text, had stood like that
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
-        self.session = BrowserSession(web, url, settle=False)
+        self.soon: Callable[[Tab], bool] | None = None  # the same for the step after the one being done
+        self.session = BrowserSession(web, url, settle=False, until="commit" if soon else "domcontentloaded")
         self.sent: list[str] = []
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
@@ -1513,6 +1518,7 @@ class Tab:
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
+        self.left_early = False  # the first step is done while the start page still loads
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
@@ -1529,6 +1535,12 @@ class Tab:
             ctx = self.session._own_context or self.session._tab.context
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
+        self.start_text = ""
+        if soon:  # its HTML has to be here in full: what it says is held against the answer later
+            if self.hasten(lambda tab: tab.on(lambda _t: tab.session.whole()) and soon(tab)) and len(sent := self._as_sent()) >= SAYS_ENOUGH:
+                self.start_text, self.left_early = sent, True
+                return
+            self.on(lambda tab: tab.wait_for_load_state("domcontentloaded", timeout=25000), ACT_S)
         self.settle(most_s=6.0, quiet_ms=300)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
             with contextlib.suppress(Exception):
@@ -1977,6 +1989,55 @@ class Tab:
             with contextlib.suppress(Exception):
                 self.on(work)
 
+    def _as_sent(self) -> str:
+        """The lines of the start page in the HTML the site sent, for a page that is left before it has drawn itself."""
+        try:
+            said = Page("", "", 200, "text/html", self.on(lambda _t: self.session._response.text())).text
+            return said + "\n" + said.replace(" | ", " ")  # a row of a table, as a browser writes it too
+        except Exception:  # noqa: BLE001 - no HTML, or it cannot be had any more
+            return ""
+
+    def leads_on(self, nxt: dict, values: dict[str, str], prev: dict | None = None) -> bool:
+        """Is the address the next saved step opens known to the letter, and (for a link) is a link to just that address here?
+        Then nothing that still loads on this page can change where the step leads."""
+        to = known_address(nxt, values)
+        here = self.url()
+        if not to or self.status() >= 400 or not here.startswith("http") or getattr(self.web, "_state", None) or getattr(self.web, "basic", None):
+            return False  # signed in, what the page sends by itself while it loads would pass for the work of the step
+        if nxt["verb"] == "goto":
+            return True
+        plain = lambda u: _low(_decoded(_path_key(u)))  # noqa: E731
+        got = self.resolve(target_spec(nxt, values, prev))
+        return bool(got.get("ok")) and site_of(got.get("to") or "") == site_of(here) and plain(got["to"]) == plain(to) != plain(here)
+
+    def hasten(self, soon: Callable[[Tab], bool], most_s: float = 25.0) -> bool:
+        """A saved route goes on from the page that is just being opened: wait only until ``soon`` says that the next step
+        can be done, not until the page has loaded and come to rest. False: it cannot (yet), so wait as always."""
+        busy = getattr(self.session, "_busy", None)
+        now = time.monotonic()
+        end, moving = now + most_s, now
+        while time.monotonic() < end:
+            leaving = bool(busy and busy.leaving())
+            if leaving:
+                moving = time.monotonic()
+            else:
+                with contextlib.suppress(Exception):  # it is being replaced
+                    if soon(self):
+                        here = self.url()
+                        if self.nav_log[-1:] != [here]:
+                            self.nav_log.append(here)
+                        return True
+                try:
+                    loading = self.on(lambda tab: tab.evaluate("() => document.readyState")) == "loading"
+                except BrowserStuck:
+                    raise
+                except Exception:  # noqa: BLE001
+                    loading = True
+                if not loading and time.monotonic() - moving > 0.15:
+                    return False
+            self.on(lambda tab: tab.wait_for_timeout(30))
+        return False
+
     def ready(self) -> None:
         """Following a saved route: before a control of a page just opened is used, let the page's own scripts take hold."""
         def work(tab):
@@ -1999,7 +2060,9 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         return bool(busy and busy.loading(""))
 
-    def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
+    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, *, go_on: bool = False) -> None:
+        """Wait until the page has come to rest. ``go_on``: nothing was done since the last time, so if the page still stands as
+        it stood then, the time it has been standing counts."""
         busy = getattr(self.session, "_busy", None)
 
         def work(tab):
@@ -2011,6 +2074,7 @@ class Tab:
             last, since, text_since = None, time.monotonic(), time.monotonic()
             begun = since
             site = registrable(urlsplit(tab.url).hostname or "")
+            stood, self._rest = self._rest if go_on else None, None
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
@@ -2020,7 +2084,9 @@ class Tab:
                                            "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
-                t = time.monotonic()
+                t, pause = time.monotonic(), 50.0
+                if stood and last is None and now_sig == stood[0]:
+                    last, since, text_since = stood
                 if now_sig is None or last is None or now_sig[:2] != last[:2]:
                     text_since = t
                 if now_sig != last:
@@ -2037,8 +2103,11 @@ class Tab:
                     pass
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms):
                     self._was = now_sig or self._was
+                    self._rest = (now_sig, since, text_since) if now_sig else None
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
-                tab.wait_for_timeout(50)
+                else:  # look again just when it has stood long enough
+                    pause = max(5.0, min(pause, quiet_ms - (t - since) * 1000))
+                tab.wait_for_timeout(pause)
             return str(tab.url or "")
         cur_u = self.on(work)
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
@@ -2177,6 +2246,7 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
+        self._rest = None  # how long the page stood still before a step says nothing about after it
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
         if verb == "fill":
@@ -2295,7 +2365,7 @@ class Tab:
                     raise PageError("signed in, only addresses on this site can be opened")  # an address can carry data out
                 got = len(self.downloads)
                 try:
-                    tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
+                    tab.goto(str(value), wait_until="commit" if self.soon else "domcontentloaded", timeout=25000)
                 except Exception as exc:  # noqa: BLE001
                     if "Download is starting" not in str(exc):
                         raise
@@ -2374,7 +2444,13 @@ class Tab:
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
-            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+            if self.soon and not self._pending and self.hasten(self.soon):
+                pass  # the next step is certain already
+            else:
+                if self.soon and verb == "goto":
+                    with contextlib.suppress(Exception):
+                        self.on(lambda tab: tab.wait_for_load_state("domcontentloaded", timeout=25000), ACT_S)
+                self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
             self.on(lambda tab: tab.wait_for_timeout(100))
@@ -3281,6 +3357,44 @@ COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a c
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
+def target_spec(step: dict, values: dict[str, str], prev: dict | None = None) -> dict:
+    """What a saved step acts on, with the values of this task in it."""
+    verb = step["verb"]
+    spec = fill_in(step["target"], values)
+    spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
+                    for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
+    goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
+    spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
+    spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
+    # a picture has no words to go by: its whole address says what it is
+    if verb == "click" and spec.get("role") == "link" and not spec.get("within") and _PLACE.search(
+            goes if chosen or not spec.get("name") else goes.partition("?")[0]):
+        # a card whose words run on ("Betta splendensSiamese Fighting Fish"): only its address names the thing
+        spec["goes"], spec["goes_first"] = fill_in(goes, values), not chosen
+    if prev and prev["verb"] in ("fill", "choose") and "{" in str((prev.get("target") or {}).get("name") or ""):
+        spec["box_varies"] = True  # another value, another box: where the button stood among its like says nothing
+    if step.get("leads"):
+        spec["goes"], spec["goes_first"] = fill_in(step["leads"], values), True
+        spec["numbered"] = True
+    if verb == "choose" and "{" in str(step.get("value") or ""):
+        spec["option"] = fill_in(step["value"], values)
+    return spec
+
+
+def known_address(step: dict, values: dict[str, str]) -> str:
+    """The address a saved step is known to open, to the letter, or "". Not when the task picked the link by its name and the
+    saved address does not say so: then another thing's page has another address. Nothing that sends or commits."""
+    t, goes = step.get("target") or {}, str((step.get("after") or {}).get("url") or "")
+    if step.get("sends") or step.get("commits") or step.get("value_from_page"):
+        return ""
+    if step["verb"] == "goto":
+        goes = str(step.get("value") or "")
+    elif step["verb"] != "click" or t.get("role") != "link" or t.get("frame") or chosen_by_task(step) and "{" not in goes:
+        return ""
+    to = fill_in(goes, values)
+    return "" if "{" in to else to
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
@@ -3303,24 +3417,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     sel = ""
     got = {}
     if step.get("target"):
-        spec = fill_in(step["target"], values)
-        spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
-                        for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
-        spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
-        spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
-        # a picture has no words to go by: its whole address says what it is
-        if verb == "click" and spec.get("role") == "link" and not spec.get("within") and _PLACE.search(
-                goes if chosen or not spec.get("name") else goes.partition("?")[0]):
-            # a card whose words run on ("Betta splendensSiamese Fighting Fish"): only its address names the thing
-            spec["goes"], spec["goes_first"] = fill_in(goes, values), not chosen
-        if prev and prev["verb"] in ("fill", "choose") and "{" in str((prev.get("target") or {}).get("name") or ""):
-            spec["box_varies"] = True  # another value, another box: where the button stood among its like says nothing
-        if step.get("leads"):
-            spec["goes"], spec["goes_first"] = fill_in(step["leads"], values), True
-            spec["numbered"] = True
-        if verb == "choose" and "{" in str(step.get("value") or ""):
-            spec["option"] = fill_in(step["value"], values)
+        spec = target_spec(step, values, prev)
         waiting = True
         start = changed = time.monotonic()
         seen = None
