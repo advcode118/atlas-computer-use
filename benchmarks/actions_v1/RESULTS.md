@@ -6,7 +6,7 @@ Bars: (1) at least as accurate as Browser Use, (2) first visit within 1.25x of i
 
 **Two things favour Compass in every set** (added 23 December 2026 after an independent audit). It ran the model at low effort, Browser Use at its default, medium; set 1's preregistration says so, this page did not. And Compass keeps its browser open between tasks while Browser Use started one for each: 1.8 to 2.2 s to start and close on this computer. Taking 2 s off, repeats of sets 19, 20, 21 and 23 together go from 2.7x to 2.4x.
 
-**The marking program refuses some right answers, mostly Browser Use's**, because they are long or write a date or a number another way. The tables per set are as marked. [`read_by_hand.json`](results/read_by_hand.json) lists the 54 answers marked wrong that are right when read, and one that is a refusal. With those, sets 1 to 18 are Compass 1,046 right and 10 wrong, Browser Use 1,040 right and 2 wrong; sets 19, 20, 21 and 23 are Compass 252 right and 7 wrong, Browser Use 266 right and 0 wrong, of 269.
+**The marking program refuses some right answers, mostly Browser Use's**, because they are long or write a date or a number another way. The tables per set are as marked. [`read_by_hand.json`](results/read_by_hand.json) lists the 54 answers marked wrong that are right when read, and one that is a refusal. With those, sets 1 to 18 are Compass 1,046 right and 10 wrong, Browser Use 1,040 right and 2 wrong; sets 19, 20, 21, 23 and 24 are Compass 291 right and 10 wrong, Browser Use 308 right and 0 wrong, of 311.
 
 **Costs in sets 1 to 10 are somewhat too low for both tools.** OpenAI charges 25% extra for text it writes to its prompt cache, and the ledger did not count that until set 11. From later runs, the effect is about +20% on a Compass model call and +13% on a Browser Use one.
 
@@ -30,7 +30,7 @@ Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser
 
 ## Set 24: three wrong answers and repeats 2.1x faster, so it failed
 
-[Preregistered](PREREGISTRATION_v24.md), 60 tasks on 11 new sites, run once per arm at commit `6328e2d9` (`results/blind24_*`). It measures the work done after set 23.
+[Preregistered](PREREGISTRATION_v24.md), 60 tasks on 11 new sites, run once per arm at commit `6328e2d9` (`results/blind24_r1_*`). It measures the work done after set 23.
 
 **Browser Use stopped at its spending cap after 42 tasks**, because it cost more per task here than expected. As the preregistration says, only the 42 tasks both tools finished are compared (9 of the 11 sites; the last two are missing). Compass did all 60: 57 right, 3 wrong.
 
