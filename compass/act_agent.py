@@ -644,7 +644,7 @@ class AgentActions:
             trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url, private=login is not None)
             if login is not None:
                 trace.hide.extend(sessions.private_secrets(login))
-            tab = Tab(web, url, download_dir=self.runner.download_dir)
+            tab = Tab(web, url, download_dir=self.runner.download_dir, driven=login is None)
             if login is not None:
                 tab.account = login.account or login.name
             if gone := self._signed_out(tab, web, url):
@@ -686,6 +686,10 @@ class AgentActions:
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
         self.runner._task, self.runner._named = s.task, {}
         looks = [str(x.get("value") or "") for x in steps if x.get("verb") == "look"]
+        if all(x.get("verb") in ("look", "see") for x in steps):
+            s.tab.rested()
+        elif s.tab.unfinished and not s.tab.acted:
+            s.tab.start_text = s.tab.state()[1]  # what came since the page was handed over is not the work of these steps
         if looks and len(looks) == len(steps):
             s.obs = s.tab.observe()
             s.touched = time.monotonic()
@@ -706,10 +710,13 @@ class AgentActions:
         if s.web._sends_nothing:
             self._allow(s)  # these are the client's own steps again
         s.web.yes.turn(ask, confirmed=confirmed, approved=approved)  # for these steps only
+        s.tab.driven = getattr(s.web, "login", None) is None
         try:
             batch_ok, stop = self.runner._run_batch(s.tab, s.obs, steps, s.trace, s.recorded, s.history, most=MOST_STEPS)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": "error", "session_id": session_id, "error": str(exc)[:300]}
+        finally:
+            s.tab.driven = False
         if stop and stop.get("confirm"):
             s.trace.failure = s.trace.outcome = ""
             s.touched = time.monotonic()  # someone may have thought about it for a while
@@ -767,6 +774,7 @@ class AgentActions:
         data = several.tidy({"answer": answer, "evidence": evidence, "table": table,
                              "params": _with_passwords([{**p, "name": gap_name(p.get("name"))} for p in params or []]
                                                        or named_values(s.task, s.given, s.recorded), s.recorded, s.task)})
+        s.tab.rested()
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
             if s.tab.strayed:
@@ -1064,6 +1072,8 @@ class AgentActions:
         out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
+        elif s.tab.lacks:
+            out["note"] = "parts of the page may still be loading; if something is missing, look again (act_step with no steps)"
         return out
 
     def _get(self, sid: str) -> _Session | None:

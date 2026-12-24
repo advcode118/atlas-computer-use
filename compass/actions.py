@@ -56,6 +56,7 @@ FILE_LINE = "File | "  # before each line of a downloaded file in the page's tex
 MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
 PAGE_CHARS = 200_000
 SAYS_ENOUGH = 400  # characters of text in the HTML of a start page: with fewer, scripts write the page, and it is waited for
+FEW = 2000  # characters of text: with fewer, what a new page still asks for may well be the page itself
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
@@ -547,6 +548,9 @@ MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototyp
     if (!f.isConnected) document.documentElement.appendChild(f);
     window[k] = f.contentWindow[k]; mended = true; }
   f.remove(); return mended; }"""
+FRAMED_JS = "() => {" + DEEP_JS + """ return !document.body || allDeep(document.documentElement, 'iframe,frame,object,embed').some(e => {
+  const r = e.getBoundingClientRect(); return r.width >= 60 && r.height >= 40; }); }"""
+
 STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes(), signs()]; }"
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
@@ -1479,13 +1483,19 @@ class Tab:
     """
 
     def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False,
-                 soon: Callable[[Tab], bool] | None = None):
-        """``soon``: says when the first step can be done before the page is all there (see ``hasten``)."""
+                 soon: Callable[[Tab], bool] | None = None, driven: bool = False):
+        """``driven``: an agent looks at each page itself, so a new one is handed over once its words stand still.
+        ``soon``: says when the first step can be done before the page is all there (see ``hasten``)."""
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self._rest: tuple | None = None  # what it looked like then, and since when it, and its text, had stood like that
+        self.driven = driven
+        self.unfinished = False  # the page was handed over while something was still under way (see ``rested``)
+        self.lacks = False  # and that was data from its own site
+        self.acted = False
+        self._did_at = 0.0  # when the last step was begun: what was asked for before it is not its result
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.soon: Callable[[Tab], bool] | None = None  # the same for the step after the one being done
         self.session = BrowserSession(web, url, settle=False, until="commit" if soon else "domcontentloaded")
@@ -1801,6 +1811,11 @@ class Tab:
 
     def _frames(self, tab: Any) -> list:
         out = []
+        try:  # adverts and counters often sit in frames of no size: one look tells, where asking each takes a while
+            if len(tab.frames) < 2 or not tab.evaluate(FRAMED_JS):
+                return out
+        except Exception:  # noqa: BLE001 - ask each
+            pass
         for f in tab.frames[1:]:
             if len(out) >= MAX_FRAMES:
                 break
@@ -2064,6 +2079,7 @@ class Tab:
         """Wait until the page has come to rest. ``go_on``: nothing was done since the last time, so if the page still stands as
         it stood then, the time it has been standing counts."""
         busy = getattr(self.session, "_busy", None)
+        document, self.unfinished, self.lacks = self._was[3] if self._was else 0, False, False
 
         def work(tab):
             try:
@@ -2078,10 +2094,11 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                    *now_sig, coming = tab.evaluate("() => {" + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
+                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
+                                           "document.readyState === 'loading']; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t, pause = time.monotonic(), 50.0
@@ -2099,9 +2116,17 @@ class Tab:
                     pass  # as when the page is blank
                 elif busy and busy.leaving():
                     pass  # the site has not answered yet
-                elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
+                elif self.driven and now_sig and now_sig[3] != document and still >= 0.3 and not coming and not (
+                        busy and still < 0.6 and busy.loading("" if now_sig[1] < FEW else site)):
+                    self.unfinished = (t - since) * 1000 < quiet_ms or bool(busy and busy.loading())
+                    self.lacks = bool(busy and busy.loading(site))
+                    self._was, self._rest = now_sig, (now_sig, since, text_since)
+                    return str(now_sig[0])  # a new page whose words stand still: whoever drives can look again
+                elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site, self._did_at if self.driven else 0.0):
                     pass
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms):
+                    if self.driven and busy:  # what was asked for before the step
+                        self.unfinished, self.lacks = busy.loading(), busy.loading(site)
                     self._was = now_sig or self._was
                     self._rest = (now_sig, since, text_since) if now_sig else None
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
@@ -2112,6 +2137,19 @@ class Tab:
         cur_u = self.on(work)
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
             self.nav_log.append(cur_u)
+
+    def rested(self) -> None:
+        """The page was handed over while something was still under way: before anything is held against what it says, wait for the
+        rest. The time since then counts, so this seldom takes any."""
+        if not self.unfinished:
+            return
+        driven, self.driven, brisk, self.brisk = self.driven, False, self.brisk, False
+        try:
+            self.settle(go_on=True)
+        finally:
+            self.driven, self.brisk = driven, brisk
+        if not self.acted:
+            self.start_text = self.state()[1]
 
     @staticmethod
     def _of(loc: Any, script: str, arg: Any = None) -> Any:
@@ -2246,6 +2284,7 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
+        self._did_at, self.acted = time.monotonic(), True
         self._rest = None  # how long the page stood still before a step says nothing about after it
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""

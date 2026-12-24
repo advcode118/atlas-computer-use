@@ -9,10 +9,11 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
+from compass.act_agent import AgentActions
 from compass.act_runner import ActionRunner
 from compass.actions import Tab, known_address
 from tests.test_compass_actions import Actor, _eng
-from atlas.compass.pageweb import Web
+from atlas.compass.pageweb import BrowserChoice, BrowserThread, Web
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 
@@ -36,7 +37,7 @@ def site():
                 if js:
                     time.sleep(srv.slow)
                 got = slow_js if js else pages(at.path, dict(parse_qsl(at.query)), self.headers.get("Cookie") or "")
-                body = (got if js else f"<!doctype html><meta charset=utf-8><title>Page</title>{got}").encode()
+                body = (got if js or not got.startswith("<") else f"<!doctype html><meta charset=utf-8><title>Page</title>{got}").encode()
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/javascript" if js else "text/html")
@@ -154,3 +155,96 @@ def test_a_page_at_rest_need_not_come_to_rest_again_but_one_that_moved_must(site
         assert tab._rest is None  # what stood still before a step says nothing about after it
     finally:
         web.close()
+
+
+@pytest.mark.parametrize(("late", "most"), [(0, 3.5), (1200, 6.0)])
+def test_a_short_page_is_read_once_it_has_loaded_and_stands_still(site, late, most):
+    srv = site(lambda path, q, cookie: f"<h1>Swag shop</h1><p id=o>Please sign in to go on</p><script>if({late})setTimeout(()=>o.textContent='Signed in as Ada',{late})</script>")
+    web = Web("x " + srv.url)
+    try:
+        t0 = time.monotonic()
+        page = web.browser(srv.url + "/").page()
+        assert ("Signed in as Ada" if late else "Please sign in") in page.text and time.monotonic() - t0 < most
+    finally:
+        web.close()
+
+
+def test_the_window_kept_ready_is_used_by_one_task_alone(site):
+    srv = site(lambda path, q, cookie: f"<h1>Sent: {cookie or 'nothing'}</h1><p id=o></p><script>o.textContent='Here '+navigator.language;document.cookie='who=ada'</script>")
+    thread = BrowserThread()
+
+    def visit(choice=None):
+        web = Web("x " + srv.url, fresh=True, browser=thread, choice=choice)
+        tab = Tab(web, srv.url + "/")
+        text, window = tab.state()[1], tab.session._own_context
+        web.close()
+        return text, window
+
+    def ready():
+        return thread.run(lambda _b: thread._spare and thread._spare[2])
+
+    first, one = visit()
+    kept = ready()
+    second, two = visit()
+    assert "Sent: nothing" in first and "Sent: nothing" in second and kept is two is not one
+    third, other = visit(BrowserChoice(locale="fr-FR"))
+    assert "Here fr-FR" in third and "Sent: nothing" in third and other not in (one, two, kept)
+
+
+LONG = "".join(f"<p>Line {n} of what the page says about its many things</p>" for n in range(60))
+
+
+def _agent(tmp_path, srv, task):
+    ag = AgentActions(_eng(tmp_path, Actor([])))
+    return ag, ag.start(task, srv.url + "/", allow_sends=True)
+
+
+def test_an_agent_gets_a_page_whose_words_stand_still_and_hears_that_more_may_come(tmp_path, site):
+    def pages(path, q, cookie):
+        if path == "/slow":
+            time.sleep(2.0)
+            return "In stock: 12"
+        return f"<h1>Shop</h1>{LONG}<p id=o>In stock: 0</p><script>fetch('/slow').then(r=>r.text()).then(t=>o.textContent=t)</script>"
+    srv = site(pages)
+    ag, out = _agent(tmp_path, srv, "How many are in stock?")
+    try:
+        assert out["status"] == "driving" and "still be loading" in out["note"], out
+        early = ag.done(out["session_id"], "0", "In stock: 0")  # the number was still on its way: it is not proven by what stood there first
+        assert early["status"] == "driving" and "not proven" in early["error"] and "In stock: 12" in early["page"]
+        assert ag.done(out["session_id"], "12", "In stock: 12")["status"] == "verified"
+    finally:
+        ag.close(out["session_id"])
+
+
+def test_a_second_look_waits_for_the_rest_of_the_page(tmp_path, site):
+    def pages(path, q, cookie):
+        if path == "/slow":
+            time.sleep(1.6)
+            return "Opening hours: 9 to 5"
+        return f"<h1>Library</h1>{LONG}<p id=o></p><script>fetch('/slow').then(r=>r.text()).then(t=>o.textContent=t)</script>"
+    srv = site(pages)
+    ag, out = _agent(tmp_path, srv, "When is it open?")
+    try:
+        assert "9 to 5" not in out["page"] and "note" in out
+        out = ag.step(out["session_id"], [{"verb": "look", "el": -1, "value": "hours"}])
+        assert "9 to 5" in out["page"]
+    finally:
+        ag.close(out["session_id"])
+
+
+def test_a_step_waits_for_what_it_asked_for_and_not_for_what_the_page_asked_before(tmp_path, site):
+    def pages(path, q, cookie):
+        if path in ("/news", "/sum"):
+            time.sleep(2.6 if path == "/news" else 0.9)
+            return "Sum: 12"
+        return (f"<h1>Sums</h1>{LONG}<button onclick=\"fetch('/sum').then(r=>r.text()).then(t=>o.textContent=t)\">Work out</button>"
+                "<button onclick=\"o.textContent='Sum: none'\">Clear</button><p id=o>Sum: 0</p><script>fetch('/news')</script>")
+    srv = site(pages)
+    ag, out = _agent(tmp_path, srv, "What is the sum?")
+    try:
+        el = {n: next(e["i"] for e in ag._sessions[out["session_id"]].obs["els"] if e["name"] == n) for n in ("Work out", "Clear")}
+        t0 = time.monotonic()
+        assert "Sum: none" in ag.step(out["session_id"], [{"verb": "click", "el": el["Clear"]}])["page"] and time.monotonic() - t0 < 1.4
+        assert "Sum: 12" in ag.step(out["session_id"], [{"verb": "click", "el": el["Work out"]}])["page"]
+    finally:
+        ag.close(out["session_id"])
