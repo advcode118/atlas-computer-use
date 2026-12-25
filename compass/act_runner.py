@@ -87,6 +87,7 @@ from compass.actions import (
     read_card,
     read_answer,
     in_section,
+    named_over,
     said_in_heads,
     section_of,
     render_observation,
@@ -97,6 +98,7 @@ from compass.actions import (
     is_title,
     names_page,
     no_such_part,
+    said_aside,
     shows_other,
     whole_in,
     same_kind,
@@ -1292,6 +1294,9 @@ class ActionRunner:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+        if spec.get("over") and not exact and got[2] in ("line", "position") and not (
+                _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
+            return None, "", ""  # not under the words of the task that it stood under
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
         # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
@@ -2420,6 +2425,8 @@ class ActionRunner:
             answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
             heads = {templatize(h, params) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
             answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview"
+        if aside := said_aside(answer_spec, got["evidence"], out.get("final_text") or "", params):
+            answer_spec["aside"] = aside
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]
@@ -2463,9 +2470,11 @@ class ActionRunner:
             answer_spec["section"] = part
             for k in ("beside", "place", "head", "newest"):
                 answer_spec.pop(k, None)
-        for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday": another date is another day of the week
+        for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday", "Tue, 13 August": another date is another day of the week
             if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec[k]):
-                answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
+                answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
+        if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
+            answer_spec["over"] = over
         return answer_spec, under
 
     def _several(self, out: dict, task: str, params: dict[str, str]) -> dict[str, Any]:

@@ -3637,7 +3637,7 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     out = []
     for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*\}|\{\*:day\})", template)):
         if piece == "{*:day}":
-            out.append(r"(?:mon|tues|wednes|thurs|fri|satur|sun)day")
+            out.append(r"\b(?:(?:mon|fri|sun)(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|sat(?:urday)?)\b")
         elif piece == "{*}":
             out.append(r"[^\n]{1,60}?")
         elif i % 2 and fill_in(piece, values) != piece:
@@ -3893,6 +3893,15 @@ def out_of_place(around: dict[str, str], value: str, text: str, values: dict[str
     return False
 
 
+def said_aside(spec: dict[str, Any], line: str, text: str, params: dict[str, str]) -> str:
+    """How the line right under the answer's goes on when it begins alike and has no number, where the answer is one: "Your BMI
+    is 25.9", then "Your BMI is in the overweight category"."""
+    if spec.get("kind") != "pattern" or not re.search(r"\d", spec["answer"]) or not re.search(r"[^\W\d_]{3}", spec["pre"]):
+        return ""
+    under = read_answer({**spec, "fresh": False}, line_under([line, 1], text, {}), params)[0] or ""
+    return " ".join(w[:2]) + " " if len(w := _low(under).split()) > 2 and not re.search(r"\d", under) else ""
+
+
 def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
     """Where the answer's line stands when others look like it: so many lines under the nearest one that the page has only
     once ("1986 World Series"). Good for the same task again, not for other values: 1987 may name the loser first."""
@@ -3952,6 +3961,16 @@ def line_under(place: list, text: str, values: dict[str, str]) -> str:
     lines = _lines(text)
     at = [i for i, x in enumerate(lines) if _low(x) == _low(fill_in(place[0], values))]
     return lines[at[0] + place[1]] if len(at) == 1 and at[0] + place[1] < len(lines) else ""
+
+
+def named_over(line: str, text: str, task: str, params: dict[str, str]) -> list | None:
+    """The line right over the answer's, when it says in the task's own words which one it is: the "Grand Final" over one of a
+    season's matches. Elsewhere the same teams may stand in another match. As for ``line_under``."""
+    lines, own = [_low(x) for x in _lines(text)], _low(line)
+    over = lines[lines.index(own) - 1] if lines.count(own) == 1 and lines[0] != own else ""
+    words = set(re.findall(r"[^\W\d_]+", over))
+    asked = set(re.findall(r"[^\W\d_]+", _low(_PLACE.sub(" ", templatize(task, params)))))
+    return [over, 1] if words <= asked and not re.search(r"\d", over) and any(len(w) > 3 for w in words) and lines.count(over) == 1 and not value_in(over, params) else None
 
 
 _NEWEST = re.compile(r"\b(?:latest|newest|most recent)\b", re.I)
@@ -4103,12 +4122,14 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
         for vary in (False, True):  # the same numbers around it first; then they may differ (a count, a date)
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +
                             _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post") + r"(?:\[\d+\])*$", re.I)
-            for line in lines:
-                m = rx.match(line)
-                if m and m.group(1).strip():
-                    if every_one is not None:
-                        every_one += [x.group(1).strip() for x in map(rx.match, lines) if x and x.group(1).strip()]
-                    return m.group(1).strip(), line
+            every = [(m.group(1).strip(), x) for x in lines if (m := rx.match(x)) and m.group(1).strip()]
+            if spec.get("aside") and not vary and every and re.search(r"\d", every[0][0]):  # only right under it is it about the same thing
+                under = line_under([every[0][1], 1], text, {})
+                every = [(v, x) for v, x in every if x != under or re.search(r"\d", v) or not _low(v).startswith(spec["aside"])]
+            if every:
+                if every_one is not None:
+                    every_one += [x for x, _ in every]
+                return every[0]
         if spec.get("inline"):  # one fact in a run of them ("Serving:465gCalories:441cal (22%)Protein:24g"), said once
             rx = re.compile(_FACT_START + re.escape(spec["inline"][0]) + r":\s*(\d[\d.,]*\s*" + re.escape(spec["inline"][1]) + r")(?![a-z\d])")
             got = {m.group(1): line for line in lines for m in rx.finditer(line)}

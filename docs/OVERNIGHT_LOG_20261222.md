@@ -327,3 +327,20 @@ Set 24: repeats 2.08 times as fast as Browser Use, 3 wrong answers of 42 (`bench
 | What a form already shows becomes a step; dates in month calendars (#406) | No wrong answer, nothing sent with an old value | Dropped. 1,384 lines, about 5 repeats, and each of three reviews found new wrong answers (the last one seven) |
 | The same with one sentence in the first-visit prompt (#409): "give every value the task names a step of its own" | At least 4 more of 14 repeats without a model, no wrong answer, first visits at most 5% dearer | Dropped: 2 more, both only at some hours of the day, for 103 lines. A paid try ($0.38, 17 tasks, all right) showed that the model obeys the sentence |
 | Block adverts and trackers | Keep if pages with adverts open at least 15% faster | Dropped twice: own list 8.5% faster (51 sites), EasyList and EasyPrivacy 6.5% faster (60 sites, 2.24 s to 2.10 s; three rounds each, quiet computer). Nothing went missing. A first test that said more was unfair (one round, always the same order) and does not count |
+
+## 12. After blind set 25 (25 Dec)
+
+Set 25: repeats 2.29 times as fast as Browser Use, one wrong answer of 60 (`benchmarks/actions_v1/RESULTS.md`). 14 of 44 repeats needed no model, as many as in set 23: what was built for the sites of one set did not carry over to the next. Half of a repeat's time is the model answering (4.0 s of 7.9 s), so fewer and shorter calls are the lever.
+
+Rule set before each change below: no wrong answer on the free replays of sets 21, 23, 24 and 25, no repeat lost on any of them. These sets have been seen, so this is development data and no claim.
+
+| Change | Result |
+|---|---|
+| The answer has to stand under the words of the task it stood under when learned ("Grand Final" over one of a season's matches) | Kept: the wrong answer of set 25 is gone, no repeat lost |
+| A search that opens its only hit at once: the click on the result is not needed, also where the page's address has only a number | Dropped after review: it helped one site of set 25 and none of the other 129 repeats, and pages were found where it read another thing's page |
+| A detail that steers no step may be missing from a reworded task ("in England") | Dropped after review, for the same reasons |
+| Short weekday names ("Tue," on one page, "Sun," on the next); "Your BMI is in the overweight category" right under "Your BMI is 25.9" is not a second answer | Kept |
+| "9th of Av" on one page, "3rd of Tevet" on the next | Dropped after review: dates of the usual calendar were read already, so it served one site, and a page was found where it read the wrong day |
+| "VT" on the page for "Vermont" in the task | Dropped: no repeat saved a call |
+
+Together: set 25 17 repeats without a model instead of 11 (four more sites' values were also written down for the replay, which is part of that), sets 21, 23 and 24 the same as before (30, 34, 26), none wrong. In set 23 the unit converter's four repeats needed the model in the last run and not in a second run minutes later, on the old code and the new alike.
