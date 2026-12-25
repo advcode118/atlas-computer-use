@@ -3420,8 +3420,10 @@ def spare_params(skill: dict) -> list[str]:
     """What only stood beside the link that was followed, or on the page ("England", of a ride at Alton Towers). A task that names
     no country can do without: if two links have the name then, none is clicked."""
     aside = lambda t: {k: v for k, v in (t or {}).items() if k != "near" or t.get("by_near")}  # noqa: E731
-    used = json.dumps([[{**s, "target": aside(s.get("target"))} for s in skill.get("steps") or []], skill.get("start_url"), skill.get("answer")])
-    return [n for n in skill.get("params") or [] if not re.search(r"\{" + n + r"[:}]", used)]
+    ans = skill.get("answer") or {}
+    used = json.dumps([[{**s, "target": aside(s.get("target"))} for s in skill.get("steps") or []], skill.get("start_url"), ans])
+    picks = {(ans.get("beside") or {}).get("param"), *(ans.get("cross") or {}).values(), *(skill.get("about") or [])}
+    return [n for n in skill.get("params") or [] if n not in picks and not re.search(r"\{" + n + r"[:}]", used)]
 
 
 def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
@@ -3980,10 +3982,10 @@ def line_under(place: list, text: str, values: dict[str, str]) -> str:
 def named_over(line: str, text: str, task: str, params: dict[str, str]) -> list | None:
     """The line right over the answer's, when it says in the task's own words which one it is: the "Grand Final" over one of a
     season's matches. Elsewhere the same teams may stand in another match. As for ``line_under``."""
-    lines = [_low(x) for x in _lines(text)]
-    over = lines[lines.index(_low(line)) - 1] if lines.count(_low(line)) == 1 and lines[0] != _low(line) else ""
+    lines, own = [_low(x) for x in _lines(text)], _low(line)
+    over = lines[lines.index(own) - 1] if lines.count(own) == 1 and lines[0] != own else ""
     words = set(re.findall(r"[^\W\d_]+", over))
-    asked = set(re.findall(r"[^\W\d_]+", _low(templatize(task, params))))
+    asked = set(re.findall(r"[^\W\d_]+", _low(_PLACE.sub(" ", templatize(task, params)))))
     return [over, 1] if words <= asked and not re.search(r"\d", over) and any(len(w) > 3 for w in words) and lines.count(over) == 1 and not value_in(over, params) else None
 
 

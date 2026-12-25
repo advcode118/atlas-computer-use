@@ -712,7 +712,7 @@ class ActionRunner:
             skill = store.load_action_skill(ptr["skill_id"])
             if skill:
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
-                if set(values) >= set(skill.get("params") or []):
+                if set(skill.get("params") or []) <= {*values, *spare_params(skill)}:
                     return skill, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
@@ -963,7 +963,7 @@ class ActionRunner:
                 trace.steps[-1].update(ok=True, check="passed", how="another page, the same words")
                 trace.sent = list(tab.sent)
                 return tab, True, "", *got, skill
-            if ok and info.get("jumped"):
+            if info.get("jumped"):
                 trace.steps[-1].update(how="went straight to the next page")
                 tab.settle(quiet_ms=1000)  # nobody saw this page come up this way before
                 follow = True
@@ -1162,8 +1162,9 @@ class ActionRunner:
             return False
         if "{" in to:
             return plain(fill_in(to, values)) == plain(at)
+        other = [x for x in zip(re.split(r"(\d+)", to), re.split(r"(\d+)", at)) if x[0] != x[1]] if _mask(to) == _mask(at) else []  # one number, the thing's own
         said = [str(values[n]) for n in dict.fromkeys(re.findall(r"\{(\w+)", f"{it.get('name')} {it.get('near')}")) if values.get(n)]
-        return bool(re.search(r"\d", to) and _mask(to) == _mask(at) and _GAP.fullmatch(str(it.get("name"))) and all(value_in(text, {"v": v}) for v in said)) and _bare(
+        return bool(len(other) == 1 and _GAP.fullmatch(str(it.get("name"))) and all(value_in(text, {"v": v}) for v in said)) and _bare(
             next((h for k, h in tab.heads() if k == "H1"), "")) == _bare(fill_in(it["name"], values)) and not tab.resolve({"role": "link", "name": fill_in(it["name"], values), "near": "", "cands": []}).get("n")
 
     def _from_results(self, tab: Tab, steps: list[dict], i: int, values: dict[str, str]) -> dict | None:

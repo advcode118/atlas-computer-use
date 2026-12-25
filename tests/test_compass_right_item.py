@@ -77,6 +77,10 @@ def test_a_search_that_opens_the_only_hit_and_a_country_nobody_named(made, site)
         a.said = {"ride": "Montu"}
         got = again(e, a, "how many people an hour can Montu carry", url)
         assert a.optional == ["country"] and got.answer == "1,710 riders per hour", got
+        got = again(e, a, "how many people an hour can Montu carry", url)
+        assert (got.answer, got.model_calls) == ("1,710 riders per hour", 0), got  # the same words again need no router
+        a.said = {"ride": "Montu", "country": "england"}  # not as the task writes it: not taken for a task that names none
+        assert again(e, a, "how many people an hour can the England one called Montu carry", url).answer != "1,710 riders per hour"
         a.said = {"ride": "Montu", "country": "England"}
         assert again(e, a, "how many people an hour does Montu, the one in England, carry", url).answer != "1,710 riders per hour"
         a.said = {"ride": "Nemo"}  # its number leads to a page about something else
@@ -87,7 +91,8 @@ def test_what_a_task_may_leave_out():
     link = {"verb": "click", "target": {"role": "link", "name": "{ride}", "near": "{ride} {park}"}, "after": {"url": "/7.htm"}}
     skill = {"params": ["ride", "park"], "steps": [link], "start_url": "http://x/", "answer": {"pre": "Capacity "}}
     assert spare_params(skill) == ["park"]
-    assert spare_params({**skill, "answer": {"pre": "{park} "}}) == []
+    for ans in ({"pre": "{park} "}, {"beside": {"param": "park"}}, {"cross": {"row": "ride", "col": "park"}}):
+        assert spare_params({**skill, "answer": ans}) == []
     assert spare_params({**skill, "steps": [{**link, "target": {**link["target"], "name": "Details", "by_near": True}}]}) == []
 
 
