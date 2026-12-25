@@ -682,8 +682,7 @@ class ActionRunner:
             if skill:
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
                 if set(values) >= set(skill.get("params") or []) and self._start_ok(skill, url, values):
-                    # with a site's own code in an address nothing there says whose page it is: the answer has to
-                    return ({**skill, "held": True}, values, "template") if skill.get("coded") else (skill, values, "exact")
+                    return skill, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
         saved = [s for s in store.action_skills_for_site(site) if s.get("steps") or s.get("params")]
@@ -769,7 +768,7 @@ class ActionRunner:
             return
         old = skill.get("aliases") or []
         if said != skill["summary"] and said not in old:
-            self.eng.store.save_action_skill({**skill, "aliases": [said, *old][:ALIASES]})
+            self.eng.store.save_action_skill({**{k: v for k, v in skill.items() if k != "held"}, "aliases": [said, *old][:ALIASES]})
 
     def _open(self, web: Web, url: str, brisk: bool = False) -> Tab:
         """The start page: the one opened while the model looked for a route, if there is one."""
@@ -2521,8 +2520,6 @@ class ActionRunner:
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
-        if composed:
-            skill["coded"] = True
         if alike := [[n for n in names if n not in secret] for names in alike]:
             skill["alike"] = alike
         text = str(out.get("final_text") or "")
@@ -2557,7 +2554,7 @@ class ActionRunner:
             skill["fixed"] = sorted(fixed.values())
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
-        if spans is not None:
+        if spans is not None and not composed:  # with a site's own code in an address nothing there says whose page it is: a first repeat has to show it
             self.eng.store.save_action_pointer(key, skill["skill_id"], spans)
         return True
 

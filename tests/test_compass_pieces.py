@@ -617,6 +617,24 @@ def test_the_same_task_with_a_code_in_the_address_reads_no_other_card(tmp_path, 
     eng.close()
 
 
+def test_a_code_in_the_address_does_not_let_a_changed_page_answer(tmp_path, shop, page):  # noqa: F811
+    form = "<form action=/w/{}><select name=city aria-label=City><option>-<option value=BOS>Boston</select><button>Go</button></form>"
+    pages = {"a": ("which is the cheapest delivery fee for Boston?", "<h1>Delivery to Boston</h1><p>Rye: $3</p><p>Naan: $4</p>", "<h1>Delivery to Boston</h1><p>Rye: $3</p><p>Naan: $1</p>", "Rye: {answer}"),
+             "b": ("what is the Express delivery fee for Boston?", "<h1>Delivery to Boston</h1><p>Fee: $3</p><p>Service: Express</p>", "<h1>Delivery to Boston</h1><p>Fee: $8</p><p>Service: Standard</p>", "Fee: {answer}")}
+    for n, (ask, was, now, line) in pages.items():
+        page(f"/f{n}", "<h1>Delivery</h1>" + form.format(n))
+        page(f"/w/{n}", was)
+        (tmp_path / n).mkdir()
+        eng = _eng(tmp_path / n, Actor([{"steps": [("choose", ("combobox", "City"), "Boston"), ("click", ("button", "Go"), "")], "expect": line, "answer": "$3", "params": {"city": "Boston"}},
+                                        {"impossible": "changed"}]))
+        go = lambda: eng.act(f"On {shop.url}/f{n} {ask}", f"{shop.url}/f{n}", fallback=False)  # noqa: B023, E731
+        assert [go().answer, go().answer] == ["$3", "$3"]
+        page(f"/w/{n}", now)
+        r = go()
+        assert r.answer is None, r.metadata
+        eng.close()
+
+
 def test_going_back_to_the_home_page_of_a_site(tmp_path, monkeypatch):
     from tests.test_compass_replay_waits import site as made
     start = made.__wrapped__() if hasattr(made, "__wrapped__") else made.__pytest_wrapped__.obj()
