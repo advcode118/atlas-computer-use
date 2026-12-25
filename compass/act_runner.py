@@ -1313,8 +1313,8 @@ class ActionRunner:
         # "The past tense of teach is taught." / "Quote for Widget Beta: $42.50" / "1 results for steel bottle":
         # the line says whose it is in the same words as when it was learned, and nothing else
         pre, post = str(spec.get("pre") or ""), str(spec.get("post") or "")
-        tlist = lambda x: re.findall(r"[^\W_]+|(?<=\w)\+", _low(x))  # noqa: E731
-        plain_h = set(tlist(pre)) | set(tlist(post)) | {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"} | set(tlist(_GAP.sub(" ", str(skill.get("summary") or ""))))
+        tlist = lambda x: re.findall(r"[^\W_]+|(?<=\w)\+", _low(x))  # noqa: E731
+        plain_h = set(tlist(pre)) | set(tlist(post)) | {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"} | set(tlist(_GAP.sub(" ", str(skill.get("summary") or ""))))
         line = {n for n in re.findall(r"\{(\w+)\}", pre) if got[2] == "line" and re.search(r"\}(?: \w+[^{}]*|:) $", pre)
                 and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0]))}
         line |= {n for n in re.findall(r"\{(\w+)\}", post) if got[2] == "line" and re.search(r"^ \w+[^{}]*\{", post)
