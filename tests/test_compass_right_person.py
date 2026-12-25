@@ -350,3 +350,17 @@ def test_same_element_answer_still_rejects_extra_variant_word(search, tmp_path):
     rows = {"pixel 9": [("Pixel 9", "Pixel 9 Standard")], "galaxy s24": [("Galaxy S24", "Galaxy S24+ Standard")]}
     url = search(listing("<div class=c><p>Model</p><p>{i}</p></div>", rows, "<h2>Results for {q}</h2>"))
     assert repeats(url, tmp_path / "c.sqlite", "What is the full edition name of {}?", ("Pixel 9", "Pixel 9 Standard"), ["Galaxy S24"], "Pixel 9") == {"Galaxy S24": None}
+
+
+def test_uppercase_h1_still_rejects_swapped_name(search, tmp_path):
+    def body(q: str) -> str:
+        who, val = ("Emil Sutovsky", "1977") if "sutovsky" in q.lower() else ("George Paul", "1955")
+        return f"<style>h1{{text-transform:uppercase}}</style><div class=p><h1>{who}</h1><h2>Results for {q}</h2><div><div><div><div><div><p>Born: <span>{val}</span></p></div></div></div></div></div></div>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the birth year of {}?", ("Emil Sutovsky", "1977"), ["Paul George"], "Emil Sutovsky") == {"Paul George": None}
+
+
+def test_quote_line_under_swapped_name_heading_is_rejected(search, tmp_path):
+    def body(q: str) -> str:
+        who, val = ("Emil Sutovsky", "$799") if "sutovsky" in q.lower() else ("George Paul", "$1199")
+        return f"<h2>{who}</h2><p>Quote for {q}: {val}</p>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the quote for {}?", ("Emil Sutovsky", "$799"), ["Paul George"], "Emil Sutovsky", "Quote for Emil Sutovsky: $799") == {"Paul George": None}
