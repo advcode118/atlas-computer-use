@@ -1108,16 +1108,6 @@ def _clean(v: str) -> str:
 
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
 AMOUNT = re.compile(r"\d+(?:[.,]\d+)? ?[^\W\d_]{1,5}")  # with its unit
-
-
-def _unsigned(v: str) -> str:
-    """Without its sign and as a box for numbers takes it: "250" for "$250", "385000" for "\u00a3385,000", "20" for "20%"; "2a9d8f" for "#2a9d8f"."""
-    bare = v[1:].strip() if len(v) > 2 and v[0] in "#$\u00a3\u20ac\u00a5" else v[:-1].rstrip() if re.fullmatch(r"\d[\d.,]* ?[%$\u00a3\u20ac\u00a5]", v) else v
-    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", bare):
-        bare = bare.replace(",", "")
-    return bare if bare != v else ""
-
-
 _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
     "clean": _clean,
@@ -1125,7 +1115,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
     "digits": lambda v: (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
-    "plain": lambda v: _unsigned(v.strip()),
+    # "#2a9d8f" -> "2a9d8f", "$250" -> "250", "20%" -> "20"
+    "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else v.strip()[:-1].rstrip() if re.fullmatch(r"\d[\d.,]* ?[%$\u00a3\u20ac\u00a5]", v.strip()) else "",
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
     "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
@@ -1156,7 +1147,9 @@ def part_of(typed: str, params: dict[str, str]) -> str:
             continue
         elif AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
             got.append("{" + name + ":joined}")
-        elif _PARTS["plain"](v) and _low(_PARTS["plain"](v)) in (_low(typed), _unsigned(typed)):
+        elif _PARTS["bare"](v) == typed:
+            got.append("{" + name + ":bare}")
+        elif _PARTS["plain"](v) and _low(_PARTS["plain"](v)) == _low(typed):
             got.append("{" + name + ":plain}")
         elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
@@ -1253,8 +1246,10 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
                                                         "{" + name + "}", x))
             continue
         forms = [(f, "{" + name + "}") for f in (*_written(v), *_written(v.lower()), *_written(v.upper()))]  # /file-extension/EPUB for "epub"
+        if (bare := _PARTS["bare"](v)) != v:  # ?amount=1200 for "$1,200"
+            forms.append((bare, "{" + name + ":bare}"))
         if plain := _PARTS["plain"](v):  # /2a9d8f for "#2a9d8f"
-            forms += [(f, "{" + name + ":plain}") for x in (plain, v.strip("$\u00a3\u20ac\u00a5% ")) for f in (*_written(x), *_written(x.lower()), *_written(x.upper()))]
+            forms += [(f, "{" + name + ":plain}") for f in (*_written(plain), *_written(plain.lower()), *_written(plain.upper()))]
         if (digits := _PARTS["digits"](v)) and digits != v and len(digits) >= 2:  # /416.html for "CWE-416"
             forms.append((digits, "{" + name + ":digits}"))
         if " " in v:
@@ -4256,7 +4251,7 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
         return None
     old_lines, lines = _lines(before), _lines(after)
     old, has_digit = {_low(x) for x in old_lines}, bool(re.search(r"\d", example))
-    if not has_digit and (not pre.strip() and post.strip()[:1].isalpha() or _low(pre + post).strip(": ") in map(_low, lines)):
+    if not has_digit and (not pre.strip() and post.strip()[:1].isalpha() or ":" not in pre and _low(pre + post).strip() in (_low(x).rstrip(": ") for x in lines)):
         return None  # "{answer} Editor" is not "First Assistant Editor"
 
     def fits(v: str) -> bool:

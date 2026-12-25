@@ -27,7 +27,7 @@ def test_templatize_url_handles_prefixed_hex_code_digits_and_param_prefix():
     assert templatize("https://example.test/defs/416.html", {"id": "CWE-416"}, url=True) == "https://example.test/defs/{id:digits}.html"
     assert templatize("https://example.test/info/rfc2616", {"rfc": "2616"}, url=True) == "https://example.test/info/rfc{rfc}"
     assert _PARTS["digits"]("CWE-416") == "416" and _PARTS["digits"]("125") == "125"
-    assert part_of("250", {"amount": "$250"}) == "{amount:plain}"
+    assert part_of("250", {"amount": "$250"}) == "{amount:bare}"
 
 
 def test_set_already_keeps_default_box_when_two_params_share_a_value():

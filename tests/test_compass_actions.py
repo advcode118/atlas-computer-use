@@ -1072,7 +1072,8 @@ def test_the_line_the_model_expects_is_read_only_when_beyond_doubt():
     assert expected_line("Total: {answer}", "$1.00", old, "Total: unknown") is None  # no number
     crew = "Michael Bradsell\nEditor\nJim Howe\nFirst Assistant Editor\nEditor Emeritus"
     assert expected_line("{answer} Editor", "Jane Doe", old, crew) is None and expected_line("Editor {answer}", "Jane Doe", old, crew) is None  # set 26
-    assert expected_line("Editor: {answer}", "Jane Doe", old, "Editor: Jim Howe") == ("Jim Howe", "Editor: Jim Howe")
+    assert expected_line("Editor: {answer}", "Jane Doe", old, "Editor\nEditor: Jim Howe") == ("Jim Howe", "Editor: Jim Howe")
+    assert expected_line("Editor {answer}", "Jane Doe", old, "Editor:\nJim Howe\nEditor Emeritus") is None
     assert expected_line("{answer}", "$1.00", old, "$18.50") is None and expected_line("$ {answer}", "1", old, "$ 18.50") is None
     assert expected_line("Subtotal {answer}", "$1.00", old, "Subtotal\n2 x Polo") is None  # a heading over something else
     assert expected_line("Total: $18.50", "$18.50", old, "Total: $18.50") is None  # no gap: the exact-line check does it

@@ -1556,7 +1556,7 @@ class ActionRunner:
             before_url, before_text = (step_before_url, step_before_text) if last else ("", "")
             batch_steps = data.get("steps") or []
             # what it looks for counts from now on when a long page is cut: "Depth:", where the task says "how deep"
-            sought = task_words(" ".join([str(data.get("expect") or "").replace("{answer}", " "), *(str(s.get("value") or "") for s in batch_steps if s.get("verb") == "scroll")]))
+            sought = task_words(" ".join(str(s.get("value") or "") for s in batch_steps if s.get("verb") == "scroll"))
             tab.words = list(dict.fromkeys([*sought, *tab.words]))
             els_map = {e["i"]: e for e in obs.get("els") or []}
             sig_items = tuple(

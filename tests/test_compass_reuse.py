@@ -203,6 +203,22 @@ def test_an_amount_over_a_thousand_is_typed_as_a_box_for_numbers_takes_it(tmp_pa
     eng.close()
 
 
+@pytest.mark.parametrize("typed, value, answer, others", [
+    ("1,200", "$1,200", "Found: Lamp $1,200", [("$1,200", "Found: Lamp $1,200"), ("$2,500", "Found: Sofa $2,500")]),  # with the comma it was typed with
+    ("\u20ac1,200", "1,200", "Fee in euro: 1,200", [("1,200", "Fee in euro: 1,200"), ("2,500", "Fee in euro: 2,500")]),  # and with its sign
+    ("1200", "$1,200", "Found: Desk 1200", [("$1.200", None), ("$2,50,000", None)])])  # not one that can be read in two ways
+def test_an_amount_is_typed_again_as_it_was_typed(tmp_path, shop, page, typed, value, answer, others):
+    page("/box", """<input id=q aria-label=Price><button onclick="const v = q.value; o.innerText = v.includes('\u20ac') ? 'Fee in euro: ' + v.slice(1) :
+        'Found: ' + (['Lamp $1,200', 'Desk 1200', 'Sofa $2,500', 'Vase 2500'].find(x => x.includes(v)) || 'nothing')">Find</button><p id=o></p>""")
+    actor = Router([{"steps": [("fill", ("textbox", "Price"), typed), ("click", ("button", "Find"), "")], "last": True, "params": {"price": value}},
+                    {"read": {"answer": answer, "evidence": answer}}, *[{"impossible": "asked the model"}] * 4], [[v] for v, _ in others])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(f"find the price {value}", f"{shop.url}/box", fallback=False).answer == answer
+    for v, want in others:
+        assert eng.act(f"find the price {v}", f"{shop.url}/box", fallback=False).answer in (want, None), v
+    eng.close()
+
+
 def test_what_the_model_looks_for_is_shown_when_a_long_page_is_cut(tmp_path, shop, page):
     page("/mixer", "<h1>Mixer</h1>" + "".join(f"<p>Review {i}: a fine thing, and it went well with the rest of what we have here</p>" for i in range(400)) + "<p>Height: 40 cm</p><p>Width: 38 cm</p><p>Weight: 9 kg</p><p>Depth: 33.5 cm</p>")
     actor = Actor([{"steps": [("scroll", None, "Depth:")]}, {"done": True, "answer": "33.5 cm", "evidence": "Depth: 33.5 cm"}])
