@@ -2068,8 +2068,16 @@ class Tab:
                 break
         if not got.get("ok") or got.get("n") != 1 or got.get("how") not in ("css", "name", "no-near"):
             return False
-        self.on(lambda tab: self._in(tab, got["sel"]).evaluate(
-            "([s, i]) => {" + DEEP_JS + "allDeep(document, s)[0].setAttribute('data-compass-i', i); }", [got["sel"], str(idx)]))
+        return self._number(got["sel"], idx)
+
+    def renumber(self, spec: dict, idx: Any) -> bool:
+        """The same for a saved element that is looked for as on a repeat."""
+        got = self.resolve(spec)
+        return bool(got.get("ok")) and self._number(got["sel"], idx)
+
+    def _number(self, sel: str, idx: Any) -> bool:
+        self.on(lambda tab: self._in(tab, sel).evaluate(
+            "([s, i]) => {" + DEEP_JS + "allDeep(document, s)[0].setAttribute('data-compass-i', i); }", [sel, str(idx)]))
         return True
 
     def count(self, sel: str) -> int:
