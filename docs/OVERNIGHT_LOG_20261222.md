@@ -360,3 +360,11 @@ Then shorter waits were tried. The rule set beforehand: no repeat lost on those 
 | No helper processes for lookups when a browser task starts | Kept |
 
 What this says about the rule: the sets are no test of a wait. Their sites answered fast on the day. A shorter wait needs pages made to be late.
+
+## 14. A faster model call on repeats (25 Dec)
+
+Half of a repeat's time on set 25 was the model. Rules set before any of this was run, on the 85 calls that chose a saved route in sets 24 and 25 (each call sent to every variant, in turn, on a quiet computer):
+
+- **A smaller model or no reasoning for choosing the route** (`gpt-6-luna`, or `gpt-6.2-sol` without reasoning, instead of `gpt-6.2-sol` at low effort): keep if its mean time is at most 60% of the present one, it never picks a wrong route or value where the present one is right (differences read by hand), and it misses at most 5% of the routes that fit.
+- **If it is fast but not that exact:** it may only guess. The saved steps that only read start on its guess, and count only once the present model has said the same. Keep if it says the same in at least 80% of the calls.
+- **The provider's faster paid tiers** (2 and 3 times the price): measured only. They would have to be used for Browser Use as well, or be named wherever a number is given.
