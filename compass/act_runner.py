@@ -840,7 +840,7 @@ class ActionRunner:
                     history.append(f"- {_describe(step)}" + (f" ({text})" if text and verb not in ("fill", "choose") else "") + ": not found; nothing done")
                     plan.clear()
                     return False, None
-            if step.get("of") and (text or not tab.same_choice(f'[data-compass-i="{el["i"]}"]' if el else "", step["of"])):
+            if step.get("of") and (text or not tab.says_still(step["of"], 0.3)):
                 plan.insert(0, (step, "?"))
                 return False, None
             value = text if text and (verb in ("fill", "choose") or el is None) else str(step.get("value") or "")
@@ -2034,7 +2034,7 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
-            if verb in ("click", "goto", "back"):
+            if verb in ("click", "goto", "back", "check", "choose"):
                 row["_choice"] = tab.choice(sel)
             sent_before, was = len(tab.sent), tab.cleared
             tab.begins = []
@@ -2413,19 +2413,21 @@ class ActionRunner:
                 **({"leads": leads} if leads else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
             }
-            # Which one was opened may follow from what was said there ("the one with the most iron"): one the task does not name,
-            # or names beside another that was never opened. Once the list says something else it may be another one. So it is with
-            # what a page said that was left again, unless that was noted: then it is read again.
-            name, around = _low((row.get("target") or {}).get("name") or row["value"]), row.get("_choice") or {}
-            if step["after"].get("url") and not leads and not any(r["verb"] == "keep" and r.get("url_before") == row.get("url_before") for r in out["recorded"][:at]):
-                opened = {_low((r.get("target") or {}).get("name") or "") for r in out["recorded"]}
-                named = {_low(v) for v in params.values() if len(v) > 2 and _low(v) not in name}
-                if row.get("url_after") in {r.get("url_before") for r in out["recorded"][:at]}:
-                    step["of"] = around.get("page")
-                elif (row["verb"] == "click" and target or row.get("linked")) and (
-                        "{" not in str((target or {}).get("name") or step["value"]) and not says_name(task, name)
-                        or any(says_name(task, n) or any(says_name(n, v) for v in named) for n in {_low(n) for n in around.get("names") or []} - opened if len(n) > 2)):
-                    step["of"] = around.get("of")
+            # Which one was taken may follow from what the page said ("the one with the most iron"): one the task does not name, or
+            # names beside another that was never taken. Once the page says something else it may be another one. So it is with what
+            # a page said that was left again, unless that was noted: then it is read again.
+            took, around = str((row["verb"] != "choose" and (target or {}).get("name")) or step["value"]), row.get("_choice") or {}
+            name = _low((row["verb"] != "choose" and (row.get("target") or {}).get("name")) or row["value"])
+            if row.get("url_after") in {r.get("url_before") for r in out["recorded"][:at]}:
+                if row["url_after"] != row.get("url_before") and not any(r["verb"] == "keep" and r.get("url_before") == row.get("url_before") for r in out["recorded"][:at]):
+                    step["of"] = around.get("said")
+            elif (row["verb"] in ("click", "check", "choose") or row.get("linked")) and not (
+                    leads or around.get("form") or row.get("day") or row.get("turn") or (target or {}).get("role") in ("option", "menuitem") or DISMISS.search(name)):
+                taken = {_low(x) for r in out["recorded"] for x in ((r.get("target") or {}).get("name"), r["value"]) if x}
+                named = {_low(v) for v in params.values() if _low(v) not in name}
+                if "{" not in took and not (name and says_name(task, name)) or any(
+                        says_name(task, n) or any(says_name(n, v) for v in named) for n in {_low(n) for n in around.get("names") or []} - taken):
+                    step["of"] = around.get("said")
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:

@@ -154,12 +154,12 @@ def test_a_changed_route_stops_for_one_look_and_goes_on_by_itself(tmp_path, shop
     _foods(page)
     say = "On {u}/foods which {k} has the most of the mineral, and how many grams of protein does it have?"
     other = "In {u}/foods find the {k} richest in the mineral. Its protein in grams?"
-    actor = Planner([*MOST, {"note": "SAVED: Rye", "steps": [("click", ("link", "Rye"), "")]}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}],
+    actor = Planner([*MOST, {"note": "SAVED: Rye", "steps": [("click", ("link", "Rye"), "")]}, {"note": "SAVED: All values", "steps": [("click", ("link", "All values (per 100 g)"), "")]}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}],
                     lambda routes: {"steps": ["Bread foods", "?", ""], "params": ["kind=bread"], "whole": True})
     eng = _eng(tmp_path, actor)
     assert eng.act(say.format(u=shop.url, k="cheese"), f"{shop.url}/foods", fallback=False).answer == "5 g"
     r = eng.act(other.format(u=shop.url, k="bread"), f"{shop.url}/foods", fallback=False)
-    assert (r.answer, r.source, r.model_calls) == ("3 g", "action_like", 3), r.metadata  # the plan, the look, the reading
+    assert (r.answer, r.source, r.model_calls) == ("3 g", "action_like", 4), r.metadata  # the plan, a look at the list and at the page of another one, the reading
     assert "NOW: a saved route" in actor.seen[-1] and 'click link "All values (per 100 g)"' in actor.seen[-1]
     assert [s["target"]["name"] for s in r.metadata["trace"]["steps"]] == ["Bread foods", "Rye", "All values (per 100 g)"]
     eng.close()
@@ -271,11 +271,11 @@ def test_a_name_that_only_begins_the_same_is_another_thing(tmp_path, shop, page)
 def test_after_a_repaired_step_the_saved_ones_go_on(tmp_path, shop, page):  # noqa: F811
     _foods(page)
     say = "On {u}/foods which {k} has the most of the mineral, and how many grams of protein does it have?"
-    actor = Actor([*MOST, {"note": "SAVED: Rye", "steps": [("click", ("link", "Rye"), "")]}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}])
+    actor = Actor([*MOST, {"note": "SAVED: Rye", "steps": [("click", ("link", "Rye"), "")]}, {"note": "SAVED: All values", "steps": [("click", ("link", "All values (per 100 g)"), "")]}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}])
     eng = _eng(tmp_path, actor)
     assert eng.act(say.format(u=shop.url, k="cheese"), f"{shop.url}/foods", fallback=False).answer == "5 g"
     r = eng.act(say.format(u=shop.url, k="bread"), f"{shop.url}/foods", fallback=False)
-    assert (r.answer, r.source, r.model_calls) == ("3 g", "action_repair", 2), r.metadata  # there is no Gouda: one look, one reading
+    assert (r.answer, r.source, r.model_calls) == ("3 g", "action_repair", 3), r.metadata  # there is no Gouda: a look there and on the page of another one, one reading
     eng.close()
 
 
@@ -425,7 +425,7 @@ def test_a_step_that_was_not_done_is_not_ticked_off(tmp_path, shop, page):  # no
 
 def test_the_best_of_a_list_is_looked_for_again_once_the_list_says_something_else(tmp_path, shop, page):  # noqa: F811
     _foods(page)
-    actor = Actor([*MOST, {"note": "SAVED: Brie", "steps": [("click", ("link", "Brie"), "")]}, {"read": {"answer": "4 g", "evidence": "Protein: 4 g"}}])
+    actor = Actor([*MOST, {"note": "SAVED: Brie", "steps": [("click", ("link", "Brie"), "")]}, {"note": "SAVED: All values", "steps": [("click", ("link", "All values (per 100 g)"), "")]}, {"read": {"answer": "4 g", "evidence": "Protein: 4 g"}}])
     eng = _eng(tmp_path, actor)
     ask = lambda: eng.act(f"On {shop.url}/foods which cheese has the most of the mineral, and how many grams of protein does it have?", f"{shop.url}/foods", fallback=False)  # noqa: E731
     assert ask().answer == "5 g"
@@ -433,7 +433,7 @@ def test_the_best_of_a_list_is_looked_for_again_once_the_list_says_something_els
     assert (r.answer, r.model_calls) == ("5 g", 0), r.metadata  # the list is as it was
     page("/f/cheese", "<h1>Cheese</h1><a href=/f/cheese/brie>Brie</a> has 990 mg <a href=/f/cheese/gouda>Gouda</a> has 810 mg")
     r = ask()
-    assert (r.answer, r.source, r.model_calls) == ("4 g", "action_repair", 2), r.metadata
+    assert (r.answer, r.source, r.model_calls) == ("4 g", "action_repair", 3), r.metadata
     r = ask()
     assert (r.answer, r.model_calls) == ("4 g", 0), r.metadata
     eng.close()
@@ -472,6 +472,24 @@ def test_what_a_list_said_is_looked_at_again_whatever_the_words(tmp_path, shop, 
         if want == "$4":
             world(2, 9)
         r = eng.act(f"On {shop.url}/w: {say}", f"{shop.url}/w", fallback=False)
+        assert (r.answer, r.model_calls) == (want, calls), r.metadata
+    eng.close()
+
+
+@pytest.mark.parametrize("draw,role,other", [
+    (lambda n, v: "".join(f"<p><a href=/w/{x.lower()}>{x if i else f'<strong>{x}</strong>'}</a> {y}%</p>" for i, (x, y) in enumerate(zip(n, v))), "link", "Naan"),
+    (lambda n, v: f"<p>Rates, in order: {v[0]}%, {v[1]}%</p><div>" + "".join(f"<p><a href=/w/{x.lower()}>{x}</a></p>" for x in n) + "</div>", "link", "Naan"),
+    (lambda n, v: "".join(f"<p><a href=/w/{x.lower()}>{x}</a> {y}%</p>" for x, y in zip(n, v)), "link", "AB"),
+    (lambda n, v: "".join(f"<p><button onclick=\"document.body.innerHTML='<h1>{x}</h1><p>Fee: ${len(x)}</p>'\">{x}</button> {y}%</p>" for x, y in zip(n, v)), "button", "Naan"),
+], ids=["other markup", "rates elsewhere", "short name", "same page"])
+def test_a_pick_is_seen_however_the_page_draws_it(tmp_path, shop, page, draw, role, other):  # noqa: F811
+    for x in ("Rye", other):
+        page(f"/w/{x.lower()}", f"<h1>{x}</h1><p>Fee: ${len(x)}</p>")
+    click = lambda n: {"steps": [("click", (role, n), "")], "expect": "Fee: {answer}", "answer": f"${len(n)}"}  # noqa: E731
+    eng = _eng(tmp_path, Actor([click("Rye"), click(other)]))
+    for rates, want, calls in (((9, 2), "$3", 1), ((9, 2), "$3", 0), ((2, 9), f"${len(other)}", 1)):
+        page("/w", "<h1>Accounts</h1>" + draw(("Rye", other), rates))
+        r = eng.act(f"On {shop.url}/w: Between Rye and {other}, what is the fee of the one that pays the most?", f"{shop.url}/w", fallback=False)
         assert (r.answer, r.model_calls) == (want, calls), r.metadata
     eng.close()
 

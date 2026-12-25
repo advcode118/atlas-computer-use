@@ -854,15 +854,12 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
   return !!top && top !== e && e.closest('label').contains(top); }"""
 ITS_LABEL = "e => e.closest('label') || e.labels[0]"
 
-# What the choice of this one may have followed from: the list it stands in with others of its kind, or the whole page where
-# that speaks of it elsewhere as well. ``names``: of those others. No text: it stands alone, there was nothing to choose from.
-CHOICE_JS = """(e) => { const say = x => (x.innerText || x.value || '').replace(/\\s+/g, ' ').trim(), own = say(e), body = document.body;
-  const way = x => { let w = ''; for (; x && x !== body; x = x.parentElement) w += x.tagName + '>'; return w; }, mine = way(e);
-  const like = [...document.querySelectorAll(e.tagName)].slice(0, 3000).filter(x => way(x) === mine), times = t => own ? t.split(own).length - 1 : 0;
-  if (like.length < 2) return { text: '', names: [] };
-  let at = e; while (at !== body && at.parentElement && !(say(at) !== own && like.every(x => at.contains(x)))) at = at.parentElement;
-  const same = [...document.querySelectorAll('a,button')].filter(x => !at.contains(x) && say(x) === own).length;
-  return { text: say(times(say(body)) > times(say(at)) + same ? body : at), names: [...new Set(like.filter(x => x !== e).map(say))].filter(Boolean) }; }"""
+# What else could have been clicked, by name. ``form``: it is the one button of a form that something was put into, and no choice.
+CHOICE_JS = """(e) => { const say = x => (x.innerText || x.value || x.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+  const put = x => x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked : x.type === 'select-one' ? x.selectedIndex > 0 : x.type !== 'hidden' && x.value !== x.defaultValue;
+  const its = e.form ? [...e.form.elements] : [], sends = its.filter(x => ['submit', 'image'].includes(x.type));
+  const all = e.tagName === 'SELECT' ? [...e.options] : [...document.querySelectorAll('a,button,input[type=submit],input[type=button],[role=button],[role=link],[role=tab],label')].slice(0, 5000);
+  return { form: e.tagName !== 'SELECT' && sends.length === 1 && sends[0] === e && its.some(put), names: [...new Set(all.filter(x => x !== e).map(say))].filter(Boolean) }; }"""
 
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
 OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -2134,19 +2131,22 @@ class Tab:
             with contextlib.suppress(Exception):
                 self.on(work)
 
-    def choice(self, sel: str) -> dict[str, Any]:
-        """What the choice of the element at ``sel`` (none: of an address on the page) may have followed from, and the whole ``page``, as hashes."""
-        text = self.state()[1]
-        try:
-            got = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, CHOICE_JS)) if sel else {"text": text}
-        except Exception:  # noqa: BLE001 - it is gone
-            return {}
-        return {**got, **{k: hashlib.sha256(squash(t).encode()).hexdigest()[:16] for k, t in (("of", got["text"]), ("page", text))}}
+    def said(self) -> str:
+        """All the page says, as a hash. Not what its boxes hold: that is what was put there."""
+        return hashlib.sha256(squash("\n".join(x for x in self.state()[1].split("\n") if not x.startswith('Box "'))).encode()).hexdigest()[:16]
 
-    def same_choice(self, sel: str, of: str) -> bool:
-        """Does the page still say what it said when this one was chosen? A list may come a moment later."""
-        end = time.monotonic() + 2.0
-        while of not in ((now := self.choice(sel)).get("of"), now.get("page")):
+    def choice(self, sel: str) -> dict[str, Any]:
+        """What the page ``said`` when the element at ``sel`` (none: an address on it) was chosen, and what else there was to choose."""
+        try:
+            got = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, CHOICE_JS)) if sel else {}
+        except Exception:  # noqa: BLE001 - it is gone
+            got = {}
+        return {**got, "said": self.said()}
+
+    def says_still(self, said: str, most_s: float = 2.0) -> bool:
+        """Does the page say what it said when this was chosen? Some of it may come a moment later."""
+        end = time.monotonic() + most_s
+        while self.said() != said:
             if time.monotonic() > end:
                 return False
             self.on(lambda tab: tab.wait_for_timeout(150))
@@ -3638,7 +3638,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             asked_for = "{" in f"{step['target'].get('name')}{step['target'].get('near')}"  # then the page has changed, not the choice
             return False, "list_changed" if step.get("of") and not asked_for else "target_ambiguous" if got.get("n", 0) > 1 else "target_missing", info
         sel = got["sel"]
-    if check and step.get("of") and not tab.same_choice(sel, step["of"]):
+    if check and step.get("of") and not tab.says_still(step["of"]):
         return False, "list_changed", info
     value = fill_in(step.get("value") or "", values)
     if verb == "fill" and not str(value).strip() and _PLACE.search(str(step.get("value") or "")):
