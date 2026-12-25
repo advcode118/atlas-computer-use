@@ -353,7 +353,7 @@ def _words(text: str) -> set[str]:
 
 def _planned(done: list[str], asked: list[tuple[dict, str]]) -> int:
     """How many of the steps ``asked`` for were done, one for each; 0 when it was something else. One turn notes all there is to note on a page."""
-    kinds = [[v if v in ("fill", "keep") else "click" for v in vs] for vs in (done, [s["verb"] for s, _ in asked])]
+    kinds = [[v if v in ("fill", "keep", "scroll", "wait", "hover") else "click" for v in vs] for vs in (done, [s["verb"] for s, _ in asked])]
     if done and set(done) == {"keep"}:
         return len(list(itertools.takewhile(lambda v: v == "keep", kinds[1])))
     return len(done) if kinds[0] == kinds[1][:len(done)] else 0
@@ -787,7 +787,7 @@ class ActionRunner:
         target = step.get("target") or {}
         typed, value = step["verb"] in ("fill", "choose"), _words(_GAP.sub(" ", str(step.get("value") or "")))
         step = {**step, "old": bool(names & _words(str(target.get("name"))) or words & value or typed and value - now  # "LHR", when the task says Paris
-                                    or step["verb"] == "goto" and {x for x in value - now if x.isdigit()})}
+                                    or step["verb"] == "goto" and {x for x in value - now if x.isdigit() or re.search(rf"\b{x.upper()}\b", step["value"])})}
         others = lambda x: len(x) > 0 and (3 * len((words if typed else names) & x) >= len(x) or x <= words)  # noqa: E731 - a button's words may only be put another way ("Food groups")
         if not target or step["verb"] == "press" or target.get("type") == "search":
             return step
@@ -875,7 +875,7 @@ class ActionRunner:
             if text:  # "Magnesium" for "Magnesium (Mg)", or the other way about; "Kettle" is not "Kettle Pro"
                 bare = lambda x: _low(re.sub(r"\s*\([^()]*\)$", "", x))  # noqa: E731
                 lead = _low(text.removesuffix("...")) + " " if text.endswith(" ...") and step["target"].get("lead") else None  # "1940 ..." as in "1940 (13th)"
-                rest = lambda n, a: bool(re.search(r"[^\W\d_]{3,}", n[len(a):]))  # noqa: E731 - "(13th)", not "Qualifiers for juniors"
+                rest = lambda n, a: set(re.findall(r"[^\W\d_]{3,}", _low(n)[len(a):]))  # noqa: E731 - "(13th)", not "Qualifiers for juniors"
                 like = [e for e in tab.observe()["els"] if e["role"] == spec["role"] and (
                     _low(e["name"]).startswith(lead) and rest(e["name"], lead) <= rest(step["target"]["name"], step["target"]["lead"]) if lead else bare(e["name"]) == _low(text) or _low(e["name"]) == bare(text))]
                 if len(like) == 1:
