@@ -1147,6 +1147,8 @@ def part_of(typed: str, params: dict[str, str]) -> str:
             continue
         elif AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
             got.append("{" + name + ":joined}")
+        elif _PARTS["bare"](v) == typed:
+            got.append("{" + name + ":bare}")
         elif _PARTS["plain"](v) and _low(_PARTS["plain"](v)) == _low(typed):
             got.append("{" + name + ":plain}")
         elif typed.isdigit() and _PARTS["digits"](v) == typed:
@@ -1244,7 +1246,11 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
                                                         "{" + name + "}", x))
             continue
         forms = [(f, "{" + name + "}") for f in (*_written(v), *_written(v.lower()), *_written(v.upper()))]  # /file-extension/EPUB for "epub"
-        if plain := _PARTS["plain"](v):  # /2a9d8f for "#2a9d8f"
+        bare = _PARTS["bare"](v)
+        alone = not bare or [_PARTS["bare"](str(x)) for x in params.values()].count(bare) == 1  # not of item 1200 for $1,200
+        if alone and bare != v:  # ?amount=1200 for "$1,200"
+            forms.append((bare, "{" + name + ":bare}"))
+        if alone and (plain := _PARTS["plain"](v)):  # /2a9d8f for "#2a9d8f"
             forms += [(f, "{" + name + ":plain}") for f in (*_written(plain), *_written(plain.lower()), *_written(plain.upper()))]
         if (digits := _PARTS["digits"](v)) and digits != v and len(digits) >= 2:  # /416.html for "CWE-416"
             forms.append((digits, "{" + name + ":digits}"))
@@ -4247,6 +4253,8 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
         return None
     old_lines, lines = _lines(before), _lines(after)
     old, has_digit = {_low(x) for x in old_lines}, bool(re.search(r"\d", example))
+    if not has_digit and (not pre.strip() and post.strip()[:1].isalpha() or ":" not in pre and _low(pre + post).strip() in (_low(x).rstrip(": ") for x in lines)):
+        return None  # "{answer} Editor" is not "First Assistant Editor"
 
     def fits(v: str) -> bool:
         return bool(re.search(r"\w", v)) and len(v) <= 120 and (not has_digit or bool(re.search(r"\d", v)))

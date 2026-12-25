@@ -190,6 +190,58 @@ def test_another_part_of_a_film_beside_the_cinema_is_another_film(tmp_path, shop
           "open the cinema {0} and tell me when {1} starts", [(["Odeon Leeds", "Dune"], "18:00", 2), (["Odeon York", "Toy Story"], None, 0)])
 
 
+def test_an_amount_over_a_thousand_is_typed_as_a_box_for_numbers_takes_it(tmp_path, shop, page):
+    page("/tax", """<form action=/tax><input name=p aria-label=Price type=number><button>Work out</button></form><p id=o></p>
+        <script>const p = new URLSearchParams(location.search).get('p'); if (p) o.innerText = 'Tax due: ' + p / 10</script>""")
+    actor = Router([{"steps": [("fill", ("textbox", "Price"), "385000"), ("click", ("button", "Work out"), "")], "last": True, "params": {"price": "\u00a3385,000"}},
+                    {"read": {"answer": "38500", "evidence": "Tax due: 38500"}}], [["\u00a31,200,000"], ["\u00a3900"], ["750,000"]])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("what is the tax on a house of \u00a3385,000?", f"{shop.url}/tax", fallback=False).answer == "38500"
+    for task, want in (("tax on a house of \u00a31,200,000?", "120000"), ("the tax if I pay \u00a3900 for it", "90"), ("house for 750,000, tax?", "75000")):
+        r = eng.act(task, f"{shop.url}/tax", fallback=False)
+        assert (r.answer, actor.calls) == (want, 1), (task, r.metadata)
+    eng.close()
+
+
+@pytest.mark.parametrize("typed, value, answer, others", [
+    ("1,200", "$1,200", "Found: Lamp $1,200", [("$1,200", "Found: Lamp $1,200"), ("$2,500", "Found: Sofa $2,500")]),  # with the comma it was typed with
+    ("\u20ac1,200", "1,200", "Fee in euro: 1,200", [("1,200", "Fee in euro: 1,200"), ("2,500", "Fee in euro: 2,500")]),  # and with its sign
+    ("1200", "$1,200", "Found: Desk 1200", [("$1.200", None), ("$2,50,000", None)])])  # not one that can be read in two ways
+def test_an_amount_is_typed_again_as_it_was_typed(tmp_path, shop, page, typed, value, answer, others):
+    page("/box", """<input id=q aria-label=Price><button onclick="const v = q.value; o.innerText = v.includes('\u20ac') ? 'Fee in euro: ' + v.slice(1) :
+        'Found: ' + (['Lamp $1,200', 'Desk 1200', 'Sofa $2,500', 'Vase 2500'].find(x => x.includes(v)) || 'nothing')">Find</button><p id=o></p>""")
+    actor = Router([{"steps": [("fill", ("textbox", "Price"), typed), ("click", ("button", "Find"), "")], "last": True, "params": {"price": value}},
+                    {"read": {"answer": answer, "evidence": answer}}, *[{"impossible": "asked the model"}] * 4], [[v] for v, _ in others])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(f"find the price {value}", f"{shop.url}/box", fallback=False).answer == answer
+    for v, want in others:
+        assert eng.act(f"find the price {v}", f"{shop.url}/box", fallback=False).answer in (want, None), v
+    eng.close()
+
+
+@pytest.mark.parametrize("budget, item, other", [("$1,200", "1200", "1300"), ("$1,200", "1,200", "1,300"), ("$250", "250", "300")])
+def test_the_item_in_an_address_is_not_the_budget(tmp_path, shop, page, budget, item, other):
+    page("/list", "<input aria-label=Budget id=b><input aria-label=Item id=i><button onclick=\"t.innerText='found '+i.value+' for '+b.value\">Show</button><p id=t></p>")
+    page("/item", "<p id=o></p><script>const i = new URLSearchParams(location.search).get('id'); if (i) o.innerText = 'Price: $' + (+i - 100)</script>")
+    n = lambda x: int(x.replace(",", ""))  # noqa: E731
+    actor = Actor([{"steps": [("fill", ("textbox", "Budget"), budget), ("fill", ("textbox", "Item"), item), ("click", ("button", "Show"), "")]},
+                   {"steps": [("goto", None, f"{shop.url}/item?id={n(item)}")], "last": True, "params": {"budget": budget, "item": item}},
+                   {"read": {"answer": f"${n(item) - 100}", "evidence": f"Price: ${n(item) - 100}"}}, *[{"impossible": "asked the model"}] * 2])
+    eng = _eng(tmp_path, actor)
+    for x in (item, other):
+        assert eng.act(f"with a budget of {budget}, what is the price of item {x}?", f"{shop.url}/list", fallback=False).answer == f"${n(x) - 100}"
+    eng.close()
+
+
+def test_what_the_model_looks_for_is_shown_when_a_long_page_is_cut(tmp_path, shop, page):
+    page("/mixer", "<h1>Mixer</h1>" + "".join(f"<p>Review {i}: a fine thing, and it went well with the rest of what we have here</p>" for i in range(400)) + "<p>Height: 40 cm</p><p>Width: 38 cm</p><p>Weight: 9 kg</p><p>Depth: 33.5 cm</p>")
+    actor = Actor([{"steps": [("scroll", None, "Depth:")]}, {"done": True, "answer": "33.5 cm", "evidence": "Depth: 33.5 cm"}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("how many cm deep is the mixer?", f"{shop.url}/mixer", fallback=False).answer == "33.5 cm"
+    assert "Depth: 33.5" not in actor.seen[0] and "Depth: 33.5" in actor.seen[1]
+    eng.close()
+
+
 def _genre(page, shop):
     page("/books", "<p>Books</p>" + "".join(f"<a href='/book-{n.lower()}'>{n}</a> " for n in ("Dune", "Emma", "Ulysses", "Dracula")))
     for n, g in (("Dune", "sf"), ("Emma", "romance"), ("Ulysses", "novel"), ("Dracula", "horror")):

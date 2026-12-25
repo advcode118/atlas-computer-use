@@ -145,7 +145,7 @@ def makes(steps: Any, values: dict[str, str], task: str) -> dict[str, dict[str, 
     for n, v in values.items():
         parts = set(re.findall(r"\{" + re.escape(n) + r"(?::(\w+))?\}", said))
         if parts and re.search(r"\d", str(v)) and kind_of(v) in ("number", "code"):
-            out[n] = {**_make(v, task, any(re.fullmatch(r"n\d+of\d+", p) for p in parts)), "part": "plain" if "plain" in parts else "all" if parts == {""} else ""}
+            out[n] = {**_make(v, task, any(re.fullmatch(r"n\d+of\d+", p) for p in parts)), "part": "plain" if parts & {"plain", "bare"} else "all" if parts == {""} else ""}
     return out
 
 
@@ -398,8 +398,14 @@ def _count(text: str) -> int:
     return int(said.replace(",", "")) if re.fullmatch(r"[1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3})+", said) else 0
 
 
+def _bare(text: str) -> str:
+    """An amount as a box for numbers takes it: "385000" for "\u00a3385,000". "" for one that can be read in two ways ("1.200", "1,00,000")."""
+    m = re.fullmatch(r"[$\u00a3\u20ac\u00a5]? ?((?!0\d)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?) ?[$\u00a3\u20ac\u00a5]?", str(text).strip())
+    return m[1].replace(",", "") if m else ""
+
+
 NUMBER_FORMS: dict[str, Callable[[str], str]] = {
-    "grouped": lambda v: f"{n:,}" if (n := _count(v)) else "", "bare": lambda v: str(n) if (n := _count(v)) else ""}
+    "grouped": lambda v: f"{n:,}" if (n := _count(v)) else "", "bare": _bare}
 
 
 def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
