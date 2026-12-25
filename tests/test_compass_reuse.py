@@ -95,9 +95,23 @@ def test_a_part_of_a_value_that_was_typed_is_that_part_of_the_next_one(tmp_path,
                            {"read": {"answer": "1 Aug 1940", "evidence": "Launched: 1 Aug 1940"}}], "/boats", "find the submarine {0} and say when it was launched",
           [(["U-96"], "1 Aug 1940", 2), (["U-552"], "14 Sep 1940", 0)])
     assert part_of("96", {"boat": "U-96"}) == "{boat:digits}" and part_of("Kane", {"p": "Harry Kane"}) == "{p:last}"
-    assert not part_of("5", {"t": "5.5 years"}) and not part_of("5", {"t": "5 years"}) and not part_of("Kane", {"a": "Harry Kane", "b": "Will Kane"})
+    assert not part_of("5", {"t": "5.5 years"}) and part_of("5", {"t": "5 years"}) == "{t:count}" and not part_of("Kane", {"a": "Harry Kane", "b": "Will Kane"})
     assert fill_in("{t:digits}", {"t": "5.5 years"}) == "" and fill_in("/{n:last}", {"n": "Harry Kane"}) == "/Kane"
     assert _gaps({"v": "{boat:digits} {boat}"}) == ["boat"] and _renamed("{boat:digits}", {"boat": "b"}) == "{b:digits}"
+
+
+def test_each_number_with_a_unit_is_the_number_of_the_next_one_in_that_unit_only(tmp_path, shop, page):
+    page("/dose", """<input id=h aria-label="Height (cm)"><input id=w aria-label="Weight (kg)"><input id=n aria-label=Years>
+        <button onclick="o.innerText = 'Dose: ' + (+h.value + 2 * w.value + 3 * n.value) + ' units'">Work out</button><p id=o></p>""")
+    fill = lambda h, w, n, t="": {"steps": [("fill", ("textbox", "Height (cm)"), h), ("fill", ("textbox", "Weight (kg)"), w), ("fill", ("textbox", "Years"), n),  # noqa: E731
+                                      ("click", ("button", "Work out"), "")], "last": True, "params": {"height": f"{h} cm", "weight": f"{w} kg", "time": t or f"{n} years"}}
+    read = lambda x: {"read": {"answer": f"{x} units", "evidence": f"Dose: {x} units"}}  # noqa: E731
+    _asks(tmp_path, shop, [fill("178", "82", "5"), read(357), fill("180", "68", "7"), read(337), fill("180", "70", "1", "12 months"), read(323)], "/dose",
+          "work out the dose for a height of {0}, a weight of {1} and {2} of use",
+          [(["178 cm", "82 kg", "5 years"], "357 units", 2), (["165 cm", "66kg", "9 years"], "324 units", 0), (["201 cm", "104 kg", "12 years"], "445 units", 0),
+           (["180 cm", "150 lb", "7 years"], "337 units", 2), (["180 cm", "70 kg", "12 months"], "323 units", 3)])
+    assert [part_of(t, {"v": v}) for t, v in (("82", "82kg"), ("2", "2 juin"), ("5", "5 May"), ("6", "U-6"), ("82", "1,082 kg"))] == ["{v:count}", "", "", "", ""]
+    assert not part_of("82", {"a": "82 kg", "b": "82 cm"}) and fill_in("{v:count}", {"v": "71 juin"}) == ""
 
 
 def _genre(page, shop):

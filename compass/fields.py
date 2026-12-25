@@ -113,6 +113,13 @@ def only_counts(said: str, value: str) -> bool:
     return bool(got and _UNITS.get((got[2] or "").casefold()))
 
 
+def counted(value: str) -> str:
+    """The number alone of a number with its unit: "82" of "82 kg", also as "82kg" or without one."""
+    v = value.strip()
+    m = re.match(r"\d(?:[\d.,]*\d)?", v)
+    return m[0] if m and (m[0] == v or only_counts(v, m[0])) else ""
+
+
 def _same_unit(a: str, b: str) -> bool:
     return a == b or {a, b} in ({"pound", "lb"}, {"pound", "\u00a3"})
 

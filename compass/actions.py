@@ -37,7 +37,7 @@ from typing import Any, Callable, Collection
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, counted, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
@@ -1117,6 +1117,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
+    "count": counted,  # "82" for "82 kg"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
     **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
@@ -1135,7 +1136,11 @@ def part_of(typed: str, params: dict[str, str]) -> str:
         v = str(value)
         if _low(v) == _low(typed):
             return ""
-        if AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
+        if counted(v) == typed:
+            got.append("{" + name + ":count}")
+        elif len(typed) < 2:
+            continue
+        elif AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
             got.append("{" + name + ":joined}")
         elif _PARTS["plain"](v) and _low(_PARTS["plain"](v)) == _low(typed):
             got.append("{" + name + ":plain}")
