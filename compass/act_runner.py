@@ -342,7 +342,8 @@ def best_by_place(skill: dict) -> bool:
         lead_words = [w for w in re.findall(r"[^\W\d_]{3,}", re.split(r"[\d{]", pre)[0])
                       if w not in ("the", "and", "for", "with", "from", "that", "this", "its", "all", "are", "per", "high", "low", "max", "min") and not best.fullmatch(w)]
         sum_words = set(re.findall(r"[^\W\d_]{3,}", summary))
-        if (lead_gap and lead_gap[1] not in acting) or (lead_words and all(w in sum_words or any(fields.same_month(w, sw) for sw in sum_words) for w in lead_words)):
+        if (lead_gap and lead_gap[1] not in acting) or (lead_words and all(
+                w in sum_words or any(fields.same_month(w, sw) or (fields._month(w) and fields._month(w) == fields._month(sw)) for sw in sum_words) for w in lead_words)):
             return False  # "the mean daily maximum in July": the task names the row
         if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
             return True  # "the highest temperature in {city}" was in the row of July there
