@@ -2473,8 +2473,8 @@ class ActionRunner:
                 answer_spec.pop(k, None)
         for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday", "9th of Av, 5700 = Tue, ": another date is another day of the week
             if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec[k]):
-                for (n, v), (m, w) in itertools.permutations(params.items(), 2):  # only as a date: the "1st place" of race 1 stays
-                    if re.fullmatch(r"\d\d?", v) and w.isalpha():
+                for (n, v), (m, w) in itertools.permutations(params.items(), 2):  # only where the task has them as a date: "1st place", or "1st of April" for account 1, stays
+                    if re.fullmatch(r"\d\d?", v) and w.isalpha() and re.search(rf"(?<![\w.,]){v} (?:of )?{w}(?!\w)|(?<!\w){w} {v}(?!\w)", task):
                         answer_spec[k] = re.sub(rf"(?<![\w.,]){v}(?:st|nd|rd|th) of (?:{w}|\{{{m}\}})(?!\w)", f"{{{n}}}{{*:th}} of {{{m}}}", answer_spec[k])
                 answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
         if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
