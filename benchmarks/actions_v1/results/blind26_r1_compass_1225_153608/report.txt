@@ -1,0 +1,12 @@
+all          n= 60 right= 58 wrong= 1 unsure= 1 mean= 10.53s med=  8.55s p90= 16.67s $0.8146 calls=140
+first visit  n= 11 right= 11 wrong= 0 unsure= 0 mean= 13.19s med= 11.63s p90= 18.88s $0.2006 calls=30
+repeats      n= 44 right= 42 wrong= 1 unsure= 1 mean= 10.16s med=  7.12s p90= 14.48s $0.5680 calls=100
+exact        n= 11 right= 11 wrong= 0 unsure= 0 mean=  4.79s med=  4.25s p90=  7.39s $0.0000 calls=0
+same shape   n= 11 right= 10 wrong= 1 unsure= 0 mean= 10.23s med=  9.66s p90= 13.90s $0.1232 calls=24
+reworded     n= 11 right= 10 wrong= 0 unsure= 1 mean= 16.02s med=  8.74s p90= 16.84s $0.3326 calls=48
+related      n=  5 right=  5 wrong= 0 unsure= 0 mean=  7.92s med=  6.33s p90=  9.32s $0.0460 calls=10
+first visit: mean 1.92s of loading pages (2.2 pages), 11.27s without it
+repeats: mean 1.08s of loading pages (2.4 pages), 9.07s without it
+failure classes: first_step=1, misunderstanding=1
+  i7_film_crew_03 wrong action_pieces class=misunderstanding failure= at=None 'First Assistant' | want Michael Bradsell | 
+  i8_kitchen_size_04 unsure unsure class=first_step failure=turn_limit at=None None | want 33.5 | stopped after sending data: turn_limit

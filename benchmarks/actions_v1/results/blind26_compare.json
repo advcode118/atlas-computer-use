@@ -1,0 +1,270 @@
+{
+ "pairs": 60,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 60,
+   "right": 58,
+   "wrong": 1,
+   "unsure": 1,
+   "mean_s": 10.53,
+   "median_s": 8.55,
+   "p90_s": 16.67,
+   "usd": 0.8146
+  },
+  "browser_use": {
+   "n": 60,
+   "right": 58,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 18.28,
+   "median_s": 16.72,
+   "p90_s": 25.71,
+   "usd": 2.0228
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 11,
+   "right": 11,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 13.19,
+   "median_s": 11.63,
+   "p90_s": 18.88,
+   "usd": 0.2006
+  },
+  "browser_use": {
+   "n": 11,
+   "right": 10,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 19.38,
+   "median_s": 16.84,
+   "p90_s": 28.21,
+   "usd": 0.3482
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 44,
+   "right": 42,
+   "wrong": 1,
+   "unsure": 1,
+   "mean_s": 10.16,
+   "median_s": 7.12,
+   "p90_s": 14.48,
+   "usd": 0.568
+  },
+  "browser_use": {
+   "n": 44,
+   "right": 43,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 18.3,
+   "median_s": 16.81,
+   "p90_s": 25.24,
+   "usd": 1.5433
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 7.92,
+   "median_s": 6.33,
+   "p90_s": 9.32,
+   "usd": 0.046
+  },
+  "browser_use": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.64,
+   "median_s": 16.6,
+   "p90_s": 17.29,
+   "usd": 0.1313
+  }
+ },
+ "bars": {
+  "1_accuracy_within_5pct": true,
+  "2_first_visit_within_1.25x": true,
+  "2_first_visit_cost_within_1.2x": true,
+  "3_repeats_3x_faster": false,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_cost": 0.58,
+  "first_visit_speed": 1.47,
+  "repeat_speed": 1.8,
+  "repeat_cost": 2.72,
+  "total_cost": 2.48
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:i11_ship_length_03",
+   "at": 0,
+   "why": "off_route",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i11_ship_length_04",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i1_shelf_life_03",
+   "at": 3,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i2_dollar_value_04",
+   "at": 3,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i2_dollar_value_05",
+   "at": 0,
+   "why": "off_route",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i3_act_number_03",
+   "at": 5,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i3_act_number_04",
+   "at": 5,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i3_act_number_05",
+   "at": 5,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i5_driver_origin_03",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i5_driver_origin_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i5_driver_origin_05",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i6_metal_stiffness_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i6_metal_stiffness_05",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i7_film_crew_04",
+   "at": 5,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i7_film_crew_05",
+   "at": 5,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i7_film_crew_06",
+   "at": 5,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i8_kitchen_size_03",
+   "at": 3,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i9_plaque_street_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:i7_film_crew_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "First Assistant",
+   "want": "Michael Bradsell"
+  },
+  {
+   "row": "r0:i8_kitchen_size_04",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "turn_limit",
+   "at": null,
+   "answer": null,
+   "want": "33.5"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:i10_property_tax_01",
+   "grade": "wrong",
+   "answer": "The [gov.wales Land Transaction Tax calculator](https://www.gov.wales/land-transaction-tax-calculator) shows **£9,600.00",
+   "want": "9,600",
+   "reason": ""
+  },
+  {
+   "row": "r0:i10_property_tax_05",
+   "grade": "wrong",
+   "answer": "The [GOV.WALES Land Transaction Tax calculator](https://www.gov.wales/land-transaction-tax-calculator) shows **£43,250.0",
+   "want": "43,250",
+   "reason": ""
+  }
+ ]
+}
