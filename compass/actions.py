@@ -4125,9 +4125,9 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +
                             _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post") + r"(?:\[\d+\])*$", re.I)
             every = [(m.group(1).strip(), x) for x in lines if (m := rx.match(x)) and m.group(1).strip()]
-            if spec.get("aside") and len(every) > 1 and re.search(r"\d", every[0][0]):  # only right under it is it about the same thing
-                under = lines[lines.index(every[0][1]) + 1:][:1]
-                every = [(v, x) for v, x in every if x not in under or re.search(r"\d", v) or not _low(v).startswith(spec["aside"])]
+            if spec.get("aside") and not vary and every and re.search(r"\d", every[0][0]):  # only right under it is it about the same thing
+                under = line_under([every[0][1], 1], text, {})
+                every = [(v, x) for v, x in every if x != under or re.search(r"\d", v) or not _low(v).startswith(spec["aside"])]
             if every:
                 if every_one is not None:
                     every_one += [x for x, _ in every]

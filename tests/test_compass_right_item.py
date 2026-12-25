@@ -50,13 +50,14 @@ def test_ordinals_weekdays_and_the_sentence_beside():
     assert said_aside({**bmi, "pre": ""}, "Your BMI is 25.9", text.format("25.9", "overweight"), {}) == ""
     for page, lines in ((text.format("31.2", "obese"), 1), ("Your BMI is in the news\nYour BMI is 31.2", 2), ("Your BMI is 31.2\nToday\nYour BMI is in the news", 2)):
         every: list[str] = []
-        read_answer({**bmi, "aside": "in the "}, page, {}, every_one=every)
+        read_answer({**bmi, "aside": "in the ", "fresh": True}, page, {}, "Today", every_one=every)
         assert len(every) == lines, page  # elsewhere than right under it, which of them is meant is not known
 
 
 @pytest.mark.parametrize("task, new, line, answer, page, wrong", [
     ("Who finished in 1st place in race {} in {}?", ("2", "1982"), "1970 1st place: Adams", "Adams", "1982 2nd place: Brown", "Brown"),
-    ("What was the revenue in Australia for store {} in {}?", ("NZ", "1982"), "1970 revenue in AU, millions: 120", "120", "1982 revenue in NZ, millions: 250", "250")])
+    ("Who finished in first place in race {} in {}?", ("2", "1982"), "1970 1st place: Adams", "Adams", "1982 2nd place: Brown", "Brown"),
+    ("What was the revenue in Australia for store {} in {}?", ("NZ", "1982"), "1970 revenue in AU, 1000s: 120", "120", "1982 revenue in NZ, 1000s: 250", "250")])
 def test_words_that_only_look_like_a_value_stay(made, site, task, new, line, answer, page, wrong):  # noqa: F811
     old = ("1" if "race" in task else "AU", "1970")
     url, _ = site(lambda path, q, _: f"<h1>Archive</h1><p>{line if '1970' in path else page if '1982' in path else ''}</p>")
@@ -64,6 +65,16 @@ def test_words_that_only_look_like_a_value_stay(made, site, task, new, line, ans
     with made(a) as e:
         assert e.act(task.format(*old), url, fallback=False).answer == answer
         assert again(e, a, task.format(*new), url).answer != wrong
+
+
+def test_a_date_with_another_day_and_month(made, site):  # noqa: F811
+    days = {"/9/Av/5700": "9th of Av, 5700 = Tue, 13 August 1940", "/3/Tevet/5722": "3rd of Tevet, 5722 = Sun, 10 December 1961"}
+    url, _ = site(lambda path, q, _: f"<h1>Dates</h1><p>{days.get(path, '')}</p>")
+    a = Actor([{"steps": [("goto", None, url + "9/Av/5700")]}, {"done": True, "answer": "13 August 1940", "evidence": days["/9/Av/5700"], "params": {"day": "9", "month": "Av", "year": "5700"}}])
+    with made(a) as e:
+        assert e.act("Which date is 9 Av 5700?", url, fallback=False).answer == "13 August 1940"
+        got = again(e, a, "Which date is 3 Tevet 5722?", url)
+        assert (got.answer, got.model_calls) == ("10 December 1961", 0), got
 
 
 def test_a_line_that_holds_the_same_words_is_not_the_line(made, site):  # noqa: F811

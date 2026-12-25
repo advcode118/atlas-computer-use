@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import inspect
+import itertools
 import json
 import os
 import re
@@ -2472,11 +2473,9 @@ class ActionRunner:
                 answer_spec.pop(k, None)
         for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday", "9th of Av, 5700 = Tue, ": another date is another day of the week
             if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec[k]):
-                for n, v in params.items():
-                    if len(v) < 3 and v.isdigit() and not (re.search(rf"(?<!\w){v}(?:st|nd|rd|th)(?!\w)", task) and re.search(rf"(?<!\w){v}(?!\w)", task)):  # "1st place in race 1"
-                        answer_spec[k] = re.sub(rf"(?<![\w.,]){v}(?:st|nd|rd|th)(?!\w)", "{" + n + "}{*:th}", answer_spec[k])
-                    elif len(v) == 2 and v.isalpha():
-                        answer_spec[k] = re.sub(rf"(?<!\w){v}(?=, \d)", "{" + n + "}", answer_spec[k])
+                for (n, v), (m, w) in itertools.permutations(params.items(), 2):  # only as a date: the "1st place" of race 1 stays
+                    if re.fullmatch(r"\d\d?", v) and w.isalpha():
+                        answer_spec[k] = re.sub(rf"(?<![\w.,]){v}(?:st|nd|rd|th) of (?:{w}|\{{{m}\}})(?!\w)", f"{{{n}}}{{*:th}} of {{{m}}}", answer_spec[k])
                 answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
         if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
             answer_spec["over"] = over
