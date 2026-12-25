@@ -5,6 +5,8 @@ import json
 import re
 import time
 
+import pytest
+
 from compass import actions as pageweb
 from compass.act_agent import AgentActions
 from compass.pieces import join, pieces_for, pieces_of
@@ -438,9 +440,9 @@ def test_the_best_of_a_list_is_looked_for_again_once_the_list_says_something_els
 
 
 def test_a_pick_is_not_taken_over_where_the_list_has_changed(tmp_path, shop, page):  # noqa: F811
-    """The start page changed too, so the saved steps go on after a repair. And a pick between two that the task names."""
+    """The first link has another name too, so the saved steps go on after a repair. And a pick between two that the task names."""
     def world(n, *foods):
-        page("/w", f"<h1>Welcome</h1><p>Visitor {n}</p><a href=/w/list>List</a>")
+        page("/w", f"<h1>Welcome</h1><p>Visitor {n}</p>" + ("<a href=/w/list>List</a>" if n == 1 else "<p><button onclick=\"location='/w/list'\">All of them</button></p>"))
         page("/w/list", "<h1>List</h1>" + "".join(f"<p><a href=/w/{f.lower()}>{f}</a> {v} mg</p>" for f, v in foods))
         for f, _ in foods:
             page(f"/w/{f.lower()}", f"<h1>{f}</h1><p>Protein: {len(f)} g</p>")
@@ -448,7 +450,7 @@ def test_a_pick_is_not_taken_over_where_the_list_has_changed(tmp_path, shop, pag
     for i, ask in enumerate(("how much protein has the food with the most iron?", "Which has more iron, Rye or Naan, and how much protein is in it?")):
         world(1, ("Rye", 9), ("Naan", 2))
         (tmp_path / str(i)).mkdir()
-        eng = _eng(tmp_path / str(i), Actor([click("List"), click("Rye", expect="Protein: {answer}", answer="1 g"), click("List", note="SAVED: list"), click("Naan", expect="Protein: {answer}", answer="1 g")]))
+        eng = _eng(tmp_path / str(i), Actor([click("List"), click("Rye", expect="Protein: {answer}", answer="1 g"), {"steps": [("click", ("button", "All of them"), "")], "note": "SAVED: list"}, click("Naan", expect="Protein: {answer}", answer="1 g")]))
         assert eng.act(f"On {shop.url}/w {ask}", f"{shop.url}/w", fallback=False).answer == "3 g"
         world(2, ("Rye", 9), ("Naan", 20))
         r = eng.act(f"On {shop.url}/w {ask}", f"{shop.url}/w", fallback=False)
@@ -456,9 +458,31 @@ def test_a_pick_is_not_taken_over_where_the_list_has_changed(tmp_path, shop, pag
         eng.close()
 
 
-def test_interest_is_not_the_most_of_anything():
-    from compass.act_runner import A_PICK
-    assert not any(A_PICK.search(x) for x in ("how much interest do I pay", "the forest of Budapest", "a request in the Midwest", "Mount Everest",
-                                                "how many dollars more is the Toaster than the Kettle"))
-    assert all(A_PICK.search(x) for x in ("the lowest interest", "the newest one", "the tallest tree", "the latest entry", "which is richer in iron than the other",
-                                            "which account pays more interest than the others", "which costs more than the rest", "the maximum price", "the cheaper of the two"))
+@pytest.mark.parametrize("say", ["What is the fee for the account paying over 8% interest?", "Between Rye and Naan, what is the fee of the one that pays the most?",
+                                 "Which pays more interest than the others, and what is its fee?"])
+def test_what_a_list_said_is_looked_at_again_whatever_the_words(tmp_path, shop, page, say):  # noqa: F811
+    def world(rye, naan):
+        page("/w", "<h1>Accounts</h1>" + "".join(f"<p><a href=/w/{n.lower()}>{n}</a> {v}%</p>" for n, v in (("Rye", rye), ("Naan", naan))))
+    world(9, 2)
+    page("/w/rye", "<h1>Rye</h1><p>Fee: $3</p>")
+    page("/w/naan", "<h1>Naan</h1><p>Fee: $4</p>")
+    click = lambda n, a: {"steps": [("click", ("link", n), "")], "expect": "Fee: {answer}", "answer": a}  # noqa: E731
+    eng = _eng(tmp_path, Actor([click("Rye", "$3"), click("Naan", "$4")]))
+    for want, calls in (("$3", 1), ("$3", 0), ("$4", 1)):
+        if want == "$4":
+            world(2, 9)
+        r = eng.act(f"On {shop.url}/w: {say}", f"{shop.url}/w", fallback=False)
+        assert (r.answer, r.model_calls) == (want, calls), r.metadata
+    eng.close()
+
+
+def test_opening_what_the_task_names_or_sending_a_form_is_no_pick(tmp_path, shop, page):  # noqa: F811
+    """The page before it may then say something else each time."""
+    page("/w/r", "<h1>Rye</h1><a href=/w/rye>Rye</a><a href=/w/naan>Naan</a>")
+    page("/w/rye", "<h1>Rye</h1><p>Fee: $3</p>")
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Search"), "")]}, {"steps": [("click", ("link", "Rye"), "")], "expect": "Fee: {answer}", "answer": "$3"}]))
+    for n, calls in ((1, 2), (2, 0)):
+        page("/w", f"<h1>Start</h1><p>Visitor {n}</p><form action=/w/r><button>Search</button></form>")
+        r = eng.act(f"On {shop.url}/w what is the fee of Rye?", f"{shop.url}/w", fallback=False)
+        assert (r.answer, r.model_calls) == ("$3", calls), r.metadata
+    eng.close()
