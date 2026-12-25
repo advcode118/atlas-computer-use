@@ -3635,11 +3635,9 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
     number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
     out = []
-    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*(?::\w+)?\})", template)):
+    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*\}|\{\*:day\})", template)):
         if piece == "{*:day}":
             out.append(r"\b(?:(?:mon|fri|sun)(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|sat(?:urday)?)\b")
-        elif piece == "{*:th}":
-            out.append("(?:st|nd|rd|th)")
         elif piece == "{*}":
             out.append(r"[^\n]{1,60}?")
         elif i % 2 and fill_in(piece, values) != piece:
