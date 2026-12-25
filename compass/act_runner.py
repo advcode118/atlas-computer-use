@@ -264,21 +264,21 @@ A_FULL_NAME = re.compile(r"[^\W\d_]{2,}.*?[\W_][^\W\d_]{2,}|[a-z] \w*\d|\d\w* [^
 
 
 def longer_name(heading: str, name: str, known: set[str]) -> bool:
-    """Whether the heading names something else that is called nearly so: "iPhone 15 Pro", "Paris, Texas", "Son of Nigel Short". A word that is
+    """Whether the heading names something else that is called nearly so: "iPhone 15 Pro", "iPhone 15 case", "Paris, Texas", "Son of Nigel Short". A word that is
     ``known`` from the task or the line is none, nor is one that only talks about it: "Here's the past tense of teach? The word is"."""
     word, plain = r"[^\W_]+|(?<=\w)\+", any(c.islower() for c in heading) and any(c.isupper() for c in heading)
     ws, v = list(re.finditer(word, heading)), re.findall(word, _low(name))
-    has = lambda i: 0 <= i < len(ws) and (x := ws[i][0]) and _low(x) not in known and (not plain or not x[0].islower())  # noqa: E731
+    has = lambda i, low=False: 0 <= i < len(ws) and (x := ws[i][0]) and _low(x) not in known and (low or not plain or not x[0].islower())  # noqa: E731
     for i in range(len(ws) - len(v) + 1):
         if [_low(w[0]) for w in ws[i:i + len(v)]] != v:
             continue
         j, last = i - 1, i + len(v) - 1
         joined = lambda a, b: 0 <= a and b < len(ws) and not re.search(r"[?.!:;|\u2013\u2014]|- | -", heading[ws[a].end():ws[b].start()])  # noqa: E731
-        if joined(last, last + 1) and has(last + 1) or joined(j, i) and has(j):
+        if joined(last, last + 1) and has(last + 1, True) or joined(j, i) and has(j):
             return True
         while joined(j, j + 1) and _low(ws[j][0]) in ("of", "the", "a", "an", "to", "and"):
             j -= 1
-        if j < i - 1 and joined(j, j + 1) and has(j):
+        if j < i - 1 and joined(j, j + 1) and has(j, True):
             return True
     return False
 
@@ -351,6 +351,11 @@ def says_number(text: str, value: str) -> bool:
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
 
 
+# "in July", "for economy": one row and no other, so not "in June or July", "(June-August)", "in July, August"; "in July and tell me ..." is one
+ONE_ROW = (r"\b(?:in|for|during|of|on|at) (?:the |a )?%s\b(?! ?[-\u2013/&]| (?:to|or|until|till|through|versus|vs)\b|(?:,| and),? (?!(?:and |then |also )*"
+           r"(?:tell|give|report|return|say|find|show|read|look|open|get|list|name|note|write|search|enter|go|check|what|which|how|its|the|in)\b))")
+
+
 def best_by_place(skill: dict) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
     one may well stand first because the list is in that order."""
@@ -365,12 +370,8 @@ def best_by_place(skill: dict) -> bool:
         lead_gap = re.match(r"^\{(\w+)\}(?!\w)", pre)
         lead_words = [w for w in re.findall(r"[^\W\d_]{3,}", re.split(r"[\d{]", pre)[0])
                       if w not in ("the", "and", "for", "with", "from", "that", "this", "its", "all", "are", "per", "high", "low", "max", "min") and not best.fullmatch(w)]
-        sum_words = set(re.findall(r"[^\W\d_]{3,}", _GAP.sub(" ", summary)))
-        # "between June and August", "economy or business": it names several rows, and which one is best is another matter in each place
-        several = re.search(r"\b(?:between|or|through|until|till|versus|vs)\b|\bfrom\b.*\bto\b|\band (?!(?:then |also )?(?:tell|give|report|return|say|find|show|read|look|open|get|list|name|note|write|search|enter|go|check|what|its|the)\b)",
-                            _GAP.sub(" ", summary))
-        if (lead_gap and lead_gap[1] not in acting) or (lead_words and not several and all(
-                w in sum_words or any(fields.same_month(w, sw) or (fields._month(w) and fields._month(w) == fields._month(sw)) for sw in sum_words) for w in lead_words)):
+        said = [[x for x in set(re.findall(r"[^\W\d_]{3,}", _GAP.sub(" ", summary))) if x == w or fields._month(w) and fields._month(w) == fields._month(x)] for w in lead_words]
+        if lead_gap and lead_gap[1] not in acting or said and all(said) and any(re.search(ONE_ROW % x, summary) for x in said[0]):
             return False  # "the mean daily maximum in July": the task names the row
         if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
             return True  # "the highest temperature in {city}" was in the row of July there

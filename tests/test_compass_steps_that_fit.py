@@ -215,7 +215,10 @@ def test_a_link_has_every_word_that_the_task_asks_for(was, name, values, task, s
 
 
 @pytest.mark.parametrize("task, best", [("highest temperature in {city} between June and August", True), ("highest temperature in {city} in June or August", True),
-                                        ("highest temperature in {city} in July and August", True), ("open {city} and tell me the highest temperature in August", False)])
+                                        ("highest temperature in {city} in July and August", True), ("open {city} and tell me the highest temperature in August", False),
+                                        ("highest temperature in {city}, June to August", True), ("highest temperature in {city} in summer (June-August)", True),
+                                        ("highest temperature in {city} in June, July, August", True), ("highest temperature in {city} in August, July", True),
+                                        ("find the highest temperature in August and tell me it for {city}", False), ("highest temperature for aug in {city}", False)])
 def test_a_task_that_names_several_rows_names_none(task, best):
     el = {"sel": "table > tr:nth-child(3) > td", "col": "Highest"}
     assert best_by_place({"summary": task, "answer": {"el": el, "pre": "August "}, "steps": [], "start_url": "http://x/"}) is best
