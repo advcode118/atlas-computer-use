@@ -504,3 +504,25 @@ def test_opening_what_the_task_names_or_sending_a_form_is_no_pick(tmp_path, shop
         r = eng.act(f"On {shop.url}/w what is the fee of Rye?", f"{shop.url}/w", fallback=False)
         assert (r.answer, r.model_calls) == ("$3", calls), r.metadata
     eng.close()
+
+
+@pytest.mark.parametrize("draw,step", [
+    ("<label><input type=radio name=a onchange=\"show('{x}')\">{x}</label> {y}%", ("check", ("radio", "{x}"), "")),
+    ("<button onclick=\"show('{x}')\">{x}</button> {y}%", ("click", ("button", "{x}"), "")),
+    ("<a href=/w/{x}>{x}</a> {y}%", ("press", ("link", "{x}"), "Enter")),
+], ids=["ticked", "opened in place", "Enter on a link"])
+def test_a_pick_after_the_offers_were_opened_on_the_same_page_is_looked_at_again(tmp_path, shop, page, draw, step):  # noqa: F811
+    def world(*rates):
+        page("/w", "<h1>Accounts</h1><button onclick=\"document.getElementById('o').hidden=false\">Show offers</button><div id=o hidden>" + "".join(
+            f"<p>{draw.format(x=x, y=y)}</p>" for x, y in zip(("Rye", "Naan"), rates)) + "</div><p id=f></p><script>function show(x) { document.getElementById('f').textContent = 'Fee: $' + x.length }</script>")
+    for x in ("Rye", "Naan"):
+        page(f"/w/{x}", f"<h1>{x}</h1><p>Fee: ${len(x)}</p>")
+    pick = lambda x: {"steps": [(step[0], (step[1][0], x), step[2])], "expect": "Fee: {answer}", "answer": f"${len(x)}"}  # noqa: E731
+    world(9, 2)
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Show offers"), "")]}, pick("Rye"), pick("Naan")]))
+    for want, calls in (("$3", 2), ("$3", 0), ("$4", 1)):
+        if want == "$4":
+            world(2, 9)
+        r = eng.act(f"On {shop.url}/w: what is the fee for the account paying over 8% interest?", f"{shop.url}/w", fallback=False)
+        assert (r.answer, r.model_calls) == (want, calls), r.metadata
+    eng.close()
