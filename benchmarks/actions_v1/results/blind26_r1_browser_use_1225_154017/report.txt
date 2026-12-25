@@ -1,0 +1,11 @@
+all          n= 60 right= 58 wrong= 2 unsure= 0 mean= 18.28s med= 16.72s p90= 25.71s $2.0228 calls=376
+first visit  n= 11 right= 10 wrong= 1 unsure= 0 mean= 19.38s med= 16.84s p90= 28.21s $0.3482 calls=64
+repeats      n= 44 right= 43 wrong= 1 unsure= 0 mean= 18.30s med= 16.81s p90= 25.24s $1.5433 calls=287
+exact        n= 11 right= 11 wrong= 0 unsure= 0 mean= 17.95s med= 15.37s p90= 24.91s $0.3775 calls=71
+same shape   n= 11 right= 11 wrong= 0 unsure= 0 mean= 18.34s med= 17.21s p90= 25.71s $0.3910 calls=74
+reworded     n= 11 right= 11 wrong= 0 unsure= 0 mean= 17.75s med= 19.10s p90= 21.76s $0.3922 calls=70
+related      n=  5 right=  5 wrong= 0 unsure= 0 mean= 15.64s med= 16.60s p90= 17.29s $0.1313 calls=25
+first visit: mean 2.25s of loading pages (2.9 pages), 17.14s without it
+repeats: mean 1.28s of loading pages (2.7 pages), 17.03s without it
+  i10_property_tax_01 wrong browser_use class=- failure=- at=None 'The [gov.wales Land Transaction Tax calculator](https://www.gov.wales | want 9,600 | 
+  i10_property_tax_05 wrong browser_use class=- failure=- at=None 'The [GOV.WALES Land Transaction Tax calculator](https://www.gov.wales | want 43,250 | 

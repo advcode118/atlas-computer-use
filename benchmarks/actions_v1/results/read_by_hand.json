@@ -70,5 +70,7 @@
 {"set": "blind25", "arm": "browser_use", "id": "i10_tide_height_04", "why": "the right value in an answer longer than the grader allows"},
 {"set": "blind25", "arm": "browser_use", "id": "i11_adult_bmi_05", "why": "the right value in an answer longer than the grader allows"},
 {"set": "blind25", "arm": "browser_use", "id": "i10_tide_height_05", "why": "the right value in an answer longer than the grader allows"},
-{"set": "blind25", "arm": "compass", "id": "i10_tide_height_03", "why": "6.773 for 6.77"}
+{"set": "blind25", "arm": "compass", "id": "i10_tide_height_03", "why": "6.773 for 6.77"},
+{"set": "blind26", "arm": "browser_use", "id": "i10_property_tax_01", "why": "the right value in an answer longer than the grader allows"},
+{"set": "blind26", "arm": "browser_use", "id": "i10_property_tax_05", "why": "the right value in an answer longer than the grader allows"}
 ]

@@ -1,0 +1,485 @@
+{
+ "version": 26,
+ "blind": [
+  {
+   "id": "i1_shelf_life_01",
+   "family": "i1_shelf_life",
+   "role": "learn",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "On stilltasty.com, how long does homemade hummus keep in the refrigerator? Give the time range as the site writes it.",
+   "expected": "4-7 days"
+  },
+  {
+   "id": "i1_shelf_life_02",
+   "family": "i1_shelf_life",
+   "role": "exact",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "On stilltasty.com, how long does homemade hummus keep in the refrigerator? Give the time range as the site writes it.",
+   "expected": "4-7 days"
+  },
+  {
+   "id": "i1_shelf_life_03",
+   "family": "i1_shelf_life",
+   "role": "sibling",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "On stilltasty.com, how long does homemade pesto keep in the refrigerator? Give the time range as the site writes it.",
+   "expected": "4-5 days"
+  },
+  {
+   "id": "i1_shelf_life_04",
+   "family": "i1_shelf_life",
+   "role": "reworded",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "I have opened a plastic tub of spreadable cream cheese. According to stilltasty.com, for how long will it stay good in the fridge? Quote the range the way the site puts it.",
+   "expected": "1-2 weeks"
+  },
+  {
+   "id": "i1_shelf_life_05",
+   "family": "i1_shelf_life",
+   "role": "casual",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "stilltasty.com - opened jar of shop bought mayo, how long in the fridge? just the range like they write it",
+   "expected": "2-3 months"
+  },
+  {
+   "id": "i2_dollar_value_01",
+   "family": "i2_dollar_value",
+   "role": "learn",
+   "start_url": "https://www.in2013dollars.com/",
+   "task": "Use the US inflation calculator on in2013dollars.com: what is $50 in 1965 worth in 2015? Give the amount in dollars and cents.",
+   "expected": "$376.22"
+  },
+  {
+   "id": "i2_dollar_value_02",
+   "family": "i2_dollar_value",
+   "role": "exact",
+   "start_url": "https://www.in2013dollars.com/",
+   "task": "Use the US inflation calculator on in2013dollars.com: what is $50 in 1965 worth in 2015? Give the amount in dollars and cents.",
+   "expected": "$376.22"
+  },
+  {
+   "id": "i2_dollar_value_03",
+   "family": "i2_dollar_value",
+   "role": "sibling",
+   "start_url": "https://www.in2013dollars.com/",
+   "task": "Use the US inflation calculator on in2013dollars.com: what is $75 in 1972 worth in 2005? Give the amount in dollars and cents.",
+   "expected": "$350.42"
+  },
+  {
+   "id": "i2_dollar_value_04",
+   "family": "i2_dollar_value",
+   "role": "reworded",
+   "start_url": "https://www.in2013dollars.com/",
+   "task": "My father earned $1,200 a month in 1978. Can you check on in2013dollars.com how much money that would have been in 2010 US dollars, to the cent?",
+   "expected": "$4,013.30"
+  },
+  {
+   "id": "i2_dollar_value_05",
+   "family": "i2_dollar_value",
+   "role": "casual",
+   "start_url": "https://www.in2013dollars.com/",
+   "task": "whats 20 bucks from 1950 in 2000 money, us, use in2013dollars.com, with cents pls",
+   "expected": "$142.90"
+  },
+  {
+   "id": "i2_dollar_value_06",
+   "family": "i2_dollar_value",
+   "role": "related",
+   "start_url": "https://www.in2013dollars.com/",
+   "task": "According to in2013dollars.com, what was the average US inflation rate per year between 1980 and 1995? Give the percentage with two decimals.",
+   "expected": "4.18%"
+  },
+  {
+   "id": "i3_act_number_01",
+   "family": "i3_act_number",
+   "role": "learn",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "On irishstatutebook.ie, what is the number of the Wildlife Act of 1976? Give it in the form number/year, as in the search results of the site.",
+   "expected": "39/1976"
+  },
+  {
+   "id": "i3_act_number_02",
+   "family": "i3_act_number",
+   "role": "exact",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "On irishstatutebook.ie, what is the number of the Wildlife Act of 1976? Give it in the form number/year, as in the search results of the site.",
+   "expected": "39/1976"
+  },
+  {
+   "id": "i3_act_number_03",
+   "family": "i3_act_number",
+   "role": "sibling",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "On irishstatutebook.ie, what is the number of the Succession Act of 1965? Give it in the form number/year, as in the search results of the site.",
+   "expected": "27/1965"
+  },
+  {
+   "id": "i3_act_number_04",
+   "family": "i3_act_number",
+   "role": "reworded",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "I need to cite the Irish Dog Breeding Establishments Act from 2010. Please look up its Act number on irishstatutebook.ie and write it as number/year.",
+   "expected": "29/2010"
+  },
+  {
+   "id": "i3_act_number_05",
+   "family": "i3_act_number",
+   "role": "casual",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "act no. of the official languages act 2003 on irishstatutebook.ie? like number/year",
+   "expected": "32/2003"
+  },
+  {
+   "id": "i4_hill_drop_01",
+   "family": "i4_hill_drop",
+   "role": "learn",
+   "start_url": "https://www.hill-bagging.co.uk/",
+   "task": "On hill-bagging.co.uk, what is the drop of the hill Suilven, in metres?",
+   "expected": "496"
+  },
+  {
+   "id": "i4_hill_drop_02",
+   "family": "i4_hill_drop",
+   "role": "exact",
+   "start_url": "https://www.hill-bagging.co.uk/",
+   "task": "On hill-bagging.co.uk, what is the drop of the hill Suilven, in metres?",
+   "expected": "496"
+  },
+  {
+   "id": "i4_hill_drop_03",
+   "family": "i4_hill_drop",
+   "role": "sibling",
+   "start_url": "https://www.hill-bagging.co.uk/",
+   "task": "On hill-bagging.co.uk, what is the drop of the hill Cross Fell, in metres?",
+   "expected": "649.9"
+  },
+  {
+   "id": "i4_hill_drop_04",
+   "family": "i4_hill_drop",
+   "role": "reworded",
+   "start_url": "https://www.hill-bagging.co.uk/",
+   "task": "How many metres of drop (prominence) does hill-bagging.co.uk list for Ben Cruachan in Scotland?",
+   "expected": "880"
+  },
+  {
+   "id": "i4_hill_drop_05",
+   "family": "i4_hill_drop",
+   "role": "casual",
+   "start_url": "https://www.hill-bagging.co.uk/",
+   "task": "helvellyn drop in metres? the main summit, from hill-bagging.co.uk",
+   "expected": "713.4"
+  },
+  {
+   "id": "i4_hill_drop_06",
+   "family": "i4_hill_drop",
+   "role": "related",
+   "start_url": "https://www.hill-bagging.co.uk/",
+   "task": "How high is Schiehallion in metres according to hill-bagging.co.uk? Give the height with one decimal.",
+   "expected": "1083.3"
+  },
+  {
+   "id": "i5_driver_origin_01",
+   "family": "i5_driver_origin",
+   "role": "learn",
+   "start_url": "https://www.driverdb.com/",
+   "task": "On driverdb.com, in which town was the racing driver Yvan Muller born?",
+   "expected": "Altkirch"
+  },
+  {
+   "id": "i5_driver_origin_02",
+   "family": "i5_driver_origin",
+   "role": "exact",
+   "start_url": "https://www.driverdb.com/",
+   "task": "On driverdb.com, in which town was the racing driver Yvan Muller born?",
+   "expected": "Altkirch"
+  },
+  {
+   "id": "i5_driver_origin_03",
+   "family": "i5_driver_origin",
+   "role": "sibling",
+   "start_url": "https://www.driverdb.com/",
+   "task": "On driverdb.com, in which town was the racing driver Gabriele Tarquini born?",
+   "expected": "Giulianova"
+  },
+  {
+   "id": "i5_driver_origin_04",
+   "family": "i5_driver_origin",
+   "role": "reworded",
+   "start_url": "https://www.driverdb.com/",
+   "task": "Please look up the Le Mans winner Tom Kristensen on driverdb.com and tell me the place of birth given there.",
+   "expected": "Hobro"
+  },
+  {
+   "id": "i5_driver_origin_05",
+   "family": "i5_driver_origin",
+   "role": "casual",
+   "start_url": "https://www.driverdb.com/",
+   "task": "where was allan mcnish born, says driverdb.com?",
+   "expected": "Dumfries"
+  },
+  {
+   "id": "i5_driver_origin_06",
+   "family": "i5_driver_origin",
+   "role": "related",
+   "start_url": "https://www.driverdb.com/",
+   "task": "What date of birth does driverdb.com give for the touring car driver Jason Plato? Write it as the site does: day, month in three letters, year.",
+   "expected": "14 Oct 1967"
+  },
+  {
+   "id": "i6_metal_stiffness_01",
+   "family": "i6_metal_stiffness",
+   "role": "learn",
+   "start_url": "https://www.webelements.com/",
+   "task": "On webelements.com, what is the Young's modulus of tungsten, in GPa?",
+   "expected": "411"
+  },
+  {
+   "id": "i6_metal_stiffness_02",
+   "family": "i6_metal_stiffness",
+   "role": "exact",
+   "start_url": "https://www.webelements.com/",
+   "task": "On webelements.com, what is the Young's modulus of tungsten, in GPa?",
+   "expected": "411"
+  },
+  {
+   "id": "i6_metal_stiffness_03",
+   "family": "i6_metal_stiffness",
+   "role": "sibling",
+   "start_url": "https://www.webelements.com/",
+   "task": "On webelements.com, what is the Young's modulus of copper, in GPa?",
+   "expected": "130"
+  },
+  {
+   "id": "i6_metal_stiffness_04",
+   "family": "i6_metal_stiffness",
+   "role": "reworded",
+   "start_url": "https://www.webelements.com/",
+   "task": "I am comparing metals for a frame. Which value in GPa does webelements.com list as Young's modulus for titanium?",
+   "expected": "116"
+  },
+  {
+   "id": "i6_metal_stiffness_05",
+   "family": "i6_metal_stiffness",
+   "role": "casual",
+   "start_url": "https://www.webelements.com/",
+   "task": "youngs modulus zinc in gpa, from webelements.com",
+   "expected": "108"
+  },
+  {
+   "id": "i7_film_crew_01",
+   "family": "i7_film_crew",
+   "role": "learn",
+   "start_url": "https://www.themoviedb.org/",
+   "task": "On themoviedb.org, who is credited as Editor of the film The Third Man (1949)?",
+   "expected": "Oswald Hafenrichter"
+  },
+  {
+   "id": "i7_film_crew_02",
+   "family": "i7_film_crew",
+   "role": "exact",
+   "start_url": "https://www.themoviedb.org/",
+   "task": "On themoviedb.org, who is credited as Editor of the film The Third Man (1949)?",
+   "expected": "Oswald Hafenrichter"
+  },
+  {
+   "id": "i7_film_crew_03",
+   "family": "i7_film_crew",
+   "role": "sibling",
+   "start_url": "https://www.themoviedb.org/",
+   "task": "On themoviedb.org, who is credited as Editor of the film Local Hero (1983)?",
+   "expected": "Michael Bradsell"
+  },
+  {
+   "id": "i7_film_crew_04",
+   "family": "i7_film_crew",
+   "role": "reworded",
+   "start_url": "https://www.themoviedb.org/",
+   "task": "Who edited the 1945 film Brief Encounter? Please check the full cast and crew list on themoviedb.org for the person named as Editor.",
+   "expected": "Jack Harris"
+  },
+  {
+   "id": "i7_film_crew_05",
+   "family": "i7_film_crew",
+   "role": "casual",
+   "start_url": "https://www.themoviedb.org/",
+   "task": "who was the editor on the red shoes, the 1948 one, per themoviedb.org",
+   "expected": "Reginald Mills"
+  },
+  {
+   "id": "i7_film_crew_06",
+   "family": "i7_film_crew",
+   "role": "related",
+   "start_url": "https://www.themoviedb.org/",
+   "task": "Who does themoviedb.org name as Director of Photography of Kind Hearts and Coronets (1949)?",
+   "expected": "Douglas Slocombe"
+  },
+  {
+   "id": "i8_kitchen_size_01",
+   "family": "i8_kitchen_size",
+   "role": "learn",
+   "start_url": "https://www.lakeland.co.uk/",
+   "task": "On lakeland.co.uk, what is the depth in cm of the \"Lakeland 1.7L Kettle – Stone\" in its product specification?",
+   "expected": "22.5"
+  },
+  {
+   "id": "i8_kitchen_size_02",
+   "family": "i8_kitchen_size",
+   "role": "exact",
+   "start_url": "https://www.lakeland.co.uk/",
+   "task": "On lakeland.co.uk, what is the depth in cm of the \"Lakeland 1.7L Kettle – Stone\" in its product specification?",
+   "expected": "22.5"
+  },
+  {
+   "id": "i8_kitchen_size_03",
+   "family": "i8_kitchen_size",
+   "role": "sibling",
+   "start_url": "https://www.lakeland.co.uk/",
+   "task": "On lakeland.co.uk, what is the depth in cm of the \"Lakeland 4 Slice Toaster – Stone\" in its product specification?",
+   "expected": "28.8"
+  },
+  {
+   "id": "i8_kitchen_size_04",
+   "family": "i8_kitchen_size",
+   "role": "reworded",
+   "start_url": "https://www.lakeland.co.uk/",
+   "task": "Will it fit on my worktop? Find the \"Lakeland Deluxe 6.5 Litre Stand Mixer Slate\" on lakeland.co.uk and tell me how many cm deep it is, from the listed dimensions.",
+   "expected": "33.5"
+  },
+  {
+   "id": "i8_kitchen_size_05",
+   "family": "i8_kitchen_size",
+   "role": "casual",
+   "start_url": "https://www.lakeland.co.uk/",
+   "task": "lakeland.co.uk, the Lakeland glass lidded casserole dish 1.5L, how deep is it in cm (depth in the specs)",
+   "expected": "23.5"
+  },
+  {
+   "id": "i9_plaque_street_01",
+   "family": "i9_plaque_street",
+   "role": "learn",
+   "start_url": "https://openplaques.org/",
+   "task": "On openplaques.org, in which London street is the English Heritage blue plaque to Rosalind Franklin?",
+   "expected": "Drayton Gardens"
+  },
+  {
+   "id": "i9_plaque_street_02",
+   "family": "i9_plaque_street",
+   "role": "exact",
+   "start_url": "https://openplaques.org/",
+   "task": "On openplaques.org, in which London street is the English Heritage blue plaque to Rosalind Franklin?",
+   "expected": "Drayton Gardens"
+  },
+  {
+   "id": "i9_plaque_street_03",
+   "family": "i9_plaque_street",
+   "role": "sibling",
+   "start_url": "https://openplaques.org/",
+   "task": "On openplaques.org, in which London street is the English Heritage blue plaque to Luke Howard?",
+   "expected": "Bruce Grove"
+  },
+  {
+   "id": "i9_plaque_street_04",
+   "family": "i9_plaque_street",
+   "role": "reworded",
+   "start_url": "https://openplaques.org/",
+   "task": "I would like to visit the blue plaque for the author Kenneth Grahame in London. What street address does openplaques.org give for it?",
+   "expected": "Phillimore Place"
+  },
+  {
+   "id": "i9_plaque_street_05",
+   "family": "i9_plaque_street",
+   "role": "casual",
+   "start_url": "https://openplaques.org/",
+   "task": "sylvia plath blue plaque london, what street or square is it on? openplaques.org",
+   "expected": "Chalcot Square"
+  },
+  {
+   "id": "i10_property_tax_01",
+   "family": "i10_property_tax",
+   "role": "learn",
+   "start_url": "https://www.gov.wales/land-transaction-tax-calculator",
+   "task": "Use the Land Transaction Tax calculator of gov.wales: how much tax is due on a residential property bought for £385,000, at the main rates (no higher rate), with an effective date of 15 October 2026?",
+   "expected": "9,600"
+  },
+  {
+   "id": "i10_property_tax_02",
+   "family": "i10_property_tax",
+   "role": "exact",
+   "start_url": "https://www.gov.wales/land-transaction-tax-calculator",
+   "task": "Use the Land Transaction Tax calculator of gov.wales: how much tax is due on a residential property bought for £385,000, at the main rates (no higher rate), with an effective date of 15 October 2026?",
+   "expected": "9,600"
+  },
+  {
+   "id": "i10_property_tax_03",
+   "family": "i10_property_tax",
+   "role": "sibling",
+   "start_url": "https://www.gov.wales/land-transaction-tax-calculator",
+   "task": "Use the Land Transaction Tax calculator of gov.wales: how much tax is due on a residential property bought for £640,000, at the main rates (no higher rate), with an effective date of 15 October 2026?",
+   "expected": "28,500"
+  },
+  {
+   "id": "i10_property_tax_04",
+   "family": "i10_property_tax",
+   "role": "reworded",
+   "start_url": "https://www.gov.wales/land-transaction-tax-calculator",
+   "task": "We completed on our only home in Wales on 15 October 2026 and paid £298,000. What Land Transaction Tax does the calculator on gov.wales work out for that (main residential rates)?",
+   "expected": "4,380"
+  },
+  {
+   "id": "i10_property_tax_05",
+   "family": "i10_property_tax",
+   "role": "casual",
+   "start_url": "https://www.gov.wales/land-transaction-tax-calculator",
+   "task": "LTT on an 815k house in wales, only home so no higher rate, completion 15/10/2026? use the gov.wales calculator",
+   "expected": "43,250"
+  },
+  {
+   "id": "i11_ship_length_01",
+   "family": "i11_ship_length",
+   "role": "learn",
+   "start_url": "https://www.cruisemapper.com/ships",
+   "task": "On cruisemapper.com, how long is the cruise ship Queen Mary 2, in metres?",
+   "expected": "345"
+  },
+  {
+   "id": "i11_ship_length_02",
+   "family": "i11_ship_length",
+   "role": "exact",
+   "start_url": "https://www.cruisemapper.com/ships",
+   "task": "On cruisemapper.com, how long is the cruise ship Queen Mary 2, in metres?",
+   "expected": "345"
+  },
+  {
+   "id": "i11_ship_length_03",
+   "family": "i11_ship_length",
+   "role": "sibling",
+   "start_url": "https://www.cruisemapper.com/ships",
+   "task": "On cruisemapper.com, how long is the cruise ship Norwegian Epic, in metres?",
+   "expected": "329"
+  },
+  {
+   "id": "i11_ship_length_04",
+   "family": "i11_ship_length",
+   "role": "reworded",
+   "start_url": "https://www.cruisemapper.com/ships",
+   "task": "Please find the ship Viking Star on cruisemapper.com and tell me its overall length (LOA) in metres.",
+   "expected": "228"
+  },
+  {
+   "id": "i11_ship_length_05",
+   "family": "i11_ship_length",
+   "role": "casual",
+   "start_url": "https://www.cruisemapper.com/ships",
+   "task": "aidanova length in m? cruisemapper.com",
+   "expected": "337"
+  },
+  {
+   "id": "i11_ship_length_06",
+   "family": "i11_ship_length",
+   "role": "related",
+   "start_url": "https://www.cruisemapper.com/ships",
+   "task": "In which year was the ship Disney Magic built, according to cruisemapper.com?",
+   "expected": "1998"
+  }
+ ]
+}
