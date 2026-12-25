@@ -129,6 +129,7 @@ from compass.spend import BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
+from compass.guards import only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -190,7 +191,7 @@ The new task may be worded in any other way: only what has to be done and what i
 
 A route without `params` in the list is never a `route`.
 
-If no route does the whole task, `use` may be `like`: the route whose steps, or the first of them, lead furthest into the new task once some are changed. `steps`: one entry for each of its steps, in order, for as many as the new task needs. "" leaves a step as it is. Else the entry is the new text for what the step names or types, written as this site writes it ("Vitamin C (mg)" for "Zinc (mg)"); a step with a {gap} always needs one. "?" is for a thing that can only be told by looking at the page (the cheapest, one the task does not name) and for a value to be noted. Stop before the first step that the new task does not need. `params`: every value copied verbatim from the new task that a similar task would change, each as "snake_case_name=value". `whole`: true only when these steps do everything the task asks, so that only the result is left to read. null if no route is like it.
+If no route does the whole task, `use` may be `like`: the route whose steps, or the first of them, lead furthest into the new task once some are changed. `steps`: one entry for each of its steps, in order, for as many as the new task needs. "" leaves a step as it is. Else the entry is the new text for what the step names or types, written as this site writes it ("Vitamin C (mg)" for "Zinc (mg)"); a step with a {gap} always needs one. "?" is for a thing that can only be told by looking at the page (the cheapest, one the task does not name, a button `near` another thing than this task's) and for a value to be noted. Stop before the first step that the new task does not need. `params`: every value copied verbatim from the new task that a similar task would change, each as "snake_case_name=value". `whole`: true only when these steps do everything the task asks, so that only the result is left to read. null if no route is like it.
 Write the JSON on one line, without spaces between its parts."""
 
 PICK_SYSTEM = """A saved browser route clicks the thing a task names. This time no name on the page matches it for certain. Say which of the numbered `choices` is that very thing.
@@ -302,7 +303,7 @@ def same_text(text: str) -> str:
     return hashlib.sha256(squash(text).encode()).hexdigest()[:16]
 
 
-A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
 
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
@@ -343,6 +344,16 @@ def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[
     if alike is not None and len(same) > 1:
         alike.append(same)
     return names[0]
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
+
+
+def _beside(step: dict) -> str:
+    """What stood beside a button: which thing it was for."""
+    near = str((step.get("target") or {}).get("near") or "")
+    return f' near "{near[:40]}"' if near and step["target"].get("role") == "button" else ""
 
 
 def _describe(step: dict) -> str:
@@ -696,7 +707,7 @@ class ActionRunner:
             ahead()
         # numbers for the ids and values without their names: every word the model writes takes time
         listing = [{"route": str(n), "task": s["summary"], **({"params": s.get("params") or []} if s in whole else {}),
-                    "steps": [_describe(x) for x in s["steps"]][:14]} for n, s in enumerate(skills, 1)]
+                    "steps": [_describe(x) + _beside(x) for x in s["steps"]][:14]} for n, s in enumerate(skills, 1)]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
                                        deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
@@ -710,7 +721,9 @@ class ActionRunner:
         data = (reply.get("json") or {}).get("use") or {}
         pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route", data.get("like"))), None)
         if pick is not None and "like" in data:
-            like = self._plan([self._by_name(*x) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
+            was = _GAP.sub(" ", pick["summary"])
+            gone = {*task_words(was), *re.findall(r"\d+", was)} - _words(task)
+            like = self._plan([self._by_name(*x, gone) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
             return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
         if pick is None or pick not in whole:
             return None, {}, ""
@@ -752,38 +765,46 @@ class ActionRunner:
         return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
     @staticmethod
-    def _by_name(step: dict, before: dict) -> dict:
-        """A saved step as it can be used for another task. What stood beside a button, or its place on the page, may be
-        another thing's: it goes by its name and its own label ("Year:"), and where a value of the task stood beside it,
-        somebody has to look, unless it is the button of the form that the step before filled in."""
+    def _by_name(step: dict, before: dict, gone: set[str]) -> dict:
+        """A saved step as it can be used for another task, that has no longer the words ``gone``. What stood beside a control,
+        or its place on the page, may be another thing's: it goes by its name and its own label ("Year:"). Where a value of
+        the task or one of those words stood beside it, somebody has to look, unless it is the button of the form that the
+        step before filled in. ``old``: the step itself has such a word, so it needs a new text."""
         target = step.get("target") or {}
-        if not target or step["verb"] in ("fill", "choose", "press"):
+        said = lambda *xs: bool(gone & _words(" ".join(str(x or "") for x in xs)))  # noqa: E731
+        step = {**step, "old": said(target.get("name"), step.get("value"))}
+        if not target or step["verb"] == "press" or target.get("type") == "search":
             return step
-        label = str(target.get("near") or "")
+        label, beside = str(target.get("near") or ""), json.dumps([target.get(k) for k in ("near", "within")], ensure_ascii=False)
         own = ("near", "nth", "count") if label.endswith(":") and not _GAP.search(label) else ()
         return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame", "lead", *own) if k in target},
-                "look": bool(_GAP.search(json.dumps([label, target.get("within")]))) and not (target.get("type") == "submit" and before.get("verb") in ("fill", "choose"))}
+                "look": bool(_GAP.search(beside) or said(beside)) and not (target.get("type") == "submit" and before.get("verb") in ("fill", "choose"))}
 
     @staticmethod
     def _plan(steps: list[dict], texts: list[str], task: str) -> dict[str, Any] | None:
-        """Saved steps as ``texts`` change them, up to the first that sends something: that is not done on the word of a small
-        planning call, nor after a step that somebody else did. ``whole``: that is all of them."""
+        """Saved steps as ``texts`` change them, up to the first that may do more than look something up: that is not done on
+        the word of a small planning call, nor after a step that somebody else did. ``whole``: that is all of them."""
         plan: list[tuple[dict, str]] = []
         for step, text in zip(steps, map(str, texts)):
-            if step["verb"] == "keep" or step.get("look"):
+            target, verb = step.get("target") or {}, step["verb"]
+            if verb == "keep" or step.get("look") or step.get("old") and not text:
                 text = "?"
-            if step["verb"] == "goto" and text != "?":
+            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page") if step.get(k)}
+            if verb == "goto" and text != "?":
+                was, to = step["value"], text or step["value"]
                 if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
-                    text = "?" + urlsplit(text or step["value"]).query
-                else:
-                    old, new = (set(re.findall(r"[^\W_]+", unquote_plus(x).lower())) for x in (step["value"], text))
-                    if any(x not in re.findall(r"[^\W_]+", task.lower()) or re.fullmatch(r"\d\d?", x) and not re.search(rf"\d\.{x}(?!\d)|(?<!\d){x}\.\d", task) for x in new - old):
-                        break  # an address made up for the occasion: "3 towns" does not make /vote/3 the right vote
-            target = step.get("target") or {}
-            if text != "?" and (step.get("commits") or step.get("sends") and not step.get("asks") or step.get("target2") or step.get("value_from_page") or _GAP.search(
-                    text or f'{target.get("name")} {step.get("value")}')):
-                break
-            plan.append(({k: step[k] for k in ("verb", "target", "value") if step.get(k)}, text))
+                    step["moved"] = urlsplit(to).path not in ("", urlsplit(was).path)
+                    was, to = urlsplit(was).query, urlsplit(to).query
+                    text = "?" + to
+                if any(x not in _words(task) or re.fullmatch(r"\d\d?", x) and not re.search(rf"\d\.{x}(?!\d)|(?<!\d){x}\.\d", task) for x in _words(to) - _words(was)):
+                    break  # an address made up for the occasion: "3 towns" does not make /vote/3 the right vote
+            if text != "?":
+                name = text if text and verb not in ("fill", "choose", "goto") else str(target.get("name") or "")
+                name = re.sub(r"^\W*(?:next|previous)\b", "", name, flags=re.I) if target.get("role") == "link" else name
+                if step.get("target2") or step.get("value_from_page") or _GAP.search(text or f'{target.get("name")} {step.get("value")}') or not only_reads(
+                        {"steps": [{**step, "target": {**target, "name": name}, "sends": step.get("sends") and not step.get("asks")}]}):
+                    break
+            plan.append((step, text))
         whole = len(plan) == len(texts)
         while plan and plan[-1][1] == "?":  # nothing follows: that is an ordinary turn
             plan.pop()
@@ -803,11 +824,22 @@ class ActionRunner:
                     plan.clear()
                     return False, None
             value = text if text and (verb in ("fill", "choose") or el is None) else str(step.get("value") or "")
+            if step.get("moved") and urlsplit(tab.url()).path == urlsplit(step["value"]).path:  # no step before this one led to the other page
+                plan.clear()
+                return False, None
             if value.startswith("?") and verb == "goto":
                 value = tab.url().partition("#")[0].partition("?")[0] + value
-            ok, stop = self._run_batch(tab, {"url": tab.url(), "els": [el] if el else []}, [{"verb": verb, "el": el["i"] if el else -1, "value": value}],
-                                       trace, recorded, history, offers=not plan or plan[0][1] == "?" or (plan[0][0].get("target") or {}).get("role") in ("option", "menuitem"))
-            if stop or not ok:
+            web = tab.session._web
+            allowed, web._approved = web._approved, False  # a yes was for the task: what a planned step would send, the model decides
+            try:
+                ok, stop = self._run_batch(tab, {"url": tab.url(), "els": [el] if el else []}, [{"verb": verb, "el": el["i"] if el else -1, "value": value}],
+                                           trace, recorded, history, offers=not plan or plan[0][1] == "?" or (plan[0][0].get("target") or {}).get("role") in ("option", "menuitem"))
+            finally:
+                web._approved = allowed
+            if stop and stop.get("approval"):
+                stop, trace.failure, trace.outcome, trace.confirm = None, "", "", None
+            then, now = ({"url", "appear", "gone"} & set((s.get("after") or {}) if s else ()) for s in (step, (recorded or [None])[-1]))
+            if stop or not ok or then and (not now or "url" in then - now):  # it did not do what it did for the saved task
                 plan.clear()
                 return False, stop
         return not plan, None
@@ -1648,7 +1680,7 @@ class ActionRunner:
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
-            if plan and (len(batch_steps) > 1 and any(s.get("verb") != "keep" for s in batch_steps) or not batch_ok or not str(data.get("note")).startswith("SAVED")):
+            if plan and (len(batch_steps) > 1 and any(s.get("verb") != "keep" for s in batch_steps) or not batch_ok or data.get("expect") or not str(data.get("note")).startswith("SAVED")):
                 plan.clear()  # it went another way
             elif plan:
                 while plan.pop(0)[0]["verb"] == "keep" and plan and plan[0][0]["verb"] == "keep":
@@ -2585,9 +2617,9 @@ class ActionRunner:
         """The same for an answer of several values: each fact by itself, or a list by the block that repeats."""
         table = out["table"]
         spec: dict[str, Any] = {"kind": "several", "names": [templatize(n, params) for n in table["names"]]}
-        if work := table.get("work"):  # "than the cheapest one": which one that is, the model says each time. From 0 it is not told what was counted
-            if not work["sign"] or A_BEST.search(task) or re.search(r"\b(?:new|old|young|lat|earli)est\b", task, re.I) or any(
-                    "text" in c for r in out.get("cells") or [] for c in r):
+        if work := table.get("work"):  # "than the cheapest one": which one that is, the model says each time, and what a total is of: there may be more by then
+            if not work["sign"] or A_BEST.search(task) or re.search(r"\b(?:\w+est|winn\w+|top|first|last|leading)\b", task, re.I) or any(
+                    "text" in c or work["how"] == "total" and "kept" not in c for r in out.get("cells") or [[{}]] for c in r):
                 return spec
             spec["work"] = work
         if out.get("cells"):

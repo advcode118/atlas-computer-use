@@ -13,7 +13,6 @@ from test_compass_actions import Actor, _eng, shop  # noqa: F401 - the fixture
 
 LOGIN = [{"steps": [("fill", ("textbox", "User name"), "alice"), ("fill", ("textbox", "Password"), "orchid-42"), ("click", ("button", "Sign in"), "")],
           "expect": "Welcome back, alice!", "answer": "Welcome back, alice!", "params": {"username": "alice", "password": "orchid-42"}}]
-SIGN_IN = {"steps": [("click", ("button", "Sign in"), "")]}
 CART = {"steps": [("click", ("link", "Shop"), "")]}
 
 
@@ -47,21 +46,16 @@ def _learn_login(eng, shop):  # noqa: F811
     assert r.ok and r.learned
 
 
-def test_a_new_task_starts_with_saved_steps_and_is_saved_whole(tmp_path, shop):  # noqa: F811
-    task = "Sign in to {u}/login as {n} with password {p}, go to the shop and tell me how many lines the cart has after adding a {i}"
-    actor = Planner(LOGIN + [SIGN_IN, CART, {"steps": [("click", ("button", "Add to cart", "Steel Bottle"), "")], "expect": "Items in cart: {answer}",
-                                    "answer": "9", "params": {"item": "Steel Bottle"}}],
+def test_a_sign_in_is_not_done_on_the_word_of_the_planner(tmp_path, shop):  # noqa: F811
+    actor = Planner(LOGIN + [{"steps": [("fill", ("textbox", "User name"), "bob"), ("fill", ("textbox", "Password"), "maple-17"), ("click", ("button", "Sign in"), "")]}, CART,
+                             {"steps": [("click", ("button", "Add to cart", "Steel Bottle"), "")], "expect": "Items in cart: {answer}",
+                              "answer": "9", "params": {"item": "Steel Bottle", "username": "bob", "password": "maple-17"}}],
                     lambda routes: {"steps": ["bob", "maple-17", ""], "params": ["username=bob", "password=maple-17"]})
     eng = _eng(tmp_path, actor)
     _learn_login(eng, shop)
-    r = eng.act(task.format(u=shop.url, n="bob", p="maple-17", i="Steel Bottle"), f"{shop.url}/login", commit_approved=True, fallback=False)
-    assert r.ok and r.answer == "1" and r.source == "action_like" and r.learned, r.metadata
-    assert '- fill textbox "Password"' in actor.seen[1] and "Sign in" not in actor.seen[1].split("DONE SO FAR")[1].split("URL")[0] and "maple-17" not in actor.seen[1].split("DONE SO FAR")[1].split("URL")[0]
-    logins = [w for w in shop.writes if w["path"] == "/login"]
-    assert len(logins) == 2  # one for each run: what sends is the model's to do
-    calls = actor.calls
-    again = eng.act(task.format(u=shop.url, n="alice", p="orchid-42", i="Head Torch"), f"{shop.url}/login", commit_approved=True, fallback=False)
-    assert again.ok and again.model_calls == 0 and actor.calls == calls and again.answer == "1", again.metadata
+    r = eng.act(f"Sign in to {shop.url}/login as bob with password maple-17, go to the shop and tell me how many lines the cart has after adding a Steel Bottle",
+                f"{shop.url}/login", commit_approved=True, fallback=False)
+    assert r.ok and r.answer == "1" and r.source == "action_cold" and actor.plans and "DONE SO FAR" not in actor.seen[1], r.metadata
     eng.close()
     raw = b"".join(p.read_bytes() for p in tmp_path.glob("c.sqlite*"))
     assert b"maple-17" not in raw and b"orchid-42" not in raw and "maple-17" not in json.dumps(r.metadata["trace"])
@@ -195,8 +189,8 @@ def test_what_a_plan_may_hold():
     from compass.act_runner import ActionRunner
     click = lambda name, **k: {"verb": "click", "target": {"role": "link", "name": name}, **k}  # noqa: E731
 
-    def plan(steps, texts):
-        got = ActionRunner._plan([ActionRunner._by_name(*x) for x in zip(steps, [{}, *steps])], texts, "the 3 towns of 2024") or {"plan": [], "whole": False}
+    def plan(steps, texts, gone=frozenset()):
+        got = ActionRunner._plan([ActionRunner._by_name(*x, gone) for x in zip(steps, [{}, *steps])], texts, "the 3 towns of 2024 by age") or {"plan": [], "whole": False}
         return [t for _, t in got["plan"]], got["whole"]
     assert plan([click("A"), click("B")], ["", "C"]) == (["", "C"], True)
     assert plan([click("{x}"), click("B")], ["", ""]) == ([], False)  # which one, was not said
@@ -210,13 +204,22 @@ def test_what_a_plan_may_hold():
     find = {"verb": "click", "target": {"role": "button", "name": "Search", "near": "{q}, sliced", "type": "submit"}}  # beside a suggestion
     box = {"verb": "fill", "target": {"role": "textbox", "name": "Find"}, "value": "{q}"}
     assert plan([box, find], ["rye", ""]) == (["rye", ""], True) and plan([click("A"), find], ["", ""]) == ([""], False)
-    assert [ActionRunner._by_name({"verb": "click", "target": {"role": "button", "name": "Pick", "near": n}}, {})["target"].get("near") for n in ("Year:", "Kettle", "{x}:")] == ["Year:", None, None]
+    assert [ActionRunner._by_name({"verb": "click", "target": {"role": "button", "name": "Pick", "near": n}}, {}, set())["target"].get("near") for n in ("Year:", "Kettle", "{x}:")] == ["Year:", None, None]
     goto = lambda to, before="": {"verb": "goto", "value": f"https://x.org{to}", "before": before}  # noqa: E731
     assert plan([goto("/y/2020/towns")], ["https://x.org/y/2024/towns"]) == (["https://x.org/y/2024/towns"], True)
     for vote in "73":  # which number that one has, only the site can say
-        assert plan([goto("/vote/2/towns")], [f"https://x.org/vote/{vote}/towns"]) == ([], False)
-    same = goto("/vote/2?sort=size", "/vote/2")
-    assert plan([same], [""]) == (["?sort=size"], True) and plan([same], ["https://x.org/vote/2?sort=age"]) == (["?sort=age"], True)
+        assert plan([goto("/race/2/towns")], [f"https://x.org/race/{vote}/towns"]) == ([], False)
+    same = goto("/race/2?sort=size", "/race/2")
+    assert plan([goto("/v?id=1")], ["https://x.org/v?id=3"]) == plan([goto("/v?id=1")], ["https://x.org/v?id=77"]) == ([], False)
+    assert plan([click("Zinc"), click("B")], ["", ""], {"zinc"}) == (["?", ""], True) and plan([click("Zinc")], ["Iron"], {"zinc"}) == (["Iron"], True)
+    assert plan([{**box, "value": "zinc"}, click("B")], ["", ""], {"zinc"}) == (["?", ""], True)
+    for near in ("Kettle", "{item}"):  # the quantity of another thing, the button of another thing
+        for verb, text in (("fill", "2"), ("click", "")):
+            assert plan([{"verb": verb, "target": {"role": "x", "name": "Quantity", "near": near}}, click("B")], [text, ""], {"kettle"}) == (["?", ""], True)
+    for name, text in (("Buy now", ""), ("See", "Buy now")):  # nor what does something, whatever was recorded of it
+        assert plan([click("A"), click(name)], ["", text]) == ([""], False)
+    assert plan([click("Put in", after={"url": "/basket/add?id=4"})], [""]) == ([], False) and plan([click("Next election")], [""]) == ([""], True)
+    assert plan([same], [""]) == (["?sort=size"], True) and plan([same], ["https://x.org/race/2?sort=age"]) == (["?sort=age"], True)
     assert plan([same, click("A")], ["?", ""]) == (["?", ""], True) and plan([goto("/v?by={k}", "/v")], [""]) == ([], False)
 
 
@@ -330,3 +333,43 @@ def test_one_turn_notes_all_that_a_page_is_good_for(tmp_path, shop, page):  # no
     r = eng.act(f"For Birch in {shop.url}/t: how high, how old, and which year are the sources from?", f"{shop.url}/t", fallback=False)
     assert r.ok and r.model_calls == 3 and [s["verb"] for s in r.metadata["trace"]["steps"]] == ["click", "keep", "keep", "click"], (r.answer, r.metadata)
     eng.close()
+
+
+def test_a_step_that_does_less_than_it_did_ends_the_plan(tmp_path, shop, page):  # noqa: F811
+    """The list comes late this time, or a filter does nothing: the next step would be done on what stood there before."""
+    page("/m", """<h1>Minerals</h1><input aria-label=Word id=w><button onclick="setTimeout(() => document.getElementById('l').innerHTML='<a href=/m/'+w.value+'>Top</a> best of '+w.value, w.value=='iron' ? 2500 : 0)">Find</button>
+        <div id=l><a href=/m/none>Top</a></div>""")
+    for k, v in (("none", 1), ("zinc", 5), ("iron", 9)):
+        page(f"/m/{k}", f"<h1>Top</h1><p>Amount: {v} mg</p>")
+    actor = Planner([{"steps": [("fill", ("textbox", "Word"), "zinc"), ("click", ("button", "Find"), "")]}, {"steps": [("click", ("link", "Top"), "")], "expect": "Amount: {answer}", "answer": "1 mg"},
+                     {"impossible": "enough"}], lambda routes: {"steps": ["iron", "", ""], "whole": True})
+    eng = _eng(tmp_path, actor)
+    assert eng.act(f"On {shop.url}/m find zinc and open the top one: which amount?", f"{shop.url}/m", fallback=False).answer == "5 mg"
+    r = eng.act(f"In {shop.url}/m, what amount has the top result for iron?", f"{shop.url}/m", fallback=False)
+    assert not r.ok and [s["verb"] for s in r.metadata["trace"]["steps"]] == ["fill", "click"], r.metadata
+    eng.close()
+
+
+def test_a_total_is_added_up_anew(tmp_path, shop, page):  # noqa: F811
+    bills = lambda *xs: "<h1>Invoices</h1><table><tr><th>No.</th><th>Sum</th></tr>" + "".join(f"<tr><td>{i}</td><td>${x}.00</td></tr>" for i, x in enumerate(xs, 1)) + "</table>"  # noqa: E731
+    page("/bills", bills(10, 20, 30))
+    eng = _eng(tmp_path, Actor([{"done": True, "worked": "$60.00", "how": "total", "of": ["$10.00", "$20.00", "$30.00"], "evidence": "1\t$10.00\n2\t$20.00\n3\t$30.00"}, {"impossible": "x"}]))
+    say = f"On {shop.url}/bills what do all the invoices come to?"
+    assert eng.act(say, f"{shop.url}/bills", fallback=False).answer == "$60.00"
+    page("/bills", bills(10, 20, 30, 40))
+    assert not eng.act(say, f"{shop.url}/bills", fallback=False).ok
+    eng.close()
+
+
+def test_what_the_planner_names_sends_nothing(tmp_path, shop, page):  # noqa: F811
+    page("/kit2", """<h1>Kit</h1><button onclick="o.textContent='Price: $31'">Price of the Kettle</button>
+        <button onclick="fetch('/order',{method:'POST'});o.textContent='Price: $8'">Remind me</button><p id=o></p>""")
+    for i, yes in enumerate((True, False)):
+        (tmp_path / str(i)).mkdir()
+        actor = Planner([{"steps": [("click", ("button", "Price of the Kettle"), "")], "expect": "Price: {answer}", "answer": "$1"}, {"impossible": "enough"}],
+                        lambda routes: {"steps": ["Remind me"], "whole": True})
+        eng = _eng(tmp_path / str(i), actor)
+        assert eng.act(f"On {shop.url}/kit2 tell me the price of the Kettle", f"{shop.url}/kit2", fallback=False).answer == "$31"
+        r = eng.act(f"In {shop.url}/kit2, what about the Pan, how dear is it?", f"{shop.url}/kit2", commit_approved=yes, fallback=False)
+        assert r.reason.startswith("impossible") and not [w for w in shop.writes if w["path"] == "/order"], r.metadata
+        eng.close()
