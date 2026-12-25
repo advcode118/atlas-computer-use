@@ -149,8 +149,10 @@ CASES = {
     "did you mean": (_papers, "Find the author of {doc}", {"doc": "RFC 2119"}, [("fill", "Find", "RFC 2119"), SEARCH], "Author: Bradner", [({"doc": "RFC 793"}, "Postel"), ({"doc": "RFC 9999"}, None)]),
     "a click that only set something": (_shop, "Price of the {thing} at the store near 10001", {"thing": "kettle"}, [
         ("fill", "Postcode", "10001"), ("click", "Find store", ""), ("goto", "", "/p/kettle")], "Price: $45", [({"thing": "toaster"}, "$70"), ({"thing": "kettle"}, "$45")]),
-    "the same link in another card": (_reviews, "Who is the first reviewer of the top rated {thing}?", {"thing": "tea"}, [
+    "the same link in another card": (_reviews, "Who is the first reviewer of our favourite {thing}?", {"thing": "tea"}, [
         ("fill", "Find", "tea"), SEARCH, ("click", "3 reviews", "")], "First reviewer: Ada", [({"thing": "jam"}, "Cyd")]),
+    "the best of another list takes a look": (_reviews, "Who is the first reviewer of the top rated {thing}?", {"thing": "tea"}, [
+        ("fill", "Find", "tea"), SEARCH, ("click", "3 reviews", "")], "First reviewer: Ada", [({"thing": "tea"}, "Ada"), ({"thing": "jam"}, None)]),
     "a year the site changes": (_index, "What was the index in {year}?", {"year": "1990"}, [("choose", "Year", "1990"), SEARCH], "Index: 5970", [({"year": "2001"}, "6003"), ({"year": "1890"}, None)]),
     "what stands between numbers": (_subnet, "Find the usable hosts of {net}", {"net": "192.168.40.0/26"}, OCTETS, "Hosts: 62", [
         ({"net": "10.0.0.0/24"}, "254"), ({"net": "10.0.0.0-26"}, None), ({"net": "v1.2.3-rc4.20"}, None)]),
