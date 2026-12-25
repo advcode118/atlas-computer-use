@@ -1305,7 +1305,7 @@ class ActionRunner:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
-        if spec.get("over") and not exact and got[2] in ("line", "position") and whole_at(got[0], line_under(spec["over"], text, values)) < 0:
+        if spec.get("over") and not exact and got[2] in ("line", "position") and whole_at(got[got[2] == "line"], line_under(spec["over"], text, values)) < 0:
             return None, "", ""  # not under the words of the task that it stood under
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
