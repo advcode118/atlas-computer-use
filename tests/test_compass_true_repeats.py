@@ -60,6 +60,18 @@ def test_the_year_the_task_names_stays(ask):
                "2024 revenue: $905", "$905") == ["$911", ""]
 
 
+@pytest.mark.parametrize("one, other", [("1.5", "2.5"), ("1,500", "2,500")])
+def test_the_weight_the_task_names_stays(ask, one, other):
+    line = "<p>{} kg price: {}</p>"
+    assert ask(f"What is the price for {one} kg?", [("", line.format(one, "$18")), ("", line.format(other, "$29"))], f"{one} kg price: $18", "$18") == [""]
+
+
+@pytest.mark.parametrize("params", [{}, {"item": "Alpha"}])
+def test_a_longer_name_is_another_one(ask, params):
+    page = "<h2>{}</h2><p>In stock</p><p>Price: {}</p>"
+    assert ask("What is the price of Alpha?", [("", page.format("Alpha", "$18")), ("", page.format("Alphabet", "$29"))], "Price: $18", "$18", params) == [""]
+
+
 def test_the_year_stays_for_another_name_too(ask):
     line = "<p>{} revenue in {}: {}</p>"
     assert ask("What was the revenue of {item} for 2024?", [("", line.format("Alpha", 2024, "$18")), ("", line.format("Bravo", 2025, "$29"))],
@@ -73,27 +85,35 @@ def test_what_was_asked_for_is_gone(ask):
 
 
 def test_the_highest_may_be_another_one_by_now(ask):
-    table = "<table><tr><th>Branch</th><th>Sales</th></tr><tr><td>Alpha</td><td>{}</td></tr><tr><td>Bravo</td><td>600</td></tr></table>"
-    assert ask("Which branch had the highest sales?", [("", table.format(n)) for n in (800, 800, 400)], "Alpha 800", "Alpha") == ["Alpha", ""]
+    rows = "<tr><td>Alpha</td><td>{}</td></tr><tr><td>Bravo</td><td>600</td></tr></table>"
+    for path, table in (("", "<table><tr><th>Branch</th><th>Sales</th></tr>" + rows), ("prices", "<table>" + rows)):
+        assert ask(f"Which branch had the highest sales{path and ' of all'}?", [(path, table.format(n)) for n in (800, 800, 400)], "Alpha 800", "Alpha") == ["Alpha", ""]
 
 
 def test_the_price_of_what_is_recommended_beside_it():
     page = Page("u", "u", 200, "text/html", "<h1>Banana</h1><aside><h2>Cherry</h2><p>Price: $4.90</p></aside><h2>Banana</h2><p>Price: $0.95</p>")
     assert _another_things("$4.90", {"item": "banana"}, [page]) == "$4.90" and not _another_things("$0.95", {"item": "banana"}, [page])
-    own = Page("u", "u", 200, "text/html", "<h1>Banana</h1><h2>Details</h2><p>Price: $0.95</p><h2>Cherry</h2><p>Price: $4.90</p>")
-    assert not _another_things("$0.95", {"item": "banana"}, [own])  # nothing like it stands right under the name: no reason to doubt
+    cherry = "<aside><h2>Cherry</h2><p>Price: $4.90</p></aside>"
+    for own in ("<h2>Banana</h2><h3>Details</h3><p>Price: $0.95</p>", "<h2>Banana</h2><p>Price: $<span>0.95</span></p>", "<h2>Banana</h2><p>Price: $0.95</p><p>Shipping: $4.90</p>"):
+        for html in (f"{cherry}<main>{own}</main>", f"<main>{own}</main>{cherry}"):
+            page = Page("u", "u", 200, "text/html", f"<h1>Banana</h1>{html}")
+            assert _another_things("$4.90", {"item": "banana"}, [page]) and not _another_things("$0.95", {"item": "banana"}, [page]), html
+    for fine in ("<p>Shipping: $4.90</p><h2>Details</h2><p>Price: $0.95</p>", f"<p>Price: $0.95</p>{cherry}", "<table><tr><td>1 May</td><td>$3 each</td></tr><tr><td>2 May</td><td>$0.95 each</td></tr></table>", "<table><tr><td>Cherry</td><td>$4.90</td></tr><tr><td>Banana</td><td>$0.95</td></tr></table>"):
+        assert not _another_things("$0.95", {"item": "banana"}, [Page("u", "u", 200, "text/html", f"<h1>Banana</h1>{fine}")]), fine
 
 
 def test_the_clients_own_gaps_say_what_changes():
     task = "What is the fare from {city} to Paris?"
-    assert same_for(task, task.format(city="Paris"), "https://a.example/", {"city": "Paris"}, ["London"])[0]["task"] == "What is the fare from London to Paris?"
-    assert same_for("Fare from Rome", "Fare from Rome", "https://a.example/", {"city": "Rome"}, ["London"])[0]["task"] == "Fare from London"
+    job = same_for(task + " On Monday", "https://a.example/?from={city}&to=Paris", {"city": "Paris", "day": "Monday"}, ["London"])[0]
+    assert (job["task"], job["url"]) == ("What is the fare from London to Paris? On Monday", "https://a.example/?from=London&to=Paris")
+    assert same_for("Fare from Rome", "https://a.example/", {"city": "Rome"}, ["London"])[0]["task"] == "Fare from London"
 
 
 def test_a_record_numbered_zero_and_other_dollars():
     load = lambda *rows: load_json_evidence([{"id": i, "price": p, "shipping": "Free"} for i, p in rows], field_paths={"price": "price", "shipping": "shipping"})  # noqa: E731
     assert compare_datasets(load((0, "$2"), (1, "$10"))).to_dict()["ranked"][0]["key"] == "0"
-    for other in ("CAD $12", "C$12", "HK$12", "A$12"):
+    for other in ("CAD $12", "HKD $12", "C$12", "HK $12", "a$12"):
         with pytest.raises(RefusalError):
             compare_datasets(load((1, other), (2, "USD $10")))
+    assert compare_datasets(load((1, "NOW $12"), (2, "it's $10"))).to_dict()["ranked"][0]["key"] == "2"
     assert compare_datasets(load((1, "US$12"), (2, "$10"))).to_dict()["ranked"][0]["key"] == "2"

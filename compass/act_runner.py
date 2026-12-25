@@ -348,18 +348,22 @@ def same_text(text: str) -> str:
     return hashlib.sha256(squash(text).encode()).hexdigest()[:16]
 
 
-def best_by_place(skill: dict) -> bool:
+def best_by_place(skill: dict, again: bool = False) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
-    one may well stand first because the list is in that order."""
+    one may well stand first because the list is in that order. ``again``: the same question later: then only steps that put it in order count."""
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
-    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
     of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
     column = bool(of) and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
-    return bool(of and (column or not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))))  # "Lowest price: $100"
-                and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
+    ways = [[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]]
+    if not of or not column and best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
+        return False
+    if again:
+        return not el.get("asked") and not re.search(r"sort|order|rank|low|high|cheap|asc\b|desc\b", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
+    return bool(any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
                 and not (el.get("label") and (el.get("asked") is not False or str((spec.get("beside") or {}).get("rel")).startswith("td"))) and not el.get("lead")  # "Jul 27.3", where no month was asked for
-                and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]] + [skill["start_url"]]), re.I))
+                and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps(ways + [skill["start_url"]]), re.I))
 
 
 def called_like(name: str, box: str) -> bool:
@@ -864,7 +868,7 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
-        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
+        tab.said_numbers = re.findall(r"\d+(?:[.,]\d+)*", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
@@ -1027,7 +1031,7 @@ class ActionRunner:
             return tab, False, "answer_missing", None, "", skill
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
-                 if exact or not best_by_place(c)]
+                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
@@ -1036,7 +1040,7 @@ class ActionRunner:
             moves = False  # a script is still writing the number
             text = tab.state()[1]
             for cand in cands:
-                if best_by_place(cand) and cand["answer"].get("page") != same_text(text):
+                if exact and best_by_place(cand, True) and cand["answer"]["page"] != same_text(text):
                     continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
@@ -1270,7 +1274,7 @@ class ActionRunner:
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
-        spec = {**(skill.get("answer") or {}), "said": tab.said_numbers}
+        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
             got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
@@ -1281,8 +1285,8 @@ class ActionRunner:
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.url()) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
-        if exact and any(x not in _low(text) for x in spec.get("on_page") or []) or any(
-                _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
+        if exact and any(not value_in(text, {"x": x}) for x in spec.get("on_page") or []) or any(
+                not value_in(text, {n: values.get(n) or ""}) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
@@ -2343,9 +2347,9 @@ class ActionRunner:
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or not steps or _low(v) not in _low(out.get("start_text"))))
-        if best_by_place({"answer": answer_spec, "summary": task, "steps": steps, "start_url": url}):
+        if best_by_place({"answer": answer_spec, "summary": task, "steps": steps, "start_url": url}, True):
             answer_spec["page"] = same_text(out.get("final_text") or "")
-        answer_spec["on_page"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if x in _low(out.get("final_text")))
+        answer_spec["on_page"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if value_in(str(out.get("final_text") or ""), {"x": x}))
         if answer_spec["kind"] == "pattern" and beside:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,

@@ -3624,7 +3624,7 @@ def _ctx_rx(text: str, said: Collection[str] = ()) -> str:
     ``said``: numbers the task itself names: "the revenue for 2024" is not in the line of 2025."""
     out = []
     for part in re.split(r"(\d+(?:[.,]\d+)*)", squash(text)):
-        out.append(r"\d+(?:[.,]\d+)*" if part[:1].isdigit() and part not in said else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
+        out.append(r"\d+(?:[.,]\d+)*" if part[:1].isdigit() and part.replace(",", "") not in said else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
     return "".join(out)
 
 

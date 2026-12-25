@@ -377,8 +377,8 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
 AT_ONCE, OTHERS_S, MOST = 4, 40.0, 50  # other things side by side, the seconds in which they begin (a client waits about a minute), and how many
 
 
-def same_for(task: str, said: str, start_url: str, values: dict[str, str], others: list[Any]) -> list[dict[str, Any]]:
-    """The task of the first thing (``said``; ``task`` may still have its gaps) for each of the others, each once."""
+def same_for(task: str, start_url: str, values: dict[str, str], others: list[Any]) -> list[dict[str, Any]]:
+    """The task of the first thing (it and the address may still have their gaps) for each of the others, each once."""
     if not others:
         return []
     if not values:
@@ -387,11 +387,13 @@ def same_for(task: str, said: str, start_url: str, values: dict[str, str], other
         raise ValueError(f"at most {MOST} in one call")
     names = {f"v{i}": k for i, k in enumerate(values)}
     mine = {n: values[k] for n, k in names.items()}
-    at = templatize(start_url, mine, url=True)
-    if all("{" + k + "}" in task for k in values):  # the client's own gaps say where: "from {city} to Paris"
-        text = re.sub(r"\{([^{}]{1,60})\}", lambda m: next(("{" + n + "}" for n, k in names.items() if k == m[1]), m[0]), task)
-    else:
-        text = templatize(said, mine)
+    of = {k: n for n, k in names.items()}
+
+    def gapped(text: str, **how: Any) -> str:  # the client's own gaps say where a value changes: "from {city} to Paris"
+        rest = {n: v for n, v in mine.items() if "{" + names[n] + "}" not in text}
+        return templatize(re.sub(r"\{([^{}]{1,60})\}", lambda m: "{" + of[m[1]] + "}" if m[1] in of else m[0], text), rest, **how)
+
+    text, at = gapped(task), gapped(start_url, url=True)
     jobs, seen = [], {tuple(v.casefold() for v in values.values())}
     for other in others:
         thing = dict(other) if isinstance(other, dict) else {next(iter(values)): other}
@@ -449,9 +451,9 @@ class AgentActions:
             return {"ok": False, "status": "error", "error": "values is an object: {name: the value as the task writes it}"}
         gaps = {str(k): squash(str(v)) for k, v in (values or {}).items()}
         fill = lambda text, as_is=True: re.sub(r"\{([^{}]{1,60})\}", lambda m: (gaps[m[1]] if as_is else quote(gaps[m[1]], safe="")) if m[1] in gaps else m[0], text or "")  # noqa: E731
-        given_task, task, start_url = task, fill(task), fill(start_url, False)
+        as_given, task, start_url = (task, start_url), fill(task), fill(start_url, False)
         try:
-            jobs = same_for(given_task, task, start_url, gaps, others or [])
+            jobs = same_for(*as_given, gaps, others or [])
         except ValueError as exc:
             return {"ok": False, "status": "error", "error": f"others: {exc}"}
         out = self._start(task, start_url, values=values, look=look, **how)

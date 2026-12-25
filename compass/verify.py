@@ -19,7 +19,7 @@ from atlas.compass import progrun
 from atlas.compass.pageweb import Page, squash
 from atlas.compass.safety import _asked_about, external_commit_intent
 from atlas.compass.pageweb import registrable
-from compass.store import hash_answer
+from compass.store import hash_answer, page_in
 
 _BLOCKED_URL_HOST = re.compile(
     r"(?:^|\.)(?:checkout|buy|pay|payments|billing|cart|basket|booking|order)\.",
@@ -116,7 +116,7 @@ def fold(text: str) -> str:
 
 
 def normalize_start_url(url: str) -> str:
-    """Normalize a start URL (scheme + host + path, no fragment or trailing slash)."""
+    """Normalize a start URL (scheme + host + path, no trailing slash, and a fragment only where it is a page: "#/west")."""
     raw = (url or "").strip()
     if not raw:
         return ""
@@ -127,7 +127,7 @@ def normalize_start_url(url: str) -> str:
     port = f":{parts.port}" if parts.port and parts.port not in (80, 443) else ""
     path = parts.path.rstrip("/") or "/"
     query = f"?{parts.query}" if parts.query else ""
-    return f"{parts.scheme.lower() or 'https'}://{host}{port}{path}{query}"
+    return f"{parts.scheme.lower() or 'https'}://{host}{port}{path}{query}{page_in(raw)}"
 
 
 def _multi_unquote(text: str, rounds: int = 3) -> str:
@@ -420,20 +420,37 @@ def _answer_is_about(answer: Any, params: dict[str, Any], example: dict[str, Any
 
 
 def _another_things(answer: Any, params: dict[str, Any], pages: list[Page]) -> str:
-    """The number in the answer that stands under another thing's heading, while one like it stands under the heading of what was
-    asked for: the $4.90 of "Cherry", recommended on the page where "Banana" is $0.95."""
+    """The number in the answer that is said of something else than what was asked for, while one with the same words around it is
+    nearer to its name: the "Price: $4.90" in the box of "Cherry", recommended on the page where "Banana" is $0.95."""
     asked = [fold(v) for v in params.values() if isinstance(v, str) and len(v.strip()) > 2]
-    shape = lambda x: re.sub(r"\d+(?:[.,]\d+)*", "0", fold(x))  # noqa: E731
     strings, numbers = _iter_scalars(answer)
-    for value in (x for x in (*strings, *map(str, numbers)) if asked and re.search(r"\d", x)):
-        own: list[bool] = []  # for each number like it under a heading that names what was asked for: is it the answer?
-        for text in (t for p in pages for t in p.soup.find_all(string=re.compile(r"\d"))):
-            if (says := _token_bounded_in(fold(value), fold(text))) or shape(value) in shape(text):
-                head = text.find_previous(re.compile(r"^h[1-6]$"))
-                if head and any(_token_bounded_in(a, fold(head.get_text(" "))) for a in asked):
-                    own.append(says)
-        if own and not any(own):
-            return value
+    found = [fold(x) for x in (*strings, *map(str, numbers)) if re.search(r"\d", x)]
+    for page in pages if asked and found else ():
+        named, facts, heads = set(), {}, set()  # the elements that hold the name; the smallest ones with a number and words; those with a heading
+        for text in page.soup.find_all(string=re.compile(r"\w")):
+            if text.parent.name in ("script", "style", "noscript", "title", "template"):
+                continue
+            up = [text.parent, *text.parent.parents]
+            if any(_token_bounded_in(a, fold(text)) for a in asked):
+                named |= {id(x) for x in up}
+            if any(re.fullmatch(r"h[1-6]", x.name) for x in up[:3]):
+                heads |= {id(x) for x in up}
+            if re.search(r"\d", text):
+                at = next((n for n, x in enumerate(up[:4]) if re.search(r"[^\W\d_]{2}", x.get_text())), 0)
+                facts[id(up[at])] = (fold(up[at].get_text()), up[at:])
+        alike: dict[str, list[tuple[str, list]]] = {}
+        for said, up in facts.values():
+            alike.setdefault(re.sub(r"\d+(?:[.,]\d+)*", "0", said), []).append((said, up))
+        for rows in alike.values():
+            near = []  # how deep the smallest element with both this and the name is; then no box with a heading of its own comes first
+            for _, up in rows:
+                n = next((n for n, x in enumerate(up) if id(x) in named), len(up))
+                near.append((len(up) - n, not any(id(x) in heads for x in up[:n])))
+            for value in found:
+                mine = [near[i] for i, (said, _) in enumerate(rows) if _token_bounded_in(value, said)]
+                others = [near[i] for i, (said, _) in enumerate(rows) if not _token_bounded_in(value, said)]
+                if mine and others and max(mine) < max(others):
+                    return value
     return ""
 
 

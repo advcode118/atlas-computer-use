@@ -110,13 +110,13 @@ def test_others_with_a_page_of_their_own(tmp_path, shop, page):  # noqa: F811
 
 def test_what_is_refused_of_others():
     first = {"firm": "Greggs", "year": "2020"}
-    got = same_for("sales of {firm} in {year}", "sales of Greggs in 2020", "https://x.org/s?q=Greggs", first, ["Tesco", {"firm": "Tesco"}, {"year": "2021"}, {"firm": "Boots", "start_url": "https://x.org/b"}])
+    got = same_for("sales of {firm} in {year}", "https://x.org/s?q=Greggs", first, ["Tesco", {"firm": "Tesco"}, {"year": "2021"}, {"firm": "Boots", "start_url": "https://x.org/b"}])
     assert [(j["task"], j["url"], j["thing"]) for j in got] == [
         ("sales of Tesco in 2020", "https://x.org/s?q=Tesco", {"firm": "Tesco"}), ("sales of Greggs in 2021", "https://x.org/s?q=Greggs", {"year": "2021"}),
         ("sales of Boots in 2020", "https://x.org/b", {"firm": "Boots"})]
     for values, others in (({}, ["Tesco"]), (first, [{"town": "York"}]), (first, ["x"] * 51), ({"firm": "Greggs", "month": "May"}, [{"month": "June"}])):
         with pytest.raises(ValueError):
-            same_for("sales of Greggs in 2020", "sales of Greggs in 2020", "https://x.org/s", values, others)
+            same_for("sales of Greggs in 2020", "https://x.org/s", values, others)
 
 
 def test_the_command_line(tmp_path, shop, goods, capsys):  # noqa: F811
