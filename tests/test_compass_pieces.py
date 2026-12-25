@@ -636,6 +636,22 @@ def test_a_code_in_the_address_does_not_let_a_changed_page_answer(tmp_path, shop
         eng.close()
 
 
+def test_a_value_that_stood_there_before_is_no_reason_to_take_the_other_one(tmp_path, shop, page):  # noqa: F811
+    """The page on the way changed, so the model clicks again. Its "Fee: {answer}" fits two fees now, one of them seen on the way."""
+    page("/w", "<h1>Delivery</h1><a href=/w/boston>Boston</a>")
+    page("/w/boston", "<h1>Boston</h1><a href=/w/std>Shipping options</a>")
+    page("/w/std", "<h1>Boston</h1><h2>Standard delivery</h2><p id=std>Fee: $3</p>")
+    end = {"steps": [("click", ("link", "Shipping options"), "")], "expect": "Fee: {answer}", "answer": "$3", "params": {"city": "Boston"}}
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Boston"), "")]}, end, end, {"done": True, "answer": "$3", "evidence": "Fee: $3"}]))
+    ask = lambda: eng.act(f"On {shop.url}/w what is the standard delivery fee for Boston?", f"{shop.url}/w", fallback=False)  # noqa: E731
+    assert ask().answer == "$3"
+    page("/w/boston", "<h1>Boston</h1><p>Fee: $3</p><a href=/w/std>Shipping options</a>")
+    page("/w/std", "<h1>Boston</h1><h2>Standard delivery</h2><p id=std>Fee: $3</p><h2>Express delivery</h2><p>Fee: $8</p>")
+    r = ask()
+    assert r.answer == "$3", r.metadata
+    eng.close()
+
+
 def test_going_back_to_the_home_page_of_a_site(tmp_path, monkeypatch):
     from tests.test_compass_replay_waits import site as made
     start = made.__wrapped__() if hasattr(made, "__wrapped__") else made.__pytest_wrapped__.obj()
