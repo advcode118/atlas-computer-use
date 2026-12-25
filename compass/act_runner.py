@@ -682,7 +682,8 @@ class ActionRunner:
             if skill:
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
                 if set(values) >= set(skill.get("params") or []) and self._start_ok(skill, url, values):
-                    return skill, values, "exact"
+                    # with a site's own code in an address nothing there says whose page it is: the answer has to
+                    return ({**skill, "held": True}, values, "template") if skill.get("coded") else (skill, values, "exact")
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
         saved = [s for s in store.action_skills_for_site(site) if s.get("steps") or s.get("params")]
@@ -2425,7 +2426,7 @@ class ActionRunner:
             # only on a page that says what it said, and so is one of those it compares, and what follows on a page that was left again.
             said = _low((row["verb"] != "choose" and (row.get("target") or {}).get("name")) or value)
             to = _path_key(row.get("url_after") or "")
-            again = bool(to) and to != row.get("before") and any(s.get("before") and _path_matches(s["before"], row["url_after"], params) for s in steps)
+            again = bool(row.get("url_after")) and to != row.get("before") and any("before" in s and _path_matches(s["before"], row["url_after"], params) for s in steps)
             if again or (row["verb"] in ("click", "check", "choose") or row.get("linked") or row["verb"] == "press" and (target or {}).get("role") in ("link", "button")) and not (
                     row.get("_own") or DISMISS.fullmatch(said) and "url" not in step["after"]) and (not said or not says_name(task, said) or A_PICK.search(re.sub("(?i)interest", "", task)) or _COMPARES.search(task)):
                 step["same"] = row.get("_from")
@@ -2520,6 +2521,8 @@ class ActionRunner:
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
+        if composed:
+            skill["coded"] = True
         if alike := [[n for n in names if n not in secret] for names in alike]:
             skill["alike"] = alike
         text = str(out.get("final_text") or "")

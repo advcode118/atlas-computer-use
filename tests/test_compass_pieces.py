@@ -598,7 +598,33 @@ def test_going_back_to_a_list_whose_address_holds_a_code(tmp_path, shop, page): 
     ask = lambda: eng.act(f"On {shop.url}/w in Boston: what is the fee of Rye if it pays over 8%, else of Naan?", f"{shop.url}/w", fallback=False)  # noqa: E731
     assert ask().answer == "$4"
     r = ask()
-    assert (r.answer, r.model_calls, r.metadata["route"]) == ("$4", 0, "exact"), r.metadata
+    assert (r.answer, r.model_calls, r.metadata["route"]) == ("$4", 0, "template"), r.metadata  # the answer has to be of the right page
     world(9)
     assert ask().answer is None
+    eng.close()
+
+
+def test_the_same_task_with_a_code_in_the_address_reads_no_other_card(tmp_path, shop, page):  # noqa: F811
+    page("/w", "<h1>Delivery</h1><form action=/w/fee><select name=city aria-label=City><option>-<option value=BOS>Boston</select><button>Go</button></form>")
+    page("/w/fee", "<h1>Delivery to Boston</h1><p>Fee: $3</p>")
+    eng = _eng(tmp_path, Actor([{"steps": [("choose", ("combobox", "City"), "Boston"), ("click", ("button", "Go"), "")], "expect": "Fee: {answer}", "answer": "$3", "params": {"city": "Boston"}},
+                                {"impossible": "no delivery there"}]))
+    ask = lambda: eng.act(f"On {shop.url}/w what is the delivery fee for Boston?", f"{shop.url}/w", fallback=False)  # noqa: E731
+    assert ask().answer == "$3"
+    page("/w/fee", "<h1>Delivery to Boston</h1><p>Unavailable</p><div><a href=/w/chi><h2>Chicago</h2><p>Fee: $8</p></a></div>")
+    r = ask()
+    assert r.answer is None, r.metadata
+    eng.close()
+
+
+def test_going_back_to_the_home_page_of_a_site(tmp_path, monkeypatch):
+    from tests.test_compass_replay_waits import site as made
+    start = made.__wrapped__() if hasattr(made, "__wrapped__") else made.__pytest_wrapped__.obj()
+    rate = [2]
+    up = next(start)(lambda path, _q, _c: {"/": "<h1>Accounts</h1><p><a href=/rye>Rye</a></p><p><a href=/naan>Naan</a></p>", "/rye": f"<h1>Rye</h1><p>Rate: {rate[0]}%</p><p>Fee: $3</p>",
+                                          "/naan": "<h1>Naan</h1><p>Fee: $4</p>"}.get(path, ""))
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Rye"), "")]}, {"steps": [("back", None, "")]}, {"steps": [("click", ("link", "Naan"), "")], "expect": "Fee: {answer}", "answer": "$4"},
+                                {"impossible": "only looking"}]))
+    for rate[0], want in ((2, "$4"), (2, "$4"), (9, None)):
+        assert eng.act(f"On {up.url}/ what is the fee of Rye if it pays over 8%, else of Naan?", f"{up.url}/", fallback=False).answer == want
     eng.close()
