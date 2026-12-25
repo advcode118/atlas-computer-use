@@ -5,6 +5,7 @@ or the nearest month and year written above. Nothing is clicked but the calendar
 and the one day."""
 from __future__ import annotations
 
+import contextlib
 import time
 from datetime import date
 from typing import Any, Callable
@@ -48,10 +49,12 @@ CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
   const lists = {m: picks.find(s => s.options.length >= 12 && s.options.length <= 13 && [...s.options].filter(o => inWords.test(low(o.text))).length >= 12),
     y: picks.find(s => s.options.length > 1 && [...s.options].filter(o => /^\s*\d{4}\s*$/.test(o.text)).length === s.options.length)};
   const shown = s => s && s.selectedOptions[0] ? s.selectedOptions[0].text : '';
+  const turns = e => { const b = e.closest('a,button,[role=button]') || e.querySelector('a,button,[role=button]');  // "Jan" on the way to the next month
+    return !!b && /\b(?:next|prev|previous)\b/.test(low([b.title, b.getAttribute('aria-label'), b.getAttribute('class'), b.getAttribute('rel')].join(' '))); };
   const monthOf = (r, prev) => { const says = own(r[0]) || own(r[14]); if (says) return says.slice(0, 2);
     let mm = 0, yy = 0; const before = label.filter(e => after(e, r[0]) && !e.contains(r[0]) && (!prev || after(prev, e)));
     for (const e of before.reverse()) { const t = low(e.innerText), k = inWords.exec(t), n = /(?<!\d)((?:19|20)\d{2})(?!\d)/.exec(t);
-      if (k && !mm && t.replace(/[\d\s,.]/g, '').length <= k[1].length + 6) { mm = names.get(k[1]); if (n) { yy = +n[1]; break; } } else if (n && !yy && t.replace(/\D/g, '').length === 4) yy = +n[1];
+      if (k && !mm && (n || !turns(e)) && t.replace(/[\d\s,.]/g, '').length <= k[1].length + 6) { mm = names.get(k[1]); if (n) { yy = +n[1]; break; } } else if (n && !yy && t.replace(/\D/g, '').length === 4) yy = +n[1];
       if (mm && yy) break; }
     if (!mm && lists.m) { const k = inWords.exec(low(shown(lists.m))); mm = k ? names.get(k[1]) : 0; }
     if (!yy && lists.y) yy = +shown(lists.y) || 0;
@@ -69,6 +72,8 @@ CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
     if (says && says.join() !== [y, m, d].join()) return out;
     const parts = [cell, ...cell.querySelectorAll('button,a,[role=button]')];
     out.off = parts.some(e => e.disabled || e.getAttribute('aria-disabled') === 'true' || /(^|[\s_-])(disabled|unavailable|blocked|sold-?out|inactive)($|[\s_-])/i.test(e.getAttribute('class') || ''));
+    const marks = c => new Set([c, ...c.querySelectorAll('*')].flatMap(e => [...e.classList, ...['aria-selected', 'aria-pressed', 'aria-checked'].filter(a => e.getAttribute(a) === 'true')]));
+    out.marks = [...marks(cell)].filter(t => !/focus|hover|active/i.test(t) && !runs[at].some(c => c !== cell && marks(c).has(t)));  // what no other day of the month has
     (parts.length === 2 ? parts[1] : cell).setAttribute('data-compass-day', 'day'); out.day = true; return out; }
   if (lists.m && lists.y) { lists.m.setAttribute('data-compass-day', 'month'); lists.y.setAttribute('data-compass-day', 'year');
     out.month = [...lists.m.options].filter(o => inWords.test(low(o.text)) && names.get(inWords.exec(low(o.text))[1]) === m).map(o => o.index)[0];
@@ -95,7 +100,8 @@ AT_JS = "el => (" + CALENDAR_JS + ")([0, 0, 0, 'at', el])"  # what a person's cl
 def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:
     """The steps of a first visit, with each day of the task that was clicked in a calendar as one step: that day, for the
     control that opened it. How often its pages were turned was right for this one day only, and "5" is the 5th of whichever month
-    shows. A day the task words another way ("from 5 to 9 January") is kept whole."""
+    shows. A day the task words another way ("from 5 to 9 January") is kept whole. Where nothing opened the calendar, it stands on
+    the page: a click that gave its day a mark of its own ("selected") is that day too, and another one has to get the same mark."""
     means = {day.isoformat(): said for said in params.values() if (day := when(said))}
     out: list[dict] = []
     for row in rows:
@@ -108,18 +114,20 @@ def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:
         opener = kept.pop() if kept else {}
         again = opener.get("calendar")  # the second day of a stay, in the calendar that is still open
         if not again and (opener.get("verb") != "click" or not opener.get("target") or (opener.get("after") or {}).get("url") or opener.get("day")):
-            out.append(row)
+            here = row.get("marks") and row["day"] in means and not row.get("commits") and not (row.get("target") or {}).get("frame")
+            out = [*kept, *([opener] if opener else []), {**row, "verb": "fill", "target": None, "value": means[row["day"]], "after": {}}] if here else [*out, row]
             continue
         out = [*kept, *([opener] if again else []), {**opener, "verb": "fill", "value": means.get(row["day"], row["day"]), "after": {}, "calendar": "open" if again else "opens"}]
     return out
 
 
-def pick_day(frame: Any, loc: Any, day: date, wait: Callable[[int], None], opens: bool = True) -> str:
-    """Opens the calendar of ``loc``, or takes the one that is open, and clicks ``day`` in it. Returns "" or why it could not."""
+def pick_day(frame: Any, loc: Any, day: date, wait: Callable[[int], None], opens: bool = True, marks: list[str] | None = None) -> str:
+    """Opens the calendar of ``loc``, or takes the one that is open, and clicks ``day`` in it. Returns "" or why it could not.
+    With ``marks`` it is the one calendar that stands on the page, and the day has to have them after the click."""
     look = lambda last=False: frame.evaluate(CALENDAR_JS, [day.year, day.month, day.day, last])  # noqa: E731
     find = lambda mark: frame.locator(f'[data-compass-day="{mark}"]').first  # noqa: E731
     shown = opens and frame.evaluate(CALENDAR_JS, [0, 0, 0, False])
-    loc.evaluate("e => { document.querySelectorAll('[data-compass-box]').forEach(x => x.removeAttribute('data-compass-box')); e.setAttribute('data-compass-box', '1'); }")
+    (loc or frame).evaluate("e => { document.querySelectorAll('[data-compass-box]').forEach(x => x.removeAttribute('data-compass-box')); if (e) e.setAttribute('data-compass-box', '1'); }")
     if opens and not (shown and loc.get_attribute("aria-expanded", timeout=1000) == "true"):
         loc.click(timeout=5000)
     end = time.monotonic() + (1.0 if shown else 3.0)
@@ -137,12 +145,20 @@ def pick_day(frame: Any, loc: Any, day: date, wait: Callable[[int], None], opens
             wait(50)  # two months pass each other
         if seen.get("moving"):
             seen = look(True)
+        if marks and len(seen["months"]) != 1:
+            return "not one month stands on the page"
         if seen.get("off"):
             return f"the calendar does not offer {day.isoformat()}"
         if seen.get("day"):
             find("day").click(timeout=4000)
             wait(200)
-            return ""
+            end = time.monotonic() + 4.0
+            while marks and time.monotonic() < end:
+                with contextlib.suppress(Exception):  # it may be on its way to another page
+                    if set(marks) <= set(look().get("marks") or []):
+                        return ""
+                wait(150)
+            return "the calendar does not show that day as chosen" if marks else ""
         if seen.get("month") is not None and seen.get("year") is not None:
             find("year").select_option(index=seen["year"], timeout=3000)
             wait(150)

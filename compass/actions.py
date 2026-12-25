@@ -895,6 +895,9 @@ KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && 
 CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple && e._compassChose; e._compassChose = true;
   return [again ? all.flatMap((o, n) => o.selected ? [n] : []) : [], all.map(o => [o.text, o.value])]; }"""
 
+# Which of its options a list stands on that is locked, and stays so for a moment.
+LOCKED_JS = """async e => { const at = () => e.isConnected && e.matches(':disabled') ? e.selectedIndex : -1;
+  if (at() >= 0) await new Promise(r => setTimeout(r, 400)); return at(); }"""
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
@@ -2292,12 +2295,12 @@ class Tab:
             return ""  # a list/box that posts on change may save a setting; only a search box just asks
         return "" if web._approved else what
 
-    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
+    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "", marks: list[str] | None = None) -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
         self._say = str(value or "") if verb == "click" else ""
-        self.chose_in = ""
+        self.chose_in = self.own = ""
         if verb == "fill":
             self._entered.add(_low(value))
             self._typed = str(value or "")
@@ -2332,6 +2335,11 @@ class Tab:
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
                 loc.click(button="right", timeout=6000)
+            elif marks:
+                from compass.calendars import pick_day
+                days = _days(value)
+                if why := pick_day(tab, None, days[0], tab.wait_for_timeout, False, marks) if len(days) == 1 else "that is not one day":
+                    raise PageError(why)
             elif verb == "fill" and self._of(loc, SLIDER_JS):
                 self._slide(loc, str(value))
             elif verb == "fill" and (days := _days(value)) and (calendar or self._of(loc, NO_TYPING_JS)):
@@ -2392,10 +2400,12 @@ class Tab:
                 else:
                     same = [n for n, (text, _) in enumerate(texts) if text.strip() == str(value).strip()] or [n for n, (_, own) in enumerate(texts) if own == str(value)] or [
                         n for n, (text, _) in enumerate(texts) if same_option(text, value, months)]
+                    busy = getattr(self.session, "_busy", None)
                     if len(same) == 1:
-                        loc.select_option(index=same[0], timeout=3000)
+                        self.own = texts[same[0]][1]
+                        if (busy and busy.loading()) or self._of(loc, LOCKED_JS) != same[0]:  # else the page chose it, and lets nobody choose another
+                            loc.select_option(index=same[0], timeout=3000)
                     else:  # options may still be on their way; not in a list that is there on a page that waits for nothing
-                        busy = getattr(self.session, "_busy", None)
                         loc.select_option(str(value), timeout=600 if len(texts) > 1 and not (busy and busy.loading()) else 3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
@@ -2965,6 +2975,12 @@ class Tab:
         """What a click there means, if it is in a calendar: a day, or the turning of a page."""
         from compass.calendars import AT_JS
         return self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, AT_JS)) or {}
+
+    def day_marks(self, day: Any) -> set[str]:
+        """What only this day has in the one month that stands on the page: "selected"."""
+        from compass.calendars import CALENDAR_JS
+        got = self.on(lambda tab: tab.evaluate(CALENDAR_JS, [day.year, day.month, day.day, True]))
+        return set(got.get("marks") or []) if len(got["months"]) == 1 else set()
 
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
@@ -3549,7 +3565,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
     try:
-        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
+        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "", marks=step.get("marks"))
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
         got = tab.resolve(spec) if sel else {}
         if not got.get("ok"):
@@ -3565,7 +3581,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     if not check:
         return True, "", info
-    if verb == "fill":
+    if verb == "fill" and not step.get("marks"):
         got_v = tab.value_of(sel) if tab.chose_in != sel else None
         if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not _own_marks(got_v[0], value) and not (
                 tab.day_in == sel and any(re.search(rf"(?<!\d)0?{d.day}(?!\d)|^$", got_v[0]) for d in _days(value))):  # picked in a calendar: the box has its own form
@@ -3575,6 +3591,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value, True)
                                          for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
             return False, "value_mismatch", info
+        if step.get("own"):
+            values[step["own"]] = tab.own  # "7", which the address has to say after the form is sent
     elif verb in ("check", "uncheck"):
         got_v = tab.value_of(sel)
         if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):

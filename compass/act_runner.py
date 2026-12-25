@@ -870,7 +870,7 @@ class ActionRunner:
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
         ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
         and with ``headed`` (the address has the site's own number for the thing in it) in its heading."""
-        alts = list(alts or [])
+        alts, values = list(alts or []), dict(values)
         if tab is not None:
             trace.failed_at, trace.failure, tab.brisk = None, "", True
         try:
@@ -1935,6 +1935,7 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
+            marked = tab.day_marks(fields.date.fromisoformat(row["day"])) if row.get("day") else set()
             sent_before = len(tab.sent)
             tab.begins = []
             try:
@@ -1948,7 +1949,12 @@ class ActionRunner:
                 chosen, tab.begins = tab.begins, None
             if chosen:
                 row["value"] = value = chosen[-1]
+            if verb == "choose" and tab.own:
+                row["own"] = tab.own  # the site's own word for it: "7" for Seattle
             after_url, after_text = tab.state()
+            if row.get("day"):
+                with contextlib.suppress(Exception):
+                    row["marks"] = sorted(tab.day_marks(fields.date.fromisoformat(row["day"])) - marked)
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
@@ -2284,7 +2290,7 @@ class ActionRunner:
                 "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, answers))
                           for k, v in (row.get("after") or {}).items()},
                 **({"leads": leads} if leads else {}),
-                **({"calendar": row["calendar"]} if row.get("calendar") else {}),
+                **{k: row[k] for k in ("calendar", "marks") if row.get(k) and row["verb"] == "fill"},
             }
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
@@ -2298,6 +2304,11 @@ class ActionRunner:
                             composed |= {k: "".join(step["value"] if i % 2 else "{*}" if x else "" for i, x in enumerate(re.split(f"({re.escape(str(value))})", v, maxsplit=1)))
                                          for k, v in parse_qsl(urlsplit(nxt_u).query) if str(value) in v and str(value) != v}
                             break
+            if row.get("own") and v_name and at + 1 < len(out["recorded"]):  # "?arrivingterm=7", for the 7 of "Seattle" in the list "ddlArrivingTerminal"
+                called = _low(" ".join(row["target"].get("cands") or []))
+                if codes := {k for r in out["recorded"][at + 1:] for k, v in parse_qsl(urlsplit((r.get("after") or {}).get("url") or "").query) if v == row["own"] and len(k) > 4 and _low(k) in called}:
+                    step["own"] = v_name + "__own"
+                    composed |= dict.fromkeys(codes, "{" + step["own"] + "}")
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
                 said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
                 fields |= {k for k in mirrored(row.get("before") or "", now) if "{" not in said.get(k, "")}
@@ -2311,7 +2322,7 @@ class ActionRunner:
                         where[k] = re.sub(rf"(?<=[?&]){re.escape(key)}=[^&]*", lambda _m, key=key, holds=holds: f"{key}={holds}", where[k])
                     if isinstance(where.get(k), str):
                         where[k] = open_words(open_fields(where[k], fields), beside)
-            if row["verb"] == "fill" and v_name and len(value) > 2:
+            if row["verb"] == "fill" and v_name and len(value) > 2 and target:
                 entered.append(v_name)
             if step["after"].get("url"):
                 if entered and row["verb"] in ("click", "press") and not chosen_by_task(step) and re.search(

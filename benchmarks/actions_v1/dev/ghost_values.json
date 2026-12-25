@@ -151,5 +151,12 @@
   "h2_take_home_01": ["37500", "2025/26"],
   "h2_take_home_03": ["46850", "2025/26"],
   "h2_take_home_04": ["29400", "2025/26"],
-  "h2_take_home_05": ["63200", "25/26"]
+  "h2_take_home_05": ["63200", "25/26"],
+ "h1_ferry_fare_01": ["Bainbridge Island", "Seattle", "today"],
+ "h1_ferry_fare_03": ["Mukilteo", "Clinton", "today"],
+ "h1_ferry_fare_04": ["Anacortes", "Friday Harbor", "today"],
+ "h1_ferry_fare_05": ["fauntleroy", "vashon", "today"],
+ "h3_daily_calories_01": ["metric", "34", "male", "181", "78", "moderate exercise (3-5 days a week)"],
+ "h3_daily_calories_03": ["metric", "29", "female", "167", "63", "light exercise (1-2 days a week)"],
+ "h3_daily_calories_05": ["metric", "52", "woman", "159", "71", "heavy exercise 6-7 days a week"]
 }
