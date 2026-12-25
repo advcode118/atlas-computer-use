@@ -1588,7 +1588,7 @@ class Tab:
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
-        self.sure = False  # what this step does to the page is known, and waited for
+        self.sure = False  # this step opens another page, and that one is waited for
         self.committed = ""  # what the last step committed to, as its control says
         self._unasked: list[str] = []  # browser dialogs refused because nobody had said yes
         if self.confirm is not None:
@@ -3548,7 +3548,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
-    tab.sure = check and bool(step.get("after")) and not stands and verb in ("click", "press")
+    tab.sure = check and bool((step.get("after") or {}).get("url")) and verb in ("click", "press")
     try:
         tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
