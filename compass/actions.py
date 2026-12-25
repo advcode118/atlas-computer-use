@@ -31,7 +31,7 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Collection
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
@@ -40,11 +40,12 @@ from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata,
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
+from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
-from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
+from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
+YES_S = 10.0  # how long after a step that was said yes to its late requests still go, while nothing else is done
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
 ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click", "keep")
 MAX_ELEMENTS = 160
@@ -1487,6 +1488,21 @@ _SECRET_TOKEN_RE = re.compile(
 )
 
 
+_SECRET_PARAM = re.compile(r"([?&](?:[\w-]*token|session\w*|sid|auth\w*|api[_-]?key|access[_-]?key|secret|sig(?:nature)?)=)([^&#{}\s\"']+)", re.I)
+
+
+def without_tokens(url: str) -> str:
+    """An address as it may be kept: the code of a sign-in in it is not, and is not looked at when it is compared either (see _path_matches)."""
+    code = lambda m: _TOKEN.fullmatch(m[2]) or re.fullmatch(r"[\w-]{8,}\.[\w.-]{8,}", m[2]) or not re.match(r"[?&](?:session|sid|auth)", m[1], re.I) and re.fullmatch(  # noqa: E731 - "session=2024-25-winter"
+        r"(?=.*\d)(?=.*[a-z]).{12,}", unquote(m[2]), re.I)
+    return _SECRET_PARAM.sub(lambda m: m[1] + "{*}" if code(m) else m[0], url)
+
+
+def hide_in_addresses(text: str, hide: list[str]) -> str:
+    """A form sent by GET puts the password in the address the page then has."""
+    return _URL_IN_TEXT.sub(lambda m: _scrub(m[0], hide), text) if hide else text
+
+
 def _scrub(obj: Any, hide: list[str], *, redact_tokens: bool = False) -> Any:
     """A form sent by GET puts the password in the address (``?password=...``): no copy of it may reach a trace."""
     if isinstance(obj, str):
@@ -1582,16 +1598,18 @@ class Tab:
         self._ready_at: str | None = None
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
+        self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
+        self.cleared = False  # the step being done may commit: someone said yes to it
+        self._waits, self._since = False, 0.0  # does the step only wait, and when was the last one that did more
+        self._link, self._control = False, ""  # is what is clicked a link with the name of a commit ("Delete"), and its name
+        if self.confirm is not None:
+            web._stops = self.stops  # before the page opens: it may send something by itself
         self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
-        self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
-        self.cleared = False  # the step being done may commit: someone said yes to it
         self.committed = ""  # what the last step committed to, as its control says
         self._unasked: list[str] = []  # browser dialogs refused because nobody had said yes
-        if self.confirm is not None:
-            web._stops = lambda method, url, nav: not self.cleared and commits_request(method, url, nav)
         self.dialogs: list[str] = []
         self.table: Any = None  # the last answer when it was more than one value: a dict, or one for each thing of a list
         self.told_more = False  # whether the model was asked if the list goes on
@@ -1666,7 +1684,7 @@ class Tab:
         def dialog(d):
             try:
                 self.dialogs.append(squash(d.message)[:300])
-                if self.confirm is not None and not self.cleared and d.type == "confirm" and grave_question(d.message):
+                if self.confirm is not None and (not self.cleared or self._waits) and d.type == "confirm" and grave_question(d.message):
                     self._unasked.append(squash(d.message)[:200])
                     d.dismiss()
                 elif d.type == "prompt" and not self._say:  # an empty answer could rename a thing to nothing
@@ -2176,11 +2194,26 @@ class Tab:
                 return loc.evaluate(script, arg, timeout=8000)  # it is there; the page was busy
             raise Gone("the element is gone from the page") from None
 
+    def stops(self, request: Any) -> bool:
+        """With sends allowed: is this one that is asked about first, and nobody has been?"""
+        method, path = request.method.upper(), urlsplit(request.url).path
+        if method in ("HEAD", "OPTIONS") or self.cleared and not (self._waits and time.monotonic() - self._since > YES_S):
+            return False
+        by_step = method != "GET" and self.web._acted
+        if by_step and self._link and not _STATISTICS.search(path) and (not _SEARCHY.search(path) or _also_acts(request)):
+            return True  # a link with the name of a commit sends something
+        return commits_request(method, request.url, request.is_navigation_request(), by_step)
+
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
         """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
         and invalidate immediately if live page values drift between approval and execution."""
-        self.cleared, self.committed = cleared, ""
         self._unasked.clear()
+        self.committed = ""
+        self._waits = verb in ("wait", "scroll")
+        if self._waits:  # what was said yes to may still be on its way ("Deleted. Undo"): see `stops`
+            self._link = False
+            return
+        self.cleared, self._link, self._control = cleared, False, ""
         if verb == "upload":
             meta = attachment_metadata(value)
             self.committed = "disclose a local file"
@@ -2191,6 +2224,8 @@ class Tab:
                 )
                 self._confirmed_bound(preview, sel=sel, attachments=[meta])
             return
+        if verb == "goto" and self.confirm is not None and not cleared and commits_request("GET", str(value), True):  # asked before the page it is on is left
+            self._confirmed({"action": verb, "why": "the address does something by being opened", "control": str(value)[:300], "page": self.url(), "dialog": ""})
         if verb not in ("click", "press", "click_at", "double_click"):
             return
         if verb == "click_at":
@@ -2198,13 +2233,15 @@ class Tab:
         elif sel:
             about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, STAKES_JS))
         else:
-            about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
+            about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})({ACTIVE_JS})"))
+        about["button"] = about.get("button") or about.get("part") and named_commit(str(about.get("name") or ""))
         self.committed = commits("click" if verb != "press" else verb, value, about)
+        self._control = squash(str(about.get("name") if verb != "press" or about.get("button") else about.get("submit") or about.get("field") or ""))[:80]
+        self._link = bool(about.get("link")) and named_commit(self._control)
         if self.committed and self.confirm is not None and not cleared:
-            ctrl = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
             preview = capture_commit_preview(
                 self, action=verb, effect=self.committed, sel=sel,
-                control=ctrl, account=self.account, attachments=self.attachments,
+                control=self._control, account=self.account, attachments=self.attachments,
             )
             about_dict = preview.to_dict()
             if about.get("box") and not about_dict.get("dialog"):
@@ -2239,7 +2276,9 @@ class Tab:
         about_dict: dict[str, Any] | None = None,
         sel: str = "",
         attachments: list[dict[str, Any]] | None = None,
+        said: str = "",
     ) -> None:
+        """``said``: what the page asked or tried to send, which is no longer to be seen on it."""
         payload = about_dict if about_dict is not None else preview.to_dict()
         if not self.confirm(payload):
             raise NeedsConfirm(payload)
@@ -2254,7 +2293,7 @@ class Tab:
             attachments=attachments,
         )
         try:
-            token.consume(live)
+            token.consume(replace(live, dialog=said) if said else live)
         except ApprovalError as exc:
             drifted_about = {
                 **live.to_dict(),
@@ -2278,7 +2317,7 @@ class Tab:
         if verb not in ("click", "press", "fill", "choose", "check", "uncheck") or not sel and verb != "press":
             return ""
         try:
-            about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, PURPOSE_JS) if sel else tab.evaluate(f"() => ({PURPOSE_JS})(document.activeElement || document.body)"))
+            about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, PURPOSE_JS) if sel else tab.evaluate(f"() => ({PURPOSE_JS})({ACTIVE_JS})"))
         except Gone:
             raise
         except Exception:  # noqa: BLE001 - when in doubt, sending needs a yes
@@ -2297,6 +2336,8 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
+        if not self._waits:
+            self._since = time.monotonic()
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
         if verb == "fill":
@@ -2420,6 +2461,8 @@ class Tab:
                 try:
                     tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
                 except Exception as exc:  # noqa: BLE001
+                    if s._refusals:
+                        return  # it was held back: see below
                     if "Download is starting" not in str(exc):
                         raise
                     end = time.monotonic() + 15.0  # the address is a file (a PDF, a spreadsheet)
@@ -2521,7 +2564,14 @@ class Tab:
         if self._unasked:
             why, what = "the page asks first", self._unasked[-1]
         if why:  # it was held back, so nothing has happened yet: with a yes the step is done again
-            self._confirmed({"action": verb, "why": why, "control": "", "page": self.on(lambda tab: tab.url), "dialog": what})
+            preview = None
+            with contextlib.suppress(Exception):  # the control may be gone: then the yes is to its name and what the page said
+                preview = replace(capture_commit_preview(self, action=verb, effect=why, sel=sel, control=self._control, account=self.account,
+                                                         attachments=self.attachments), dialog=what)
+            if preview is None:
+                self._confirmed({"action": verb, "why": why, "control": self._control, "page": self.on(lambda tab: tab.url), "dialog": what})
+            else:
+                self._confirmed_bound(preview, sel=sel, attachments=self.attachments, said=what)
             self.act(verb, sel, value, sel2, cleared=True)
 
     @staticmethod
@@ -3413,7 +3463,7 @@ def names_in(task: str) -> set[str]:
     """What a task names: its numbers and capitalised words, but for one that only starts a sentence."""
     rest = _URL_IN_TEXT.sub(" ", task)
     starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?:]\s+)([^\W\d_]\w*)", rest)}
-    return {_low(w) for w in re.findall(r"\d+(?:[.,]\d+)+[\w'’-]*|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+    return {_low(w) for w in re.findall(r"[^\W\d_]*\d+(?:[.,]\d+)+[\w'’-]*|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
 
 
 def says_name(text: str, name: str) -> bool:

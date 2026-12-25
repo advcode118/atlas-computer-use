@@ -15,7 +15,7 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote_plus, urlsplit
@@ -33,6 +33,7 @@ from compass.actions import (
     Trace,
     acting_params,
     fill_in,
+    hide_in_addresses,
     same_kind,
     same_place_asked,
     says_fixed,
@@ -47,7 +48,7 @@ from compass.actions import (
 )
 from compass.approvals import Yes, binding
 from compass.fields import PART_FORMS, kind_of, month_of, only_counts
-from compass.guards import commits_request, only_reads
+from compass.guards import only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
@@ -1059,7 +1060,7 @@ class AgentActions:
         """What the user allowed for this task: ordinary sends go, what commits needs its own yes."""
         s.web._approved, s.web._sends_nothing = s.commit_approved, False
         s.web.confirm = s.tab.confirm = s.web.yes if s.commit_approved else None
-        s.web._stops = (lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)) if s.commit_approved else None
+        s.web._stops = s.tab.stops if s.commit_approved else None
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:
         tab.words = task_words(task)
@@ -1083,7 +1084,7 @@ class AgentActions:
             if e.get("chrome") and e["role"] == "link" and e.get("i") in shown_ids
         )
         page = ("" if whole else what_changed(before, s.shown)) or s.shown
-        out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
+        out = {"ok": ok, "status": status, "session_id": s.sid, "page": hide_in_addresses(page + (told.fresh_lines(was, s.obs, page) if was and not whole else ""), s.trace.hide)}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
         return out
@@ -1133,6 +1134,7 @@ class AgentActions:
         from compass.engine import CompassResult
 
         s.trace.sent = list(s.tab.sent) if s.tab is not None else []
+        evidence = [replace(e, url=hide_in_addresses(e.url, s.trace.hide)) for e in evidence]
         trace = s.trace.to_dict()
         self.runner._save_trace(trace)
         res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,

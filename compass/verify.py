@@ -437,14 +437,14 @@ def _another_things(answer: Any, params: dict[str, Any], pages: list[Page]) -> s
         facts: dict[int, tuple[str, tuple[int, bool, bool]]] = {}  # the smallest elements with a number and words, and how closely the name is over them
         level = {id(h): (int(h.name[1]), x, aside[id(h)]) for x, h in heads}
         for el in page.soup.find_all(True) if any(v in fold(page.text or "") for v in found) else ():
+            while under and under[-1][2] is not None and not any(x is under[-1][2] for x in el.parents):
+                under.pop()  # past the end of that <aside>
             if id(el) in level:
                 under = [h for h in under if h[0] < level[id(el)][0]] + [level[id(el)]]
             elif el.name not in ("script", "style", "noscript", "title", "template") and any(re.search(r"\d", x) for x in el.find_all(string=True, recursive=False)):
                 up = [el, *el.parents][:4]
                 up = up[:next((n for n, x in enumerate(up) if n and x.name in _HOLDERS), len(up))]
                 box = next((x for x in up if re.search(r"[^\W\d_]{2}", x.get_text())), el)
-                while under and under[-1][2] is not None and not any(x is under[-1][2] for x in el.parents):
-                    under.pop()  # past the end of that <aside>
                 n = next((n for n in reversed(range(len(under))) if under[n][1] in names), -1)
                 facts[id(box)] = (fold(box.get_text()), (under[n][0], n == len(under) - 1, under[-1][2] is None) if n >= 0 else (0, False, False))
         alike: dict[str, list[tuple[str, tuple[int, bool, bool]]]] = {}

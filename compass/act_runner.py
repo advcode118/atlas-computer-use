@@ -14,6 +14,7 @@ import re
 import time
 import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
@@ -44,6 +45,8 @@ from compass.actions import (
     line_below,
     names_in,
     says_name,
+    without_tokens,
+    hide_in_addresses,
     names_it,
     numbered_link,
     numbered_page,
@@ -119,7 +122,6 @@ from compass.actions import (
 )
 from compass.approvals import CommitOutcome, reconcile_by_readback
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
-from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
 from compass.store import goal_key, page_in
@@ -483,6 +485,8 @@ class ActionRunner:
             if tab is not None:
                 tab.tell_files(notes, trace)
             if trace is not None:
+                trace.hide.extend([basic["password"]] if basic else [])
+                evidence = [replace(e, url=hide_in_addresses(e.url, trace.hide)) for e in evidence or []]
                 notes["trace"] = trace.to_dict()
                 self._save_trace(notes["trace"])
             res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned, skill_id=skill_id,
@@ -1215,8 +1219,8 @@ class ActionRunner:
         """A pause the model took before opening what the task names: over as soon as that is there."""
         after = steps[i + 1] if i + 1 < len(steps) else {}
         name = str((after.get("target") or {}).get("name") or "")
-        if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits"):
-            return False
+        if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits") or i and steps[i - 1].get("commits"):
+            return False  # what was said yes to may still be on its way
         named = after["verb"] == "click" and "{" in name
         spec = fill_in(after["target"], values)
         spec["firm"] = {"name": [str(v) for n, v in values.items() if "{" + n in name]}
@@ -1922,7 +1926,7 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
-            sent_before = len(tab.sent)
+            sent_before, was = len(tab.sent), tab.cleared
             tab.begins = []
             try:
                 tab.act(verb, sel, value, sel2)
@@ -1939,7 +1943,7 @@ class ActionRunner:
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
-                       commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
+                       commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
@@ -2142,6 +2146,8 @@ class ActionRunner:
 
     def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
                replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
+        if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):
+            return False  # a code to get in is not saved, and without it the way does not start
         out = {**out, "answer": out.get("as_shown") or out["answer"]}
         params = dict(base_values or {})
         params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
@@ -2251,7 +2257,7 @@ class ActionRunner:
                         str((before_it.get("target") or {}).get("name") or "")) and all(s["verb"] in ("click", "hover") for s in steps):
                     target["menu"] = True  # the step before opened a menu: another value may stand in a part that stays closed
                 # a selector that holds a task value (an address with the product in it) fits only that value
-                target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
+                target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params) and without_tokens(c) == c]
                 if "{" not in target["name"]:
                     target.pop("first_named", None)
                 lead = re.match(r"(?:(?:the|an?)\s+|[.#@])?\{\w+\}(?=\s+\S)", target["name"], re.I)
@@ -2268,9 +2274,9 @@ class ActionRunner:
             step = {
                 "verb": row["verb"],
                 "target": target,
-                "before": address(row.get("before") or ""),
+                "before": without_tokens(address(row.get("before") or "")),
                 "value": ("{" + v_name + "}") if v_name else part if part else address(value, True) if row["verb"] == "goto" else typed_gaps(value, params),
-                "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, answers))
+                "after": {k: (without_tokens(address(v, own)) if k == "url" else _marks_for(v, params, typed_secrets, answers))
                           for k, v in (row.get("after") or {}).items()},
                 **({"leads": leads} if leads else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
@@ -2828,7 +2834,7 @@ class LiveActionSession:
                     self.web._deadline += took
             self.tab.confirm = _ask_turn
             self.web.confirm = _ask_turn
-            self.web._stops = lambda method, u, nav: not self.tab.cleared and commits_request(method, u, nav)
+            self.web._stops = self.tab.stops
         else:
             self.tab.confirm = None
             self.web.confirm = None
