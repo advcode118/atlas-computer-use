@@ -55,7 +55,8 @@ jobs:
         with:
           node-version: "22"
       - run: pip install -e '.[dev,mcp]' -r atlas/requirements-postgres.txt
-      - run: python -m playwright install --with-deps chromium
+      # No --with-deps: the runner has Chromium's libraries, and the fonts it adds come from a mirror that can stall for minutes.
+      - run: python -m playwright install chromium
       - run: ruff check .
       - run: pytest -q -n 4 --durations=10 bench/test_harness.py tests
         env:
@@ -68,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     services:
       postgres:
         image: postgres:16
@@ -96,7 +97,8 @@ jobs:
         with:
           node-version: "22"
       - run: pip install -e '.[dev,mcp]' -r atlas/requirements-postgres.txt
-      - run: python -m playwright install --with-deps chromium
+      # No --with-deps: the runner has Chromium's libraries, and the fonts it adds come from a mirror that can stall for minutes.
+      - run: python -m playwright install chromium
       - name: Atlas tests
         working-directory: atlas
         env:
