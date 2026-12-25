@@ -2499,16 +2499,16 @@ class ActionRunner:
             # Which one was opened may follow from what was said there ("the one with the most iron"): one the task does not name,
             # or names beside another that was never opened. Once the list says something else it may be another one. So it is with
             # what a page said that was left again, unless that was noted: then it is read again.
-            name, beside = _low((row.get("target") or {}).get("name") or row["value"]), row.get("_choice") or {}
+            name, around = _low((row.get("target") or {}).get("name") or row["value"]), row.get("_choice") or {}
             if step["after"].get("url") and not leads and not any(r["verb"] == "keep" and r.get("url_before") == row.get("url_before") for r in out["recorded"][:at]):
                 opened = {_low((r.get("target") or {}).get("name") or "") for r in out["recorded"]}
                 named = {_low(v) for v in params.values() if len(v) > 2 and _low(v) not in name}
                 if row.get("url_after") in {r.get("url_before") for r in out["recorded"][:at]}:
-                    step["of"] = beside.get("page")
-                elif (row["verb"] == "click" and target or row.get("linked")) and not beside.get("form") and (
+                    step["of"] = around.get("page")
+                elif (row["verb"] == "click" and target or row.get("linked")) and not around.get("form") and (
                         "{" not in str((target or {}).get("name") or step["value"]) and not says_name(task, name)
-                        or any(says_name(task, n) or any(says_name(n, v) for v in named) for n in {_low(n) for n in beside.get("names") or []} - opened if len(n) > 2)):
-                    step["of"] = beside.get("of")
+                        or any(says_name(task, n) or any(says_name(n, v) for v in named) for n in {_low(n) for n in around.get("names") or []} - opened if len(n) > 2)):
+                    step["of"] = around.get("of")
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:
