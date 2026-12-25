@@ -2036,7 +2036,7 @@ class ActionRunner:
             if verb == "click" and sel and (dates_in(self._task) or moves(self._task)):
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
-                    row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
+                    row.update({"day": fields.date(*seen["day"]).isoformat(), "box": seen.get("box")} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
             sent_before, was = len(tab.sent), tab.cleared
             tab.begins = []
             try:
