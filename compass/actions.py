@@ -3635,7 +3635,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             tab.on(lambda t: t.wait_for_timeout(150))
         info["how"] = got.get("how")
         if not got.get("ok"):
-            return False, "list_changed" if step.get("of") else "target_ambiguous" if got.get("n", 0) > 1 else "target_missing", info
+            asked_for = "{" in f"{step['target'].get('name')}{step['target'].get('near')}"  # then the page has changed, not the choice
+            return False, "list_changed" if step.get("of") and not asked_for else "target_ambiguous" if got.get("n", 0) > 1 else "target_missing", info
         sel = got["sel"]
     if check and step.get("of") and not tab.same_choice(sel, step["of"]):
         return False, "list_changed", info
