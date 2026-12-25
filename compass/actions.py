@@ -2692,11 +2692,26 @@ class Tab:
             if verb == "choose":
                 got = self.value_of(sel)
                 return bool(got) and "\n" not in got[0] and (same_option(got[0], value) or _low(got[1]) == _low(value))
+            if verb == "fill":
+                return bool(value) and _low((self.value_of(sel) or [""])[0]) == _low(value)
             return bool(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, """(e, verb) => { const b = e.control || e;
               return b.matches('[role=tab][aria-selected=true],[role=radio][aria-checked=true],[role=menuitemradio][aria-checked=true],input[type=radio]:checked') ||
               verb === 'check' && b.matches('input[type=checkbox]:checked,[role=checkbox][aria-checked=true],[role=switch][aria-checked=true]'); }""", verb)))
         except Exception:  # noqa: BLE001
             return False
+
+    def holds(self, step: dict, values: dict[str, str]) -> bool:
+        """Does the page still show what this step set?"""
+        value = str(fill_in(step.get("value") or "", values))
+        if step.get("marks"):
+            return set(step["marks"]) <= self.day_marks(_days(value)[0])
+        got = self.resolve(fill_in(step["target"], values))
+        return bool(got.get("ok")) and self.stands(got["sel"], step["verb"], value)
+
+    def open_controls(self) -> set[str]:
+        """What can be set on the page now, and what each list offers."""
+        return set(self.on(lambda tab: tab.evaluate("() => {" + _PRELUDE + """ return every('input,select,textarea,[role=combobox],[role=radio],[role=checkbox],[role=switch],[role=slider],[role=spinbutton]')
+          .filter(e => vis(e) && !e.matches(':disabled,[aria-disabled=true]')).map(e => [e.tagName, e.type, e.name, e.id, ...[...(e.options || [])].map(o => o.text)].join('|')); }""")))
 
     def sections(self) -> list[tuple[str, str]]:
         """What heads the parts of the page, from top to bottom: headings, table captions, a row that is one wide cell."""

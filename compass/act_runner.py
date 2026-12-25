@@ -911,6 +911,7 @@ class ActionRunner:
         boxes = [n for n, s in enumerate(skill["steps"]) if s["verb"] in ("fill", "choose")]
         shows = lambda text: [x for x in text.split("\n") if not any(x.startswith(f"Box {json.dumps(n, ensure_ascii=False)}:") for n in typed_in)]  # noqa: E731
         typed_in = {fill_in((skill["steps"][n].get("target") or {}).get("name") or "", values) for n in boxes}
+        kept: list[tuple[dict, str]] = []  # steps that must still hold when something is pressed, and where they were done
         before_last = None  # what a page that works out its result at every box showed before the last one
         landed: tuple[str, str] | None = None  # the page a link was followed to: as recorded, as it is
         if start and (led := (skill["steps"][start - 1].get("after") or {}).get("url")):
@@ -938,6 +939,10 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, "answer_missing"
                 trace.sent = list(tab.sent)
                 return tab, False, "answer_missing", None, "", skill
+            if step["verb"] in ("click", "press") and any(at == _path_key(self._url(tab)) and not tab.holds(s, values) for s, at in kept):
+                trace.failed_at, trace.failure, trace.sent = i, "value_mismatch", list(tab.sent)
+                return tab, False, "value_mismatch", None, "", skill  # a later step put it back
+            free = tab.open_controls() if step.get("stood") else None
             try:
                 if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "no need to wait"}
@@ -999,6 +1004,13 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, why
                 trace.sent = list(tab.sent)
                 return tab, False, why, None, "", skill
+            if free is not None:
+                tab.settle(quiet_ms=400)
+                if tab.open_controls() - free:  # "International" frees a list of zones, which nobody chose from
+                    trace.failed_at, trace.failure, trace.sent = i, "value_mismatch", list(tab.sent)
+                    return tab, False, "value_mismatch", None, "", skill
+            if step.get("stood") or step.get("marks"):
+                kept.append((step, _path_key(self._url(tab))))
             if step["verb"] == "goto" and not exact and own_page({"start_url": step.get("value")}) and not tab.is_headed(
                     [str(v) for n, v in values.items() if "{" + n in step["value"]]):
                 trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
@@ -1935,6 +1947,7 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
+            row["stood"] = bool(sel) and verb in ("fill", "choose", "click", "check") and tab.stands(sel, verb, value)
             marked = tab.day_marks(fields.date.fromisoformat(row["day"])) if row.get("day") else set()
             sent_before = len(tab.sent)
             tab.begins = []
@@ -2292,6 +2305,8 @@ class ActionRunner:
                 **({"leads": leads} if leads else {}),
                 **{k: row[k] for k in ("calendar", "marks") if row.get(k) and row["verb"] == "fill"},
             }
+            if row.get("stood") and _GAP.search(f"{step['value']} {(target or {}).get('name')}"):
+                step["stood"] = True  # the page showed it before
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:
@@ -2407,6 +2422,14 @@ class ActionRunner:
         if shown:
             skill["shown"] = shown
             idle = {n: v for n, v in idle.items() if n not in shown}
+        # What the page showed already did nothing the first time. Its value counts only if the page of the answer says it, and calls the answer
+        # what the task does: a page may list the prices of every cabin, whichever was chosen.
+        gaps = lambda on: {n for s in steps if bool(s.get("stood")) == on for n in re.findall(r"\{(\w+)", f"{s.get('value')} {(s.get('target') or {}).get('name')}")}  # noqa: E731
+        label = re.findall(r"[^\W\d_]{4,}", _GAP.sub(" ", f"{answer_spec.get('pre') or ''} {answer_spec.get('post') or ''}"))
+        loose = gaps(True) - gaps(False) - set(answer_spec["named"] if label and all(asked_for(w, task, params) for w in label) else ())
+        idle |= {n: params[n] for n in loose if n in params}
+        if loose and (fixed is not None or loose & {*(base_values or {}), *secret} or any(_PRIVATE.search(n) for n in idle)):
+            return False
         if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
