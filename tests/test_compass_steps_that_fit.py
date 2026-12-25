@@ -201,3 +201,21 @@ def test_best_by_place_does_not_treat_the_or_high_or_acting_param_as_named_row()
     assert not best_by_place({"summary": "what is the highest temperature in {city} in {month}?",
                               "answer": {"el": {"sel": "table > tr:nth-child(7) > td", "col": "highest temperature"}, "pre": "{month} "},
                               "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
+
+
+@pytest.mark.parametrize("was, name, values, task, same", [
+    ("{home} v {away} 2026", "Lyon v Barcelona 2024", {"home": "Lyon", "away": "Barcelona"}, "attendance of the 2026 match Lyon v Barcelona", False),
+    ("{home} v {away} May 2026", "Lyon v Barcelona March 2026", {"home": "Lyon", "away": "Barcelona"}, "attendance of Lyon v Barcelona in May 2026", False),
+    ("{brand} {model} XL", "Puma Essentials", {"brand": "Puma", "model": "Essentials"}, "price of the Puma Essentials in XL", False),
+    ("Flights from {a} to {b}", "Flights to Oslo from Bergen", {"a": "Oslo", "b": "Bergen"}, "fare for flights from Oslo to Bergen", False),
+    ("Flights from {a} to {b}", "Flights from Oslo to Bergen", {"a": "Oslo", "b": "Bergen"}, "fare for flights from Oslo to Bergen", True),
+    ("{home} v {away} 2026", "Lyon v Celtic 2026", {"home": "Lyon", "away": "Celtic"}, "attendance of the 2026 match Lyon v Celtic", True)])
+def test_a_link_has_every_word_that_the_task_asks_for(was, name, values, task, same):
+    assert (ActionRunner._the_only_one(was, [{"name": name}], values, task) is not None) is same
+
+
+@pytest.mark.parametrize("task, best", [("highest temperature in {city} between June and August", True), ("highest temperature in {city} in June or August", True),
+                                        ("highest temperature in {city} in July and August", True), ("open {city} and tell me the highest temperature in August", False)])
+def test_a_task_that_names_several_rows_names_none(task, best):
+    el = {"sel": "table > tr:nth-child(3) > td", "col": "Highest"}
+    assert best_by_place({"summary": task, "answer": {"el": el, "pre": "August "}, "steps": [], "start_url": "http://x/"}) is best

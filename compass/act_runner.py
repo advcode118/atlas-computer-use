@@ -366,7 +366,10 @@ def best_by_place(skill: dict) -> bool:
         lead_words = [w for w in re.findall(r"[^\W\d_]{3,}", re.split(r"[\d{]", pre)[0])
                       if w not in ("the", "and", "for", "with", "from", "that", "this", "its", "all", "are", "per", "high", "low", "max", "min") and not best.fullmatch(w)]
         sum_words = set(re.findall(r"[^\W\d_]{3,}", _GAP.sub(" ", summary)))
-        if (lead_gap and lead_gap[1] not in acting) or (lead_words and all(
+        # "between June and August", "economy or business": it names several rows, and which one is best is another matter in each place
+        several = re.search(r"\b(?:between|or|through|until|till|versus|vs)\b|\bfrom\b.*\bto\b|\band (?!(?:then |also )?(?:tell|give|report|return|say|find|show|read|look|open|get|list|name|note|write|search|enter|go|check|what|its|the)\b)",
+                            _GAP.sub(" ", summary))
+        if (lead_gap and lead_gap[1] not in acting) or (lead_words and not several and all(
                 w in sum_words or any(fields.same_month(w, sw) or (fields._month(w) and fields._month(w) == fields._month(sw)) for sw in sum_words) for w in lead_words)):
             return False  # "the mean daily maximum in July": the task names the row
         if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
@@ -1120,7 +1123,12 @@ class ActionRunner:
         date_word = re.compile(r"(?:19|20)\d\d|onwards|present|now|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?")
         has_date = any(date_word.fullmatch(w) for w in was)
 
+        said = set(words(re.sub(r"https?://\S+", " ", task))) - {w for v in gaps.values() for w in words(v)}
+        must = {w for w in was if w[0] != "{" and (w in said or fields._month(w) and any(fields._month(w) == fields._month(x) for x in said))}  # "2026", "XL"
+
         def fits(e: dict) -> bool:
+            if not must <= set(words(e.get("name"))):
+                return False
             its, last, left = words(e.get("name")), 0, set(words(e.get("name"))) - {w for v in gaps.values() for w in words(v)} - set(was)
             if any(not (has_date and date_word.fullmatch(w)) for w in left) or any(w.isalpha() and w[:4] in asked and w not in its for w in was):
                 return False
@@ -1130,6 +1138,8 @@ class ActionRunner:
                 if re.search(r"\d", " ".join(v)) and len(" ".join(v)) < 6:
                     sides = [(was[i - 1] if i else "", was[i + 1] if i + 1 < len(was) else "") for i, w in enumerate(was) if w == "{" + n + "}"]
                     at = [i for i in at if any(b[:4] in asked and i and its[i - 1] == b or a[:4] in asked and its[i + len(v):i + len(v) + 1] == [a] for b, a in sides)]
+                if (b := next((was[i - 1] for i, w in enumerate(was) if i and w == "{" + n + "}"), "")) in ("from", "to"):  # and not the way back
+                    at = [i for i in at if i and its[i - 1] == b]
                 if not at or at[-1] < last:
                     return False
                 last = min(i for i in at if i >= last) + len(v)
