@@ -490,15 +490,22 @@ class BudgetedOpenAITransport(httpx.AsyncBaseTransport):
             body = json.loads(req_bytes.decode("utf-8"))
             if isinstance(body, dict):
                 model = str(body.get("model") or model)
-                max_out = int(body.get("max_output_tokens") or body.get("max_tokens") or max_out)
+                max_out = int(body.get("max_output_tokens") or body.get("max_completion_tokens") or body.get("max_tokens") or max_out)
 
         res_token = ""
         if self._ledger is not None:
-            res_token = self._ledger.reserve(_worst_case_usd(model, len(req_bytes), max_out))
+            worst = _worst_case_usd(model, len(req_bytes), max_out)
+            res_token = self._ledger.reserve(worst)
 
         try:
-            raw_resp = await self._inner.handle_async_request(request)
-            content = await raw_resp.aread()
+            try:
+                raw_resp = await self._inner.handle_async_request(request)
+                content = await raw_resp.aread()
+            except httpx.ReadTimeout:  # it may still be billed: counted in full
+                if self._ledger is not None and res_token:
+                    self._ledger.settle(res_token, model=model, tag=self._tag + "_timed_out", input_tokens=0, cached_tokens=0, output_tokens=0, usd=worst)
+                    res_token = ""
+                raise
             # Strip encoding/length headers since aread() already decompressed content.
             clean_headers = [
                 (k, v)

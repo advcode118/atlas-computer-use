@@ -12,7 +12,7 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
-from atlas.compass.pageweb import OPENED_ACTS
+from atlas.compass.pageweb import OPENED_ACTS, commits_request  # noqa: F401 - what is left of a step when its name says nothing
 from compass.verify import check_safe_request
 
 _COMMIT = re.compile(
@@ -29,8 +29,6 @@ _GRAVE = re.compile(r"are you sure|(?:cannot|can't|can not) be undone|permanentl
                     r"(?:order|amount) (?:total|due)|total (?:due|to pay)|payment method", re.I)
 _GRAVE_QUESTION = re.compile(_GRAVE.pattern + r"|^\W*(?:really |do you want to )?(?:delete|remove|erase|cancel|buy|pay|send|discard)\b", re.I)
 _MESSAGE = re.compile(r"\b(?:message|comment|reply|post|tweet|chat|what's happening|what's on your mind)\b", re.I)
-_REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges?|delete|destroy|unsubscribe|subscribe|transfers?|donate)/?$", re.I)
-_PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.I)
 
 # Web components keep their controls and words in shadow roots, which a plain search or innerText leaves out.
 DEEP_JS = r"""
@@ -45,6 +43,18 @@ DEEP_JS = r"""
   // what is put into a component's slots from outside ("<x-button>Save</x-button>")
   const slotText = e => [...e.querySelectorAll('slot')].flatMap(s => s.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.data : n.innerText || n.textContent || '').join(' ');
   const textDeep = x => [x.innerText || x.textContent || '', slotText(x), ...rootsIn(x).map(rootText)].filter(t => t.trim()).join('\n');
+  // where a control stands among others of the same name: the words of its own row or card ("Production DB" for one of many "Delete")
+  const itemOf = hit => {
+    const said = (x, n) => textDeep(x).replace(/\s+/g, ' ').trim().slice(0, n), up = x => x.parentElement || hostOf(x);
+    const name = x => said(x, 200) || x.value || x.getAttribute('aria-label') || x.title || '', mine = name(hit), others = new Set();
+    const twins = allDeep(document, 'a,button,[role=button],[role=menuitem],input[type=submit],input[type=button],input[type=image]').filter(x => x === hit || name(x) === mine);
+    if (twins.length < 2 || !twins.includes(hit)) return '';
+    for (const t of twins) if (t !== hit) for (let x = t; x && !others.has(x); x = up(x)) others.add(x);
+    let box = hit;
+    while (up(box) && !others.has(up(box))) box = up(box);
+    const text = said(box, 300), alike = (box.parentElement ? [...box.parentElement.children] : twins).filter(x => said(x, 300) === text);
+    return text + (alike.length > 1 ? ` (number ${alike.indexOf(box) + 1} of ${alike.length} alike)` : '');
+  };
 """
 
 # What a control is and stands in: enough to tell what pressing it would do.
@@ -56,7 +66,7 @@ STAKES_JS = "(e) => {" + DEEP_JS + r"""
   const go = form && allDeep(form, 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]')[0];
   const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
   return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
-    submit: go ? label(go) : '', box: box ? txt(box, 400) : '', field: hit.getAttribute('aria-label') || hit.getAttribute('placeholder') || '',
+    submit: go ? label(go) : '', box: box ? txt(box, 400) : '', field: [hit.getAttribute('aria-label'), hit.getAttribute('placeholder'), hit.labels && hit.labels[0] && hit.labels[0].innerText, hit.getAttribute('name')].filter(Boolean).join(' '),
     card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
     text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form,
     button: hit.tagName === 'BUTTON' || hit.getAttribute('role') === 'button' || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)};
@@ -167,14 +177,11 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     return ""
 
 
+def named_commit(name: str) -> bool:
+    """A link called "Delete" or "Post" only opens a page, unless it sends something when it is clicked."""
+    return len(name) <= 80 and _COMMIT.match(name) is not None
+
+
 def grave_question(message: str) -> bool:
     """Is this a browser dialog that asks before something that cannot be taken back?"""
     return bool(_GRAVE_QUESTION.search(message or ""))
-
-
-def commits_request(method: str, url: str, navigation: bool) -> bool:
-    """Does the request itself look like a commit? The net under the names, for controls that do not say what they do."""
-    path = urlsplit(url).path
-    if method.upper() in ("GET", "HEAD", "OPTIONS") or re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search", path, re.I):
-        return False
-    return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or navigation and bool(_PAGE_POST.search(path))

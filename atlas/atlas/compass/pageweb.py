@@ -40,12 +40,36 @@ _STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?
 
 # Paths that do something for the user. Even a step that only asks a question does not post there without a yes.
 _ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(?:ments?)?|purchases?|subscri\w*|newsletter|log-?in|sign-?(?:in|up)|register|accounts?|password|contact|comments?"
-                   r"|appl(?:y|ications?)|leads?|enquir\w*|inquir\w*|alerts?|saved?|reviews?|messages?|votes?|likes?|follow|favou?rites?|bookmarks?|delete|remove|upload|donat\w*|book(?:ings?)?|reserv\w*|transfer|auth\w*|token)(?![a-z])", re.I)
+                   r"|appl(?:y|ications?)|leads?|enquir\w*|inquir\w*|alerts?|saved?|reviews?|messages?|votes?|likes?|follow|favou?rites?|bookmarks?|delete|remove|upload|donat\w*|posts?|notes?|publish|charges?|deploy|merge|invites?|cancel|unsubscri\w*|destroy|book(?:ings?)?|reserv\w*|transfer|auth\w*|token)(?![a-z])", re.I)
 
 
 # Addresses that may act by only being opened: "/cancel/12", "/vote?x=yes".
 OPENED_ACTS = re.compile(r"(?<![a-z])(?:cancel|vote|(?:un)?subscribe|delete|remove|confirm|approve|accept|reject|log-?out|sign-?out|check-?out|add-to-\w+|(?:de)?activate|submit|apply|register|join|purchase|donate|follow|send"
                          r"|(?:(?<![a-z]-)|(?<=and-)|(?<=to-)|(?<=now-)|(?<=quick-)|(?<=click-)|(?<=auto-)|(?<=bill-))pay)(?![a-z])", re.I)  # not "sick-pay"
+# An address that does it to one thing by being opened: "/delete/42", "/orders/42/cancel", "/unsubscribe?user=7". Not a page about it.
+_OPENED_ON_ONE = re.compile(r"/(?:delete|remove|destroy|erase|cancel|unsubscribe|deactivate|approve|accept|reject|vote|pay|purchase|donate|transfer|publish)(?:\.\w{2,4})?(/[\w.-]*\d[\w.-]*)?/?$", re.I)
+
+
+def acts_when_opened(url: str) -> bool:
+    at = urlsplit(url)
+    m = _OPENED_ON_ONE.search(at.path)
+    return m is not None and bool(m[1] or at.query or re.search(r"/[\w-]*\d[\w-]*$", at.path[:m.start()]))
+
+
+_REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges?|delete|destroy|unsubscribe|subscribe|transfers?|donate)/?$", re.I)
+_PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.I)
+
+
+def commits_request(method: str, url: str, navigation: bool) -> bool:
+    """Does the request itself look like a commit? The net under the names, for controls that do not say what they do."""
+    path = urlsplit(url).path
+    if re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search", path, re.I) or method.upper() in ("HEAD", "OPTIONS"):
+        return False
+    if method.upper() == "GET":
+        return navigation and acts_when_opened(url)
+    return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or navigation and bool(_PAGE_POST.search(path))
+
+
 _PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googletagmanager|scorecardresearch|quantserve|hotjar|clarity)\.|bat\.bing\.com/|px\.ads\.linkedin\.com/"
                      r"|(?:analytics|ct|t|p)\.(?:tiktok|pinterest|twitter|x|co)\b|google\.[a-z.]{2,6}/(?:ads|pagead)/)", re.I)
 # Adverts, visitor statistics and film: they go on for as long as a page is open and never bring what it is read for. By the
@@ -662,12 +686,13 @@ def _guard_for(web: Web, refused: list | None = None):
                              most_s=25.0 if request.is_navigation_request() else 4.0)
             except PageError:
                 return route.abort()
-        if web._approved and web._stops is not None and web._acted and not _other_site(request) and web._stops(
+        if web._approved and web._stops is not None and (web._acted or request.method.upper() != "GET") and not (
+                request.method.upper() == "GET" and _in_frame(request) or _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)) and web._stops(
                 request.method, request.url, request.is_navigation_request()):
-            if refused is not None:
+            if refused is not None and web._acted:  # what a page sends by itself while it opens is no step to say yes to
                 refused.append(f"{request.method} {request.url[:300]}")
             return route.abort()
-        if web._sends_nothing and request.is_navigation_request() and OPENED_ACTS.search(urlsplit(request.url).path) and (
+        if not web._approved and request.is_navigation_request() and (acts_when_opened(request.url) if not web._sends_nothing else OPENED_ACTS.search(urlsplit(request.url).path)) and (
                 web.held is not None or web._acted and not _in_frame(request)):
             for log in (web.blocked, refused, web.held):
                 if log is not None:
@@ -681,6 +706,8 @@ def _guard_for(web: Web, refused: list | None = None):
                 _SEARCHY.search(path) and not getattr(web, "_does", False)
                 or step == "asks" and not _ACTS.search(path) and not _other_site(request)
             )
+            if not web._acted and commits_request(request.method, request.url, request.is_navigation_request()):
+                return route.abort()  # a page that orders or deletes by itself as it opens
             if (web._acted or request.is_navigation_request()) and (not asks or web._sends_nothing or _also_acts(request)):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly,
                 # and so is whatever it posts when the step only opened a link.

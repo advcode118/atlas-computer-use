@@ -14,6 +14,7 @@ import re
 import time
 import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
@@ -44,6 +45,8 @@ from compass.actions import (
     line_below,
     names_in,
     says_name,
+    without_tokens,
+    hide_in_addresses,
     names_it,
     numbered_link,
     numbered_page,
@@ -119,7 +122,6 @@ from compass.actions import (
 )
 from compass.approvals import CommitOutcome, reconcile_by_readback
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
-from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
 from compass.store import goal_key, page_in
@@ -483,6 +485,8 @@ class ActionRunner:
             if tab is not None:
                 tab.tell_files(notes, trace)
             if trace is not None:
+                trace.hide.extend([basic["password"]] if basic else [])
+                evidence = [replace(e, url=hide_in_addresses(e.url, trace.hide)) for e in evidence or []]
                 notes["trace"] = trace.to_dict()
                 self._save_trace(notes["trace"])
             res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned, skill_id=skill_id,
@@ -2250,7 +2254,7 @@ class ActionRunner:
                         str((before_it.get("target") or {}).get("name") or "")) and all(s["verb"] in ("click", "hover") for s in steps):
                     target["menu"] = True  # the step before opened a menu: another value may stand in a part that stays closed
                 # a selector that holds a task value (an address with the product in it) fits only that value
-                target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
+                target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params) and without_tokens(c) == c]
                 if "{" not in target["name"]:
                     target.pop("first_named", None)
                 lead = re.match(r"(?:(?:the|an?)\s+|[.#@])?\{\w+\}(?=\s+\S)", target["name"], re.I)
@@ -2267,9 +2271,9 @@ class ActionRunner:
             step = {
                 "verb": row["verb"],
                 "target": target,
-                "before": address(row.get("before") or ""),
+                "before": without_tokens(address(row.get("before") or "")),
                 "value": ("{" + v_name + "}") if v_name else part if part else address(value, True) if row["verb"] == "goto" else typed_gaps(value, params),
-                "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, answers))
+                "after": {k: (without_tokens(address(v, own)) if k == "url" else _marks_for(v, params, typed_secrets, answers))
                           for k, v in (row.get("after") or {}).items()},
                 **({"leads": leads} if leads else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
@@ -2827,7 +2831,7 @@ class LiveActionSession:
                     self.web._deadline += took
             self.tab.confirm = _ask_turn
             self.web.confirm = _ask_turn
-            self.web._stops = lambda method, u, nav: not self.tab.cleared and commits_request(method, u, nav)
+            self.web._stops = self.tab.stops
         else:
             self.tab.confirm = None
             self.web.confirm = None

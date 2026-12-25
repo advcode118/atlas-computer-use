@@ -94,6 +94,7 @@ FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
     fields,
     files,
     dialog: dialog ? norm(textDeep(dialog)).slice(0, 300) : '',
+    item: hit && hit !== document.body ? itemOf(hit) : '',
   };
 }"""
 
@@ -120,6 +121,7 @@ class ApprovalPreview:
     attachments: tuple[dict[str, Any], ...] = ()
     dialog: str = ""
     page: str = ""
+    item: str = ""  # the row or card it stands in, where others of the same name stand in theirs
 
     @property
     def binding_digest(self) -> str:
@@ -139,13 +141,14 @@ class ApprovalPreview:
                 for a in self.attachments
             ],
             "dialog": self.dialog,
+            "item": self.item,
         }
         raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()[:24]
 
     def diff_against(self, other: "ApprovalPreview") -> dict[str, Any]:
         changes: dict[str, Any] = {}
-        for attr in ("action", "effect", "destination", "account", "control", "dialog"):
+        for attr in ("action", "effect", "destination", "account", "control", "dialog", "item"):
             a, b = getattr(self, attr), getattr(other, attr)
             if a != b:
                 changes[attr] = {"approved": a, "live": b}
@@ -172,6 +175,7 @@ class ApprovalPreview:
             "attachments": [dict(a) for a in self.attachments],
             "dialog": self.dialog,
             "page": self.page,
+            "item": self.item,
             "binding_digest": self.binding_digest,
         }
 
@@ -219,6 +223,8 @@ def question(about: dict[str, Any], task: str = "") -> str:
     out = [f"Let Compass do this? {about.get('why') or 'commit to something'}", f"Page: {cut(str(about.get('page') or ''), 300)}"]
     if about.get("control"):
         out.append(f"Button: {about['control']}")
+    if about.get("item"):
+        out.append(f"Beside it: {cut(str(about['item']), 300)}")
     out += [f"Step: {cut(str(s), 400)}" for s in about.get("steps") or []]
     if about.get("destination") and about["destination"] != about.get("page"):
         out.append(f"Sends to: {cut(str(about['destination']), 300)}")
@@ -349,6 +355,7 @@ def capture_commit_preview(
         attachments=tuple(merged_att),
         dialog=str(raw.get("dialog") or "")[:300],
         page=cur_url,
+        item=str(raw.get("item") or ""),
     )
 
 
