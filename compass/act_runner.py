@@ -361,7 +361,7 @@ def best_by_place(skill: dict, again: bool = False) -> bool:
     if not of or not column and best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
         return False
     if again:
-        return not el.get("asked") and not re.search(r"(?<![a-z])(?:sort|rank|order(?:ed)?(?=[ _-]?by|=)|(?:low|high|cheap)(?:est)?(?![a-z])|(?:a|de)sc(?:ending)?(?![a-z]))", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
+        return not el.get("asked") and not re.search(r"(?<![a-z])(?:sort|rank|order(?:ed)?(?=[ _-]?by|=(?!\d))|(?:low|high|cheap)est(?![a-z])|(?:low|high)\W+(?:to\W+)?(?:low|high)(?![a-z])|(?:a|de)sc(?:ending)?(?![a-z]))", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
     return bool(any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
                 and not (el.get("label") and (el.get("asked") is not False or str((spec.get("beside") or {}).get("rel")).startswith("td"))) and not el.get("lead")  # "Jul 27.3", where no month was asked for
                 and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps(ways + [skill["start_url"]]), re.I))
@@ -1039,8 +1039,9 @@ class ActionRunner:
         while True:
             moves = False  # a script is still writing the number
             text = tab.state()[1]
+            here = same_text(text) if exact else ""
             for cand in cands:
-                if exact and best_by_place(cand, True) and cand["answer"]["page"] != same_text(text):
+                if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
                     continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
@@ -1065,7 +1066,7 @@ class ActionRunner:
             if moves and time.monotonic() < most:
                 continue
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
-            if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for here in [same_text(text)] for c in cands):
+            if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for c in cands):
                 break  # nothing more is coming that makes it the page it was
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 break

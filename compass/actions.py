@@ -3416,13 +3416,12 @@ def names_in(task: str) -> set[str]:
     """What a task names: its numbers and capitalised words, but for one that only starts a sentence."""
     rest = _URL_IN_TEXT.sub(" ", task)
     starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?:]\s+)([^\W\d_]\w*)", rest)}
-    return {_low(w) for w in re.findall(r"\d+(?:[.,]\d+)+(?!\w)|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+    return {_low(w) for w in re.findall(r"\d+(?:[.,]\d+)+[\w'’-]*|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
 
 
 def says_name(text: str, name: str) -> bool:
     """Does the text say a name of the task? A number only as a whole one: "500" is not in "2,500"."""
-    num = name[:1].isdigit() and name[-1:].isdigit()
-    return re.search((r"(?<!\d[.,])" if num else "") + _bounded(name) + (r"(?![.,]\d)" if num else ""), text, re.I) is not None
+    return re.search((r"(?<!\d[.,])" if name[:1].isdigit() else "") + _bounded(name) + (r"(?![.,]\d)" if name[-1:].isdigit() else ""), text, re.I) is not None
 
 
 def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
