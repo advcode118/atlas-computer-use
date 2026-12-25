@@ -338,10 +338,10 @@ def best_by_place(skill: dict) -> bool:
     if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:  # it is what its column is called
         pre = _low(spec.get("pre"))
         acting = acting_params({**skill, "answer": {}})
-        lead_gap = re.match(r"^\{(\w+)\}\b", pre)
+        lead_gap = re.match(r"^\{(\w+)\}(?!\w)", pre)
         lead_words = [w for w in re.findall(r"[^\W\d_]{3,}", re.split(r"[\d{]", pre)[0])
                       if w not in ("the", "and", "for", "with", "from", "that", "this", "its", "all", "are", "per", "high", "low", "max", "min") and not best.fullmatch(w)]
-        sum_words = set(re.findall(r"[^\W\d_]{3,}", summary))
+        sum_words = set(re.findall(r"[^\W\d_]{3,}", _GAP.sub(" ", summary)))
         if (lead_gap and lead_gap[1] not in acting) or (lead_words and all(
                 w in sum_words or any(fields.same_month(w, sw) or (fields._month(w) and fields._month(w) == fields._month(sw)) for sw in sum_words) for w in lead_words)):
             return False  # "the mean daily maximum in July": the task names the row

@@ -196,3 +196,8 @@ def test_best_by_place_does_not_treat_the_or_high_or_acting_param_as_named_row()
     assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "High Season 5 "}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "{city} Jul 117 "},
                           "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
+    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "City 5 "},
+                          "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
+    assert not best_by_place({"summary": "what is the highest temperature in {city} in {month}?",
+                              "answer": {"el": {"sel": "table > tr:nth-child(7) > td", "col": "highest temperature"}, "pre": "{month} "},
+                              "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
