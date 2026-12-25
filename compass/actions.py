@@ -37,7 +37,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, MONTH_FORMS, NUMBER_FORMS, ONLY_MONTH, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, as_month, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -290,6 +290,9 @@ const findAny = (spec) => {
   if (spec.goes && spec.goes_first) { const hit = byAddress(spec); if (hit.length) return [hit.slice(0, 1), 'address'];
     const shut = byAddress(spec, false); if (shut.length) return [shut.slice(0, 1), 'menu'];
     if (spec.numbered) return [[], 'none']; }  // its own words ("Ga") are another thing's  // only in a menu that is closed now
+  if (spec.group) {  // one of these radio buttons by its label, never one of another group
+    const words = t => low(t).replace(/(?<=\p{L})[\s\u2010-\u2013-]+(?=\p{L})/gu, ' '); let kin = []; try { kin = every(spec.group).filter(vis); } catch (err) {}
+    const own = kin.filter(e => low(nameOf(e)) === low(spec.name)); return [own.length ? own : kin.filter(e => words(nameOf(e)) === words(spec.name)), 'group']; }
   if (spec.within) { const bare = Object.assign({}, spec, {near: ''}); const pool = spec.plain ? plainAll(spec.name) : listed().filter(vis);
     for (const loose of [false, true]) { const kin = pool.filter(e => same(bare, e, loose)); if (kin.length) return [inBlock(kin, spec.within), 'within']; }
     return [[], 'none']; }  // never a button of another card
@@ -724,16 +727,21 @@ UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
 _BESIDE = _LABEL + r"""
+  // "Cramling, Pia" is Pia Cramling. Without the comma it may be something else ("Hotel Grand").
+  const lastFirst = v => { const p = norm(v).split(' '); return p.length > 1 && p.length < 4 && p.every(x => /^[\p{L}.'\u2019-]+$/u.test(x)) ? [p[p.length - 1] + ', ' + p.slice(0, -1).join(' ')] : []; };
   // ``name``: the value is only part of what is written there ("{} World Series" for 1986)
   const written = test => { const out = []; for (const r of [document.body, ...roots()]) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
       while (w.nextNode() && out.length < 60) { const t = norm(w.currentNode.data), e = w.currentNode.parentElement;
         if (t && t.length <= 60 && e && !['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) && test(t) && vis(e)) out.push([t, e]); } } return out; };
   const labels = (v, name) => { if (name) return written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]);
-    return [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; };
+    const as = [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; return as.length ? as : lastFirst(v).flatMap(x => plainAll(x)); };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
+  // "Weeks:" before the 10 in the same line, which says what it is on a card that is drawn with other classes too
+  const before = e => { const r = document.createRange(); r.setStart(e.parentElement, 0); r.setEndBefore(e); const x = low(norm(r.toString())).trim(); return /^[\p{L} ]{2,30}:$/u.test(x) ? x : ''; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
+      if (!f.length && b.before) f = [...A.querySelectorAll(':scope > ' + b.rel.replace(/\.(?:\\.|[^ .:>\\])+/g, ''))].filter(x => before(x) === b.before);
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
@@ -750,7 +758,7 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
         if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
         parts.unshift(x); }
-      const b = { up: k, rel: parts.join(' > ') }; if (t) { b.name = nameWith(t, value);
+      const b = { up: k, rel: parts.join(' > ') }; if (before(here[0])) b.before = before(here[0]); if (t) { b.name = nameWith(t, value);
         // which of the row's cells: the only one that looks so (the winner in bold), else the one under a heading that is asked for
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
@@ -782,6 +790,57 @@ CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells(
   return null; }"""
 READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
+# Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
+# in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
+_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+|(?<=[\p{L}\p{N}])\+/gu) || [];  // the "S24+" is no "S24"
+  const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
+  const said_ = e => { if (!(e instanceof SVGElement)) return e.innerText; const w = document.createTreeWalker(e, 4), all = []; while (w.nextNode()) all.push(w.currentNode.data); return all.join(' '); };  // the title of a chart is drawn
+  const saysAll = (e, v) => { const all = new Set(wordsIn(said_(e))); return wordsIn(v).every(w => all.has(w)); };
+  const small = e => { const size = x => parseFloat(getComputedStyle(x).fontSize), svg = e.closest('svg'); return !!svg && [...svg.querySelectorAll('text')].some(t => !t.contains(e) && !e.contains(t) && size(t) >= size(e)); };  // one name in a legend: only the title of a drawing says whose it is
+  const echo = e => small(e) || /\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b/i.test(said_(e)) && norm(said_(e)).length < 160;
+  const kind = e => e.tagName + [...e.classList].filter(c => !/\d/.test(c)).map(c => '.' + c).join('');
+  const road = (e, A) => { const p = []; for (; e && e !== A; e = e.parentElement) p.unshift([...e.parentElement.children].indexOf(e)); return p; };
+  const walk = (A, p) => { for (const i of p) A = A && A.children[i]; return A; };
+  const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
+  const tight = x => low(x).replace(/\s+/g, '');
+  const ownWords = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(said_(e)).filter(w => own.has(w)); };
+  const exactOrder = (e, v) => ownWords(e, v).join(' ') === wordsIn(v).join(' ');
+  const invForm = e => { const t = norm(said_(e)); return /,/.test(t) || /^\p{Lu}{2,}\b/u.test(t) && /\p{Ll}/u.test(t); };
+  const only = (e, v, inv = true) => { const ew = wordsIn(said_(e)), vw = wordsIn(v);
+    if (ew.join(' ') === vw.join(' ')) return true;
+    return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
+  const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(said_(e)).filter(w => !own.has(w)); };
+  const titled = (v, inv = false) => every('h1').some(h => vis(h) && only(h, v, inv));  // the whole page is about it
+  const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+"""
+WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = get(el.sel) || el.short && get(el.short); if (!e) return out;
+  for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
+    for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
+      const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
+      if (k > 4 && titled(v, true)) { const h = every('h1').find(h => vis(h) && only(h, v, true)); out[n] = { page: true, inv: !exactOrder(h, v) }; break; }
+      const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e), inv: !exactOrder(x, v), more: more(x, v).slice(0, 20) }; break; } }
+  return out; }"""
+IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let placed = false, at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+  if (!at.length) { const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT', 'STYLE'].includes(e.tagName) && tight(e.textContent).includes(tight(said)) && vis(e));
+    at = all.filter(e => ![...e.children].some(x => all.includes(x))); }
+  if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
+  if (row) { const same = at.filter(e => tight(e.innerText) === tight(said)); if (same.length) at = same;  // not the 15 for a 1, nor the losses for the wins
+    placed = !(el && el.label); if (!placed) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === low(el.label)) || leadOf(e) === low(el.label)); }
+  const its = (e, w, v) => { if (w.self) return false; if (w.page) return titled(v, w.inv);
+    // "28 losses", "15 wins": nothing but its place says which of the two it is
+    let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false;
+    let x = e;
+    if (w.up || (w.at && w.at.length)) {
+      const same = JSON.stringify(road(e, A)) === JSON.stringify(w.me); if (placed && !same) return false; x = same ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
+      if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && (w.up ? c !== e && isBefore(c, e) === w.before && !c.contains(e) : e.contains(c))); x = w.before ? like.pop() : like[0]; }
+    }
+    if (!x || !saysAll(x, v) || echo(x)) return false; if (only(x, v, w.inv)) return true;
+    if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
+    if (more(x, v).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
+    // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
+    return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, v).length <= more(x, v).length && low(said_(y)) !== low(said_(x))); };
+  return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => w && its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
 # A checkbox or radio that cannot take a click itself because its own label draws something over it.
@@ -840,6 +899,12 @@ CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple &&
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
+# A search box that offers names while one types asks for them a moment after the last key (0.3 s in jQuery's), and some know what a button beside
+# it should look for only then: wait until the offers are there, at the most 0.4 s. No other box waits.
+OFFERS_JS = """async e => { const s = e.getAttribute('aria-autocomplete') || '';
+  if (!(e.getAttribute('role') === 'combobox' || /list|both/.test(s) || /autocomplete|typeahead|autosuggest/i.test(e.className))) return;
+  const seen = () => [...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x.getClientRects().length);
+  for (const end = performance.now() + 400; performance.now() < end && !seen();) await new Promise(r => setTimeout(r, 25)); }"""
 # The box with the cursor holds ``value``, and under it stands a list that offers other things only: what was there before the typing.
 STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
   if (!e || !/^(INPUT|TEXTAREA)$/.test(e.tagName) || low(e.value) !== low(value) || !(e.getAttribute('role') === 'combobox' || /list|both/.test(e.getAttribute('aria-autocomplete') || '')) ||
@@ -918,11 +983,23 @@ def _own_marks(shown: str, typed: str) -> bool:
     return bool(b) and (a == b or a.isdigit() and b.isdigit() and int(a) == int(b) or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 
 
+def _year_to_year(x: Any) -> str:
+    """"2025/26", "25/26" and "2025-2026" as "2025/26": a tax year, a season. Two years that follow each other, in this century."""
+    m = re.fullmatch(r"(20)?(\d\d) ?[/\u2013-] ?(20)?(\d\d)", _low(x))
+    return f"20{m[2]}/{m[4]}" if m and int(m[4]) == (int(m[2]) + 1) % 100 and (m[1] or not m[3]) and not (m[2] == "99" and m[3] == "20") else ""
+
+
 def same_option(a: Any, b: Any, months: bool = False) -> bool:
-    """"Yard" for "Yards", "extra large" for "Extra Large", and where the list has the ``months``, "M\u00e4rz" for "March"."""
+    """"Yard" for "Yards", "extra large" for "Extra Large", "25/26" for "2025/26", and where the list has the ``months``, "M\u00e4rz" for "March"."""
     one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
     plain = lambda x: "".join(c for c in unicodedata.normalize("NFKD", one(x)) if not unicodedata.combining(c))  # noqa: E731
-    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or months and same_month(a, b))
+    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or bool(_year_to_year(a)) and _year_to_year(a) == _year_to_year(b) or months and same_month(a, b))
+
+
+def same_but_bracket(a: Any, b: Any) -> bool:
+    """"Light Exercise (1-2 days/week)" for "light exercise (1-2 days a week)": every letter and sign the same but for "/week", "a week", "per week"."""
+    one, two = (re.sub(r"(\([^()]*\d ?[^\W\d_]+) ?(?:/ ?|(?<= )(?:an?|per) )(?=[^\W\d_]+\)$)", r"\1/", _low(x)) for x in (a, b))
+    return bool(one) and one == two
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
@@ -1035,7 +1112,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "id": lambda v: "",  # the site's own number for it: only an address the client gives has another one's
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
-    "digits": lambda v: (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
+    "digits": lambda v: "" if as_month(v) else (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
     # "#2a9d8f" -> "2a9d8f", "$250" -> "250", "20%" -> "20"
     "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else v.strip()[:-1].rstrip() if re.fullmatch(r"\d[\d.,]* ?[%$\u00a3\u20ac\u00a5]", v.strip()) else "",
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
@@ -1045,7 +1122,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "first": lambda v: (v.split() or [""])[0],
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
-    **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
+    "head": lambda v: v.split(",")[0].strip(),  # the "Reykjavik" that is typed for "Reykjavik, Iceland": see says_place
+    **DATE_FORMS, **MONTH_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
 }
 
 
@@ -1067,9 +1145,22 @@ def part_of(typed: str, params: dict[str, str]) -> str:
             got.append("{" + name + ":plain}")
         elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
+        elif len(typed) > 2 and re.fullmatch(r"[^\W\d_][^\d,]+, ?[^\W\d_][^\d]+", v) and _low(_PARTS["head"](v)) == _low(typed):
+            got.append("{" + name + ":head}")
         elif len(v.split()) > 1 and len(typed) > 2:
             got += ["{" + name + ":" + k + "}" for k in ("last", "first") if _low(_PARTS[k](v)) == _low(typed)]
     return got[0] if len(got) == 1 else ""
+
+
+def says_place(text: str, value: str) -> bool:
+    """Do the headings of a page say of which country (or state) a place is, as the task does: "Reykjav\u00edk, Iceland"? Only the place was
+    typed, and "Paris" for "Paris, Texas" finds the other one. Wherever they name the place they have to say it, and whole."""
+    bare = lambda x: "".join(c for c in unicodedata.normalize("NFKD", x) if not unicodedata.combining(c))  # noqa: E731
+    head, _, rest = (squash(x) for x in bare(value).partition(","))
+    if not rest:
+        return True
+    after = re.findall(r"(?<![\w-])" + re.escape(head) + r"(?![\w-])([^\n]{0,80})", bare(text), re.I)
+    return bool(after) and all(re.match(r"\s*,\s*" + re.escape(rest) + r"\s*(?:$|[.,;:()|/]|[-\u2013\u2014]\s)", x, re.I) for x in after)
 
 
 def _filled(m: re.Match, values: dict[str, str]) -> str:
@@ -1249,7 +1340,7 @@ def _names_same(recorded: str, want: str, have: str) -> bool:
     return len(name) > 5 and _low(h[-1]).startswith(name + "-")
 
 
-_DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to)\d+\}")
+_DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to|ofmonth)\d+\}")
 
 
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
@@ -2260,6 +2351,10 @@ class Tab:
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
                 loc.click(button="right", timeout=6000)
+            elif verb == "fill" and calendar == "here":  # the one that stands on the page
+                from compass.calendars import pick_here
+                if not (day := when(str(value))) or (why := pick_here(tab, day, tab.wait_for_timeout)):
+                    raise PageError(why if day else f"{str(value)[:40]!r} is no day")
             elif verb == "fill" and self._of(loc, SLIDER_JS):
                 self._slide(loc, str(value))
             elif verb == "fill" and (days := _days(value)) and (calendar or self._of(loc, NO_TYPING_JS)):
@@ -2320,7 +2415,10 @@ class Tab:
                         loc.select_option(label=str(value), timeout=600)
                     except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
                         alike = [text for text, _ in texts if same_option(text, value, months)]
-                        loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
+                        # options may still be on their way; not in a list that is there on a page that waits for nothing
+                        busy = getattr(self.session, "_busy", None)
+                        there = len(texts) > 1 and not (busy and busy.loading())
+                        loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=1000 if there else 3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
@@ -2425,6 +2523,9 @@ class Tab:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
             self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+            if verb == "fill":
+                with contextlib.suppress(Exception):
+                    self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, OFFERS_JS))
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
             self.on(lambda tab: tab.wait_for_timeout(100))
@@ -2817,6 +2918,21 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    def whose(self, el: dict | None, values: dict[str, str]) -> dict[str, int] | None:
+        """For each value of the task that the row or card of the answer says: how far up from the answer that is. None: not known."""
+        try:
+            return self.on(lambda tab: tab.evaluate(WHOSE_JS, [el, values])) if el and el.get("sel") else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def is_its(self, el: dict | None, said: str, values: dict[str, str], ups: dict[str, int], row: bool = False) -> bool:
+        """Does the row or card in which ``said`` stands now say this task's values? In doubt it does not. ``row``: it was read
+        beside such a value, so the same words in other rows ("Yes") don't matter."""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row])))
+        except Exception:  # noqa: BLE001
+            return False
+
     def read_beside(self, value: str, way: dict) -> str | None:
         try:
             return self.on(lambda tab: tab.evaluate(READ_BESIDE_JS, [value, way]))
@@ -2870,6 +2986,48 @@ class Tab:
         """What a click there means, if it is in a calendar: a day, or the turning of a page."""
         from compass.calendars import AT_JS
         return self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, AT_JS)) or {}
+
+    def day_cell(self, answer: str, value: str, task: str) -> dict | None:
+        """Where the answer stands in the cell of a day in a calendar of a whole month, when that is the day ``value`` means."""
+        return self._by_day(value, answer, None, task)
+
+    def read_day(self, way: dict, value: str) -> dict | None:
+        """The same place in the cell of another day: {value, line}."""
+        return self._by_day(value, None, way)
+
+    def controls(self) -> list[str]:
+        """The controls that can be seen on the page, by what they are and are called."""
+        return self.on(lambda tab: tab.evaluate("() => {" + _PRELUDE + " return every('input,select,textarea,[role=combobox],[role=radio],[role=checkbox],[role=spinbutton],[role=slider],[role=switch]')"
+                                                ".filter(vis).map(e => [e.tagName, e.type, e.name, e.id, e.type === 'radio' || e.type === 'checkbox' ? e.value : ''].join('|')); }"))
+
+    def day_shown(self, value: str) -> dict | None:
+        """How the calendar that stands on the page shows a day now."""
+        from compass.calendars import taken
+        got = self.on(lambda tab: taken(tab, when(value))) if when(value) else None
+        return got and {k: got[k] for k in ("look", "holds")}
+
+    def _by_day(self, value: str, answer: str | None, way: dict | None, task: str = "") -> dict | None:
+        from compass.calendars import DAY_CELL_JS
+        if not (day := when(value)):
+            return None
+        try:
+            return self.on(lambda tab: tab.evaluate(DAY_CELL_JS, [day.year, day.month, day.day, answer, way, task]))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def free(self, sel: str, most_s: float = 5.0) -> bool:
+        """Can the control be used? One that a busy page has put away for a moment would not be sent with its form."""
+        off = lambda tab: self._in(tab, sel).evaluate("(sel) => {" + DEEP_JS + " const e = allDeep(document, sel)[0]; return !e || e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true'; }", sel)  # noqa: E731
+        end = time.monotonic() + most_s
+        while self.on(off):
+            if time.monotonic() > end:
+                return False
+            self.on(lambda tab: tab.wait_for_timeout(100))
+        return True
+
+    def offers(self, sel: str) -> list[str]:
+        """What can be chosen in a list."""
+        return self.on(lambda tab: self._in(tab, sel).evaluate("(sel) => {" + DEEP_JS + " const e = allDeep(document, sel)[0]; return e && e.options ? [...e.options].map(o => o.text) : []; }", sel))
 
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
@@ -3283,6 +3441,15 @@ def acting_params(skill: dict) -> set[str]:
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own
     used.update(x for p in ans.get("pick") or [] for x in rx.findall(p["value"]))  # "under {price}": the choice is made by it
+    # nothing was given to the site with it: a box or a tick that is set makes many a page post how it is used, which is no such thing
+    given = any(st.get("commits") or st.get("sends") and not st.get("asks") and st.get("verb") in ("click", "press", "upload", "drag") for st in steps)
+    # A day of which only the month was put in ("2027-03") steers nothing by itself: the answer has to be read in the cell of that day
+    facts = [c.get("fact") or {} for r in ans.get("cells") or [] for c in r] or [ans]
+    told += " ".join(str(x.get(k) or "") for x in facts for k in ("pre", "post", "section", "cross", "beside")) + str(ans.get("pick") or "")
+    for n in [n for n, kind in (skill.get("kinds") or {}).items() if kind == "day" and n in used and n not in (skill.get("about") or [])]:
+        ways = set(re.findall(r"\{" + re.escape(n) + r"(?::(\w+))?\}", told))
+        if ways and ways <= ONLY_MONTH and (given or not all((x.get("by_day") or {}).get("param") == n for x in facts)):
+            used.discard(n)
     return used
 
 
@@ -3360,6 +3527,50 @@ COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a c
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
+def _took(tab: Tab, sel: str, verb: str, value: str, got: list[str] | None) -> bool:
+    """Does a control that says ``got`` hold what a step sets there? One that cannot be read (None) is not said to be wrong."""
+    if got is None:
+        return True
+    if verb == "fill":
+        return _low(got[0]) in (_low(value), _low(as_field(got[1], value))) or _own_marks(got[0], value) or (
+            tab.day_in == sel and any(re.search(rf"(?<!\d)0?{d.day}(?!\d)|^$", got[0]) for d in _days(value)))  # picked in a calendar: the box has its own form
+    if verb == "choose":
+        return any(_low(value) == _low(own) or same_option(text, value, True) for text, own in zip(got[0].split("\n"), got[1].split("\n")))
+    return got[0] == ("true" if verb == "check" else "false")
+
+
+def holds(tab: Tab, step: dict, values: dict[str, str]) -> Any:
+    """What the control that a step sets says now, or None: a box, a list, a tick, a radio button that was clicked, a day in a calendar."""
+    if step.get("calendar") == "here":
+        return tab.day_shown(str(fill_in(step["value"], values)))
+    try:
+        got = tab.resolve(fill_in(step["target"], values))
+        return tab.value_of(got["sel"]) if got.get("ok") else None
+    except Exception:  # noqa: BLE001 - what cannot be read does not hold
+        return None
+
+
+def sets(step: dict) -> bool:
+    """Does a step only set something, for a form that is sent later?"""
+    return step["verb"] in ("fill", "choose", "check", "uncheck") or step["verb"] == "click" and (step.get("target") or {}).get("role") == "radio"
+
+
+def lost(tab: Tab, kept: list[tuple[dict, Any, str]], values: dict[str, str]) -> bool:
+    """Has the page put back something that was set on it (a country that empties the city)? ``kept``: the steps that set something, what
+    each control said right after, and the address then. Looked at twice, since a page may do it a moment later."""
+    tab.settle()
+    for again in (False, True):
+        if again:
+            tab.on(lambda t: t.wait_for_timeout(400))
+        for step, was, url in kept:
+            now = holds(tab, step, values)
+            if now is None and _path_key(tab.url()) != url:
+                continue  # it was sent with the page before
+            if now is None or step["verb"] == "click" and now[0] != "true" or now != was and step["verb"] != "click" and (step.get("calendar") or not _took(tab, "", step["verb"], str(fill_in(step.get("value") or "", values)), now)):
+                return True
+    return False
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
@@ -3399,7 +3610,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if step.get("leads"):
             spec["goes"], spec["goes_first"] = fill_in(step["leads"], values), True
             spec["numbered"] = True
-        if verb == "choose" and "{" in str(step.get("value") or ""):
+        if verb == "choose" and "{" in str(step.get("value") or "") and not step.get("bracket"):
             spec["option"] = fill_in(step["value"], values)
         waiting = True
         start = changed = time.monotonic()
@@ -3434,6 +3645,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         value = tab.read_source(step["value_from_page"]) or ""
         if not value:
             return False, "value_missing", info
+    if step.get("bracket"):  # the option that says the same, in this page's words
+        offers = [text for text in tab.offers(sel) if same_but_bracket(text, value) or same_option(text, value)]
+        if len(offers) != 1:
+            return False, "target_missing", info
+        value = offers[0]
     sel2 = drop_text(value) if verb == "drag" and not step.get("target2") else ""
     if step.get("target2"):
         got2 = tab.resolve(fill_in(step["target2"], values))
@@ -3450,6 +3666,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
     if check and verb in ("click", "fill", "choose", "check", "uncheck", "press") and not got.get("to"):
         tab.ready()  # a link needs no script to work
+    if step.get("preset"):  # the form may say it already, as it did then: nothing is touched
+        now = tab.value_of(sel)
+        if now is not None and _took(tab, sel, verb, str(value), now) and (tab.free(sel, 1.0 if step.get("locked") else 5.0) or step.get("locked") and _took(
+                tab, sel, verb, str(value), tab.value_of(sel) or [""])):
+            return True, "", {**info, "stood": True}
     stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
@@ -3470,19 +3691,17 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     if not check:
         return True, "", info
-    if verb == "fill":
+    if verb == "fill" and step.get("calendar") != "here":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None
-        if got_v is not None and _low(got_v[0]) not in (_low(value), _low(as_field(got_v[1], value))) and not _own_marks(got_v[0], value) and not (
-                tab.day_in == sel and any(re.search(rf"(?<!\d)0?{d.day}(?!\d)|^$", got_v[0]) for d in _days(value))):  # picked in a calendar: the box has its own form
+        if not _took(tab, sel, verb, value, got_v):
             return False, "value_mismatch", info
     elif verb == "choose":
         got_v = tab.value_of(sel) if tab.chose_in != sel else None  # a list the page draws shows its choice in its own way
-        if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value, True)
-                                         for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
+        if not _took(tab, sel, verb, value, got_v):
             return False, "value_mismatch", info
     elif verb in ("check", "uncheck"):
         got_v = tab.value_of(sel)
-        if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
+        if not _took(tab, sel, verb, value, got_v):
             return False, "value_mismatch", info
         if got_v is None and step.get("after"):  # redrawn: the recorded change must show instead
             if not tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow, before_text), STEP_POST_WAIT_S,
@@ -3698,6 +3917,8 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
             name = " ".join(words[i:i + n])
             if sum(w[0].isupper() for w in words[i:i + n]) >= 2 and len(re.findall(_bounded(name), rest)) == 1 and not any(
                     _low(name) in _low(v) or _low(v) in _low(name) for v in params.values()):
+                if squash(spec["pre"]).endswith(name + ":"):
+                    return ""  # "Listing Date: 25 January 1954" says what it is, whatever it is about
                 return name
     return ""
 
@@ -4140,7 +4361,7 @@ def template_regex(summary: str, numbers: list[str] | tuple = ()) -> re.Pattern 
         if m:
             name = m.group(1)
             beside = any(0 < j < len(parts) - 1 and parts[j].isspace() for j in (i - 1, i + 1))
-            rx += f"(?P={name})" if name in seen else f"(?P<{name}>" + (r"\d[\d.,]*" if beside and name in numbers else ".+?") + ")"
+            rx += f"(?P={name})" if name in seen else f"(?P<{name}>" + (r"\d[\d.,]*" if beside and name in numbers else r"(?:[^()]|\([^()]*\))+?") + ")"  # never one half of a bracket
             seen.add(name)
         else:
             rx += re.escape(re.sub(r"\s+", " ", p).casefold())  # keep the spaces at its edges

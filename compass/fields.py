@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, timedelta
 from itertools import permutations
 from typing import Any, Callable
@@ -299,6 +301,13 @@ DATE_FORMS: dict[str, Callable[[str], str]] = {
 SPAN_FORMS: dict[str, Callable[[str], str]] = {f"{end}{form[4:]}": _end(say, n) for n, end in enumerate(("from", "to")) for form, say in DATE_FORMS.items()}
 
 
+# How a page may write only the month of a day, or of a month: in a month box, over a calendar, in an address.
+MONTH_FORMS: dict[str, Callable[[str], str]] = {
+    f"ofmonth{i}": lambda text, say=_said(fmt): say(d.isoformat()) if (d := when(text) or month_of(text)) else "" for i, fmt in enumerate((
+        "%Y-%m", "%m/%Y", "%Y/%m", "%B %Y", "%B, %Y", "%b %Y"))}
+ONLY_MONTH = {*MONTH_FORMS, "month", "month2", "monthname", "mon", "year", "year2"}  # forms that leave out which day it is
+
+
 _A_TIME = re.compile(r"(?<![\w:./-])(\d{1,2}(?:[:.]\d{2})?\s?[ap](?:m\b|\.m\.)|\d{1,2}:\d{2}|noon|midnight)(?![\w:])", re.I)
 
 
@@ -348,7 +357,7 @@ def in_boxes(rows: list[dict], params: dict[str, str]) -> list[dict]:
     """The steps of a first visit; where a date or a time of the task was put into one box for each part ("5", "3", "2027"),
     each of them with the ``gap`` it stands for. Which box is which goes by what was typed there and what the box is called."""
     rows, done = list(rows), set()
-    typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip()]
+    typed = [n for n, r in enumerate(rows) if r.get("verb") in ("fill", "choose") and str(r.get("value") or "").strip() and not r.get("gap")]
     for name, said in params.items():
         got = [] if kind_of(said) != "code" else _code_parts(said)
         for at in range(len(typed) - len(got) + 1) if 1 < len(got) < 7 and not (clock(said) and len(got) == 2) else ():
@@ -409,6 +418,15 @@ def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
                 if shown and shown in text:
                     rx = re.compile(r"(\{[^{}]*\})|(?<!\w)" + re.escape(shown) + r"(?!\w)")
                     text = rx.sub(lambda m, gap="{" + name + ":" + form + "}": m[1] or gap, text)  # noqa: B023
+    firsts = [(n, d.replace(day=1)) for n, v in (params.items() if _OF_MONTHS.get() else ()) for d in (span(v) or [when(v) or month_of(v)]) if d]
+    for name, first in firsts:
+        if [d for _, d in firsts].count(first) > 1 or span(params[name]):
+            continue  # two days in one month: nobody can say whose month it is
+        for form, say in MONTH_FORMS.items():
+            shown = say(first.isoformat())
+            for w in dict.fromkeys((shown, quote_plus(shown))) if url else (shown,):  # never a part of a whole date
+                rx = re.compile(r"(\{[^{}]*\})|(?<![^\W_])(?<!\d[-/. ])(?<!\d\. )(?<!\d(?:st|nd|rd|th) )(?<!\d of )(?<!\d(?:st|nd|rd|th) of )" + re.escape(w) + r"(?!\w)(?![-/.]\d)")
+                text = rx.sub(lambda m, gap="{" + name + ":" + form + "}": m[1] or gap, text)  # noqa: B023
     return text
 
 
@@ -429,13 +447,31 @@ def dated(text: str, value: str) -> bool:
     return bool(kinds) and all(any((x := say(value)) and re.search(rf"(?<!\w){re.escape(x)}(?!\w)", text, re.I) for say in forms.values()) for forms in kinds)
 
 
+_OF_MONTHS: ContextVar[bool] = ContextVar("of_months", default=False)
+
+
+@contextmanager
+def of_months(on: bool) -> Any:
+    """Whether MONTH_FORMS make gaps meanwhile: only in what is saved of a task that looks something up."""
+    was = _OF_MONTHS.set(on)
+    try:
+        yield
+    finally:
+        _OF_MONTHS.reset(was)
+
+
+def as_month(text: str) -> bool:
+    """Is this a month of a year that MONTH_FORMS write now?"""
+    return _OF_MONTHS.get() and month_of(text) is not None
+
+
 def forms_of(params: dict[str, str]) -> dict[str, str]:
     """For each day or time of a task that is written there as a page writes it, the gap that keeps to that form: on a page that
     says "14 March 2027", another task's "tomorrow" has to be written out too."""
     out = {}
     for name, value in params.items():
         day = when(value)
-        for form, say in (DATE_FORMS if day else TIME_FORMS if clock(value) else {}).items():
+        for form, say in (DATE_FORMS if day else TIME_FORMS if clock(value) else MONTH_FORMS if as_month(value) else {}).items():
             if say(value) == value and not (day and day.day == day.month and form in _TWO_WAYS):
                 out["{" + name + "}"] = "{" + name + ":" + form + "}"
                 break
