@@ -75,7 +75,7 @@ def _code_parts(value: str) -> list[str]:
 _UNITS = {w: one for one, words in {
     "$": "$ usd dollar dollars", "\u20ac": "\u20ac eur euro euros", "\u00a3": "\u00a3 gbp quid", "pound": "pound pounds", "\u00a5": "\u00a5 jpy yen", "inr": "\u20b9 inr rupee rupees", "cny": "cny yuan rmb",
     "aud": "aud", "cad": "cad", "chf": "chf franc francs", "sek": "sek", "nok": "nok", "dkk": "dkk", "%": "% percent",
-    "lb": "lb lbs", "kg": "kg kgs kilo kilos kilogram kilograms", "g": "g gram grams", "oz": "oz ounce ounces", "stone": "stone stones", "tonne": "tonne tonnes ton tons",
+    "lb": "lb lbs", "kg": "kg kgs kilo kilos kilogram kilograms", "g": "g gram grams", "oz": "oz ounce ounces", "stone": "stone stones", "tonne": "tonne tonnes", "ton": "ton tons",
     "mi": "mi mile miles", "km": "km kilometer kilometers kilometre kilometres", "m": "m meter meters metre metres", "cm": "cm centimeter centimeters centimetre centimetres",
     "mm": "mm millimeter millimeters millimetre millimetres", "ft": "ft foot feet", "yd": "yd yard yards", "in": "in inch inches", "acre": "acre acres", "ha": "ha hectare hectares",
     "l": "l litre litres liter liters", "ml": "ml millilitre millilitres milliliter milliliters", "gal": "gallon gallons", "cup": "cup cups", "tbsp": "tbsp tablespoon tablespoons", "tsp": "tsp teaspoon teaspoons",

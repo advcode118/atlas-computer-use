@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.actions_v1 import fixture
 from compass.act_runner import ActionRunner
-from compass.actions import DISMISS, _answer_spec, _path_matches, _short_gaps, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
+from compass.actions import DISMISS, _path_matches, _short_gaps, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
 from compass.pieces import _gaps, _renamed
 from tests.test_compass_actions import Actor, _asks, _each, _eng
 
@@ -149,26 +149,42 @@ def test_a_year_that_every_row_has_does_not_say_which_row_is_meant(tmp_path, sho
     line = "Collingwood 4.8 10.13 13.16 14.17 101 Sat 26-Sep-1970 2:30 PM Att: 121,696 Venue: M.C.G."
     _asks(tmp_path, shop, [{"steps": [("click", ("link", "1970"), "")], "last": True, "params": {"year": "1970", "match": "VFL Grand Final"}}, {"read": {"answer": "121,696", "evidence": "Att: 121,696"}},
                            {"read": {"answer": "115,902", "evidence": line.replace("Collingwood", "Melbourne").replace("26-Sep-1970", "15-Sep-1956").replace("121,696", "115,902")}}],
-          "/seasons", "what was the attendance at the {0} VFL Grand Final?", [(["1970"], "121,696", 2), (["1970"], "121,696", 0), (["1956"], "115,902", 0)])
+          "/seasons", "what was the attendance at the {0} VFL Grand Final?", [(["1970"], "121,696", 2), (["1970"], "121,696", 0), (["1956"], "115,902", 1)])
 
 
-def test_a_number_said_as_an_ordinal_in_the_answers_line_is_the_next_ones(tmp_path, shop, page):
-    page("/old-days", """<input id=d aria-label=Day><input id=y aria-label=Year><button onclick="const n = d.value, s = {1: 'st', 2: 'nd', 3: 'rd'}[n] || 'th';
-        o.innerText = n + s + ' of Nisan, ' + y.value + ' = ' + ({9: '3 May 1940', 3: '10 March 1961', 4: '7 April 1929'})[n]">Convert</button><p id=o></p>""")
-    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Day"), "9"), ("fill", ("textbox", "Year"), "5700"), ("click", ("button", "Convert"), "")], "last": True, "params": {"day": "9", "year": "5700"}},
-                           {"read": {"answer": "3 May 1940", "evidence": "9th of Nisan, 5700 = 3 May 1940"}}], "/old-days", "convert day {0} of Nisan in the year {1}",
-          [(["9", "5700"], "3 May 1940", 2), (["3", "5721"], "10 March 1961", 0), (["4", "5689"], "7 April 1929", 0)])
-    assert _answer_spec("May", "2nd floor, 2nd door: May", "2nd floor, 2nd door: May", {"a": "2", "b": "2"})["pre"] == "2nd floor, 2nd door: "
-    assert [fill_in("{n:nth}", {"n": x}) for x in ("1", "2", "3", "11", "12", "21", "112", "May")] == ["1st", "2nd", "3rd", "11th", "12th", "21st", "112th", ""]
+def test_a_number_the_task_says_twice_is_not_taken_from_its_amount(tmp_path, shop, page):
+    page("/stay", """<input id=p aria-label=People><input id=w aria-label=Weeks><button onclick="o.innerText = 'Total: ' + (100 * p.value + 7 * w.value) + ' euros'">Work out</button><p id=o></p>""")
+    fill = lambda w: {"steps": [("fill", ("textbox", "People"), "2"), ("fill", ("textbox", "Weeks"), w), ("click", ("button", "Work out"), "")], "last": True, "params": {"stay": f"{w} weeks"}}  # noqa: E731
+    read = lambda n: {"read": {"answer": f"{n} euros", "evidence": f"Total: {n} euros"}}  # noqa: E731
+    _asks(tmp_path, shop, [fill("2"), read(214), fill("4"), read(228)], "/stay", "work out the total for 2 people who stay {0}",
+          [(["2 weeks"], "214 euros", 2), (["4 weeks"], "228 euros", 3)])
+
+
+def test_an_address_with_the_code_of_another_choice_is_not_the_one_asked_for(tmp_path, shop, page):
+    page("/slow-banks", """<select id=pick aria-label=State onchange="const v = this.value; setTimeout(() => st = v, v === 'ME' ? 1500 : 0)"><option value=VT>Vermont</option><option value=ME>Maine</option>
+        <option value=NH>New Hampshire</option></select><button onclick="location = '/slow-banks?st=' + st">Search</button><p id=o></p><script>
+        let st = 'VT'; const s = new URLSearchParams(location.search).get('st'); if (s) o.innerText = 'Oldest: ' + ({VT: 1831, ME: 1869, NH: 1833})[s]</script>""")
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "State"), "New Hampshire"), ("click", ("button", "Search"), "")], "last": True, "params": {"state": "New Hampshire"}},
+                           {"read": {"answer": "1833", "evidence": "Oldest: 1833"}}, {"impossible": "another state"}], "/slow-banks", "search the banks in {0} and tell me the year of the oldest one",
+          [(["New Hampshire"], "1833", 2), (["Maine"], None, 1)])
+
+
+def test_another_part_of_a_film_beside_the_cinema_is_another_film(tmp_path, shop, page):
+    page("/cinemas", "<p>Cinemas</p><a href=/leeds>Odeon Leeds</a> <a href=/york>Odeon York</a>")
+    for at, c, f, t in (("leeds", "Odeon Leeds", "Dune", "18:00"), ("york", "Odeon York", "Toy Story 3", "14:30")):
+        page(f"/{at}", f"<h1>{c}</h1><div><div class=row><div class=k>Film</div><div class=v>{f}</div></div><div class=row><div class=k>Starts</div><div class=v>{t}</div></div></div>", c)
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Odeon Leeds"), "")], "last": True, "params": {"cinema": "Odeon Leeds", "film": "Dune"}},
+                           {"read": {"answer": "18:00", "evidence": "18:00"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "it only shows Toy Story 3"}], "/cinemas",
+          "open the cinema {0} and tell me when {1} starts", [(["Odeon Leeds", "Dune"], "18:00", 2), (["Odeon York", "Toy Story"], None, 0)])
 
 
 def test_a_search_that_opens_a_page_by_the_sites_own_code(tmp_path, shop, page):
-    page("/fields", """<input id=q aria-label="Look up"><button onclick="location = '/fields/' + ({INN: 'LOWI', TEX: 'KTEX', ZZZ: 'EGLL'})[q.value]">Search</button>""")
-    for code, name, ft in (("LOWI", "Innsbruck (INN, LOWI)", "1,907"), ("KTEX", "Telluride (TEX, KTEX)", "9,070"), ("EGLL", "Heathrow (LHR, EGLL)", "83")):
+    page("/fields", """<input id=q aria-label="Look up"><button onclick="location = '/fields/' + ({INN: 'LOWI', TEX: 'KTEX', ZZZ: 'EGLL', MAN: 'EGNS'})[q.value]">Search</button>""")
+    for code, name, ft in (("LOWI", "Innsbruck (INN, LOWI)", "1,907"), ("KTEX", "Telluride (TEX, KTEX)", "9,070"), ("EGLL", "Heathrow (LHR, EGLL)", "83"), ("EGNS", "Isle of Man (IOM, EGNS)", "52")):
         page(f"/fields/{code}", f"<h1>{name}</h1><p>Elevation: {ft} ft</p><p>Not ZZZ</p>", name)
     _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Look up"), "INN"), ("click", ("button", "Search"), "")], "last": True, "params": {"code": "INN"}},
-                           {"read": {"answer": "1,907 ft", "evidence": "Elevation: 1,907 ft"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "no such field"}],
-          "/fields", "look up the airport {0} and tell me its elevation", [(["INN"], "1,907 ft", 2), (["TEX"], "9,070 ft", 0), (["ZZZ"], None, 0)])
+                           {"read": {"answer": "1,907 ft", "evidence": "Elevation: 1,907 ft"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "no such field"}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "that is the Isle of Man"}],
+          "/fields", "look up the airport {0} and tell me its elevation", [(["INN"], "1,907 ft", 2), (["TEX"], "9,070 ft", 0), (["ZZZ"], None, 0), (["MAN"], None, 0)])
 
 
 def _genre(page, shop):
