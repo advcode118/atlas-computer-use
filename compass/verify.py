@@ -420,38 +420,42 @@ def _answer_is_about(answer: Any, params: dict[str, Any], example: dict[str, Any
 
 
 def _another_things(answer: Any, params: dict[str, Any], pages: list[Page]) -> str:
-    """The number in the answer that is said of something else than what was asked for, while one with the same words around it is
-    nearer to its name: the "Price: $4.90" in the box of "Cherry", recommended on the page where "Banana" is $0.95."""
+    """The number in the answer that stands under another heading than what was asked for, while one with the same words around it
+    stands under that name: the "Price: $4.90" under "Cherry", recommended on the page where "Banana" is $0.95."""
     asked = [fold(v) for v in params.values() if isinstance(v, str) and len(v.strip()) > 2]
     strings, numbers = _iter_scalars(answer)
     found = [fold(x) for x in (*strings, *map(str, numbers)) if re.search(r"\d", x)]
     for page in pages if asked and found else ():
-        named, facts, heads = set(), {}, set()  # the elements that hold the name; the smallest ones with a number and words; those with a heading
-        for text in page.soup.find_all(string=re.compile(r"\w")):
-            if text.parent.name in ("script", "style", "noscript", "title", "template"):
-                continue
-            up = [text.parent, *text.parent.parents]
-            if any(_token_bounded_in(a, fold(text)) for a in asked):
-                named |= {id(x) for x in up}
-            if any(re.fullmatch(r"h[1-6]", x.name) for x in up[:3]):
-                heads |= {id(x) for x in up}
-            if re.search(r"\d", text):
-                at = next((n for n, x in enumerate(up[:4]) if re.search(r"[^\W\d_]{2}", x.get_text())), 0)
-                facts[id(up[at])] = (fold(up[at].get_text()), up[at:])
-        alike: dict[str, list[tuple[str, list]]] = {}
-        for said, up in facts.values():
-            alike.setdefault(re.sub(r"\d+(?:[.,]\d+)*", "0", said), []).append((said, up))
+        heads = [(fold(h.get_text(" ")).strip(), h) for h in page.soup.find_all(re.compile("^h[1-6]$"))]
+        # the name itself comes before a longer one ("iPhone 15 Case"), and the title of the page before that of a box
+        names = {min(of)[2] for a in asked if (of := [(x != a, h.name, x) for x, h in heads if _token_bounded_in(a, x)])}
+        if not names:
+            continue
+        under: list[tuple[int, str]] = []  # the headings that the text being looked at stands under
+        facts: dict[int, tuple[str, tuple[int, bool]]] = {}  # the smallest elements with a number and words, and how closely the name is over them
+        level = {id(h): (int(h.name[1]), x) for x, h in heads}
+        for el in page.soup.find_all(True) if any(v in fold(page.text or "") for v in found) else ():
+            if id(el) in level:
+                under = [h for h in under if h[0] < level[id(el)][0]] + [level[id(el)]]
+            elif el.name not in ("script", "style", "noscript", "title", "template") and any(re.search(r"\d", x) for x in el.find_all(string=True, recursive=False)):
+                up = [el, *el.parents][:4]
+                up = up[:next((n for n, x in enumerate(up) if n and x.name in _HOLDERS), len(up))]
+                box = next((x for x in up if re.search(r"[^\W\d_]{2}", x.get_text())), el)
+                n = next((n for n in reversed(range(len(under))) if under[n][1] in names), -1)
+                facts[id(box)] = (fold(box.get_text()), (under[n][0], n == len(under) - 1) if n >= 0 else (0, False))
+        alike: dict[str, list[tuple[str, tuple[int, bool]]]] = {}
+        for said, near in facts.values():
+            alike.setdefault(re.sub(r"\d+(?:[.,]\d+)*", "0", said), []).append((said, near))
         for rows in alike.values():
-            near = []  # how deep the smallest element with both this and the name is; then no box with a heading of its own comes first
-            for _, up in rows:
-                n = next((n for n, x in enumerate(up) if id(x) in named), len(up))
-                near.append((len(up) - n, not any(id(x) in heads for x in up[:n])))
             for value in found:
-                mine = [near[i] for i, (said, _) in enumerate(rows) if _token_bounded_in(value, said)]
-                others = [near[i] for i, (said, _) in enumerate(rows) if not _token_bounded_in(value, said)]
+                mine = [near for said, near in rows if _token_bounded_in(value, said)]
+                others = [near for said, near in rows if not _token_bounded_in(value, said)]
                 if mine and others and max(mine) < max(others):
                     return value
     return ""
+
+
+_HOLDERS = {"table", "thead", "tbody", "ul", "ol", "dl", "main", "section", "article", "aside", "body", "html"}  # of many things, not of one fact
 
 
 def verify_live_answer(

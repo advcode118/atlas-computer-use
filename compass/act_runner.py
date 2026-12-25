@@ -43,6 +43,7 @@ from compass.actions import (
     labels_of,
     line_below,
     names_in,
+    says_name,
     names_it,
     numbered_link,
     numbered_page,
@@ -360,7 +361,7 @@ def best_by_place(skill: dict, again: bool = False) -> bool:
     if not of or not column and best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
         return False
     if again:
-        return not el.get("asked") and not re.search(r"sort|order|rank|low|high|cheap|asc\b|desc\b", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
+        return not el.get("asked") and not re.search(r"(?<![a-z])(?:sort|rank|order(?:ed)?(?=[ _-]?by|=)|(?:low|high|cheap)(?:est)?(?![a-z])|(?:a|de)sc(?:ending)?(?![a-z]))", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
     return bool(any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
                 and not (el.get("label") and (el.get("asked") is not False or str((spec.get("beside") or {}).get("rel")).startswith("td"))) and not el.get("lead")  # "Jul 27.3", where no month was asked for
                 and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps(ways + [skill["start_url"]]), re.I))
@@ -1065,6 +1066,8 @@ class ActionRunner:
             if moves and time.monotonic() < most:
                 continue
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
+            if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for here in [same_text(text)] for c in cands):
+                break  # nothing more is coming that makes it the page it was
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 break
         if first:
@@ -1285,7 +1288,7 @@ class ActionRunner:
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.url()) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
-        if exact and any(not value_in(text, {"x": x}) for x in spec.get("on_page") or []) or any(
+        if exact and any(not says_name(text, x) for x in spec.get("on_page") or []) or any(
                 not value_in(text, {n: values.get(n) or ""}) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
@@ -2347,13 +2350,13 @@ class ActionRunner:
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or not steps or _low(v) not in _low(out.get("start_text"))))
-        if best_by_place({"answer": answer_spec, "summary": task, "steps": steps, "start_url": url}, True):
-            answer_spec["page"] = same_text(out.get("final_text") or "")
-        answer_spec["on_page"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if value_in(str(out.get("final_text") or ""), {"x": x}))
+        answer_spec["on_page"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if says_name(str(out.get("final_text") or ""), x))
         if answer_spec["kind"] == "pattern" and beside:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
+        if best_by_place(skill, True):
+            skill["answer"]["page"] = same_text(out.get("final_text") or "")
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
