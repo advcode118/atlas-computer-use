@@ -368,7 +368,7 @@ def best_by_place(skill: dict) -> bool:
     summary = _low(skill.get("summary"))
     of = {_low(x) for x in best.findall(summary)}
     if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:  # it is what its column is called
-        if all(re.search(r"\b(?:mean|average) (?:\w+ )?(?:max|min)(?:imum)?\b", _low(x)) for x in (summary, el["col"])):
+        if len(best.findall(summary)) == 1 and all(re.search(r"\b(?:mean|average) (?:\w+ )?(?:max|min)(?:imum)?\b", _low(x)) for x in (summary, el["col"])):
             return False  # "the mean daily maximum in July" asks for no highest: that is a statistic
         if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
             return True  # "the highest temperature in {city}" was in the row of July there

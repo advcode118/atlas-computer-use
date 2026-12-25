@@ -98,6 +98,7 @@ def test_the_highest_of_a_column_is_still_a_superlative():
     assert best_by_place({"summary": "the highest temperature between {a} and {b}", "answer": {"el": {**el, "col": "highest"}, "pre": "{a} "}, "steps": [], "start_url": "http://x/"})
     for span in ("in July", "since July", "in Jul. or later", "for the two months starting in July"):
         assert best_by_place({"summary": f"the highest temperature in {{city}} {span}", "answer": {"el": {**el, "col": "highest"}, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
+    assert best_by_place({"summary": "the maximum value in the mean daily maximum column", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the maximum average price in {city}", "answer": {"el": {**el, "col": "maximum average price"}}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the city with the highest mean daily maximum", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the cheapest hotel", "answer": {"el": {**el, "col": "price"}}, "steps": [], "start_url": "http://x/"})
