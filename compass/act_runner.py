@@ -120,7 +120,6 @@ from compass.actions import (
     whole_at,
     without_unit,
 )
-from compass.approvals import CommitOutcome, reconcile_by_readback
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
@@ -514,17 +513,7 @@ class ActionRunner:
                                                      "Browser Use cannot be kept from sending, so it only runs when all sends are approved")
 
         def ended():
-            """The result to give if the session has run out or switched to the wrong account, else None."""
-            if login is None or tab is None:
-                return None
-            kind, why = sessions.check_session_health(tab, login, url)
-            if kind == "wrong_account":
-                notes["wrong_account"] = why
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why}", trace=trace)
-            if kind == "signed_out":
-                notes["signed_out"] = True
-                return result("signed_out", "unsure", reason=sessions.ended(login, why), trace=trace)
-            return None
+            return self._ended(tab, login, url, notes, trace, result) if login is not None and tab is not None else None
 
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
@@ -533,18 +522,7 @@ class ActionRunner:
         web.pictures = bool(self.picture)
         self._waited = 0.0
         self._ahead, pool = None, ThreadPoolExecutor(1)
-        ask = None
-        if confirm is not None:
-            def ask(about: dict) -> bool:
-                """The caller's yes or no. The time they take is not the run's."""
-                t0 = time.monotonic()
-                try:
-                    return confirm(about) is True
-                finally:
-                    took = time.monotonic() - t0
-                    self._waited += took
-                    web._deadline += took
-            web.confirm = ask
+        ask = web.confirm = self._asks(confirm, web)
         try:
             # 1. a saved route: exact repeat, same-shaped task, or the router's pick
             t_route = time.monotonic()
@@ -2543,6 +2521,34 @@ class ActionRunner:
 
     # ---- when it does not work ----------------------------------------------------------------------------------------------
 
+    def _asks(self, confirm: Callable[[dict], bool] | None, web: Web) -> Callable[[dict], bool] | None:
+        """``confirm`` as the browser calls it: only a real yes counts, and the time the user takes is not the run's."""
+        if confirm is None:
+            return None
+
+        def ask(about: dict) -> bool:
+            t0 = time.monotonic()
+            try:
+                return confirm(about) is True
+            finally:
+                took = time.monotonic() - t0
+                self._waited += took
+                web._deadline += took
+        return ask
+
+    @staticmethod
+    def _ended(tab: Tab, login: sessions.Session | None, url: str, notes: dict, trace: Trace | None, result: Callable, *, account: str = "",
+               done: bool = False):
+        """The result to give if the page is of another account, or signed out (which no longer matters once the task is ``done``), else None."""
+        kind, why = sessions.check_session_health(tab, login, url, expected_account=account)
+        if kind == "wrong_account":
+            notes["wrong_account"] = why
+            return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why}", trace=trace)
+        if kind == "signed_out" and not done:
+            notes["signed_out"] = True
+            return result("signed_out", "unsure", reason=sessions.ended(login, why) if login is not None else f"SIGNED_OUT: {why}", trace=trace)
+        return None
+
     def _after_failure(self, out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes, result, learn):
         if out.get("approval"):
             notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
@@ -2707,16 +2713,7 @@ class LiveActionSession:
             choice=self.eng.browser,
         )
         self.web.basic = basic
-        if confirm is not None:
-            def _ask(about: dict) -> bool:
-                t0 = time.monotonic()
-                try:
-                    return confirm(about) is True
-                finally:
-                    took = time.monotonic() - t0
-                    self.runner._waited += took
-                    self.web._deadline += took
-            self.web.confirm = _ask
+        self.web.confirm = self.runner._asks(confirm, self.web)
         self.tab: Tab = Tab(self.web, self.start_url, download_dir=download_dir)
         if self.login is not None or self.expected_account:
             self.tab.account = self.expected_account or (self.login.name if self.login is not None else "")
@@ -2819,22 +2816,8 @@ class LiveActionSession:
 
         # Keep live session policy synchronized for this turn.
         self.web._approved = effective_commit
-        if effective_confirm is not None:
-            def _ask_turn(about: dict) -> bool:
-                t0 = time.monotonic()
-                try:
-                    return effective_confirm(about) is True
-                finally:
-                    took = time.monotonic() - t0
-                    self.runner._waited += took
-                    self.web._deadline += took
-            self.tab.confirm = _ask_turn
-            self.web.confirm = _ask_turn
-            self.web._stops = self.tab.stops
-        else:
-            self.tab.confirm = None
-            self.web.confirm = None
-            self.web._stops = None
+        self.tab.confirm = self.web.confirm = self.runner._asks(effective_confirm, self.web)
+        self.web._stops = self.tab.stops if effective_confirm is not None else None
 
         deadline = started + max_time_s
         if deadline > self.web._deadline:
@@ -2860,20 +2843,8 @@ class LiveActionSession:
         self.runner._waited = 0.0
 
         if is_private:
-            kind, why_health = sessions.check_session_health(
-                self.tab, self.login, cur_url or self.start_url, expected_account=self.expected_account
-            )
-            if kind == "wrong_account":
-                notes["wrong_account"] = why_health
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why_health}", trace=trace)
-            if kind == "signed_out":
-                notes["signed_out"] = True
-                return result(
-                    "signed_out",
-                    "unsure",
-                    reason=sessions.ended(self.login, why_health) if self.login is not None else f"SIGNED_OUT: {why_health}",
-                    trace=trace,
-                )
+            if gone := self.runner._ended(self.tab, self.login, cur_url or self.start_url, notes, trace, result, account=self.expected_account):
+                return gone
 
         out = self.runner._cold(
             self.tab,
@@ -2886,20 +2857,9 @@ class LiveActionSession:
         )
         new_downloads = [d["filename"] for d in self.tab.downloads[dl_before:]]
         if is_private and self.is_alive():
-            kind, why_health = sessions.check_session_health(
-                self.tab, self.login, cur_url or self.start_url, expected_account=self.expected_account
-            )
-            if kind == "wrong_account":
-                notes["wrong_account"] = why_health
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why_health}", trace=trace)
-            if not out["ok"] and kind == "signed_out":
-                notes["signed_out"] = True
-                return result(
-                    "signed_out",
-                    "unsure",
-                    reason=sessions.ended(self.login, why_health) if self.login is not None else f"SIGNED_OUT: {why_health}",
-                    trace=trace,
-                )
+            if gone := self.runner._ended(self.tab, self.login, cur_url or self.start_url, notes, trace, result, account=self.expected_account,
+                                          done=bool(out["ok"])):
+                return gone
         if out["ok"]:
             learned = learn and not self.turns and self.runner._learn(task, self.start_url, self.site, key, out)
             trace.outcome = "done"
@@ -2995,13 +2955,13 @@ class LiveActionSession:
                 return {"ok": False, "status": "session_lost", "reason": f"browser tab lost during resume: {exc}"}
             return {"ok": False, "status": "error", "reason": f"failed to reload page after resume: {exc}"}
 
-        if mismatch := sessions.account_mismatch(self.tab, self.login, expected_account=want_acct):
+        kind, why = sessions.check_session_health(self.tab, self.login, target_url, expected_account=want_acct)
+        if kind == "wrong_account":
             with contextlib.suppress(Exception):
                 self.tab.on(lambda page: page.context.clear_cookies())
-            return {"ok": False, "status": "wrong_account", "reason": mismatch}
-
-        if why_out := sessions.signed_out(self.tab, target_url):
-            return {"ok": False, "status": "signed_out", "reason": f"still signed out after re-authentication: {why_out}"}
+            return {"ok": False, "status": kind, "reason": why}
+        if kind == "signed_out":
+            return {"ok": False, "status": kind, "reason": f"still signed out after re-authentication: {why}"}
 
         if self.session_name:
             self.login = sessions.Session(self.base_site, self.session_name, filtered, account=want_acct)
@@ -3010,31 +2970,6 @@ class LiveActionSession:
         self.expected_account = want_acct
         self.tab.account = want_acct or self.session_name
         return {"ok": True, "status": "resumed", "url": self.url, "account": want_acct}
-
-    def reconcile_commit(
-        self,
-        *,
-        readback_url: str,
-        expected_tokens: list[str] | tuple[str, ...] = (),
-        match_fn: Callable[[str, str], bool] | None = None,
-    ) -> CommitOutcome:
-        """Reconcile an uncertain/lost commit response via read-only GET readback; never resubmits blindly."""
-        if not self.is_alive():
-            return CommitOutcome(
-                status="outcome_unknown",
-                verified=False,
-                resubmitted=False,
-                readback_url=readback_url,
-                reason="browser session lost before readback; refusing blind resubmit",
-                binding_digest=self.tab.last_approval_digest,
-            )
-        return reconcile_by_readback(
-            self.tab,
-            readback_url=readback_url,
-            expected_tokens=expected_tokens,
-            match_fn=match_fn,
-            binding_digest=self.tab.last_approval_digest,
-        )
 
     def close(self) -> None:
         if self._closed:

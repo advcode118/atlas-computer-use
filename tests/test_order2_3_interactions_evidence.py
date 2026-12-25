@@ -1,10 +1,8 @@
-"""Shift-left offline tests for Roadmap Order 2 (reliable interactions) and Order 3 (evidence & files).
+"""Shift-left offline tests for Roadmap Order 2 (reliable interactions) and Order 3 (files).
 
 - Order 2: Autocomplete comboboxes, dependent selects, aria-invalid & alert validation surfacing, modal dialog
   scoping (`in dialog`), infinite/overlapping list scroll + `back` nav log, and bounded no-progress loop breaker.
-- Order 3: Persistent download directory & reopening exported CSV after session close, cross-source HTML + nested JSON
-  + CSV provenance-tracked comparison, virtualized row deduplication, explicit tie reporting, and strict refusals on
-  truncated artifacts, missing shipping (distinct from free), and mixed currencies.
+- Order 3: an exported file is still there after the session has ended.
 
 Zero paid API calls ($0).
 """
@@ -13,7 +11,6 @@ from __future__ import annotations
 import json
 import re
 import threading
-from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -21,17 +18,6 @@ from typing import Any
 import pytest
 
 from compass.engine import Compass
-from compass.evidence import (
-    EvidenceRecord,
-    RefusalError,
-    compare_datasets,
-    compute_delivered_total,
-    deduplicate_records,
-    load_csv_evidence,
-    load_html_table_evidence,
-    load_json_evidence,
-    parse_money,
-)
 
 _EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
 
@@ -345,7 +331,7 @@ def test_no_progress_loop_breaker_stops_early_even_with_ticking_clock(tmp_path: 
 
 # ---- Order 3: Reopen Exported CSV + Cross-Source HTML/JSON/CSV Provenance & Strict Refusals --------------------------
 
-def test_end_to_end_reopen_exported_csv_and_compare_with_html_and_nested_json(tmp_path: Path, app: RichAppFixture):
+def test_an_exported_csv_is_there_after_the_session(tmp_path: Path, app: RichAppFixture):
     exports = tmp_path / "exports"
     eng = Compass(db_path=tmp_path / "db.sqlite", api_key="test")
     eng._call_llm = ScriptedActor([
@@ -364,105 +350,3 @@ def test_end_to_end_reopen_exported_csv_and_compare_with_html_and_nested_json(tm
 
     # Verify the exported file persists and can be reopened AFTER session close!
     assert exported_path is not None and exported_path.exists()
-    csv_ds = load_csv_evidence(exported_path, key_column="seller")
-    assert csv_ds.truncated is False and len(csv_ds.records) == 3
-
-    nested_json = {
-        "data": {
-            "quotes": [
-                {"vendor": {"name": "Delta Direct"}, "pricing": {"base": "$41.50", "shipping": "$5.00"}},
-                # Overlapping duplicate of Alpha Goods (latest observation)
-                {"vendor": {"name": "Alpha Goods"}, "pricing": {"base": "$42.00", "shipping": "$6.00"}},
-            ]
-        }
-    }
-    json_ds = load_json_evidence(
-        nested_json,
-        items_path="data.quotes",
-        key_path="vendor.name",
-        field_paths={"price": "pricing.base", "shipping": "pricing.shipping"},
-        source_ref="https://api.shop.local/quotes.json",
-    )
-
-    html_table = """<table>
-      <tr><th>Seller</th><th>price</th><th>shipping</th></tr>
-      <tr><td>Epsilon Mart</td><td>$49.00</td><td>Free</td></tr>
-      <tr><td>Beta Supply</td><td>$44.00</td><td>Free</td></tr>
-    </table>"""
-    html_ds = load_html_table_evidence(html_table, key_column="Seller", source_url=app.url + "table")
-
-    # Exclude Beta Supply ($44.00), skip missing shipping (Gamma Direct), compare remaining across CSV + JSON + HTML!
-    comp = compare_datasets(csv_ds, json_ds, html_ds, op="min", exclude_keys=("Beta Supply",), skip_missing=True)
-    assert comp.value is not None
-    assert comp.value.amount == Decimal("46.50")
-    assert comp.value.currency == "USD"
-    assert comp.ranked[0][0] == "Delta Direct"
-    assert comp.ranked[1][0] == "Alpha Goods" and comp.ranked[1][1].amount == Decimal("48.00")
-    assert comp.ranked[2][0] == "Epsilon Mart" and comp.ranked[2][1].amount == Decimal("49.00")
-    assert comp.duplicates_removed == 2  # Alpha Goods + Beta Supply deduplicated
-    assert comp.excluded_keys == ["Beta Supply"]
-    assert "Gamma Direct" in comp.skipped_keys  # missing shipping NOT coerced to free!
-    # Every computed value traces back to its exact source kind & SHA-256
-    kinds = {p.source_kind for p in comp.provenance}
-    assert {"json", "html"} <= kinds
-    assert all(p.sha256 for p in comp.provenance)
-
-
-def test_evidence_refuses_truncated_file_missing_shipping_and_mixed_currency_and_reports_ties(tmp_path: Path):
-    # 1. Distinguish Free ($0) from Missing (None)
-    assert parse_money("Free") is not None and parse_money("Free").amount == Decimal("0.00")
-    assert parse_money("TBD (shipping missing)") is None
-    assert parse_money("Unknown") is None
-    assert parse_money("") is None
-
-    # 2. Missing shipping raises RefusalError("missing_value")
-    missing_rec = EvidenceRecord("Gamma", {"price": "$39.00", "shipping": "TBD"}, "html", "https://x.test/")
-    with pytest.raises(RefusalError) as e_miss:
-        compute_delivered_total(missing_rec)
-    assert e_miss.value.code == "missing_value"
-
-    # 3. Mixed currency inside one record raises RefusalError("currency_mismatch")
-    mixed_rec = EvidenceRecord("Euro", {"price": "$42.00", "shipping": "€5.00"}, "html", "https://x.test/")
-    with pytest.raises(RefusalError) as e_curr:
-        compute_delivered_total(mixed_rec)
-    assert e_curr.value.code == "currency_mismatch"
-
-    # 4. Truncated CSV file refuses totals with RefusalError("truncated_source")
-    csv_file = tmp_path / "big.csv"
-    csv_file.write_text("seller,price,shipping\nA,$10.00,$2.00\nB,$20.00,$3.00\nC,$30.00,$4.00\n", encoding="utf-8")
-    trunc_csv = load_csv_evidence(csv_file, key_column="seller", max_bytes=42)
-    assert trunc_csv.truncated is True
-    with pytest.raises(RefusalError) as e_trunc:
-        compare_datasets(trunc_csv, op="sum", require_complete=True)
-    assert e_trunc.value.code == "truncated_source"
-
-    # 5. Truncated JSON file refuses rankings with RefusalError("truncated_source")
-    json_file = tmp_path / "big.json"
-    json_file.write_text(json.dumps([{"id": "A", "price": "$10", "shipping": "Free"}, {"id": "B", "price": "$20", "shipping": "Free"}]), encoding="utf-8")
-    trunc_json = load_json_evidence(json_file, key_path="id", field_paths={"price": "price", "shipping": "shipping"}, max_bytes=30)
-    assert trunc_json.truncated is True
-    with pytest.raises(RefusalError) as e_jtrunc:
-        compare_datasets(trunc_json, op="min", require_complete=True)
-    assert e_jtrunc.value.code == "truncated_source"
-
-    # 6. Exact ties are reported explicitly in tied_keys (never silently hidden)
-    tie_ds = load_json_evidence(
-        [
-            {"id": "Seller A", "price": "$40.00", "shipping": "$4.00"},
-            {"id": "Seller B", "price": "$44.00", "shipping": "Free"},
-            {"id": "Seller C", "price": "$50.00", "shipping": "Free"},
-        ],
-        key_path="id",
-        field_paths={"price": "price", "shipping": "shipping"},
-    )
-    tie_res = compare_datasets(tie_ds, op="min")
-    assert tie_res.value is not None and tie_res.value.amount == Decimal("44.00")
-    assert sorted(tie_res.tied_keys) == ["Seller A", "Seller B"]
-
-    # 7. Virtualized row deduplication keeps latest complete record
-    deduped, removed = deduplicate_records([
-        EvidenceRecord("Item 1", {"price": "$10"}, "html", "u", observed_at=1.0, complete=False),
-        EvidenceRecord("Item 1", {"price": "$10", "shipping": "Free"}, "html", "u", observed_at=2.0, complete=True),
-        EvidenceRecord("Item 2", {"price": "$12", "shipping": "Free"}, "html", "u", observed_at=2.0, complete=True),
-    ])
-    assert removed == 1 and len(deduped) == 2 and deduped[0].complete is True

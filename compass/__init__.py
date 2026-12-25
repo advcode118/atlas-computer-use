@@ -24,33 +24,14 @@ if TYPE_CHECKING:
         ApprovalError,
         ApprovalPreview,
         ApprovalToken,
-        CommitOutcome,
         attachment_metadata,
         capture_commit_preview,
-        reconcile_by_readback,
     )
     from compass.browser_use import Agent, CompassAgent, CompassHistory, HandoffContext, validate_fallback_outcome
     from compass.engine import Compass, CompassResult, start
-    from compass.evidence import (
-        ComparisonResult,
-        DatasetEvidence,
-        EvidenceRecord,
-        MoneyValue,
-        ProvenanceRef,
-        RefusalError,
-        compare_datasets,
-        compute_delivered_total,
-        deduplicate_records,
-        load_csv_evidence,
-        load_html_table_evidence,
-        load_json_evidence,
-        parse_money,
-    )
     from compass.store import CompassStore, default_db_path
     from compass.verify import PageEvidence
     from compass.visual import (
-        ArmSummary,
-        ReplayComparison,
         VisualClickResult,
         VisualCrop,
         VisualError,
@@ -58,21 +39,18 @@ if TYPE_CHECKING:
         capture_visual_crop,
         capture_visual_lease,
         click_at_with_lease,
-        compare_cold_warm,
-        summarize_arm,
     )
 
 # Loaded on first use so importing ``compass.mcp_server`` or ``compass.told`` does not drag in BeautifulSoup, engine, or visual code.
 _WHERE: dict[str, str] = {
     "BrowserChoice": "atlas.compass.pageweb",
     "LiveActionSession": "compass.act_runner",
-    **dict.fromkeys(("ApprovalError", "ApprovalPreview", "ApprovalToken", "CommitOutcome", "attachment_metadata", "capture_commit_preview", "reconcile_by_readback"), "compass.approvals"),
+    **dict.fromkeys(("ApprovalError", "ApprovalPreview", "ApprovalToken", "attachment_metadata", "capture_commit_preview"), "compass.approvals"),
     **dict.fromkeys(("Agent", "CompassAgent", "CompassHistory", "HandoffContext", "validate_fallback_outcome"), "compass.browser_use"),
     **dict.fromkeys(("Compass", "CompassResult", "start"), "compass.engine"),
-    **dict.fromkeys(("ComparisonResult", "DatasetEvidence", "EvidenceRecord", "MoneyValue", "ProvenanceRef", "RefusalError", "compare_datasets", "compute_delivered_total", "deduplicate_records", "load_csv_evidence", "load_html_table_evidence", "load_json_evidence", "parse_money"), "compass.evidence"),
     **dict.fromkeys(("CompassStore", "default_db_path"), "compass.store"),
     "PageEvidence": "compass.verify",
-    **dict.fromkeys(("ArmSummary", "ReplayComparison", "VisualClickResult", "VisualCrop", "VisualError", "VisualLease", "capture_visual_crop", "capture_visual_lease", "click_at_with_lease", "compare_cold_warm", "summarize_arm"), "compass.visual"),
+    **dict.fromkeys(("VisualClickResult", "VisualCrop", "VisualError", "VisualLease", "capture_visual_crop", "capture_visual_lease", "click_at_with_lease"), "compass.visual"),
 }
 
 
@@ -94,9 +72,7 @@ __all__ = [
     "ApprovalError",
     "ApprovalPreview",
     "ApprovalToken",
-    "ArmSummary",
     "BrowserChoice",
-    "CommitOutcome",
     "act",
     "act_each",
     "watch",
@@ -110,38 +86,21 @@ __all__ = [
     "CompassHistory",
     "CompassResult",
     "CompassStore",
-    "ComparisonResult",
-    "DatasetEvidence",
-    "EvidenceRecord",
     "HandoffContext",
     "LiveActionSession",
-    "MoneyValue",
     "PageEvidence",
-    "ProvenanceRef",
-    "RefusalError",
-    "ReplayComparison",
     "VisualClickResult",
     "VisualCrop",
     "VisualError",
     "VisualLease",
     "__version__",
-    "compare_cold_warm",
-    "compare_datasets",
-    "compute_delivered_total",
-    "deduplicate_records",
     "default_db_path",
     "format_stats",
-    "load_csv_evidence",
-    "load_html_table_evidence",
-    "load_json_evidence",
-    "parse_money",
-    "reconcile_by_readback",
     "reset_stats",
     "run",
     "session",
     "start",
     "stats",
-    "summarize_arm",
     "validate_fallback_outcome",
 ]
 

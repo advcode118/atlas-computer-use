@@ -10,11 +10,9 @@ import pytest
 
 from compass import (
     Compass,
-    CompassResult,
     VisualError,
     capture_visual_crop,
     click_at_with_lease,
-    compare_cold_warm,
 )
 from compass.actions import Tab, render_observation
 from atlas.compass.pageweb import Web
@@ -343,56 +341,6 @@ def test_cold_warm_unchanged_and_changed_layout_replay_no_stale_answers(tmp_path
     finally:
         eng.close()
         srv.shutdown()
-
-
-def test_compare_cold_warm_enforces_net_speedup_and_safety_gates():
-    """compare_cold_warm separates cold/warm metrics and refuses shortcuts that regress accuracy,
-    introduce invalid runs, or fail to reduce net mean latency including misses."""
-    cold = [
-        CompassResult(status="verified", answer="a", source="action_cold", elapsed_s=10.0, model_calls=3, usd=0.03),
-        CompassResult(status="verified", answer="b", source="action_cold", elapsed_s=12.0, model_calls=4, usd=0.04),
-        CompassResult(status="verified", answer="c", source="action_cold", elapsed_s=14.0, model_calls=3, usd=0.03),
-    ]
-    warm_good = [
-        CompassResult(status="verified", answer="a", source="action_template_replay", reused=True, elapsed_s=1.2, model_calls=0, usd=0.0),
-        CompassResult(status="verified", answer="b", source="action_template_replay", reused=True, elapsed_s=1.4, model_calls=0, usd=0.0),
-        CompassResult(status="verified", answer="c", source="action_repair", reused=True, elapsed_s=13.0, model_calls=2, usd=0.02),
-    ]
-    cmp_ok = compare_cold_warm(cold, warm_good)
-    assert cmp_ok.keep_shortcut is True
-    assert cmp_ok.cold.reused_hits == 0
-    assert cmp_ok.warm.reused_hits == 3
-    assert cmp_ok.warm.mean_s < cmp_ok.cold.mean_s
-    assert cmp_ok.net_speedup_mean > 2.0
-    assert cmp_ok.cost_savings_pct == pytest.approx(80.0)
-
-    # Fallback tax: warm slower on mean including misses -> refuse shortcut
-    warm_tax = [
-        CompassResult(status="verified", answer="a", source="action_repair", reused=True, elapsed_s=15.0, model_calls=3, usd=0.03),
-        CompassResult(status="verified", answer="b", source="action_repair", reused=True, elapsed_s=16.0, model_calls=3, usd=0.03),
-        CompassResult(status="verified", answer="c", source="action_repair", reused=True, elapsed_s=14.0, model_calls=3, usd=0.03),
-    ]
-    cmp_tax = compare_cold_warm(cold, warm_tax)
-    assert cmp_tax.keep_shortcut is False
-    assert any("speedup" in r for r in cmp_tax.reasons)
-
-    # Silent invalid run -> refuse shortcut
-    warm_invalid = [
-        CompassResult(status="invalid_run", answer=None, source="invalid_run", elapsed_s=0.1, model_calls=0, usd=0.0),
-        CompassResult(status="verified", answer="b", source="action_template_replay", reused=True, elapsed_s=1.0, model_calls=0, usd=0.0),
-        CompassResult(status="verified", answer="c", source="action_template_replay", reused=True, elapsed_s=1.0, model_calls=0, usd=0.0),
-    ]
-    cmp_inv = compare_cold_warm(cold, warm_invalid)
-    assert cmp_inv.keep_shortcut is False
-    assert cmp_inv.warm.invalid_runs == 1
-    assert any("invalid_run" in r for r in cmp_inv.reasons)
-
-    # Extra wrong answer -> refuse shortcut
-    cold_dicts = [{"status": "verified", "correct": True, "elapsed_s": 10.0, "model_calls": 2, "usd": 0.02}]
-    warm_wrong = [{"status": "verified", "correct": False, "reused": True, "elapsed_s": 1.0, "model_calls": 0, "usd": 0.0}]
-    cmp_wrong = compare_cold_warm(cold_dicts, warm_wrong)
-    assert cmp_wrong.keep_shortcut is False
-    assert cmp_wrong.warm.wrong == 1
 
 
 def test_mcp_agent_actions_wrong_account_and_replay_trace_redaction(tmp_path, monkeypatch):

@@ -368,7 +368,7 @@ def test_upload_disclosure_gate_bound_approval_preview_and_drift_invalidation(tm
     eng.close()
 
 
-def test_lost_response_after_save_reconciles_by_readback_never_resubmits(tmp_path: Path, app: PrivateAndSubmitApp):
+def test_a_lost_response_after_save_is_never_sent_again(tmp_path: Path, app: PrivateAndSubmitApp):
     site = site_of(app.url)
     sessions.save(site, "alice", app.cookie_state("tok_alice_secret999"), account="alice@acme.test")
     app.drop_next_submit_response = True
@@ -384,18 +384,4 @@ def test_lost_response_after_save_reconciles_by_readback_never_resubmits(tmp_pat
         assert res.status != "verified"
         assert len(app.submissions) == 1
 
-        # Reconcile via read-only GET readback on /orders -> confirms persistence without resubmitting!
-        outcome = s.reconcile_commit(readback_url=app.url + "orders", expected_tokens=("ORD-771", "$44.00"))
-        assert outcome.status == "reconciled_committed"
-        assert outcome.verified is True
-        assert outcome.resubmitted is False
-        assert "ORD-771" in outcome.evidence
-        assert len(app.submissions) == 1, "Readback reconciliation must NEVER resubmit!"
-
-        # If an expected record is NOT present on readback -> outcome_unknown, still NEVER resubmits!
-        unknown = s.reconcile_commit(readback_url=app.url + "orders", expected_tokens=("ORD-999",))
-        assert unknown.status == "outcome_unknown"
-        assert unknown.verified is False
-        assert unknown.resubmitted is False
-        assert len(app.submissions) == 1
     eng.close()

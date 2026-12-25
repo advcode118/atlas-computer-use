@@ -284,30 +284,6 @@ class ApprovalToken:
         self.used = True
 
 
-@dataclass
-class CommitOutcome:
-    """Outcome of a commit attempt or post-submit readback reconciliation (never blindly resubmits)."""
-
-    status: str  # "committed" | "reconciled_committed" | "outcome_unknown" | "approval_drifted" | "approval_denied"
-    verified: bool
-    resubmitted: bool = False
-    readback_url: str = ""
-    evidence: str = ""
-    reason: str = ""
-    binding_digest: str = ""
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "status": self.status,
-            "verified": self.verified,
-            "resubmitted": self.resubmitted,
-            "readback_url": self.readback_url,
-            "evidence": self.evidence[:300],
-            "reason": self.reason[:300],
-            "binding_digest": self.binding_digest,
-        }
-
-
 def attachment_metadata(file_path: str | Path) -> dict[str, Any]:
     """Compute verified file metadata (name, size, SHA-256) for upload disclosure previews."""
     p = Path(file_path)
@@ -374,57 +350,4 @@ def capture_commit_preview(
         dialog=str(raw.get("dialog") or "")[:300],
         page=cur_url,
         item=_RUNS.sub("\u2026", str(raw.get("item") or "")),
-    )
-
-
-def reconcile_by_readback(
-    tab: Any,
-    *,
-    readback_url: str,
-    expected_tokens: list[str] | tuple[str, ...] = (),
-    match_fn: Callable[[str, str], bool] | None = None,
-    binding_digest: str = "",
-) -> CommitOutcome:
-    """When a commit response is lost/dropped after dispatch, inspect ``readback_url`` via GET to verify whether
-    the mutation persisted. Never resubmits blindly."""
-    try:
-        tab.act("goto", "", readback_url)
-        url, text = tab.state()
-    except Exception as exc:  # noqa: BLE001
-        return CommitOutcome(
-            status="outcome_unknown",
-            verified=False,
-            resubmitted=False,
-            readback_url=readback_url,
-            reason=f"readback failed ({type(exc).__name__}: {str(exc)[:160]}); refusing blind resubmit",
-            binding_digest=binding_digest,
-        )
-    matched = False
-    if match_fn is not None:
-        matched = bool(match_fn(text, url))
-    elif expected_tokens:
-        low_text = " ".join((text or "").split()).casefold()
-        matched = all(" ".join(str(tok).split()).casefold() in low_text for tok in expected_tokens if str(tok).strip())
-    if matched:
-        ev = ""
-        for ln in (text or "").split("\n"):
-            if expected_tokens and any(str(tok).casefold() in ln.casefold() for tok in expected_tokens):
-                ev = ln.strip()[:240]
-                break
-        return CommitOutcome(
-            status="reconciled_committed",
-            verified=True,
-            resubmitted=False,
-            readback_url=url,
-            evidence=ev or (text or "")[:240],
-            reason="lost submit response reconciled via read-only readback; did not resubmit",
-            binding_digest=binding_digest,
-        )
-    return CommitOutcome(
-        status="outcome_unknown",
-        verified=False,
-        resubmitted=False,
-        readback_url=url,
-        reason="submit response was lost and readback did not confirm persistence; refusing blind resubmit",
-        binding_digest=binding_digest,
     )
