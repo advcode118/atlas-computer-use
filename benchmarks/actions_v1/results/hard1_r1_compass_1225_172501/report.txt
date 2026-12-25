@@ -1,0 +1,15 @@
+all          n= 40 right= 35 wrong= 5 unsure= 0 mean= 18.48s med= 17.16s p90= 31.24s $1.4531 calls=179
+first visit  n=  8 right=  7 wrong= 1 unsure= 0 mean= 24.27s med= 25.27s p90= 32.75s $0.4263 calls=46
+repeats      n= 32 right= 28 wrong= 4 unsure= 0 mean= 17.04s med= 15.54s p90= 24.25s $1.0267 calls=133
+exact        n=  8 right=  7 wrong= 1 unsure= 0 mean= 10.89s med=  9.31s p90= 16.38s $0.0360 calls=6
+same shape   n=  8 right=  7 wrong= 1 unsure= 0 mean= 21.21s med= 22.27s p90= 29.36s $0.4048 calls=47
+reworded     n=  8 right=  7 wrong= 1 unsure= 0 mean= 16.27s med= 14.64s p90= 23.31s $0.2531 calls=36
+related      n=0
+first visit: mean 3.34s of loading pages (3.1 pages), 20.93s without it
+repeats: mean 1.90s of loading pages (3.4 pages), 15.13s without it
+failure classes: misunderstanding=5
+  h4_daylight_01 wrong action_cold class=misunderstanding failure= at=None 'Bergen, 16:49\nLisbon, 14:07' | want 162 | 
+  h4_daylight_02 wrong action_repair class=misunderstanding failure=answer_missing at=10 'Bergen, 16:49\nLisbon, 14:07' | want 162 | 
+  h4_daylight_03 wrong action_pieces class=misunderstanding failure= at=None 'Helsinki, 18:52\nAthens, 14:47' | want 245 | 
+  h4_daylight_04 wrong action_pieces class=misunderstanding failure= at=None 'Cape Town, 14:25\nNairobi, 12:12' | want 133 | 
+  h4_daylight_05 wrong action_pieces class=misunderstanding failure= at=None 'miami, 11:00\nanchorage, 07:47' | want 193 | 

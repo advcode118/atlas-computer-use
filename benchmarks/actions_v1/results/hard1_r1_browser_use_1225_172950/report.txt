@@ -1,0 +1,30 @@
+all          n= 40 right= 19 wrong=21 unsure= 0 mean= 25.36s med= 21.89s p90= 42.60s $1.9937 calls=330
+first visit  n=  8 right=  4 wrong= 4 unsure= 0 mean= 28.78s med= 23.26s p90= 43.27s $0.3838 calls=61
+repeats      n= 32 right= 15 wrong=17 unsure= 0 mean= 24.51s med= 21.89s p90= 36.17s $1.6099 calls=269
+exact        n=  8 right=  4 wrong= 4 unsure= 0 mean= 26.03s med= 23.09s p90= 33.80s $0.3965 calls=67
+same shape   n=  8 right=  4 wrong= 4 unsure= 0 mean= 27.11s med= 25.46s p90= 36.17s $0.4452 calls=76
+reworded     n=  8 right=  4 wrong= 4 unsure= 0 mean= 21.72s med= 20.19s p90= 28.24s $0.3947 calls=65
+related      n=0
+first visit: mean 2.21s of loading pages (4.0 pages), 26.57s without it
+repeats: mean 2.04s of loading pages (3.8 pages), 22.47s without it
+  h2_election_seat_01 wrong browser_use class=- failure=- at=None 'John Lamont, the Conservative candidate, won **25,747 votes** in [Ber | want 25,747 | 
+  h2_election_seat_03 wrong browser_use class=- failure=- at=None 'Labour’s Tulip Siddiq won [Hampstead and Kilburn on 8 June 2017](http | want 34,464 | 
+  h2_election_seat_04 wrong browser_use class=- failure=- at=None '**North Warwickshire** was the Conservatives’ narrowest win at the [6 | want 8,510 | 
+  h2_election_seat_05 wrong browser_use class=- failure=- at=None 'The majority in [Solihull in June 2017](https://electionresults.parli | want 20,571 | 
+  h4_daylight_01 wrong browser_use class=- failure=- at=None 'Bergen will have **162 minutes more daylight** than Lisbon on 10 May  | want 162 | 
+  h4_daylight_02 wrong browser_use class=- failure=- at=None 'Bergen had **162 minutes more daylight** than Lisbon on 10 May 2027.  | want 162 | 
+  h4_daylight_03 wrong browser_use class=- failure=- at=None 'On 14 June 2028, Helsinki will have **245 minutes more daylight** tha | want 245 | 
+  h4_daylight_04 wrong browser_use class=- failure=- at=None 'Cape Town would give you **133 extra minutes of daylight** on 20 Dece | want 133 | 
+  h4_daylight_05 wrong browser_use class=- failure=- at=None 'Miami gets **193 more minutes of daylight** than Anchorage on Februar | want 193 | 
+  h5_hiking_stages_01 wrong browser_use class=- failure=- at=None 'The longer stage ends in **Trogen**. The [Alpine Panorama Trail’s Sta | want Trogen | 
+  h5_hiking_stages_02 wrong browser_use class=- failure=- at=None '**Trogen.** The Alpine Panorama Trail’s highest-ascent stage, [Rorsch | want Trogen | 
+  h5_hiking_stages_03 wrong browser_use class=- failure=- at=None 'The longer stage ends in **Engelberg**. [Via Alpina stage 7 (Altdorf– | want Engelberg | 
+  h5_hiking_stages_04 wrong browser_use class=- failure=- at=None 'The longer stage finishes in **Interlaken**. SwitzerlandMobility list | want Interlaken | 
+  h5_hiking_stages_05 wrong browser_use class=- failure=- at=None '**Alpine Passes Trail stage 7** has the longer hiking time and ends i | want Vella | 
+  h6_savings_bonds_01 wrong browser_use class=- failure=- at=None 'The two paper savings bonds were worth **$253.06 USD** combined as of | want 253.06 | 
+  h6_savings_bonds_02 wrong browser_use class=- failure=- at=None 'As of December 2023, the two paper savings bonds were worth **$253.06 | want 253.06 | 
+  h6_savings_bonds_03 wrong browser_use class=- failure=- at=None 'As of June 2021, the two paper savings bonds were worth **$393.56 USD | want 393.56 | 
+  h6_savings_bonds_05 wrong browser_use class=- failure=- at=None 'The two Series EE paper savings bonds were worth **$174.02 together i | want 174.02 | 
+  h7_food_table_04 wrong browser_use class=- failure=- at=None '**179 kcal per 100 g.** [Salmon fillet, dry salted, with sugar and sp | want 179 | 
+  h7_food_table_05 wrong browser_use class=- failure=- at=None '[Brazil nuts](https://www.matvaretabellen.no/en/brazil-nuts/) had the | want 702 | 
+  h8_film_awards_02 wrong browser_use class=- failure=- at=None 'Edith Head’s third Costume Design win in the 1950–1975 award-year ran | want A Place in the Sun | 
