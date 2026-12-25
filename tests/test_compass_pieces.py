@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
+from compass import actions as pageweb
 from compass.act_agent import AgentActions
 from compass.pieces import join, pieces_for, pieces_of
 from test_compass_several import page  # noqa: F401
@@ -156,7 +158,7 @@ def test_a_changed_route_stops_for_one_look_and_goes_on_by_itself(tmp_path, shop
     _foods(page)
     say = "On {u}/foods which {k} has the most of the mineral, and how many grams of protein does it have?"
     other = "In {u}/foods find the {k} richest in the mineral. Its protein in grams?"
-    actor = Planner([*MOST, {"steps": [("click", ("link", "Rye"), "")], "last": True}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}],
+    actor = Planner([*MOST, {"note": "SAVED: Rye", "steps": [("click", ("link", "Rye"), "")]}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}],
                     lambda routes: {"steps": ["Bread foods", "?", ""], "params": ["kind=bread"], "whole": True})
     eng = _eng(tmp_path, actor)
     assert eng.act(say.format(u=shop.url, k="cheese"), f"{shop.url}/foods", fallback=False).answer == "5 g"
@@ -194,7 +196,7 @@ def test_what_a_plan_may_hold():
     click = lambda name, **k: {"verb": "click", "target": {"role": "link", "name": name}, **k}  # noqa: E731
 
     def plan(steps, texts):
-        got = ActionRunner._plan([ActionRunner._by_name(s) for s in steps], texts, "the 3 towns of 2024") or {"plan": [], "whole": False}
+        got = ActionRunner._plan([ActionRunner._by_name(*x) for x in zip(steps, [{}, *steps])], texts, "the 3 towns of 2024") or {"plan": [], "whole": False}
         return [t for _, t in got["plan"]], got["whole"]
     assert plan([click("A"), click("B")], ["", "C"]) == (["", "C"], True)
     assert plan([click("{x}"), click("B")], ["", ""]) == ([], False)  # which one, was not said
@@ -205,6 +207,10 @@ def test_what_a_plan_may_hold():
     assert plan([click("A"), click("B")], ["", "?"]) == ([""], False)
     add = {"verb": "click", "target": {"role": "button", "name": "Compare", "near": "{item}", "index": 1}}
     assert plan([click("A"), add, click("B")], ["", "", ""]) == (["", "?", ""], True)  # which of the buttons, somebody has to see
+    find = {"verb": "click", "target": {"role": "button", "name": "Search", "near": "{q}, sliced", "type": "submit"}}  # beside a suggestion
+    box = {"verb": "fill", "target": {"role": "textbox", "name": "Find"}, "value": "{q}"}
+    assert plan([box, find], ["rye", ""]) == (["rye", ""], True) and plan([click("A"), find], ["", ""]) == ([""], False)
+    assert [ActionRunner._by_name({"verb": "click", "target": {"role": "button", "name": "Pick", "near": n}}, {})["target"].get("near") for n in ("Year:", "Kettle", "{x}:")] == ["Year:", None, None]
     goto = lambda to, before="": {"verb": "goto", "value": f"https://x.org{to}", "before": before}  # noqa: E731
     assert plan([goto("/y/2020/towns")], ["https://x.org/y/2024/towns"]) == (["https://x.org/y/2024/towns"], True)
     for vote in "73":  # which number that one has, only the site can say
@@ -225,6 +231,21 @@ def test_something_that_comes_first_ends_the_plan(tmp_path, shop, page):  # noqa
     eng.close()
 
 
+def test_what_a_name_goes_on_with_is_left_open_where_the_route_left_it_so(tmp_path, shop, page):  # noqa: F811
+    for year, more in (("1940", "1960"), ("1950", "1950")):  # the second page has two that begin so
+        page("/y", "".join(f"<a href=/y/{i}>{y} ({i}3th edition, held in spring)</a> " for i, y in enumerate((year, more, "1930"))))
+        for i in range(3):
+            page(f"/y/{i}", f"<h1>Year</h1><p>Winner: No. {i}</p>")
+        target = {"role": "link", "name": "{y} (23th edition, held in spring)", "lead": "{y}", "near": "", "tag": "a", "cands": []}
+        from compass.act_runner import ActionRunner
+        web = pageweb.Web(shop.url, commit_approved=True, deadline=time.monotonic() + 30, fresh=True)
+        try:
+            el = ActionRunner._spot(pageweb.Tab(web, f"{shop.url}/y"), {"verb": "click", "target": target}, f"{year} ...", 9000)
+            assert (el and el["name"][:4]) == ("1940" if year == "1940" else None)
+        finally:
+            web.close()
+
+
 def test_a_name_that_only_begins_the_same_is_another_thing(tmp_path, shop, page):  # noqa: F811
     page("/k", "<a href=/k/1>Kettle</a> <a href=/k/2>Mixer (red)</a>")
     page("/k/1", "<h1>Kettle</h1><p>Price: $20</p>")
@@ -243,7 +264,7 @@ def test_a_name_that_only_begins_the_same_is_another_thing(tmp_path, shop, page)
 def test_after_a_repaired_step_the_saved_ones_go_on(tmp_path, shop, page):  # noqa: F811
     _foods(page)
     say = "On {u}/foods which {k} has the most of the mineral, and how many grams of protein does it have?"
-    actor = Actor([*MOST, {"steps": [("click", ("link", "Rye"), "")], "last": True}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}])
+    actor = Actor([*MOST, {"note": "SAVED: Rye", "steps": [("click", ("link", "Rye"), "")]}, {"read": {"answer": "3 g", "evidence": "Protein: 3 g"}}])
     eng = _eng(tmp_path, actor)
     assert eng.act(say.format(u=shop.url, k="cheese"), f"{shop.url}/foods", fallback=False).answer == "5 g"
     r = eng.act(say.format(u=shop.url, k="bread"), f"{shop.url}/foods", fallback=False)
@@ -284,7 +305,7 @@ def test_an_order_is_not_sent_by_a_plan_nor_twice(tmp_path, shop, page):  # noqa
     script = "<script>function f(){fetch('/order',{method:'POST'}).then(()=>document.getElementById('o').textContent='Orders: 1')}</script><p id=o></p>"
     page("/kit", "<button onclick=\"document.getElementById('b').hidden=false\">Kettle</button><button id=b hidden onclick=f()>Add to basket</button>" + script)
     actor = Actor([{"steps": [("click", ("button", "Kettle"), "")]}, {"steps": [("click", ("button", "Add to basket"), "")], "expect": "Orders: {answer}", "answer": "1"},
-                   {"steps": [("click", ("button", "Quick add"), "")], "last": True}, {"done": True, "answer": "1", "evidence": "Orders: 1"}])
+                   {"note": "SAVED: added", "steps": [("click", ("button", "Quick add"), "")]}, {"done": True, "answer": "1", "evidence": "Orders: 1"}])
     eng = _eng(tmp_path, actor)
     sent = lambda: len([w for w in shop.writes if w["path"] == "/order"])  # noqa: E731
     say = f"On {shop.url}/kit add the Kettle to the basket and tell me the number of orders"
@@ -292,4 +313,20 @@ def test_an_order_is_not_sent_by_a_plan_nor_twice(tmp_path, shop, page):  # noqa
     page("/kit", "<button onclick=f()>Quick add</button><button>Add to basket</button>" + script)
     r = eng.act(say, f"{shop.url}/kit", commit_approved=True, fallback=False)
     assert r.answer == "1" and sent() == 2, (sent(), r.metadata)
+    eng.close()
+
+
+def test_one_turn_notes_all_that_a_page_is_good_for(tmp_path, shop, page):  # noqa: F811
+    page("/t", "<a href=/t/a>Ash</a> <a href=/t/b>Birch</a>")
+    for k, name, h in (("a", "Ash", 31), ("b", "Birch", 17)):
+        page(f"/t/{k}", f"<h1>{name}</h1><p>Height: {h} m</p><p>Age: {h * 2} years</p><a href=/t/end>Sources</a>")
+    page("/t/end", "<h1>Sources</h1><p>Year: 2019</p>")
+    keeps = lambda h: [("keep", None, f"height = {h} m"), ("keep", None, f"age = {h * 2} years")]  # noqa: E731
+    told = lambda h: {"done": True, "table": {"names": ["height", "age", "year"], "rows": [[f"{h} m", f"{h * 2} years", "2019"]], "more": "", "want": 0, "pick": []}, "evidence": "Year: 2019"}  # noqa: E731
+    actor = Planner([{"steps": [("click", ("link", "Ash"), "")]}, {"steps": [*keeps(31), ("click", ("link", "Sources"), "")], "params": {"tree": "Ash"}}, told(31),
+                     {"note": "SAVED: both", "steps": keeps(17)}, told(17)], lambda routes: {"steps": ["Birch", "?", "?", ""], "params": ["tree=Birch"], "whole": False})
+    eng = _eng(tmp_path, actor)
+    assert eng.act(f"On {shop.url}/t open Ash and give its height and age and the year of the sources", f"{shop.url}/t", fallback=False).ok
+    r = eng.act(f"For Birch in {shop.url}/t: how high, how old, and which year are the sources from?", f"{shop.url}/t", fallback=False)
+    assert r.ok and r.model_calls == 3 and [s["verb"] for s in r.metadata["trace"]["steps"]] == ["click", "keep", "keep", "click"], (r.answer, r.metadata)
     eng.close()

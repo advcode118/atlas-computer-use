@@ -102,7 +102,7 @@ class Actor:
             then = {**{k: turn[k] for k in ("answer", "table", "worked", "how", "of") if k in turn}, "evidence": turn.get("evidence", ""), "params": params}
         else:
             then = {"steps": steps, "expect": turn.get("expect", ""), "answer": turn.get("answer", ""), "last": bool(turn.get("last")), "params": params}
-        data = {"note": "", "then": then}
+        data = {"note": turn.get("note", ""), "then": then}
         return {"json": data, "text": json.dumps(data), "usd": 0.001, "attempts": 1}
 
 

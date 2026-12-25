@@ -710,7 +710,7 @@ class ActionRunner:
         data = (reply.get("json") or {}).get("use") or {}
         pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route", data.get("like"))), None)
         if pick is not None and "like" in data:
-            like = self._plan([self._by_name(s) for s in pick["steps"]], data.get("steps") or [], task)
+            like = self._plan([self._by_name(*x) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
             return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
         if pick is None or pick not in whole:
             return None, {}, ""
@@ -752,14 +752,17 @@ class ActionRunner:
         return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
     @staticmethod
-    def _by_name(step: dict) -> dict:
+    def _by_name(step: dict, before: dict) -> dict:
         """A saved step as it can be used for another task. What stood beside a button, or its place on the page, may be
-        another thing's: it goes by its name alone, and where a value of the task stood beside it, somebody has to look."""
+        another thing's: it goes by its name and its own label ("Year:"), and where a value of the task stood beside it,
+        somebody has to look, unless it is the button of the form that the step before filled in."""
         target = step.get("target") or {}
         if not target or step["verb"] in ("fill", "choose", "press"):
             return step
-        return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame") if k in target},
-                "look": bool(_GAP.search(json.dumps([target.get(k) for k in ("near", "within")])))}
+        label = str(target.get("near") or "")
+        own = ("near", "nth", "count") if label.endswith(":") and not _GAP.search(label) else ()
+        return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame", "lead", *own) if k in target},
+                "look": bool(_GAP.search(json.dumps([label, target.get("within")]))) and not (target.get("type") == "submit" and before.get("verb") in ("fill", "choose"))}
 
     @staticmethod
     def _plan(steps: list[dict], texts: list[str], task: str) -> dict[str, Any] | None:
@@ -821,7 +824,9 @@ class ActionRunner:
                 return {"i": no, **el, **{k: spec[k] for k in ("frame", "plain") if spec.get(k)}}
             if text:  # "Magnesium" for "Magnesium (Mg)", or the other way about; "Kettle" is not "Kettle Pro"
                 bare = lambda x: _low(re.sub(r"\s*\([^()]*\)$", "", x))  # noqa: E731
-                like = [e for e in tab.observe()["els"] if e["role"] == spec["role"] and (bare(e["name"]) == _low(text) or _low(e["name"]) == bare(text))]
+                lead = _low(text.removesuffix("...")) + " " if text.endswith(" ...") and step["target"].get("lead") else None  # "1940 ..." as in "1940 (13th)"
+                like = [e for e in tab.observe()["els"] if e["role"] == spec["role"] and (
+                    _low(e["name"]).startswith(lead) if lead else bare(e["name"]) == _low(text) or _low(e["name"]) == bare(text))]
                 if len(like) == 1:
                     return like[0]
             if time.monotonic() > end:
@@ -1551,7 +1556,7 @@ class ActionRunner:
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
             look = hash((obs.get("url"), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
-            entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload") for r in recorded[before:])
+            entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1
             seen.add(look)
             before = len(recorded)
@@ -1564,8 +1569,8 @@ class ActionRunner:
             if history:
                 msg.append(so_far())
             if plan:
-                msg.append(f"NOW: a saved route for a task like this did one step here: {_describe(plan[0][0])}. If that is what is needed next, do only that one step, for the thing or "
-                           "value that this task wants, with `last` true, and what comes after it is done for you. If something else comes first (a panel to open, another page of the list), `last` is false. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[1:]))
+                msg.append(f"NOW: a saved route for a task like this did one step here: {_describe(plan[0][0])}. If that is what is needed next, do only that one step (or every `keep` this page is good for, at once), for the thing or "
+                           "value that this task wants, and begin `note` with \"SAVED: \"; what comes after it is done for you. If something else comes first (a panel to open, another page of the list), do that without the word. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[1:]))
             if feedback:
                 msg.append(feedback)
                 feedback = ""
@@ -1643,10 +1648,11 @@ class ActionRunner:
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
-            if plan and (len(batch_steps) > 1 or not batch_ok or not data.get("last")):
+            if plan and (len(batch_steps) > 1 and any(s.get("verb") != "keep" for s in batch_steps) or not batch_ok or not str(data.get("note")).startswith("SAVED")):
                 plan.clear()  # it went another way
             elif plan:
-                plan.pop(0)
+                while plan.pop(0)[0]["verb"] == "keep" and plan and plan[0][0]["verb"] == "keep":
+                    pass  # one turn notes all there is to note here
                 if out := go_on():
                     return out
                 continue
