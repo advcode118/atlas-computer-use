@@ -31,11 +31,15 @@ FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
     const twins = allDeep(document, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true],' + CSS.escape(hit.tagName))
       .filter(x => x === hit || !x.contains(hit) && !hit.contains(x) && alike(x)).filter((x, i, all) => x === hit || !(all[i + 1] && x.contains(all[i + 1])));
     for (const t of twins) for (let x = t; x; x = up(x)) holds.set(x, (holds.get(x) || 0) + 1);
-    const alone = twins.length < 2, more = t => alone ? said(t, 300) === said(hit, 300) : holds.get(up(t)) === 1;
-    const boxes = twins.map(t => { while (up(t) && more(t)) t = up(t); return t; }), at = twins.indexOf(hit);
-    const over = allDeep(document, 'h1,h2,h3,h4,h5,h6,[role=heading],legend,caption').reverse()
-      .find(h => h.compareDocumentPosition(hit) & 4 && (alone || !boxes.some(b => b.contains(h))));
-    return (over ? said(over, 80) + ': ' : '') + said(boxes[at], 300) + (alone ? '' : ` (number ${at + 1} of ${twins.length})`);
+    const heads = allDeep(document, 'h1,h2,h3,h4,h5,h6,[role=heading],legend,caption').reverse().filter(h => h.compareDocumentPosition(hit) & 4);
+    if (twins.length < 2) {  // the only one: the words around it may count down or change by themselves, so they stand in only for a missing heading
+      if (heads[0]) return said(heads[0], 80);
+      while (up(hit) && said(up(hit), 300) === mine) hit = up(hit);
+      return said(up(hit) || hit, 300);
+    }
+    const boxes = twins.map(t => { while (up(t) && holds.get(up(t)) === 1) t = up(t); return t; }), at = twins.indexOf(hit);
+    const over = heads.find(h => !boxes.some(b => b.contains(h)));
+    return (over ? said(over, 80) + ': ' : '') + said(boxes[at], 300) + ` (number ${at + 1} of ${twins.length})`;
   };
   const hit = e && e.closest
     ? (closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e)

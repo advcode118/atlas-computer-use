@@ -523,7 +523,7 @@ class ActionRunner:
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
                                                                  exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
-                                                                 early=None if saved_only else functools.partial(self._read_early, task, meter, deadline),
+                                                                 early=functools.partial(self._read_early, task, meter, deadline) if not saved_only and (skill["steps"] or how == "exact") else None,  # only where it is looked at below
                                                                  account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
@@ -1153,8 +1153,8 @@ class ActionRunner:
         """A pause the model took before opening what the task names: over as soon as that is there."""
         after = steps[i + 1] if i + 1 < len(steps) else {}
         name = str((after.get("target") or {}).get("name") or "")
-        if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits"):
-            return False
+        if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits") or i and steps[i - 1].get("commits"):
+            return False  # what was said yes to may still be on its way
         named = after["verb"] == "click" and "{" in name
         spec = fill_in(after["target"], values)
         spec["firm"] = {"name": [str(v) for n, v in values.items() if "{" + n in name]}
@@ -1892,7 +1892,7 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
-            sent_before = len(tab.sent)
+            sent_before, was = len(tab.sent), tab.cleared
             tab.begins = []
             try:
                 tab.act(verb, sel, value, sel2)
@@ -1909,7 +1909,7 @@ class ActionRunner:
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
-                       commits=tab.committed or ("what was confirmed" if tab.cleared and verb not in ("wait", "scroll") else ""))
+                       commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
