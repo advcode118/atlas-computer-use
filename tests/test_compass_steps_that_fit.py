@@ -142,26 +142,6 @@ def test_a_label_in_capitals_is_no_title():
     assert title_beside({**spec, "pre": "The Murder on the Links ("}, "when did The Murder on the Links appear?", {}) == "The Murder on the Links"
 
 
-def test_a_card_drawn_with_other_classes(site, tmp_path):
-    songs = {"Torn": [("Torn", "Ava Max", "2", "x"), ("Torn", "Natalie Imbruglia", "21", "stats")],
-             "Love": [("Love", "Paul Young", "13", "stats"), ("Love", "Nicky Thomas", "14", "figures"), ("Love", "Nobody", "", "stats")]}
-
-    def page(path, q, asked):
-        if "q" not in q:
-            return SEARCH
-        return "<h1>Results</h1>" + "".join(
-            f"<div class=card><h3>{s}</h3><p>{who}</p><div class='{c}'><span>Peak: <b>{len(who)}</b></span>" + (f"<span>Weeks: <b>{w}</b></span>" if w else "") + "</div></div>"
-            for s, who, w, c in songs[q["q"]])
-    url, _ = site(page)
-    ask = "How many weeks was the song '{}' by {} in the chart?"
-    a = Actor(turns("Torn", "21", "Peak: 17Weeks: 21", {"song": "Torn", "artist": "Natalie Imbruglia"}))
-    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
-        assert e.act(ask.format("Torn", "Natalie Imbruglia"), url, fallback=False).learned
-        assert "weeks:" in json.dumps(e.store.all_action_skills())
-        assert again(e, a, ask.format("Love", "Nicky Thomas"), url).answer == "14"
-        assert again(e, a, ask.format("Love", "Nobody"), url).answer is None  # its card has a peak and no weeks
-
-
 @pytest.mark.parametrize("a, b, same", [("2025/26", "25/26", True), ("2025-2026", "2025/26", True), ("2024/25", "25/26", False), ("2025/26", "2025", False),
                                         ("12/10", "2012/10", False), ("1925/26", "25/26", False), ("99/100", "99/00", False), ("2099-2000", "2099/00", False)])
 def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):

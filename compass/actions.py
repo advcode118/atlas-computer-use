@@ -734,14 +734,8 @@ _BESIDE = _LABEL + r"""
     const as = [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; return as.length ? as : lastFirst(v).flatMap(x => plainAll(x)); };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
-  // "Weeks:" before the 10 in the same line, which says what it is on a card that is drawn with other classes too
-  // and all else its part of the card says, but for the other numbers after a colon ("US chart Peak: 17 Weeks: 21")
-  const before = (e, A) => { const r = document.createRange(); r.setStart(e.parentElement, 0); r.setEndBefore(e); if (!/^[\p{L} ]{2,30}:$/u.test(norm(r.toString()))) return '';
-    let c = e; while (c.parentElement !== A) c = c.parentElement;
-    r.setStart(c, 0); const pre = r.toString(); r.setStartAfter(e); r.setEnd(c, c.childNodes.length); return low(norm(pre + ' | ' + r.toString())).replace(/(:\s*)\d[\d.,]*/g, '$1#'); };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
-      if (!f.length && b.before) f = [...A.querySelectorAll(':scope > ' + b.rel.replace(/\.(?:\\.|[^ .:>\\])+/g, ''))].filter(x => before(x, A) === b.before);
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
@@ -758,7 +752,7 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
         if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
         parts.unshift(x); }
-      const b = { up: k, rel: parts.join(' > '), before: before(here[0], A) }; if (t) { b.name = nameWith(t, value);
+      const b = { up: k, rel: parts.join(' > ') }; if (t) { b.name = nameWith(t, value);
         // which of the row's cells: the only one that looks so (the winner in bold), else the one under a heading that is asked for
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
