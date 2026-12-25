@@ -405,3 +405,20 @@ Measured without spending anything: the recorded steps of the four sets on the l
 | All | 17 | 13 / 2 | 0.83 s |
 
 Kept: 0.83 s (rule: 0.8), 13% wasted (rule: a third at most), every answer the same with and without it, no repeat lost. In four of the set 24 repeats there was nothing to wait for, so nothing to save. A repeat whose saved answer line comes later than the pause of 0.25 s now pays for a question it does not need, though it still waits for nothing: 2 questions in about 160 repeats.
+
+## 15. More repeats without a full new run (25 Dec, PRs #416 and #417)
+
+Practice runs on set 25, which had been seen, so no claim. Browser Use is the recorded run of that set (16.80 s a repeat).
+
+| Code | Right | Repeats, mean | Median | p90 | Without page loading | Against Browser Use |
+|---|---|---|---|---|---|---|
+| After #415 | - | 7.02 s | - | - | - | 2.4x |
+| #416 | 59 of 60 | 6.43 s | 5.67 s | 9.27 s | 5.45 s | 2.6x |
+
+By number of model calls: none 4.2 s (15 repeats), one 5.1 s (13), two 6.2 s (9), three 8.4 s (4). Two repeats that began again from the start took 29.7 s and 18.9 s; without them the mean is about 5.6 s. The wrong one is a tide height (2.261 for 2.26).
+
+- **Rules that went out again.** Two independent reviews of #416 found 12 ways to a wrong answer or a wrong booking, all in new rules of this branch, none on `main`. Out: values known by their order on the page, two-letter values, a labelled number under a heading, a site's own letter code for the thing searched. Stricter: amounts with a unit, and the code of an option chosen in a list. Lesson: each new kind of blank needs a review that tries to break it before its speed is worth measuring.
+- **A fault that was on `main`.** A row with several numbers before the answer could be known by a year that stands in more than three lines: the attendance of the wrong 1956 Grand Final. Such a year no longer counts as naming the row.
+- **Shorter waits after a step: dropped again.** Nearly all of a saved step's time is the wait for the page to be quiet (a fill 0.21 to 0.25 s, a click 0.38 s). An earlier try read an old price on late pages; the narrow version would gain about 4%.
+- **An extra number in the task: tried and dropped (#417).** "A man of 40, 185 centimetres tall, 104 kilograms" is refused by the route learned with "178 cm" and "82 kg", as it says a number the route does not know. Tried: run the saved steps and leave the last word to the model. On the live NHS page 3 model calls for 8, 17.1 s for 19.4 s (one run each). An independent review then got wrong answers out of it: with "put 3 jars in the basket" the saved press on "Add" came first and the model added 3 more (4 jars), and a route learned that way pressed "Work out" twice and could read the first result. It would have helped 1 of 44 repeats, about 0.2 s on the mean.
+- **Kept of it:** "185 centimetres" is a number with a unit, like "185 cm". Units were only known up to 8 letters, and longer ones made the route refuse the value.

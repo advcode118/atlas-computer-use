@@ -769,7 +769,7 @@ class ActionRunner:
         if why == "no_change":  # that step was done and led somewhere else: keep it, with what it led to
             done = [*done, {**joined["steps"][trace.failed_at], "_after_raw": trace.steps[-1].get("observed_after") or {}}]
         hint = "\n".join([f"Saved steps already did the first part of this task, {len(done)} step(s):",
-                          *(f"  {i + 1}. {_describe(s)}" for i, s in enumerate([s for s in trace.steps if s.get("ok")][-8:])),
+                          *(f"  {i + 1}. {_describe(fill_in(s, values))}" for i, s in enumerate([s for s in trace.steps if s.get("ok")][-8:])),
                           *([] if ok else [f"The next one ({_describe(fill_in(joined['steps'][trace.failed_at], values))}) failed its check: {why}."]),
                           "Do not repeat what is already done. Carry on from the page as it is now."])
         trace.failure = ""
