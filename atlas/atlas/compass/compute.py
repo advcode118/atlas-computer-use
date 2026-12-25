@@ -368,15 +368,6 @@ def replace(x: Any, old: Any, new: Any, count: Any = -1) -> str:
     return _check_size(text.replace(old, new, count))
 
 
-def _replacement_inserts_text(text: Any, old: Any, new: Any, count: Any) -> bool:
-    """Whether replacement can insert non-empty replacement text into the receiver."""
-    if not isinstance(text, str) or not isinstance(old, str) or not isinstance(new, str):
-        return True  # invalid values cannot be proven benign; analysis fails closed
-    if not _plain_int(count):
-        return True
-    return count != 0 and new != "" and old in text
-
-
 def _whitespace_normalizing_replacement(old: Any, new: Any) -> bool:
     return (
         isinstance(old, str)
@@ -643,24 +634,6 @@ def _regex_in_literal_chars(items) -> set[str] | None:
         if str(op) != "LITERAL":
             return None
         chars.update(_regex_case_variants(chr(arg)))
-    return chars
-
-
-def _regex_in_chars(items) -> set[str] | None:
-    """Small explicit character-class expansion used only for static disjointness proofs."""
-    chars: set[str] = set()
-    for op, arg in items:
-        name = str(op)
-        if name == "LITERAL":
-            chars.update(_regex_case_variants(chr(arg)))
-        elif name == "RANGE":
-            first, last = arg
-            if last < first or last - first > 128:
-                return None
-            for codepoint in range(first, last + 1):
-                chars.update(_regex_case_variants(chr(codepoint)))
-        else:
-            return None
     return chars
 
 
@@ -1802,13 +1775,6 @@ def _shape_replace_goal_labels(shape: Any, replacement: str) -> Any:
     if isinstance(shape, list):
         return [_shape_replace_goal_labels(value, replacement) for value in shape]
     return shape
-
-
-def _shape_after_grounded_selection(shape: Any, selector_shape: Any) -> Any:
-    """A goal label becomes evidence only through a grounded selector; otherwise it fails closed."""
-    if not _shape_has_goal_label(shape):
-        return shape
-    return _shape_replace_goal_labels(shape, "G" if _shape_grounded(selector_shape) else "U")
 
 
 def _goal_label_leaf_values(shape: Any, value: Any) -> list[str]:

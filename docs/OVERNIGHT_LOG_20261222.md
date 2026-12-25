@@ -344,3 +344,27 @@ Rule set before each change below: no wrong answer on the free replays of sets 2
 | "VT" on the page for "Vermont" in the task | Dropped: no repeat saved a call |
 
 Together: set 25 17 repeats without a model instead of 11 (four more sites' values were also written down for the replay, which is part of that), sets 21, 23 and 24 the same as before (30, 34, 26), none wrong. In set 23 the unit converter's four repeats needed the model in the last run and not in a second run minutes later, on the old code and the new alike.
+
+## 13. A repeat trusts the page less, and still waits as long (25 Dec)
+
+Two reviewers went through the whole package. The first found that an exact repeat took it for granted that the page still meant the same: on small local pages it gave the price of another page of the site, the revenue of another year, the price of another product once the one asked for was gone, and the branch that used to have the highest sales, each without a model call. The blind sets hardly show this: their repeats come minutes after the first visit. Fixed in #412 (`tests/test_compass_true_repeats.py`). Free replays of sets 21, 23, 24 and 25: no repeat lost, none wrong.
+
+Then shorter waits were tried. The rule set beforehand: no repeat lost on those sets, none wrong, and a lower mean time on each set. They passed it: 103 repeats without a model took 3.56 s instead of 3.82 s, one run each. The second reviewer then built pages that finish late, and all but one of the shorter waits gave a wrong answer there without a model call, where the present code is right:
+
+| Change | Result |
+|---|---|
+| 60 ms of quiet instead of 250 after a click whose outcome is known | Dropped: read "$100" before a script put "$72" there |
+| A route without steps comes to rest once, not twice | Dropped: the same |
+| A list that is all in view is not scrolled and watched; its first page is read at once | Dropped: gave two rows of four |
+| 0.8 s instead of 1.5 s for the answer to show when nothing is loading | Dropped: read "0" before it counted up to 142 |
+| No helper processes for lookups when a browser task starts | Kept |
+
+What this says about the rule: the sets are no test of a wait. Their sites answered fast on the day. A shorter wait needs pages made to be late.
+
+## 14. A faster model call on repeats (25 Dec)
+
+Half of a repeat's time on set 25 was the model. Rules set before any of this was run, on the 85 calls that chose a saved route in sets 24 and 25 (each call sent to every variant, in turn, on a quiet computer):
+
+- **A smaller model or no reasoning for choosing the route** (`gpt-6-luna`, or `gpt-6.2-sol` without reasoning, instead of `gpt-6.2-sol` at low effort): keep if its mean time is at most 60% of the present one, it never picks a wrong route or value where the present one is right (differences read by hand), and it misses at most 5% of the routes that fit.
+- **If it is fast but not that exact:** it may only guess. The saved steps that only read start on its guess, and count only once the present model has said the same. Keep if it says the same in at least 80% of the calls.
+- **The provider's faster paid tiers** (2 and 3 times the price): measured only. They would have to be used for Browser Use as well, or be named wherever a number is given.

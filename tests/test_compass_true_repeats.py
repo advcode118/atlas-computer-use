@@ -7,7 +7,6 @@ import pytest
 from compass import Compass
 from compass.act_agent import same_for
 from compass.act_runner import best_by_place
-from compass.evidence import RefusalError, compare_datasets, load_json_evidence
 from atlas.compass.pagedoc import Page
 from compass.store import goal_key
 from compass.verify import _another_things
@@ -143,13 +142,3 @@ def test_the_others_values_are_written_as_an_address_writes_them():
     assert [j["url"] for j in jobs] == ["https://a.example/?from=AT%26T%20Inc&to=Paris", "https://a.example/?from=C%23&to=Paris"]
     assert same_for("Stars of {repo}?", "https://a.example/{repo}", {"repo": "vuejs/core"}, ["a/b"])[0]["url"] == "https://a.example/a/b"
     assert same_for("Stars of vuejs/core?", "https://a.example/vuejs/core", {"repo": "vuejs/core"}, ["a/b"])[0]["url"] == "https://a.example/a/b"
-
-
-def test_a_record_numbered_zero_and_other_dollars():
-    load = lambda *rows: load_json_evidence([{"id": i, "price": p, "shipping": "Free"} for i, p in rows], field_paths={"price": "price", "shipping": "shipping"})  # noqa: E731
-    assert compare_datasets(load((0, "$2"), (1, "$10"))).to_dict()["ranked"][0]["key"] == "0"
-    for other in ("CAD $12", "HKD $12", "C$12", "HK $12", "a$12"):
-        with pytest.raises(RefusalError):
-            compare_datasets(load((1, other), (2, "USD $10")))
-    assert compare_datasets(load((1, "NOW $12"), (2, "it's $10"))).to_dict()["ranked"][0]["key"] == "2"
-    assert compare_datasets(load((1, "US$12"), (2, "$10"))).to_dict()["ranked"][0]["key"] == "2"

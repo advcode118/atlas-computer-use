@@ -19,8 +19,8 @@ def test_import_compass_is_lazy():
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT), str(ROOT / "atlas")])}
     code = (
         "import json, sys, compass; "
-        "loaded = [m for m in ('compass.engine', 'compass.evidence', 'compass.visual', 'compass.browser_use', 'bs4') if m in sys.modules]; "
-        "assert hasattr(compass, 'Compass') and hasattr(compass, 'parse_money') and hasattr(compass, 'BrowserChoice'); "
+        "loaded = [m for m in ('compass.engine', 'compass.visual', 'compass.browser_use', 'bs4') if m in sys.modules]; "
+        "assert hasattr(compass, 'Compass') and hasattr(compass, 'capture_commit_preview') and hasattr(compass, 'BrowserChoice'); "
         "print(json.dumps(loaded))"
     )
     out = subprocess.check_output([sys.executable, "-c", code], env=env, text=True)

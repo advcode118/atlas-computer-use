@@ -1623,7 +1623,6 @@ class Tab:
         self._lost: list[str] = []  # and of those that never did
         self.attachments: list[dict[str, Any]] = []
         self.account: str = ""
-        self.last_approval_digest: str = ""
         self._owns_download_dir: bool = download_dir is None
         self._download_dir: Path | None = Path(download_dir) if download_dir is not None else None
         if self._download_dir is not None:
@@ -2302,7 +2301,6 @@ class Tab:
                 "approved_digest": token.binding_digest,
             }
             raise NeedsConfirm(drifted_about) from None
-        self.last_approval_digest = token.binding_digest
         self.cleared = True
 
     def _purpose(self, verb: str, sel: str, value: str) -> str:
