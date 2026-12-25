@@ -89,14 +89,14 @@ class Ghost:
             if self.named:
                 for r in json.loads(said)["routes"]:
                     if all(re.fullmatch(r"v\d+", n) and int(n[1:]) < len(self.named) for n in r["params"]):
-                        return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": self.named[int(n[1:])]} for n in r["params"] if self.named[int(n[1:])]],
-                                         "pieces": [], "whole": False}}
+                        return {"json": {"use": {"route": r["route"], "values": [self.named[int(n[1:])] for n in r["params"]]}}}
             if any("{" in str((x.get("target") or {}).get("name")) for x in self.steps_seen):
                 raise Needed("its trace does not say which values it used")
             for r in json.loads(said)["routes"]:
                 if len(r["params"]) == len(self.vals):
                     order = sorted(r["params"], key=lambda n: next((i for i, x in enumerate(r["steps"]) if "{" + n in x), 99))
-                    return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": v} for n, v in zip(order, self.vals)], "pieces": [], "whole": False}}
+                    given = dict(zip(order, self.vals))
+                    return {"json": {"use": {"route": r["route"], "values": [given[n] for n in r["params"]]}}}
             raise Needed(f"no saved route takes {self.vals}")
         if tag == "act_pick":  # what this task's own run clicked
             names = [str((s.get("target") or {}).get("name") or "").lower() for s in self.steps_seen if s["verb"] == "click" and s.get("ok")]
@@ -109,7 +109,7 @@ class Ghost:
             raise Needed("cannot tell which one this task's run clicked")
         if not self.first:
             raise Needed("model needed")
-        params = [{"name": f"v{i}", "value": v} for i, v in enumerate(self.vals)]
+        params = [f"v{i}={v}" for i, v in enumerate(self.vals)]
         blank = {"note": "", "steps": [], "done": False, "impossible": "", "answer": "", "evidence": "", "expect": "", "last": False, "params": params}
         if self.steps and tag == "act":
             s = self.steps.pop(0)
@@ -144,9 +144,11 @@ class Ghost:
                        key=lambda x: (-len({w[:5] for w in re.findall(r"[^\W\d_]{3,}", x.lower())} & {w[:5] for w in re.findall(
                            r"[^\W\d_]{3,}", about)}) if len(x) < 90 else 0, len(x), x))
         if tag == "act_read" and not lines:
-            return {"json": blank}
+            return {"json": {"result": None}}
         if not lines:
             raise Needed(f"first visit: the answer {a!r} is not on the page")
+        if tag == "act_read":
+            return {"json": {"result": {"answer": a, "evidence": lines[0]}}}
         return {"json": {**blank, "done": True, "answer": a, "evidence": lines[0]}}
 
 

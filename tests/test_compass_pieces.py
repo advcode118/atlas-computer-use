@@ -26,7 +26,7 @@ class Planner(Actor):
         asked = json.loads(kw["messages"][-1]["content"])
         self.plans.append(asked)
         picks = self.plan(asked["pieces"])
-        return {"json": {"skill_id": "", "params": [], "whole": False, "pieces": [], **picks}, "text": "", "usd": 0.0005, "attempts": 1}
+        return {"json": {"use": {"whole": False, "pieces": [], **picks}}, "text": "", "usd": 0.0005, "attempts": 1}
 
 
 def _piece(pieces, word):
@@ -34,6 +34,10 @@ def _piece(pieces, word):
 
 
 def _pick(piece, **values):
+    return {"piece": piece["piece"], "values": [values[n] for n in piece["inputs"]]}
+
+
+def _given(piece, **values):
     return {"piece_id": piece["piece_id"], "params": [{"name": k, "value": v} for k, v in values.items()]}
 
 
@@ -74,7 +78,7 @@ def test_pieces_of_two_routes_join_and_one_name_for_two_things_is_kept_apart(tmp
     url = "https://x.example/login"
     got = pieces_for([a, b, far], url, may_send=True)
     assert [p["starts"] for p in got] == ["/login", "/home", "/search?q={q}"]  # what can be reached, nearest first
-    picks = [_pick(p, q=v) for p, v in zip(got, ("sam", "red hat", "red hat"))]
+    picks = [_given(p, q=v) for p, v in zip(got, ("sam", "red hat", "red hat"))]
     one = join(got, picks, "as sam find red hat", url)
     assert one["all"] and one["values"] == {"q": "sam", "q_2": "red hat"} and [s["value"] for s in one["steps"]] == ["{q}", "", "{q_2}", "Enter", ""]
     assert one["steps"][3]["after"]["url"] == "/search?q={q_2}" and a["steps"][0]["value"] == "{q}"
@@ -91,7 +95,7 @@ def test_pieces_that_start_or_end_on_the_front_page():
     for url in ("https://x.example/", "https://x.example"):
         got = pieces_for([route], url, may_send=False)
         assert sorted((p["starts"], p["ends"]) for p in got) == [("", "/map"), ("", "/shop"), ("/shop", "")]
-        assert join(got, [_pick(_piece(got, w)) for w in ("Shop", "Home", "Map")], "x", url)["all"]
+        assert join(got, [_given(_piece(got, w)) for w in ("Shop", "Home", "Map")], "x", url)["all"]
 
 
 def test_pieces_that_commit_are_never_offered_and_sending_ones_only_when_allowed():

@@ -75,7 +75,7 @@ def test_inverted_two_word_name_replays_zero_llm_and_refuses_missing(tmp_path):
                 "expect": "",
                 "last": False,
                 "impossible": "",
-                "params": [{"name": "pilot", "value": "Albert Ball"}],
+                "params": ["pilot=Albert Ball"],
             }
             return {"text": json.dumps(payload), "json": payload, "usd": 0.01, "attempts": 1}
         import re
@@ -90,7 +90,7 @@ def test_inverted_two_word_name_replays_zero_llm_and_refuses_missing(tmp_path):
             "expect": "",
             "last": False,
             "impossible": "",
-            "params": [{"name": "pilot", "value": "Albert Ball"}],
+            "params": ["pilot=Albert Ball"],
         }
         return {"text": json.dumps(payload), "json": payload, "usd": 0.01, "attempts": 1}
 
@@ -145,7 +145,7 @@ def test_replay_avoids_redundant_full_state_rpcs(tmp_path, monkeypatch):
                 "expect": "",
                 "last": False,
                 "impossible": "",
-                "params": [{"name": "num", "value": "7"}],
+                "params": ["num=7"],
             }
             return {"text": json.dumps(payload), "json": payload, "usd": 0.0, "attempts": 1}
         import re
@@ -164,7 +164,7 @@ def test_replay_avoids_redundant_full_state_rpcs(tmp_path, monkeypatch):
             "expect": "",
             "last": False,
             "impossible": "",
-            "params": [{"name": "num", "value": "7"}],
+            "params": ["num=7"],
         }
         return {"text": json.dumps(payload), "json": payload, "usd": 0.0, "attempts": 1}
 
