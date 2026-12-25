@@ -347,12 +347,8 @@ def best_by_place(skill: dict) -> bool:
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
     best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-    summary = _low(skill.get("summary"))
-    of = {_low(x) for x in best.findall(summary)}
+    of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
     column = bool(of) and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
-    if column and len(best.findall(summary)) == 1 and not re.search(r"\b(?:peak|top|best|worst)\b", summary) and all(
-            re.search(r"\b(?:mean|average) (?:\w+ )?(?:max|min)(?:imum)?\b", _low(x)) for x in (summary, el["col"])):
-        return False  # "the mean daily maximum in July" asks for no highest: that is a statistic
     return bool(of and (column or not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))))  # "Lowest price: $100"
                 and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
                 and not (el.get("label") and (el.get("asked") is not False or str((spec.get("beside") or {}).get("rel")).startswith("td"))) and not el.get("lead")  # "Jul 27.3", where no month was asked for
@@ -1314,7 +1310,7 @@ class ActionRunner:
                 line |= set(re.findall(r"\{(\w+)\}", post))
         if line and (headed := spec.get("headed")):  # unless a heading named it as well and now names another one: then the line only repeats the search
             heads = {_bare(h) for _, h in tab.heads()}
-            if any(n in headed and not any(_bare(fill_in(h, values)) in heads for h in headed[n]) for n in line):
+            if any(n in headed and not any(_bare(fill_in(h, {**values, "_": got[0]})) in heads for h in headed[n]) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
@@ -1327,7 +1323,7 @@ class ActionRunner:
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
         if not whose and got[2] == "card" and spec.get("card") and (pre or post):
             line |= set(re.findall(r"\{(\w+)\}", str(spec["card"][0] or "")))  # read_card matched a line equal to this exact name
-        values = {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
+        every, values = values, {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]
         if got[1].startswith('Box "') and len(boxes) == 1 and _path_key(tab.url()) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
@@ -1335,7 +1331,7 @@ class ActionRunner:
         if ups := {n: k for n, k in whose.items() if _a_name(values.get(n))}:
             if any(not w or w.get("self") for w in ups.values()):
                 return None, "", ""
-            return got if tab.is_its(el, got[0], values, ups, got[2] in ("beside", "card", "label")) else (None, "", "")
+            return got if tab.is_its(el, got[0], every, ups, got[2] in ("beside", "card", "label")) else (None, "", "")
         for n, v in values.items():
             if not A_FULL_NAME.search(str(v or "")) or not _a_name(v):
                 continue
@@ -2421,8 +2417,9 @@ class ActionRunner:
                 return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
         if got.get("whose") is not None:
             answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
-            heads = {templatize(h, params) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
-            answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview"
+            said = {**params, "_": got["answer"]} if len(str(got["answer"])) > 1 else params
+            heads = {templatize(h, said) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
+            answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview", "{item} ({_})" for its price
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]

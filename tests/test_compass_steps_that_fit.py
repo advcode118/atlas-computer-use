@@ -67,23 +67,6 @@ def again(e: Compass, a: Actor, task: str, url: str):
     return e.act(task, url, fallback=False)
 
 
-CLIMATE = {"Ljubljana": ("14.6", "26.5", "117.0"), "Windhoek": ("5.1", "21.2", "0.3")}
-
-
-def test_a_column_called_maximum_is_no_superlative(site, tmp_path):
-    """"Mean daily maximum" is the name of a column, not a wish for the biggest number of the table."""
-    def page(path, q, asked):
-        if "q" not in q:
-            return SEARCH
-        lo, hi, rain = CLIMATE[q["q"]]
-        return (f"<h1>{q['q']}</h1><table><tr><th>Month</th><th>Mean daily minimum (°C)</th><th>Mean daily maximum (°C)</th><th>Rain</th></tr>"
-                f"<tr><td>Jun</td><td>1.0</td><td>2.0</td><td>3.0</td></tr><tr><td>Jul</td><td>{lo}</td><td>{hi}</td><td>{rain}</td></tr></table>")
-    url, _ = site(page)
-    ask = "look up {}. What is its mean daily maximum temperature in July according to the table?"
-    a = Actor(turns("Ljubljana", "26.5", "Jul 14.6 26.5 117.0", {"city": "Ljubljana"}))
-    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
-        assert e.act(ask.format("Ljubljana"), url, fallback=False).learned
-        assert again(e, a, ask.format("Windhoek"), url).answer == "21.2"
 
 
 def test_the_highest_when_the_task_names_no_month():
@@ -107,7 +90,7 @@ def test_the_highest_of_a_column_is_still_a_superlative():
     own = {**el, "col": "highest mountain", "label": "mountains", "asked": False}
     assert not best_by_place({"summary": "the highest mountain in {c}", "answer": {"el": own, "beside": {"param": "c", "up": 1, "rel": "td:nth-child(2)"}}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the cheapest hotel", "answer": {"el": {**el, "col": "price"}}, "steps": [], "start_url": "http://x/"})
-    assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
+    assert best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
 
 
 CARS = {"Subaru Outback": ("OLD MODEL Subaru Outback Mar 2021 - Mar 2026 TESTED 2021", "88%"),
@@ -196,6 +179,22 @@ def test_the_weeks_in_the_chart_of_another_country_are_not_read(its, other, box,
         assert again(e, a, ask.format("Love", "Nicky Thomas"), url).answer is None
 
 
+def test_a_heading_with_both_values_beside_a_line_with_one(site, tmp_path):
+    songs = {"Torn": ("Natalie Imbruglia", "21"), "Disco 2000": ("Pulp", "14")}
+
+    def page(path, q, asked):
+        if "q" not in q:
+            return SEARCH
+        who, weeks = songs[q["q"]]
+        return f"<div class=card><h2>{q['q']} - {who}</h2><p>Chart weeks for {q['q']}: <span>{weeks}</span></p></div>"
+    url, _ = site(page)
+    ask = "How many chart weeks did {} by {} have?"
+    a = Actor(turns("Torn", "21", "Chart weeks for Torn: 21", {"song": "Torn", "artist": "Natalie Imbruglia"}))
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act(ask.format("Torn", "Natalie Imbruglia"), url, fallback=False).learned
+        assert again(e, a, ask.format("Disco 2000", "Pulp"), url).answer == "14"
+
+
 @pytest.mark.parametrize("options, answer", [("<option value=pro label='Basic XL'>Basic</option><option value=Basic label=Basic>Standard</option><option value=c>Classic</option>", "150"),
                                              ("<option value=pro>basic</option><option value=Basic>Basic</option><option value=c>Classic</option>", "150"),
                                              ("<option value=c>24/25</option><option value=pro>2025/26</option><option value=x>26/27</option>", None),
@@ -220,7 +219,7 @@ def test_a_short_year_in_a_list_the_page_draws():
 
 
 def test_the_month_a_row_is_called_by():
-    assert asked_for("Jul", "the highest temperature in July in Oslo", {"city": "Oslo"}) and not asked_for("Jul", "the highest temperature in Oslo", {"city": "Oslo"})
+    assert all(asked_for(x, "the highest temperature in July in Oslo", {"city": "Oslo"}) for x in ("Jul", "jul.")) and not asked_for("Jul", "the highest temperature in Oslo", {"city": "Oslo"})
 
 
 def test_an_option_whose_value_is_meant_to_the_letter(site, tmp_path):

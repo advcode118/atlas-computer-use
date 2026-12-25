@@ -387,7 +387,8 @@ def test_a_heading_with_the_same_word_after_every_name(search, tmp_path):
                    ["iPhone 15"], "Pixel 9", "Quote for Pixel 9: $799") == {"iPhone 15": "$999"}
 
 
-@pytest.mark.parametrize("body", ["<h1>{q}</h1><p>Quote for {q}: {p}</p><h2>Similar</h2><h3>{q} Pro</h3>", "<h1>{shown}</h1><p>Quote for {q}: {p}</p>"])
+@pytest.mark.parametrize("body", ["<h1>{q}</h1><p>Quote for {q}: {p}</p><h2>Similar</h2><h3>{q} Pro</h3>", "<h1>{shown}</h1><p>Quote for {q}: {p}</p>",
+                                  "<h1>{q} ({p})</h1><p>Quote for {q}: {p}</p>"])
 def test_a_heading_that_still_names_it(body, search, tmp_path):
     """Another heading may name something called nearly so, and the site may write it with its own letters."""
     its = {"Reykjavik": ("Reykjavik", "$799"), "Tromso": ("Troms\u00f8", "$699")}
