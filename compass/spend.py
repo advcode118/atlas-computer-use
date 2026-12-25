@@ -169,7 +169,7 @@ class SpendLedger:
     def _log(self, calls: list[dict[str, Any]]) -> None:
         """The calls stand in a file of their own that is only added to: with them in the ledger, 27,000 calls made every new one 0.25 s slower."""
         with self.path.with_name(self.path.name + ".calls.jsonl").open("a", encoding="utf-8") as f:
-            f.write("".join(json.dumps(c) + "\n" for c in calls))
+            f.write("".join("\n" + json.dumps(c) for c in calls))  # first the line end: the last line may have been cut off
 
     def _write(self, data: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -240,8 +240,10 @@ class SpendLedger:
             data["n_calls"] = int(data.get("n_calls") or 0) + 1
             data["cap_usd"] = self.cap_usd
             self._write(data)
-            self._log([{"ts": round(time.time(), 2), "model": model, "tag": tag, "in": int(input_tokens), "cached": int(cached_tokens),
-                        "out": int(output_tokens), "usd": round(float(usd), 6)}])
+            call = {"ts": round(time.time(), 2), "model": model, "tag": tag, "in": int(input_tokens), "cached": int(cached_tokens),
+                    "out": int(output_tokens), "usd": round(float(usd), 6)}
+            with contextlib.suppress(OSError):  # the money is counted above: a paid answer is not lost for a line in the list
+                _patiently(lambda: self._log([call]))
 
 
 @dataclass

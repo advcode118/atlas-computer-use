@@ -393,8 +393,7 @@ class ActionRunner:
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
-        self._early: tuple[tuple, Future] | None = None  # a question about the page, asked while it was still watched, and its reply
-        self._asked_early = 0
+        self._early: list[tuple[tuple, Future]] = []  # what was asked about the page while it was still watched, and the replies
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
         self.effort = effort
         self.max_turns = max_turns
@@ -412,7 +411,7 @@ class ActionRunner:
         from compass.engine import CompassResult, _Meter
 
         self._given = dict(given or {})
-        self._early, self._asked_early = None, 0
+        self._early = []
         started = time.monotonic()
         deadline = started + max_time_s
         meter = _Meter()
@@ -1532,8 +1531,8 @@ class ActionRunner:
             data = several.tidy({"done": "evidence" in then, **data, **then})
             for p in data.get("params") or []:
                 name, _, value = p.partition("=")
-                if value not in named.values():
-                    named.setdefault(name.strip(), value)
+                if value.strip() not in named.values():
+                    named.setdefault(name.strip(), value.strip())
             data["params"] = [{"name": k, "value": v} for k, v in named.items()]  # what an earlier turn named still holds
             data["answer"] = without_unit(str(data.get("answer") or ""), str(data.get("expect") or data.get("evidence") or ""))
             trace.turn(turn=turn, s=round(time.monotonic() - t0, 2), note=str(data.get("note", ""))[:120],
@@ -1662,8 +1661,7 @@ class ActionRunner:
 
     def _read_early(self, task: str, meter, deadline: float, tab: Tab, done: str, url: str, text: str) -> None:
         """Ask for the result while the page is still watched. The reply counts only if ``_look_once`` finds it the same to the letter."""
-        if self._asked_early < 2:
-            self._asked_early += 1
+        if len(self._early) < 2:
             reply: Future = Future()
 
             def ask() -> None:
@@ -1671,26 +1669,23 @@ class ActionRunner:
                     reply.set_result(self._ask_to_read(task, done, (url, text), task_words(task), meter, deadline))
                 except Exception as exc:  # noqa: BLE001 - raised where the reply is used, if it is
                     reply.set_exception(exc)
-            self._early = (task, done, (url, text)), reply
-            threading.Thread(target=contextvars.copy_context().run, args=(ask,), daemon=True).start()
+            self._early.append(((task, done, (url, text)), reply))
+            threading.Thread(target=contextvars.copy_context().run, args=(ask,)).start()  # no daemon: a program that ends waits for it, or the money would be lost from the record
 
     def _count_open(self, meter) -> None:
         """An early question that is still on its way when the run ends costs money all the same."""
-        if self._early and not self._early[1].done():
-            (task, done, (_, text)), _ = self._early
-            meter.add(calls=1, usd=price_usd(self.eng.model, (len(READ_SYSTEM + task + done) + min(len(text), READ_CHARS)) // 3, 60))
+        for (task, done, (_, text)), reply in self._early:
+            if not reply.done():
+                meter.add(calls=1, usd=price_usd(self.eng.model, (len(READ_SYSTEM + task + done) + min(len(text), READ_CHARS)) // 3, 60))
 
     def _look_once(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """Read the result with a small model call that sees only the page's text. It can only say "this line proves it",
         which is then checked like any other claim; when it is not sure the run goes on as if it had not been asked."""
         page = tab.state()
         t0 = time.monotonic()
-        early, self._early = self._early, None
+        early = next((reply for key, reply in self._early if key == (task, done, page)), None)
         try:
-            if early and early[0] == (task, done, page):
-                reply = early[1].result()
-            else:
-                reply = self._ask_to_read(task, done, page, tab.words, meter, deadline)
+            reply = early.result() if early else self._ask_to_read(task, done, page, tab.words, meter, deadline)
         except BudgetExceeded:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -1704,7 +1699,7 @@ class ActionRunner:
             why = "the answer is cut short on the page"  # the whole of it may be in a tooltip, which this call cannot see
         if not why:
             why = self._proven(tab, data)[1] or ("" if squash(str(data.get("answer") or "")) else "no answer given")
-        trace.turn(read=True, s=round(time.monotonic() - t0, 2), done=not why, why=why[:160], early=bool(early) and early[0] == (task, done, page))
+        trace.turn(read=True, s=round(time.monotonic() - t0, 2), done=not why, why=why[:160], early=bool(early))
         return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"]), "table": data.get("table")}
 
     def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],
@@ -2772,6 +2767,7 @@ class LiveActionSession:
             if status == "verified" and self.tab.table is not None:
                 notes["data"] = self.tab.table
             self.tab.tell_files(notes, trace)
+            self.runner._count_open(meter)
             if trace is not None:
                 notes["trace"] = trace.to_dict()
                 self.runner._save_trace(notes["trace"])
@@ -2829,7 +2825,7 @@ class LiveActionSession:
         )
         if self.login is not None:
             trace.hide.extend(sessions.private_secrets(self.login))
-        self.runner._waited = 0.0
+        self.runner._waited, self.runner._early = 0.0, []
 
         if is_private:
             if gone := self.runner._ended(self.tab, self.login, cur_url or self.start_url, notes, trace, result, account=self.expected_account):

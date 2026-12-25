@@ -365,3 +365,16 @@ def test_a_call_is_never_counted_for_less_than_it_may_cost(tmp_path, times_out):
             asyncio.run(call(most))
     assert held[1] > 5 * held[0]
     assert ledger.summary()["spent_usd"] == pytest.approx(sum(held) if times_out else 0) and not ledger.summary()["reserved_usd"]
+
+
+def test_a_paid_answer_is_not_lost_when_the_list_of_calls_cannot_be_written(tmp_path, monkeypatch):
+    ledger = SpendLedger(tmp_path / "l.json", cap_usd=1.0)
+    call = {"model": "gpt-6.2-sol", "tag": "act", "input_tokens": 10, "cached_tokens": 0, "output_tokens": 5, "usd": 0.25}
+    ledger.settle(ledger.reserve(0.5), **call)
+    log = tmp_path / "l.json.calls.jsonl"
+    log.write_text(log.read_text() + '\n{"ts": 17', encoding="utf-8")  # cut off
+    ledger.settle(ledger.reserve(0.5), **call)
+    assert log.read_text().split("\n")[-1].endswith('"usd": 0.25}')
+    monkeypatch.setattr(SpendLedger, "_log", lambda *a: (_ for _ in ()).throw(OSError("in use")))
+    ledger.settle(ledger.reserve(0.5), **call)
+    assert (ledger.summary()["spent_usd"], ledger.summary()["calls"], ledger.summary()["reserved_usd"]) == (0.75, 3, 0)

@@ -404,4 +404,4 @@ Measured without spending anything: the recorded steps of the four sets on the l
 | 25 | 5 | 5 / 0 | 1.23 s |
 | All | 17 | 13 / 2 | 0.83 s |
 
-Kept: 0.83 s (rule: 0.8), 13% wasted (rule: a third at most), every answer the same with and without it, no repeat lost. In four of the set 24 repeats there was nothing to wait for, so nothing to save. A repeat that needs no model is not changed by this.
+Kept: 0.83 s (rule: 0.8), 13% wasted (rule: a third at most), every answer the same with and without it, no repeat lost. In four of the set 24 repeats there was nothing to wait for, so nothing to save. A repeat whose saved answer line comes later than the pause of 0.25 s now pays for a question it does not need, though it still waits for nothing: 2 questions in about 160 repeats.

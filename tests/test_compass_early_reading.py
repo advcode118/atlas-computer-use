@@ -39,7 +39,7 @@ def test_a_reply_about_a_page_that_has_changed_since_does_not_count(tmp_path, sh
     eng = _eng(tmp_path, actor)
     _ask(eng, shop, "Oak")
     r = _ask(eng, shop, "Beech")
-    assert r.answer == "31 m" and len(actor.reads) == 2 and "0 m" in actor.reads[0] and "31 m" in actor.reads[1]
+    assert r.answer == "31 m" and r.model_calls == len(actor.reads) == 2 and "0 m" in actor.reads[0] and "31 m" in actor.reads[1]
     eng.close()
 
 
