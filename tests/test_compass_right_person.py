@@ -375,7 +375,7 @@ def test_a_line_that_ends_in_a_longer_name_is_about_something_else(search, tmp_p
 
 def test_which_headings_name_something_else():
     known = {"the", "past", "tense", "of", "is", "what", "in", "for"}
-    for h, n in (("iPhone 15 Pro", "iPhone 15"), ("IPHONE 15 PRO", "iPhone 15"), ("Galaxy S24+", "Galaxy S24"), ("Paris, Texas", "Paris"),
+    for h, n in (("iPhone 15 case", "iPhone 15"), ("Paul George (politician)", "Paul George"), ("Nadia, daughter of Nigel Short", "Nigel Short"), ("iPhone 15 Pro", "iPhone 15"), ("IPHONE 15 PRO", "iPhone 15"), ("Galaxy S24+", "Galaxy S24"), ("Paris, Texas", "Paris"),
                  ("Son of Nigel Short", "Nigel Short"), ("Return of the Jedi", "Jedi")):
         assert longer_name(h, n, known), h
     for h, n in (("What's the past tense of teach? Here's the word you're looking for.", "teach"), ("Weather in Paris", "Paris"),
@@ -387,3 +387,20 @@ def test_a_sentence_for_a_heading_is_nobody_else(search, tmp_path):
     def body(q: str) -> str:
         return f"<h1>What is the past tense of {q}?</h1><h2>What's the past tense of {q}? Here's the word you're looking for.</h2><p>The past tense of {q} is {dict(forgive='forgave', teach='taught')[q]}.</p>"
     assert repeats(search(body), tmp_path / "c.sqlite", "What is the past tense of {}?", ("forgive", "forgave"), ["teach"], "forgive", "The past tense of forgive is forgave.") == {"teach": "taught"}
+
+
+def test_the_title_of_a_drawn_chart_says_whose_table_it_is(search, tmp_path):
+    def body(q: str) -> str:
+        who, val, top = {"Ljubljana": ("Ljubljana", "26.5", 30), "Windhoek": ("Windhoek", "21.2", 25), "Santiago": ("Santiago de Cuba", "31.0", 40)}[q]
+        return (f"<div class=page><div class=chart><svg width=300 height=60 font-size=11><text y=20 font-size=16>{who}</text><text y=40>Temp</text><text y=55>{top}</text></svg></div>"
+                f"<table><tr><th>Month</th><th>Rainfall</th></tr><tr><td>Jun</td><td>{top - 1}</td></tr><tr><td>Jul</td><td>{val}</td></tr></table></div>")
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the rainfall in Jul in {}?", ("Ljubljana", "26.5"), ["Windhoek", "Santiago"], "Ljubljana", "Jul 26.5") == {
+        "Windhoek": "21.2", "Santiago": None}
+
+
+def test_a_name_in_the_legend_of_a_chart_is_not_whose_table_it_is(search, tmp_path):
+    def body(q: str) -> str:
+        who, val, other = ("Emil Sutovsky", "2600", "") if "Emil" in q else ("Anna Cramling", "2200", "<text y=55>Pia Cramling</text>")
+        return (f"<div class=page><div class=chart><svg width=300 height=60 font-size=11><text y=20 font-size=16>Rating</text><text y=40>{who}</text>{other}</svg></div>"
+                f"<table><tr><td>Best</td><td>{val}</td></tr></table></div>")
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the best rating of {}?", ("Emil Sutovsky", "2600"), ["Pia Cramling"], "Emil Sutovsky", "Best 2600") == {"Pia Cramling": None}
