@@ -68,9 +68,10 @@ def test_the_weight_the_task_names_stays(ask, one, other):
 
 
 @pytest.mark.parametrize("one, other", [("1.5", "2.5"), ("1,500", "2,500"), ("500", "2,500")])
-def test_the_weight_in_the_heading_stays(ask, one, other):
-    page = "<h2>{} kg</h2><p>Price: {}</p>"
-    assert ask(f"What is the price for {one} kg?", [("", page.format(one, "$18")), ("", page.format(one, "$19")), ("", page.format(other, "$29"))], "Price: $18", "$18") == ["$19", ""]
+@pytest.mark.parametrize("space", [" ", ""])
+def test_the_weight_in_the_heading_stays(ask, one, other, space):
+    page = "<h2>{}" + space + "kg</h2><p>Price: {}</p>"
+    assert ask(f"What is the price for {one}{space}kg?", [("", page.format(one, "$18")), ("", page.format(one, "$19")), ("", page.format(other, "$29"))], "Price: $18", "$18") == ["$19", ""]
 
 
 @pytest.mark.parametrize("params", [{}, {"item": "Alpha"}])
@@ -99,6 +100,7 @@ def test_the_highest_may_be_another_one_by_now(ask):
 
 @pytest.mark.parametrize("name, url, puts_in_order", [
     ("Allow all", "/sales", False), ("Orders", "/sales", False), ("", "/sales?region=Highland", False), ("", "/sales?of={q}", False),
+    ("High priority", "/sales", False), ("", "/sales?priority=high", False), ("", "/sales?order=12345", False),
     ("Price: low to high", "/sales", True), ("", "/sales?sortBy=sales", True), ("", "/sales?order_by=sales", True), ("", "/sales?s=price_desc", True)])
 def test_what_puts_a_list_in_order(name, url, puts_in_order):
     skill = {"summary": "Which branch had the highest sales?", "start_url": "http://x.example" + url, "answer": {"kind": "pattern", "post": " 800", "el": {}},
@@ -120,6 +122,13 @@ def test_the_price_of_what_is_recommended_beside_it():
     assert _another_things("$29", {"item": "iPhone 15"}, [case]) and not _another_things("$799", {"item": "iPhone 15"}, [case])
     parts = Page("u", "u", 200, "text/html", "<h1>Banana</h1><section><h2>Pricing</h2><p>Price: $0.95</p></section><aside><p>Cherry</p><p>Price: $4.90</p></aside>")
     assert not _another_things("$0.95", {"item": "banana"}, [parts])
+    cherry = "<aside><h2>Cherry</h2><p>Price: $4.90</p></aside>"
+    for html in (f"<h1>Banana</h1><section><h2>Pricing</h2><p>Price: $0.95</p></section>{cherry}", f"<h1>Banana</h1>{cherry}<p>Price: $0.95</p>"):
+        page = Page("u", "u", 200, "text/html", html)
+        assert _another_things("$4.90", {"item": "banana"}, [page]) and not _another_things("$0.95", {"item": "banana"}, [page]), html
+    for html in ("<main><h1>Apple iPhone 15 (128GB)</h1><p>Price: $799</p></main><aside><h2>Used</h2><h3>iPhone 15</h3><p>Price: $599</p></aside>",
+                 "<h2>iPhone 15 Unlocked</h2><p>Price: $799</p><h2>iPhone 15 Case</h2><p>Price: $29</p>"):
+        assert not _another_things("$799", {"item": "iPhone 15"}, [Page("u", "u", 200, "text/html", html)]), html
 
 
 def test_the_clients_own_gaps_say_what_changes():
@@ -132,6 +141,7 @@ def test_the_clients_own_gaps_say_what_changes():
 def test_the_others_values_are_written_as_an_address_writes_them():
     jobs = same_for("Fare from {city} to Paris?", "https://a.example/?from={city}&to=Paris", {"city": "Rome"}, ["AT&T Inc", "C#"])
     assert [j["url"] for j in jobs] == ["https://a.example/?from=AT%26T%20Inc&to=Paris", "https://a.example/?from=C%23&to=Paris"]
+    assert same_for("Stars of {repo}?", "https://a.example/{repo}", {"repo": "vuejs/core"}, ["a/b"])[0]["url"] == "https://a.example/a/b"
     assert same_for("Stars of vuejs/core?", "https://a.example/vuejs/core", {"repo": "vuejs/core"}, ["a/b"])[0]["url"] == "https://a.example/a/b"
 
 

@@ -427,13 +427,15 @@ def _another_things(answer: Any, params: dict[str, Any], pages: list[Page]) -> s
     found = [fold(x) for x in (*strings, *map(str, numbers)) if re.search(r"\d", x)]
     for page in pages if asked and found else ():
         heads = [(fold(h.get_text(" ")).strip(), h) for h in page.soup.find_all(re.compile("^h[1-6]$"))]
-        # the name itself comes before a longer one ("iPhone 15 Case"), and the title of the page before that of a box
-        names = {min(of)[2] for a in asked if (of := [(x != a, h.name, x) for x, h in heads if _token_bounded_in(a, x)])}
+        aside = {id(h): h.find_parent("aside") for _, h in heads}
+        # the title of the page comes before that of a box, then the name itself before a longer one ("iPhone 15 Case")
+        ranks = {a: [((aside[id(h)] is not None, h.name, x != a), x) for x, h in heads if _token_bounded_in(a, x)] for a in asked}
+        names = {x for of in ranks.values() for rank, x in of if rank == min(of)[0]}
         if not names:
             continue
-        under: list[tuple[int, str]] = []  # the headings that the text being looked at stands under
-        facts: dict[int, tuple[str, tuple[int, bool]]] = {}  # the smallest elements with a number and words, and how closely the name is over them
-        level = {id(h): (int(h.name[1]), x) for x, h in heads}
+        under: list[tuple[int, str, Any]] = []  # the headings that the text being looked at stands under, and the <aside> each is in
+        facts: dict[int, tuple[str, tuple[int, bool, bool]]] = {}  # the smallest elements with a number and words, and how closely the name is over them
+        level = {id(h): (int(h.name[1]), x, aside[id(h)]) for x, h in heads}
         for el in page.soup.find_all(True) if any(v in fold(page.text or "") for v in found) else ():
             if id(el) in level:
                 under = [h for h in under if h[0] < level[id(el)][0]] + [level[id(el)]]
@@ -441,9 +443,11 @@ def _another_things(answer: Any, params: dict[str, Any], pages: list[Page]) -> s
                 up = [el, *el.parents][:4]
                 up = up[:next((n for n, x in enumerate(up) if n and x.name in _HOLDERS), len(up))]
                 box = next((x for x in up if re.search(r"[^\W\d_]{2}", x.get_text())), el)
+                while under and under[-1][2] is not None and not any(x is under[-1][2] for x in el.parents):
+                    under.pop()  # past the end of that <aside>
                 n = next((n for n in reversed(range(len(under))) if under[n][1] in names), -1)
-                facts[id(box)] = (fold(box.get_text()), (under[n][0], n == len(under) - 1) if n >= 0 else (0, False))
-        alike: dict[str, list[tuple[str, tuple[int, bool]]]] = {}
+                facts[id(box)] = (fold(box.get_text()), (under[n][0], n == len(under) - 1, under[-1][2] is None) if n >= 0 else (0, False, False))
+        alike: dict[str, list[tuple[str, tuple[int, bool, bool]]]] = {}
         for said, near in facts.values():
             alike.setdefault(re.sub(r"\d+(?:[.,]\d+)*", "0", said), []).append((said, near))
         for rows in alike.values():

@@ -377,6 +377,11 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
 AT_ONCE, OTHERS_S, MOST = 4, 40.0, 50  # other things side by side, the seconds in which they begin (a client waits about a minute), and how many
 
 
+def in_address(address: str, values: dict[str, str]) -> str:
+    """The values in the gaps of an address, written as one writes them: "AT%26T"; in the path "vuejs/core" stays two parts."""
+    return re.sub(r"\{([^{}]{1,60})\}", lambda m: quote(values[m[1]], safe="" if "?" in address[:m.start()] else "/") if m[1] in values else m[0], address)
+
+
 def same_for(task: str, start_url: str, values: dict[str, str], others: list[Any]) -> list[dict[str, Any]]:
     """The task of the first thing (it and the address may still have their gaps) for each of the others, each once."""
     if not others:
@@ -411,8 +416,7 @@ def same_for(task: str, start_url: str, values: dict[str, str], others: list[Any
         if not url and own_page({"start_url": at}):
             raise ValueError("start_url is the page of the first thing alone: give each of these its own start_url, or start where all can be found")
         fresh = {n: new[k] for n, k in names.items()}
-        # written as an address writes it: whole ("AT%26T") in a gap of the client's own, a part of the path ("vuejs/core") as it was found
-        there = re.sub(r"\{(v\d+)\}", lambda m: quote(fresh[m[1]], safe="" if "{" + names[m[1]] + "}" in start_url else "/") if m[1] in fresh else m[0], at)
+        there = in_address(at, fresh)
         jobs.append({"thing": {k: new[k] for n, k in names.items() if n in changed}, "task": fill_in(text, fresh), "url": url or fill_in(there, fresh), "values": new})
     return jobs
 
@@ -452,8 +456,8 @@ class AgentActions:
         if values is not None and not isinstance(values, dict):
             return {"ok": False, "status": "error", "error": "values is an object: {name: the value as the task writes it}"}
         gaps = {str(k): squash(str(v)) for k, v in (values or {}).items()}
-        fill = lambda text, as_is=True: re.sub(r"\{([^{}]{1,60})\}", lambda m: (gaps[m[1]] if as_is else quote(gaps[m[1]], safe="")) if m[1] in gaps else m[0], text or "")  # noqa: E731
-        as_given, task, start_url = (task, start_url), fill(task), fill(start_url, False)
+        as_given = task, start_url
+        task, start_url = re.sub(r"\{([^{}]{1,60})\}", lambda m: gaps.get(m[1], m[0]), task or ""), in_address(start_url or "", gaps)
         try:
             jobs = same_for(*as_given, gaps, others or [])
         except ValueError as exc:
