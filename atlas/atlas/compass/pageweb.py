@@ -46,6 +46,7 @@ _ACTS = re.compile(r"(?<![a-z])(?:cart|basket|wish-?list|orders?|check-?out|pay(
 # Addresses that may act by only being opened: "/cancel/12", "/vote?x=yes".
 OPENED_ACTS = re.compile(r"(?<![a-z])(?:cancel|vote|(?:un)?subscribe|delete|remove|confirm|approve|accept|reject|log-?out|sign-?out|check-?out|add-to-\w+|(?:de)?activate|submit|apply|register|join|purchase|donate|follow|send"
                          r"|(?:(?<![a-z]-)|(?<=and-)|(?<=to-)|(?<=now-)|(?<=quick-)|(?<=click-)|(?<=auto-)|(?<=bill-))pay)(?![a-z])", re.I)  # not "sick-pay"
+_KEEPS_TRACK = re.compile(r"session|visitor|token|search|query|graphql", re.I)  # put there for the page to work at all
 _PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googletagmanager|scorecardresearch|quantserve|hotjar|clarity)\.|bat\.bing\.com/|px\.ads\.linkedin\.com/"
                      r"|(?:analytics|ct|t|p)\.(?:tiktok|pinterest|twitter|x|co)\b|google\.[a-z.]{2,6}/(?:ads|pagead)/)", re.I)
 # Adverts, visitor statistics and film: they go on for as long as a page is open and never bring what it is read for. By the
@@ -404,6 +405,8 @@ class Web:
         self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
         self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
+        self._waits = False  # the step being done only waits or scrolls: what comes is the page's own doing
+        self._strays = None  # with sends approved: says of what a page does by itself (method, address, top-level move) that nobody said yes to it
         self._goal, self._approved = goal, bool(commit_approved)
         self._deadline = deadline
         self._named = frozenset(re.findall(r"(?:[a-z0-9-]+\.)+[a-z0-9]+|localhost", goal.lower()))
@@ -673,6 +676,9 @@ def _guard_for(web: Web, refused: list | None = None):
                 if log is not None:
                     log.append(f"{request.method} {request.url[:300]}")
             return route.abort()
+        if _by_itself(web, request):
+            web.blocked.append(f"{request.method} {request.url[:300]}")  # the page's own doing: no reason to stop the step
+            return route.fulfill(status=204) if request.is_navigation_request() else route.abort()  # nothing comes: the page stays
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.
@@ -700,6 +706,27 @@ def _guard_for(web: Web, refused: list | None = None):
             return route.continue_(headers=headers)
         return route.continue_()
     return guard
+
+
+def _by_itself(web: Web, request) -> bool:
+    """Does a page that was only opened, or that goes on after the step someone said yes to, change something nobody asked for?
+    What it posts and asks for in the background as it opens goes on, since pages need that."""
+    method, opens = request.method.upper(), request.is_navigation_request() and not _in_frame(request)
+    if opens:
+        try:
+            at = request.frame.url
+        except Exception:  # noqa: BLE001 - a window that the page has just opened
+            at = "http"
+        if not at.startswith("http") or at.partition("#")[0] == request.url.partition("#")[0]:
+            return False  # an address that this program opens, or the same page again
+    elif method in ("GET", "HEAD", "OPTIONS") or _other_site(request):
+        return False
+    if web._approved:
+        return web._strays is not None and web._strays(method, request.url, opens)
+    if web._acted and not (web._waits and opens):
+        return False  # what a step may send is judged below
+    path = urlsplit(request.url).path
+    return opens and OPENED_ACTS.search(path) is not None or method == "DELETE" or method in ("PUT", "PATCH") and not _KEEPS_TRACK.search(path)
 
 
 def _in_frame(request) -> bool:

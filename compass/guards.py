@@ -178,3 +178,19 @@ def commits_request(method: str, url: str, navigation: bool) -> bool:
     if method.upper() in ("GET", "HEAD", "OPTIONS") or re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search", path, re.I):
         return False
     return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or navigation and bool(_PAGE_POST.search(path))
+
+
+# Words for ending or taking something away, in what someone said yes to. "What the dialog asks" may be that too.
+_ENDS = re.compile(r"cancel|delete|remove|erase|destroy|deactivate|terminate|wipe|empty|clos(?:e|ing)|withdraw|unsubscribe|leave|discard|revoke|reject|decline|return|refund|what the dialog asks", re.I)
+_OTHER_ACT = re.compile(r"(?<![a-z])(?:cancel|delete|remove|destroy|(?:un)?subscribe|deactivate|reject|vote|donate|follow|add-to-\w+)(?![a-z])", re.I)
+_OWN_TRACKS = re.compile(r"cart|basket|\bbag\b|check-?out|draft|session|log-?(?:in|out)|sign-?(?:in|out)", re.I)
+
+
+def another_act(said: str, method: str, url: str, opens: bool) -> bool:
+    """Is what a page does by itself another kind of act than the one someone said yes to (``said``, "" for none)? Paying for an
+    order, confirming it and emptying the basket belong to it. Deleting or cancelling something does not."""
+    path = urlsplit(url).path
+    if _ENDS.search(said) or _OWN_TRACKS.search(path):
+        return False
+    word = _OTHER_ACT.search(path) if opens or method.upper() not in ("GET", "HEAD", "OPTIONS") else None
+    return method.upper() == "DELETE" or word is not None and word.group().lower() not in said.lower()
