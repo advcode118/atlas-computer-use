@@ -8,7 +8,7 @@ import re
 import time
 from typing import Any, Callable
 
-from compass.actions import _PRELUDE, _low, same_option
+from compass.actions import _PRELUDE, _low, is_code, same_option
 from compass.fields import lists_months
 
 # (el, mark) -> the options that show: [name, other names, off]. ``mark`` first notes the ones that stand on the page anyway.
@@ -54,10 +54,11 @@ UNDER_JS = """e => { const r = e.getBoundingClientRect(), at = e.getRootNode().e
 def _called(opts: list, value: str) -> list[int]:
     """The options of that name: by all of the words that show, else by a name of its own or its first line."""
     months = lists_months([text for text, _, _ in opts])
-    whole = [n for n, (text, _, _) in enumerate(opts) if same_option(text, value, months)]
+    same = (lambda x, *_: _low(x) == _low(value)) if is_code(value, [text for text, _, _ in opts]) else lambda x, *m: same_option(x, value, *m)
+    whole = [n for n, (text, _, _) in enumerate(opts) if same(text, months)]
     if len(whole) > 1 and len(just := [n for n in whole if _low(opts[n][0]) == _low(value)]) == 1:
         return just  # "Malaga" beside "M\u00e1laga"
-    return whole or [n for n, (_, own, _) in enumerate(opts) if any(same_option(x, value) for x in own)]
+    return whole or [n for n, (_, own, _) in enumerate(opts) if any(same(x) for x in own)]
 
 
 _WAITS = re.compile(r"(?:searching|loading|please wait|fetching)\W*", re.I)  # no option yet

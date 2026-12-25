@@ -11,6 +11,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
@@ -263,32 +264,13 @@ A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|list
 A_FULL_NAME = re.compile(r"[^\W\d_]{2,}.*?[\W_][^\W\d_]{2,}|[a-z] \w*\d|\d\w* [^\W\d_]{2,}")
 
 
-_WORD = re.compile(r"[^\W_]+|(?<=\w)\+")
-_PLAIN = {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"}
 AN_ECHO = re.compile(r"\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b", re.I)
 
 
-def somebody_else(heading: str, name: str, known: set[str]) -> bool:
-    """Whether the heading names something else that is called nearly so: "Nadia Short" for Nigel Short, "George Paul" for Paul George, or
-    "iPhone 15 Pro", "Paris, Texas", "Son of Nigel Short". A word that is ``known`` from the task or the line is no part of a name, nor is one
-    after a full stop, a colon or a question mark: "What's the past tense of teach? Here's the word"."""
-    ws, v = list(_WORD.finditer(heading)), _WORD.findall(_low(name))
-    its = [_low(w[0]) for w in ws]
-    if AN_ECHO.search(heading) or not set(its) & set(v) or not set(v) <= set(its) and set() < set(its) - set(v) <= known - _PLAIN:  # "Short biography"
-        return False
-    first = heading.split()[0]
-    turned = "," in heading or len(first) > 1 and first.isupper() and any(c.islower() for c in heading)  # "Short, Nigel", "SHORT Nigel"
-    if not set(v) <= set(its) or not turned and [w for w in its if w in v] != v:
-        return True
-    joined = lambda a: 0 <= a < len(ws) - 1 and not re.search(r"[?.!:;|\u2013\u2014]|- | -", heading[ws[a].end():ws[a + 1].start()])  # noqa: E731
-    for i in range(len(ws) - len(v) + 1):
-        if its[i:i + len(v)] == v:
-            last, j = i + len(v) - 1, i - 1
-            while joined(j) and its[j] in ("of", "the", "a", "an", "to", "and"):
-                j -= 1
-            if joined(last) and its[last + 1] not in known or joined(j) and its[j] not in known:
-                return True
-    return False
+def _bare(s: Any) -> str:
+    """"Troms\u00f8" as "tromso"."""
+    s = _low(s).translate(str.maketrans({"\u00f8": "o", "\u0142": "l", "\u0111": "d", "\u00df": "ss", "\u00e6": "ae"}))
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
 
 def _a_name(value: Any) -> bool:
@@ -364,17 +346,16 @@ def best_by_place(skill: dict) -> bool:
     one may well stand first because the list is in that order."""
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
-    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
     summary = _low(skill.get("summary"))
     of = {_low(x) for x in best.findall(summary)}
-    if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:  # it is what its column is called
-        if len(best.findall(summary)) == 1 and all(re.search(r"\b(?:mean|average) (?:\w+ )?(?:max|min)(?:imum)?\b", _low(x)) for x in (summary, el["col"])):
-            return False  # "the mean daily maximum in July" asks for no highest: that is a statistic
-        if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
-            return True  # "the highest temperature in {city}" was in the row of July there
-    return bool(of and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
+    column = bool(of) and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
+    if column and len(best.findall(summary)) == 1 and not re.search(r"\b(?:peak|top|best|worst)\b", summary) and all(
+            re.search(r"\b(?:mean|average) (?:\w+ )?(?:max|min)(?:imum)?\b", _low(x)) for x in (summary, el["col"])):
+        return False  # "the mean daily maximum in July" asks for no highest: that is a statistic
+    return bool(of and (column or not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))))  # "Lowest price: $100"
                 and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
-                and not (el.get("label") and el.get("asked") is not False) and not el.get("lead")  # "Jul 27.3", where no month was asked for
+                and not (el.get("label") and (el.get("asked") is not False or str((spec.get("beside") or {}).get("rel")).startswith("td"))) and not el.get("lead")  # "Jul 27.3", where no month was asked for
                 and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]] + [skill["start_url"]]), re.I))
 
 
@@ -1331,10 +1312,9 @@ class ActionRunner:
                 line |= set(re.findall(r"\{(\w+)\}", pre))
             if re.search(r"^ \w+[^{}]*\{", post) and _low(got[1]) == _low(fill_in(pre, values) + got[0] + fill_in(post, values)):
                 line |= set(re.findall(r"\{(\w+)\}", post))
-        if line:  # unless the page is headed by somebody else, or had their name for a heading and has none now: then the line repeats the search
-            heads = [h for _, h in tab.heads()]
-            known = {*_PLAIN, *spec.get("heads", []), *_WORD.findall(_low(_GAP.sub(" ", f"{pre} {post} {skill.get('summary') or ''}")))}
-            if any(n in spec.get("headed", []) and _low(values[n]) not in map(_low, heads) or any(somebody_else(h, values[n], known) for h in heads) for n in line):
+        if line and (headed := spec.get("headed")):  # unless a heading named it as well and now names another one: then the line only repeats the search
+            heads = {_bare(h) for _, h in tab.heads()}
+            if any(n in headed and not any(_bare(fill_in(h, values)) in heads for h in headed[n]) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
@@ -2441,10 +2421,8 @@ class ActionRunner:
                 return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
         if got.get("whose") is not None:
             answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
-            heads = [h for _, h in out.get("heads") or []]
-            if headed := [n for n, v in params.items() if any(_low(h) == _low(v) for h in heads)]:
-                answer_spec["headed"] = headed
-            answer_spec["heads"] = sorted({w for h in heads for w in _WORD.findall(_low(_GAP.sub(" ", templatize(h, params))))})[:80]  # "Biography"
+            heads = {templatize(h, params) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
+            answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview"
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]

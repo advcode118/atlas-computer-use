@@ -37,7 +37,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -803,37 +803,37 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const only = (e, v, inv = true) => { const ew = wordsIn(said_(e)), vw = wordsIn(v);
     if (ew.join(' ') === vw.join(' ')) return true;
     return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
-  const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(said_(e)).filter(w => !own.has(w)); };
+  const more = (e, all) => { const own = new Set(all.flatMap(wordsIn)); return wordsIn(said_(e)).filter(w => !own.has(w)); };
   const titled = (v, inv = false) => every('h1').some(h => vis(h) && only(h, v, inv));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 """
-WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = get(el.sel) || el.short && get(el.short); if (!e) return out;
+WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, all_ = Object.values(values), e = get(el.sel) || el.short && get(el.short); if (!e) return out;
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
       if (k > 4 && titled(v, true)) { out[n] = null; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
-      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, v).slice(0, 20) }; break; }
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, all_).slice(0, 20) }; break; }
     const h = out[n] === null && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
   return out; }"""
-IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   const down = e => { if (['SCRIPT', 'STYLE'].includes(e.tagName) || !tight(e.textContent).includes(tight(said))) return []; const under = [...e.children].flatMap(down); return under.length ? under : vis(e) ? [e] : []; };
   if (!at.length) at = down(document.body);
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
   if (row) { const same = at.filter(e => tight(e.innerText) === tight(said)); if (same.length) at = same;  // not the 15 for a 1, nor the losses for the wins
-    if (el && el.label) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === low(el.label)) || leadOf(e) === low(el.label)); }
+    if (label) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === label) || leadOf(e) === label); }
   const its = (e, w, v) => { if (w.page) return titled(v, w.inv);
     let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false;
     // Where it stood when it was learned. If the answer stands elsewhere, in another row or table: the last heading over it, or the same name if no other of its kind comes between
     const at = walk(A, w.at), same = JSON.stringify(road(e, A)) === JSON.stringify(w.me);
-    if (!same && row && !(el && el.label)) return false;  // "28 losses", "15 wins": nothing but its place says which of the two it is
+    if (!same && row && !label) return false;  // "28 losses", "15 wins": nothing but its place says which of the two it is
     const near = same ? at : [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && isBefore(c, e)).pop(), x = near === at || /^(?:H[1-6]|CAPTION|TH|LEGEND|SUMMARY)\\b/.test(w.kind) ? near : null;
     if (!x || !saysAll(x, v) || echo(x)) return false;
     if (only(x, v, w.inv)) return true;
     if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
-    if (more(x, v).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
+    if (more(x, all).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
     // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
-    return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, v).length <= more(x, v).length && low(said_(y)) !== low(said_(x))); };
+    return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, all).length <= more(x, all).length && low(said_(y)) !== low(said_(x))); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
@@ -898,7 +898,8 @@ NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(
 FIELD_JS = """e => [e.tagName === 'INPUT' ? e.type : '', e.getAttribute('aria-autocomplete') !== 'none' && (e.getAttribute('role') === 'combobox' ||
   /list|both/.test(e.getAttribute('aria-autocomplete') || '') || /(?<!no-?)(?:autocomplete|typeahead|autosuggest)/i.test(e.className))]"""
 OFFERS_JS = """async ms => {
-  const seen = () => [...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x.getClientRects().length);
+  const its = (document.activeElement?.getAttribute('aria-controls') || document.activeElement?.getAttribute('aria-owns') || '').split(' ')[0];
+  const seen = () => [...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion' + (its && `,[id="${CSS.escape(its)}"] :is(li,a)`))].some(x => x.getClientRects().length);
   for (const end = performance.now() + ms; performance.now() < end && !seen() && document.activeElement !== document.body;) await new Promise(r => setTimeout(r, 25)); }"""
 # The box with the cursor holds ``value``, and under it stands a list that offers other things only: what was there before the typing.
 STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
@@ -982,6 +983,11 @@ def _year_to_year(x: Any) -> str:
     """"2025/26" and "2025-2026" as "2025/26": a tax year, a season."""
     m = re.fullmatch(r"(20\d\d) ?[/\u2013-] ?(?:20)?(\d\d)", _low(x))
     return f"{m[1]}/{m[2]}" if m and int(m[2]) == int(m[1][2:]) + 1 else ""
+
+
+def is_code(value: Any, texts: list[str]) -> bool:
+    """"25/26" is a year in a list of years only ("2025/26"), else a code."""
+    return bool(_year_to_year(f"20{value}")) and not all(_year_to_year(x.strip()[:7]) for x in texts)
 
 
 def same_option(a: Any, b: Any, months: bool = False) -> bool:
@@ -2379,9 +2385,9 @@ class Tab:
             elif verb == "choose":
                 kept, texts = self._of(loc, CHOICES_JS)
                 months = lists_months([text for text, _ in texts])
-                year = _year_to_year(f"20{value}") and not all(_year_to_year(x.strip()[:7]) for x, _ in texts)  # "25/26" is a year in a list of years, else a code
+                code = is_code(value, [text for text, _ in texts])
                 same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value),
-                                             lambda x, own: not year and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
+                                             lambda x, own: not code and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
                 if len(same) == 1:
                     loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
                 elif kept or len(texts) > 1 and not (getattr(self.session, "_busy", None) and self.session._busy.loading()):
@@ -3793,7 +3799,7 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
 def asked_for(label: str, task: str, params: dict[str, str]) -> bool:
     """Does the task ask for what this label names ("rarity" for "Rarity:")? Other words beside an answer may be data."""
     words = re.findall(r"[^\W\d_]{3,}", _low(re.sub(r"\{[^{}]*\}", " ", templatize(task, params))))
-    return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", _low(label)) for x in words)
+    return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", _low(label)) for x in words) or bool(m := _month(label)) and any(_month(x) == m for x in words)  # "Jul" for July
 
 
 def names_it(label: str, task: str, params: dict[str, str]) -> bool:

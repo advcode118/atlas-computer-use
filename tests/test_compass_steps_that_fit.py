@@ -10,7 +10,8 @@ import pytest
 
 from compass import Compass
 from compass.act_runner import best_by_place
-from compass.actions import same_option, title_beside
+from compass.actions import asked_for, same_option, title_beside
+from compass.lists import _called
 from tests.test_compass_actions import Actor
 
 
@@ -101,6 +102,10 @@ def test_the_highest_of_a_column_is_still_a_superlative():
     assert best_by_place({"summary": "the maximum value in the mean daily maximum column", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the maximum average price in {city}", "answer": {"el": {**el, "col": "maximum average price"}}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the city with the highest mean daily maximum", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
+    assert best_by_place({"summary": "the mean daily maximum in the hottest month in {city}", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
+    assert not best_by_place({"summary": "the highest price in {city}", "answer": {"el": {**el, "col": "highest price"}}, "steps": [], "start_url": "http://x/?sort=desc"})
+    own = {**el, "col": "highest mountain", "label": "mountains", "asked": False}
+    assert not best_by_place({"summary": "the highest mountain in {c}", "answer": {"el": own, "beside": {"param": "c", "up": 1, "rel": "td:nth-child(2)"}}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the cheapest hotel", "answer": {"el": {**el, "col": "price"}}, "steps": [], "start_url": "http://x/"})
     assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
 
@@ -207,6 +212,15 @@ def test_an_option_is_what_the_list_shows(options, answer, site, tmp_path):
     with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
         assert e.act(f"how many of model {first} are in stock?", url, fallback=False).learned
         assert again(e, a, f"how many of model {then} are in stock?", url).answer == answer
+
+
+def test_a_short_year_in_a_list_the_page_draws():
+    assert _called([(x, [], False) for x in ("24/25", "2025/26", "26/27")], "25/26") == []  # codes
+    assert _called([(x, [], False) for x in ("2024/25", "2025/26 (current)", "2025/26")], "25/26") == [2]
+
+
+def test_the_month_a_row_is_called_by():
+    assert asked_for("Jul", "the highest temperature in July in Oslo", {"city": "Oslo"}) and not asked_for("Jul", "the highest temperature in Oslo", {"city": "Oslo"})
 
 
 def test_an_option_whose_value_is_meant_to_the_letter(site, tmp_path):

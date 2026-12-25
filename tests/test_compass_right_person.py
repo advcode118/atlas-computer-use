@@ -9,7 +9,6 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 from compass import Compass
-from compass.act_runner import somebody_else
 from tests.test_compass_actions import Actor
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -388,14 +387,12 @@ def test_a_heading_with_the_same_word_after_every_name(search, tmp_path):
                    ["iPhone 15"], "Pixel 9", "Quote for Pixel 9: $799") == {"iPhone 15": "$999"}
 
 
-def test_which_headings_name_something_else():
-    known = {"the", "past", "tense", "of", "is", "what", "in", "for"}
-    for h, n in (("Nadia Short", "Nigel Short"), ("GEORGE PAUL", "Paul George"), ("iPhone 15 case", "iPhone 15"), ("Paul George (politician)", "Paul George"), ("Nadia, daughter of Nigel Short", "Nigel Short"), ("iPhone 15 Pro", "iPhone 15"), ("IPHONE 15 PRO", "iPhone 15"), ("Galaxy S24+", "Galaxy S24"), ("Paris, Texas", "Paris"),
-                 ("Son of Nigel Short", "Nigel Short"), ("Return of the Jedi", "Jedi")):
-        assert somebody_else(h, n, known), h
-    for h, n in (("What's the past tense of teach? Here's the word you're looking for.", "teach"), ("Weather in Paris", "Paris"),
-                 ("Pixel 9: prices", "Pixel 9"), ("Short, Nigel", "Nigel Short"), ("SHORT Nigel", "Nigel Short"), ("Results for Nadia Short", "Nigel Short"), ("Nigel Short", "Nigel Short")):
-        assert not somebody_else(h, n, known), h
+@pytest.mark.parametrize("body", ["<h1>{q}</h1><p>Quote for {q}: {p}</p><h2>Similar</h2><h3>{q} Pro</h3>", "<h1>{shown}</h1><p>Quote for {q}: {p}</p>"])
+def test_a_heading_that_still_names_it(body, search, tmp_path):
+    """Another heading may name something called nearly so, and the site may write it with its own letters."""
+    its = {"Reykjavik": ("Reykjavik", "$799"), "Tromso": ("Troms\u00f8", "$699")}
+    assert repeats(search(lambda q: body.format(q=q, shown=its[q][0], p=its[q][1])), tmp_path / "c.sqlite", "What is the quote for {}?", ("Reykjavik", "$799"),
+                   ["Tromso"], "Reykjavik", "Quote for Reykjavik: $799") == {"Tromso": "$699"}
 
 
 def test_a_sentence_for_a_heading_is_nobody_else(search, tmp_path):
