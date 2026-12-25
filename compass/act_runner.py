@@ -2423,10 +2423,14 @@ class ActionRunner:
             skill["shown"] = shown
             idle = {n: v for n, v in idle.items() if n not in shown}
         # What the page showed already did nothing the first time. Its value counts only if the page of the answer says it, and calls the answer
-        # what the task does: a page may list the prices of every cabin, whichever was chosen.
+        # what the task does: a page may list the prices of every cabin, whichever was chosen. Nothing can be mixed up where the page has one
+        # value like the answer ("680 lb"), where the answer says that something was sent, or in a row that the model reads each time.
         gaps = lambda on: {n for s in steps if bool(s.get("stood")) == on for n in re.findall(r"\{(\w+)", f"{s.get('value')} {(s.get('target') or {}).get('name')}")}  # noqa: E731
         label = re.findall(r"[^\W\d_]{4,}", _GAP.sub(" ", f"{answer_spec.get('pre') or ''} {answer_spec.get('post') or ''}"))
         loose = gaps(True) - gaps(False) - set(answer_spec["named"] if label and all(asked_for(w, task, params) for w in label) else ())
+        like = "|".join(re.escape(a) + r"\s?\d[\d.,:]*\s?" + re.escape(b) for a, b in re.findall(r"([$€£¥]?)\s?\d[\d.,:]*\s?([^\W\d_]{0,3}|%)", out["answer"]))
+        if answer_spec.get("row") or answer_spec["kind"] == "literal" and any(s.get("commits") for s in steps) or like and len(re.findall(like, text, re.I)) == len(re.findall(like, out["answer"], re.I)):
+            loose = set()
         idle |= {n: params[n] for n in loose if n in params}
         if loose and (fixed is not None or loose & {*(base_values or {}), *secret} or any(_PRIVATE.search(n) for n in idle)):
             return False
