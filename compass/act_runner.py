@@ -9,6 +9,7 @@ import contextvars
 import functools
 import hashlib
 import inspect
+import itertools
 import json
 import os
 import re
@@ -123,11 +124,13 @@ from compass.actions import (
     without_unit,
 )
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
-from compass.pieces import join, list_pieces, pieces_for
+from compass.lists import NO_LIST
+from compass.pieces import could_be
 from compass.spend import BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
+from compass.guards import only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -165,6 +168,7 @@ ACT_SCHEMA = _obj(note=_TEXT, then={"anyOf": [
         expect=_TEXT, answer=_TEXT, last={"type": "boolean"}, params=_TEXTS),
     _obj(answer=_TEXT, evidence=_TEXT, params=_TEXTS),
     _obj(table=several.SCHEMA, evidence=_TEXT, params=_TEXTS),
+    _obj(**several.WORKED, evidence=_TEXT, params=_TEXTS),
     _obj(impossible=_TEXT)]})
 
 READ_SYSTEM = """You read the result of a browser task whose steps have just been done. You see the page's text as it is now. Reply with JSON only, on one line without spaces between its parts.
@@ -174,7 +178,8 @@ READ_SYSTEM = """You read the result of a browser task whose steps have just bee
 - `evidence`: the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. A line like Box "Result": 42 is what a text box on the page holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; it is a line as well.
 """ + several.HELP
 
-READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT)]})
+READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT),
+                                      _obj(**several.WORKED, evidence=_TEXT)]})
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
@@ -185,7 +190,9 @@ ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after
 ROUTE_SYSTEM = """Decide whether ONE saved browser route does exactly the new task on the same site, with different values.
 The new task may be worded in any other way: only what has to be done and what is reported count. `use` is a `route` only if you are sure of both: the route's steps, with the new values, do the task, and the same thing is reported. If several routes fit, take the first. `values`: one for every name in the `params` of that route, in their order, each copied verbatim from the new task.
 
-If no route does the whole task, `use` may be `pieces`: they name saved pieces that do its FIRST steps, in order (sign in, search, open the item). The first starts on the start page, and each later one on the page the one before it ends on. Take a piece only if the new task needs exactly what it does. Its `values`: one for each of its `inputs`, in their order, copied verbatim from the new task. Stop before the first thing no piece does. null if none fit either. `whole`: true only when the pieces do everything the task asks, so that only the result is left to read.
+A route without `params` in the list is never a `route`.
+
+If no route does the whole task, `use` may be `like`: the route whose steps, or the first of them, lead furthest into the new task once some are changed. `steps`: one entry for each of its steps, in order, for as many as the new task needs. "" leaves a step as it is. Else the entry is the new text for what the step names or types, written as this site writes it ("Vitamin C (mg)" for "Zinc (mg)"); a step with a {gap} always needs one. "?" is for a thing that can only be told by looking at the page (the cheapest, one the task does not name), for a control `near` the name of another product, person or entry than this task's, and for a value to be noted. Stop before the first step that the new task does not need. `params`: every value copied verbatim from the new task that a similar task would change, each as "snake_case_name=value". `whole`: true only when these steps do everything the task asks, so that only the result is left to read. null if no route is like it.
 Write the JSON on one line, without spaces between its parts."""
 
 PICK_SYSTEM = """A saved browser route clicks the thing a task names. This time no name on the page matches it for certain. Say which of the numbered `choices` is that very thing.
@@ -196,7 +203,7 @@ PICK_SCHEMA: dict[str, Any] = {"type": "object", "additionalProperties": False, 
 PICKS = 100  # how many things a route remembers the link of
 
 ROUTE_SCHEMA = _obj(use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, values=_TEXTS), _obj(
-    pieces={"type": "array", "items": _obj(piece=_TEXT, values=_TEXTS)}, whole={"type": "boolean"})]})
+    like=_TEXT, steps=_TEXTS, params=_TEXTS, whole={"type": "boolean"})]})
 
 _GAP = re.compile(r"\{\w+(?::\w+)?\}")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
@@ -297,16 +304,18 @@ def same_text(text: str) -> str:
     return hashlib.sha256(squash(text).encode()).hexdigest()[:16]
 
 
+A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+
+
 def best_by_place(skill: dict, again: bool = False) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
     one may well stand first because the list is in that order. ``again``: the same question later: then only steps that put it in order count."""
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
-    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-    of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
-    column = bool(of) and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
+    of = {_low(x) for x in A_BEST.findall(str(skill.get("summary") or ""))}
+    column = bool(of) and of <= {_low(x) for x in A_BEST.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
     ways = [[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]]
-    if not of or not column and best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
+    if not of or not column and A_BEST.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
         return False
     if again:
         return not el.get("asked") and not re.search(r"(?<![a-z])(?:sort|rank|order(?:ed)?(?=[ _-]?by|=(?!\d))|(?:low|high|cheap)est(?![a-z])|(?:low|high)\W+(?:to\W+)?(?:low|high)(?![a-z])|(?:a|de)sc(?:ending)?(?![a-z]))", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
@@ -336,6 +345,29 @@ def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[
     if alike is not None and len(same) > 1:
         alike.append(same)
     return names[0]
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
+
+
+def _planned(done: list[str], asked: list[tuple[dict, str]]) -> int:
+    """How many of the steps ``asked`` for were done, one for each; 0 when it was something else. One turn notes all there is to note on a page."""
+    kinds = [[v if v in ("fill", "keep", "scroll", "wait", "hover") else "click" for v in vs] for vs in (done, [s["verb"] for s, _ in asked])]
+    if done and set(done) == {"keep"}:
+        return len(list(itertools.takewhile(lambda v: v == "keep", kinds[1])))
+    return len(done) if kinds[0] == kinds[1][:len(done)] else 0
+
+
+def _forms_own(step: dict, before: dict) -> bool:
+    """Is it the button of the search box that the step before filled in? What stands beside it is a suggestion."""
+    return (step.get("target") or {}).get("type") == "submit" and (before.get("target") or {}).get("type") == "search"
+
+
+def _beside(step: dict, before: dict) -> str:
+    """What stood beside a button or a box: which thing it was for."""
+    near = str((step.get("target") or {}).get("near") or "")
+    return f' near "{near[:40]}"' if near and step["target"].get("role") in ("button", "textbox", "spinbutton", "combobox", "checkbox", "radio") and not _forms_own(step, before) else ""
 
 
 def _describe(step: dict) -> str:
@@ -377,6 +409,13 @@ def _as_said(answer: str, evidence: str) -> str:
     parts = [re.escape(x) for x in re.split(r"[\s,;:|()\u2013\u2014-]+", answer) if x]
     m = re.search(r"(?<!\w)" + r"[\s,;:|()\u2013\u2014-]+".join(parts) + r"(?!\w)", evidence, re.I) if len(parts) > 1 else None
     return m.group(0) if m else ""
+
+
+def _over_lines(answer: str, evidence: str, text: str) -> bool:
+    """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
+    lines = [_low(x) for x in text.split("\n") if _low(x)]
+    return any(" ".join(lines[i:i + n]) == _low(answer) and _low(evidence) in [_low(answer), *lines[max(0, i - 2):i + n + 2]]
+               for n in (2, 3) for i in range(len(lines) - n + 1))
 
 
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
@@ -478,30 +517,13 @@ class ActionRunner:
             t_route = time.monotonic()
             def ahead() -> None:  # the page is needed whatever the model says: open it meanwhile
                 self._ahead = pool.submit(Tab, web, url)
-            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved, allow_model=not saved_only,
+            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, allow_model=not saved_only,
                                                   ahead=None if ask is not None else ahead)
             values = fields.whole_days(task, values or {})
             route_s = time.monotonic() - t_route
             if saved_only and skill is None:
                 return result("unsure", "no_route", reason="no saved route does this task yet")
-            if skill is not None and how == "pieces":
-                trace = Trace(mode="pieces", task_hash=key[:12], site=site, start_url=url,
-                              planned_steps=len(skill["steps"]), private=login is not None)
-                if login is not None:
-                    trace.hide.extend(sessions.private_secrets(login))
-                trace.record_phase("route", route_s)
-                notes.update(route=how, pieces=skill["pieces"])
-                tab, out = self._from_pieces(web, skill, task, url, trace, meter, deadline,
-                                             account=(login.account or login.name) if login is not None else "")
-                if gone := ended():
-                    return gone
-                if out["ok"]:
-                    learned = learn and self._learn(task, url, site, key, out, base_values=values)
-                    trace.outcome = "done"
-                    return result("verified", "action_pieces", answer=out["answer"], trace=trace, evidence=self._ev(out),
-                                  reused=True, learned=learned)
-                return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
-                                           result, learn)
+            like, skill = (skill, None) if how == "like" else (None, skill)
             if skill is not None:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
                               planned_steps=len(skill["steps"]), private=login is not None)
@@ -572,7 +594,9 @@ class ActionRunner:
                         acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
                         prefix.append(acted)
                     trace.mode = "repair"
+                    rest = [fill_in(s, values) for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous") else []
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
+                                     like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
                                      read_first=len(prefix) == len(skill["steps"]) and bool(prefix or how == "exact"))
                     if out["ok"]:
@@ -592,7 +616,9 @@ class ActionRunner:
                                                notes, result, learn)
 
             # 2. first visit
-            trace = Trace(mode="cold", task_hash=key[:12], site=site, start_url=url, private=login is not None)
+            if like:
+                notes["route"] = how
+            trace = Trace(mode="like" if like else "cold", planned_steps=len(like["plan"]) if like else 0, task_hash=key[:12], site=site, start_url=url, private=login is not None)
             if login is not None:
                 trace.hide.extend(sessions.private_secrets(login))
             trace.record_phase("route", route_s)
@@ -615,12 +641,12 @@ class ActionRunner:
                                               reason=f"could not open the start page: {not_opened(exc)}")
             if gone := ended():
                 return gone
-            out = self._cold(tab, task, url, trace, meter, deadline)
+            out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 learned = learn and self._learn(task, url, site, key, out)
                 trace.outcome = "done"
-                return result("verified", "action_cold", answer=out["answer"], trace=trace, evidence=self._ev(out),
-                              learned=learned)
+                return result("verified", "action_like" if like else "action_cold", answer=out["answer"], trace=trace, evidence=self._ev(out),
+                              reused=bool(like), learned=learned)
             return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
                                        result, learn)
         except BudgetExceeded as exc:
@@ -646,7 +672,7 @@ class ActionRunner:
     # ---- finding and replaying a saved route --------------------------------------------------------------------------
 
     def _find_route(self, task: str, url: str, site: str, key: str, meter, deadline: float, notes: dict, *,
-                    allow_model: bool = True, may_send: bool = False, ahead: Callable[[], None] | None = None):
+                    allow_model: bool = True, ahead: Callable[[], None] | None = None):
         store = self.eng.store
         ptr = store.load_action_pointer(key)
         if ptr:
@@ -685,38 +711,36 @@ class ActionRunner:
                 return {**s, "answer": {"kind": "fact", "names": names}}, values, "related"
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
-        # one small model call to map a reworded task onto a saved route, or its first part onto pieces of saved routes
-        skills = likeliest([s for s in skills if s["steps"] and says_fixed(s, task)], task, 8)  # reading the start page takes the model no longer than this
-        pieces = pieces_for(likeliest([s for s in saved if s["steps"]], task, 40), url, may_send=may_send)
-        if not skills and not pieces:
+        # one small model call to map a reworded task onto a saved route, or say how a saved route is changed for it
+        whole = [s for s in skills if says_fixed(s, task)]
+        starts = lambda s: same_kind(s["start_url"], url) if ":id}" in s["start_url"] else could_be(_path_key(s["start_url"]), _path_key(url))  # noqa: E731
+        skills = likeliest([s for s in saved if s["steps"] and starts(s)], task, 8)  # reading the start page takes the model no longer than this
+        if not skills:
             return None, {}, ""
         if ahead:
             ahead()
         # numbers for the ids and values without their names: every word the model writes takes time
-        listing = [{"route": str(n), "task": s["summary"], "params": s.get("params") or [],
-                    "steps": [_describe(x) for x in s["steps"]][:14]} for n, s in enumerate(skills, 1)]
+        listing = [{"route": str(n), "task": s["summary"], **({"params": s.get("params") or []} if s in whole else {}),
+                    "steps": [_describe(x) + _beside(x, b) for x, b in zip(s["steps"], [{}, *s["steps"]])][:14]} for n, s in enumerate(skills, 1)]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
                                        deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
                                        messages=[{"role": "user", "content": json.dumps({
-                                           "new_task": task, "start_url": url, "routes": listing,
-                                           "pieces": [{"piece": str(n), **{k: v for k, v in p.items() if k != "piece_id"}} for n, p in enumerate(list_pieces(pieces), 1)]})}])
+                                           "new_task": task, "start_url": url, "routes": listing})}])
         except (TimeoutError, BudgetExceeded):
             raise
         except Exception as exc:  # noqa: BLE001
             notes["route_error"] = str(exc)[:200]
             return None, {}, ""
         data = (reply.get("json") or {}).get("use") or {}
-        pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route")), None)
-        if pick is None:
-            by_id = {str(n): p for n, p in enumerate(pieces, 1)}
-            picks = [(by_id.get(p.get("piece")), p.get("values") or []) for p in data.get("pieces") or []]
-            joined = join(pieces, [{"piece_id": p["piece_id"], "params": [{"name": n, "value": v} for n, v in zip(p["inputs"], said)]} if p and len(p["inputs"]) == len(said)
-                                   else {} for p, said in picks], task, url)
-            if joined is None:
-                return None, {}, ""
-            joined["whole"] = bool(data.get("whole")) and joined["all"]
-            return joined, joined["values"], "pieces"
+        pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route", data.get("like"))), None)
+        if pick is not None and "like" in data:
+            was = _GAP.sub(" ", pick["summary"])
+            names = names_in(was) - _words(task)
+            like = self._plan([self._by_name(*x, names, {*task_words(was), *names} - _words(task), _words(task)) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
+            return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
+        if pick is None or pick not in whole:
+            return None, {}, ""
         said = data.get("values") or []
         values = {n: v for n, v in zip(pick.get("params") or [], said) if v and v in task} if len(said) == len(pick.get("params") or []) else {}
         plain = lambda t, vals: set(re.findall(r"(?<![\w.])\d[\d.,]*\b", _URL_IN_TEXT.sub(" ", functools.reduce(  # noqa: E731
@@ -754,27 +778,111 @@ class ActionRunner:
             tab.close()
         return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
-    def _from_pieces(self, web: Web, joined: dict, task: str, url: str, trace: Trace, meter, deadline: float, *,
-                     account: str = ""):
-        """Follow pieces of saved routes as far as they go, then let the model do what is left of the task."""
-        values = joined["values"]
-        tab, ok, why, _, _, _ = self._replay(web, joined, values, trace, account=account)
-        if tab is None:
-            return None, {"ok": False, "why": f"could not open the start page: {why}"}
-        if why == "approval":
-            return tab, {"ok": False, "approval": True, "why": trace.steps[-1].get("error") or "a step sends data", "confirm": trace.confirm}
-        if why == "frozen":
-            return tab, {"ok": False, "why": "the page stopped reacting"}
-        done = joined["steps"][:len(joined["steps"]) if ok else trace.failed_at or 0]
-        if why == "no_change":  # that step was done and led somewhere else: keep it, with what it led to
-            done = [*done, {**joined["steps"][trace.failed_at], "_after_raw": trace.steps[-1].get("observed_after") or {}}]
-        hint = "\n".join([f"Saved steps already did the first part of this task, {len(done)} step(s):",
-                          *(f"  {i + 1}. {_describe(fill_in(s, values))}" for i, s in enumerate([s for s in trace.steps if s.get("ok")][-8:])),
-                          *([] if ok else [f"The next one ({_describe(fill_in(joined['steps'][trace.failed_at], values))}) failed its check: {why}."]),
-                          "Do not repeat what is already done. Carry on from the page as it is now."])
-        trace.failure = ""
-        return tab, self._cold(tab, task, url, trace, meter, deadline + self._take_waited(), prefix=[dict(s) for s in done], values=values,
-                               hint=hint, read_first=ok and joined.get("whole", False))
+    @staticmethod
+    def _by_name(step: dict, before: dict, names: set[str], words: set[str], now: set[str]) -> dict:
+        """A saved step as it can be used for another task, that has no longer the ``names`` and ``words``. What stood beside a control,
+        or its place on the page, may be another thing's: it goes by its name and its own label ("Year:"). Where a value of
+        the task or such words stood beside it (not one of many), somebody has to look, unless it is the button of the form that the
+        step before filled in. ``old``: the step itself has such a word, so it needs a new text."""
+        target = step.get("target") or {}
+        typed, value = step["verb"] in ("fill", "choose"), _words(_GAP.sub(" ", str(step.get("value") or "")))
+        step = {**step, "old": bool(names & _words(str(target.get("name"))) or words & value or typed and value - now  # "LHR", when the task says Paris
+                                    or step["verb"] == "goto" and {x for x in value - now if x.isdigit() or re.search(rf"\b{x.upper()}\b", step["value"])})}
+        others = lambda x: len(x) > 0 and (3 * len((words if typed else names) & x) >= len(x) or x <= words)  # noqa: E731 - a button's words may only be put another way ("Food groups")
+        if not target or step["verb"] == "press" or target.get("type") == "search":
+            return step
+        label = str(target.get("near") or "")
+        beside = [str(target.get(k) or "") for k in ("near", "within")]
+        own = ("near", "nth", "count") if label.endswith(":") and not _GAP.search(label) else ()
+        return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame", "lead", *own) if k in target},
+                "look": any(_GAP.search(x) or others(_words(x)) for x in beside) and not _forms_own(step, before)}
+
+    @staticmethod
+    def _plan(steps: list[dict], texts: list[str], task: str) -> dict[str, Any] | None:
+        """Saved steps as ``texts`` change them, up to the first that may do more than look something up: that is not done on
+        the word of a small planning call, nor after a step that somebody else did. ``whole``: that is all of them."""
+        plan: list[tuple[dict, str]] = []
+        for step, text in zip(steps, map(str, texts)):
+            target, verb = step.get("target") or {}, step["verb"]
+            if verb == "keep" or step.get("look") or step.get("old") and not text:
+                text = "?"
+            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page") if step.get(k)}
+            if verb == "goto" and text != "?":
+                was, to = step["value"], text or step["value"]
+                if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
+                    step["moved"] = urlsplit(to).path not in ("", urlsplit(was).path)
+                    was, to = urlsplit(was).query, urlsplit(to).query
+                    text = "?" + to
+                if any(x not in _words(task) or re.fullmatch(r"\d\d?", x) and not re.search(rf"\d\.{x}(?!\d)|(?<!\d){x}\.\d", task) for x in _words(to) - _words(was)):
+                    break  # an address made up for the occasion: "3 towns" does not make /vote/3 the right vote
+            if text != "?":
+                name = text if text and verb not in ("fill", "choose", "goto") else str(target.get("name") or "")
+                name = re.sub(r"^\W*(?:next|previous)\b", "", name, flags=re.I) if target.get("role") == "link" else name
+                if step.get("target2") or step.get("value_from_page") or _GAP.search(text or f'{target.get("name")} {step.get("value")}') or not only_reads(
+                        {"steps": [{**step, "target": {**target, "name": name}, "sends": step.get("sends") and not step.get("asks")}]}):
+                    break
+            plan.append((step, text))
+        whole = len(plan) == len(texts)
+        while plan and plan[-1][1] == "?":  # nothing follows: that is an ordinary turn
+            plan.pop()
+            whole = False
+        return {"plan": plan, "whole": whole} if plan else None
+
+    def _go_on(self, tab: Tab, plan: list[tuple[dict, str]], trace: Trace, recorded: list[dict], history: list[str]) -> tuple[bool, dict | None]:
+        """Do the planned steps up to the next one that needs a look, as if the model had just given them. What does not
+        work out ends the plan. Returns (all done, a result to stop with)."""
+        while plan and plan[0][1] != "?":
+            step, text = plan.pop(0)
+            verb, el = step["verb"], None
+            if step.get("target"):
+                el = self._spot(tab, step, "" if verb in ("fill", "choose") else text, 9000 + len(recorded))
+                if el is None:
+                    history.append(f"- {_describe(step)}" + (f" ({text})" if text and verb not in ("fill", "choose") else "") + ": not found; nothing done")
+                    plan.clear()
+                    return False, None
+            value = text if text and (verb in ("fill", "choose") or el is None) else str(step.get("value") or "")
+            if step.get("moved") and urlsplit(tab.url()).path == urlsplit(step["value"]).path:  # no step before this one led to the other page
+                plan.clear()
+                return False, None
+            if value.startswith("?") and verb == "goto":
+                value = tab.url().partition("#")[0].partition("?")[0] + value
+            web = tab.session._web
+            allowed, web._approved, tab.confirm = (web._approved, tab.confirm), False, None  # a yes was for the task: a planned step sends nothing and asks nobody
+            try:
+                ok, stop = self._run_batch(tab, {"url": tab.url(), "els": [el] if el else []}, [{"verb": verb, "el": el["i"] if el else -1, "value": value}],
+                                           trace, recorded, history, offers=not plan or plan[0][1] == "?" or (plan[0][0].get("target") or {}).get("role") in ("option", "menuitem"))
+            finally:
+                web._approved, tab.confirm = allowed
+            if stop and stop.get("approval"):  # the page may try again by itself: this run goes no further, or it is sent twice
+                trace.failure, trace.outcome, trace.confirm = "planned_send", "", None
+                stop = {"ok": False, "why": "a saved step wanted to send something this time"}
+            then, now = ({"url", "appear", "gone"} & set((s.get("after") or {}) if s else ()) for s in (step, (recorded or [None])[-1]))
+            if stop or not ok or then and (not now or "url" in then - now):  # it did not do what it did for the saved task
+                plan.clear()
+                return False, stop
+        return not plan, None
+
+    @staticmethod
+    def _spot(tab: Tab, step: dict, text: str, no: int) -> dict | None:
+        """The one element on the page that a planned step is about; ``text``: what it is called this time."""
+        spec = {k: v for k, v in step["target"].items() if not _GAP.search(json.dumps(v))}
+        if text:
+            spec = {"role": spec.get("role"), "name": text, "near": "", "cands": [], "tag": "", "plain": spec.get("plain"), "frame": spec.get("frame")}
+        end = time.monotonic() + 2.0
+        while True:
+            if (tab.refind if text else tab.renumber)(spec, no) and (el := tab.live_spec(no)):
+                return {"i": no, **el, **{k: spec[k] for k in ("frame", "plain") if spec.get(k)}}
+            if text:  # "Magnesium" for "Magnesium (Mg)", or the other way about; "Kettle" is not "Kettle Pro"
+                bare = lambda x: _low(re.sub(r"\s*\([^()]*\)$", "", x))  # noqa: E731
+                lead = _low(text.removesuffix("...")) + " " if text.endswith(" ...") and step["target"].get("lead") else None  # "1940 ..." as in "1940 (13th)"
+                rest = lambda n, a: set(re.findall(r"[^\W\d_]{3,}", _low(n)[len(a):]))  # noqa: E731 - "(13th)", not "Qualifiers for juniors"
+                like = [e for e in tab.observe()["els"] if e["role"] == spec["role"] and (
+                    _low(e["name"]).startswith(lead) and rest(e["name"], lead) <= rest(step["target"]["name"], step["target"]["lead"]) if lead else bare(e["name"]) == _low(text) or _low(e["name"]) == bare(text))]
+                if len(like) == 1:
+                    return like[0]
+            if time.monotonic() > end:
+                return None
+            tab.on(lambda t: t.wait_for_timeout(200))
 
     @staticmethod
     def _start_ok(skill: dict, url: str, values: dict) -> bool:
@@ -1323,6 +1431,11 @@ class ActionRunner:
                 line = " | ".join(rows_[0]) if rows_ else ""
             if not rows_:
                 return None, "", ""
+            if spec.get("work"):
+                if spec["work"]["unit"].startswith("0:00") and re.search(r"next day|overnight|\+ ?1(?!\d)", text, re.I):
+                    return None, "", ""  # it arrives a day later: two times of day do not say how long that is
+                said = choose.worked_again(spec["work"], rows_[0])
+                return (said, line, "worked") if said else (None, "", "")
             table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows_}
             tab.table = several.as_data(table)
             return several.in_words(table), line, "table"
@@ -1422,7 +1535,7 @@ class ActionRunner:
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
 
     def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-              values: dict | None = None, hint: str = "", read_first: bool = False) -> dict[str, Any]:
+              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
         if not prefix:
             tab.kept = []
@@ -1436,7 +1549,17 @@ class ActionRunner:
         feedback = ""
         seen: set[int] = set()  # what the page has shown so far in this run
         idle = 0  # turns in a row that showed nothing new and entered nothing
-        named: dict[str, Any] = {}  # the task's values, as the model named them so far
+        named: dict[str, Any] = {n.strip(): v.strip() for n, _, v in (p.partition("=") for p in (like or {}).get("said", []))}  # the task's values, as the model named them so far
+        plan = (like or {}).get("plan", [])  # saved steps, changed for this task
+
+        def go_on() -> dict[str, Any] | None:
+            done, stop = self._go_on(tab, plan, trace, recorded, history)
+            if done and like["whole"] and (got := self._look(tab, task, so_far(), trace, meter, deadline)):
+                return self._finish(tab, task, {**got, "params": [{"name": k, "value": v} for k, v in named.items()]}, recorded, prefix, values)
+            return stop
+
+        if plan and (out := go_on()):
+            return out
         before = 0  # steps recorded before the last turn
         face = ""
         again = False  # a page that never finished loading was opened once more
@@ -1484,7 +1607,7 @@ class ActionRunner:
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
             look = hash((obs.get("url"), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
-            entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload") for r in recorded[before:])
+            entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1
             seen.add(look)
             before = len(recorded)
@@ -1496,6 +1619,11 @@ class ActionRunner:
                 msg.append(hint)
             if history:
                 msg.append(so_far())
+            if plan:
+                asked = list(itertools.takewhile(lambda x: x[1] == "?", plan))  # noqa: B023
+                msg.append("NOW: a saved route for a task like this did here: " + "; ".join(_describe(s) for s, _ in asked) + ". If that is what is needed next, do the first of these and, at once, those after it that need "
+                           "nothing but this page, one step for each, for the thing or value that this task wants, and begin `note` with \"SAVED: \"; what comes after them is done for you. If something else comes first "
+                           "(a panel to open, another page of the list), do that without the word. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[len(asked):]))
             if feedback:
                 msg.append(feedback)
                 feedback = ""
@@ -1573,6 +1701,14 @@ class ActionRunner:
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
+            done = [r["verb"] for r in recorded[rec_before:]]
+            if plan and not (batch_ok and len(done) == len(batch_steps) and not data.get("expect") and str(data.get("note")).startswith("SAVED") and (n := _planned(done, asked))):
+                plan.clear()  # it went another way
+            elif plan:
+                del plan[:n]
+                if out := go_on():
+                    return out
+                continue
             last_row = recorded[-1] if len(recorded) > rec_before else None
             # Shift-left no-progress loop detector: catch repeated identical failing or zero-effect actions even if a live clock ticks.
             if sig_items and not all(item[0] in ("wait", "scroll") for item in sig_items):
@@ -1706,9 +1842,10 @@ class ActionRunner:
         return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"]), "table": data.get("table")}
 
     def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],
-                   history: list[str], most: int = 6) -> tuple[bool, dict | None]:
+                   history: list[str], most: int = 6, offers: bool = True) -> tuple[bool, dict | None]:
         """Do up to ``most`` steps on the page as ``obs`` showed it, recording each; stop at the first failure or new page.
 
+        ``offers``: somebody looks at the page next, and wants to see what a box suggests for what was typed.
         Returns (all done, a result to stop with: approval needed)."""
         els = {e["i"]: e for e in obs.get("els") or []}
         start_url = obs.get("url") or ""
@@ -1798,12 +1935,16 @@ class ActionRunner:
                     batch_ok = False
                     break
                 recorded.append(row)
+                if row["verb"] != verb:
+                    history.append("  what it opened is no list of options: take what you want in it from the page as it is now")
+                    batch_ok = False
+                    break
                 if row.get("url_after") != start_url:
                     ahead = steps[step_pos + 1] if step_pos + 1 < len(steps[:most]) else {}
                     if urlsplit(str(row.get("url_after")))[:3] != urlsplit(start_url)[:3] or not tab.still_there(ahead.get("el")):
                         break
                     start_url = row["url_after"]  # the page only wrote the choice into its own address
-            if recorded and recorded[-1]["verb"] == "fill" and batch_ok:
+            if offers and recorded and recorded[-1]["verb"] == "fill" and batch_ok:
                 tab.fresh_offers(str(recorded[-1].get("value") or ""))
                 tab.settle(quiet_ms=600)  # what a box suggests comes a moment after the typing, and whoever typed last wants to see it
             return batch_ok, None
@@ -1899,6 +2040,10 @@ class ActionRunner:
                 if not got.get("ok"):
                     raise
                 tab.act(verb, got["sel"], value, sel2)
+            except PageError as exc:
+                if str(exc) != NO_LIST or tab.state()[1] == before_text:
+                    raise
+                row["verb"], row["value"] = verb, value = "click", ""  # it did open something: a repeat has to open it too
             finally:
                 chosen, tab.begins = tab.begins, None
             if chosen:
@@ -1996,6 +2141,11 @@ class ActionRunner:
             if cut := tab.recut(lost) if lost else {}:  # whole titles, known from the pictures
                 data["table"]["rows"] = [[cut.get(_low(v), v) for v in r] for r in data["table"]["rows"]]
             lines, why = several.lines_of(data["table"], str(data.get("evidence") or ""), tab.state()[1], whole_at, self._elsewhere_said(tab))
+            if (how := data["table"].get("how")) and not why:
+                try:
+                    data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
+                except ValueError as exc:
+                    return False, str(exc)
             why = why or self._to_the_end(tab, data["table"], lines)
             return not why, why
         if self._verdict(tab, str(data.get("answer") or "")):
@@ -2009,6 +2159,8 @@ class ActionRunner:
             evidence = cut if _low(evidence) == _low(answer) else evidence
             answer = data["answer"] = cut
             data["evidence"] = evidence
+        if _over_lines(answer, evidence, text) and tab.answer_el(answer):  # and one element says just that
+            return True, ""
         if not _shown(evidence, text, loose=False):
             return False, f"the line {evidence[:80]!r} is not on the page"
         lines = [x for x in text.split("\n") if _low(x)]
@@ -2021,7 +2173,7 @@ class ActionRunner:
         if answer and _low(answer) not in _low(evidence) and (said := _as_said(answer, evidence)):
             answer = data["answer"] = said
         if answer and not (_low(answer) in _low(evidence) or len(answer.split()) > 6):
-            return False, "the answer is not in the evidence line; for facts from several lines give `table`"
+            return False, "the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
                 (answer and _low(answer) in _low(evidence) and whole_at(answer, evidence) < 0):
@@ -2087,9 +2239,13 @@ class ActionRunner:
             else:
                 known["cells"] = [[self._cell(tab, v, x, where, [], text) for v, x in zip(rows[0], lines[0])]] if all(rows[0]) else None
                 evidence = " | ".join(dict.fromkeys(filter(None, lines[0])))
+            if table.get("work"):
+                tab.table, answer = None, squash(str(data["answer"]))
         elif (all_of_it := tab.uncut([answer]).get(answer)):
             known = {**where(answer), "as_shown": answer}
             answer = all_of_it
+        elif _low(answer) not in _low(evidence) and _over_lines(answer, evidence, text):  # no line to know it by: the steps are saved, and the page is read each time
+            known = {"verdict": True, "beside": {}, "answer_el": None}
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
@@ -2482,6 +2638,15 @@ class ActionRunner:
         """The same for an answer of several values: each fact by itself, or a list by the block that repeats."""
         table = out["table"]
         spec: dict[str, Any] = {"kind": "several", "names": [templatize(n, params) for n in table["names"]]}
+        if work := table.get("work"):
+            # worked out again only for a page's one value and those noted before, or for a difference of two rows that the task
+            # names each by a word of its own: who "the leader" or "the cheapest" is, and what a total is of, may be another by then
+            at = [c for r in out.get("cells") or [[{}]] for c in r]
+            said = [set(task_words(task)) & _words(str(c.get("evidence") or "")) for c in at if "kept" not in c]
+            if not work["sign"] or A_BEST.search(task) or any("text" in c for c in at) or len(said) > 1 and (
+                    work["how"] == "total" or not all(x - set().union(*said[:i], *said[i + 1:]) for i, x in enumerate(said))):
+                return spec
+            spec["work"] = work
         if out.get("cells"):
             if several.decides(task, params.values()) and any("text" in c for r in out["cells"] for c in r):
                 return spec  # one of the things the task names may be the answer: the model decides each time

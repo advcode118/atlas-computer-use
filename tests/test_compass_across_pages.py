@@ -139,3 +139,26 @@ def test_a_client_notes_values_too(tmp_path, shop):
     again = acts.start(say.replace("Kettle", "Blender").replace("Pan", "Toaster"), url)
     assert again["status"] == "verified" and again["metadata"]["data"] == {"price": "$52.25", "SKU": "T-19"}, again
     acts.eng.close()
+
+
+def test_a_difference_is_worked_out_again_from_the_two_pages(tmp_path, shop):
+    turns = _compare("Toaster", "Kettle")
+    turns[3] = {"done": True, "worked": "$14.50", "how": "difference", "of": ["$44.50", "$31.00"], "evidence": "Price: $44.50\nPrice: $31.00"}
+    turns[4:] = [{**turns[3], "worked": "$13.50"}, {"impossible": "the Pan costs less"}]
+    eng = _eng(tmp_path, actor := Actor(turns))
+    for a, b, want, calls in (("Toaster", "Kettle", "$13.50", 5), ("Toaster", "Kettle", "$13.50", 0), ("Blender", "Pan", "$44.25", 0), ("Pan", "Blender", None, 2)):
+        r = _go(eng, shop, f"how many dollars more is the {a} than the {b}?")
+        assert (r.answer, r.model_calls) == (want, calls) and "data" not in r.metadata, (a, b, r.answer, r.metadata)
+    assert "NOT DONE YET: the difference of $44.50 and $31.00 is not $14.50" in " ".join(actor.seen)  # its own sum was wrong
+    eng.close()
+
+
+def test_a_difference_from_the_cheapest_is_not_worked_out_by_place(tmp_path, shop):
+    turns = _compare("Toaster", "Pan")
+    turns[3] = {"done": True, "worked": "36.5", "how": "difference", "of": ["$44.50", "$8.00"], "evidence": "Price: $44.50\nPrice: $8.00"}
+    turns[4:] = [{"read": turns[3]}]
+    eng = _eng(tmp_path, Actor(turns))
+    for calls in (4, 1):
+        r = _go(eng, shop, "how many dollars more is the Toaster than the cheapest product?")
+        assert (r.answer, r.model_calls) == ("36.5", calls), r.metadata
+    eng.close()

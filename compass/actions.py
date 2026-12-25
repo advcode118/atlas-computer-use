@@ -844,11 +844,15 @@ IS_ITS_JS = "([el, said, values, ups, row, codes]) => {" + _PRELUDE + _LABEL + _
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
-# A checkbox or radio that cannot take a click itself because its own label draws something over it.
-COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].includes(e.type) || !e.closest('label')) return false;
+# A checkbox or radio that cannot take a click itself: its own label draws something over it, or for it, with the real one off the page.
+COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].includes(e.type) || !(e.labels || []).length) return false;
+  const away = e.getBoundingClientRect(), a = e.labels[0].querySelector('a[href]');
+  if (away.right + scrollX < 0 || away.bottom + scrollY < 0) return e.labels[0].getClientRects().length > 0 && !(a && a.innerText.trim() === e.labels[0].innerText.trim());
+  if (!e.closest('label')) return false;
   e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect();
   const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return !!top && top !== e && e.closest('label').contains(top); }"""
+ITS_LABEL = "e => e.closest('label') || e.labels[0]"
 
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
 OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -1439,7 +1443,7 @@ class Trace:
     """What happened, step by step, so a failure can be placed: first step, middle, the very end, or a misreading."""
 
     run_id: str = field(default_factory=lambda: secrets.token_hex(6))
-    mode: str = ""  # cold | replay | repair | fallback
+    mode: str = ""  # cold | replay | repair | like | pieces | fallback
     task_hash: str = ""
     site: str = ""
     start_url: str = ""
@@ -2068,8 +2072,16 @@ class Tab:
                 break
         if not got.get("ok") or got.get("n") != 1 or got.get("how") not in ("css", "name", "no-near"):
             return False
-        self.on(lambda tab: self._in(tab, got["sel"]).evaluate(
-            "([s, i]) => {" + DEEP_JS + "allDeep(document, s)[0].setAttribute('data-compass-i', i); }", [got["sel"], str(idx)]))
+        return self._number(got["sel"], idx)
+
+    def renumber(self, spec: dict, idx: Any) -> bool:
+        """The same for a saved element that is looked for as on a repeat."""
+        got = self.resolve(spec)
+        return bool(got.get("ok")) and self._number(got["sel"], idx)
+
+    def _number(self, sel: str, idx: Any) -> bool:
+        self.on(lambda tab: self._in(tab, sel).evaluate(
+            "([s, i]) => {" + DEEP_JS + "allDeep(document, s)[0].setAttribute('data-compass-i', i); }", [sel, str(idx)]))
         return True
 
     def count(self, sel: str) -> int:
@@ -2385,7 +2397,10 @@ class Tab:
                     opens.append(True)
                 if file:
                     comes.append((len(self.downloads), tab.url))
-                self._click(loc.locator("xpath=ancestor::label[1]") if self._of(loc, COVERED_JS) else loc, open_link)
+                if self._of(loc, COVERED_JS):
+                    loc.evaluate_handle(ITS_LABEL).as_element().click(timeout=3000)
+                else:
+                    self._click(loc, open_link)
             elif verb == "double_click":
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
@@ -2455,7 +2470,7 @@ class Tab:
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
                     if loc.is_checked() != want:
-                        loc.locator("xpath=ancestor::label[1]").click(timeout=3000)
+                        loc.evaluate_handle(ITS_LABEL).as_element().click(timeout=3000)
                 else:
                     try:
                         loc.set_checked(want, timeout=2500)

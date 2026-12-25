@@ -182,3 +182,15 @@ def test_when_a_place_in_a_list_may_be_trusted():
     assert several.picks("the books in Travel", {}) and not several.picks("the books in Travel", {"category": "Travel"})
     assert several.says_how_many("the first 5 titles", 5) and several.says_how_many("the top five", 5)
     assert not several.says_how_many("titles under $5 at https://x.org/5", 5) and not several.says_how_many("the first 15", 5)
+
+
+def test_a_name_on_two_lines_is_one_answer(tmp_path, shop, page):
+    page("/runners", "<h1>Runners</h1>" + "".join(f"<div><div>{n}</div><a href=/r{n}><div>{a}</div><div>{b}</div></a></div>" for n, a, b in ((1, "Karsten", "WARHOLM"), (2, "Yasmani", "COPELLO"))))
+    say = "who is ranked 2nd?"
+    eng = _eng(tmp_path, actor := Actor([{"done": True, "answer": "Karsten COPELLO", "evidence": "COPELLO"}, {"done": True, "answer": "Yasmani COPELLO", "evidence": "COPELLO"},
+                                         {"read": {"answer": "Yasmani COPELLO", "evidence": "COPELLO"}}]))
+    r = _go(eng, shop, "/runners", say)
+    assert r.answer == "Yasmani COPELLO" and r.model_calls == 2 and "NOT DONE YET" in actor.seen[1], r.metadata
+    r = _go(eng, shop, "/runners", say)
+    assert r.answer == "Yasmani COPELLO" and r.model_calls == 1, r.metadata
+    eng.close()

@@ -65,13 +65,13 @@ def pieces_for(routes: list[dict[str, Any]], start_url: str, *, may_send: bool) 
     out: list[dict] = []
     here = [_path_key(start_url)]
     while here and len(out) < MOST:
-        found = [p for p in every.values() if p not in out and any(_could_be(p["starts"], page) for page in here)]
+        found = [p for p in every.values() if p not in out and any(could_be(p["starts"], page) for page in here)]
         out += found
         here = [p["ends"] for p in found]
     return out[:MOST]
 
 
-def _could_be(a: str, b: str) -> bool:
+def could_be(a: str, b: str) -> bool:
     """Can two page addresses with gaps be the same page?"""
     def rx(t: str) -> str:
         return "^" + "[^/?&]+".join(re.escape(x) for x in re.split(r"\{[^{}]*\}", t)) + "/?$"
@@ -92,7 +92,7 @@ def join(pieces: list[dict[str, Any]], picks: list[dict[str, Any]], task: str, s
         given = {str(p.get("name") or ""): str(p.get("value") or "") for p in pick.get("params") or []}
         if piece is None or set(piece["inputs"]) - set(given) or any(not given[n] or given[n] not in task for n in piece["inputs"]):
             break
-        if not _could_be(fill_in(piece["starts"], given), page):
+        if not could_be(fill_in(piece["starts"], given), page):
             break
         names = {}
         for n in piece["inputs"]:  # two pieces may call different things by one name, and one thing by two

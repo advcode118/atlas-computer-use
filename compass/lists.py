@@ -61,6 +61,7 @@ def _called(opts: list, value: str) -> list[int]:
     return whole or [n for n, (_, own, _) in enumerate(opts) if any(same(x) for x in own)]
 
 
+NO_LIST = "no list opens there"
 _WAITS = re.compile(r"(?:searching|loading|please wait|fetching)\W*", re.I)  # no option yet
 
 
@@ -94,7 +95,7 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
     types = loc.evaluate(TYPES_JS)
     opts = shows(500 if types else 1500)  # a box to type in often lists nothing before something is typed
     if not opts and not types:
-        return "no list opens there"
+        return NO_LIST
     seen: list[str] = []
     at: list[int] = []
     box, had = None, ""
