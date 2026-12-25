@@ -846,13 +846,13 @@ READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value,
 
 # A checkbox or radio that cannot take a click itself: its own label draws something over it, or for it, with the real one off the page.
 COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].includes(e.type) || !(e.labels || []).length) return false;
-  document.querySelectorAll('[data-compass-l]').forEach(x => x.removeAttribute('data-compass-l')); (e.closest('label') || e.labels[0]).setAttribute('data-compass-l', '');
-  const away = e.getBoundingClientRect(); if (away.right + scrollX < 0 || away.bottom + scrollY < 0) return e.labels[0].getClientRects().length > 0;
+  const away = e.getBoundingClientRect(), a = e.labels[0].querySelector('a[href]');
+  if (away.right + scrollX < 0 || away.bottom + scrollY < 0) return e.labels[0].getClientRects().length > 0 && !(a && a.innerText.trim() === e.labels[0].innerText.trim());
   if (!e.closest('label')) return false;
   e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect();
   const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return !!top && top !== e && e.closest('label').contains(top); }"""
-ITS_LABEL = "[data-compass-l]"  # as COVERED_JS marks it
+ITS_LABEL = "e => e.closest('label') || e.labels[0]"
 
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
 OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -2397,7 +2397,10 @@ class Tab:
                     opens.append(True)
                 if file:
                     comes.append((len(self.downloads), tab.url))
-                self._click(self._in(tab, sel).locator(ITS_LABEL) if self._of(loc, COVERED_JS) else loc, open_link)
+                if self._of(loc, COVERED_JS):
+                    loc.evaluate_handle(ITS_LABEL).as_element().click(timeout=3000)
+                else:
+                    self._click(loc, open_link)
             elif verb == "double_click":
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
@@ -2467,7 +2470,7 @@ class Tab:
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
                     if loc.is_checked() != want:
-                        self._in(tab, sel).locator(ITS_LABEL).click(timeout=3000)
+                        loc.evaluate_handle(ITS_LABEL).as_element().click(timeout=3000)
                 else:
                     try:
                         loc.set_checked(want, timeout=2500)

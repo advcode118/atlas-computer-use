@@ -190,7 +190,7 @@ def test_what_a_plan_may_hold():
     click = lambda name, **k: {"verb": "click", "target": {"role": "link", "name": name}, **k}  # noqa: E731
 
     def plan(steps, texts, gone=frozenset()):
-        got = ActionRunner._plan([ActionRunner._by_name(*x, gone, gone) for x in zip(steps, [{}, *steps])], texts, "the 3 towns of 2024 by age") or {"plan": [], "whole": False}
+        got = ActionRunner._plan([ActionRunner._by_name(*x, gone, gone, {"rye", "2"}) for x in zip(steps, [{}, *steps])], texts, "the 3 towns of 2024 by age") or {"plan": [], "whole": False}
         return [t for _, t in got["plan"]], got["whole"]
     assert plan([click("A"), click("B")], ["", "C"]) == (["", "C"], True)
     assert plan([click("{x}"), click("B")], ["", ""]) == ([], False)  # which one, was not said
@@ -202,9 +202,9 @@ def test_what_a_plan_may_hold():
     add = {"verb": "click", "target": {"role": "button", "name": "Compare", "near": "{item}", "index": 1}}
     assert plan([click("A"), add, click("B")], ["", "", ""]) == (["", "?", ""], True)  # which of the buttons, somebody has to see
     find = {"verb": "click", "target": {"role": "button", "name": "Search", "near": "{q}, sliced", "type": "submit"}}  # beside a suggestion
-    box = {"verb": "fill", "target": {"role": "textbox", "name": "Find"}, "value": "{q}"}
+    box = {"verb": "fill", "target": {"role": "textbox", "name": "Find", "type": "search"}, "value": "{q}"}
     assert plan([box, find], ["rye", ""]) == (["rye", ""], True) and plan([click("A"), find], ["", ""]) == ([""], False)
-    assert [ActionRunner._by_name({"verb": "click", "target": {"role": "button", "name": "Pick", "near": n}}, {}, set(), set())["target"].get("near") for n in ("Year:", "Kettle", "{x}:")] == ["Year:", None, None]
+    assert [ActionRunner._by_name({"verb": "click", "target": {"role": "button", "name": "Pick", "near": n}}, {}, set(), set(), set())["target"].get("near") for n in ("Year:", "Kettle", "{x}:")] == ["Year:", None, None]
     goto = lambda to, before="": {"verb": "goto", "value": f"https://x.org{to}", "before": before}  # noqa: E731
     assert plan([goto("/y/2020/towns")], ["https://x.org/y/2024/towns"]) == (["https://x.org/y/2024/towns"], True)
     for vote in "73":  # which number that one has, only the site can say
@@ -212,6 +212,8 @@ def test_what_a_plan_may_hold():
     same = goto("/race/2?sort=size", "/race/2")
     assert plan([goto("/v?id=1")], ["https://x.org/v?id=3"]) == plan([goto("/v?id=1")], ["https://x.org/v?id=77"]) == ([], False)
     assert plan([click("Zinc"), click("B")], ["", ""], {"zinc"}) == (["?", ""], True) and plan([click("Zinc")], ["Iron"], {"zinc"}) == (["Iron"], True)
+    assert plan([{**box, "value": "LHR"}, click("B")], ["", ""]) == plan([goto("/v?id=9", "/u"), click("B")], ["", ""]) == (["?", ""], True)  # a code of the old thing
+    assert plan([{**box, "target": {"role": "textbox", "name": "Note"}}, find], ["rye", ""]) == (["rye"], False)  # only a search box has suggestions beside its button
     assert plan([{**box, "value": "zinc"}, click("B")], ["", ""], {"zinc"}) == (["?", ""], True)
     for near in ("Kettle", "{item}"):  # the quantity of another thing, the button of another thing
         for verb, text in (("fill", "2"), ("click", "")):
@@ -364,14 +366,15 @@ def test_a_total_is_added_up_anew(tmp_path, shop, page):  # noqa: F811
 def test_what_the_planner_names_sends_nothing(tmp_path, shop, page):  # noqa: F811
     page("/kit2", """<h1>Kit</h1><button onclick="o.textContent='Price: $31'">Price of the Kettle</button>
         <button onclick="fetch('/order',{method:'POST'});o.textContent='Price: $8'">Remind me</button><p id=o></p>""")
-    for i, yes in enumerate((True, False)):
+    asked = []
+    for i, how in enumerate(({"commit_approved": True}, {"commit_approved": False}, {"confirm": lambda about: not asked.append(about)})):
         (tmp_path / str(i)).mkdir()
         actor = Planner([{"steps": [("click", ("button", "Price of the Kettle"), "")], "expect": "Price: {answer}", "answer": "$1"}, {"impossible": "enough"}],
                         lambda routes: {"steps": ["Remind me"], "whole": True})
         eng = _eng(tmp_path / str(i), actor)
         assert eng.act(f"On {shop.url}/kit2 tell me the price of the Kettle", f"{shop.url}/kit2", fallback=False).answer == "$31"
-        r = eng.act(f"In {shop.url}/kit2, what about the Pan, how dear is it?", f"{shop.url}/kit2", commit_approved=yes, fallback=False)
-        assert r.reason.startswith("impossible") and not [w for w in shop.writes if w["path"] == "/order"], r.metadata
+        r = eng.act(f"In {shop.url}/kit2, what about the Pan, how dear is it?", f"{shop.url}/kit2", fallback=False, **how)
+        assert not r.ok and "wanted to send" in r.reason and not asked and not [w for w in shop.writes if w["path"] == "/order"], r.metadata
         eng.close()
 
 
@@ -389,6 +392,32 @@ def test_steps_of_one_form_take_one_look(tmp_path, shop, page):  # noqa: F811
     assert eng.act(f"On {shop.url}/sun how many hours are there in Bergen?", f"{shop.url}/sun", fallback=False).answer == "60/5/E"
     r = eng.act(f"In {shop.url}/sun, what are the hours for Lisbon?", f"{shop.url}/sun", fallback=False)
     assert (r.answer, r.model_calls) == ("38/9/W", 3) and time.monotonic() - t < 12, r.metadata
+    eng.close()
+
+
+def test_only_the_steps_that_were_done_are_ticked_off():
+    from compass.act_runner import _planned
+    asked = [({"verb": v}, "?") for v in ("fill", "click", "keep", "keep")]
+    assert [_planned(x, asked) for x in (["fill"], ["fill", "check"], [], ["click"], ["keep"], ["fill", "click", "keep", "keep", "click"])] == [1, 2, 0, 0, 0, 0]
+    assert _planned(["keep"], asked[2:]) == _planned(["keep"] * 3, asked[2:]) == 2
+
+
+def test_a_step_that_was_not_done_is_not_ticked_off(tmp_path, shop, page):  # noqa: F811
+    """Two steps given at once, and the first opened a page: the second never ran."""
+    page("/q", "<h1>Q</h1><a href=/q/1>North</a> <a href=/q/9>South</a>")
+    for i in (1, 9):
+        page(f"/q/{i}", f"<h1>{i}</h1><a href=/q/{i}1>Adults</a> <a href=/q/{i}2>Children</a> <a href=/q/end>Total</a>")
+        for k in (1, 2):
+            page(f"/q/{i}{k}", f"<h1>{i}{k}</h1><a href=/q/{i}{k}t>Total</a>")
+            page(f"/q/{i}{k}t", f"<h1>Total</h1><p>Sum: {i}{k}</p>")
+    page("/q/end", "<h1>Total</h1><p>Sum: 999</p>")
+    click = lambda n: ("click", ("link", n), "")  # noqa: E731
+    actor = Planner([{"steps": [click("North")]}, {"steps": [click("Adults")]}, {"steps": [click("Total")], "expect": "Sum: {answer}", "answer": "1"},
+                     {"note": "SAVED: both", "steps": [click("South"), click("North")]}, {"impossible": "enough"}], lambda routes: {"steps": ["?", "?", ""], "whole": True})
+    eng = _eng(tmp_path, actor)
+    assert eng.act(f"On {shop.url}/q what is the sum for grown-ups in the north?", f"{shop.url}/q", fallback=False).answer == "11"
+    r = eng.act(f"In {shop.url}/q, how many children in the south, in all?", f"{shop.url}/q", fallback=False)
+    assert not r.ok and "NOW:" not in actor.seen[-1] and len(r.metadata["trace"]["steps"]) == 1, r.metadata
     eng.close()
 
 
