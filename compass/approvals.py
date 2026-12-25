@@ -17,11 +17,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from .guards import DEEP_JS
+from .guards import ACTIVE_JS, DEEP_JS
 
 FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
-  // where a control stands among others of the same name: the heading over its row or card, the words of that, and which one of them it is
+  // where a control stands: the heading over its row or card and the words of that, and which one it is of those with its name
   const itemOf = (hit, form) => {
     const boxed = x => x.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName) && !/^(submit|button|image)$/i.test(x.type);
     if (boxed(hit)) hit = goOf(form) || form || hit;  // Enter in a box sends its form
@@ -30,12 +30,12 @@ FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
     const alike = boxed(hit) ? boxed : hit.tagName === 'FORM' ? x => x.tagName === 'FORM' : x => !boxed(x) && x.textContent.length < size && stakeName(x) === mine;
     const twins = allDeep(document, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true],' + CSS.escape(hit.tagName))
       .filter(x => x === hit || !x.contains(hit) && !hit.contains(x) && alike(x)).filter((x, i, all) => x === hit || !(all[i + 1] && x.contains(all[i + 1])));
-    if (twins.length < 2) return '';
     for (const t of twins) for (let x = t; x; x = up(x)) holds.set(x, (holds.get(x) || 0) + 1);
-    const boxes = twins.map(t => { while (up(t) && holds.get(up(t)) === 1) t = up(t); return t; }), at = twins.indexOf(hit);
+    const alone = twins.length < 2, more = t => alone ? said(t, 300) === said(hit, 300) : holds.get(up(t)) === 1;
+    const boxes = twins.map(t => { while (up(t) && more(t)) t = up(t); return t; }), at = twins.indexOf(hit);
     const over = allDeep(document, 'h1,h2,h3,h4,h5,h6,[role=heading],legend,caption').reverse()
-      .find(h => h.compareDocumentPosition(hit) & 4 && !boxes.some(b => b.contains(h)));
-    return (over ? said(over, 80) + ': ' : '') + said(boxes[at], 300) + ` (number ${at + 1} of ${twins.length})`;
+      .find(h => h.compareDocumentPosition(hit) & 4 && (alone || !boxes.some(b => b.contains(h))));
+    return (over ? said(over, 80) + ': ' : '') + said(boxes[at], 300) + (alone ? '' : ` (number ${at + 1} of ${twins.length})`);
   };
   const hit = e && e.closest
     ? (closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e)
@@ -142,7 +142,7 @@ class ApprovalPreview:
     attachments: tuple[dict[str, Any], ...] = ()
     dialog: str = ""
     page: str = ""
-    item: str = ""  # the row or card it stands in, where others of the same name stand in theirs
+    item: str = ""  # the heading over it and the row or card it stands in
 
     @property
     def binding_digest(self) -> str:
@@ -162,6 +162,7 @@ class ApprovalPreview:
                 for a in self.attachments
             ],
             "dialog": self.dialog,
+            "page": self.page,
             "item": self.item,
         }
         raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -169,7 +170,7 @@ class ApprovalPreview:
 
     def diff_against(self, other: "ApprovalPreview") -> dict[str, Any]:
         changes: dict[str, Any] = {}
-        for attr in ("action", "effect", "destination", "account", "control", "dialog", "item"):
+        for attr in ("action", "effect", "destination", "account", "control", "dialog", "page", "item"):
             a, b = getattr(self, attr), getattr(other, attr)
             if a != b:
                 changes[attr] = {"approved": a, "live": b}
@@ -339,7 +340,7 @@ def capture_commit_preview(
     if sel:
         raw = tab.on(lambda t: tab._of(tab._in(t, sel).locator(sel).first, FORM_PREVIEW_JS)) or {}
     else:
-        raw = tab.on(lambda t: t.evaluate(f"() => ({FORM_PREVIEW_JS})(document.activeElement || document.body)")) or {}
+        raw = tab.on(lambda t: t.evaluate(f"() => ({FORM_PREVIEW_JS})({ACTIVE_JS})")) or {}
     cur_url = str(raw.get("page") or "")
     if not cur_url:
         try:
