@@ -74,8 +74,8 @@ class Actor:
             self.reads.append(msg)
             read = self.turns.pop(0)["read"] if self.turns and "read" in self.turns[0] else {}
             time.sleep(read.get("sleep", 0))
-            read = read if "answer" in read or "table" in read else {}
-            return {"json": {"result": {k: read.get(k, "") for k in ("answer", "table", "evidence") if k in read or k == "evidence"} if read else None},
+            read = read if {"answer", "table", "worked"} & set(read) else {}
+            return {"json": {"result": {k: read.get(k, "") for k in ("answer", "table", "worked", "how", "of", "evidence") if k in read or k == "evidence"} if read else None},
                     "text": "", "usd": 0.0005, "attempts": 1}
         self.calls += 1
         self.seen.append(msg)
@@ -99,7 +99,7 @@ class Actor:
         if turn.get("impossible"):
             then = {"impossible": turn["impossible"]}
         elif turn.get("done") and not steps:
-            then = {**{k: turn[k] for k in ("answer", "table") if k in turn}, "evidence": turn.get("evidence", ""), "params": params}
+            then = {**{k: turn[k] for k in ("answer", "table", "worked", "how", "of") if k in turn}, "evidence": turn.get("evidence", ""), "params": params}
         else:
             then = {"steps": steps, "expect": turn.get("expect", ""), "answer": turn.get("answer", ""), "last": bool(turn.get("last")), "params": params}
         data = {"note": "", "then": then}

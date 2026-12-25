@@ -165,6 +165,7 @@ ACT_SCHEMA = _obj(note=_TEXT, then={"anyOf": [
         expect=_TEXT, answer=_TEXT, last={"type": "boolean"}, params=_TEXTS),
     _obj(answer=_TEXT, evidence=_TEXT, params=_TEXTS),
     _obj(table=several.SCHEMA, evidence=_TEXT, params=_TEXTS),
+    _obj(**several.WORKED, evidence=_TEXT, params=_TEXTS),
     _obj(impossible=_TEXT)]})
 
 READ_SYSTEM = """You read the result of a browser task whose steps have just been done. You see the page's text as it is now. Reply with JSON only, on one line without spaces between its parts.
@@ -174,7 +175,8 @@ READ_SYSTEM = """You read the result of a browser task whose steps have just bee
 - `evidence`: the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. A line like Box "Result": 42 is what a text box on the page holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; it is a line as well.
 """ + several.HELP
 
-READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT)]})
+READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT),
+                                      _obj(**several.WORKED, evidence=_TEXT)]})
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
@@ -297,16 +299,18 @@ def same_text(text: str) -> str:
     return hashlib.sha256(squash(text).encode()).hexdigest()[:16]
 
 
+A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+
+
 def best_by_place(skill: dict, again: bool = False) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
     one may well stand first because the list is in that order. ``again``: the same question later: then only steps that put it in order count."""
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
-    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-    of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
-    column = bool(of) and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
+    of = {_low(x) for x in A_BEST.findall(str(skill.get("summary") or ""))}
+    column = bool(of) and of <= {_low(x) for x in A_BEST.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
     ways = [[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]]
-    if not of or not column and best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
+    if not of or not column and A_BEST.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
         return False
     if again:
         return not el.get("asked") and not re.search(r"(?<![a-z])(?:sort|rank|order(?:ed)?(?=[ _-]?by|=(?!\d))|(?:low|high|cheap)est(?![a-z])|(?:low|high)\W+(?:to\W+)?(?:low|high)(?![a-z])|(?:a|de)sc(?:ending)?(?![a-z]))", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
@@ -1323,6 +1327,9 @@ class ActionRunner:
                 line = " | ".join(rows_[0]) if rows_ else ""
             if not rows_:
                 return None, "", ""
+            if spec.get("work"):
+                said = choose.worked_again(spec["work"], rows_[0])
+                return (said, line, "worked") if said else (None, "", "")
             table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows_}
             tab.table = several.as_data(table)
             return several.in_words(table), line, "table"
@@ -1996,6 +2003,11 @@ class ActionRunner:
             if cut := tab.recut(lost) if lost else {}:  # whole titles, known from the pictures
                 data["table"]["rows"] = [[cut.get(_low(v), v) for v in r] for r in data["table"]["rows"]]
             lines, why = several.lines_of(data["table"], str(data.get("evidence") or ""), tab.state()[1], whole_at, self._elsewhere_said(tab))
+            if (how := data["table"].get("how")) and not why:
+                try:
+                    data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
+                except ValueError as exc:
+                    return False, str(exc)
             why = why or self._to_the_end(tab, data["table"], lines)
             return not why, why
         if self._verdict(tab, str(data.get("answer") or "")):
@@ -2021,7 +2033,7 @@ class ActionRunner:
         if answer and _low(answer) not in _low(evidence) and (said := _as_said(answer, evidence)):
             answer = data["answer"] = said
         if answer and not (_low(answer) in _low(evidence) or len(answer.split()) > 6):
-            return False, "the answer is not in the evidence line; for facts from several lines give `table`"
+            return False, "the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
                 (answer and _low(answer) in _low(evidence) and whole_at(answer, evidence) < 0):
@@ -2087,6 +2099,8 @@ class ActionRunner:
             else:
                 known["cells"] = [[self._cell(tab, v, x, where, [], text) for v, x in zip(rows[0], lines[0])]] if all(rows[0]) else None
                 evidence = " | ".join(dict.fromkeys(filter(None, lines[0])))
+            if table.get("work"):
+                tab.table, answer = None, squash(str(data["answer"]))
         elif (all_of_it := tab.uncut([answer]).get(answer)):
             known = {**where(answer), "as_shown": answer}
             answer = all_of_it
@@ -2482,6 +2496,10 @@ class ActionRunner:
         """The same for an answer of several values: each fact by itself, or a list by the block that repeats."""
         table = out["table"]
         spec: dict[str, Any] = {"kind": "several", "names": [templatize(n, params) for n in table["names"]]}
+        if work := table.get("work"):  # "than the cheapest one": which one that is, the model says each time. From 0 it is not told what was counted
+            if not work["sign"] or A_BEST.search(task) or any("text" in c for r in out.get("cells") or [] for c in r):
+                return spec
+            spec["work"] = work
         if out.get("cells"):
             if several.decides(task, params.values()) and any("text" in c for r in out["cells"] for c in r):
                 return spec  # one of the things the task names may be the answer: the model decides each time

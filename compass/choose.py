@@ -148,3 +148,64 @@ def checked(pick: Any, names: list[str]) -> list[dict[str, str]]:
             by = str(p.get("by") or "").strip()
             out.append({"by": next((n for n in names if n.lower() == by.lower()), by), "how": p["how"], "value": str(p.get("value") or "").strip()})
     return out
+
+
+_CLOCK = re.compile(r"(\d{1,3}):([0-5]\d)(?::([0-5]\d))?")
+_HOURS = re.compile(r"(\d+) ?h(?:rs?|ours?)?\.?(?:,? ?(\d+) ?m(?:ins?|inutes?)?\.?)?|(\d+) ?m(?:ins?|inutes?)\.?", re.I)
+
+
+def _lengths(texts: list[str]) -> list[float] | None:
+    """Lengths of time ("16:49", "2 h 35 min") in the smallest unit they are written with, when all are written alike."""
+    if all(m := [_CLOCK.fullmatch(t.strip()) for t in texts]) and len({x[3] is None for x in m}) == 1:
+        return [int(x[1]) * 60 + int(x[2]) if x[3] is None else int(x[1]) * 3600 + int(x[2]) * 60 + int(x[3]) for x in m]
+    if all(m := [_HOURS.fullmatch(t.strip()) for t in texts]):
+        return [int(x[1] or 0) * 60 + int(x[2] or x[3] or 0) for x in m]
+    return None
+
+
+def _sum(how: str, texts: list[str]) -> tuple[float, str, int, str]:
+    """The difference or total of what ``texts`` say, the unit of it, its decimals and the decimal mark."""
+    if (times := _lengths(texts)) is not None:
+        nums, unit, mark, places = times, "time", ".", 0
+    else:
+        nums, unit, mark = amounts(texts)
+        ends = [re.search(rf"(?:{re.escape(mark)}(\d+))?$", n)[1] or "" for t in texts for n in _NUM.findall(t)]
+        if None in nums or unit != "date" and len(ends) != len(texts) or unit == "date" and how == "total":
+            raise ValueError("they are not one number each")
+        places = 0 if unit == "date" else max(map(len, ends))
+    return round(sum(nums) if how == "total" else nums[0] - nums[1], places), unit, places, mark
+
+
+def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
+    """Does ``answer`` come out of ``texts``? Returns what a repeat needs to work it out again. Raises ValueError, in words, if not."""
+    if len(texts) < 2 or how != "total" and len(texts) != 2 or not all(texts):
+        raise ValueError("a difference is of two values, a total of two or more")
+    given = _NUM.findall(answer)
+    if len(given) != 1 or ":" in answer:
+        raise ValueError(f"`worked` {answer[:40]!r} is not one number; give it in the unit that the task asks for")
+    try:
+        out, unit, _, mark = _sum(how, texts)
+    except ValueError as exc:
+        raise ValueError(f"the {how} cannot be worked out: {exc}") from None
+    try:
+        mark = _mark(given)
+    except ValueError:
+        pass  # "1.234" is written as the page writes it
+    for scale in (1, 60, 3600) if unit == "time" else (1,):
+        if abs(out / scale - _value(given[0], mark)) < 1e-6:
+            return {"how": how, "scale": scale, "unit": unit, "sign": (out > 0) - (out < 0), "said": answer.replace(given[0], "{}", 1)}
+    raise ValueError(f"the {how} of {' and '.join(texts)} is not {answer[:40]}")
+
+
+def worked_again(work: dict[str, Any], texts: list[str]) -> str | None:
+    """The same sum for other values. None when they are of another kind, or when it comes out the other way round."""
+    try:
+        out, unit, places, mark = _sum(work["how"], texts)
+    except ValueError:
+        return None
+    out, places = out / work["scale"], 2 if work["scale"] > 1 else places
+    if unit != work["unit"] or not out or (out > 0) != (work["sign"] > 0) or abs(out - round(out, places)) > 1e-6:
+        return None
+    said = f"{out:{',' if any(re.search(r'[0-9][ .,][0-9]{3}(?![0-9])', t) for t in texts) and unit != 'date' else ''}.{places}f}"
+    said = said.rstrip("0").rstrip(".") if work["scale"] > 1 else said
+    return work["said"].replace("{}", said.translate({44: ".", 46: ","}) if mark == "," else said, 1)

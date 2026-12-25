@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from compass.act_agent import AgentActions
-from compass.choose import amounts, choose
+from compass.choose import amounts, choose, worked, worked_again
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_long_lists import paged, said, things, words
 from tests.test_compass_several import _go, page, shop  # noqa: F401
@@ -120,3 +120,34 @@ def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     again = acts.start(task, f"{shop.url}/l-1")
     assert again["ok"] and again["answer"] == out["answer"]
     eng.close()
+
+
+@pytest.mark.parametrize("how, of, answer, again, then", [
+    ("difference", ["16:49", "14:07"], "162", ["18:52", "14:48"], "244"),
+    ("difference", ["16:49", "16:07"], "42 minutes", ["16:49", "14:49"], "120 minutes"),
+    ("difference", ["16:49", "14:07"], "2.7", ["16:49", "14:49"], "2"),
+    ("difference", ["16:49", "14:07"], "2.7", ["16:49", "14:08"], None),  # it does not come out even in hours
+    ("difference", ["2 h 35 min", "50 min"], "105", ["3 h", "2h 5min"], "55"),
+    ("difference", ["1:02:10", "58:10"], None, None, None),
+    ("difference", ["16:49", "4:07 PM"], None, None, None),
+    ("difference", ["$44.50", "$31.00"], "13.5", ["$1,044.50", "$31.00"], "1,013.50"),
+    ("difference", ["$44.50", "$31.00"], "$13.50", ["\u20ac44.50", "\u20ac31.00"], None),  # another currency
+    ("difference", ["$44.50", "$31.00"], "$13.50", ["$31.00", "$44.50"], None),  # the other one is dearer now
+    ("difference", ["$44.50", "\u20ac31.00"], "13.50", None, None),
+    ("difference", ["12,50 \u20ac", "7,20 \u20ac"], "5,30 \u20ac", ["1.012,50 \u20ac", "7,20 \u20ac"], "1.005,30 \u20ac"),
+    ("difference", ["1.85 m", "185 cm"], "0", None, None),
+    ("difference", ["8 May 2024", "1 May 2024"], "7", ["2 March 2024", "28 February 2024"], "3"),
+    ("difference", ["1,234", "234"], "1000", ["900", "100"], "800"),
+    ("total", ["$5.25", "$5.25", "$1.00"], "$11.50", ["$5.25", "$5.25", "$2.00"], "$12.50"),
+    ("total", ["45 min", "1 h 30 min"], "135", ["45 min", "1 h"], "105"),
+    ("total", ["5", "5"], "11", None, None),
+    ("total", ["5 of 10", "6 of 10"], "11", None, None),
+    ("total", ["5"], "5", None, None),
+    ("difference", ["5", "3"], "2:00", None, None),
+])
+def test_a_sum_is_worked_out_again(how, of, answer, again, then):
+    if again is None:
+        with pytest.raises(ValueError):
+            worked(how, of, answer or "242")
+    else:
+        assert worked_again(worked(how, of, answer), again) == then
