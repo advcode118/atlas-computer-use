@@ -975,7 +975,7 @@ class ActionRunner:
             try:
                 if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "no need to wait"}
-                elif (was := step.get("of") or exact and step.get("same")) and not tab.wait_until(lambda _u, t: same_text(t) == was, 2.0):  # noqa: B023
+                elif (was := step.get("of") or (exact or skill.get("held")) and step.get("same")) and not tab.wait_until(lambda _u, t: same_text(t) == was, 2.0):  # noqa: B023
                     ok, why, info = False, "list_changed", {}
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "not in the way"}
@@ -1196,7 +1196,7 @@ class ActionRunner:
         for i, (who, step) in picked.items():
             picks[who] = {**picks.pop(who, {}), str(i): step["target"]}
         skill["picks"] = dict(list(picks.items())[-PICKS:])
-        self.eng.store.save_action_skill(skill)
+        self.eng.store.save_action_skill({k: v for k, v in skill.items() if k != "held"})
 
     def _keep_again(self, tab: Tab, skill: dict, step: dict, values: dict, by_position: bool, exact: bool) -> bool:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
@@ -2424,10 +2424,10 @@ class ActionRunner:
             # No word may say so ("the account paying over 8%"). When the same is asked again, what the task does not name is taken
             # only on a page that says what it said, and so is one of those it compares, and what follows on a page that was left again.
             said = _low((row["verb"] != "choose" and (row.get("target") or {}).get("name")) or value)
-            to = without_tokens(address(_path_key(row.get("url_after") or "")))
-            again = to != step["before"] and to in {s.get("before") for s in steps}
+            to = _path_key(row.get("url_after") or "")
+            again = bool(to) and to != row.get("before") and any(s.get("before") and _path_matches(s["before"], row["url_after"], params) for s in steps)
             if again or (row["verb"] in ("click", "check", "choose") or row.get("linked") or row["verb"] == "press" and (target or {}).get("role") in ("link", "button")) and not (
-                    row.get("_own") or DISMISS.fullmatch(said) and not step["after"].get("url")) and (not said or not says_name(task, said) or A_PICK.search(re.sub("(?i)interest", "", task)) or _COMPARES.search(task)):
+                    row.get("_own") or DISMISS.fullmatch(said) and "url" not in step["after"]) and (not said or not says_name(task, said) or A_PICK.search(re.sub("(?i)interest", "", task)) or _COMPARES.search(task)):
                 step["same"] = row.get("_from")
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
@@ -2455,8 +2455,8 @@ class ActionRunner:
                 for k in ("before", "url"):
                     for unit, gap in units.items() if isinstance(where.get(k), str) else ():
                         where[k] = re.sub(r"(?<==)" + re.escape(unit) + r"(?=&|$)", lambda _m, gap=gap: gap, where[k], flags=re.I)
-                    for key, holds in composed.items() if isinstance(where.get(k), str) else ():
-                        where[k] = re.sub(rf"(?<=[?&]){re.escape(key)}=[^&]*", lambda _m, key=key, holds=holds: f"{key}={holds}", where[k])
+                    for box, holds in composed.items() if isinstance(where.get(k), str) else ():
+                        where[k] = re.sub(rf"(?<=[?&]){re.escape(box)}=[^&]*", lambda _m, box=box, holds=holds: f"{box}={holds}", where[k])
                     if isinstance(where.get(k), str):
                         where[k] = open_words(open_fields(where[k], fields), beside)
             if row["verb"] == "fill" and v_name and len(value) > 2:

@@ -573,10 +573,32 @@ def test_the_same_task_with_its_route_named_by_the_agent_is_the_same_task(tmp_pa
     say = f"On {shop.url}/w: what is the fee for the account paying over 8%?"
     r = eng.act(say, f"{shop.url}/w", fallback=False)
     assert r.answer == "$3"
+    agent, sid = AgentActions(eng), eng.store.all_action_skills()[0]["skill_id"]
+    out = agent.start(say, f"{shop.url}/w", skill_id=sid)
+    assert (out["answer"], out["source"]) == ("$3", "action_template_replay"), out  # and no less is asked of its answer
     world(2, 9)
-    agent = AgentActions(eng)
     for sid in ("", eng.store.all_action_skills()[0]["skill_id"]):
         out = agent.start(say, f"{shop.url}/w", skill_id=sid)
         assert out["status"] == "driving" and not out.get("answer"), out
         agent.close(out["session_id"])
+    eng.close()
+
+
+def test_going_back_to_a_list_whose_address_holds_a_code(tmp_path, shop, page):  # noqa: F811
+    """What Rye said decided on Naan. The code of the city goes with the city, and the task is still known by its own words."""
+    def world(rye):
+        page("/w", "<h1>Accounts</h1><form action=/w/list><select name=city aria-label=City><option>-<option value=BOS>Boston</select><button>Go</button></form>")
+        page("/w/list", f"<h1>List</h1><p>Rye now {rye}%</p><p><a href=/w/rye>Rye</a></p><p><a href=/w/naan>Naan</a></p>")
+        page("/w/rye", f"<h1>Rye</h1><p>Rate: {rye}%</p><p>Fee: $3</p>")
+    page("/w/naan", "<h1>Naan</h1><p>Fee: $4</p>")
+    world(2)
+    turns = [{"steps": [("choose", ("combobox", "City"), "Boston"), ("click", ("button", "Go"), "")]}, {"steps": [("click", ("link", "Rye"), "")]}, {"steps": [("back", None, "")]},
+             {"steps": [("click", ("link", "Naan"), "")], "expect": "Fee: {answer}", "answer": "$4", "params": {"city": "Boston"}}]
+    eng = _eng(tmp_path, Actor([*turns, {"impossible": "only looking"}]))
+    ask = lambda: eng.act(f"On {shop.url}/w in Boston: what is the fee of Rye if it pays over 8%, else of Naan?", f"{shop.url}/w", fallback=False)  # noqa: E731
+    assert ask().answer == "$4"
+    r = ask()
+    assert (r.answer, r.model_calls, r.metadata["route"]) == ("$4", 0, "exact"), r.metadata
+    world(9)
+    assert ask().answer is None
     eng.close()

@@ -855,7 +855,7 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
 ITS_LABEL = "e => e.closest('label') || e.labels[0]"
 
 # What stands in the boxes of the form that this is the only button of.
-OWN_FORM_JS = """(e) => { const its = e.form ? [...e.form.elements] : [], sends = its.filter(x => ['submit', 'image'].includes(x.type));
+OWN_FORM_JS = """(e) => { const its = e.form ? [...e.form.elements] : [], sends = its.filter(x => x.type === 'submit').concat(e.form ? [...e.form.querySelectorAll('input[type=image]')] : []);
   return sends.length === 1 && sends[0] === e ? its.filter(x => x !== e && x.type !== 'hidden' && !x.readOnly && typeof x.value === 'string').map(x => x.value) : []; }"""
 
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
