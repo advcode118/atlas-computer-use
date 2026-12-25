@@ -43,18 +43,19 @@ DEEP_JS = r"""
   // what is put into a component's slots from outside ("<x-button>Save</x-button>")
   const slotText = e => [...e.querySelectorAll('slot')].flatMap(s => s.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.data : n.innerText || n.textContent || '').join(' ');
   const textDeep = x => [x.innerText || x.textContent || '', slotText(x), ...rootsIn(x).map(rootText)].filter(t => t.trim()).join('\n');
+  const stakeName = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : textDeep(x).replace(/\s+/g, ' ').trim().slice(0, 200)) || x.title || '').trim();
+  const goOf = form => form && allDeep(form, 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]')[0];
 """
 
 # What a control is and stands in: enough to tell what pressing it would do.
 STAKES_JS = "(e) => {" + DEEP_JS + r"""
   const txt = (x, n) => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim().slice(0, n);
-  const label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x, 200)) || x.title || '').trim();
   const hit = closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
   const form = hit.form || closestDeep(hit, 'form'), box = closestDeep(hit, 'dialog,[role=dialog],[role=alertdialog]');
-  const go = form && allDeep(form, 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]')[0];
+  const go = goOf(form);
   const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
-  return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
-    submit: go ? label(go) : '', box: box ? txt(box, 400) : '', field: [hit.getAttribute('aria-label'), hit.getAttribute('placeholder'), hit.labels && hit.labels[0] && hit.labels[0].innerText, hit.getAttribute('name')].filter(Boolean).join(' '),
+  return {name: stakeName(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
+    submit: go ? stakeName(go) : '', box: box ? txt(box, 400) : '', field: [hit.getAttribute('aria-label'), hit.getAttribute('placeholder'), hit.labels && hit.labels[0] && hit.labels[0].innerText, hit.getAttribute('name')].filter(Boolean).join(' '),
     card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
     text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form,
     button: hit.tagName === 'BUTTON' || hit.getAttribute('role') === 'button' || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)};
@@ -70,18 +71,18 @@ _DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|jo
 DOES_FOR_YOU = re.compile(r"^\W*(?:save|send|post|publish|(?:un)?subscribe|follow|delete|vote|donate|buy|pay|(?:create|set|add) (?:an? |my |new )*(?:\w+ )?(?:alert|account|list|reminder))\b", re.I)  # "Save this search" posts to an address that says "search"
 _ANSWERS = re.compile(r"^\W*(?:i )?(?:accept|agree|allow|reject|decline|deny|refuse|ok(?:ay)?|got it|only (?:necessary|essential)|(?:necessary|essential) only|continue without|save (?:my )?(?:choices|preferences|settings))\b", re.I)
 PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
-  const txt = x => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim(), label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x).slice(0, 200)) || x.title || '').trim();
+  const txt = x => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim();
   const hit = closestDeep(e, 'a,button,[role=button],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
   const form = hit.form || closestDeep(hit, 'form') || closestDeep(hit, '[role=form],[role=search],fieldset,section,article'), all = sel => form ? allDeep(form, sel) : [];
   const about = x => [x.getAttribute('aria-label'), x.getAttribute('placeholder'), x.getAttribute('name'), x.id, x.labels && x.labels[0] && x.labels[0].innerText, x.type].filter(Boolean).join(' ');
   const mine = /password|e-?mail|\bphone|\btel\b|first.?name|last.?name|full.?name|your name|surname|address(?!.*(?:ip|url|web))|card.?(?:number|no)|\bcvv|\bcvc\b|message|comment|\breview|feedback|question/i;
   const boxes = all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select'), href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
-  return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
+  return {name: stakeName(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     personal: [...boxes, ...(hit.matches('input,textarea,select') ? [hit] : [])].some(x => ['password', 'email', 'tel', 'file'].includes(x.type) || /^cc-/.test(x.autocomplete || '') || mine.test(about(x))),
     search: hit.matches('input,textarea') && (hit.type === 'search' || hit.matches('[role=combobox],[role=searchbox],[aria-autocomplete=list],[aria-autocomplete=both]') || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
     opens: /^(true|menu|listbox|tree|grid|dialog)$/.test(hit.getAttribute('aria-haspopup') || '') || hit.hasAttribute('aria-expanded') || hit.getAttribute('role') === 'tab' || hit.tagName === 'SUMMARY' ||
-      hit.tagName !== 'A' && /\bdates?\b|calendar|date-?picker|\barriv|\bdepart|check-?(in|out)\b/i.test([label(hit), hit.id, hit.getAttribute('name')].join(' ')),
-    long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(label).filter(Boolean).slice(0, 60),
+      hit.tagName !== 'A' && /\bdates?\b|calendar|date-?picker|\barriv|\bdepart|check-?(in|out)\b/i.test([stakeName(hit), hit.id, hit.getAttribute('name')].join(' ')),
+    long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(stakeName).filter(Boolean).slice(0, 60),
     suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
     cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x);
       const over = x.getAttribute('role') === 'dialog' || x.getAttribute('aria-modal') === 'true' || ['fixed', 'sticky'].includes(getComputedStyle(x).position);

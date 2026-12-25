@@ -53,7 +53,7 @@ _OPENED_ON_ONE = re.compile(r"/(?:delete|remove|destroy|erase|cancel|unsubscribe
 def acts_when_opened(url: str) -> bool:
     at = urlsplit(url)
     m = _OPENED_ON_ONE.search(at.path)
-    if m is None:
+    if m is None or re.search(r"/filters?/", at.path, re.I):
         return False
     # "/docs/v2/delete", "/blog/2025/publish", "/cancel/2024-policy" are about it, and so is "/donate?utm_source=nav"
     names_one = lambda x: re.search(r"\d", x) and not re.fullmatch(r"v\d[\d.]*|(?:19|20)\d\d(?:-[a-z].*)?", x, re.I)  # noqa: E731
@@ -65,16 +65,18 @@ _REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges
 _PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.I)
 
 
-def commits_request(method: str, url: str, navigation: bool) -> bool:
-    """Does the request itself look like a commit? The net under the names, for controls that do not say what they do."""
+def commits_request(method: str, url: str, navigation: bool, by_step: bool = False) -> bool:
+    """Does the request itself look like a commit? The net under the names, for controls that do not say what they do. ``by_step``: it
+    was sent by something that was done on the page, not by the page itself, which may ask for its orders this way."""
     path = urlsplit(url).path
     if method.upper() == "POST" and re.search(r"/(?:place[-_]?order|purchases?|pay|payments?|charges?)/?$", path, re.I):
         return True
-    if re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search", path, re.I) or method.upper() in ("HEAD", "OPTIONS"):
+    if re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search|cookie|consent", path, re.I) or method.upper() in ("HEAD", "OPTIONS"):
         return False
     if method.upper() == "GET":
         return navigation and acts_when_opened(url)
-    return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or acts_when_opened(url) or navigation and bool(_PAGE_POST.search(path))
+    return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or acts_when_opened(url) or navigation and bool(_PAGE_POST.search(path)) \
+        or by_step and bool(re.search(r"/(?:orders?|bookings?|reservations?)/?$", path, re.I))
 
 
 _PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googletagmanager|scorecardresearch|quantserve|hotjar|clarity)\.|bat\.bing\.com/|px\.ads\.linkedin\.com/"
@@ -432,7 +434,7 @@ class Web:
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
         self.held: list[str] | None = None  # while saved steps run ahead: the addresses that act which were refused
-        self._stops = None  # with sends approved: says of a request (method, address, navigation) that it still may not go
+        self._stops = None  # with sends approved: says of a request that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
         self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
         self._goal, self._approved = goal, bool(commit_approved)
@@ -694,8 +696,7 @@ def _guard_for(web: Web, refused: list | None = None):
             except PageError:
                 return route.abort()
         if web._approved and web._stops is not None and (web._acted or request.method.upper() != "GET") and not (
-                request.method.upper() == "GET" and _in_frame(request) or _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)) and web._stops(
-                request.method, request.url, request.is_navigation_request()):
+                request.method.upper() == "GET" and _in_frame(request) or _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)) and web._stops(request):
             if refused is not None and web._acted:  # what a page sends by itself while it opens is no step to say yes to
                 refused.append(f"{request.method} {request.url[:300]}")
             return route.abort()

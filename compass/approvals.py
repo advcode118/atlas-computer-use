@@ -21,18 +21,18 @@ from .guards import DEEP_JS
 
 FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
-  // where a control stands among others of the same name: the words of its own row or card, and the heading over it ("Production: api-server")
-  const itemOf = hit => {
+  // where a control stands among others of the same name: the heading over its row or card, the words of that, and which one of them it is
+  const itemOf = (hit, form) => {
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(hit.tagName) && !/^(submit|button|image)$/i.test(hit.type)) hit = goOf(form) || form || hit;  // Enter in a box sends its form
     const said = (x, n) => norm(textDeep(x)).slice(0, n), up = x => x.parentElement || hostOf(x), holds = new Map();
-    const name = x => said(x, 200) || x.value || x.getAttribute('aria-label') || x.title || '', mine = name(hit);
-    const twins = allDeep(document, 'a,button,[role=button],[role=menuitem],input[type=submit],input[type=button],input[type=image]').filter(x => x === hit || name(x) === mine);
-    if (twins.length < 2 || !twins.includes(hit)) return ['', ''];
+    const mine = stakeName(hit), twins = allDeep(document, 'a,button,[role=button],[role=menuitem],form,input[type=submit],input[type=button],input[type=image]')
+      .filter(x => x === hit || (x.tagName === 'FORM' ? hit.tagName === 'FORM' : stakeName(x) === mine));
+    if (twins.length < 2 || !twins.includes(hit)) return '';
     for (const t of twins) for (let x = t; x; x = up(x)) holds.set(x, (holds.get(x) || 0) + 1);
-    const box = t => { while (up(t) && holds.get(up(t)) === 1) t = up(t); return t; };
-    const text = said(box(hit), 300), alike = twins.filter(t => said(box(t), 300) === text);
-    const over = allDeep(document, 'h1,h2,h3,h4,h5,h6,[role=heading],legend,caption').filter(h => h.compareDocumentPosition(hit) & 4 && !box(hit).contains(h)).pop();
-    const place = of => ` (number ${of.indexOf(hit) + 1} of ${of.length} alike)`;
-    return [(over ? said(over, 80) + ': ' : '') + text + (alike.length > 1 ? place(alike) : ''), place(twins)];
+    const boxes = twins.map(t => { while (up(t) && holds.get(up(t)) === 1) t = up(t); return t; }), at = twins.indexOf(hit);
+    const over = allDeep(document, 'h1,h2,h3,h4,h5,h6,[role=heading],legend,caption').reverse()
+      .find(h => h.compareDocumentPosition(hit) & 4 && !boxes.some(b => b.contains(h)));
+    return (over ? said(over, 80) + ': ' : '') + said(boxes[at], 300) + ` (number ${at + 1} of ${twins.length})`;
   };
   const hit = e && e.closest
     ? (closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e)
@@ -108,9 +108,13 @@ FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
     fields,
     files,
     dialog: dialog ? norm(textDeep(dialog)).slice(0, 300) : '',
-    item: hit && hit !== document.body ? itemOf(hit) : ['', ''],
+    item: hit && hit !== document.body ? itemOf(hit, form) : '',
   };
 }"""
+
+
+# A clock in a row ("running 1m 2s", "0:42 left", "3 minutes ago") is no part of what is said yes to. "09:00" is: it may be the slot to book.
+_RUNS = re.compile(r"(?i)\b(?:(?:\d+ ?(?:d|h|hrs?|hours?|m|mins?|minutes?),? )*\d+ ?(?:s|secs?|seconds?)|(?:\d+|an?|one) ?[a-z]+(?= (?:ago|left|remaining)\b)|\d+:\d\d:\d\d|0?0:\d\d|\d+:\d\d(?= (?:ago|left|remaining|elapsed)))\b")
 
 
 class ApprovalError(ValueError):
@@ -329,18 +333,10 @@ def capture_commit_preview(
 ) -> ApprovalPreview:
     """Inspect the live form/dialog on ``tab`` to build a cryptographically bound ``ApprovalPreview``."""
     # An error here stops the step: nobody can say yes to what could not be read.
-    def look() -> dict[str, Any]:
-        if sel:
-            return tab.on(lambda t: tab._of(tab._in(t, sel).locator(sel).first, FORM_PREVIEW_JS)) or {}
-        return tab.on(lambda t: t.evaluate(f"() => ({FORM_PREVIEW_JS})(document.activeElement || document.body)")) or {}
-    raw = look()
-    item, place = raw.get("item") or ("", "")
-    if re.search(r"(?i)\d ?(?:s|sec|secs|seconds?)\b|\d:\d\d| ago\b", item):  # a clock may run in it: what runs is no part of what is said yes to
-        tab.on(lambda t: t.wait_for_timeout(1100))
-        raw = look()
-        was, now = ([re.sub(r"(?i)\b(?:\d+|an?|one) ?[a-z]+ ago\b", "\u2026 ago", x).split(" ")] for x in (item, (raw.get("item") or ("", ""))[0]))
-        item = " ".join(b if a == b else "\u2026" for a, b in zip(was[0], now[0])) if len(was[0]) == len(now[0]) else " ".join(now[0])
-        item += place if "\u2026" in item else ""  # without what runs another row may read the same
+    if sel:
+        raw = tab.on(lambda t: tab._of(tab._in(t, sel).locator(sel).first, FORM_PREVIEW_JS)) or {}
+    else:
+        raw = tab.on(lambda t: t.evaluate(f"() => ({FORM_PREVIEW_JS})(document.activeElement || document.body)")) or {}
     cur_url = str(raw.get("page") or "")
     if not cur_url:
         try:
@@ -377,7 +373,7 @@ def capture_commit_preview(
         attachments=tuple(merged_att),
         dialog=str(raw.get("dialog") or "")[:300],
         page=cur_url,
-        item=item,
+        item=_RUNS.sub("\u2026", str(raw.get("item") or "")),
     )
 
 

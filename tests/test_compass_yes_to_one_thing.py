@@ -10,6 +10,7 @@ import pytest
 from compass import Compass
 from compass.act_agent import AgentActions
 from compass.actions import _path_matches, without_tokens
+from compass.approvals import _RUNS
 from compass.guards import commits_request
 from compass.spend import BudgetedOpenAITransport, SpendLedger
 from tests.test_compass_actions import Actor
@@ -70,6 +71,7 @@ def test_nothing_that_acts_by_being_opened_without_leave(run):
     ("/delete/42", True), ("/items/42/delete", True), ("/unsubscribe?user=7", True), ("/delete.php?id=4", True), ("/orders/A-17/cancel/", True),
     ("/vote?id=3&how=up", True), ("/cancel/9f2c-11", True), ("/help/cancel?hl=en", False), ("/docs/v2/delete", False), ("/blog/2025/publish", False),
     ("/cancel/2024-policy", False), ("/donate?utm_source=nav&utm_id=4", False), ("/wiki/Transfer?oldid=999", False), ("/vote?page=2", False),
+    ("/filters/remove?item=red", False),
     ("/help/cancel", False), ("/unsubscribe", False), ("/wiki/Delete_(C%2B%2B)", False), ("/how-to-cancel-42", False), ("/cart/remove/3", False), ("/donate", False)])
 def test_addresses_that_act(url, acts):
     assert commits_request("GET", "https://a.example" + url, True) is acts and not commits_request("GET", "https://a.example" + url, False)
@@ -109,7 +111,7 @@ def test_the_same_name_in_another_part_of_the_page(tmp_path, site):  # noqa: F81
         ag.close(sid)
 
 
-@pytest.mark.parametrize("clock", ["running ${n}s", "00:${n + 10} left", "updated ${n} seconds ago"])
+@pytest.mark.parametrize("clock", ["running ${n}s", "00:${n + 10}", "04:${n + 10} left", "updated ${n} seconds ago", "elapsed ${n > 2 ? '1m ' + n : 59}s"])
 def test_a_clock_in_the_row_does_not_undo_a_yes(tmp_path, site, clock):  # noqa: F811
     rows = "".join(f"<div><span>Build</span> <i class=t></i> {DELETE.format(i)}</div>" for i in (0, 1))
     tick = f"<script>let n=1;const f=()=>{{n++;document.querySelectorAll('.t').forEach(x=>x.textContent=`{clock}`)}};f();setInterval(f,700)</script>"
@@ -122,6 +124,43 @@ def test_a_clock_in_the_row_does_not_undo_a_yes(tmp_path, site, clock):  # noqa:
         assert ag.step(sid, [{"verb": "click", "el": 1}], confirmed=True)["status"] != "approval_required"
         assert [x for x in log if "items" in x] == ["DELETE /api/items/1"]
         ag.close(sid)
+
+
+@pytest.mark.parametrize("control, step", [
+    ("<button aria-label=Delete onclick=\"fetch('/api/items/{0}',{{method:'DELETE'}})\">Remove {0}</button>", ("click", "")),
+    ("<form action='/api/items/{0}' method=post><input aria-label=Name value={0}><button>Delete</button></form>", ("press", "Enter")),
+    ("<form action='/api/items/{0}' method=post><input aria-label=Name value=x><button>Delete</button></form>", ("press", "Enter")),
+])
+def test_a_yes_to_one_control_however_it_is_named_and_used(tmp_path, site, control, step):  # noqa: F811
+    cards = "".join(f"<div><h3>{n} base</h3><p>eu</p>{control.format(n)}</div>" for n in ("draft", "prod"))
+    url, log = site(lambda p, q, _: "<h1>Items</h1>" + cards)
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([]))) as e:
+        ag = AgentActions(e)
+        s = ag.start("Manage items", url, allow_sends=True)
+        sid, at = s["session_id"], [0, 1] if step[0] == "click" else [0, 2]
+        first, other = ag.step(sid, [{"verb": step[0], "el": at[1], "value": step[1]}]), ag.step(sid, [{"verb": step[0], "el": at[0], "value": step[1]}], confirmed=True)
+        assert first["status"] == other["status"] == "approval_required" and not [x for x in log if "items" in x]
+        assert "Items: prod base eu" in str(first["confirm"]) and "draft" not in str(first["confirm"])
+        ag.close(sid)
+
+
+def test_the_time_of_a_slot_is_what_is_said_yes_to():
+    assert _RUNS.sub("~", "Dr. Smith 09:00 AM Book") == "Dr. Smith 09:00 AM Book" and _RUNS.sub("~", "Slot 10:30 - 11:00") == "Slot 10:30 - 11:00"
+    assert _RUNS.sub("~", "Job 42 running 1h 2m 3s Stop") == "Job 42 running ~ Stop" and _RUNS.sub("~", "Lot 7, 3 days left") == "Lot 7, ~ left"
+
+
+@pytest.mark.parametrize("does", ["fetch('/api/search/orders',{method:'POST'})", "fetch('/api/consent/accept?uid=123',{method:'POST'})"])
+def test_a_search_or_a_cookie_notice_is_not_asked_about(run, does):
+    asked, sent = run(f"<h1>Page</h1><button onclick=\"{does}\">Go</button>", click("Go"))
+    assert not asked and sent
+
+
+def test_a_link_in_an_app_may_ask_for_its_page(run):
+    link = "<a href='/subscribe' onclick=\"event.preventDefault();fetch('/api/graphql',{{method:'POST',body:'{}'}})\">Subscribe</a>"
+    asked, sent = run("<h1>Page</h1>" + link.format("query Plans"), click("Subscribe", "link"))
+    assert not asked and sent
+    asked, sent = run("<h1>Page</h1>" + link.format("mutation Join"), click("Subscribe", "link"))
+    assert asked and not sent
 
 
 def test_going_to_an_address_that_acts_is_asked_about(tmp_path, site):  # noqa: F811
@@ -175,6 +214,8 @@ def test_a_code_to_get_in_is_not_kept(tmp_path, site):  # noqa: F811
         assert e.act("Open the dashboard and tell me the balance", url, fallback=False).answer == "$42"
         a.turns = [{"done": True, "answer": "$42", "evidence": "Balance: $42"}]
         assert not e.act("What is the balance?", f"{url}dash?token={code}", fallback=False).learned
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.SflKxwRJSMeKKF2QT4"
+    assert all("{*}" in without_tokens(f"/x?{k}={jwt}") for k in ("token", "auth_token", "session_token", "sid", "auth"))
     for value, hidden in (("abc123def456.sig789xyz", True), ("abc%2Bdef%2F123%3D", True), ("ethereum", False)):
         assert ("{*}" in without_tokens("/x?token=" + value)) is hidden
     assert without_tokens("/x?session=2024-25-winter") == "/x?session=2024-25-winter"

@@ -42,7 +42,7 @@ from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
-from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
+from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
@@ -1492,7 +1492,7 @@ _SECRET_PARAM = re.compile(r"([?&](?:[\w-]*token|session\w*|sid|auth\w*|api[_-]?
 
 def without_tokens(url: str) -> str:
     """An address as it may be kept: the code of a sign-in in it is not, and is not looked at when it is compared either (see _path_matches)."""
-    code = lambda m: _TOKEN.fullmatch(m[2]) or not re.match(r"[?&](?:session|sid|auth)", m[1], re.I) and re.fullmatch(  # noqa: E731 - "session=2024-25-winter"
+    code = lambda m: _TOKEN.fullmatch(m[2]) or re.fullmatch(r"[\w-]{8,}\.[\w.-]{8,}", m[2]) or not re.match(r"[?&](?:session|sid|auth)", m[1], re.I) and re.fullmatch(  # noqa: E731 - "session=2024-25-winter"
         r"(?=.*\d)(?=.*[a-z]).{12,}", unquote(m[2]), re.I)
     return _SECRET_PARAM.sub(lambda m: m[1] + "{*}" if code(m) else m[0], url)
 
@@ -2192,13 +2192,15 @@ class Tab:
                 return loc.evaluate(script, arg, timeout=8000)  # it is there; the page was busy
             raise Gone("the element is gone from the page") from None
 
-    def stops(self, method: str, url: str, navigation: bool) -> bool:
+    def stops(self, request: Any) -> bool:
         """With sends allowed: is this one that is asked about first, and nobody has been?"""
-        if self.cleared or method.upper() in ("HEAD", "OPTIONS"):
+        method, path = request.method.upper(), urlsplit(request.url).path
+        if self.cleared or method in ("HEAD", "OPTIONS"):
             return False
-        path = urlsplit(url).path
-        done = method.upper() != "GET" and self.web._acted and not _STATISTICS.search(path)  # sent by a step, not by the page as it opens
-        return commits_request(method, url, navigation) or done and (self._link or re.search(r"/(?:orders?|bookings?|reservations?)/?$", path, re.I) is not None)
+        by_step = method != "GET" and self.web._acted
+        if by_step and self._link and not _STATISTICS.search(path) and (not _SEARCHY.search(path) or _also_acts(request)):
+            return True  # a link with the name of a commit sends something
+        return commits_request(method, request.url, request.is_navigation_request(), by_step)
 
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
         """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
@@ -3451,7 +3453,7 @@ def names_in(task: str) -> set[str]:
     """What a task names: its numbers and capitalised words, but for one that only starts a sentence."""
     rest = _URL_IN_TEXT.sub(" ", task)
     starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?:]\s+)([^\W\d_]\w*)", rest)}
-    return {_low(w) for w in re.findall(r"\d+(?:[.,]\d+)+[\w'’-]*|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+    return {_low(w) for w in re.findall(r"[^\W\d_]*\d+(?:[.,]\d+)+[\w'’-]*|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
 
 
 def says_name(text: str, name: str) -> bool:
