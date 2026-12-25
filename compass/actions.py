@@ -1492,7 +1492,9 @@ _SECRET_PARAM = re.compile(r"([?&](?:[\w-]*token|session\w*|sid|auth\w*|api[_-]?
 
 def without_tokens(url: str) -> str:
     """An address as it may be kept: the code of a sign-in in it is not, and is not looked at when it is compared either (see _path_matches)."""
-    return _SECRET_PARAM.sub(lambda m: m[1] + ("{*}" if _TOKEN.fullmatch(m[2]) or m[2].startswith("eyJ") else m[2]), url)
+    code = lambda m: _TOKEN.fullmatch(m[2]) or not re.match(r"[?&](?:session|sid|auth)", m[1], re.I) and re.fullmatch(  # noqa: E731 - "session=2024-25-winter"
+        r"(?=.*\d)(?=.*[a-z]).{12,}", unquote(m[2]), re.I)
+    return _SECRET_PARAM.sub(lambda m: m[1] + "{*}" if code(m) else m[0], url)
 
 
 def hide_in_addresses(text: str, hide: list[str]) -> str:
@@ -2194,8 +2196,9 @@ class Tab:
         """With sends allowed: is this one that is asked about first, and nobody has been?"""
         if self.cleared or method.upper() in ("HEAD", "OPTIONS"):
             return False
-        done = method.upper() != "GET" and self.web._acted  # sent by a step, not by the page as it opens
-        return commits_request(method, url, navigation) or done and (self._link or re.search(r"/(?:orders?|bookings?|reservations?)/?$", urlsplit(url).path, re.I) is not None)
+        path = urlsplit(url).path
+        done = method.upper() != "GET" and self.web._acted and not _STATISTICS.search(path)  # sent by a step, not by the page as it opens
+        return commits_request(method, url, navigation) or done and (self._link or re.search(r"/(?:orders?|bookings?|reservations?)/?$", path, re.I) is not None)
 
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
         """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
@@ -2212,6 +2215,8 @@ class Tab:
                 )
                 self._confirmed_bound(preview, sel=sel, attachments=[meta])
             return
+        if verb == "goto" and self.confirm is not None and not cleared and commits_request("GET", str(value), True):  # asked before the page it is on is left
+            self._confirmed({"action": verb, "why": "the address does something by being opened", "control": str(value)[:300], "page": self.url(), "dialog": ""})
         if verb not in ("click", "press", "click_at", "double_click"):
             return
         if verb == "click_at":
@@ -2261,7 +2266,9 @@ class Tab:
         about_dict: dict[str, Any] | None = None,
         sel: str = "",
         attachments: list[dict[str, Any]] | None = None,
+        said: str = "",
     ) -> None:
+        """``said``: what the page asked or tried to send, which is no longer to be seen on it."""
         payload = about_dict if about_dict is not None else preview.to_dict()
         if not self.confirm(payload):
             raise NeedsConfirm(payload)
@@ -2276,7 +2283,7 @@ class Tab:
             attachments=attachments,
         )
         try:
-            token.consume(live)
+            token.consume(replace(live, dialog=said) if said else live)
         except ApprovalError as exc:
             drifted_about = {
                 **live.to_dict(),
@@ -2442,6 +2449,8 @@ class Tab:
                 try:
                     tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
                 except Exception as exc:  # noqa: BLE001
+                    if s._refusals:
+                        return  # it was held back: see below
                     if "Download is starting" not in str(exc):
                         raise
                     end = time.monotonic() + 15.0  # the address is a file (a PDF, a spreadsheet)
@@ -2543,11 +2552,14 @@ class Tab:
         if self._unasked:
             why, what = "the page asks first", self._unasked[-1]
         if why:  # it was held back, so nothing has happened yet: with a yes the step is done again
-            about = {"action": verb, "why": why, "control": self._control, "page": self.on(lambda tab: tab.url), "dialog": what}
+            preview = None
             with contextlib.suppress(Exception):  # the control may be gone: then the yes is to its name and what the page said
-                about = replace(capture_commit_preview(self, action=verb, effect=why, sel=sel, control=self._control, account=self.account,
-                                                       attachments=self.attachments), dialog=what).to_dict()
-            self._confirmed(about)
+                preview = replace(capture_commit_preview(self, action=verb, effect=why, sel=sel, control=self._control, account=self.account,
+                                                         attachments=self.attachments), dialog=what)
+            if preview is None:
+                self._confirmed({"action": verb, "why": why, "control": self._control, "page": self.on(lambda tab: tab.url), "dialog": what})
+            else:
+                self._confirmed_bound(preview, sel=sel, attachments=self.attachments, said=what)
             self.act(verb, sel, value, sel2, cleared=True)
 
     @staticmethod

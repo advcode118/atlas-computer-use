@@ -53,7 +53,12 @@ _OPENED_ON_ONE = re.compile(r"/(?:delete|remove|destroy|erase|cancel|unsubscribe
 def acts_when_opened(url: str) -> bool:
     at = urlsplit(url)
     m = _OPENED_ON_ONE.search(at.path)
-    return m is not None and bool(m[1] or at.query or re.search(r"/[\w-]*\d[\w-]*$", at.path[:m.start()]))
+    if m is None:
+        return False
+    # "/docs/v2/delete", "/blog/2025/publish", "/cancel/2024-policy" are about it, and so is "/donate?utm_source=nav"
+    names_one = lambda x: re.search(r"\d", x) and not re.fullmatch(r"v\d[\d.]*|(?:19|20)\d\d(?:-[a-z].*)?", x, re.I)  # noqa: E731
+    return bool(names_one((m[1] or "").strip("/")) or names_one(at.path[:m.start()].rpartition("/")[2])
+                or re.search(r"(?:^|&)(?!utm_)(?:id|[a-z]+_id|uid|pid|item|order|user|token|e?mail|key|hash)=.", at.query, re.I))
 
 
 _REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges?|delete|destroy|unsubscribe|subscribe|transfers?|donate)/?$", re.I)
@@ -63,11 +68,13 @@ _PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.
 def commits_request(method: str, url: str, navigation: bool) -> bool:
     """Does the request itself look like a commit? The net under the names, for controls that do not say what they do."""
     path = urlsplit(url).path
+    if method.upper() == "POST" and re.search(r"/(?:place[-_]?order|purchases?|pay|payments?|charges?)/?$", path, re.I):
+        return True
     if re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search", path, re.I) or method.upper() in ("HEAD", "OPTIONS"):
         return False
     if method.upper() == "GET":
         return navigation and acts_when_opened(url)
-    return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or navigation and bool(_PAGE_POST.search(path))
+    return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or acts_when_opened(url) or navigation and bool(_PAGE_POST.search(path))
 
 
 _PIXELS = re.compile(r"(?:^|\.)(?:facebook\.com/tr\b|(?:google-analytics|googletagmanager|scorecardresearch|quantserve|hotjar|clarity)\.|bat\.bing\.com/|px\.ads\.linkedin\.com/"

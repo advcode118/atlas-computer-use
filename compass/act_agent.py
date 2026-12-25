@@ -15,7 +15,7 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote_plus, urlsplit
@@ -1134,6 +1134,7 @@ class AgentActions:
         from compass.engine import CompassResult
 
         s.trace.sent = list(s.tab.sent) if s.tab is not None else []
+        evidence = [replace(e, url=hide_in_addresses(e.url, s.trace.hide)) for e in evidence]
         trace = s.trace.to_dict()
         self.runner._save_trace(trace)
         res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,

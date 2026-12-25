@@ -32,6 +32,9 @@ def run(tmp_path, site):  # noqa: F811
     return go
 
 
+DELETE = "<button onclick=\"fetch('/api/items/{}',{{method:'DELETE'}})\">Delete</button>"
+
+
 def click(name, role="button"):
     return [("click", (role, name), "")]
 
@@ -49,7 +52,7 @@ def test_what_commits_is_asked_about_whatever_it_looks_like(run, html, steps):
 
 
 def test_a_link_that_only_opens_a_page_is_not_asked_about(run):
-    asked, sent = run("<h1>Page</h1><a href='/reply/guide'>Reply</a>", click("Reply", "link"))
+    asked, sent = run("<h1>Page</h1><a href='/reply/guide' onclick=\"fetch('/api/track',{method:'POST'})\">Reply</a>", click("Reply", "link"))
     assert not asked and sent
 
 
@@ -65,6 +68,8 @@ def test_nothing_that_acts_by_being_opened_without_leave(run):
 
 @pytest.mark.parametrize("url, acts", [
     ("/delete/42", True), ("/items/42/delete", True), ("/unsubscribe?user=7", True), ("/delete.php?id=4", True), ("/orders/A-17/cancel/", True),
+    ("/vote?id=3&how=up", True), ("/cancel/9f2c-11", True), ("/help/cancel?hl=en", False), ("/docs/v2/delete", False), ("/blog/2025/publish", False),
+    ("/cancel/2024-policy", False), ("/donate?utm_source=nav&utm_id=4", False), ("/wiki/Transfer?oldid=999", False), ("/vote?page=2", False),
     ("/help/cancel", False), ("/unsubscribe", False), ("/wiki/Delete_(C%2B%2B)", False), ("/how-to-cancel-42", False), ("/cart/remove/3", False), ("/donate", False)])
 def test_addresses_that_act(url, acts):
     assert commits_request("GET", "https://a.example" + url, True) is acts and not commits_request("GET", "https://a.example" + url, False)
@@ -87,6 +92,52 @@ def test_a_yes_to_one_row_is_none_to_the_next(tmp_path, site, does, names):  # n
         ag.close(sid)
 
 
+@pytest.mark.parametrize("url, commits", [("/delete/42", True), ("/orders/42/cancel", True), ("/cart/pay", True), ("/cart/delete/3", False), ("/cart/checkout", False)])
+def test_what_a_post_commits_to(url, commits):
+    assert commits_request("POST", "https://a.example" + url, True) is commits
+
+
+def test_the_same_name_in_another_part_of_the_page(tmp_path, site):  # noqa: F811
+    part = lambda n, i: f"<section><h2>{n}</h2>" + "".join(f"<div><span>{x}</span> {DELETE.format(i + x)}</div>" for x in ("api", "worker")) + "</section>"  # noqa: E731
+    url, log = site(lambda p, q, _: "<h1>Servers</h1>" + part("Staging", "s-") + part("Production", "p-"))
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([]))) as e:
+        ag = AgentActions(e)
+        sid = ag.start("Manage servers", url, allow_sends=True)["session_id"]
+        assert "Staging: api" in str(ag.step(sid, [{"verb": "click", "el": 0}]))
+        assert ag.step(sid, [{"verb": "click", "el": 2}], confirmed=True)["status"] == "approval_required"
+        assert not [x for x in log if "items" in x]
+        ag.close(sid)
+
+
+@pytest.mark.parametrize("clock", ["running ${n}s", "00:${n + 10} left", "updated ${n} seconds ago"])
+def test_a_clock_in_the_row_does_not_undo_a_yes(tmp_path, site, clock):  # noqa: F811
+    rows = "".join(f"<div><span>Build</span> <i class=t></i> {DELETE.format(i)}</div>" for i in (0, 1))
+    tick = f"<script>let n=1;const f=()=>{{n++;document.querySelectorAll('.t').forEach(x=>x.textContent=`{clock}`)}};f();setInterval(f,700)</script>"
+    url, log = site(lambda p, q, _: "<h1>Jobs</h1>" + rows + tick)
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([]))) as e:
+        ag = AgentActions(e)
+        sid = ag.start("Manage jobs", url, allow_sends=True)["session_id"]
+        ag.step(sid, [{"verb": "click", "el": 0}])
+        assert ag.step(sid, [{"verb": "click", "el": 1}], confirmed=True)["status"] == "approval_required"  # it reads the same, but is the other one
+        assert ag.step(sid, [{"verb": "click", "el": 1}], confirmed=True)["status"] != "approval_required"
+        assert [x for x in log if "items" in x] == ["DELETE /api/items/1"]
+        ag.close(sid)
+
+
+def test_going_to_an_address_that_acts_is_asked_about(tmp_path, site):  # noqa: F811
+    url, log = site(lambda p, q, _: "<h1>Items</h1>")
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([]))) as e:
+        ag = AgentActions(e)
+        sid = ag.start("Manage items", url, allow_sends=True)["session_id"]
+        go = [{"verb": "goto", "value": url + "delete/42"}]
+        first = ag.step(sid, go)
+        assert first["status"] == "approval_required" and "/delete/42" not in log and "Items" in first["page"]
+        other = [{"verb": "goto", "value": url + "delete/43"}]
+        assert ag.step(sid, other, confirmed=True)["status"] == ag.step(sid, go)["status"] == "approval_required" and "/delete/43" not in log
+        assert ag.step(sid, go, confirmed=True)["status"] != "approval_required" and "/delete/42" in log
+        ag.close(sid)
+
+
 def test_act_each_posts_no_form_that_makes_something(tmp_path, site):  # noqa: F811
     url, log = site(lambda p, q, _: "<h1>Form</h1><form action='/api/posts' method=POST><input name=title placeholder=Title><button>Go</button></form>")
     a = Actor([{"steps": [("fill", ("textbox", "Title"), "Alpha"), ("click", ("button", "Go"), "")]}, {"done": False, "impossible": "no"}])
@@ -103,11 +154,13 @@ def test_a_password_in_an_address_is_not_given_back(tmp_path, site):  # noqa: F8
     a = Actor([{"steps": fill}, {"done": True, "answer": "Active", "evidence": "Status: Active", "params": {"user": "alice", "password": word}}])
     with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
         r = e.act(task, url, commit_approved=True, fallback=False)
-        assert r.answer == "Active" and "99" not in str(r.evidence)
+        assert r.answer == "Active" and "p%40ss" not in str(r.evidence)
         ag = AgentActions(e)
         got = ag.start(task + " now", url, allow_sends=True)
         got = ag.step(got["session_id"], [{"verb": "fill", "el": 0, "value": "alice"}, {"verb": "fill", "el": 1, "value": word}, {"verb": "click", "el": 2}])
         assert "Active" in str(got) and "p%40ss" not in str(got)
+        got = ag.done(got["session_id"], "Active", "Status: Active")
+        assert got["status"] == "verified" and "p%40ss" not in str(got)
 
 
 def test_a_code_to_get_in_is_not_kept(tmp_path, site):  # noqa: F811
@@ -120,18 +173,23 @@ def test_a_code_to_get_in_is_not_kept(tmp_path, site):  # noqa: F811
             assert code not in str(db.execute("SELECT body_json FROM action_skills").fetchall())
         a.turns = [{"done": False, "impossible": "asked"}]
         assert e.act("Open the dashboard and tell me the balance", url, fallback=False).answer == "$42"
+        a.turns = [{"done": True, "answer": "$42", "evidence": "Balance: $42"}]
+        assert not e.act("What is the balance?", f"{url}dash?token={code}", fallback=False).learned
+    for value, hidden in (("abc123def456.sig789xyz", True), ("abc%2Bdef%2F123%3D", True), ("ethereum", False)):
+        assert ("{*}" in without_tokens("/x?token=" + value)) is hidden
+    assert without_tokens("/x?session=2024-25-winter") == "/x?session=2024-25-winter"
     kept = without_tokens("/dash?token=" + code + "&tab=2")
     assert _path_matches(kept, "https://a.example/dash?token=b92f0c77b2e94d5c&tab=2", {}) and not _path_matches(kept, "https://a.example/dash?token=b92f0c77b2e94d5c&tab=3", {})
 
 
-@pytest.mark.parametrize("times_out", [False, True])
+@pytest.mark.parametrize("times_out", [None, httpx.ReadTimeout, httpx.ReadError])
 def test_a_call_is_never_counted_for_less_than_it_may_cost(tmp_path, times_out):
     ledger, held = SpendLedger(tmp_path / "l.json", cap_usd=50.0), []
 
     def answer(request):
         held.append(ledger.summary()["reserved_usd"])
         if times_out:
-            raise httpx.ReadTimeout("slow", request=request)
+            raise times_out("lost", request=request)
         return httpx.Response(500, request=request)
 
     async def call(most):
@@ -140,7 +198,7 @@ def test_a_call_is_never_counted_for_less_than_it_may_cost(tmp_path, times_out):
         async with httpx.AsyncClient(transport=transport) as client:
             await client.post("https://api.openai.com/v1/chat/completions", json={"model": "gpt-6.2-sol", "max_completion_tokens": most})
     for most in (20_000, 200_000):
-        with pytest.raises(httpx.ReadTimeout) if times_out else nullcontext():
+        with pytest.raises(times_out) if times_out else nullcontext():
             asyncio.run(call(most))
     assert held[1] > 5 * held[0]
     assert ledger.summary()["spent_usd"] == pytest.approx(sum(held) if times_out else 0) and not ledger.summary()["reserved_usd"]

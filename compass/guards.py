@@ -43,18 +43,6 @@ DEEP_JS = r"""
   // what is put into a component's slots from outside ("<x-button>Save</x-button>")
   const slotText = e => [...e.querySelectorAll('slot')].flatMap(s => s.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.data : n.innerText || n.textContent || '').join(' ');
   const textDeep = x => [x.innerText || x.textContent || '', slotText(x), ...rootsIn(x).map(rootText)].filter(t => t.trim()).join('\n');
-  // where a control stands among others of the same name: the words of its own row or card ("Production DB" for one of many "Delete")
-  const itemOf = hit => {
-    const said = (x, n) => textDeep(x).replace(/\s+/g, ' ').trim().slice(0, n), up = x => x.parentElement || hostOf(x);
-    const name = x => said(x, 200) || x.value || x.getAttribute('aria-label') || x.title || '', mine = name(hit), others = new Set();
-    const twins = allDeep(document, 'a,button,[role=button],[role=menuitem],input[type=submit],input[type=button],input[type=image]').filter(x => x === hit || name(x) === mine);
-    if (twins.length < 2 || !twins.includes(hit)) return '';
-    for (const t of twins) if (t !== hit) for (let x = t; x && !others.has(x); x = up(x)) others.add(x);
-    let box = hit;
-    while (up(box) && !others.has(up(box))) box = up(box);
-    const text = said(box, 300), alike = (box.parentElement ? [...box.parentElement.children] : twins).filter(x => said(x, 300) === text);
-    return text + (alike.length > 1 ? ` (number ${alike.indexOf(box) + 1} of ${alike.length} alike)` : '');
-  };
 """
 
 # What a control is and stands in: enough to tell what pressing it would do.

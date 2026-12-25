@@ -501,7 +501,7 @@ class BudgetedOpenAITransport(httpx.AsyncBaseTransport):
             try:
                 raw_resp = await self._inner.handle_async_request(request)
                 content = await raw_resp.aread()
-            except httpx.ReadTimeout:  # it may still be billed: counted in full
+            except (httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError):  # it may still be billed: counted in full
                 if self._ledger is not None and res_token:
                     self._ledger.settle(res_token, model=model, tag=self._tag + "_timed_out", input_tokens=0, cached_tokens=0, output_tokens=0, usd=worst)
                     res_token = ""
