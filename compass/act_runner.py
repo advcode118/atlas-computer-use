@@ -492,7 +492,7 @@ class ActionRunner:
             t_route = time.monotonic()
             def ahead() -> None:  # the page is needed whatever the model says: open it meanwhile
                 self._ahead = pool.submit(Tab, web, url)
-            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, may_send=commit_approved, allow_model=not saved_only,
+            skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, allow_model=not saved_only,
                                                   ahead=None if ask is not None else ahead)
             values = fields.whole_days(task, values or {})
             route_s = time.monotonic() - t_route
@@ -571,7 +571,7 @@ class ActionRunner:
                     trace.mode = "repair"
                     rest = [fill_in(s, values) for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous") else []
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
-                                     like={"plan": self._plan({"steps": rest}, ["?"] + [""] * len(rest[1:]), task, commit_approved), "whole": True} if rest else None,
+                                     like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
                                      read_first=len(prefix) == len(skill["steps"]) and bool(prefix or how == "exact"))
                     if out["ok"]:
@@ -647,7 +647,7 @@ class ActionRunner:
     # ---- finding and replaying a saved route --------------------------------------------------------------------------
 
     def _find_route(self, task: str, url: str, site: str, key: str, meter, deadline: float, notes: dict, *,
-                    allow_model: bool = True, may_send: bool = False, ahead: Callable[[], None] | None = None):
+                    allow_model: bool = True, ahead: Callable[[], None] | None = None):
         store = self.eng.store
         ptr = store.load_action_pointer(key)
         if ptr:
@@ -686,7 +686,7 @@ class ActionRunner:
                 return {**s, "answer": {"kind": "fact", "names": names}}, values, "related"
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
-        # one small model call to map a reworded task onto a saved route, or its first part onto pieces of saved routes
+        # one small model call to map a reworded task onto a saved route, or say how a saved route is changed for it
         whole = [s for s in skills if says_fixed(s, task)]
         starts = lambda s: same_kind(s["start_url"], url) if ":id}" in s["start_url"] else could_be(_path_key(s["start_url"]), _path_key(url))  # noqa: E731
         skills = likeliest([s for s in saved if s["steps"] and starts(s)], task, 8)  # reading the start page takes the model no longer than this
@@ -710,8 +710,8 @@ class ActionRunner:
         data = (reply.get("json") or {}).get("use") or {}
         pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route", data.get("like"))), None)
         if pick is not None and "like" in data:
-            plan = self._plan(pick, data.get("steps") or [], task, may_send)
-            return ({"plan": plan, "whole": bool(data.get("whole")) and len(plan) == len(data["steps"]), "said": data.get("params") or []}, {}, "like") if plan else (None, {}, "")
+            like = self._plan([self._by_name(s) for s in pick["steps"]], data.get("steps") or [], task)
+            return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
         if pick is None or pick not in whole:
             return None, {}, ""
         said = data.get("values") or []
@@ -752,27 +752,40 @@ class ActionRunner:
         return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
     @staticmethod
-    def _plan(route: dict, texts: list[str], task: str, may_send: bool) -> list[tuple[dict, str]]:
-        """The steps of a saved route as the router changed them, up to the first that is not for a small planning call to decide."""
-        plan = []
-        for step, text in zip(route["steps"], map(str, texts)):
-            if step["verb"] == "goto":
-                old, new = (set(re.findall(r"[^\W_]+", unquote_plus(x).lower())) for x in (step["value"], text))
-                if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
-                    text = "?" + urlsplit(text if "://" in text else step["value"]).query
-                elif new - old - set(re.findall(r"[^\W_]+", task.lower())):
-                    break  # an address made up for the occasion
-            step = {k: step[k] for k in ("verb", "target", "value", "target2", "value_from_page") if step.get(k)} | {
-                "stop": bool(step.get("commits") or step.get("sends") and not may_send)}
-            if step["verb"] == "keep":
+    def _by_name(step: dict) -> dict:
+        """A saved step as it can be used for another task. What stood beside a button, or its place on the page, may be
+        another thing's: it goes by its name alone, and where a value of the task stood beside it, somebody has to look."""
+        target = step.get("target") or {}
+        if not target or step["verb"] in ("fill", "choose", "press"):
+            return step
+        return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame") if k in target},
+                "look": bool(_GAP.search(json.dumps([target.get(k) for k in ("near", "within")])))}
+
+    @staticmethod
+    def _plan(steps: list[dict], texts: list[str], task: str) -> dict[str, Any] | None:
+        """Saved steps as ``texts`` change them, up to the first that sends something: that is not done on the word of a small
+        planning call, nor after a step that somebody else did. ``whole``: that is all of them."""
+        plan: list[tuple[dict, str]] = []
+        for step, text in zip(steps, map(str, texts)):
+            if step["verb"] == "keep" or step.get("look"):
                 text = "?"
-            named = {**step, "target": {"name": (step.get("target") or {}).get("name")}}
-            if text != "?" and (step.pop("stop") or step.get("target2") or step.get("value_from_page") or not text and _GAP.search(json.dumps(named))):
+            if step["verb"] == "goto" and text != "?":
+                if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
+                    text = "?" + urlsplit(text or step["value"]).query
+                else:
+                    old, new = (set(re.findall(r"[^\W_]+", unquote_plus(x).lower())) for x in (step["value"], text))
+                    if any(x not in re.findall(r"[^\W_]+", task.lower()) or re.fullmatch(r"\d\d?", x) and not re.search(rf"\d\.{x}(?!\d)|(?<!\d){x}\.\d", task) for x in new - old):
+                        break  # an address made up for the occasion: "3 towns" does not make /vote/3 the right vote
+            target = step.get("target") or {}
+            if text != "?" and (step.get("commits") or step.get("sends") and not step.get("asks") or step.get("target2") or step.get("value_from_page") or _GAP.search(
+                    text or f'{target.get("name")} {step.get("value")}')):
                 break
-            plan.append((step, text))
+            plan.append(({k: step[k] for k in ("verb", "target", "value") if step.get(k)}, text))
+        whole = len(plan) == len(texts)
         while plan and plan[-1][1] == "?":  # nothing follows: that is an ordinary turn
             plan.pop()
-        return plan
+            whole = False
+        return {"plan": plan, "whole": whole} if plan else None
 
     def _go_on(self, tab: Tab, plan: list[tuple[dict, str]], trace: Trace, recorded: list[dict], history: list[str]) -> tuple[bool, dict | None]:
         """Do the planned steps up to the next one that needs a look, as if the model had just given them. What does not
@@ -804,11 +817,11 @@ class ActionRunner:
             spec = {"role": spec.get("role"), "name": text, "near": "", "cands": [], "tag": "", "plain": spec.get("plain"), "frame": spec.get("frame")}
         end = time.monotonic() + 2.0
         while True:
-            if tab.renumber(spec, no) and (el := tab.live_spec(no)):
+            if (tab.refind if text else tab.renumber)(spec, no) and (el := tab.live_spec(no)):
                 return {"i": no, **el, **{k: spec[k] for k in ("frame", "plain") if spec.get(k)}}
-            if text:  # "Magnesium" for "Magnesium (Mg)", or the other way about
-                same = lambda a, b: len(b) > 2 and re.search(rf"(?<!\w){re.escape(_low(b))}(?!\w)", _low(a))  # noqa: E731
-                like = [e for e in tab.observe()["els"] if e["role"] == spec["role"] and (same(e["name"], text) or same(text, e["name"]))]
+            if text:  # "Magnesium" for "Magnesium (Mg)", or the other way about; "Kettle" is not "Kettle Pro"
+                bare = lambda x: _low(re.sub(r"\s*\([^()]*\)$", "", x))  # noqa: E731
+                like = [e for e in tab.observe()["els"] if e["role"] == spec["role"] and (bare(e["name"]) == _low(text) or _low(e["name"]) == bare(text))]
                 if len(like) == 1:
                     return like[0]
             if time.monotonic() > end:
@@ -1363,6 +1376,8 @@ class ActionRunner:
             if not rows_:
                 return None, "", ""
             if spec.get("work"):
+                if spec["work"]["unit"].startswith("0:00") and re.search(r"next day|overnight|\+ ?1(?!\d)", text, re.I):
+                    return None, "", ""  # it arrives a day later: two times of day do not say how long that is
                 said = choose.worked_again(spec["work"], rows_[0])
                 return (said, line, "worked") if said else (None, "", "")
             table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows_}
@@ -1550,7 +1565,7 @@ class ActionRunner:
                 msg.append(so_far())
             if plan:
                 msg.append(f"NOW: a saved route for a task like this did one step here: {_describe(plan[0][0])}. If that is what is needed next, do only that one step, for the thing or "
-                           "value that this task wants, and what comes after it is done for you. If not, go your own way. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[1:]))
+                           "value that this task wants, with `last` true, and what comes after it is done for you. If something else comes first (a panel to open, another page of the list), `last` is false. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[1:]))
             if feedback:
                 msg.append(feedback)
                 feedback = ""
@@ -1628,13 +1643,10 @@ class ActionRunner:
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
-            if plan and (len(batch_steps) > 1 or not batch_ok):
+            if plan and (len(batch_steps) > 1 or not batch_ok or not data.get("last")):
                 plan.clear()  # it went another way
             elif plan:
                 plan.pop(0)
-                if plan and recorded and recorded[-1]["verb"] == plan[0][0]["verb"] and _low((recorded[-1].get("target") or {}).get("name")) == _low(
-                        plan[0][1] or (plan[0][0].get("target") or {}).get("name")):
-                    plan.pop(0)  # the saved step was not needed this time, and it did the one after
                 if out := go_on():
                     return out
                 continue
@@ -2088,7 +2100,7 @@ class ActionRunner:
             evidence = cut if _low(evidence) == _low(answer) else evidence
             answer = data["answer"] = cut
             data["evidence"] = evidence
-        if _over_lines(answer, evidence, text):
+        if _over_lines(answer, evidence, text) and tab.answer_el(answer):  # and one element says just that
             return True, ""
         if not _shown(evidence, text, loose=False):
             return False, f"the line {evidence[:80]!r} is not on the page"
@@ -2173,7 +2185,7 @@ class ActionRunner:
         elif (all_of_it := tab.uncut([answer]).get(answer)):
             known = {**where(answer), "as_shown": answer}
             answer = all_of_it
-        elif _over_lines(answer, evidence, text):  # no line to know it by: the steps are saved, and the page is read each time
+        elif _low(answer) not in _low(evidence) and _over_lines(answer, evidence, text):  # no line to know it by: the steps are saved, and the page is read each time
             known = {"verdict": True, "beside": {}, "answer_el": None}
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
@@ -2568,7 +2580,8 @@ class ActionRunner:
         table = out["table"]
         spec: dict[str, Any] = {"kind": "several", "names": [templatize(n, params) for n in table["names"]]}
         if work := table.get("work"):  # "than the cheapest one": which one that is, the model says each time. From 0 it is not told what was counted
-            if not work["sign"] or A_BEST.search(task) or any("text" in c for r in out.get("cells") or [] for c in r):
+            if not work["sign"] or A_BEST.search(task) or re.search(r"\b(?:new|old|young|lat|earli)est\b", task, re.I) or any(
+                    "text" in c for r in out.get("cells") or [] for c in r):
                 return spec
             spec["work"] = work
         if out.get("cells"):

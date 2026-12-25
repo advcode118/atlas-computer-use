@@ -251,12 +251,11 @@ Asked about several things ("the resolution of 7K00, 5T4O and 3NIR"), an agent s
 
 ### New tasks start from steps it already knows
 
-Compass takes its saved routes apart where the page changes: signing in, searching, opening an item. When a new task on the same site begins with steps like those, Compass runs them with the usual check on each one, and the model does only what is left. The whole task is then saved as a route of its own. For example, after "sign in and tell me the welcome message", the task "sign in, add a bottle and tell me the total" begins already signed in.
+When a new task on the same site is like a saved one, one small model call says which of the saved steps change: another search word, another filter, another date. Compass does the steps, and the model only looks where something has to be chosen, and reads the result. The whole task is then saved as a route of its own. For example, after "which cheese has the most calcium", the task "which bread has the most iron" needs no new search for the way.
 
-- One small model call picks the pieces. Compass checks that each one starts on the page the last one ended on, and that every value is in the task word for word.
-- If a piece no longer fits the page, the model carries on from there.
-- Pieces that buy, post, send or delete are never reused this way.
-- From an MCP client, `act_start` lists `saved_pieces`. Your agent picks them, with no model in Compass.
+- If a step no longer fits the page, or something else comes first, the model carries on from there.
+- Steps that buy, post, send or delete are never done this way: the model does those itself, with the usual approval.
+- From an MCP client, `act_start` lists `saved_pieces`: saved routes taken apart where the page changes. Your agent picks them, with no model in Compass.
 
 ### Be asked before anything final
 

@@ -1439,7 +1439,7 @@ class Trace:
     """What happened, step by step, so a failure can be placed: first step, middle, the very end, or a misreading."""
 
     run_id: str = field(default_factory=lambda: secrets.token_hex(6))
-    mode: str = ""  # cold | replay | repair | fallback
+    mode: str = ""  # cold | replay | repair | like | pieces | fallback
     task_hash: str = ""
     site: str = ""
     start_url: str = ""

@@ -154,19 +154,19 @@ _CLOCK = re.compile(r"(\d{1,3}):([0-5]\d)(?::([0-5]\d))?")
 _HOURS = re.compile(r"(\d+) ?h(?:rs?|ours?)?\.?(?:,? ?(\d+) ?m(?:ins?|inutes?)?\.?)?|(\d+) ?m(?:ins?|inutes?)\.?", re.I)
 
 
-def _lengths(texts: list[str]) -> list[float] | None:
-    """Lengths of time ("16:49", "2 h 35 min") in the smallest unit they are written with, when all are written alike."""
+def _lengths(texts: list[str]) -> tuple[list[float], str] | None:
+    """Lengths of time ("16:49", "2 h 35 min") in the smallest unit they are written with, and the form, when all have the same."""
     if all(m := [_CLOCK.fullmatch(t.strip()) for t in texts]) and len({x[3] is None for x in m}) == 1:
-        return [int(x[1]) * 60 + int(x[2]) if x[3] is None else int(x[1]) * 3600 + int(x[2]) * 60 + int(x[3]) for x in m]
+        return [int(x[1]) * 60 + int(x[2]) if x[3] is None else int(x[1]) * 3600 + int(x[2]) * 60 + int(x[3]) for x in m], "0:00" if m[0][3] is None else "0:00:00"
     if all(m := [_HOURS.fullmatch(t.strip()) for t in texts]):
-        return [int(x[1] or 0) * 60 + int(x[2] or x[3] or 0) for x in m]
+        return [int(x[1] or 0) * 60 + int(x[2] or x[3] or 0) for x in m], "0 h 0 min"
     return None
 
 
 def _sum(how: str, texts: list[str]) -> tuple[float, str, int, str]:
     """The difference or total of what ``texts`` say, the unit of it, its decimals and the decimal mark."""
-    if (times := _lengths(texts)) is not None:
-        nums, unit, mark, places = times, "time", ".", 0
+    if times := _lengths(texts):
+        (nums, unit), mark, places = times, ".", 0
     else:
         nums, unit, mark = amounts(texts)
         ends = [re.search(rf"(?:{re.escape(mark)}(\d+))?$", n)[1] or "" for t in texts for n in _NUM.findall(t)]
@@ -188,12 +188,14 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
     except ValueError as exc:
         raise ValueError(f"the {how} cannot be worked out: {exc}") from None
     try:
-        mark = _mark(given)
+        its = _mark(given)
     except ValueError:
-        pass  # "1.234" is written as the page writes it
-    for scale in (1, 60, 3600) if unit == "time" else (1,):
-        if abs(out / scale - _value(given[0], mark)) < 1e-6:
-            return {"how": how, "scale": scale, "unit": unit, "sign": (out > 0) - (out < 0), "said": answer.replace(given[0], "{}", 1)}
+        its = mark  # "1.234" is written as the page writes it
+    said = re.search(r"(?<![^\W\d_])([hms])(?=(?:ours?|rs?|ins?|inutes?|ecs?|econds?)?(?![^\W\d_]))", answer.lower())
+    for scale, called in {"0:00": {1: "ms", 60: "hm"}, "0:00:00": {1: "s", 60: "m", 3600: "h"}, "0 h 0 min": {1: "m", 60: "h"}}.get(unit, {1: "hms"}).items():
+        if abs(out / scale - _value(given[0], its)) < 1e-6 and (not said or said[1] in called) and not any(c in answer and c not in unit for c in _MONEY):
+            work = {"how": how, "scale": scale, "unit": unit, "mark": mark, "sign": (out > 0) - (out < 0), "said": answer.replace(given[0], "{}", 1)}
+            return work if worked_again(work, texts) == answer else {**work, "sign": 0}  # written another way: not to be copied
     raise ValueError(f"the {how} of {' and '.join(texts)} is not {answer[:40]}")
 
 
@@ -204,7 +206,7 @@ def worked_again(work: dict[str, Any], texts: list[str]) -> str | None:
     except ValueError:
         return None
     out, places = out / work["scale"], 2 if work["scale"] > 1 else places
-    if unit != work["unit"] or not out or (out > 0) != (work["sign"] > 0) or abs(out - round(out, places)) > 1e-6:
+    if (unit, mark) != (work["unit"], work["mark"]) or not out or (out > 0) != (work["sign"] > 0) or abs(out - round(out, places)) > 1e-6:
         return None
     said = f"{out:{',' if any(re.search(r'[0-9][ .,][0-9]{3}(?![0-9])', t) for t in texts) and unit != 'date' else ''}.{places}f}"
     said = said.rstrip("0").rstrip(".") if work["scale"] > 1 else said

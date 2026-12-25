@@ -130,17 +130,24 @@ def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     ("difference", ["2 h 35 min", "50 min"], "105", ["3 h", "2h 5min"], "55"),
     ("difference", ["1:02:10", "58:10"], None, None, None),
     ("difference", ["16:49", "4:07 PM"], None, None, None),
-    ("difference", ["$44.50", "$31.00"], "13.5", ["$1,044.50", "$31.00"], "1,013.50"),
+    ("difference", ["$44.50", "$31.00"], "13.50", ["$1,044.50", "$31.00"], "1,013.50"),
     ("difference", ["$44.50", "$31.00"], "$13.50", ["\u20ac44.50", "\u20ac31.00"], None),  # another currency
     ("difference", ["$44.50", "$31.00"], "$13.50", ["$31.00", "$44.50"], None),  # the other one is dearer now
     ("difference", ["$44.50", "\u20ac31.00"], "13.50", None, None),
     ("difference", ["12,50 \u20ac", "7,20 \u20ac"], "5,30 \u20ac", ["1.012,50 \u20ac", "7,20 \u20ac"], "1.005,30 \u20ac"),
     ("difference", ["1.85 m", "185 cm"], "0", None, None),
     ("difference", ["8 May 2024", "1 May 2024"], "7", ["2 March 2024", "28 February 2024"], "3"),
-    ("difference", ["1,234", "234"], "1000", ["900", "100"], "800"),
+    ("difference", ["1,234", "234"], "1,000", ["900", "100"], "800"),
+    ("difference", ["1,234", "234"], "1000", ["900", "100"], None),  # not written as the page writes it
     ("total", ["$5.25", "$5.25", "$1.00"], "$11.50", ["$5.25", "$5.25", "$2.00"], "$12.50"),
     ("total", ["45 min", "1 h 30 min"], "135", ["45 min", "1 h"], "105"),
     ("total", ["5", "5"], "11", None, None),
+    ("difference", ["1,5 kg", "0,5 kg"], "1,0 kg", ["2,345 kg", "1,500 kg"], None),  # 0,845 or 845?
+    ("difference", ["2:35", "0:50"], "105 minutes", ["2:35:00", "0:50:30"], None),
+    ("difference", ["16:49", "14:07"], "162 hours", None, None),
+    ("difference", ["\u20ac44.50", "\u20ac31.00"], "$13.50", None, None),
+    ("total", ["$1.5M", "$900K"], "2.4 million dollars", None, None),
+    ("difference", ["$1.5M", "$900K"], "$600000", ["$2.5M", "$900K"], None),  # not written as code would write it
     ("total", ["5 of 10", "6 of 10"], "11", None, None),
     ("total", ["5"], "5", None, None),
     ("difference", ["5", "3"], "2:00", None, None),
