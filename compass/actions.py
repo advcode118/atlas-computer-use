@@ -37,7 +37,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -724,12 +724,14 @@ UNDER_HEAD_JS = "(label) => {" + _PRELUDE + _LABEL + r""" const got = new Set();
 # An answer that stands in the same card or row as something the task names ("the price of the HP Roar"): the way from
 # that name to the answer. Reading it back needs the name to be on the page, and every place that says it to agree.
 _BESIDE = _LABEL + r"""
+  // "Cramling, Pia" is Pia Cramling. Without the comma it may be something else ("Hotel Grand").
+  const lastFirst = v => { const p = norm(v).split(' '); return p.length > 1 && p.length < 4 && p.every(x => /^[\p{L}.'\u2019-]+$/u.test(x)) ? [p[p.length - 1] + ', ' + p.slice(0, -1).join(' ')] : []; };
   // ``name``: the value is only part of what is written there ("{} World Series" for 1986)
   const written = test => { const out = []; for (const r of [document.body, ...roots()]) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
       while (w.nextNode() && out.length < 60) { const t = norm(w.currentNode.data), e = w.currentNode.parentElement;
         if (t && t.length <= 60 && e && !['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName) && test(t) && vis(e)) out.push([t, e]); } } return out; };
   const labels = (v, name) => { if (name) return written(t => low(t) === low(name.replace('{}', () => v))).map(x => x[1]);
-    return [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; };
+    const as = [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; return as.length ? as : lastFirst(v).flatMap(x => plainAll(x)); };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
@@ -782,6 +784,57 @@ CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells(
   return null; }"""
 READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
+# Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
+# in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
+_WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+|(?<=[\p{L}\p{N}])\+/gu) || [];  // the "S24+" is no "S24"
+  const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
+  const said_ = e => { if (!(e instanceof SVGElement)) return e.innerText; const w = document.createTreeWalker(e, 4), all = []; while (w.nextNode()) all.push(w.currentNode.data); return all.join(' '); };  // the title of a chart is drawn
+  const saysAll = (e, v) => { const all = new Set(wordsIn(said_(e))); return wordsIn(v).every(w => all.has(w)); };
+  const small = e => { const size = x => parseFloat(getComputedStyle(x).fontSize), svg = e.closest('svg'); return !!svg && [...svg.querySelectorAll('text')].some(t => !t.contains(e) && !e.contains(t) && size(t) >= size(e)); };  // one name in a legend: only the title of a drawing says whose it is
+  const echo = e => small(e) || /\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b/i.test(said_(e)) && norm(said_(e)).length < 160;
+  const kind = e => e.tagName + [...e.classList].filter(c => !/\d/.test(c)).map(c => '.' + c).join('');
+  const road = (e, A) => { const p = []; for (; e && e !== A; e = e.parentElement) p.unshift([...e.parentElement.children].indexOf(e)); return p; };
+  const walk = (A, p) => { for (const i of p) A = A && A.children[i]; return A; };
+  const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
+  const tight = x => low(x).replace(/\s+/g, '');
+  const ownWords = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(said_(e)).filter(w => own.has(w)); };
+  const exactOrder = (e, v) => ownWords(e, v).join(' ') === wordsIn(v).join(' ');
+  const invForm = e => { const t = norm(said_(e)); return /,/.test(t) || /^\p{Lu}{2,}\b/u.test(t) && /\p{Ll}/u.test(t); };
+  const only = (e, v, inv = true) => { const ew = wordsIn(said_(e)), vw = wordsIn(v);
+    if (ew.join(' ') === vw.join(' ')) return true;
+    return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
+  const more = (e, all) => { const own = new Set(all.flatMap(wordsIn)); return wordsIn(said_(e)).filter(w => !own.has(w)); };
+  const titled = (v, inv = false) => every('h1').some(h => vis(h) && only(h, v, inv));  // the whole page is about it
+  const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+"""
+WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, all_ = Object.values(values), e = get(el.sel) || el.short && get(el.short); if (!e) return out;
+  for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
+    for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
+      const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
+      if (k > 4 && titled(v, true)) { out[n] = null; break; }
+      const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, all_).slice(0, 20) }; break; }
+    const h = out[n] === null && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
+  return out; }"""
+IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+  const down = e => { if (['SCRIPT', 'STYLE'].includes(e.tagName) || !tight(e.textContent).includes(tight(said))) return []; const under = [...e.children].flatMap(down); return under.length ? under : vis(e) ? [e] : []; };
+  if (!at.length) at = down(document.body);
+  if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
+  if (row) { const same = at.filter(e => tight(e.innerText) === tight(said)); if (same.length) at = same;  // not the 15 for a 1, nor the losses for the wins
+    if (label) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === label) || leadOf(e) === label); }
+  const its = (e, w, v) => { if (w.page) return titled(v, w.inv);
+    let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false;
+    // Where it stood when it was learned. If the answer stands elsewhere, in another row or table: the last heading over it, or the same name if no other of its kind comes between
+    const at = walk(A, w.at), same = JSON.stringify(road(e, A)) === JSON.stringify(w.me);
+    if (!same && row && !label) return false;  // "28 losses", "15 wins": nothing but its place says which of the two it is
+    const near = same ? at : [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && isBefore(c, e)).pop(), x = near === at || /^(?:H[1-6]|CAPTION|TH|LEGEND|SUMMARY)\\b/.test(w.kind) ? near : null;
+    if (!x || !saysAll(x, v) || echo(x)) return false;
+    if (only(x, v, w.inv)) return true;
+    if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
+    if (more(x, all).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
+    // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
+    return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, all).length <= more(x, all).length && low(said_(y)) !== low(said_(x))); };
+  return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
 # A checkbox or radio that cannot take a click itself because its own label draws something over it.
@@ -835,11 +888,19 @@ KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && 
 # In a list that takes several: what this run chose there before, which a further choice adds to (the first one replaces
 # what was preset, as a click does). Then every option's text and value.
 CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple && e._compassChose; e._compassChose = true;
-  return [again ? all.flatMap((o, n) => o.selected ? [n] : []) : [], all.map(o => [o.text, o.value])]; }"""
+  return [again ? all.flatMap((o, n) => o.selected ? [n] : []) : [], all.map(o => [o.label, o.value])]; }"""
 
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
+# A search box that offers names while one types asks for them a moment after the last key (0.3 s in jQuery's), and some know what a button beside
+# it should look for only then: wait until the offers are there, at the most 0.4 s. No other box waits.
+FIELD_JS = """e => [e.tagName === 'INPUT' ? e.type : '', !e.list && e.getAttribute('aria-autocomplete') !== 'none' && (e.getAttribute('role') === 'combobox' ||
+  /list|both/.test(e.getAttribute('aria-autocomplete') || '') || /(?<!no-?)(?:autocomplete|typeahead|autosuggest)/i.test(e.className))]"""
+OFFERS_JS = """async ms => {
+  const its = (document.activeElement?.getAttribute('aria-controls') || document.activeElement?.getAttribute('aria-owns') || '').split(' ').map(x => document.getElementById(x));
+  const seen = () => [...its, ...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x?.getClientRects().length && x.innerText?.trim());
+  for (const end = performance.now() + ms; performance.now() < end && !seen() && document.activeElement !== document.body;) await new Promise(r => setTimeout(r, 25)); }"""
 # The box with the cursor holds ``value``, and under it stands a list that offers other things only: what was there before the typing.
 STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
   if (!e || !/^(INPUT|TEXTAREA)$/.test(e.tagName) || low(e.value) !== low(value) || !(e.getAttribute('role') === 'combobox' || /list|both/.test(e.getAttribute('aria-autocomplete') || '')) ||
@@ -890,8 +951,8 @@ LEADS_JS = """(e) => { const a = e.closest('a[href]'); if (!a) return [false, fa
     /\\.(?:pdf|csv|tsv|xlsx?|docx?|zip|ics)$/i.test(a.pathname || '')]; }"""
 
 VALUE_JS = "(sel) => {" + DEEP_JS + """ const e = document.querySelector(sel) || allDeep(document, sel)[0]; if (!e) return null;
-  if (e.tagName.toLowerCase() === 'select' && e.multiple) return [[...e.selectedOptions].map(o => o.text).join('\\n'), [...e.selectedOptions].map(o => o.value).join('\\n')];
-  if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
+  if (e.tagName.toLowerCase() === 'select' && e.multiple) return [[...e.selectedOptions].map(o => o.label).join('\\n'), [...e.selectedOptions].map(o => o.value).join('\\n')];
+  if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.label : '', e.value]; }
   if (e.type === 'checkbox' || e.type === 'radio') return [String(!!e.checked), ''];
   if (e.getAttribute('aria-checked') !== null) return [String(e.getAttribute('aria-checked') === 'true'), ''];
   if (e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT') return [e.getAttribute('aria-valuenow') || '', ''];
@@ -918,11 +979,22 @@ def _own_marks(shown: str, typed: str) -> bool:
     return bool(b) and (a == b or a.isdigit() and b.isdigit() and int(a) == int(b) or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 
 
+def _year_to_year(x: Any) -> str:
+    """"2025/26" and "2025-2026" as "2025/26": a tax year, a season."""
+    m = re.fullmatch(r"(20\d\d) ?[/\u2013-] ?(?:20)?(\d\d)", _low(x))
+    return f"{m[1]}/{m[2]}" if m and int(m[2]) == int(m[1][2:]) + 1 else ""
+
+
+def is_code(value: Any, texts: list[str]) -> bool:
+    """"25/26" is a year in a list of years only ("2025/26"), else a code."""
+    return bool(_year_to_year(f"20{value}")) and not all(_year_to_year(x.strip()[:7]) for x in texts)
+
+
 def same_option(a: Any, b: Any, months: bool = False) -> bool:
-    """"Yard" for "Yards", "extra large" for "Extra Large", and where the list has the ``months``, "M\u00e4rz" for "March"."""
+    """"Yard" for "Yards", "extra large" for "Extra Large", "25/26" for "2025/26", and where the list has the ``months``, "M\u00e4rz" for "March"."""
     one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
     plain = lambda x: "".join(c for c in unicodedata.normalize("NFKD", one(x)) if not unicodedata.combining(c))  # noqa: E731
-    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or months and same_month(a, b))
+    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or bool(year := _year_to_year(a)) and year in (_year_to_year(b), _year_to_year(f"20{b}")) or months and same_month(a, b))
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"
@@ -2236,6 +2308,7 @@ class Tab:
         s._touched = True
         if getattr(s, "_busy", None) is not None:
             s._busy.again.clear()  # what the step makes the page ask for again is no listening
+        offers = False
         opens: list[bool] = []
         comes: list[tuple[int, str]] = []  # the link is to a file: how many there were, and the page it stands on
 
@@ -2282,7 +2355,9 @@ class Tab:
                         lbl = self._of(loc, "e => (e.getAttribute('aria-label') || (e.labels && e.labels[0] ? e.labels[0].innerText : '') || '').trim()") or ""
                         if lbl == raw_val[0]:
                             raw_val = raw_val[1:].strip()
-                    typed = as_field(self._of(loc, "e => e.tagName === 'INPUT' ? e.type : ''"), raw_val)
+                    nonlocal offers
+                    input_type, offers = self._of(loc, FIELD_JS)
+                    typed = as_field(input_type, raw_val)
                 except ValueError as exc:
                     raise PageError(str(exc)) from None
                 keys = contextlib.suppress(Exception)  # fill types no keys: pages that wait for one would not notice
@@ -2310,17 +2385,15 @@ class Tab:
             elif verb == "choose":
                 kept, texts = self._of(loc, CHOICES_JS)
                 months = lists_months([text for text, _ in texts])
-                if kept:
-                    at = [n for n, (text, own) in enumerate(texts) if same_option(text, value, months) or own == str(value)]
-                    if len(at) != 1:
-                        raise PageError(f"no single option is called {str(value)[:60]!r}")
-                    loc.select_option(index=[*kept, at[0]], timeout=3000)
-                else:
-                    try:
-                        loc.select_option(label=str(value), timeout=600)
-                    except Exception:  # noqa: BLE001 - the option may be named by its value, or a little differently
-                        alike = [text for text, _ in texts if same_option(text, value, months)]
-                        loc.select_option(**({"label": alike[0]} if len(alike) == 1 else {"value": str(value)}), timeout=3000)
+                code = is_code(value, [text for text, _ in texts])
+                same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value),
+                                             lambda x, own: not code and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
+                if len(same) == 1:
+                    loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
+                elif kept or len(texts) > 1 and not (getattr(self.session, "_busy", None) and self.session._busy.loading()):
+                    raise PageError(f"no single option is called {str(value)[:60]!r}")
+                else:  # options may still be on their way
+                    loc.select_option(str(value), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
@@ -2424,7 +2497,11 @@ class Tab:
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
+            end_offers = time.monotonic() + 0.4
             self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+            if offers and time.monotonic() < end_offers:
+                with contextlib.suppress(Exception):
+                    self.on(lambda tab: self._in(tab, sel).evaluate(OFFERS_JS, (end_offers - time.monotonic()) * 1000))
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
             self.on(lambda tab: tab.wait_for_timeout(100))
@@ -2816,6 +2893,21 @@ class Tab:
             return self.on(lambda tab: tab.evaluate(BESIDE_JS, [answer, value]))
         except Exception:  # noqa: BLE001
             return None
+
+    def whose(self, el: dict | None, values: dict[str, str]) -> dict[str, int] | None:
+        """For each value of the task that the row or card of the answer says: how far up from the answer that is. None: not known."""
+        try:
+            return self.on(lambda tab: tab.evaluate(WHOSE_JS, [el, values])) if el and el.get("sel") else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def is_its(self, el: dict | None, said: str, values: dict[str, str], ups: dict[str, int], row: bool = False) -> bool:
+        """Does the row or card in which ``said`` stands now say this task's values? In doubt it does not. ``row``: it was read
+        beside such a value, so the same words in other rows ("Yes") don't matter."""
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row])))
+        except Exception:  # noqa: BLE001
+            return False
 
     def read_beside(self, value: str, way: dict) -> str | None:
         try:
@@ -3698,6 +3790,8 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
             name = " ".join(words[i:i + n])
             if sum(w[0].isupper() for w in words[i:i + n]) >= 2 and len(re.findall(_bounded(name), rest)) == 1 and not any(
                     _low(name) in _low(v) or _low(v) in _low(name) for v in params.values()):
+                if squash(spec["pre"]).endswith(name + ":"):
+                    return ""  # "Listing Date: 25 January 1954" says what it is, whatever it is about
                 return name
     return ""
 
@@ -3705,7 +3799,7 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
 def asked_for(label: str, task: str, params: dict[str, str]) -> bool:
     """Does the task ask for what this label names ("rarity" for "Rarity:")? Other words beside an answer may be data."""
     words = re.findall(r"[^\W\d_]{3,}", _low(re.sub(r"\{[^{}]*\}", " ", templatize(task, params))))
-    return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", _low(label)) for x in words)
+    return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{3,}", _low(label)) if len(w) > 3 or w not in _PLAIN for x in words) or bool(m := _month(label.strip(". "))) and any(_month(x) == m for x in words)  # "Jul" for July
 
 
 def names_it(label: str, task: str, params: dict[str, str]) -> bool:
