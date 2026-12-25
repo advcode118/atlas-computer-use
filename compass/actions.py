@@ -811,10 +811,10 @@ WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = g
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
-      if (k > 4 && titled(v, true)) break;
+      if (k > 4 && titled(v, true)) { out[n] = null; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
       out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, v).slice(0, 20) }; break; }
-    const h = !out[n] && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
+    const h = out[n] === null && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
   return out; }"""
 IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   const down = e => { if (['SCRIPT', 'STYLE'].includes(e.tagName) || !tight(e.textContent).includes(tight(said))) return []; const under = [...e.children].flatMap(down); return under.length ? under : vis(e) ? [e] : []; };
