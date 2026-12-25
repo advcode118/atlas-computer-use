@@ -3979,19 +3979,13 @@ def line_under(place: list, text: str, values: dict[str, str]) -> str:
 
 
 def named_over(line: str, text: str, task: str, params: dict[str, str]) -> list | None:
-    """The nearest line a little above the answer's that says in the task's own words which one it is, and how far above: the
-    "Grand Final" over one of a season's matches. Elsewhere the same teams may stand in another match."""
-    lines, asked = _lines(text), set(re.findall(r"[^\W\d_]+", _low(templatize(task, params))))
-    at = [i for i, x in enumerate(lines) if _low(x) == _low(line)]
-    if len(at) != 1:
-        return None
-    for k in range(1, min(at[0], 5) + 1):
-        said = templatize(lines[at[0] - k], params)
-        words = re.findall(r"[^\W\d_]+", _low(re.sub(r"\{[^{}]*\}", " ", said)))
-        if words and set(words) <= asked and not re.search(r"\d", said) and any(len(w) > 3 and w not in _low(line) for w in words) and \
-                sum(_low(x) == _low(lines[at[0] - k]) for x in lines) == 1:
-            return [said, k]
-    return None
+    """The line right over the answer's, when it says in the task's own words which one it is: the "Grand Final" over one of a
+    season's matches. Elsewhere the same teams may stand in another match. As for ``line_under``."""
+    lines = [_low(x) for x in _lines(text)]
+    over = lines[lines.index(_low(line)) - 1] if lines.count(_low(line)) == 1 and lines[0] != _low(line) else ""
+    words = set(re.findall(r"[^\W\d_]+", over))
+    asked = set(re.findall(r"[^\W\d_]+", _low(templatize(task, params))))
+    return [over, 1] if words <= asked and not re.search(r"\d", over) and any(len(w) > 3 for w in words) and lines.count(over) == 1 and not value_in(over, params) else None
 
 
 _NEWEST = re.compile(r"\b(?:latest|newest|most recent)\b", re.I)

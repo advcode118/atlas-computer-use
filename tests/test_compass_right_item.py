@@ -47,8 +47,8 @@ def test_another_match_of_the_same_team_is_not_the_grand_final(made, site):  # n
 
 def test_the_words_over_the_answer_are_the_tasks_own():
     text = "Season\nGrand Final\nA 101 Crowd: 12\nB 99\nSemi Final\nC 80 Crowd: 9"
-    assert named_over("A 101 Crowd: 12", text, "What was the crowd at the {y} Grand Final?", {}) == ["Grand Final", 1]
-    assert named_over("C 80 Crowd: 9", text, "What was the crowd at the last match?", {}) is None
+    assert named_over("A 101 Crowd: 12", text, "What was the crowd at the {y} Grand Final?", {}) == ["grand final", 1]
+    assert named_over("C 80 Crowd: 9", text, "What was the crowd at the Grand Final?", {}) is None  # "Semi" is not in the task
     assert named_over("A 101 Crowd: 12", text + "\nGrand Final", "What was the crowd at the Grand Final?", {}) is None
 
 
