@@ -35,9 +35,13 @@ jobs:
           npm run verify:stats
 
   offline:
-    name: Offline checks (ruff + pytest)
+    name: Offline checks (part ${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false  # one push shows every failure
+      matrix:
+        part: [1, 2, 3, 4, 5]  # conftest.py puts each test in one part; add a number here for another part
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,12 +57,18 @@ jobs:
       - run: pip install -e '.[dev,mcp]' -r atlas/requirements-postgres.txt
       - run: python -m playwright install --with-deps chromium
       - run: ruff check .
-      - run: pytest -q -n 4 --durations=0 --durations-min=0.05 bench/test_harness.py tests
+      - run: pytest -q -n 4 --durations=10 bench/test_harness.py tests
+        env:
+          TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
 
   atlas:
-    name: Atlas tests
+    name: Atlas tests (part ${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     services:
       postgres:
         image: postgres:16
@@ -91,4 +101,5 @@ jobs:
         working-directory: atlas
         env:
           ATLAS_TEST_PG_URL: postgresql://atlas:atlas@127.0.0.1:${{ job.services.postgres.ports[5432] }}/atlas_test
-        run: python -m pytest -q --durations=0 --durations-min=0.05 tests
+          TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
+        run: python -m pytest -q -n 2 --durations=10 tests
