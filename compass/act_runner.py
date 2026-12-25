@@ -586,7 +586,7 @@ class ActionRunner:
                         acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
                         prefix.append(acted)
                     trace.mode = "repair"
-                    rest = [fill_in(s, values) for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous") else []
+                    rest = [fill_in(s, values) for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous", "list_changed") else []
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
                                      like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
@@ -957,6 +957,8 @@ class ActionRunner:
             try:
                 if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "no need to wait"}
+                elif step.get("of") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
+                    ok, why, info = False, "list_changed", {}
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "not in the way"}
                 else:
@@ -2045,7 +2047,7 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
+                       _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
@@ -2398,6 +2400,9 @@ class ActionRunner:
                 **({"leads": leads} if leads else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
             }
+            if A_BEST.search(task) and row["verb"] == "click" and target and target.get("role") == "link" and step["after"].get("url") and (
+                    "{" not in (name := str(target.get("name") or "")) and _low(name) not in _low(task)):
+                step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:

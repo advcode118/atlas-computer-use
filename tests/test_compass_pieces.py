@@ -390,3 +390,19 @@ def test_steps_of_one_form_take_one_look(tmp_path, shop, page):  # noqa: F811
     r = eng.act(f"In {shop.url}/sun, what are the hours for Lisbon?", f"{shop.url}/sun", fallback=False)
     assert (r.answer, r.model_calls) == ("38/9/W", 3) and time.monotonic() - t < 12, r.metadata
     eng.close()
+
+
+def test_the_best_of_a_list_is_looked_for_again_once_the_list_says_something_else(tmp_path, shop, page):  # noqa: F811
+    _foods(page)
+    actor = Actor([*MOST, {"note": "SAVED: Brie", "steps": [("click", ("link", "Brie"), "")]}, {"read": {"answer": "4 g", "evidence": "Protein: 4 g"}}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda: eng.act(f"On {shop.url}/foods which cheese has the most of the mineral, and how many grams of protein does it have?", f"{shop.url}/foods", fallback=False)  # noqa: E731
+    assert ask().answer == "5 g"
+    r = ask()
+    assert (r.answer, r.model_calls) == ("5 g", 0), r.metadata  # the list is as it was
+    page("/f/cheese", "<h1>Cheese</h1><a href=/f/cheese/brie>Brie</a> has 990 mg <a href=/f/cheese/gouda>Gouda</a> has 810 mg")
+    r = ask()
+    assert (r.answer, r.source, r.model_calls) == ("4 g", "action_repair", 2), r.metadata
+    r = ask()
+    assert (r.answer, r.model_calls) == ("4 g", 0), r.metadata
+    eng.close()
