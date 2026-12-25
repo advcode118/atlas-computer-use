@@ -316,6 +316,8 @@ def times_in(task: str) -> list[str]:
 
 def clock(text: str) -> str:
     """"7 pm" as "19:00", or "" when it is no time of day."""
+    if re.fullmatch(r"\s*\d+\.\d+\s*", str(text)):
+        return ""  # 3.25 cups
     try:
         return _time(str(text))[:5]
     except ValueError:

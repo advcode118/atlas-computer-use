@@ -805,6 +805,8 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const only = (e, v, inv = true) => { const ew = wordsIn(said_(e)), vw = wordsIn(v);
     if (ew.join(' ') === vw.join(' ')) return true;
     return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
+  const together = (e, v) => { const ew = wordsIn(said_(e)), vw = wordsIn(v), n = vw.length, set = x => x.slice().sort().join(' ');  // "Cramling, Pia", and not a word here and a word there
+    return ew.some((_, i) => set(ew.slice(i, i + n)) === set(vw)); };
   const more = (e, all) => { const own = new Set(all.flatMap(wordsIn)); return wordsIn(said_(e)).filter(w => !own.has(w)); };
   const titled = (v, inv = false) => every('h1').some(h => vis(h) && only(h, v, inv));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -812,7 +814,7 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
 WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, all_ = Object.values(values), e = get(el.sel) || el.short && get(el.short); if (!e) return out;
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
-      const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
+      const all = spots(A, v), own = all.filter(x => !echo(x) && (exactOrder(x, v) || together(x, v))); if (!own.length) { out[n] = null; continue; }
       if (k > 4 && titled(v, true)) { out[n] = null; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
       out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, all_).slice(0, 20) }; break; }
@@ -833,7 +835,9 @@ IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE +
     if (!x || !saysAll(x, v) || echo(x)) return false;
     if (only(x, v, w.inv)) return true;
     if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
-    if (more(x, all).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
+    // The page is headed by the thing itself: "Buchanan, VA 24066" beside it is the town asked for, whatever its postcode is
+    const headed = same && all.some(o => o !== v && titled(o));
+    if (more(x, all).some(m => !(w.more || []).includes(m) && !(headed && /^\\d+$/.test(m)))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
     // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
     return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, all).length <= more(x, all).length && low(said_(y)) !== low(said_(x))); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => its(e, w, values[n] || ''))); }"""
@@ -1103,6 +1107,7 @@ def _clean(v: str) -> str:
 
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
 AMOUNT = re.compile(r"\d+(?:[.,]\d+)? ?[^\W\d_]{1,5}")  # with its unit
+ordinal = lambda v: v + ("th" if v[-2:-1] == "1" else {"1": "st", "2": "nd", "3": "rd"}.get(v[-1], "th")) if re.fullmatch(r"\d{1,3}", v) else ""  # noqa: E731
 _PARTS: dict[str, Callable[[str], str]] = {
     "slug": _slug,
     "clean": _clean,
@@ -1118,6 +1123,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
     "count": counted,  # "82" for "82 kg"
+    "nth": lambda v: ordinal(v.strip()),  # "3rd" for "3"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
     **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
@@ -1271,6 +1277,18 @@ def _templatize_plain(out: str, params: dict[str, str]) -> str:
         if not v or (len(v) < 3 and _low(out) != _low(v)):
             continue
         out = _outside_gaps(out, lambda x, v=v, name=name: re.sub(_bounded(v), "{" + name + "}", x, flags=re.I))
+    return out
+
+
+def line_gaps(text: str, params: dict[str, str]) -> str:
+    """``templatize`` for a line the page shows, where a short value may be said as well: "14th of Av" for 14 and "Av"."""
+    out = templatize(text, params)
+    for n, v in params.items():
+        v = str(v).strip()
+        if list(map(str, params.values())).count(v) == 1:
+            for form, gap in ((ordinal(v), ":nth"), (v if re.fullmatch(r"[A-Z][a-z]", v) else "", "")):
+                if form:
+                    out = _outside_gaps(out, lambda x, form=form, gap="{" + n + gap + "}": re.sub(_bounded(form), gap, x))
     return out
 
 
@@ -1637,6 +1655,7 @@ class Tab:
         self._typed = ""  # what was filled in last
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
+        self.codes: set[str] = set()  # what the lists call the options chosen from them: "VA" for "Virginia"
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
@@ -2431,7 +2450,7 @@ class Tab:
                 kept, texts = self._of(loc, CHOICES_JS)
                 months = lists_months([text for text, _ in texts])
                 code = is_code(value, [text for text, _ in texts])
-                same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value),
+                same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value), lambda x, own: _low(own) == _low(value),
                                              lambda x, own: not code and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
                 if len(same) == 1:
                     loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
@@ -2959,7 +2978,8 @@ class Tab:
         """Does the row or card in which ``said`` stands now say this task's values? In doubt it does not. ``row``: it was read
         beside such a value, so the same words in other rows ("Yes") don't matter."""
         try:
-            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row])))
+            known = {**values, **{f"code {c}": c for c in self.codes}}
+            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, known, ups, row])))
         except Exception:  # noqa: BLE001
             return False
 
@@ -3635,6 +3655,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value, True)
                                          for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
             return False, "value_mismatch", info
+        tab.codes |= {x for x in (got_v[1].split("\n") if got_v else ()) if re.fullmatch(r"[A-Za-z]{2,3}", x)}
     elif verb in ("check", "uncheck"):
         got_v = tab.value_of(sel)
         if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
@@ -3831,12 +3852,17 @@ def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, 
         i = max(whole_at(answer, line), 0) or _low(line).index(_low(answer))
         pre, post = line[:i], line[i + len(answer):]
         if len(squash(pre)) + len(squash(post)) >= 3:
-            spec = {"kind": "pattern", "pre": templatize(pre, params), "post": templatize(post, params),
+            spec = {"kind": "pattern", "pre": line_gaps(pre, params), "post": line_gaps(post, params),
                     "answer": templatize(answer, params), "fresh": fresh}
             # "1 James Linda": what stands beside the answer is not its name but more data, which another page has in
             # another row. A row of three cells or more, or a line that starts with its rank, is no proof by itself.
             cells = next((x.count("\t") + 1 for x in str(final_text or "").split("\n") if _low(x) == _low(line)), 1)
-            if (cells > 2 or re.match(r"\W{0,2}\d+[.):]?\s", pre)) and "{" not in spec["pre"] + spec["post"]:
+            # Nor is a year that every row of the page has: "Collingwood 4.8 10.13 14.17 101 26-Sep-{year} Att:" is any match of theirs.
+            data = len(re.findall(r"\d[\d.,]*", _PLACE.sub(" ", spec["pre"]))) > 2
+            names = [n for n in dict.fromkeys(m[1] for m in _PLACE.finditer(spec["pre"] + " " + spec["post"])) if not (
+                data and re.fullmatch(r"[\d.,]+", str(params.get(n))) and not spec["pre"].startswith("{" + n) and
+                sum(value_in(x, {n: str(params[n])}) for x in _lines(final_text)) > 3)]
+            if (cells > 2 or data or re.match(r"\W{0,2}\d+[.):]?\s", pre)) and not names:
                 spec["row"] = True
             return spec
     return {"kind": "literal", "line": templatize(line, params), "answer": templatize(answer or line, params), "fresh": fresh}
@@ -4031,6 +4057,8 @@ def named_over(line: str, text: str, task: str, params: dict[str, str]) -> list 
     """The line right over the answer's, when it says in the task's own words which one it is: the "Grand Final" over one of a
     season's matches. Elsewhere the same teams may stand in another match. As for ``line_under``."""
     lines, own = [_low(x) for x in _lines(text)], _low(line)
+    if own and own not in lines and len(whole := [x for x in lines if own in x]) == 1:
+        own = whole[0]  # only a part of the line was given as proof
     over = lines[lines.index(own) - 1] if lines.count(own) == 1 and lines[0] != own else ""
     words = set(re.findall(r"[^\W\d_]+", over))
     asked = set(re.findall(r"[^\W\d_]+", _low(_PLACE.sub(" ", templatize(task, params)))))

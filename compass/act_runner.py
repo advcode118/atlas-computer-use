@@ -58,6 +58,7 @@ from compass.actions import (
     part_of,
     likeliest,
     lines_around,
+    line_gaps,
     lone_letter,
     pinned,
     value_in,
@@ -254,7 +255,7 @@ def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], ans
     line is left to know it by."""
     out: list[str] = []
     for x in lines:
-        t = templatize(x, params)
+        t = line_gaps(x, params)
         out.append(t)
         if t != x and not any(v and v in x for v in secrets_):
             out.append(x)
@@ -1347,6 +1348,10 @@ class ActionRunner:
             got, said = read_card(spec, spec["card"], text, values)
             if got:
                 return got, said, "card"
+        if spec.get("over") and not exact and (label := re.search(r"([^\W\d_]{2,}: ?)$", str(spec.get("pre") or ""))) and re.fullmatch(r"\d[\d.,]*", str(spec.get("answer"))):
+            # "Melbourne 6.7 ... Att: 115,902" right under "Grand Final", where it was "Collingwood 4.8 ... Att: 121,696"
+            its = re.findall(r"(?<!\w)" + re.escape(label[1].strip()) + r" ?(\d(?:[\d.,]*\d)?)(?![\w.,]*\d)", own := line_under(spec["over"], text, values))
+            return (its[0], own, "label") if len(its) == 1 else (None, "", "")
         if spec.get("newest"):  # an older one by the same name further down is no answer
             return (*top, "line") if (top := on_top(spec, text, values)) and (exact or by_position) else (None, "", "")
         if spec.get("kind") == "pattern" and answer is not None:
@@ -1900,6 +1905,10 @@ class ActionRunner:
                 chosen, tab.begins = tab.begins, None
             if chosen:
                 row["value"] = value = chosen[-1]
+            if verb == "choose" and (el or {}).get("tag") == "select":
+                with contextlib.suppress(Exception):  # it may be gone already
+                    text, own = tab.value_of(sel)[:2]
+                    row["code"] = own if _low(own) != _low(text) else ""
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
@@ -2127,6 +2136,7 @@ class ActionRunner:
                          if (r.get("target") or {}).get("type") == "password"} - {""}
         parts: dict[str, str] = {}  # typed parts of a value, and the gap each stands for
         alike: list[list[str]] = []  # names of values that were the same, in boxes that do not say which is which
+        by_code: list[str] = []  # typed in a search that opened the page of one thing
         composed: dict[str, str] = {}  # "year1" -> "{year}{*}", for year1=199001
         fixed_pages: set[str] = set()  # addresses that a number in them ties to one thing
 
@@ -2254,6 +2264,10 @@ class ActionRunner:
                             composed |= {k: "".join(step["value"] if i % 2 else "{*}" if x else "" for i, x in enumerate(re.split(f"({re.escape(str(value))})", v, maxsplit=1)))
                                          for k, v in parse_qsl(urlsplit(nxt_u).query) if str(value) in v and str(value) != v}
                             break
+            if row.get("code") and "{" in str(step["value"]):  # "Vermont" is "VT" in the addresses from here on, wherever that was not so before
+                old = parse_qsl(urlsplit(row.get("before") or "").query)
+                composed |= {k: "{*}" for nxt in out["recorded"][at + 1:] for k, v in parse_qsl(urlsplit((nxt.get("after") or {}).get("url") or "").query)
+                             if v == row["code"] and (k, v) not in old}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
                 said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
                 fields |= {k for k in mirrored(row.get("before") or "", now) if "{" not in said.get(k, "")}
@@ -2273,6 +2287,10 @@ class ActionRunner:
                 if entered and row["verb"] in ("click", "press") and not chosen_by_task(step) and re.search(
                         r"\d", re.sub(r"\{[^{}]*\}", "", step["after"]["url"])):
                     step["typed"] = entered  # the search box decides which page this leads to, by its number
+                elif entered and row["verb"] in ("click", "press") and at == len(out["recorded"]) - 1 and re.search(r"/[A-Z]{3,8}$", step["after"]["url"]) and all(
+                        names_page(params[n], out.get("head") or "") for n in entered):
+                    # or by its code (/airports/LOWI for "INN"): any other one, as long as the heading there names what was typed
+                    step["after"]["url"], by_code = re.sub(r"[A-Z]+$", "{*}", step["after"]["url"]), entered
                 entered = []
             elif entered and step["after"].get("appear") and row["verb"] in ("click", "press") and not chosen_by_task(step):
                 step["entered"], entered = entered, []  # the results within the page name what was typed
@@ -2340,8 +2358,11 @@ class ActionRunner:
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
         if any(n not in secret and is_title(v, out.get("head") or "") for n, v in params.items()):
             skill["titled"] = True  # so is the page of another one: "Dune Messiah" is not the page of "Dune"
-        about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "")]
-        if about and ("{" in templatize(out.get("final_url") or "", params, url=True) or ":id}" in skill["start_url"]):
+        about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "") and not any(
+            len(w) > len(v) and value_in(w, {n: v}) for w in params.values())]  # "Skowhegan" stands there for "Skowhegan Savings Bank"
+        if by_code:
+            skill["about"] = list(dict.fromkeys([*about, *by_code]))
+        elif about and ("{" in templatize(out.get("final_url") or "", params, url=True) or ":id}" in skill["start_url"]):
             skill["about"] = about  # it steers nothing, but the page of another one has that one's name in its heading
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
                 s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):

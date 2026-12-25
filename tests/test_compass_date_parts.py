@@ -82,7 +82,7 @@ def test_a_date_that_is_not_clear_is_said_to_be_so(tmp_path, shop, page):  # noq
     eng.close()
 
 
-@pytest.mark.parametrize("said, at", [("7 pm", "19:00"), ("7:30pm", "19:30"), ("12 am", "00:00"), ("noon", "12:00"), ("09:15", "09:15"), ("7.30 p.m.", "19:30"), ("16:90", ""), ("a kettle", ""), ("7", "")])
+@pytest.mark.parametrize("said, at", [("7 pm", "19:00"), ("7:30pm", "19:30"), ("12 am", "00:00"), ("noon", "12:00"), ("09:15", "09:15"), ("7.30 p.m.", "19:30"), ("16:90", ""), ("3.25", ""), ("a kettle", ""), ("7", "")])
 def test_which_time_is_meant(said, at):
     assert fields.clock(said) == at
 

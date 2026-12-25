@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.actions_v1 import fixture
 from compass.act_runner import ActionRunner
-from compass.actions import DISMISS, _path_matches, _short_gaps, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
+from compass.actions import DISMISS, _answer_spec, _path_matches, _short_gaps, acting_params, fill_in, names_in, names_it, part_of, telling_line, templatize
 from compass.pieces import _gaps, _renamed
 from tests.test_compass_actions import Actor, _asks, _each, _eng
 
@@ -112,6 +112,63 @@ def test_each_number_with_a_unit_is_the_number_of_the_next_one_in_that_unit_only
            (["180 cm", "150 lb", "7 years"], "337 units", 2), (["180 cm", "70 kg", "12 months"], "323 units", 3)])
     assert [part_of(t, {"v": v}) for t, v in (("82", "82kg"), ("2", "2 juin"), ("5", "5 May"), ("6", "U-6"), ("82", "1,082 kg"))] == ["{v:count}", "", "", "", ""]
     assert not part_of("82", {"a": "82 kg", "b": "82 cm"}) and fill_in("{v:count}", {"v": "71 juin"}) == ""
+
+
+@pytest.mark.parametrize("first", ["Vermont", "VT"])
+def test_the_code_a_list_gives_a_choice_may_be_another_one_in_the_address(tmp_path, shop, page, first):
+    page("/banks", """<select id=pick aria-label=State><option value="">All</option><option value=VT>Vermont</option><option value=ME>Maine</option><option value=NH>New Hampshire</option></select>
+        <button onclick="location = '/banks?kind=all&st=' + document.getElementById('pick').value">Search</button><p id=o></p><script>
+        const s = new URLSearchParams(location.search).get('st'); if (s) o.innerText = 'Oldest: ' + ({VT: 1831, ME: 1869, NH: 1833})[s]</script>""")
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "State"), first), ("click", ("button", "Search"), "")], "last": True, "params": {"state": first}},
+                           {"read": {"answer": "1831", "evidence": "Oldest: 1831"}}], "/banks", "search the banks in {0} and tell me the year of the oldest one",
+          [([first], "1831", 2), (["Maine"], "1869", 0), (["New Hampshire"], "1833", 0), (["me"], "1869", 0)])
+
+
+def test_a_page_headed_by_the_thing_may_give_its_town_with_a_code_and_a_postcode(tmp_path, shop, page):
+    page("/lenders", """<select id=pick aria-label=State><option value="">All</option><option value=ME>Maine</option><option value=VA>Virginia</option><option value=TX>Texas</option></select>
+        <input id=q aria-label=Name><button onclick="location = '/lender?st=' + document.getElementById('pick').value + '&name=' + encodeURIComponent(document.getElementById('q').value)">Search</button>""")
+    page("/lender", """<h1 id=h></h1><div class=facts><div class=row><div class=k>Address</div><div class=v id=a></div></div>
+        <div class=row><div class=k>Established</div><div class=v id=d></div></div><div class=row><div class=k>Class</div><div class=v id=c></div></div></div><script>
+        const n = new URLSearchParams(location.search).get('name'), x = ({'Skowhegan Savings Bank': ['Skowhegan, ME 04976', '10/02/1869'], 'Bank of Botetourt': ['Buchanan, VA 24066', '09/27/1899'],
+          'First Paris Bank': ['Paris, KY 40361', '03/04/1921']})[n]; h.innerText = n; a.innerText = x[0]; d.innerText = x[1]; c.innerText = 'Savings, state chartered. Bank office: ' + x[0].split(',')[0]</script>""")
+    steps = [("choose", ("combobox", "State"), "Maine"), ("fill", ("textbox", "Name"), "Skowhegan Savings Bank"), ("click", ("button", "Search"), "")]
+    _asks(tmp_path, shop, [{"steps": steps, "last": True, "params": {"bank": "Skowhegan Savings Bank", "town": "Skowhegan", "state": "Maine"}},
+                           {"read": {"answer": "10/02/1869", "evidence": "10/02/1869"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "that bank is in Kentucky"}], "/lenders",
+          "on what date was {0} ({1}, {2}) established?",
+          [(["Skowhegan Savings Bank", "Skowhegan", "Maine"], "10/02/1869", 2), (["Bank of Botetourt", "Buchanan", "Virginia"], "09/27/1899", 0),
+           (["First Paris Bank", "Paris", "Texas"], None, 0)])
+
+
+def test_a_year_that_every_row_has_does_not_say_which_row_is_meant(tmp_path, shop, page):
+    page("/seasons", "<p>Seasons</p><a href=/season-1970>1970</a> <a href=/season-1956>1956</a>")
+    match = lambda a, b, day, n: f"<p>{a} 4.8 10.13 13.16 14.17 101 Sat {day} 2:30 PM Att: {n} Venue: M.C.G.</p><p>{b} 1.3 4.5 9.8 12.10 82</p>"  # noqa: E731
+    page("/season-1970", match("Carlton", "Essendon", "05-Sep-1970", "80,000") + match("St Kilda", "Fitzroy", "12-Sep-1970", "91,000") + match("Hawthorn", "Geelong", "19-Sep-1970", "95,000")
+         + "<h2>Grand Final</h2>" + match("Collingwood", "Carlton", "26-Sep-1970", "121,696"), "1970")
+    page("/season-1956", match("Footscray", "Geelong", "01-Sep-1956", "60,000") + match("Collingwood", "Footscray", "08-Sep-1956", "94,104") + match("Essendon", "Carlton", "02-Sep-1956", "31,000")
+         + "<h2>Grand Final</h2>" + match("Melbourne", "Collingwood", "15-Sep-1956", "115,902"), "1956")
+    line = "Collingwood 4.8 10.13 13.16 14.17 101 Sat 26-Sep-1970 2:30 PM Att: 121,696 Venue: M.C.G."
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "1970"), "")], "last": True, "params": {"year": "1970", "match": "VFL Grand Final"}}, {"read": {"answer": "121,696", "evidence": "Att: 121,696"}},
+                           {"read": {"answer": "115,902", "evidence": line.replace("Collingwood", "Melbourne").replace("26-Sep-1970", "15-Sep-1956").replace("121,696", "115,902")}}],
+          "/seasons", "what was the attendance at the {0} VFL Grand Final?", [(["1970"], "121,696", 2), (["1970"], "121,696", 0), (["1956"], "115,902", 0)])
+
+
+def test_a_number_said_as_an_ordinal_in_the_answers_line_is_the_next_ones(tmp_path, shop, page):
+    page("/old-days", """<input id=d aria-label=Day><input id=y aria-label=Year><button onclick="const n = d.value, s = {1: 'st', 2: 'nd', 3: 'rd'}[n] || 'th';
+        o.innerText = n + s + ' of Nisan, ' + y.value + ' = ' + ({9: '3 May 1940', 3: '10 March 1961', 4: '7 April 1929'})[n]">Convert</button><p id=o></p>""")
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Day"), "9"), ("fill", ("textbox", "Year"), "5700"), ("click", ("button", "Convert"), "")], "last": True, "params": {"day": "9", "year": "5700"}},
+                           {"read": {"answer": "3 May 1940", "evidence": "9th of Nisan, 5700 = 3 May 1940"}}], "/old-days", "convert day {0} of Nisan in the year {1}",
+          [(["9", "5700"], "3 May 1940", 2), (["3", "5721"], "10 March 1961", 0), (["4", "5689"], "7 April 1929", 0)])
+    assert _answer_spec("May", "2nd floor, 2nd door: May", "2nd floor, 2nd door: May", {"a": "2", "b": "2"})["pre"] == "2nd floor, 2nd door: "
+    assert [fill_in("{n:nth}", {"n": x}) for x in ("1", "2", "3", "11", "12", "21", "112", "May")] == ["1st", "2nd", "3rd", "11th", "12th", "21st", "112th", ""]
+
+
+def test_a_search_that_opens_a_page_by_the_sites_own_code(tmp_path, shop, page):
+    page("/fields", """<input id=q aria-label="Look up"><button onclick="location = '/fields/' + ({INN: 'LOWI', TEX: 'KTEX', ZZZ: 'EGLL'})[q.value]">Search</button>""")
+    for code, name, ft in (("LOWI", "Innsbruck (INN, LOWI)", "1,907"), ("KTEX", "Telluride (TEX, KTEX)", "9,070"), ("EGLL", "Heathrow (LHR, EGLL)", "83")):
+        page(f"/fields/{code}", f"<h1>{name}</h1><p>Elevation: {ft} ft</p><p>Not ZZZ</p>", name)
+    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Look up"), "INN"), ("click", ("button", "Search"), "")], "last": True, "params": {"code": "INN"}},
+                           {"read": {"answer": "1,907 ft", "evidence": "Elevation: 1,907 ft"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "no such field"}],
+          "/fields", "look up the airport {0} and tell me its elevation", [(["INN"], "1,907 ft", 2), (["TEX"], "9,070 ft", 0), (["ZZZ"], None, 0)])
 
 
 def _genre(page, shop):
