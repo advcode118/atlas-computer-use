@@ -2410,9 +2410,9 @@ class Tab:
             elif verb == "fill" and (days := _days(value)) and (calendar or self._of(loc, NO_TYPING_JS)):
                 from compass.calendars import pick_day
                 self.day_in = sel
-                if why := pick_day(self._in(tab, sel), loc, days[0], tab.wait_for_timeout, calendar != "open"):
+                if why := pick_day(self._in(tab, sel), loc, days[0], tab.wait_for_timeout, calendar or "opens"):
                     raise PageError(why)
-                if days[1:] and (why := pick_day(self._in(tab, sel), loc, days[1], tab.wait_for_timeout, False)):
+                if days[1:] and (why := pick_day(self._in(tab, sel), loc, days[1], tab.wait_for_timeout, "its" if calendar == "its" else "open")):
                     raise PageError(f"it took {days[0].isoformat()}, but not {days[1].isoformat()} as the second day: " + why.replace("opens", "is open"))
             elif verb == "fill" and (parts := self._of(loc, PARTS_JS)):
                 self._fill_parts(self._in(tab, sel), parts, str(value))

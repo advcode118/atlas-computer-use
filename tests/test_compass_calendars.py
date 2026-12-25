@@ -202,6 +202,33 @@ def test_an_open_calendar_whose_arrow_names_the_next_month(tmp_path, shop, page,
     eng.close()
 
 
+def _open_month(box, month, extra=0, head="", label="", post=""):
+    """December 2026 or January 2027, always open, in a box of its own."""
+    named = lambda d: f" aria-label='{label}'" if label and d == 23 else ""  # noqa: E731
+    days = "".join(f"<button onclick=\"document.getElementById('o').textContent='Fare: ${d + extra}.25';{post}\"{named(d)}>{d}</button>" for d in range(1, 32))
+    return f"<div id={box}>{head or f'<p>{month}</p>'}<div>{days}</div></div>"
+
+
+@pytest.mark.parametrize("now, why", [
+    (_open_month("east", "December 2026", 100) + _open_month("west", "December 2026"), "another calendar stands before it now"),
+    (_open_month("east", "December 2026", 100), "only another one is left"),
+    (_open_month("west", "", 100, head="<p><a href='#'>December 2026</a> <button>January</button> <b>2027</b></p>"), "it shows January"),
+    (_open_month("west", "December 2026", label="Place order", post="fetch('/api/order',{method:'POST'})"), "a day that orders"),
+])
+def test_an_open_calendar_is_only_its_own(tmp_path, shop, page, on, now, why):  # noqa: F811
+    page("/west", "<h1>West</h1><p id=o></p>" + _open_month("west", "December 2026"))
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "22"), "")], "expect": "Fare: {answer}", "answer": "$22.25"}, {"impossible": "only looking"}]))
+    say = lambda: _go(eng, shop, "/west", "tell me the fare for today")  # noqa: E731
+    on("2026-12-22")
+    assert [say().answer, say().answer] == ["$22.25", "$22.25"]
+    on("2026-12-23")
+    page("/west", "<h1>West</h1><p id=o></p>" + now)
+    sent = len(shop.writes)
+    r = say()
+    assert r.answer == ("$23.25" if "before it" in why else None) and len(shop.writes) == sent, (why, r.metadata)
+    eng.close()
+
+
 def test_a_box_for_one_day_takes_no_stay(tmp_path, shop, page):  # noqa: F811
     page("/stay", stay(BOX))
     actor = Actor([{"steps": [("fill", ("textbox", "Arrival"), "14 to 16 March 2027")]}, {"steps": [], "impossible": "only looking"}])

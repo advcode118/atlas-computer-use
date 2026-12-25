@@ -433,3 +433,14 @@ By number of model calls: none 4.2 s (15 repeats), one 5.1 s (13), two 6.2 s (9)
 - **Not done: shorter waits between changed steps.** About 2 of 13 s could go, but nothing then checks that a filter was applied before the next step.
 - **What the reviews of it cost and found.** Four independent reviews found 33 ways to a wrong or doubled result, all in new rules but one, and all are fixed but two known limits (see #421). The stricter rules took most of the first speed gain back: with them hard set 1 gave 40 of 40 right and repeats of 16.8 s, against 15.7 s before.
 - **An old fault (#422).** "The cheese with the most calcium" was repeated by opening the same cheese, also when another one led the list by then. The page a pick was made from is now remembered, and on another page the model looks again.
+
+## 17. Blind set 27, and what makes "the same job again" quick (25 Dec, PRs #423 to #428)
+
+- **Blind set 27 (#423), half of it hard: failed.** 43 of 46 right, none wrong, 3 without an answer; repeats 0.99x as fast as Browser Use and 1.5x cheaper. Over the eight sets with fresh tasks: 2.1x faster, 2.96x cheaper, 95.1% as many right.
+- **The same job again** is another matter than the same kind of job with other values. Counted afterwards over sets 24 to 27 and hard set 1, so no claim: 42 of 51 exact repeats ran without a model, in 5.4 s on average for 20.0 s with Browser Use (3.7x). All 51 together took 8.7 s for 21.7 s (2.5x).
+- **Of the nine others**, one was a calendar read as the wrong month. That is changed in #427, tested on made pages and one live page, not measured on a set.
+- **#424: a pick that the task does not name needs the same page.** "The account paying over 8%" was repeated by opening the same account, though another one paid that by then. Three versions replaced the guard from #422 and each was less careful somewhere; the one that stays only adds to it. While at it: a loop variable had overwritten the task's key, so some routes were not found again by the same words.
+- **Dropped: going straight to the last address (#425).** The address can be right when it is learned and wrong later, and trying it out sent a form that nobody had approved. About 9% faster was not worth that.
+- **Dropped: old sites with framesets (#426).** A frame that is still loading was not noticed, which gave a wrong answer called verified.
+- **Dropped: repeating a total or "the longest of" sum without the model.** A review (Astra, GPT-6.3) got three wrong answers out of it: values of another task on the same page, another row that had become the longest, a fee that was crossed out since. Those sums still take one model call.
+- **An answer from another thing's card (#428).** An exact repeat did not check again whose answer it read: with Boston's fee gone, Chicago's came back as verified. The check that other repeats have now runs there too.
