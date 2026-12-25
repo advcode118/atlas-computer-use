@@ -56,11 +56,21 @@ def click(name, role="button"):
     ("<form id=f action=/api/thing method=post><input aria-label=Words></form><button form=f>Send</button>", [("press", ("textbox", "Words"), "Enter")]),
     *[(f"<form action=/api/save method=post>{tag} onkeydown=\"{SEND.format('/api/thing', 'POST')}\">Buy now</div><button>Save</button></form>", [("press", (role, "Buy now"), "Enter")])
       for tag, role in (("<div role=link tabindex=0", "link"), ("<div role=button tabindex=0", "button"))],
+    ("<form action=/api/thing method=post><div role=radio tabindex=0 aria-checked=true onkeydown=\"this.closest('form').submit()\">Express delivery</div><button>Place order</button></form>",
+     [("press", ("radio", "Express delivery"), "Enter")]),
+    (f"<form onsubmit='return false'><input placeholder='Message #research' onkeydown=\"if(event.key=='Enter'){SEND.format('/api/thing', 'POST')}\"><button>\u27a4</button></form>",
+     [("press", ("textbox", "Message #research"), "Enter")]),
     *[(f"<button onclick=\"{SEND.format('/api/thing', 'POST')}\">Buy now</button>", [("press", ("button", "Buy now"), key)]) for key in ("Shift+Enter", "Shift+Space", "\n")],
 ])
 def test_what_commits_is_asked_about_whatever_it_looks_like(run, html, steps):
     asked, sent = run(f"<h1>Page</h1>{html}<p id=o>Ready</p>", steps)
     assert len(asked) == 1 and not sent
+
+
+@pytest.mark.parametrize("box, name", [("<input placeholder='Post code'>", "Post code"), ("<input placeholder='Post title'>", "Post title"),
+                                       ("<input placeholder='Choose a chat name'>", "Choose a chat name"), ("<input placeholder='Search messages'>", "Search messages")])
+def test_enter_in_an_ordinary_box_is_not_asked_about(run, box, name):
+    assert not run(f"<h1>Page</h1>{box}", [("fill", ("textbox", name), "SW7"), ("press", ("textbox", name), "Enter")])[0]
 
 
 def test_a_link_that_only_opens_a_page_is_not_asked_about(run):
@@ -215,6 +225,45 @@ def test_a_yes_is_none_to_another_entry_opened_on_the_same_page(tmp_path, site):
     asked = do({"verb": "click", "el": 1})["confirm"]
     assert do({"verb": "click", "el": 0}, {"verb": "click", "el": 1}, approved=asked["binding_digest"])["confirm"]["item"].startswith("contract") and not sent()
     ag.close(sid)
+
+
+@pytest.mark.parametrize("does", ["fetch('/api/pay',{method:'POST'})", "if(confirm('Delete your whole account?'))fetch('/api/account',{method:'POST'})"])
+def test_a_yes_does_not_last_for_what_comes_much_later(tmp_path, site, monkeypatch, does):  # noqa: F811
+    monkeypatch.setattr("compass.actions.YES_S", 1.0 if "pay" in does else 10.0)
+    _, (ag, sid), do, sent = _agent(tmp_path, site, f"<h1>Mail</h1><button onclick=\"fetch('/api/mail',{{method:'POST'}});setTimeout(()=>{{{does}}},2500)\">Send</button>")
+    do({"verb": "click", "el": 0})
+    do({"verb": "click", "el": 0}, confirmed=True)
+    do({"verb": "wait", "value": "1"})
+    do({"verb": "wait", "value": "3"})
+    assert sent() == ["POST /api/mail"]
+    ag.close(sid)
+
+
+@pytest.mark.parametrize("words", ["<p>Held for <b id=c>598</b> seconds</p>", "<p><b id=c>21</b> people are looking at this</p>"])
+def test_words_that_change_beside_a_lone_button_ask_no_second_time(tmp_path, site, words):  # noqa: F811
+    _, (ag, sid), do, sent = _agent(tmp_path, site, f"<h1>Your tickets</h1>{words}<button onclick=\"fetch('/api/pay',{{method:'POST'}})\">Pay now</button>"
+                                    "<script>setInterval(()=>c.textContent=+c.textContent+1,200)</script>")
+    asked = do({"verb": "click", "el": 0})["confirm"]
+    assert asked["item"] == "Your tickets" and do({"verb": "click", "el": 0}, confirmed=True)["status"] != "approval_required" and sent()
+    ag.close(sid)
+
+
+def test_a_page_opened_by_a_link_that_says_book_may_load_while_the_agent_waits(tmp_path, site):  # noqa: F811
+    _, (ag, sid), do, sent = _agent(tmp_path, site, lambda p: "<h1>Rooms</h1><script>setTimeout(()=>fetch('/api/recommendations',{method:'POST'}),1500)</script>" if p == "/rooms"
+                                    else "<h1>Hotel</h1><a href=/rooms>Book now</a>")
+    do({"verb": "click", "el": 0})
+    assert do({"verb": "wait", "value": "2"})["status"] != "approval_required" and sent() == ["POST /api/recommendations"]
+    ag.close(sid)
+
+
+def test_a_replay_does_not_hurry_past_what_was_said_yes_to(tmp_path, site):  # noqa: F811
+    url, log = site(lambda p, q, _: "<h1>Items</h1><button onclick=\"o.textContent='Deleted. Undo';setTimeout(()=>fetch('/api/items/1',{method:'DELETE'}),1500)\">Delete</button>"
+                    "<p id=o></p><button onclick=\"o.textContent='All: 7 left'\">Show more</button>")
+    a = Actor([{"steps": [*click("Delete"), ("wait", None, "3"), *click("Show more")]}, {"done": True, "answer": "7 left", "evidence": "All: 7 left"}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        for n in (1, 2):
+            r = e.act("Delete the item and tell me how many are left", url, confirm=lambda about: True, fallback=False)
+            assert r.ok and len([x for x in log if x.startswith("DELETE")]) == n, r
 
 
 def test_the_time_of_a_slot_is_what_is_said_yes_to():

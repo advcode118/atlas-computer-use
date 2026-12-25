@@ -45,6 +45,7 @@ from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_
 from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
+YES_S = 10.0  # how long after a step that was said yes to its late requests still go, while nothing else is done
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
 ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click", "keep")
 MAX_ELEMENTS = 160
@@ -1599,6 +1600,7 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
+        self._waits, self._since = False, 0.0  # does the step only wait, and when was the last one that did more
         self._link, self._control = False, ""  # is what is clicked a link with the name of a commit ("Delete"), and its name
         if self.confirm is not None:
             web._stops = self.stops  # before the page opens: it may send something by itself
@@ -1681,7 +1683,7 @@ class Tab:
         def dialog(d):
             try:
                 self.dialogs.append(squash(d.message)[:300])
-                if self.confirm is not None and not self.cleared and d.type == "confirm" and grave_question(d.message):
+                if self.confirm is not None and (not self.cleared or self._waits) and d.type == "confirm" and grave_question(d.message):
                     self._unasked.append(squash(d.message)[:200])
                     d.dismiss()
                 elif d.type == "prompt" and not self._say:  # an empty answer could rename a thing to nothing
@@ -2194,7 +2196,7 @@ class Tab:
     def stops(self, request: Any) -> bool:
         """With sends allowed: is this one that is asked about first, and nobody has been?"""
         method, path = request.method.upper(), urlsplit(request.url).path
-        if method in ("HEAD", "OPTIONS") or self.cleared:
+        if method in ("HEAD", "OPTIONS") or self.cleared and not (self._waits and time.monotonic() - self._since > YES_S):
             return False
         by_step = method != "GET" and self.web._acted
         if by_step and self._link and not _STATISTICS.search(path) and (not _SEARCHY.search(path) or _also_acts(request)):
@@ -2206,7 +2208,9 @@ class Tab:
         and invalidate immediately if live page values drift between approval and execution."""
         self._unasked.clear()
         self.committed = ""
-        if verb in ("wait", "scroll"):  # what was said yes to may still be on its way ("Deleted. Undo")
+        self._waits = verb in ("wait", "scroll")
+        if self._waits:  # what was said yes to may still be on its way ("Deleted. Undo"): see `stops`
+            self._link = False
             return
         self.cleared, self._link, self._control = cleared, False, ""
         if verb == "upload":
@@ -2229,6 +2233,7 @@ class Tab:
             about = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, STAKES_JS))
         else:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})({ACTIVE_JS})"))
+        about["button"] = about.get("button") or about.get("part") and named_commit(str(about.get("name") or ""))
         self.committed = commits("click" if verb != "press" else verb, value, about)
         self._control = squash(str(about.get("name") if verb != "press" or about.get("button") else about.get("submit") or about.get("field") or ""))[:80]
         self._link = bool(about.get("link")) and named_commit(self._control)
@@ -2329,6 +2334,8 @@ class Tab:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
+        if not self._waits:
+            self._since = time.monotonic()
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
         if verb == "fill":
