@@ -305,7 +305,7 @@ def same_text(text: str) -> str:
 
 
 A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-A_PICK = re.compile(r"\b(?:most|least|best|worst|top|\w{3,}est|\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
+A_PICK = re.compile(r"\b(?:most|least|best|worst|top|\w{3,}est|(?<!the )\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
 
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
@@ -2414,8 +2414,8 @@ class ActionRunner:
                 **({"leads": leads} if leads else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
             }
-            name = str((target or {}).get("name") or "")
-            if row["verb"] == "click" and target and step["after"].get("url") and row.get("url_after") not in {r.get("url_before") for r in out["recorded"][:at + 1]} and (
+            name = str((target or {}).get("name") or value)
+            if (row["verb"] == "click" and target or row.get("linked")) and step["after"].get("url") and (
                     A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", task) and not any(r["verb"] == "keep" for r in out["recorded"])):
                 step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
