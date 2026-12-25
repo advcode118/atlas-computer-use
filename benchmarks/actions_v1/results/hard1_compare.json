@@ -1,0 +1,332 @@
+{
+ "pairs": 40,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 40,
+   "right": 35,
+   "wrong": 5,
+   "unsure": 0,
+   "mean_s": 18.48,
+   "median_s": 17.16,
+   "p90_s": 31.24,
+   "usd": 1.4531
+  },
+  "browser_use": {
+   "n": 40,
+   "right": 19,
+   "wrong": 21,
+   "unsure": 0,
+   "mean_s": 25.36,
+   "median_s": 21.89,
+   "p90_s": 42.6,
+   "usd": 1.9937
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 8,
+   "right": 7,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 24.27,
+   "median_s": 25.27,
+   "p90_s": 32.75,
+   "usd": 0.4263
+  },
+  "browser_use": {
+   "n": 8,
+   "right": 4,
+   "wrong": 4,
+   "unsure": 0,
+   "mean_s": 28.78,
+   "median_s": 23.26,
+   "p90_s": 43.27,
+   "usd": 0.3838
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 32,
+   "right": 28,
+   "wrong": 4,
+   "unsure": 0,
+   "mean_s": 17.04,
+   "median_s": 15.54,
+   "p90_s": 24.25,
+   "usd": 1.0267
+  },
+  "browser_use": {
+   "n": 32,
+   "right": 15,
+   "wrong": 17,
+   "unsure": 0,
+   "mean_s": 24.51,
+   "median_s": 21.89,
+   "p90_s": 36.17,
+   "usd": 1.6099
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 0,
+   "right": 0,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 0.0,
+   "median_s": 0.0,
+   "p90_s": 0.0,
+   "usd": 0
+  },
+  "browser_use": {
+   "n": 0,
+   "right": 0,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 0.0,
+   "median_s": 0.0,
+   "p90_s": 0.0,
+   "usd": 0
+  }
+ },
+ "bars": {
+  "1_accuracy_within_5pct": true,
+  "2_first_visit_within_1.25x": true,
+  "2_first_visit_cost_within_1.2x": true,
+  "3_repeats_3x_faster": false,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_cost": 1.11,
+  "first_visit_speed": 1.19,
+  "repeat_speed": 1.44,
+  "repeat_cost": 1.57,
+  "total_cost": 1.37
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:h4_daylight_02",
+   "at": 10,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "wrong"
+  },
+  {
+   "row": "r0:h5_hiking_stages_03",
+   "at": 3,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:h8_film_awards_02",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:h8_film_awards_03",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:h4_daylight_01",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Bergen, 16:49\nLisbon, 14:07",
+   "want": "162"
+  },
+  {
+   "row": "r0:h4_daylight_02",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "answer_missing",
+   "at": 10,
+   "answer": "Bergen, 16:49\nLisbon, 14:07",
+   "want": "162"
+  },
+  {
+   "row": "r0:h4_daylight_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Helsinki, 18:52\nAthens, 14:47",
+   "want": "245"
+  },
+  {
+   "row": "r0:h4_daylight_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "Cape Town, 14:25\nNairobi, 12:12",
+   "want": "133"
+  },
+  {
+   "row": "r0:h4_daylight_05",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "miami, 11:00\nanchorage, 07:47",
+   "want": "193"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:h2_election_seat_01",
+   "grade": "wrong",
+   "answer": "John Lamont, the Conservative candidate, won **25,747 votes** in [Berwickshire, Roxburgh and Selkirk on 12 December 2019",
+   "want": "25,747",
+   "reason": ""
+  },
+  {
+   "row": "r0:h2_election_seat_03",
+   "grade": "wrong",
+   "answer": "Labour’s Tulip Siddiq won [Hampstead and Kilburn on 8 June 2017](https://electionresults.parliament.uk/elections/913) wi",
+   "want": "34,464",
+   "reason": ""
+  },
+  {
+   "row": "r0:h2_election_seat_04",
+   "grade": "wrong",
+   "answer": "**North Warwickshire** was the Conservatives’ narrowest win at the [6 May 2010 general election](https://electionresults",
+   "want": "8,510",
+   "reason": ""
+  },
+  {
+   "row": "r0:h2_election_seat_05",
+   "grade": "wrong",
+   "answer": "The majority in [Solihull in June 2017](https://electionresults.parliament.uk/elections/1154) was **20,571 votes**, for ",
+   "want": "20,571",
+   "reason": ""
+  },
+  {
+   "row": "r0:h4_daylight_01",
+   "grade": "wrong",
+   "answer": "Bergen will have **162 minutes more daylight** than Lisbon on 10 May 2027. The U.S. Naval Observatory’s Duration of Dayl",
+   "want": "162",
+   "reason": ""
+  },
+  {
+   "row": "r0:h4_daylight_02",
+   "grade": "wrong",
+   "answer": "Bergen had **162 minutes more daylight** than Lisbon on 10 May 2027. The U.S. Naval Observatory tables, both set to 1 ho",
+   "want": "162",
+   "reason": ""
+  },
+  {
+   "row": "r0:h4_daylight_03",
+   "grade": "wrong",
+   "answer": "On 14 June 2028, Helsinki will have **245 minutes more daylight** than Athens. The U.S. Naval Observatory tables show **",
+   "want": "245",
+   "reason": ""
+  },
+  {
+   "row": "r0:h4_daylight_04",
+   "grade": "wrong",
+   "answer": "Cape Town would give you **133 extra minutes of daylight** on 20 December 2027. The U.S. Naval Observatory’s yearly tabl",
+   "want": "133",
+   "reason": ""
+  },
+  {
+   "row": "r0:h4_daylight_05",
+   "grade": "wrong",
+   "answer": "Miami gets **193 more minutes of daylight** than Anchorage on February 1, 2027. The U.S. Naval Observatory tables, both ",
+   "want": "193",
+   "reason": ""
+  },
+  {
+   "row": "r0:h5_hiking_stages_01",
+   "grade": "wrong",
+   "answer": "The longer stage ends in **Trogen**. The [Alpine Panorama Trail’s Stage 1, Rorschach–Trogen](https://schweizmobil.ch/en/",
+   "want": "Trogen",
+   "reason": ""
+  },
+  {
+   "row": "r0:h5_hiking_stages_02",
+   "grade": "wrong",
+   "answer": "**Trogen.** The Alpine Panorama Trail’s highest-ascent stage, [Rorschach to Trogen](https://schweizmobil.ch/en/hiking-in",
+   "want": "Trogen",
+   "reason": ""
+  },
+  {
+   "row": "r0:h5_hiking_stages_03",
+   "grade": "wrong",
+   "answer": "The longer stage ends in **Engelberg**. [Via Alpina stage 7 (Altdorf–Engelberg)](https://schweizmobil.ch/en/hiking-in-sw",
+   "want": "Engelberg",
+   "reason": ""
+  },
+  {
+   "row": "r0:h5_hiking_stages_04",
+   "grade": "wrong",
+   "answer": "The longer stage finishes in **Interlaken**. SwitzerlandMobility lists [ViaJacobi stage 9, Brünigpass to Interlaken](htt",
+   "want": "Interlaken",
+   "reason": ""
+  },
+  {
+   "row": "r0:h5_hiking_stages_05",
+   "grade": "wrong",
+   "answer": "**Alpine Passes Trail stage 7** has the longer hiking time and ends in **Vella**.\n\n- [Alpine Passes Trail, stage 7: Turr",
+   "want": "Vella",
+   "reason": ""
+  },
+  {
+   "row": "r0:h6_savings_bonds_01",
+   "grade": "wrong",
+   "answer": "The two paper savings bonds were worth **$253.06 USD** combined as of December 2023, according to the [TreasuryDirect Sa",
+   "want": "253.06",
+   "reason": ""
+  },
+  {
+   "row": "r0:h6_savings_bonds_02",
+   "grade": "wrong",
+   "answer": "As of December 2023, the two paper savings bonds were worth **$253.06 USD** combined, according to the [TreasuryDirect S",
+   "want": "253.06",
+   "reason": ""
+  },
+  {
+   "row": "r0:h6_savings_bonds_03",
+   "grade": "wrong",
+   "answer": "As of June 2021, the two paper savings bonds were worth **$393.56 USD** together, according to the [TreasuryDirect Savin",
+   "want": "393.56",
+   "reason": ""
+  },
+  {
+   "row": "r0:h6_savings_bonds_05",
+   "grade": "wrong",
+   "answer": "The two Series EE paper savings bonds were worth **$174.02 together in January 2019**, according to the [TreasuryDirect ",
+   "want": "174.02",
+   "reason": ""
+  },
+  {
+   "row": "r0:h7_food_table_04",
+   "grade": "wrong",
+   "answer": "**179 kcal per 100 g.** [Salmon fillet, dry salted, with sugar and spices](https://www.matvaretabellen.no/en/salmon-fill",
+   "want": "179",
+   "reason": ""
+  },
+  {
+   "row": "r0:h7_food_table_05",
+   "grade": "wrong",
+   "answer": "[Brazil nuts](https://www.matvaretabellen.no/en/brazil-nuts/) had the most selenium among the “nuts” search results in t",
+   "want": "702",
+   "reason": ""
+  },
+  {
+   "row": "r0:h8_film_awards_02",
+   "grade": "wrong",
+   "answer": "Edith Head’s third Costume Design win in the 1950–1975 award-year range was for [*A Place in the Sun*](https://awardsdat",
+   "want": "A Place in the Sun",
+   "reason": ""
+  }
+ ]
+}

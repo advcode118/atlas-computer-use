@@ -30,6 +30,42 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Hard set 1: 35 of 40 right against 40, and repeats 1.4x faster, so it failed
+
+[Preregistered](PREREGISTRATION_hard1.md), 40 tasks on 8 new sites, run once per arm with the product code of `1769c229` (`results/hard1_r1_*`). Every task takes a person at least 6 actions, with several filters, more than one page, or a pick from a list by a rule. It is reported apart: it is not in the README's totals of the ordinary sets.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 35 / 5 / 0 | 19 / 21 / 0 |
+| Right / wrong / unsure, read by hand | 35 / 5 / 0 | 40 / 0 / 0 |
+| First visit (8), mean / median / p90 | 24.3 s / 25.3 s / 33.2 s, $0.426 | 28.8 s / 23.3 s / 52.6 s, $0.384 |
+| Repeats (32), mean / median / p90 | 17.0 s / 15.5 s / 29.4 s, $1.027 | 24.5 s / 21.9 s / 37.0 s, $1.610 |
+| - exact (8) | 10.9 s | 26.0 s |
+| - same shape (8) | 21.2 s | 27.1 s |
+| - reworded (8) | 16.3 s | 21.7 s |
+| - casual (8) | 19.8 s | 23.2 s |
+| All, mean / median / p90 | 18.5 s / 17.2 s / 31.2 s, $1.453 | 25.4 s / 21.9 s / 42.6 s, $1.994 |
+
+| Bar | Result | |
+|---|---|---|
+| At least 95% as many right as Browser Use | **35 against 40 read by hand (88%)** | **missed** |
+| First visit at most 1.25x its time and 1.2x its cost | 0.84x its time, 1.11x its cost | passed |
+| Repeats at least 3x faster | **1.44x** | **missed** |
+| Repeats at least 3x cheaper | **1.6x** | **missed** |
+
+| Repeats by calls to the model | Compass | Browser Use |
+|---|---:|---:|
+| none (6) | 8.9 s | 27.6 s |
+| 1 to 3 (4) | 11.8 s | 22.0 s |
+| 4 or 5 (13) | 16.4 s | 20.6 s |
+| 6 or more (9) | 25.8 s | 29.3 s |
+
+- **All five wrong answers are one kind of task.** Asked how many minutes longer the day is in one town than in another, Compass read both times correctly, gave the two and left the subtraction undone, marked as verified. An answer has to stand on a page as a line; one that has to be worked out has no place in Compass. On the other seven kinds it had 35 of 35 right.
+- **No repeat with new values ran on saved steps alone.** Of the 24, 17 used pieces of the saved steps, 5 began again and 2 were repaired. These were 1.26x faster. Exact repeats were 2.4x faster.
+- **Without the time pages take to load:** repeats 15.1 s against 22.5 s, 1.49x.
+- **All 21 of Browser Use's answers marked wrong are right**; they are longer than the frozen grader allows.
+- The author of the tasks was not fully blind, as the preregistration says.
+
 ## Set 26: repeats 1.8x faster, so it missed the speed bar and the cost bar
 
 [Preregistered](PREREGISTRATION_v26.md), 60 tasks on 11 new sites, run once per arm with the product code of `44be9f68` (`results/blind26_r1_*`). It measures the work done after set 25 (#411 to #417). Both tools finished all 60.

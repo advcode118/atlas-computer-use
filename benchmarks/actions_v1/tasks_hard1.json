@@ -1,0 +1,325 @@
+{
+ "version": "hard1",
+ "blind": [
+  {
+   "id": "h1_motor_shop_01",
+   "family": "h1_motor_shop",
+   "role": "learn",
+   "start_url": "https://www.pololu.com/",
+   "task": "On pololu.com, find the Pololu micro metal gearmotor with a 50:1 gear ratio, the 12 V high-power carbon brush motor (HPCB 12V) and the 12 CPR encoder with side connector. What is the unit price in US dollars when buying 25 pieces?",
+   "expected": "27.47"
+  },
+  {
+   "id": "h1_motor_shop_02",
+   "family": "h1_motor_shop",
+   "role": "exact",
+   "start_url": "https://www.pololu.com/",
+   "task": "On pololu.com, find the Pololu micro metal gearmotor with a 50:1 gear ratio, the 12 V high-power carbon brush motor (HPCB 12V) and the 12 CPR encoder with side connector. What is the unit price in US dollars when buying 25 pieces?",
+   "expected": "27.47"
+  },
+  {
+   "id": "h1_motor_shop_03",
+   "family": "h1_motor_shop",
+   "role": "sibling",
+   "start_url": "https://www.pololu.com/",
+   "task": "On pololu.com, find the Pololu micro metal gearmotor with a 100:1 gear ratio, the 6 V high-power motor (HP 6V) and the 12 CPR encoder with back connector. What is the unit price in US dollars when buying 5 pieces?",
+   "expected": "27.55"
+  },
+  {
+   "id": "h1_motor_shop_04",
+   "family": "h1_motor_shop",
+   "role": "reworded",
+   "start_url": "https://www.pololu.com/",
+   "task": "I'm building a rover and want Pololu's 25D metal gearmotor from pololu.com: the high-power 12 V version (HP 12V), 75:1 gearing, with the built-in encoder. If I order 5 of them, how many US dollars does each one cost?",
+   "expected": "52.39"
+  },
+  {
+   "id": "h1_motor_shop_05",
+   "family": "h1_motor_shop",
+   "role": "casual",
+   "start_url": "https://www.pololu.com/",
+   "task": "pololu.com 37D metal gearmotor, 24V, 30:1, no encoder - price each in usd if i get 25?",
+   "expected": "32.97"
+  },
+  {
+   "id": "h2_election_seat_01",
+   "family": "h2_election_seat",
+   "role": "learn",
+   "start_url": "https://electionresults.parliament.uk/",
+   "task": "On electionresults.parliament.uk, look at the UK general election of 7 May 2015 and find the seat that the Scottish National Party won with the smallest majority in votes. In that same constituency, how many votes did the winning candidate get two general elections later, on 12 December 2019?",
+   "expected": "25,747"
+  },
+  {
+   "id": "h2_election_seat_02",
+   "family": "h2_election_seat",
+   "role": "exact",
+   "start_url": "https://electionresults.parliament.uk/",
+   "task": "On electionresults.parliament.uk, look at the UK general election of 7 May 2015 and find the seat that the Scottish National Party won with the smallest majority in votes. In that same constituency, how many votes did the winning candidate get two general elections later, on 12 December 2019?",
+   "expected": "25,747"
+  },
+  {
+   "id": "h2_election_seat_03",
+   "family": "h2_election_seat",
+   "role": "sibling",
+   "start_url": "https://electionresults.parliament.uk/",
+   "task": "On electionresults.parliament.uk, look at the UK general election of 6 May 2010 and find the seat that Labour won with the smallest majority in votes. In that same constituency, how many votes did the winning candidate get two general elections later, on 8 June 2017?",
+   "expected": "34,464"
+  },
+  {
+   "id": "h2_election_seat_04",
+   "family": "h2_election_seat",
+   "role": "reworded",
+   "start_url": "https://electionresults.parliament.uk/",
+   "task": "Using electionresults.parliament.uk: which constituency was the Conservatives' narrowest win, by number of votes, at the 6 May 2010 general election? I'd like to know how big the winner's majority was there, in votes, by the time of the 8 June 2017 general election.",
+   "expected": "8,510"
+  },
+  {
+   "id": "h2_election_seat_05",
+   "family": "h2_election_seat",
+   "role": "casual",
+   "start_url": "https://electionresults.parliament.uk/",
+   "task": "electionresults.parliament.uk - lib dems' tightest win (fewest votes majority) in the may 2010 general election, how big was the majority in that seat in june 2017, in votes?",
+   "expected": "20,571"
+  },
+  {
+   "id": "h3_athletics_lists_01",
+   "family": "h3_athletics_lists",
+   "role": "learn",
+   "start_url": "https://www.worldathletics.org/en/stats/top-lists",
+   "task": "On worldathletics.org, open the season top lists for 2019, senior men, 400 metres hurdles, and limit them to athletes from Europe (best mark per athlete). Who is ranked 4th?",
+   "expected": "Dobek"
+  },
+  {
+   "id": "h3_athletics_lists_02",
+   "family": "h3_athletics_lists",
+   "role": "exact",
+   "start_url": "https://www.worldathletics.org/en/stats/top-lists",
+   "task": "On worldathletics.org, open the season top lists for 2019, senior men, 400 metres hurdles, and limit them to athletes from Europe (best mark per athlete). Who is ranked 4th?",
+   "expected": "Dobek"
+  },
+  {
+   "id": "h3_athletics_lists_03",
+   "family": "h3_athletics_lists",
+   "role": "sibling",
+   "start_url": "https://www.worldathletics.org/en/stats/top-lists",
+   "task": "On worldathletics.org, open the season top lists for 2015, senior women, javelin throw, and limit them to athletes from Asia (best mark per athlete). Who is ranked 3rd?",
+   "expected": "Ebihara"
+  },
+  {
+   "id": "h3_athletics_lists_04",
+   "family": "h3_athletics_lists",
+   "role": "reworded",
+   "start_url": "https://www.worldathletics.org/en/stats/top-lists",
+   "task": "I'm looking at African steeplechasers on worldathletics.org. In the 2012 season top list for the senior women's 3000 metres steeplechase, counting only athletes from Africa and each athlete once, what time did the fifth-fastest woman run?",
+   "expected": "9:14.07"
+  },
+  {
+   "id": "h3_athletics_lists_05",
+   "family": "h3_athletics_lists",
+   "role": "casual",
+   "start_url": "https://www.worldathletics.org/en/stats/top-lists",
+   "task": "worldathletics.org season top list 2018 mens pole vault (senior), south america only, who was 2nd?",
+   "expected": "Chiaraviglio"
+  },
+  {
+   "id": "h4_daylight_01",
+   "family": "h4_daylight",
+   "role": "learn",
+   "start_url": "https://aa.usno.navy.mil/data/",
+   "task": "Using the Duration of Daylight table for one year on aa.usno.navy.mil, how many minutes longer is the daylight on 10 May 2027 in Bergen (latitude 60.39 north, longitude 5.32 east) than in Lisbon (latitude 38.72 north, longitude 9.14 west)? Use a time zone of 1 hour east of Greenwich for both.",
+   "expected": "162"
+  },
+  {
+   "id": "h4_daylight_02",
+   "family": "h4_daylight",
+   "role": "exact",
+   "start_url": "https://aa.usno.navy.mil/data/",
+   "task": "Using the Duration of Daylight table for one year on aa.usno.navy.mil, how many minutes longer is the daylight on 10 May 2027 in Bergen (latitude 60.39 north, longitude 5.32 east) than in Lisbon (latitude 38.72 north, longitude 9.14 west)? Use a time zone of 1 hour east of Greenwich for both.",
+   "expected": "162"
+  },
+  {
+   "id": "h4_daylight_03",
+   "family": "h4_daylight",
+   "role": "sibling",
+   "start_url": "https://aa.usno.navy.mil/data/",
+   "task": "Using the Duration of Daylight table for one year on aa.usno.navy.mil, how many minutes longer is the daylight on 14 June 2028 in Helsinki (latitude 60.17 north, longitude 24.94 east) than in Athens (latitude 37.98 north, longitude 23.73 east)? Use a time zone of 2 hours east of Greenwich for both.",
+   "expected": "245"
+  },
+  {
+   "id": "h4_daylight_04",
+   "family": "h4_daylight",
+   "role": "reworded",
+   "start_url": "https://aa.usno.navy.mil/data/",
+   "task": "We are choosing between Cape Town (33.92 S, 18.42 E) and Nairobi (1.29 S, 36.82 E) for a trip on 20 December 2027. According to the yearly daylight duration tables at aa.usno.navy.mil, with the time zone set to UTC+2 for the two of them, how many extra minutes of daylight would Cape Town give us that day?",
+   "expected": "133"
+  },
+  {
+   "id": "h4_daylight_05",
+   "family": "h4_daylight",
+   "role": "casual",
+   "start_url": "https://aa.usno.navy.mil/data/",
+   "task": "aa.usno.navy.mil daylight duration table, 1 feb 2027: how many more minutes of daylight does miami (25.76 N, 80.19 W) get than anchorage (61.22 N, 149.90 W)? set utc-5 for both",
+   "expected": "193"
+  },
+  {
+   "id": "h5_hiking_stages_01",
+   "family": "h5_hiking_stages",
+   "role": "learn",
+   "start_url": "https://schweizmobil.ch/en/summer",
+   "task": "On schweizmobil.ch, look at two of the national hiking routes in Switzerland: the Jura Crest Trail and the Alpine Panorama Trail. For each route, take the stage with the greatest ascent in metres. Of these two stages, take the one with the longer hiking time. In which place does it end?",
+   "expected": "Trogen"
+  },
+  {
+   "id": "h5_hiking_stages_02",
+   "family": "h5_hiking_stages",
+   "role": "exact",
+   "start_url": "https://schweizmobil.ch/en/summer",
+   "task": "On schweizmobil.ch, look at two of the national hiking routes in Switzerland: the Jura Crest Trail and the Alpine Panorama Trail. For each route, take the stage with the greatest ascent in metres. Of these two stages, take the one with the longer hiking time. In which place does it end?",
+   "expected": "Trogen"
+  },
+  {
+   "id": "h5_hiking_stages_03",
+   "family": "h5_hiking_stages",
+   "role": "sibling",
+   "start_url": "https://schweizmobil.ch/en/summer",
+   "task": "On schweizmobil.ch, look at two of the national hiking routes in Switzerland: the Via Alpina and the Trans Swiss Trail. For each route, take the stage with the greatest ascent in metres. Of these two stages, take the one with the longer hiking time. In which place does it end?",
+   "expected": "Engelberg"
+  },
+  {
+   "id": "h5_hiking_stages_04",
+   "family": "h5_hiking_stages",
+   "role": "reworded",
+   "start_url": "https://schweizmobil.ch/en/summer",
+   "task": "My knees don't like going downhill. Per schweizmobil.ch, one stage of the national hiking route ViaJacobi has more metres of descent than any other on that route, and the same goes for one stage of the ViaGottardo. Compare the hiking times given for those two stages: where does the one that takes longer finish?",
+   "expected": "Interlaken"
+  },
+  {
+   "id": "h5_hiking_stages_05",
+   "family": "h5_hiking_stages",
+   "role": "casual",
+   "start_url": "https://schweizmobil.ch/en/summer",
+   "task": "schweizmobil.ch hiking, national routes alpine passes trail + viagottardo: take the longest stage in km of each, which of the 2 has the longer hiking time and where does it end?",
+   "expected": "Vella"
+  },
+  {
+   "id": "h6_savings_bonds_01",
+   "family": "h6_savings_bonds",
+   "role": "learn",
+   "start_url": "https://www.treasurydirect.gov/BC/SBCPrice",
+   "task": "Use the paper savings bond calculator on treasurydirect.gov. As of December 2023, what was the total value in US dollars of these two bonds together: a $100 Series EE bond issued in May 1995 and a $50 Series I bond issued in November 2001?",
+   "expected": "253.06"
+  },
+  {
+   "id": "h6_savings_bonds_02",
+   "family": "h6_savings_bonds",
+   "role": "exact",
+   "start_url": "https://www.treasurydirect.gov/BC/SBCPrice",
+   "task": "Use the paper savings bond calculator on treasurydirect.gov. As of December 2023, what was the total value in US dollars of these two bonds together: a $100 Series EE bond issued in May 1995 and a $50 Series I bond issued in November 2001?",
+   "expected": "253.06"
+  },
+  {
+   "id": "h6_savings_bonds_03",
+   "family": "h6_savings_bonds",
+   "role": "sibling",
+   "start_url": "https://www.treasurydirect.gov/BC/SBCPrice",
+   "task": "Use the paper savings bond calculator on treasurydirect.gov. As of June 2021, what was the total value in US dollars of these two bonds together: a $200 Series EE bond issued in August 1998 and a $100 Series I bond issued in March 2004?",
+   "expected": "393.56"
+  },
+  {
+   "id": "h6_savings_bonds_04",
+   "family": "h6_savings_bonds",
+   "role": "reworded",
+   "start_url": "https://www.treasurydirect.gov/BC/SBCPrice",
+   "task": "My grandmother left two paper savings bonds: an EE bond with a $500 denomination, issued October 1994, and a $1,000 I bond, issued January 2003. According to the calculator at treasurydirect.gov, how much interest in dollars had the pair earned in total by September 2022?",
+   "expected": "1,682.20"
+  },
+  {
+   "id": "h6_savings_bonds_05",
+   "family": "h6_savings_bonds",
+   "role": "casual",
+   "start_url": "https://www.treasurydirect.gov/BC/SBCPrice",
+   "task": "treasurydirect.gov savings bond calculator: $50 EE from june 1990 + $75 EE from feb 2001, what were they worth together in jan 2019?",
+   "expected": "174.02"
+  },
+  {
+   "id": "h7_food_table_01",
+   "family": "h7_food_table",
+   "role": "learn",
+   "start_url": "https://www.matvaretabellen.no/en/",
+   "task": "On matvaretabellen.no/en, search for \"cheese\" and keep only the food group Dairy products. Of the foods listed, take the one with the most calcium per 100 g. How many grams of fat does it have per 100 g?",
+   "expected": "32.3"
+  },
+  {
+   "id": "h7_food_table_02",
+   "family": "h7_food_table",
+   "role": "exact",
+   "start_url": "https://www.matvaretabellen.no/en/",
+   "task": "On matvaretabellen.no/en, search for \"cheese\" and keep only the food group Dairy products. Of the foods listed, take the one with the most calcium per 100 g. How many grams of fat does it have per 100 g?",
+   "expected": "32.3"
+  },
+  {
+   "id": "h7_food_table_03",
+   "family": "h7_food_table",
+   "role": "sibling",
+   "start_url": "https://www.matvaretabellen.no/en/",
+   "task": "On matvaretabellen.no/en, search for \"bread\" and keep only the food group Cereals, bread and cakes. Of the foods listed, take the one with the most magnesium per 100 g. How many grams of protein does it have per 100 g?",
+   "expected": "14.8"
+  },
+  {
+   "id": "h7_food_table_04",
+   "family": "h7_food_table",
+   "role": "reworded",
+   "start_url": "https://www.matvaretabellen.no/en/",
+   "task": "I want a salmon product that is rich in vitamin D. In the English version of the Norwegian food table (matvaretabellen.no/en), look for \"salmon\", restrict the results to the group Fish and shellfish, and see which has the highest vitamin D content per 100 g. How many kcal are there in 100 g of it?",
+   "expected": "179"
+  },
+  {
+   "id": "h7_food_table_05",
+   "family": "h7_food_table",
+   "role": "casual",
+   "start_url": "https://www.matvaretabellen.no/en/",
+   "task": "matvaretabellen.no/en - search \"nuts\", only the nuts and seeds group. which one has the most selenium per 100g, and how many kcal per 100g is that one?",
+   "expected": "702"
+  },
+  {
+   "id": "h8_film_awards_01",
+   "family": "h8_film_awards",
+   "role": "learn",
+   "start_url": "https://awardsdatabase.oscars.org/",
+   "task": "In the Academy Awards database at awardsdatabase.oscars.org, look only at award years 1950 to 1975 and the category Costume Design. Counting every win separately in order of award year, for which film did Edith Head get her third win in that period?",
+   "expected": "A Place in the Sun"
+  },
+  {
+   "id": "h8_film_awards_02",
+   "family": "h8_film_awards",
+   "role": "exact",
+   "start_url": "https://awardsdatabase.oscars.org/",
+   "task": "In the Academy Awards database at awardsdatabase.oscars.org, look only at award years 1950 to 1975 and the category Costume Design. Counting every win separately in order of award year, for which film did Edith Head get her third win in that period?",
+   "expected": "A Place in the Sun"
+  },
+  {
+   "id": "h8_film_awards_03",
+   "family": "h8_film_awards",
+   "role": "sibling",
+   "start_url": "https://awardsdatabase.oscars.org/",
+   "task": "In the Academy Awards database at awardsdatabase.oscars.org, look only at award years 1935 to 1960 and the category Cinematography. Counting every win separately in order of award year, for which film did Joseph Ruttenberg get his third win in that period?",
+   "expected": "Somebody Up There Likes Me"
+  },
+  {
+   "id": "h8_film_awards_04",
+   "family": "h8_film_awards",
+   "role": "reworded",
+   "start_url": "https://awardsdatabase.oscars.org/",
+   "task": "Cedric Gibbons won the art direction Oscar (listed as Production Design in the search at awardsdatabase.oscars.org) again and again. If you count only his wins for award years 1940 through 1956, oldest first, which film brought him the fourth one?",
+   "expected": "The Yearling"
+  },
+  {
+   "id": "h8_film_awards_05",
+   "family": "h8_film_awards",
+   "role": "casual",
+   "start_url": "https://awardsdatabase.oscars.org/",
+   "task": "awardsdatabase.oscars.org: which movie got alan menken his 4th win for music (song), award years 1985-2005?",
+   "expected": "Pocahontas"
+  }
+ ]
+}
