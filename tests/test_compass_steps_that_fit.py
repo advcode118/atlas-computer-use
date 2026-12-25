@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 import pytest
 
 from compass import Compass
-from compass.act_runner import best_by_place, names_row
+from compass.act_runner import best_by_place
 from compass.actions import same_option, title_beside
 from tests.test_compass_actions import Actor
 
@@ -96,9 +96,12 @@ def test_the_highest_when_the_task_names_no_month():
 def test_the_highest_of_a_column_is_still_a_superlative():
     el = {"sel": "table > tr:nth-child(3) > td", "col": "mean daily maximum"}
     assert best_by_place({"summary": "the highest temperature between {a} and {b}", "answer": {"el": {**el, "col": "highest"}, "pre": "{a} "}, "steps": [], "start_url": "http://x/"})
+    for span in ("in July", "since July", "in Jul. or later", "for the two months starting in July"):
+        assert best_by_place({"summary": f"the highest temperature in {{city}} {span}", "answer": {"el": {**el, "col": "highest"}, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
+    assert best_by_place({"summary": "the maximum average price in {city}", "answer": {"el": {**el, "col": "maximum average price"}}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the city with the highest mean daily maximum", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the cheapest hotel", "answer": {"el": {**el, "col": "price"}}, "steps": [], "start_url": "http://x/"})
-    assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 ", "one_row": True}, "steps": [], "start_url": "http://x/"})
+    assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
 
 
 CARS = {"Subaru Outback": ("OLD MODEL Subaru Outback Mar 2021 - Mar 2026 TESTED 2021", "88%"),
@@ -146,20 +149,6 @@ def test_a_label_in_capitals_is_no_title():
                                         ("12/10", "2012/10", False), ("1925/26", "25/26", False), ("99/100", "99/00", False), ("2099-2000", "2099/00", False)])
 def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):
     assert same_option(a, b) == same
-
-
-@pytest.mark.parametrize("task, label, its", [
-    ("highest temperature in Oslo in July", "Jul 14.6 ", True), ("open Oslo and tell me the highest temperature in August", "August ", True), ("highest temperature for aug in Oslo", "Aug ", True),
-    ("highest temperature in Oslo between June and August", "June ", False), ("highest temperature in Oslo, June to August", "June ", False), ("highest temperature in Oslo in July, August", "July ", False),
-    ("highest temperature in Oslo since July", "Jul ", False), ("highest temperature in Oslo in July or later", "Jul ", False), ("highest temperature since the start of July", "Jul ", False),
-    ("highest temperature in Oslo from July onwards", "Jul ", False), ("highest temperature for July onwards", "Jul ", False), ("highest temperature in June or in July", "Jul ", False),
-    ("highest temperature in July and later months", "Jul ", False), ("highest temperature in July, or later", "Jul ", False),
-    ("highest temperature for July through year-end", "Jul ", False), ("highest temperature in July, in degrees, according to the table", "Jul ", True), ("what may be the highest temperature in Oslo", "May ", False), ("highest temperature in Oslo in July", "Oslo Jul ", False),
-    ("highest rate in Oslo", "The Ritz 5 ", False), ("highest rate in Oslo", "High Season 5 ", False), ("lowest fare to Oslo in July", "Flight 2 ", False)])
-def test_when_the_task_names_the_row(task, label, its):
-    rows = "Jan\nJul\nMonth Mean Highest\n" + "\n".join(f"{m} 14.6 27" for m in ("May", "June", "July", "August"))
-    assert names_row(task, label, rows) is its
-    assert not names_row(task, label, rows + "\nJun 7\nJul 15 $70\nAug 3")  # several rows of one month
 
 
 def test_a_search_box_with_suggestions_gets_the_moment_it_needs(site, tmp_path):

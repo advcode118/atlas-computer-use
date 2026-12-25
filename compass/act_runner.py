@@ -359,15 +359,6 @@ def says_number(text: str, value: str) -> bool:
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
 
 
-def names_row(task: str, label: str, text: str) -> bool:
-    """"The mean daily maximum in July": the task names the row, and only one with a number starts so. Not a "Jul 15", nor where "July" is not plainly
-    all it asks for: "since July", "in July or later"."""
-    first = lambda x: fields._month((re.findall(r"[^\W\d_]+", x) or [""])[0])  # noqa: E731
-    months = lambda words: [m for w in words if (m := fields._month(w))]  # noqa: E731
-    said = months(re.findall(r"\b(?:in|for|during) ([a-z]+)(?=[?.!]|$|,? (?:in|at|on|according|and (?:tell|give|show))\b)", task.lower()))
-    return said == months(re.findall(r"[a-z]+", task.lower())) == [first(label)] and sum(first(x) == said[0] and bool(re.search(r"\d", x)) for x in text.split("\n")) == 1
-
-
 def best_by_place(skill: dict) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
     one may well stand first because the list is in that order."""
@@ -377,8 +368,8 @@ def best_by_place(skill: dict) -> bool:
     summary = _low(skill.get("summary"))
     of = {_low(x) for x in best.findall(summary)}
     if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:  # it is what its column is called
-        if spec.get("one_row"):
-            return False
+        if all(re.search(r"\b(?:mean|average) (?:\w+ )?(?:max|min)(?:imum)?\b", _low(x)) for x in (summary, el["col"])):
+            return False  # "the mean daily maximum in July" asks for no highest: that is a statistic
         if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
             return True  # "the highest temperature in {city}" was in the row of July there
     return bool(of and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
@@ -2454,8 +2445,6 @@ class ActionRunner:
             if headed := [n for n, v in params.items() if any(_low(h) == _low(v) for h in heads)]:
                 answer_spec["headed"] = headed
             answer_spec["heads"] = sorted({w for h in heads for w in _WORD.findall(_low(_GAP.sub(" ", templatize(h, params))))})[:80]  # "Biography"
-        if names_row(task, fill_in(answer_spec.get("pre") or "", params), out.get("final_text") or ""):
-            answer_spec["one_row"] = True
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]
