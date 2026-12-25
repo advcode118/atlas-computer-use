@@ -87,6 +87,7 @@ from compass.actions import (
     read_card,
     read_answer,
     in_section,
+    named_over,
     said_in_heads,
     section_of,
     render_observation,
@@ -97,7 +98,9 @@ from compass.actions import (
     is_title,
     names_page,
     no_such_part,
+    said_aside,
     shows_other,
+    spare_params,
     whole_in,
     same_kind,
     same_step,
@@ -215,7 +218,7 @@ _PAIRS: dict[str, Any] = {
 }
 
 ROUTE_SYSTEM = """Decide whether ONE saved browser route does exactly the new task on the same site, with different values.
-The new task may be worded in any other way: only what has to be done and what is reported count. Return skill_id "" unless you are sure of both: the route's steps, with the new values, do the task, and the same thing is reported. If several routes fit, take the first. Give a value for every parameter of that route, copied verbatim from the new task.
+The new task may be worded in any other way: only what has to be done and what is reported count. Return skill_id "" unless you are sure of both: the route's steps, with the new values, do the task, and the same thing is reported. If several routes fit, take the first. Give a value for every parameter of that route, copied verbatim from the new task. Leave out one of its `optional` parameters only when the new task says nothing of the kind.
 
 If no route does the whole task, `pieces` may name saved pieces that do its FIRST steps, in order (sign in, search, open the item). The first starts on the start page, and each later one on the page the one before it ends on. Take a piece only if the new task needs exactly what it does. Give every input a value copied verbatim from the new task. Stop before the first thing no piece does; [] if none fit. `whole`: true only when the pieces do everything the task asks, so that only the result is left to read."""
 
@@ -748,7 +751,7 @@ class ActionRunner:
             return None, {}, ""
         if ahead:
             ahead()
-        listing = [{"skill_id": s["skill_id"], "task": s["summary"], "params": s.get("params") or [],
+        listing = [{"skill_id": s["skill_id"], "task": s["summary"], "params": s.get("params") or [], **({"optional": spare} if (spare := spare_params(s)) else {}),
                     "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
@@ -781,7 +784,7 @@ class ActionRunner:
         if not pick.get("params") and names_in(pick["summary"]) != names_in(task):
             notes["route_reject"] = "the route is for one thing only, and the task names another"
             return None, {}, ""
-        if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values):
+        if not set(pick.get("params") or []) <= {*values, *spare_params(pick)} or not self._start_ok(pick, url, values):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
         return pick, values, "routed"
@@ -918,7 +921,8 @@ class ActionRunner:
                 else:
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
-                                           cleared=bool(step.get("commits")))  # yes was said to these before the start
+                                           cleared=bool(step.get("commits")),  # yes was said to these before the start
+                                           jumped=(lambda: self._jumped(tab, skill["steps"][i + 1], skill["steps"][i], values)) if i + 1 < len(skill["steps"]) else None)  # noqa: B023
                     ok, why, info = do(step)
                     if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits") and (
                             it := pick(tab, skill["steps"][i], values)):
@@ -958,8 +962,8 @@ class ActionRunner:
                 trace.steps[-1].update(ok=True, check="passed", how="another page, the same words")
                 trace.sent = list(tab.sent)
                 return tab, True, "", *got, skill
-            if not ok and why == "no_change" and i + 1 < len(skill["steps"]) and self._jumped(tab, skill["steps"][i + 1], step, values):
-                trace.steps[-1].update(ok=True, check="passed", how="went straight to the next page")
+            if ok and info.get("jumped"):
+                trace.steps[-1].update(how="went straight to the next page")
                 follow = True
                 i += 2
                 continue
@@ -1148,11 +1152,15 @@ class ActionRunner:
 
     def _jumped(self, tab: Tab, nxt: dict, step: dict, values: dict) -> bool:
         """Did this step open the page that only the click after it led to when the route was learned ("Pyramids" has one page, where "Mort" had a
-        list of two)? That page's address must be the saved one with this task's own value in it, and the click must do nothing but open it."""
+        list of two)? That page's address must be the saved one with this task's own value in it, or one of its kind ("/777.htm", "/87.htm")
+        under a main heading that is the very name the click was for, and the click must do nothing but open it."""
         plain = lambda x: re.sub(r"[\s_-]+", "-", _low(_decoded(x)))  # noqa: E731
-        to = (nxt.get("after") or {}).get("url") or ""
-        return nxt["verb"] == "click" and "{" in to and to != (step.get("after") or {}).get("url") and not (
-            nxt.get("sends") or nxt.get("commits") or nxt.get("branch")) and plain(fill_in(to, values)) == plain(_path_key(self._url(tab)))
+        to, at, name = (nxt.get("after") or {}).get("url") or "", _path_key(self._url(tab)), str((nxt.get("target") or {}).get("name") or "")
+        if nxt["verb"] != "click" or not to or to == (step.get("after") or {}).get("url") or nxt.get("sends") or nxt.get("commits") or nxt.get("branch"):
+            return False
+        if "{" in to:
+            return plain(fill_in(to, values)) == plain(at)
+        return bool(re.search(r"\d", to) and _mask(to) == _mask(at) and _GAP.fullmatch(name)) and [_bare(h) for k, h in tab.heads() if k == "H1"][:1] == [_bare(fill_in(name, values))]
 
     def _from_results(self, tab: Tab, steps: list[dict], i: int, values: dict[str, str]) -> dict | None:
         """The search opened the thing's own page when the route was saved, and lists what it found this time. If one of those
@@ -1292,6 +1300,8 @@ class ActionRunner:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+        if spec.get("over") and not exact and got[2] in ("line", "position") and _low(got[0]) not in _low(line_under(spec["over"], text, values)):
+            return None, "", ""  # not under the words of the task that it stood under
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
         # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
@@ -2420,6 +2430,8 @@ class ActionRunner:
             answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
             heads = {templatize(h, params) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
             answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview"
+        if aside := said_aside(answer_spec, out.get("final_text") or "", params):
+            answer_spec["aside"] = aside
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]
@@ -2463,9 +2475,14 @@ class ActionRunner:
             answer_spec["section"] = part
             for k in ("beside", "place", "head", "newest"):
                 answer_spec.pop(k, None)
-        for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday": another date is another day of the week
+        for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday", "9th of Av, 5700 = Tue, ": another date is another day of the week
             if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec[k]):
-                answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
+                for n, v in params.items():
+                    if len(v) == 2 and v.isalpha() and len(re.findall(_bounded(v), answer_spec[k])) == 1:
+                        answer_spec[k] = re.sub(_bounded(v), "{" + n + "}", answer_spec[k])
+                answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
+        if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
+            answer_spec["over"] = over
         return answer_spec, under
 
     def _several(self, out: dict, task: str, params: dict[str, str]) -> dict[str, Any]:

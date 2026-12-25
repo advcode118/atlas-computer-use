@@ -3416,12 +3416,20 @@ def names_in(task: str) -> set[str]:
     return {_low(w) for w in re.findall(r"\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
 
 
+def spare_params(skill: dict) -> list[str]:
+    """What only stood beside the link that was followed, or on the page ("England", of a ride at Alton Towers). A task that names
+    no country can do without: if two links have the name then, none is clicked."""
+    aside = lambda t: {k: v for k, v in (t or {}).items() if k != "near" or t.get("by_near")}  # noqa: E731
+    used = json.dumps([[{**s, "target": aside(s.get("target"))} for s in skill.get("steps") or []], skill.get("start_url"), skill.get("answer")])
+    return [n for n in skill.get("params") or [] if not re.search(r"\{" + n + r"[:}]", used)]
+
+
 def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
     """Does the page still say what it said of the thing the route was learned with ("Sweden"), or not what the task says now ("Finland")?"""
     says = lambda v: bool(re.search(_bounded(_low(v)), _low(text)))  # noqa: E731
     # "New York" is not York: it has to stand somewhere without another name beside it
     alone = lambda v: any(not re.search(r"[A-Z][\w'\u2019.-]* $", text[:m.start()]) and not re.match(r" [A-Z]", text[m.end():]) for m in re.finditer(rf"(?<![^\W_]){re.escape(squash(v))}(?![^\W_])", text, re.I))  # noqa: E731
-    return any(_low(values.get(n)) != _low(old) and (says(old) or not alone(values.get(n) or "-")) for n, old in (skill.get("shown") or {}).items())
+    return any(_low(values.get(n)) != _low(old) and (says(old) or not alone(values.get(n) or "-")) for n, old in (skill.get("shown") or {}).items() if n in values)
 
 
 def no_such_part(skill: dict, values: dict[str, str]) -> bool:
@@ -3454,12 +3462,13 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
+             prev: dict | None = None, cleared: bool = False, jumped: Callable[[], bool] | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
     ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one.
+    ``jumped``: is the page of the step after this one open already?
     """
     verb = step["verb"]
     info: dict[str, Any] = {}
@@ -3599,6 +3608,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
+            if jumped and u != before_url and jumped():
+                info["jumped"] = True
+                return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
             return banner and not tab.resolve(spec).get("ok")
         # Enter in a box that offers as one types does nothing until its offers are in: once more, then
@@ -3623,6 +3635,9 @@ def _ctx_rx(text: str) -> str:
     """Literal context, except that numbers may differ (a count, a date, "3.6 - 4" and "2.7 - 2.8") and spaces may vary."""
     out = []
     for part in re.split(r"(\d+(?:[.,]\d+)*)", squash(text)):
+        if out and (nth := re.match(r"(?:st|nd|rd|th)(?![^\W_])", part)):  # "9th of Av", "3rd of Tevet"
+            out.append("(?:st|nd|rd|th)")
+            part = part[nth.end():]
         out.append(r"\d+(?:[.,]\d+)*" if part[:1].isdigit() else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
     return "".join(out)
 
@@ -3637,7 +3652,7 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     out = []
     for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*\}|\{\*:day\})", template)):
         if piece == "{*:day}":
-            out.append(r"(?:mon|tues|wednes|thurs|fri|satur|sun)day")
+            out.append(r"(?:mon|tue|wed|thu|fri|sat|sun)(?:(?:s|nes|rs|ur)?day)?")
         elif piece == "{*}":
             out.append(r"[^\n]{1,60}?")
         elif i % 2 and fill_in(piece, values) != piece:
@@ -3893,6 +3908,15 @@ def out_of_place(around: dict[str, str], value: str, text: str, values: dict[str
     return False
 
 
+def said_aside(spec: dict[str, Any], text: str, params: dict[str, str]) -> list[str]:
+    """How the lines go on that begin like the answer's and have no number, where the answer is one: "Your BMI is 25.9", then
+    "Your BMI is in the overweight category." """
+    every: list[str] = []
+    if spec.get("kind") == "pattern" and re.search(r"\d", spec["answer"]) and re.search(r"[^\W\d_]{3}", spec["pre"]):
+        read_answer(spec, text, params, every_one=every)
+    return sorted({" ".join(w[:2]) + " " for x in every if not re.search(r"\d", x) and len(w := _low(x).split()) > 2})
+
+
 def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
     """Where the answer's line stands when others look like it: so many lines under the nearest one that the page has only
     once ("1986 World Series"). Good for the same task again, not for other values: 1987 may name the loser first."""
@@ -3952,6 +3976,22 @@ def line_under(place: list, text: str, values: dict[str, str]) -> str:
     lines = _lines(text)
     at = [i for i, x in enumerate(lines) if _low(x) == _low(fill_in(place[0], values))]
     return lines[at[0] + place[1]] if len(at) == 1 and at[0] + place[1] < len(lines) else ""
+
+
+def named_over(line: str, text: str, task: str, params: dict[str, str]) -> list | None:
+    """The nearest line a little above the answer's that says in the task's own words which one it is, and how far above: the
+    "Grand Final" over one of a season's matches. Elsewhere the same teams may stand in another match."""
+    lines, asked = _lines(text), set(re.findall(r"[^\W\d_]+", _low(templatize(task, params))))
+    at = [i for i, x in enumerate(lines) if _low(x) == _low(line)]
+    if len(at) != 1:
+        return None
+    for k in range(1, min(at[0], 5) + 1):
+        said = templatize(lines[at[0] - k], params)
+        words = re.findall(r"[^\W\d_]+", _low(re.sub(r"\{[^{}]*\}", " ", said)))
+        if words and set(words) <= asked and not re.search(r"\d", said) and any(len(w) > 3 and w not in _low(line) for w in words) and \
+                sum(_low(x) == _low(lines[at[0] - k]) for x in lines) == 1:
+            return [said, k]
+    return None
 
 
 _NEWEST = re.compile(r"\b(?:latest|newest|most recent)\b", re.I)
@@ -4103,12 +4143,12 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
         for vary in (False, True):  # the same numbers around it first; then they may differ (a count, a date)
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +
                             _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post") + r"(?:\[\d+\])*$", re.I)
-            for line in lines:
-                m = rx.match(line)
-                if m and m.group(1).strip():
-                    if every_one is not None:
-                        every_one += [x.group(1).strip() for x in map(rx.match, lines) if x and x.group(1).strip()]
-                    return m.group(1).strip(), line
+            every = [(m.group(1).strip(), x) for x in lines if (m := rx.match(x)) and m.group(1).strip() and not (
+                spec.get("aside") and not re.search(r"\d", m.group(1)) and _low(m.group(1)).startswith(tuple(spec["aside"])))]
+            if every:
+                if every_one is not None:
+                    every_one += [x for x, _ in every]
+                return every[0]
         if spec.get("inline"):  # one fact in a run of them ("Serving:465gCalories:441cal (22%)Protein:24g"), said once
             rx = re.compile(_FACT_START + re.escape(spec["inline"][0]) + r":\s*(\d[\d.,]*\s*" + re.escape(spec["inline"][1]) + r")(?![a-z\d])")
             got = {m.group(1): line for line in lines for m in rx.finditer(line)}
