@@ -5,7 +5,6 @@ See ``compass.actions`` for what a step is and how it is checked.
 from __future__ import annotations
 
 import contextlib
-import copy
 import contextvars
 import functools
 import hashlib
@@ -722,13 +721,7 @@ class ActionRunner:
         values = {n: v for n, v in zip(pick.get("params") or [], said) if v and v in task} if len(said) == len(pick.get("params") or []) else {}
         plain = lambda t, vals: set(re.findall(r"(?<![\w.])\d[\d.,]*\b", _URL_IN_TEXT.sub(" ", functools.reduce(  # noqa: E731
             lambda x, v: x.replace(v, " "), sorted(vals, key=len, reverse=True), t))))
-        fixed, new = plain(_GAP.sub(" ", pick["summary"]), []), plain(task, values.values())
-        if fixed < new and pick["steps"] and set(values) == set(pick["params"]) and self._start_ok(pick, url, values) and not any(
-                st.get("commits") or st.get("sends") and not st.get("asks") for st in pick["steps"]) and not pick.get("secret_params"):
-            # "a man of 40, 185 cm tall": the steps may do for that as well; the model looks at what came of them
-            return {**pick, "steps": copy.deepcopy(pick["steps"]), "values": values, "pieces": [pick["skill_id"]], "whole": False,
-                    "unused": sorted(new - fixed)}, values, "pieces"
-        if fixed != new:  # "the LCM of 21 and 36" typed as it was
+        if plain(_GAP.sub(" ", pick["summary"]), []) != plain(task, values.values()):  # "the LCM of 21 and 36" typed as it was
             notes["route_reject"] = "the route is for other numbers"
             return None, {}, ""
         if not pick.get("params") and names_in(pick["summary"]) != names_in(task):
@@ -778,8 +771,6 @@ class ActionRunner:
         hint = "\n".join([f"Saved steps already did the first part of this task, {len(done)} step(s):",
                           *(f"  {i + 1}. {_describe(fill_in(s, values))}" for i, s in enumerate([s for s in trace.steps if s.get("ok")][-8:])),
                           *([] if ok else [f"The next one ({_describe(fill_in(joined['steps'][trace.failed_at], values))}) failed its check: {why}."]),
-                          *([f"They did not use {', '.join(joined['unused'])}, which the task also says: see to it that the result is right for that too."]
-                            if joined.get("unused") else []),
                           "Do not repeat what is already done. Carry on from the page as it is now."])
         trace.failure = ""
         return tab, self._cold(tab, task, url, trace, meter, deadline + self._take_waited(), prefix=[dict(s) for s in done], values=values,
