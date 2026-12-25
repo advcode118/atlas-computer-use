@@ -259,6 +259,30 @@ RELOAD_S = 8.0  # after this much of it, a page with an address of its own is op
 A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|listing|item|product|entry) (?:for|when)\b|\b(?:first|top|1st) (?:\w+ )?still shown\b(?! for\b)|\bsearch\w*\b[^.?!]*\b(?:first|top|1st) (?:search )?(?:results?|hits?)\b", re.I)  # whatever that one is called
 
 
+# "Nigel Short", "Pixel 9", "S24 Ultra": one of them may be called nearly so. Not "RFC 793" nor "orchid-42", which are one thing
+A_FULL_NAME = re.compile(r"[^\W\d_]{2,}.*?[\W_][^\W\d_]{2,}|[a-z] \w*\d|\d\w* [^\W\d_]{2,}")
+
+
+def longer_name(heading: str, name: str, known: set[str]) -> bool:
+    """Whether the heading names something else that is called nearly so: "iPhone 15 Pro", "Paris, Texas", "Son of Nigel Short". A word that is
+    ``known`` from the task or the line is none, nor is one that only talks about it: "Here's the past tense of teach? The word is"."""
+    word, plain = r"[^\W_]+|(?<=\w)\+", any(c.islower() for c in heading) and any(c.isupper() for c in heading)
+    ws, v = list(re.finditer(word, heading)), re.findall(word, _low(name))
+    has = lambda i: 0 <= i < len(ws) and (x := ws[i][0]) and _low(x) not in known and (not plain or not x[0].islower())  # noqa: E731
+    for i in range(len(ws) - len(v) + 1):
+        if [_low(w[0]) for w in ws[i:i + len(v)]] != v:
+            continue
+        j, last = i - 1, i + len(v) - 1
+        joined = lambda a, b: 0 <= a and b < len(ws) and not re.search(r"[?.!:;|\u2013\u2014]|- | -", heading[ws[a].end():ws[b].start()])  # noqa: E731
+        if joined(last, last + 1) and has(last + 1) or joined(j, i) and has(j):
+            return True
+        while joined(j, j + 1) and _low(ws[j][0]) in ("of", "the", "a", "an", "to", "and"):
+            j -= 1
+        if j < i - 1 and joined(j, j + 1) and has(j):
+            return True
+    return False
+
+
 def _a_name(value: Any) -> bool:
     """Words, and not a day or an amount: those are written in too many ways to look for them in a row."""
     v = str(value or "")
@@ -1339,25 +1363,27 @@ class ActionRunner:
         # "The past tense of teach is taught." / "Quote for Widget Beta: $42.50" / "1 results for steel bottle":
         # the line says whose it is in the same words as when it was learned, and nothing else
         pre, post = str(spec.get("pre") or ""), str(spec.get("post") or "")
+        tlist = lambda x: re.findall(r"[^\W_]+|(?<=\w)\+", _low(x))  # noqa: E731
+        plain_h = set(tlist(pre)) | set(tlist(post)) | {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"} | set(tlist(_GAP.sub(" ", str(skill.get("summary") or ""))))
         line = {n for n in re.findall(r"\{(\w+)\}", pre) if got[2] == "line" and re.search(r"\}(?: \w+[^{}]*|:) $", pre)
                 and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0]))}
         line |= {n for n in re.findall(r"\{(\w+)\}", post) if got[2] == "line" and re.search(r"^ \w+[^{}]*\{", post)
-                 and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0] + fill_in(post, values)))}
+                 and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0] + fill_in(post, values)))
+                 and not longer_name(got[1], values[n], plain_h)}  # "42 reviews for iPhone 15 Pro"
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
-        if _path_key(tab.state()[0]) != _path_key(tab.start_url):  # clicked a plain link of that exact name (no search box) to open its own page
-            card |= {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
-                     and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
-                     and not (st.get("target") or {}).get("last_first")
-                     and (m := re.fullmatch(r"\{(\w+)\}", str((st.get("target") or {}).get("name") or ""))) and "{" + m[1] not in typed}
-        tlist = lambda x: re.findall(r"[^\W_]+|(?<=\w)\+", _low(x))  # noqa: E731
+        links = {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
+                 and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
+                 and not (st.get("target") or {}).get("last_first")
+                 and (m := re.fullmatch(r"\{(\w+)\}", str((st.get("target") or {}).get("name") or ""))) and "{" + m[1] not in typed}
+        if links and _path_key(tab.state()[0]) != _path_key(tab.start_url):  # a plain link of that exact name (no search box) opened its own page
+            card |= links
         inv_h = lambda h: "," in h or bool(h.strip() and h.strip().split()[0].isupper() and len(h.strip().split()[0]) > 1 and any(c.islower() for c in h))  # noqa: E731
         echo_h = re.compile(r"\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b", re.I)
-        plain_h = set(tlist(pre)) | set(tlist(post)) | {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"}
         if line:  # unless the page is headed by somebody else, a longer variant, or swapped words ("Nadia Short", "iPhone 15 Pro", "George Paul")
             bad_h = {n for n in line for _, h in tab.heads() if not echo_h.search(h) and set(tlist(h)) & set(tlist(values[n])) and (
                 not set(tlist(values[n])) <= set(tlist(h))
-                or not h.rstrip().endswith("?") and bool(set(tlist(h)) - set(tlist(values[n])) - plain_h)
+                or longer_name(h, values[n], plain_h)
                 or not inv_h(h) and [w for w in tlist(h) if w in set(tlist(values[n]))] != tlist(values[n]))}
             if bad_h:
                 return None, "", ""
@@ -1372,7 +1398,7 @@ class ActionRunner:
         if ups := {n: k for n, k in whose.items() if _a_name(values.get(n))}:
             return got if tab.is_its(el, got[0], values, ups, got[2] in ("beside", "card", "label")) else (None, "", "")
         for n, v in values.items():
-            if len(re.findall(r"[^\W_]+", str(v or ""))) < 2 or not _a_name(v):
+            if not A_FULL_NAME.search(str(v or "")) or not _a_name(v):
                 continue
             if "whose" not in spec:  # saved before this was looked at: once more by the model, which saves it anew
                 if got[2] == "position" and "{" + n in typed:
