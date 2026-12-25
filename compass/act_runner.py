@@ -5,12 +5,14 @@ See ``compass.actions`` for what a step is and how it is checked.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import functools
 import hashlib
 import inspect
 import json
 import os
 import re
+import threading
 import time
 import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -122,7 +124,7 @@ from compass.actions import (
 )
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.pieces import join, list_pieces, pieces_for
-from compass.spend import BudgetExceeded
+from compass.spend import BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
@@ -391,6 +393,8 @@ class ActionRunner:
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
+        self._early: tuple[tuple, Future] | None = None  # a question about the page, asked while it was still watched, and its reply
+        self._asked_early = 0
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
         self.effort = effort
         self.max_turns = max_turns
@@ -408,6 +412,7 @@ class ActionRunner:
         from compass.engine import CompassResult, _Meter
 
         self._given = dict(given or {})
+        self._early, self._asked_early = None, 0
         started = time.monotonic()
         deadline = started + max_time_s
         meter = _Meter()
@@ -427,6 +432,7 @@ class ActionRunner:
                 notes["data"] = tab.table
             if tab is not None:
                 tab.tell_files(notes, trace)
+            self._count_open(meter)
             if trace is not None:
                 trace.hide.extend([basic["password"]] if basic else [])
                 evidence = [replace(e, url=hide_in_addresses(e.url, trace.hide)) for e in evidence or []]
@@ -517,6 +523,7 @@ class ActionRunner:
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
                                                                  exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
+                                                                 early=None if saved_only else functools.partial(self._read_early, task, meter, deadline),
                                                                  account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
@@ -778,10 +785,12 @@ class ActionRunner:
         return _low(_path_key(start) + page_in(start)) == _low(_path_key(url) + page_in(url)) and site_of(start) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
-                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False):
+                by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False,
+                early: Callable[[Tab, str, str, str], None] | None = None):
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
         ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
-        and with ``headed`` (the address has the site's own number for the thing in it) in its heading."""
+        and with ``headed`` (the address has the site's own number for the thing in it) in its heading.
+        ``early``: asks the model to read the page while the answer is still waited for."""
         alts = list(alts or [])
         if tab is not None:
             trace.failed_at, trace.failure, tab.brisk = None, "", True
@@ -997,7 +1006,8 @@ class ActionRunner:
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
             if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for c in cands):
                 break  # nothing more is coming that makes it the page it was
-            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
+            still = early and (lambda u, t: early(tab, self._repair_hint(skill, trace, "answer_missing", tab), u, t))
+            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic(), still=still):  # noqa: B023
                 break
         if first:
             return first
@@ -1419,6 +1429,7 @@ class ActionRunner:
             tab.kept = []
         recorded: list[dict] = []
         history: list[str] = []
+        so_far = lambda: "DONE SO FAR:\n" + "\n".join(history[-12:])  # noqa: E731
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
             if got:
@@ -1485,7 +1496,7 @@ class ActionRunner:
             if hint:
                 msg.append(hint)
             if history:
-                msg.append("DONE SO FAR:\n" + "\n".join(history[-12:]))
+                msg.append(so_far())
             if feedback:
                 msg.append(feedback)
                 feedback = ""
@@ -1597,7 +1608,7 @@ class ActionRunner:
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
                 comes = lambda _u, t: bool(expected_line(data["expect"], str(data.get("answer") or ""), before_text, t))  # noqa: E731, B023
                 if batch_ok:
-                    tab.wait_until(comes, 4.0, quiet_s=1.2)  # a site that answers late costs less than another turn
+                    tab.wait_until(comes, 4.0, quiet_s=1.2, still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()))  # a site that answers late costs less than another turn
                 got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, tab.state()[1]) if batch_ok else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
@@ -1616,7 +1627,7 @@ class ActionRunner:
             elif batch_ok:
                 trace.turns[-1]["expect"] = "none given"
             if last and batch_ok and tab.wait_until(lambda u, t: (u, t) != (before_url, before_text), 2.0):  # noqa: B023
-                got = self._look(tab, task, "DONE SO FAR:\n" + "\n".join(history[-12:]), trace, meter, deadline)
+                got = self._look(tab, task, so_far(), trace, meter, deadline)
                 if got:
                     return self._finish(tab, task, {**data, **got}, recorded, prefix, values)
         else:
@@ -1642,17 +1653,44 @@ class ActionRunner:
                 return got
         return None
 
+    def _ask_to_read(self, task: str, done: str, page: tuple[str, str], words: list[str], meter, deadline: float) -> dict[str, Any]:
+        url, text = page
+        cut = "\n...(more text below)" if len(text) > READ_CHARS else ""
+        return self.eng._call_llm(meter, system=READ_SYSTEM, max_out=4000, effort=self.effort, tag="act_read",
+                                  deadline=deadline, most_s=TABLE_S if several.asked(task) else SHORT_S, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
+                                  messages=[{"role": "user", "content": f"TASK: {task}\n\n{done}\n\nURL: {url}\nPAGE TEXT:\n{excerpt(text, words, READ_CHARS)}{cut}"}])
+
+    def _read_early(self, task: str, meter, deadline: float, tab: Tab, done: str, url: str, text: str) -> None:
+        """Ask for the result while the page is still watched. The reply counts only if ``_look_once`` finds it the same to the letter."""
+        if self._asked_early < 2:
+            self._asked_early += 1
+            reply: Future = Future()
+
+            def ask() -> None:
+                try:
+                    reply.set_result(self._ask_to_read(task, done, (url, text), task_words(task), meter, deadline))
+                except Exception as exc:  # noqa: BLE001 - raised where the reply is used, if it is
+                    reply.set_exception(exc)
+            self._early = (task, done, (url, text)), reply
+            threading.Thread(target=contextvars.copy_context().run, args=(ask,), daemon=True).start()
+
+    def _count_open(self, meter) -> None:
+        """An early question that is still on its way when the run ends costs money all the same."""
+        if self._early and not self._early[1].done():
+            (task, done, (_, text)), _ = self._early
+            meter.add(calls=1, usd=price_usd(self.eng.model, (len(READ_SYSTEM + task + done) + min(len(text), READ_CHARS)) // 3, 60))
+
     def _look_once(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """Read the result with a small model call that sees only the page's text. It can only say "this line proves it",
         which is then checked like any other claim; when it is not sure the run goes on as if it had not been asked."""
-        url, text = tab.state()
-        cut = "\n...(more text below)" if len(text) > READ_CHARS else ""
+        page = tab.state()
         t0 = time.monotonic()
+        early, self._early = self._early, None
         try:
-            reply = self.eng._call_llm(meter, system=READ_SYSTEM, max_out=4000, effort=self.effort, tag="act_read",
-                                       deadline=deadline, most_s=TABLE_S if several.asked(task) else SHORT_S, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
-                                       messages=[{"role": "user", "content": f"TASK: {task}\n\n{done}\n\nURL: {url}\nPAGE TEXT:\n"
-                                                                             f"{excerpt(text, tab.words, READ_CHARS)}{cut}"}])
+            if early and early[0] == (task, done, page):
+                reply = early[1].result()
+            else:
+                reply = self._ask_to_read(task, done, page, tab.words, meter, deadline)
         except BudgetExceeded:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -1666,7 +1704,7 @@ class ActionRunner:
             why = "the answer is cut short on the page"  # the whole of it may be in a tooltip, which this call cannot see
         if not why:
             why = self._proven(tab, data)[1] or ("" if squash(str(data.get("answer") or "")) else "no answer given")
-        trace.turn(read=True, s=round(time.monotonic() - t0, 2), done=not why, why=why[:160])
+        trace.turn(read=True, s=round(time.monotonic() - t0, 2), done=not why, why=why[:160], early=bool(early) and early[0] == (task, done, page))
         return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"]), "table": data.get("table")}
 
     def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],

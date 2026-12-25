@@ -46,6 +46,7 @@ from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
+STILL_S = 0.25  # a page that has not changed for this long is worth a question to the model, while it is watched on
 ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click", "keep")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
@@ -3008,10 +3009,11 @@ class Tab:
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
 
-    def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0) -> bool:
-        """Poll until ``pred`` holds. With ``quiet_s``, give up early once the page has not changed for that long."""
+    def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0, still: Callable[[str, str], None] | None = None) -> bool:
+        """Poll until ``pred`` holds. With ``quiet_s``, give up early once the page has not changed for that long.
+        ``still``: told of the page when it has not changed for a moment, while the waiting goes on."""
         end = time.monotonic() + most_s
-        last, since = None, time.monotonic()
+        last, since, told = None, time.monotonic(), None
         busy = getattr(self.session, "_busy", None)
         while True:
             if self._pending and self._adopt():  # a tab that opened a little late
@@ -3026,6 +3028,9 @@ class Tab:
             now = time.monotonic()
             if (url, len(text)) != last:
                 last, since = (url, len(text)), now
+            elif still and url and told != last and now - since >= STILL_S and not (busy and (busy.loading() or busy.leaving())):
+                told = last
+                still(url, text)
             elif quiet_s and url and not (busy and (busy.loading() or busy.leaving())) and now - since >= quiet_s:
                 return False
             if now > end and not (busy and busy.leaving()):
