@@ -3,7 +3,7 @@ import copy
 
 import pytest
 
-from atlas.compass import compact_rewrite
+from tools import compact_rewrite
 from atlas.compass.compute import ComputeError, evaluate, expand_expression, parse_compute_expression
 from atlas.compass.engine import _planner_system_prompt
 from atlas.compass.models import CompassAction
