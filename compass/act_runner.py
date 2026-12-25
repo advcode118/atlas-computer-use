@@ -351,9 +351,17 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
 
 
+def _planned(done: list[str], asked: list[tuple[dict, str]]) -> int:
+    """How many of the steps ``asked`` for were done, one for each; 0 when it was something else. One turn notes all there is to note on a page."""
+    kinds = [[v if v in ("fill", "keep") else "click" for v in vs] for vs in (done, [s["verb"] for s, _ in asked])]
+    if done and set(done) == {"keep"}:
+        return len(list(itertools.takewhile(lambda v: v == "keep", kinds[1])))
+    return len(done) if kinds[0] == kinds[1][:len(done)] else 0
+
+
 def _forms_own(step: dict, before: dict) -> bool:
-    """Is it the button of the form that the step before filled in?"""
-    return (step.get("target") or {}).get("type") == "submit" and before.get("verb") in ("fill", "choose")
+    """Is it the button of the search box that the step before filled in? What stands beside it is a suggestion."""
+    return (step.get("target") or {}).get("type") == "submit" and (before.get("target") or {}).get("type") == "search"
 
 
 def _beside(step: dict, before: dict) -> str:
@@ -729,7 +737,7 @@ class ActionRunner:
         if pick is not None and "like" in data:
             was = _GAP.sub(" ", pick["summary"])
             names = names_in(was) - _words(task)
-            like = self._plan([self._by_name(*x, names, {*task_words(was), *names} - _words(task)) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
+            like = self._plan([self._by_name(*x, names, {*task_words(was), *names} - _words(task), _words(task)) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
             return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
         if pick is None or pick not in whole:
             return None, {}, ""
@@ -771,21 +779,23 @@ class ActionRunner:
         return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
     @staticmethod
-    def _by_name(step: dict, before: dict, names: set[str], words: set[str]) -> dict:
+    def _by_name(step: dict, before: dict, names: set[str], words: set[str], now: set[str]) -> dict:
         """A saved step as it can be used for another task, that has no longer the ``names`` and ``words``. What stood beside a control,
         or its place on the page, may be another thing's: it goes by its name and its own label ("Year:"). Where a value of
         the task or such words stood beside it (not one of many), somebody has to look, unless it is the button of the form that the
         step before filled in. ``old``: the step itself has such a word, so it needs a new text."""
         target = step.get("target") or {}
-        gone = words if step["verb"] in ("fill", "choose") else names  # a button's words may only be put another way ("Food groups")
-        step = {**step, "old": bool(names & _words(str(target.get("name"))) or words & _words(str(step.get("value"))))}
+        typed, value = step["verb"] in ("fill", "choose"), _words(_GAP.sub(" ", str(step.get("value") or "")))
+        step = {**step, "old": bool(names & _words(str(target.get("name"))) or words & value or typed and value - now  # "LHR", when the task says Paris
+                                    or step["verb"] == "goto" and {x for x in value - now if x.isdigit()})}
+        others = lambda x: len(x) > 0 and (3 * len((words if typed else names) & x) >= len(x) or x <= words)  # noqa: E731 - a button's words may only be put another way ("Food groups")
         if not target or step["verb"] == "press" or target.get("type") == "search":
             return step
         label = str(target.get("near") or "")
         beside = [str(target.get(k) or "") for k in ("near", "within")]
         own = ("near", "nth", "count") if label.endswith(":") and not _GAP.search(label) else ()
         return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame", "lead", *own) if k in target},
-                "look": any(_GAP.search(x) or 3 * len(gone & _words(x)) >= len(_words(x)) > 0 for x in beside) and not _forms_own(step, before)}
+                "look": any(_GAP.search(x) or others(_words(x)) for x in beside) and not _forms_own(step, before)}
 
     @staticmethod
     def _plan(steps: list[dict], texts: list[str], task: str) -> dict[str, Any] | None:
@@ -837,14 +847,15 @@ class ActionRunner:
             if value.startswith("?") and verb == "goto":
                 value = tab.url().partition("#")[0].partition("?")[0] + value
             web = tab.session._web
-            allowed, web._approved = web._approved, False  # a yes was for the task: what a planned step would send, the model decides
+            allowed, web._approved, tab.confirm = (web._approved, tab.confirm), False, None  # a yes was for the task: a planned step sends nothing and asks nobody
             try:
                 ok, stop = self._run_batch(tab, {"url": tab.url(), "els": [el] if el else []}, [{"verb": verb, "el": el["i"] if el else -1, "value": value}],
                                            trace, recorded, history, offers=not plan or plan[0][1] == "?" or (plan[0][0].get("target") or {}).get("role") in ("option", "menuitem"))
             finally:
-                web._approved = allowed
-            if stop and stop.get("approval"):
-                stop, trace.failure, trace.outcome, trace.confirm = None, "", "", None
+                web._approved, tab.confirm = allowed
+            if stop and stop.get("approval"):  # the page may try again by itself: this run goes no further, or it is sent twice
+                trace.failure, trace.outcome, trace.confirm = "planned_send", "", None
+                stop = {"ok": False, "why": "a saved step wanted to send something this time"}
             then, now = ({"url", "appear", "gone"} & set((s.get("after") or {}) if s else ()) for s in (step, (recorded or [None])[-1]))
             if stop or not ok or then and (not now or "url" in then - now):  # it did not do what it did for the saved task
                 plan.clear()
@@ -864,8 +875,9 @@ class ActionRunner:
             if text:  # "Magnesium" for "Magnesium (Mg)", or the other way about; "Kettle" is not "Kettle Pro"
                 bare = lambda x: _low(re.sub(r"\s*\([^()]*\)$", "", x))  # noqa: E731
                 lead = _low(text.removesuffix("...")) + " " if text.endswith(" ...") and step["target"].get("lead") else None  # "1940 ..." as in "1940 (13th)"
+                rest = lambda n, a: bool(re.search(r"[^\W\d_]{3,}", n[len(a):]))  # noqa: E731 - "(13th)", not "Qualifiers for juniors"
                 like = [e for e in tab.observe()["els"] if e["role"] == spec["role"] and (
-                    _low(e["name"]).startswith(lead) if lead else bare(e["name"]) == _low(text) or _low(e["name"]) == bare(text))]
+                    _low(e["name"]).startswith(lead) and rest(e["name"], lead) <= rest(step["target"]["name"], step["target"]["lead"]) if lead else bare(e["name"]) == _low(text) or _low(e["name"]) == bare(text))]
                 if len(like) == 1:
                     return like[0]
             if time.monotonic() > end:
@@ -1689,13 +1701,11 @@ class ActionRunner:
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
-            did = [s.get("verb") for s in batch_steps[:6]]
-            if plan and (set(did) != {"keep"} and (len(did) > len(asked) or any((v in ("fill", "keep") or s["verb"] in ("fill", "keep")) and v != s["verb"] for v, (s, _) in zip(did, asked))) or not batch_ok or data.get("expect") or not str(data.get("note")).startswith("SAVED")):
+            done = [r["verb"] for r in recorded[rec_before:]]
+            if plan and not (batch_ok and len(done) == len(batch_steps) and not data.get("expect") and str(data.get("note")).startswith("SAVED") and (n := _planned(done, asked))):
                 plan.clear()  # it went another way
             elif plan:
-                del plan[:min(len(did), len(asked))]
-                while did[0] == "keep" and plan and plan[0][0]["verb"] == "keep":
-                    plan.pop(0)  # one turn notes all there is to note here
+                del plan[:n]
                 if out := go_on():
                     return out
                 continue
@@ -2628,9 +2638,13 @@ class ActionRunner:
         """The same for an answer of several values: each fact by itself, or a list by the block that repeats."""
         table = out["table"]
         spec: dict[str, Any] = {"kind": "several", "names": [templatize(n, params) for n in table["names"]]}
-        if work := table.get("work"):  # "than the cheapest one": which one that is, the model says each time, and what a total is of: there may be more by then
-            if not work["sign"] or A_BEST.search(task) or re.search(r"\b(?:\w+est|winn\w+|top|first|last|leading)\b", task, re.I) or any(
-                    "text" in c or work["how"] == "total" and "kept" not in c for r in out.get("cells") or [[{}]] for c in r):
+        if work := table.get("work"):
+            # worked out again only for a page's one value and those noted before, or for a difference of two rows that the task
+            # names each by a word of its own: who "the leader" or "the cheapest" is, and what a total is of, may be another by then
+            at = [c for r in out.get("cells") or [[{}]] for c in r]
+            said = [set(task_words(task)) & _words(str(c.get("evidence") or "")) for c in at if "kept" not in c]
+            if not work["sign"] or A_BEST.search(task) or any("text" in c for c in at) or len(said) > 1 and (
+                    work["how"] == "total" or not all(x - set().union(*said[:i], *said[i + 1:]) for i, x in enumerate(said))):
                 return spec
             spec["work"] = work
         if out.get("cells"):
