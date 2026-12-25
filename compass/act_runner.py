@@ -1104,6 +1104,8 @@ class ActionRunner:
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col):
                         continue
                     if (not exact or skill.get("own")) and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
+                        if exact:
+                            break  # nor does another route that went this way know better: "Fee: $8" of what stands beside it
                         continue
                     if not tab.rested(answer):
                         first, moves, end = None, True, min(most, time.monotonic() + ANSWER_WAIT_S)  # between two looks it may read as nothing
@@ -2256,7 +2258,7 @@ class ActionRunner:
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
-                "own": not tab.on_other_card([_low(evidence or answer)], [str(v) for v in params.values() if v]),
+                "own": not tab.on_other_card([_low(evidence or answer)], [str(v) for v in {**(values or {}), **params}.values() if v]),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
 
