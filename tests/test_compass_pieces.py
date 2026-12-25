@@ -318,6 +318,16 @@ def test_the_same_task_again_reads_no_other_card(tmp_path, shop, page):  # noqa:
     eng.close()
 
 
+def test_a_heading_that_links_was_there_when_it_was_learned(tmp_path, shop, page):  # noqa: F811
+    page("/w", "<h1>Delivery</h1><a href=/w/boston>Boston</a>")
+    page("/w/boston", "<h1>Delivery to Boston</h1><section><h2><a href=/delivery>Standard delivery</a></h2><p>Fee: $3</p></section>")
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Boston"), "")], "expect": "Fee: {answer}", "answer": "$3", "params": {"city": "Boston"}}]))
+    for calls in (1, 0, 0):
+        r = eng.act(f"On {shop.url}/w what is the delivery fee for Boston?", f"{shop.url}/w", fallback=False)
+        assert (r.answer, r.model_calls) == ("$3", calls), r.metadata
+    eng.close()
+
+
 def test_an_order_is_not_sent_by_a_plan_nor_twice(tmp_path, shop, page):  # noqa: F811
     """The repaired step did more than the saved one: what the route would send next is the model's to decide."""
     script = "<script>function f(){fetch('/order',{method:'POST'}).then(()=>document.getElementById('o').textContent='Orders: 1')}</script><p id=o></p>"
