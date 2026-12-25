@@ -359,16 +359,13 @@ def says_number(text: str, value: str) -> bool:
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
 
 
-_SPAN = re.compile(  # "in July and later", "for July and the following months"
-    r"\b(?:until|after|later|earlier|onwards?|following|next|rest|other|months)\b", re.I)
-
-
 def names_row(task: str, label: str, text: str) -> bool:
-    """"The mean daily maximum in July": the task names the row, and only one with a number starts so. Not "since July", "in July or later", a "Jul 15"."""
+    """"The mean daily maximum in July": the task names the row, and only one with a number starts so. Not a "Jul 15", nor where "July" is not plainly
+    all it asks for: "since July", "in July or later"."""
     first = lambda x: fields._month((re.findall(r"[^\W\d_]+", x) or [""])[0])  # noqa: E731
-    asked = [(by, fields._month(w), on) for by, w, on in re.findall(r"(?:\b(in|for|during) )?\b([a-z]+)\b(?= (or|to)\b|)", task.lower()) if fields._month(w)]
-    return len(asked) == 1 and bool(asked[0][0]) and not asked[0][2] and not _SPAN.search(task) and asked[0][1] == first(label) and sum(
-        first(x) == asked[0][1] and bool(re.search(r"\d", x)) for x in text.split("\n")) == 1
+    months = lambda words: [m for w in words if (m := fields._month(w))]  # noqa: E731
+    said = months(re.findall(r"\b(?:in|for|during) ([a-z]+)(?=[?.!]|$|,? (?:in|at|on|according|and (?:tell|give|show))\b)", task.lower()))
+    return said == months(re.findall(r"[a-z]+", task.lower())) == [first(label)] and sum(first(x) == said[0] and bool(re.search(r"\d", x)) for x in text.split("\n")) == 1
 
 
 def best_by_place(skill: dict) -> bool:

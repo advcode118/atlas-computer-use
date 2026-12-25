@@ -153,7 +153,8 @@ def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):
     ("highest temperature in Oslo between June and August", "June ", False), ("highest temperature in Oslo, June to August", "June ", False), ("highest temperature in Oslo in July, August", "July ", False),
     ("highest temperature in Oslo since July", "Jul ", False), ("highest temperature in Oslo in July or later", "Jul ", False), ("highest temperature since the start of July", "Jul ", False),
     ("highest temperature in Oslo from July onwards", "Jul ", False), ("highest temperature for July onwards", "Jul ", False), ("highest temperature in June or in July", "Jul ", False),
-    ("highest temperature in July and later months", "Jul ", False), ("highest temperature in July, or later", "Jul ", False), ("what may be the highest temperature in Oslo", "May ", False), ("highest temperature in Oslo in July", "Oslo Jul ", False),
+    ("highest temperature in July and later months", "Jul ", False), ("highest temperature in July, or later", "Jul ", False),
+    ("highest temperature for July through year-end", "Jul ", False), ("highest temperature in July, in degrees, according to the table", "Jul ", True), ("what may be the highest temperature in Oslo", "May ", False), ("highest temperature in Oslo in July", "Oslo Jul ", False),
     ("highest rate in Oslo", "The Ritz 5 ", False), ("highest rate in Oslo", "High Season 5 ", False), ("lowest fare to Oslo in July", "Flight 2 ", False)])
 def test_when_the_task_names_the_row(task, label, its):
     rows = "Jan\nJul\nMonth Mean Highest\n" + "\n".join(f"{m} 14.6 27" for m in ("May", "June", "July", "August"))
