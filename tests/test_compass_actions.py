@@ -338,6 +338,7 @@ def test_a_page_that_does_not_name_what_was_asked_is_not_read():
     class Page:
         start_text, start_url = "", "http://x/"
         state = staticmethod(lambda: ("http://x/76", "Osmium\nFound in 1803"))
+        url = staticmethod(lambda: "http://x/76")
     skill = {"answer": {"kind": "pattern", "pre": "Found in ", "post": "", "named": ["e"]}, "steps": []}
     read = lambda e, exact: ActionRunner._read(Page, skill, Page.state()[1], {"e": e}, True, exact)[0]  # noqa: E731
     assert read("osmium", False) == "1803" and read("tungsten", False) is None and read("tungsten", True) == "1803"
