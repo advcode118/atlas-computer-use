@@ -411,7 +411,9 @@ def same_for(task: str, start_url: str, values: dict[str, str], others: list[Any
         if not url and own_page({"start_url": at}):
             raise ValueError("start_url is the page of the first thing alone: give each of these its own start_url, or start where all can be found")
         fresh = {n: new[k] for n, k in names.items()}
-        jobs.append({"thing": {k: new[k] for n, k in names.items() if n in changed}, "task": fill_in(text, fresh), "url": url or fill_in(at, fresh), "values": new})
+        # written as an address writes it: whole ("AT%26T") in a gap of the client's own, a part of the path ("vuejs/core") as it was found
+        there = re.sub(r"\{(v\d+)\}", lambda m: quote(fresh[m[1]], safe="" if "{" + names[m[1]] + "}" in start_url else "/") if m[1] in fresh else m[0], at)
+        jobs.append({"thing": {k: new[k] for n, k in names.items() if n in changed}, "task": fill_in(text, fresh), "url": url or fill_in(there, fresh), "values": new})
     return jobs
 
 

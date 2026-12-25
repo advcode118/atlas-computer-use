@@ -3416,7 +3416,13 @@ def names_in(task: str) -> set[str]:
     """What a task names: its numbers and capitalised words, but for one that only starts a sentence."""
     rest = _URL_IN_TEXT.sub(" ", task)
     starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?:]\s+)([^\W\d_]\w*)", rest)}
-    return {_low(w) for w in re.findall(r"\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+    return {_low(w) for w in re.findall(r"\d+(?:[.,]\d+)+(?!\w)|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+
+
+def says_name(text: str, name: str) -> bool:
+    """Does the text say a name of the task? A number only as a whole one: "500" is not in "2,500"."""
+    num = name[:1].isdigit() and name[-1:].isdigit()
+    return re.search((r"(?<!\d[.,])" if num else "") + _bounded(name) + (r"(?![.,]\d)" if num else ""), text, re.I) is not None
 
 
 def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
@@ -3480,7 +3486,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){n}(?!\d)", str(step["target"].get("name") or ""))]
+        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
