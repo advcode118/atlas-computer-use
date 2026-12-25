@@ -1,0 +1,405 @@
+{
+ "version": "v27",
+ "blind": [
+  {
+   "id": "j1_food_composition_01",
+   "family": "j1_food_composition",
+   "role": "learn",
+   "start_url": "https://ciqual.anses.fr/",
+   "task": "On ciqual.anses.fr, how many milligrams of magnesium are there in 100 g of \"Lentil, green, dried\"?",
+   "expected": "97"
+  },
+  {
+   "id": "j1_food_composition_02",
+   "family": "j1_food_composition",
+   "role": "exact",
+   "start_url": "https://ciqual.anses.fr/",
+   "task": "On ciqual.anses.fr, how many milligrams of magnesium are there in 100 g of \"Lentil, green, dried\"?",
+   "expected": "97"
+  },
+  {
+   "id": "j1_food_composition_03",
+   "family": "j1_food_composition",
+   "role": "sibling",
+   "start_url": "https://ciqual.anses.fr/",
+   "task": "On ciqual.anses.fr, how many milligrams of calcium are there in 100 g of \"Hazelnut, no added salt\"?",
+   "expected": "120"
+  },
+  {
+   "id": "j1_food_composition_04",
+   "family": "j1_food_composition",
+   "role": "reworded",
+   "start_url": "https://ciqual.anses.fr/",
+   "task": "I am checking my potassium intake. According to the French food composition table at ciqual.anses.fr, what is the average potassium content, in mg per 100 g, of raw quinoa (\"Quinoa, raw\")?",
+   "expected": "563"
+  },
+  {
+   "id": "j1_food_composition_05",
+   "family": "j1_food_composition",
+   "role": "casual",
+   "start_url": "https://ciqual.anses.fr/",
+   "task": "phosphorus in camembert? mg per 100g, ciqual.anses.fr, the plain \"Camembert cheese, from cow's milk\" one",
+   "expected": "323"
+  },
+  {
+   "id": "j2_asteroid_discovery_01",
+   "family": "j2_asteroid_discovery",
+   "role": "learn",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "On minorplanetcenter.net, look up asteroid number 2309. On what date was it discovered? Give the date as YYYY-MM-DD.",
+   "expected": "1971-08-16"
+  },
+  {
+   "id": "j2_asteroid_discovery_02",
+   "family": "j2_asteroid_discovery",
+   "role": "exact",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "On minorplanetcenter.net, look up asteroid number 2309. On what date was it discovered? Give the date as YYYY-MM-DD.",
+   "expected": "1971-08-16"
+  },
+  {
+   "id": "j2_asteroid_discovery_03",
+   "family": "j2_asteroid_discovery",
+   "role": "sibling",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "On minorplanetcenter.net, look up asteroid number 13681. On what date was it discovered? Give the date as YYYY-MM-DD.",
+   "expected": "1997-08-07"
+  },
+  {
+   "id": "j2_asteroid_discovery_04",
+   "family": "j2_asteroid_discovery",
+   "role": "reworded",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "The Minor Planet Center database (minorplanetcenter.net) has an entry for the minor planet with the number 4659. Which day does it name as the day of its discovery (YYYY-MM-DD)?",
+   "expected": "1981-03-02"
+  },
+  {
+   "id": "j2_asteroid_discovery_05",
+   "family": "j2_asteroid_discovery",
+   "role": "casual",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "when did they discover asteroid 19383? check minorplanetcenter.net pls, yyyy-mm-dd",
+   "expected": "1998-01-29"
+  },
+  {
+   "id": "j3_yarn_length_01",
+   "family": "j3_yarn_length",
+   "role": "learn",
+   "start_url": "https://yarnsub.com/",
+   "task": "On yarnsub.com, how many metres of yarn are there in one ball of Rowan Felted Tweed DK?",
+   "expected": "175"
+  },
+  {
+   "id": "j3_yarn_length_02",
+   "family": "j3_yarn_length",
+   "role": "exact",
+   "start_url": "https://yarnsub.com/",
+   "task": "On yarnsub.com, how many metres of yarn are there in one ball of Rowan Felted Tweed DK?",
+   "expected": "175"
+  },
+  {
+   "id": "j3_yarn_length_03",
+   "family": "j3_yarn_length",
+   "role": "sibling",
+   "start_url": "https://yarnsub.com/",
+   "task": "On yarnsub.com, how many metres of yarn are there in one ball of DROPS Alpaca (the plain one, not Bouclé)?",
+   "expected": "167"
+  },
+  {
+   "id": "j3_yarn_length_04",
+   "family": "j3_yarn_length",
+   "role": "reworded",
+   "start_url": "https://yarnsub.com/",
+   "task": "I want to knit an Icelandic jumper with Létt-Lopi (also called Lopi Lite) by Ístex. What length in metres does yarnsub.com give for a single ball?",
+   "expected": "100"
+  },
+  {
+   "id": "j3_yarn_length_05",
+   "family": "j3_yarn_length",
+   "role": "casual",
+   "start_url": "https://yarnsub.com/",
+   "task": "malabrigo rios - how many metres in a skein? yarnsub.com",
+   "expected": "192"
+  },
+  {
+   "id": "j4_painting_width_01",
+   "family": "j4_painting_width",
+   "role": "learn",
+   "start_url": "https://www.wga.hu/frames-e.html?/search.html",
+   "task": "On wga.hu (Web Gallery of Art), find the painting \"Judith Beheading Holofernes\" by Caravaggio. How wide is the whole painting, in cm?",
+   "expected": "195"
+  },
+  {
+   "id": "j4_painting_width_02",
+   "family": "j4_painting_width",
+   "role": "exact",
+   "start_url": "https://www.wga.hu/frames-e.html?/search.html",
+   "task": "On wga.hu (Web Gallery of Art), find the painting \"Judith Beheading Holofernes\" by Caravaggio. How wide is the whole painting, in cm?",
+   "expected": "195"
+  },
+  {
+   "id": "j4_painting_width_03",
+   "family": "j4_painting_width",
+   "role": "sibling",
+   "start_url": "https://www.wga.hu/frames-e.html?/search.html",
+   "task": "On wga.hu (Web Gallery of Art), find the painting \"Paris Street, Rainy Day\" by Gustave Caillebotte. How wide is the whole painting, in cm?",
+   "expected": "276"
+  },
+  {
+   "id": "j4_painting_width_04",
+   "family": "j4_painting_width",
+   "role": "reworded",
+   "start_url": "https://www.wga.hu/frames-e.html?/search.html",
+   "task": "For a talk about Caspar David Friedrich I need the width in centimetres of his \"Monk by the Sea\" (the complete picture, not a detail), as stated in the Web Gallery of Art at wga.hu.",
+   "expected": "172"
+  },
+  {
+   "id": "j4_painting_width_05",
+   "family": "j4_painting_width",
+   "role": "casual",
+   "start_url": "https://www.wga.hu/frames-e.html?/search.html",
+   "task": "how wide is manets The Railway in cm, see wga.hu",
+   "expected": "112"
+  },
+  {
+   "id": "j5_loan_interest_01",
+   "family": "j5_loan_interest",
+   "role": "learn",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "With the loan payment calculator on calcxml.com: for a loan of $18,500 at 6.9% annual interest over 48 months, how much interest in dollars will I pay over the life of the loan?",
+   "expected": "2,723"
+  },
+  {
+   "id": "j5_loan_interest_02",
+   "family": "j5_loan_interest",
+   "role": "exact",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "With the loan payment calculator on calcxml.com: for a loan of $18,500 at 6.9% annual interest over 48 months, how much interest in dollars will I pay over the life of the loan?",
+   "expected": "2,723"
+  },
+  {
+   "id": "j5_loan_interest_03",
+   "family": "j5_loan_interest",
+   "role": "sibling",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "With the loan payment calculator on calcxml.com: for a loan of $32,000 at 5.4% annual interest over 60 months, how much interest in dollars will I pay over the life of the loan?",
+   "expected": "4,586"
+  },
+  {
+   "id": "j5_loan_interest_04",
+   "family": "j5_loan_interest",
+   "role": "reworded",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "My bank offers me $9,750 at a yearly rate of 8.25%, to be paid back in 36 monthly payments. What does the borrowing cost me in total interest according to the loan payment calculator at calcxml.com?",
+   "expected": "1,290"
+  },
+  {
+   "id": "j5_loan_interest_05",
+   "family": "j5_loan_interest",
+   "role": "casual",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "total interest on a 14200 dollar loan, 7.5%, 24 months? use the loan payment calculator on calcxml.com",
+   "expected": "1,136"
+  },
+  {
+   "id": "j6_rugby_ranking_best_01",
+   "family": "j6_rugby_ranking_best",
+   "role": "learn",
+   "start_url": "https://www.world.rugby/rankings",
+   "task": "On world.rugby/rankings, compare the men's rankings of 7 November 2016, 5 September 2022 and 4 March 2024. What is the highest number of ranking points Georgia had on any of these three dates?",
+   "expected": "75.23"
+  },
+  {
+   "id": "j6_rugby_ranking_best_02",
+   "family": "j6_rugby_ranking_best",
+   "role": "exact",
+   "start_url": "https://www.world.rugby/rankings",
+   "task": "On world.rugby/rankings, compare the men's rankings of 7 November 2016, 5 September 2022 and 4 March 2024. What is the highest number of ranking points Georgia had on any of these three dates?",
+   "expected": "75.23"
+  },
+  {
+   "id": "j6_rugby_ranking_best_03",
+   "family": "j6_rugby_ranking_best",
+   "role": "sibling",
+   "start_url": "https://www.world.rugby/rankings",
+   "task": "On world.rugby/rankings, compare the men's rankings of 5 October 2015, 4 November 2019 and 6 November 2023. What is the highest number of ranking points Portugal had on any of these three dates?",
+   "expected": "72.78"
+  },
+  {
+   "id": "j6_rugby_ranking_best_04",
+   "family": "j6_rugby_ranking_best",
+   "role": "reworded",
+   "start_url": "https://www.world.rugby/rankings",
+   "task": "I am writing about women's rugby in Japan. World Rugby publishes its past rankings at world.rugby/rankings: please look at the women's tables dated 5 March 2018, 1 March 2021 and 4 March 2024 and tell me Japan's best points total among the three.",
+   "expected": "69.38"
+  },
+  {
+   "id": "j6_rugby_ranking_best_05",
+   "family": "j6_rugby_ranking_best",
+   "role": "casual",
+   "start_url": "https://www.world.rugby/rankings",
+   "task": "uruguay men rugby, world.rugby/rankings - points on 5 june 2017, 3 june 2019 and 1 jan 2024, whats the highest of the 3?",
+   "expected": "69.09"
+  },
+  {
+   "id": "j7_efficient_fridge_01",
+   "family": "j7_efficient_fridge",
+   "role": "learn",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "In the refrigerator product finder on energystar.gov, filter by type Side-by-Side, the feature Counter Depth and a total volume greater than 23 ft3. Of all the results, take the model with the lowest annual energy use. What height in inches do its product details give?",
+   "expected": "70.5"
+  },
+  {
+   "id": "j7_efficient_fridge_02",
+   "family": "j7_efficient_fridge",
+   "role": "exact",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "In the refrigerator product finder on energystar.gov, filter by type Side-by-Side, the feature Counter Depth and a total volume greater than 23 ft3. Of all the results, take the model with the lowest annual energy use. What height in inches do its product details give?",
+   "expected": "70.5"
+  },
+  {
+   "id": "j7_efficient_fridge_03",
+   "family": "j7_efficient_fridge",
+   "role": "sibling",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "In the refrigerator product finder on energystar.gov, filter by type Bottom Freezer, the feature Connected and a total volume of 18 - 23 ft3. Of all the results, take the model with the lowest annual energy use. What height in inches do its product details give?",
+   "expected": "69.9"
+  },
+  {
+   "id": "j7_efficient_fridge_04",
+   "family": "j7_efficient_fridge",
+   "role": "reworded",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "We are planning a kitchen and want the built-in fridge that needs the least electricity per year. Please use the ENERGY STAR refrigerator finder (energystar.gov): type \"Freezerless and Single Door\", built-in, capacity 15 - 17.9 cubic feet. How tall, in inches, is the model with the smallest annual kWh figure according to its details page?",
+   "expected": "84"
+  },
+  {
+   "id": "j7_efficient_fridge_05",
+   "family": "j7_efficient_fridge",
+   "role": "casual",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "energystar.gov fridge finder: bottom freezer, counter depth, 7 - 14.9 ft3. which one uses least kwh a year and how tall is it (inches, from its details page)?",
+   "expected": "73"
+  },
+  {
+   "id": "j8_campsite_vehicle_01",
+   "family": "j8_campsite_vehicle",
+   "role": "learn",
+   "start_url": "https://www.recreation.gov/",
+   "task": "On recreation.gov, how many feet longer is the maximum vehicle length of site B034 at Watchman Campground (Zion National Park) than that of site 045 at Upper Pines Campground (Yosemite National Park)?",
+   "expected": "15"
+  },
+  {
+   "id": "j8_campsite_vehicle_02",
+   "family": "j8_campsite_vehicle",
+   "role": "exact",
+   "start_url": "https://www.recreation.gov/",
+   "task": "On recreation.gov, how many feet longer is the maximum vehicle length of site B034 at Watchman Campground (Zion National Park) than that of site 045 at Upper Pines Campground (Yosemite National Park)?",
+   "expected": "15"
+  },
+  {
+   "id": "j8_campsite_vehicle_03",
+   "family": "j8_campsite_vehicle",
+   "role": "sibling",
+   "start_url": "https://www.recreation.gov/",
+   "task": "On recreation.gov, how many feet longer is the maximum vehicle length of site A028 at Watchman Campground (Zion National Park) than that of site 198 at Mather Campground (Grand Canyon National Park)?",
+   "expected": "26"
+  },
+  {
+   "id": "j8_campsite_vehicle_04",
+   "family": "j8_campsite_vehicle",
+   "role": "reworded",
+   "start_url": "https://www.recreation.gov/",
+   "task": "We travel with a big motorhome and hesitate between two pitches listed on recreation.gov: B177 at Moraine Park Campground in Rocky Mountain National Park, and R063 at Many Glacier Campground in Glacier National Park. By how many feet do their maximum vehicle lengths differ?",
+   "expected": "20"
+  },
+  {
+   "id": "j8_campsite_vehicle_05",
+   "family": "j8_campsite_vehicle",
+   "role": "casual",
+   "start_url": "https://www.recreation.gov/",
+   "task": "recreation.gov: max vehicle length site 007 upper pines (yosemite) vs site A02 fish creek campground (glacier national park), whats the difference in feet?",
+   "expected": "17"
+  },
+  {
+   "id": "j9_parcel_postage_01",
+   "family": "j9_parcel_postage",
+   "role": "learn",
+   "start_url": "https://auspost.com.au/parcels-mail/calculate-postage-delivery-times",
+   "task": "With the postage calculator on auspost.com.au: I want to send a parcel in my own packaging, 40 x 30 x 20 cm and 4 kg, from Melbourne VIC 3000 to Perth WA 6000 by Express Post with Signature on Delivery. What is the total price in Australian dollars?",
+   "expected": "51.05"
+  },
+  {
+   "id": "j9_parcel_postage_02",
+   "family": "j9_parcel_postage",
+   "role": "exact",
+   "start_url": "https://auspost.com.au/parcels-mail/calculate-postage-delivery-times",
+   "task": "With the postage calculator on auspost.com.au: I want to send a parcel in my own packaging, 40 x 30 x 20 cm and 4 kg, from Melbourne VIC 3000 to Perth WA 6000 by Express Post with Signature on Delivery. What is the total price in Australian dollars?",
+   "expected": "51.05"
+  },
+  {
+   "id": "j9_parcel_postage_03",
+   "family": "j9_parcel_postage",
+   "role": "sibling",
+   "start_url": "https://auspost.com.au/parcels-mail/calculate-postage-delivery-times",
+   "task": "With the postage calculator on auspost.com.au: I want to send a parcel in my own packaging, 35 x 25 x 15 cm and 3 kg, from Cairns QLD 4870 to Adelaide SA 5000 by Express Post with Signature on Delivery. What is the total price in Australian dollars?",
+   "expected": "35.90"
+  },
+  {
+   "id": "j9_parcel_postage_04",
+   "family": "j9_parcel_postage",
+   "role": "reworded",
+   "start_url": "https://auspost.com.au/parcels-mail/calculate-postage-delivery-times",
+   "task": "My sister in Sydney (NSW 2000) needs a box from me in Hobart (TAS 7000) quickly. It weighs 8 kg and measures 50 cm by 40 cm by 30 cm, packed in my own carton. What would Australia Post charge in all for Express Post if she has to sign for it (Signature on Delivery)? Please use the calculator at auspost.com.au.",
+   "expected": "111.40"
+  },
+  {
+   "id": "j9_parcel_postage_05",
+   "family": "j9_parcel_postage",
+   "role": "casual",
+   "start_url": "https://auspost.com.au/parcels-mail/calculate-postage-delivery-times",
+   "task": "auspost.com.au - express post brisbane city 4000 to melbourne 3000, own box 45x35x10cm 6kg, plus signature on delivery. total $?",
+   "expected": "46.10"
+  },
+  {
+   "id": "j10_squash_maturity_01",
+   "family": "j10_squash_maturity",
+   "role": "learn",
+   "start_url": "https://www.johnnyseeds.com/vegetables/squash/",
+   "task": "On johnnyseeds.com, in the squash section, filter by the type Acorn and the seed type Hybrid. Of all the varieties shown, what is the fewest days to maturity?",
+   "expected": "80"
+  },
+  {
+   "id": "j10_squash_maturity_02",
+   "family": "j10_squash_maturity",
+   "role": "exact",
+   "start_url": "https://www.johnnyseeds.com/vegetables/squash/",
+   "task": "On johnnyseeds.com, in the squash section, filter by the type Acorn and the seed type Hybrid. Of all the varieties shown, what is the fewest days to maturity?",
+   "expected": "80"
+  },
+  {
+   "id": "j10_squash_maturity_03",
+   "family": "j10_squash_maturity",
+   "role": "sibling",
+   "start_url": "https://www.johnnyseeds.com/vegetables/squash/",
+   "task": "On johnnyseeds.com, in the squash section, filter by the type Hubbard and Kuri and the seed type Organic. Of all the varieties shown, what is the fewest days to maturity?",
+   "expected": "92"
+  },
+  {
+   "id": "j10_squash_maturity_04",
+   "family": "j10_squash_maturity",
+   "role": "reworded",
+   "start_url": "https://www.johnnyseeds.com/vegetables/squash/",
+   "task": "My season is short, so I am after the quickest spaghetti squash. Looking only at the hybrid spaghetti squashes sold on johnnyseeds.com, how many days does the earliest one need to mature?",
+   "expected": "83"
+  },
+  {
+   "id": "j10_squash_maturity_05",
+   "family": "j10_squash_maturity",
+   "role": "casual",
+   "start_url": "https://www.johnnyseeds.com/vegetables/squash/",
+   "task": "johnnyseeds.com hybrid kabocha squash, whats the fastest one, days to maturity?",
+   "expected": "95"
+  }
+ ]
+}
