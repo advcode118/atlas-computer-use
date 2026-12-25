@@ -13,3 +13,5 @@ Decides whether Compass repeats are at least 3 times as fast as Browser Use. Set
 - **Reported:** every wrong answer, mean and p90 time (nearest rank), first visits, repeats and related tasks apart, repeats that called the model. Answers graded wrong are read by hand, for both arms alike; the frozen grade is given too.
 - **If a run is broken off** (sleep, network, a crash of the runner), that is written down, with what was run again and why.
 - **Commitment:** one run, published whichever way it goes. The set is then retired and may be used for tuning.
+
+**Added after the tasks were written and before the run:** the author (Opus 5.6) opened no file of this repository, but its session started inside a checkout of it. It therefore had the project's instructions, an index of notes with some earlier results, and recent commit titles in view from the start. It reports that it did not use them to choose sites or tasks. So it knew what kind of tool is tested, which is less blind than planned above.
