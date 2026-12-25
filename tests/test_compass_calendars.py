@@ -186,6 +186,22 @@ def test_arrows_called_by_the_month_they_lead_to(tmp_path, shop, page):  # noqa:
     eng.close()
 
 
+def test_an_open_calendar_whose_arrow_names_the_next_month(tmp_path, shop, page, on):  # noqa: F811
+    """"Nov | December 2026 | Jan" stands over the days, and Jan is the nearest to them."""
+    page("/fares", """<h1>Fares</h1><table title=Calendar><tr><td colspan=7><table><tr><td><a href="#">Nov</a></td><td>December 2026</td><td><a href="#">Jan</a></td></tr></table></td></tr>
+        <tr><th>Sun<th>Mon<th>Tue<th>Wed<th>Thu<th>Fri<th>Sat</tr><tbody id=days></tbody></table><p id=o></p><script>
+        let h = '<tr><td></td><td></td>';
+        for (let d = 1; d <= 31; d++) h += '<td>' + (d < 22 ? d : '<a href="#" onclick="show(' + d + ')">' + d + '</a>') + '</td>' + (d % 7 === 5 ? '</tr><tr>' : '');
+        days.innerHTML = h + '</tr>';
+        function show(d) { o.textContent = 'Fare on December ' + d + ': $' + d + '.25' }</script>""")
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "22"), "")], "expect": "Fare on December 22: {answer}", "answer": "$22.25"}]))
+    for day, calls in ((22, 1), (22, 0), (23, 0)):
+        on(f"2026-12-{day}")
+        r = _go(eng, shop, "/fares", "tell me the fare for today")
+        assert (r.answer, r.model_calls) == (f"${day}.25", calls), (day, r.reason, r.metadata)
+    eng.close()
+
+
 def test_a_box_for_one_day_takes_no_stay(tmp_path, shop, page):  # noqa: F811
     page("/stay", stay(BOX))
     actor = Actor([{"steps": [("fill", ("textbox", "Arrival"), "14 to 16 March 2027")]}, {"steps": [], "impossible": "only looking"}])

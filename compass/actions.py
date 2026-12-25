@@ -3650,6 +3650,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         info["closed"] = shut.get("name")
         before_url, before_text = tab.state() if check and step.get("after") else ("", "")
         tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
+    if step.get("calendar"):
+        tab.catch_up()  # the site may still be taking the day in: what is done meanwhile would be done for the day before
     if not check:
         return True, "", info
     if verb == "fill":

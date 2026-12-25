@@ -50,14 +50,19 @@ CALENDAR_JS = "([y, m, d, last, el]) => {" + _PRELUDE + r"""return (() => {
   const shown = s => s && s.selectedOptions[0] ? s.selectedOptions[0].text : '';
   const monthOf = (r, prev) => { const says = own(r[0]) || own(r[14]); if (says) return says.slice(0, 2);
     let mm = 0, yy = 0; const before = label.filter(e => after(e, r[0]) && !e.contains(r[0]) && (!prev || after(prev, e)));
-    for (const e of before.reverse()) { const t = low(e.innerText), k = inWords.exec(t), n = /(?<!\d)((?:19|20)\d{2})(?!\d)/.exec(t);
+    const year = /(?<!\d)((?:19|20)\d{2})(?!\d)/, both = before.filter(e => year.test(e.innerText) && inWords.test(low(e.innerText)));
+    // "Jan" on the arrow to the next page, nearer to the days than "December 2026" of the same calendar
+    const arrow = e => { if (!e.closest('a,button,[role=button]') && !e.querySelector('a,button,[role=button]') || year.test(e.innerText)) return false;
+      let box = e; while (box && !box.contains(r[0])) box = box.parentElement; return !!box && both.some(x => box.contains(x)); };
+    for (const e of before.reverse()) { const t = low(e.innerText), k = arrow(e) ? null : inWords.exec(t), n = year.exec(t);
       if (k && !mm && t.replace(/[\d\s,.]/g, '').length <= k[1].length + 6) { mm = names.get(k[1]); if (n) { yy = +n[1]; break; } } else if (n && !yy && t.replace(/\D/g, '').length === 4) yy = +n[1];
       if (mm && yy) break; }
     if (!mm && lists.m) { const k = inWords.exec(low(shown(lists.m))); mm = k ? names.get(k[1]) : 0; }
     if (!yy && lists.y) yy = +shown(lists.y) || 0;
     return [yy, mm]; };
+  const boxOf = r => { let box = r[0]; while (box && !(box.id && box.contains(r[27]))) box = box.parentElement; return box && !/\d{3}/.test(box.id) ? ['#' + CSS.escape(box.id), roleOf(box)] : null; };
   if (last === 'at') { const months = runs.map((r, n) => monthOf(r, n ? runs[n - 1][27] : null));  // what was clicked: a day, or something else of the calendar
-    for (let n = 0; n < runs.length; n++) { const i = runs[n].findIndex(x => x.contains(el) || el.contains(x)); if (i >= 0) return months[n][0] && months[n][1] ? {day: [...months[n], i + 1]} : {}; }
+    for (let n = 0; n < runs.length; n++) { const i = runs[n].findIndex(x => x.contains(el) || el.contains(x)); if (i >= 0) return months[n][0] && months[n][1] ? {day: [...months[n], i + 1], box: boxOf(runs[n])} : {}; }
     for (let box = runs[0] && runs[0][0], k = 0; box && k < 9 && (box.innerText || '').length < runs.length * 400; k++, box = above(box)) if (box.contains(el)) return {turn: true};
     return {}; }
   const months = runs.map((r, n) => monthOf(r, n ? runs[n - 1][27] : null));
@@ -108,7 +113,9 @@ def with_days(rows: list[dict], params: dict[str, str]) -> list[dict]:
         opener = kept.pop() if kept else {}
         again = opener.get("calendar")  # the second day of a stay, in the calendar that is still open
         if not again and (opener.get("verb") != "click" or not opener.get("target") or (opener.get("after") or {}).get("url") or opener.get("day")):
-            out.append(row)
+            # nothing opened it, it always stands there: it is known by its own box
+            out.append({**row, "verb": "fill", "value": means.get(row["day"], row["day"]), "after": {}, "calendar": "open", "target": {
+                "role": row["box"][1], "name": "", "near": "", "cands": [row["box"][0]]}} if row.get("box") and row["day"] in means and not (row.get("after") or {}).get("url") else row)
             continue
         out = [*kept, *([opener] if again else []), {**opener, "verb": "fill", "value": means.get(row["day"], row["day"]), "after": {}, "calendar": "open" if again else "opens"}]
     return out
