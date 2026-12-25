@@ -39,9 +39,11 @@ def site():
 
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                asked.append("POST " + self.path)
+                asked.append(self.command + " " + self.path)
                 self.send_response(204)
                 self.end_headers()
+
+            do_DELETE = do_POST  # noqa: N815
 
         s = ThreadingHTTPServer(("127.0.0.1", 0), H)
         s.daemon_threads = True

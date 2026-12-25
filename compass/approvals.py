@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,8 +21,21 @@ from .guards import DEEP_JS
 
 FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+  // where a control stands among others of the same name: the heading over its row or card, the words of that, and which one of them it is
+  const itemOf = (hit, form) => {
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(hit.tagName) && !/^(submit|button|image)$/i.test(hit.type)) hit = goOf(form) || form || hit;  // Enter in a box sends its form
+    const said = (x, n) => norm(textDeep(x)).slice(0, n), up = x => x.parentElement || hostOf(x), holds = new Map();
+    const mine = stakeName(hit), twins = allDeep(document, 'a,button,[role=button],[role=menuitem],form,input[type=submit],input[type=button],input[type=image]')
+      .filter(x => x === hit || (x.tagName === 'FORM' ? hit.tagName === 'FORM' : stakeName(x) === mine));
+    if (twins.length < 2 || !twins.includes(hit)) return '';
+    for (const t of twins) for (let x = t; x; x = up(x)) holds.set(x, (holds.get(x) || 0) + 1);
+    const boxes = twins.map(t => { while (up(t) && holds.get(up(t)) === 1) t = up(t); return t; }), at = twins.indexOf(hit);
+    const over = allDeep(document, 'h1,h2,h3,h4,h5,h6,[role=heading],legend,caption').reverse()
+      .find(h => h.compareDocumentPosition(hit) & 4 && !boxes.some(b => b.contains(h)));
+    return (over ? said(over, 80) + ': ' : '') + said(boxes[at], 300) + ` (number ${at + 1} of ${twins.length})`;
+  };
   const hit = e && e.closest
-    ? (closestDeep(e, 'a,button,[role=button],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e)
+    ? (closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e)
     : (document.activeElement || document.body);
   const form = (hit && (hit.form || closestDeep(hit, 'form'))) || null;
   const dialog = (hit && closestDeep(hit, 'dialog[open],[role=dialog],[role=alertdialog]')) || null;
@@ -94,8 +108,13 @@ FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
     fields,
     files,
     dialog: dialog ? norm(textDeep(dialog)).slice(0, 300) : '',
+    item: hit && hit !== document.body ? itemOf(hit, form) : '',
   };
 }"""
+
+
+# A clock in a row ("running 1m 2s", "0:42 left", "3 minutes ago") is no part of what is said yes to. "09:00" is: it may be the slot to book.
+_RUNS = re.compile(r"(?i)\b(?:(?:\d+ ?(?:d|h|hrs?|hours?|m|mins?|minutes?),? )*\d+ ?(?:s|secs?|seconds?)|(?:\d+|an?|one) ?[a-z]+(?= (?:ago|left|remaining)\b)|\d+:\d\d:\d\d|0?0:\d\d|\d+:\d\d(?= (?:ago|left|remaining|elapsed)))\b")
 
 
 class ApprovalError(ValueError):
@@ -120,6 +139,7 @@ class ApprovalPreview:
     attachments: tuple[dict[str, Any], ...] = ()
     dialog: str = ""
     page: str = ""
+    item: str = ""  # the row or card it stands in, where others of the same name stand in theirs
 
     @property
     def binding_digest(self) -> str:
@@ -139,13 +159,14 @@ class ApprovalPreview:
                 for a in self.attachments
             ],
             "dialog": self.dialog,
+            "item": self.item,
         }
         raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()[:24]
 
     def diff_against(self, other: "ApprovalPreview") -> dict[str, Any]:
         changes: dict[str, Any] = {}
-        for attr in ("action", "effect", "destination", "account", "control", "dialog"):
+        for attr in ("action", "effect", "destination", "account", "control", "dialog", "item"):
             a, b = getattr(self, attr), getattr(other, attr)
             if a != b:
                 changes[attr] = {"approved": a, "live": b}
@@ -172,6 +193,7 @@ class ApprovalPreview:
             "attachments": [dict(a) for a in self.attachments],
             "dialog": self.dialog,
             "page": self.page,
+            "item": self.item,
             "binding_digest": self.binding_digest,
         }
 
@@ -219,6 +241,8 @@ def question(about: dict[str, Any], task: str = "") -> str:
     out = [f"Let Compass do this? {about.get('why') or 'commit to something'}", f"Page: {cut(str(about.get('page') or ''), 300)}"]
     if about.get("control"):
         out.append(f"Button: {about['control']}")
+    if about.get("item"):
+        out.append(f"Beside it: {cut(str(about['item']), 300)}")
     out += [f"Step: {cut(str(s), 400)}" for s in about.get("steps") or []]
     if about.get("destination") and about["destination"] != about.get("page"):
         out.append(f"Sends to: {cut(str(about['destination']), 300)}")
@@ -349,6 +373,7 @@ def capture_commit_preview(
         attachments=tuple(merged_att),
         dialog=str(raw.get("dialog") or "")[:300],
         page=cur_url,
+        item=_RUNS.sub("\u2026", str(raw.get("item") or "")),
     )
 
 

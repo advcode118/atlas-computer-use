@@ -49,6 +49,8 @@ def _ask(about: dict) -> bool:
     """Ask in the terminal. With nobody there to answer, the answer is no."""
     what = "\n".join(f"  {s}" for s in about.get("steps") or []) or f"  {about['action']} {about.get('control') or about.get('dialog') or ''}"
     print(f"\nThis would {about['why']} on {about['page']}:\n{what}", file=sys.stderr)
+    if about.get("item"):
+        print(f"  beside it: {about['item']}", file=sys.stderr)
     if about.get("account"):
         print(f"  account: {about['account']}", file=sys.stderr)
     if about.get("fields"):
