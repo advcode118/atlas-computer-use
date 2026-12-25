@@ -419,3 +419,38 @@ def test_a_step_that_was_not_done_is_not_ticked_off(tmp_path, shop, page):  # no
     r = eng.act(f"In {shop.url}/q, how many children in the south, in all?", f"{shop.url}/q", fallback=False)
     assert not r.ok and "NOW:" not in actor.seen[-1] and len(r.metadata["trace"]["steps"]) == 1, r.metadata
     eng.close()
+
+
+def test_the_best_of_a_list_is_looked_for_again_once_the_list_says_something_else(tmp_path, shop, page):  # noqa: F811
+    _foods(page)
+    actor = Actor([*MOST, {"note": "SAVED: Brie", "steps": [("click", ("link", "Brie"), "")]}, {"read": {"answer": "4 g", "evidence": "Protein: 4 g"}}])
+    eng = _eng(tmp_path, actor)
+    ask = lambda: eng.act(f"On {shop.url}/foods which cheese has the most of the mineral, and how many grams of protein does it have?", f"{shop.url}/foods", fallback=False)  # noqa: E731
+    assert ask().answer == "5 g"
+    r = ask()
+    assert (r.answer, r.model_calls) == ("5 g", 0), r.metadata  # the list is as it was
+    page("/f/cheese", "<h1>Cheese</h1><a href=/f/cheese/brie>Brie</a> has 990 mg <a href=/f/cheese/gouda>Gouda</a> has 810 mg")
+    r = ask()
+    assert (r.answer, r.source, r.model_calls) == ("4 g", "action_repair", 2), r.metadata
+    r = ask()
+    assert (r.answer, r.model_calls) == ("4 g", 0), r.metadata
+    eng.close()
+
+
+def test_a_pick_is_not_taken_over_where_the_list_has_changed(tmp_path, shop, page):  # noqa: F811
+    """The start page changed too, so the saved steps go on after a repair. And a pick between two that the task names."""
+    def world(n, *foods):
+        page("/w", f"<h1>Welcome</h1><p>Visitor {n}</p><a href=/w/list>List</a>")
+        page("/w/list", "<h1>List</h1>" + "".join(f"<p><a href=/w/{f.lower()}>{f}</a> {v} mg</p>" for f, v in foods))
+        for f, _ in foods:
+            page(f"/w/{f.lower()}", f"<h1>{f}</h1><p>Protein: {len(f)} g</p>")
+    click = lambda n, **k: {"steps": [("click", ("link", n), "")], **k}  # noqa: E731
+    for i, ask in enumerate(("how much protein has the food with the most iron?", "Which has more iron, Rye or Naan, and how much protein is in it?")):
+        world(1, ("Rye", 9), ("Naan", 2))
+        (tmp_path / str(i)).mkdir()
+        eng = _eng(tmp_path / str(i), Actor([click("List"), click("Rye", expect="Protein: {answer}", answer="1 g"), click("List", note="SAVED: list"), click("Naan", expect="Protein: {answer}", answer="1 g")]))
+        assert eng.act(f"On {shop.url}/w {ask}", f"{shop.url}/w", fallback=False).answer == "3 g"
+        world(2, ("Rye", 9), ("Naan", 20))
+        r = eng.act(f"On {shop.url}/w {ask}", f"{shop.url}/w", fallback=False)
+        assert r.answer == "4 g", r.metadata
+        eng.close()

@@ -305,6 +305,7 @@ def same_text(text: str) -> str:
 
 
 A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+A_PICK = re.compile(r"\b(?:most|least|best|worst|top|\w{3,}est|(?<!the )\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
 
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
@@ -594,7 +595,7 @@ class ActionRunner:
                         acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
                         prefix.append(acted)
                     trace.mode = "repair"
-                    rest = [fill_in(s, values) for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous") else []
+                    rest = [fill_in(s, values) for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous", "list_changed") else []
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
                                      like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
@@ -605,7 +606,7 @@ class ActionRunner:
                         # one other value (a name two companies have) when the route has worked for the rest: what is
                         # missing then goes by that value, where a changed site misses a control of its own.
                         lost = "".join((x.get("target") or {}).get("name", "") for x in skill["steps"][trace.failed_at or 0:][:1])
-                        branch = why in ("no_change", "answer_missing") or how == "related" or (
+                        branch = why in ("no_change", "answer_missing") or why == "list_changed" and how != "exact" or how == "related" or (
                             how != "exact" and bool(_GAP.search(lost)) and self.eng.store.action_skill_works(skill["skill_id"]))
                         learned = learn and self._learn(task, url, site, key, out, base_values=values,
                                                         replaces="" if branch else skill["skill_id"])
@@ -806,7 +807,7 @@ class ActionRunner:
             target, verb = step.get("target") or {}, step["verb"]
             if verb == "keep" or step.get("look") or step.get("old") and not text:
                 text = "?"
-            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page") if step.get(k)}
+            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page", "of") if step.get(k)}
             if verb == "goto" and text != "?":
                 was, to = step["value"], text or step["value"]
                 if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
@@ -834,6 +835,9 @@ class ActionRunner:
         while plan and plan[0][1] != "?":
             step, text = plan.pop(0)
             verb, el = step["verb"], None
+            if step.get("of") and not text and _path_key(tab.url()) == step.get("before") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
+                plan.insert(0, (step, "?"))
+                return False, None
             if step.get("target"):
                 el = self._spot(tab, step, "" if verb in ("fill", "choose") else text, 9000 + len(recorded))
                 if el is None:
@@ -969,6 +973,8 @@ class ActionRunner:
             try:
                 if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "no need to wait"}
+                elif step.get("of") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
+                    ok, why, info = False, "list_changed", {}
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "not in the way"}
                 else:
@@ -2055,7 +2061,7 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
+                       _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
@@ -2408,6 +2414,10 @@ class ActionRunner:
                 **({"leads": leads} if leads else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
             }
+            name = str((target or {}).get("name") or value)
+            if (row["verb"] == "click" and target or row.get("linked")) and step["after"].get("url") and (
+                    A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", task) and not any(r["verb"] == "keep" for r in out["recorded"])):
+                step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:

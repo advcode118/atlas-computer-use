@@ -1000,7 +1000,7 @@ class AgentActions:
             prefix.append(acted)
         trace.mode = "repair"
         s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
-        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") else skill["skill_id"], why
+        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") or why == "list_changed" and how != "exact" else skill["skill_id"], why
         stop_status = ("declined" if web.yes.declined else "approval_required") if trace.confirm else "driving"
         out = self._page(s, status=stop_status, ok=not trace.confirm)
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
