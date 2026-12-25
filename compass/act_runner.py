@@ -784,7 +784,8 @@ class ActionRunner:
         if not pick.get("params") and names_in(pick["summary"]) != names_in(task):
             notes["route_reject"] = "the route is for one thing only, and the task names another"
             return None, {}, ""
-        if not set(pick.get("params") or []) <= {*values, *spare_params(pick)} or not self._start_ok(pick, url, values):
+        given = {str(p.get("name") or "") for p in data.get("params") or [] if p.get("value")}
+        if not set(pick.get("params") or []) <= {*values, *(n for n in spare_params(pick) if n not in given)} or not self._start_ok(pick, url, values):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
         return pick, values, "routed"
@@ -922,7 +923,7 @@ class ActionRunner:
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
                                            cleared=bool(step.get("commits")),  # yes was said to these before the start
-                                           jumped=(lambda: self._jumped(tab, skill["steps"][i + 1], skill["steps"][i], values)) if i + 1 < len(skill["steps"]) else None)  # noqa: B023
+                                           jumped=(lambda u, t: self._jumped(tab, skill["steps"][i + 1], skill["steps"][i], values, u, t)) if i + 1 < len(skill["steps"]) else None)  # noqa: B023
                     ok, why, info = do(step)
                     if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits") and (
                             it := pick(tab, skill["steps"][i], values)):
@@ -964,6 +965,7 @@ class ActionRunner:
                 return tab, True, "", *got, skill
             if ok and info.get("jumped"):
                 trace.steps[-1].update(how="went straight to the next page")
+                tab.settle(quiet_ms=1000)  # nobody saw this page come up this way before
                 follow = True
                 i += 2
                 continue
@@ -1150,17 +1152,19 @@ class ActionRunner:
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 return False
 
-    def _jumped(self, tab: Tab, nxt: dict, step: dict, values: dict) -> bool:
+    def _jumped(self, tab: Tab, nxt: dict, step: dict, values: dict, url: str, text: str) -> bool:
         """Did this step open the page that only the click after it led to when the route was learned ("Pyramids" has one page, where "Mort" had a
         list of two)? That page's address must be the saved one with this task's own value in it, or one of its kind ("/777.htm", "/87.htm")
-        under a main heading that is the very name the click was for, and the click must do nothing but open it."""
+        that says all the values the link was known by, the name in its first heading, and has no such link itself. And the click must do nothing but open it."""
         plain = lambda x: re.sub(r"[\s_-]+", "-", _low(_decoded(x)))  # noqa: E731
-        to, at, name = (nxt.get("after") or {}).get("url") or "", _path_key(self._url(tab)), str((nxt.get("target") or {}).get("name") or "")
+        to, at, it = (nxt.get("after") or {}).get("url") or "", _path_key(url), nxt.get("target") or {}
         if nxt["verb"] != "click" or not to or to == (step.get("after") or {}).get("url") or nxt.get("sends") or nxt.get("commits") or nxt.get("branch"):
             return False
         if "{" in to:
             return plain(fill_in(to, values)) == plain(at)
-        return bool(re.search(r"\d", to) and _mask(to) == _mask(at) and _GAP.fullmatch(name)) and [_bare(h) for k, h in tab.heads() if k == "H1"][:1] == [_bare(fill_in(name, values))]
+        said = [str(values[n]) for n in dict.fromkeys(re.findall(r"\{(\w+)", f"{it.get('name')} {it.get('near')}")) if values.get(n)]
+        return bool(re.search(r"\d", to) and _mask(to) == _mask(at) and _GAP.fullmatch(str(it.get("name"))) and all(value_in(text, {"v": v}) for v in said)) and _bare(
+            next((h for k, h in tab.heads() if k == "H1"), "")) == _bare(fill_in(it["name"], values)) and not tab.resolve({"role": "link", "name": fill_in(it["name"], values), "near": "", "cands": []}).get("n")
 
     def _from_results(self, tab: Tab, steps: list[dict], i: int, values: dict[str, str]) -> dict | None:
         """The search opened the thing's own page when the route was saved, and lists what it found this time. If one of those
@@ -1300,7 +1304,7 @@ class ActionRunner:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
-        if spec.get("over") and not exact and got[2] in ("line", "position") and _low(got[0]) not in _low(line_under(spec["over"], text, values)):
+        if spec.get("over") and not exact and got[2] in ("line", "position") and whole_at(got[0], line_under(spec["over"], text, values)) < 0:
             return None, "", ""  # not under the words of the task that it stood under
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
@@ -2478,8 +2482,10 @@ class ActionRunner:
         for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday", "9th of Av, 5700 = Tue, ": another date is another day of the week
             if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec[k]):
                 for n, v in params.items():
-                    if len(v) == 2 and v.isalpha() and len(re.findall(_bounded(v), answer_spec[k])) == 1:
-                        answer_spec[k] = re.sub(_bounded(v), "{" + n + "}", answer_spec[k])
+                    if len(v) < 3 and v.isdigit():
+                        answer_spec[k] = re.sub(rf"(?<![\w.,]){v}(?:st|nd|rd|th)(?!\w)", "{" + n + "}{*:th}", answer_spec[k])
+                    elif len(v) == 2 and v.isalpha():
+                        answer_spec[k] = re.sub(rf"(?<!\w){v}(?=,)", "{" + n + "}", answer_spec[k])
                 answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
         if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
             answer_spec["over"] = over

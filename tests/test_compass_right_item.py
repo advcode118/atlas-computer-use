@@ -92,11 +92,16 @@ def test_what_a_task_may_leave_out():
 
 
 def test_ordinals_weekdays_and_the_sentence_beside():
-    spec = {"kind": "pattern", "pre": "9th of {month}, {year} = {*:day}, ", "post": "", "answer": "13 August 1940"}
-    for line, day in (("3rd of Tevet, 5722 = Sun, 10 December 1961", "10 December 1961"), ("14th of Tevet, 5722 = Wednesday, 24 April 1929", "24 April 1929"), ("3rd of Adar, 5722 = Sun, 1 May 1961", None)):
-        assert read_answer(spec, line, {"month": "Tevet", "year": "5722"})[0] == day, line
+    spec = {"kind": "pattern", "pre": "{day}{*:th} of {month}, {year} = {*:day}, ", "post": "", "answer": "13 August 1940"}
+    for line, day in (("3rd of Tevet, 5722 = Sun, 10 December 1961", "10 December 1961"), ("3rd of Tevet, 5722 = Wednesday, 24 April 1929", "24 April 1929"), ("3rd of Adar, 5722 = Sun, 1 May 1961", None),
+                      ("4th of Tevet, 5722 = Mon, 11 December 1961", None), ("3rd of Tevet, 5722 = Sunset, 10 December 1961", None)):
+        assert read_answer(spec, line, {"day": "3", "month": "Tevet", "year": "5722"})[0] == day, line
+    assert read_answer({**spec, "pre": "1st place: "}, "2nd place: Brown", {})[0] is None
     bmi, text = {"kind": "pattern", "pre": "Your BMI is ", "post": "", "answer": "25.9"}, "Your BMI is {}\nYour BMI is in the {} category."
     assert said_aside(bmi, text.format("25.9", "overweight"), {}) == ["in the "]
     every: list[str] = []
     assert read_answer({**bmi, "aside": ["in the "]}, text.format("31.2", "obese"), {}, every_one=every)[0] == "31.2" and every == ["31.2"]
+    every = []
+    read_answer({**bmi, "aside": ["in the "]}, "Your BMI is in the news\nYour BMI is 31.2", {}, every_one=every)
+    assert len(every) == 2  # not in the learned order: which of them is meant is not known
     assert said_aside({**bmi, "pre": ""}, text.format("25.9", "overweight"), {}) == []

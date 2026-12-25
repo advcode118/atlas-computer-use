@@ -3462,7 +3462,7 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False, jumped: Callable[[], bool] | None = None) -> tuple[bool, str, dict]:
+             prev: dict | None = None, cleared: bool = False, jumped: Callable[[str, str], bool] | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
@@ -3608,7 +3608,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
-            if jumped and u != before_url and jumped():
+            if jumped and u != before_url and jumped(u, t):
                 info["jumped"] = True
                 return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
@@ -3635,9 +3635,6 @@ def _ctx_rx(text: str) -> str:
     """Literal context, except that numbers may differ (a count, a date, "3.6 - 4" and "2.7 - 2.8") and spaces may vary."""
     out = []
     for part in re.split(r"(\d+(?:[.,]\d+)*)", squash(text)):
-        if out and (nth := re.match(r"(?:st|nd|rd|th)(?![^\W_])", part)):  # "9th of Av", "3rd of Tevet"
-            out.append("(?:st|nd|rd|th)")
-            part = part[nth.end():]
         out.append(r"\d+(?:[.,]\d+)*" if part[:1].isdigit() else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
     return "".join(out)
 
@@ -3650,9 +3647,11 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
     """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
     number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
     out = []
-    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*\}|\{\*:day\})", template)):
+    for i, piece in enumerate(re.split(r"(\{\w+(?::\w+)?\}|\{\*(?::\w+)?\})", template)):
         if piece == "{*:day}":
-            out.append(r"(?:mon|tue|wed|thu|fri|sat|sun)(?:(?:s|nes|rs|ur)?day)?")
+            out.append(r"\b(?:(?:mon|fri|sun)(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|sat(?:urday)?)\b")
+        elif piece == "{*:th}":
+            out.append("(?:st|nd|rd|th)")
         elif piece == "{*}":
             out.append(r"[^\n]{1,60}?")
         elif i % 2 and fill_in(piece, values) != piece:
@@ -3910,11 +3909,11 @@ def out_of_place(around: dict[str, str], value: str, text: str, values: dict[str
 
 def said_aside(spec: dict[str, Any], text: str, params: dict[str, str]) -> list[str]:
     """How the lines go on that begin like the answer's and have no number, where the answer is one: "Your BMI is 25.9", then
-    "Your BMI is in the overweight category." """
+    "Your BMI is in the overweight category." Only after it: before it they may be about something else."""
     every: list[str] = []
     if spec.get("kind") == "pattern" and re.search(r"\d", spec["answer"]) and re.search(r"[^\W\d_]{3}", spec["pre"]):
         read_answer(spec, text, params, every_one=every)
-    return sorted({" ".join(w[:2]) + " " for x in every if not re.search(r"\d", x) and len(w := _low(x).split()) > 2})
+    return sorted({" ".join(w[:2]) + " " for x in every if every[0] == spec["answer"] and not re.search(r"\d", x) and len(w := _low(x).split()) > 2})
 
 
 def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
@@ -4137,8 +4136,9 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
         for vary in (False, True):  # the same numbers around it first; then they may differ (a count, a date)
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +
                             _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post") + r"(?:\[\d+\])*$", re.I)
-            every = [(m.group(1).strip(), x) for x in lines if (m := rx.match(x)) and m.group(1).strip() and not (
-                spec.get("aside") and not re.search(r"\d", m.group(1)) and _low(m.group(1)).startswith(tuple(spec["aside"])))]
+            every = [(m.group(1).strip(), x) for x in lines if (m := rx.match(x)) and m.group(1).strip()]
+            if spec.get("aside") and every and re.search(r"\d", every[0][0]):
+                every = [(v, x) for v, x in every if re.search(r"\d", v) or not _low(v).startswith(tuple(spec["aside"]))]
             if every:
                 if every_one is not None:
                     every_one += [x for x, _ in every]
