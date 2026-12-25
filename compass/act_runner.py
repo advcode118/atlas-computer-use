@@ -1006,7 +1006,7 @@ class ActionRunner:
         if before_last not in (None, shows(tab.start_text)):  # it answered the boxes before: what it shows may still be their answer
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
         trace.sent = list(tab.sent)
-        if skill["steps"] and not (skill["steps"][-1].get("after") or {}).get("url"):  # with no steps it has just come to rest
+        if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
             tab.brisk = False
             tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
@@ -1032,7 +1032,7 @@ class ActionRunner:
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
-        end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S if tab.loading() else 0.8)  # all is in: only a script may still draw
+        end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
@@ -2676,7 +2676,6 @@ class LiveActionSession:
         enable_vision: bool = False,
         owns_engine: bool = False,
     ):
-
         self.eng = engine
         self._owns_engine = owns_engine
         self.start_url, _, basic = sessions.split_login((start_url or "").strip())
