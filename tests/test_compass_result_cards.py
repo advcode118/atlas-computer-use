@@ -116,7 +116,7 @@ DUE = """<h1>Due date</h1><form action=/due-done><label>Day <select name=d><opti
 
 
 def test_a_setting_left_as_it_was_is_not_what_the_task_names(tmp_path, shop, page):  # noqa: F811
-    """The first visit left the cycle at 28. Its address says 28 too, but a task with 31 must not get the date for 28: the cycle is set, or the model asked."""
+    """The first visit left the cycle at 28. Its address says 28 too, but a task with 31 must not get the date for 28."""
     page("/due", DUE)
     page("/due-done", "<h1>Result</h1><p>Your due date is <b id=o></b></p><script>const q = new URLSearchParams(location.search); o.innerText = 'May ' + (+q.get('d') + +q.get('c') - 21);</script>")
     eng = _eng(tmp_path, Actor([{"steps": [("choose", ("combobox", "Day"), "4"), ("click", ("button", "Calculate"), "")]},
@@ -124,7 +124,7 @@ def test_a_setting_left_as_it_was_is_not_what_the_task_names(tmp_path, shop, pag
                                 {"impossible": "stop here"}, {"impossible": "stop here"}]))
     say = "work out the due date for a period on day {} with a cycle of {} days"
     assert _go(eng, shop, "/due", say.format(4, 28)).answer == "May 11"
-    assert _go(eng, shop, "/due", say.format(12, 31)).answer in (None, "May 22")
+    assert _go(eng, shop, "/due", say.format(12, 31)).answer is None
     r = _go(eng, shop, "/due", say.format(12, 28))
     assert r.answer in (None, "May 19"), r.answer
     eng.close()

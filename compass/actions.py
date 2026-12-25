@@ -3403,8 +3403,11 @@ def holds(tab: Tab, step: dict, values: dict[str, str]) -> Any:
     """What the control that a step sets says now, or None: a box, a list, a tick, a radio button that was clicked, a day in a calendar."""
     if step.get("calendar") == "here":
         return tab.day_shown(str(fill_in(step["value"], values)))
-    got = tab.resolve(fill_in(step["target"], values))
-    return tab.value_of(got["sel"]) if got.get("ok") else None
+    try:
+        got = tab.resolve(fill_in(step["target"], values))
+        return tab.value_of(got["sel"]) if got.get("ok") else None
+    except Exception:  # noqa: BLE001 - what cannot be read does not hold
+        return None
 
 
 def sets(step: dict) -> bool:

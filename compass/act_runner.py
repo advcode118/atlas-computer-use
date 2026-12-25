@@ -877,7 +877,7 @@ class ActionRunner:
         kept: list[tuple[dict, Any, str]] = []  # what was set on the page and not sent yet, and what each control said then
         values, checks = dict(values), any(s.get("preset") or s.get("bracket") or s.get("own") or s.get("calendar") == "here" for s in skill["steps"])
         while i <= len(skill["steps"]):
-            sends = sets(skill["steps"][-1]) if i == len(skill["steps"]) else skill["steps"][i]["verb"] in ("click", "press") or bool((skill["steps"][i].get("after") or {}).get("url"))
+            sends = i > 0 and sets(skill["steps"][-1]) if i == len(skill["steps"]) else skill["steps"][i]["verb"] in ("click", "press") or bool((skill["steps"][i].get("after") or {}).get("url"))
             if kept and sends and lost(tab, kept, values):  # one of them put another one back: the form would be sent with an old value
                 trace.failed_at, trace.failure = i, "value_mismatch"
                 trace.sent = list(tab.sent)
