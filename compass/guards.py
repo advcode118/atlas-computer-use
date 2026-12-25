@@ -44,8 +44,10 @@ DEEP_JS = r"""
   const slotText = e => [...e.querySelectorAll('slot')].flatMap(s => s.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.data : n.innerText || n.textContent || '').join(' ');
   const textDeep = x => [x.innerText || x.textContent || '', slotText(x), ...rootsIn(x).map(rootText)].filter(t => t.trim()).join('\n');
   const stakeName = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : textDeep(x).replace(/\s+/g, ' ').trim().slice(0, 200)) || x.title || '').trim();
-  const goOf = form => form && allDeep(form, 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]')[0];
+  const SENDS = 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]';
+  const goOf = form => form && (allDeep(form, SENDS)[0] || [...form.elements || []].find(x => x.matches(SENDS)));  // it may stand outside, with form=...
 """
+ACTIVE_JS = "(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e || document.body; })()"
 
 # What a control is and stands in: enough to tell what pressing it would do.
 STAKES_JS = "(e) => {" + DEEP_JS + r"""
@@ -58,8 +60,8 @@ STAKES_JS = "(e) => {" + DEEP_JS + r"""
     submit: go ? stakeName(go) : '', box: box ? txt(box, 400) : '', field: [hit.getAttribute('aria-label'), hit.getAttribute('placeholder'), hit.labels && hit.labels[0] && hit.labels[0].innerText, hit.getAttribute('name')].filter(Boolean).join(' '),
     card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
     text, form: !!form,  // "button": Enter clicks it, or does what its own script says
-    button: /^(A|BUTTON)$/.test(hit.tagName) || /^(button|menuitem)$/.test(hit.getAttribute('role')) || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)
-      || !form && !text && !['BODY', 'HTML', 'INPUT', 'SELECT'].includes(hit.tagName)};
+    button: /^(A|BUTTON)$/.test(hit.tagName) || /^(button|menuitem|link)$/.test(hit.getAttribute('role')) || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)
+      || !text && !['BODY', 'HTML', 'INPUT', 'SELECT'].includes(hit.tagName) && !(form && (/-/.test(hit.tagName) || /box$|spinbutton/.test(hit.getAttribute('role'))))};
 }"""
 
 
@@ -148,12 +150,13 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     """What a click or key press would commit to, in a few words, or nothing."""
     name = str(about.get("name") or "")
     if verb == "press" and about.get("button"):  # Enter or Space on a button is a click on it
-        if about.get("link") or not re.fullmatch(r"(?:Numpad)?Enter| |Space(?:bar)?", str(value or "Enter"), re.I):
+        if about.get("link") or not re.fullmatch(r"(?:\w+\+)*(?:(?:Numpad)?Enter|[ \r\n]|Space(?:bar)?)", str(value or "Enter"), re.I):
             return ""
     elif verb == "press":
-        if not re.search(r"enter$", str(value or "Enter"), re.I):
+        if not re.search(r"(?:enter|[\r\n])\Z", str(value or "Enter"), re.I):
             return ""
-        if about.get("text") and _MESSAGE.search(str(about.get("field") or "")):  # Enter sends a chat message, or only starts a new line
+        field = str(about.get("field") or "")  # Enter sends a chat message, or only starts a new line
+        if _MESSAGE.search(field) and (about.get("text") or not about.get("submit") and not re.search(r"search|find|filter", field, re.I)):
             return "send a message"
         if not about.get("form"):
             return ""
@@ -165,10 +168,6 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     if _VAGUE.match(name) and (about.get("card") or _GRAVE.search(str(about.get("box") or ""))):
         return "pay" if about.get("card") else "confirm what the dialog asks"
     return ""
-
-
-# A yes to one of these is none to a payment the page makes of it.
-COSTS_NOTHING = re.compile(r"delete|erase|destroy|deactivate|terminate|wipe|empty|close|post|publish|tweet|reply|comment|review|send a message|disclose", re.I)
 
 
 def named_commit(name: str) -> bool:
