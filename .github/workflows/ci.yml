@@ -35,9 +35,13 @@ jobs:
           npm run verify:stats
 
   offline:
-    name: Offline checks (ruff + pytest)
+    name: Offline checks (ruff + pytest, half ${{ matrix.half }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +57,7 @@ jobs:
       - run: pip install -e '.[dev,mcp]' -r atlas/requirements-postgres.txt
       - run: python -m playwright install --with-deps chromium
       - run: ruff check .
-      - run: pytest -q -n 3 bench/test_harness.py tests  # 19 minutes one at a time
+      - run: pytest -q -n 3 $(ls bench/test_harness.py tests/test_*.py | awk 'NR % 2 == ${{ matrix.half }} - 1')  # every second file: 19 minutes in one job
 
   atlas:
     name: Atlas tests
