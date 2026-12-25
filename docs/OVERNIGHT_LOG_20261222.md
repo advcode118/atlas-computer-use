@@ -312,3 +312,59 @@ What an agent pays more for with Compass (set 4, a task): about 860 new tokens a
 **Old set 23 again, everything live, on `main` of 24 Dec with an idea that was taken out afterwards** (`results/dev23main_compass_1224_112631`; the set was seen before, so this is development data and no claim): 60 of 60 right, repeats 4.7 s on average against 6.1 s on 22 Dec. Browser Use took 15.0 s on the same repeats that day. Whether repeats are 3 times as fast is decided by the next fresh blind set.
 
 **A fault found on the way, in 1.2.0 too:** a form that already shows a day, a room or a number of guests, where only the name was typed. A repeat for another day sent the old one and was called verified. Fixed in #399; see `RELEASE_NEXT.md`.
+
+## 11. After blind set 24 (24 Dec)
+
+Set 24: repeats 2.08 times as fast as Browser Use, 3 wrong answers of 42 (`benchmarks/actions_v1/RESULTS.md`). The nine repeats without a model were 5.5 times as fast, the twenty with one 1.6 times. So the work since then is about two things: no wrong answer, and more repeats that need no model.
+
+| Change | Rule set before | Result |
+|---|---|---|
+| Run saved steps that only read ahead of the model, on sites that post something just by being opened; close the window after any unknown post that was held back (#402, full version) | Keep if at least as many repeats need no model, none wrong | Dropped: 47 of 96 against 56. Only the stricter part was merged: addresses that act are not opened by frames or redirects meanwhile |
+| Three causes of a wrong or missing number, among them one that still counts up (#403) | Keep if sets 20 to 23 lose nothing and none is wrong | Kept: 123 right and 25 to the model either way, 0 wrong, 0.03 s slower |
+| The answer has to be that of the one the task names (#405) | No wrong answer on the reviewers' pages, no more than a few repeats lost | Kept. Sent back three times by Opus (8 kinds of page wrong at first), then by Astra (two rounds) and Neon (five) together with #407. No repeat lost on sets 21 and 23 |
+| Saved steps fit more pages (#407) | No wrong answer (no speed rule was set beforehand) | Kept in a smaller form. Free replays: 30 of 36, 34 of 49 and 26 of 44 repeats without a model on sets 21, 23 and 24 (main: 30, 34, 18), none wrong. Taken out in the reviews, because each answered wrongly on some page: picking a link by itself, clicking once more when a click seemed to do nothing, reading cards drawn with other classes, guessing which row "in July" names, taking "mean daily maximum" for no superlative (that one won 3 repeats on set 24) |
+| Wait for the offers of a search box, at most 0.4 s (#407) | No wrong answer (no speed rule was set beforehand) | Found on set 24's climate site: the search only works 0.3 s after the last key, and Compass was faster than that. All five repeats there now reach the right page in 1 to 3 s. One needs no model; the others ask it to read the answer, because the task says "maximum" |
+| What a form already shows becomes a step; dates in month calendars (#406) | No wrong answer, nothing sent with an old value | Dropped. 1,384 lines, about 5 repeats, and each of three reviews found new wrong answers (the last one seven) |
+| The same with one sentence in the first-visit prompt (#409): "give every value the task names a step of its own" | At least 4 more of 14 repeats without a model, no wrong answer, first visits at most 5% dearer | Dropped: 2 more, both only at some hours of the day, for 103 lines. A paid try ($0.38, 17 tasks, all right) showed that the model obeys the sentence |
+| Block adverts and trackers | Keep if pages with adverts open at least 15% faster | Dropped twice: own list 8.5% faster (51 sites), EasyList and EasyPrivacy 6.5% faster (60 sites, 2.24 s to 2.10 s; three rounds each, quiet computer). Nothing went missing. A first test that said more was unfair (one round, always the same order) and does not count |
+
+## 12. After blind set 25 (25 Dec)
+
+Set 25: repeats 2.29 times as fast as Browser Use, one wrong answer of 60 (`benchmarks/actions_v1/RESULTS.md`). 14 of 44 repeats needed no model, as many as in set 23: what was built for the sites of one set did not carry over to the next. Half of a repeat's time is the model answering (4.0 s of 7.9 s), so fewer and shorter calls are the lever.
+
+Rule set before each change below: no wrong answer on the free replays of sets 21, 23, 24 and 25, no repeat lost on any of them. These sets have been seen, so this is development data and no claim.
+
+| Change | Result |
+|---|---|
+| The answer has to stand under the words of the task it stood under when learned ("Grand Final" over one of a season's matches) | Kept: the wrong answer of set 25 is gone, no repeat lost |
+| A search that opens its only hit at once: the click on the result is not needed, also where the page's address has only a number | Dropped after review: it helped one site of set 25 and none of the other 129 repeats, and pages were found where it read another thing's page |
+| A detail that steers no step may be missing from a reworded task ("in England") | Dropped after review, for the same reasons |
+| Short weekday names ("Tue," on one page, "Sun," on the next); "Your BMI is in the overweight category" right under "Your BMI is 25.9" is not a second answer | Kept |
+| "9th of Av" on one page, "3rd of Tevet" on the next | Dropped after review: dates of the usual calendar were read already, so it served one site, and a page was found where it read the wrong day |
+| "VT" on the page for "Vermont" in the task | Dropped: no repeat saved a call |
+
+Together: set 25 17 repeats without a model instead of 11 (four more sites' values were also written down for the replay, which is part of that), sets 21, 23 and 24 the same as before (30, 34, 26), none wrong. In set 23 the unit converter's four repeats needed the model in the last run and not in a second run minutes later, on the old code and the new alike.
+
+## 13. A repeat trusts the page less, and still waits as long (25 Dec)
+
+Two reviewers went through the whole package. The first found that an exact repeat took it for granted that the page still meant the same: on small local pages it gave the price of another page of the site, the revenue of another year, the price of another product once the one asked for was gone, and the branch that used to have the highest sales, each without a model call. The blind sets hardly show this: their repeats come minutes after the first visit. Fixed in #412 (`tests/test_compass_true_repeats.py`). Free replays of sets 21, 23, 24 and 25: no repeat lost, none wrong.
+
+Then shorter waits were tried. The rule set beforehand: no repeat lost on those sets, none wrong, and a lower mean time on each set. They passed it: 103 repeats without a model took 3.56 s instead of 3.82 s, one run each. The second reviewer then built pages that finish late, and all but one of the shorter waits gave a wrong answer there without a model call, where the present code is right:
+
+| Change | Result |
+|---|---|
+| 60 ms of quiet instead of 250 after a click whose outcome is known | Dropped: read "$100" before a script put "$72" there |
+| A route without steps comes to rest once, not twice | Dropped: the same |
+| A list that is all in view is not scrolled and watched; its first page is read at once | Dropped: gave two rows of four |
+| 0.8 s instead of 1.5 s for the answer to show when nothing is loading | Dropped: read "0" before it counted up to 142 |
+| No helper processes for lookups when a browser task starts | Kept |
+
+What this says about the rule: the sets are no test of a wait. Their sites answered fast on the day. A shorter wait needs pages made to be late.
+
+## 14. A faster model call on repeats (25 Dec)
+
+Half of a repeat's time on set 25 was the model. Rules set before any of this was run, on the 85 calls that chose a saved route in sets 24 and 25 (each call sent to every variant, in turn, on a quiet computer):
+
+- **A smaller model or no reasoning for choosing the route** (`gpt-6-luna`, or `gpt-6.2-sol` without reasoning, instead of `gpt-6.2-sol` at low effort): keep if its mean time is at most 60% of the present one, it never picks a wrong route or value where the present one is right (differences read by hand), and it misses at most 5% of the routes that fit.
+- **If it is fast but not that exact:** it may only guess. The saved steps that only read start on its guess, and count only once the present model has said the same. Keep if it says the same in at least 80% of the calls.
+- **The provider's faster paid tiers** (2 and 3 times the price): measured only. They would have to be used for Browser Use as well, or be named wherever a number is given.

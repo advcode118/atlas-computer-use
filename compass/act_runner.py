@@ -6,12 +6,15 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import hashlib
 import inspect
 import json
 import os
 import re
 import time
+import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
@@ -41,6 +44,9 @@ from compass.actions import (
     labels_of,
     line_below,
     names_in,
+    says_name,
+    without_tokens,
+    hide_in_addresses,
     names_it,
     numbered_link,
     numbered_page,
@@ -86,6 +92,7 @@ from compass.actions import (
     read_card,
     read_answer,
     in_section,
+    named_over,
     said_in_heads,
     section_of,
     render_observation,
@@ -96,6 +103,7 @@ from compass.actions import (
     is_title,
     names_page,
     no_such_part,
+    said_aside,
     shows_other,
     whole_in,
     same_kind,
@@ -112,12 +120,10 @@ from compass.actions import (
     whole_at,
     without_unit,
 )
-from compass.approvals import CommitOutcome, reconcile_by_readback
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
-from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
-from compass.store import goal_key
+from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
 
@@ -256,6 +262,28 @@ ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longes
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
 
+A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|listing|item|product|entry) (?:for|when)\b|\b(?:first|top|1st) (?:\w+ )?still shown\b(?! for\b)|\bsearch\w*\b[^.?!]*\b(?:first|top|1st) (?:search )?(?:results?|hits?)\b", re.I)  # whatever that one is called
+
+
+# "Nigel Short", "Pixel 9", "S24 Ultra": one of them may be called nearly so. Not "RFC 793" nor "orchid-42", which are one thing
+A_FULL_NAME = re.compile(r"[^\W\d_]{2,}.*?[\W_][^\W\d_]{2,}|[a-z] \w*\d|\d\w* [^\W\d_]{2,}")
+
+
+AN_ECHO = re.compile(r"\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b", re.I)
+
+
+def _bare(s: Any) -> str:
+    """"Troms\u00f8" as "tromso"."""
+    s = _low(s).translate(str.maketrans({"\u00f8": "o", "\u0142": "l", "\u0111": "d", "\u00df": "ss", "\u00e6": "ae"}))
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+def _a_name(value: Any) -> bool:
+    """Words, and not a day or an amount: those are written in too many ways to look for them in a row."""
+    v = str(value or "")
+    return bool(re.search(r"[^\W\d_]{3,}|[^\W\d_]{2,}\W+[^\W\d_]{2,}|[^\W\d_\u0000-\u024f]{2,}", v)) and not re.match(r"\W?\d", v) and not A_DATE.search(v) and not fields.when(v) and also_called(v) == [v]
+
+
 def in_full(text: str, name: str) -> bool:
     """Does a line of the page give this person's name with more given names in it ("Edward Corringham Mannock")?"""
     first, _, last = squash(name).rpartition(" ")
@@ -318,16 +346,26 @@ def says_number(text: str, value: str) -> bool:
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
 
 
-def best_by_place(skill: dict) -> bool:
+def same_text(text: str) -> str:
+    return hashlib.sha256(squash(text).encode()).hexdigest()[:16]
+
+
+def best_by_place(skill: dict, again: bool = False) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
-    one may well stand first because the list is in that order."""
+    one may well stand first because the list is in that order. ``again``: the same question later: then only steps that put it in order count."""
     spec = skill.get("answer") or {}
     el = spec.get("el") or {}
-    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|(?:most|least) \w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-    return bool(best.search(str(skill.get("summary") or "")) and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
-                and any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
-                and not el.get("label") and not el.get("lead")
-                and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]] + [skill["start_url"]]), re.I))
+    best = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+    of = {_low(x) for x in best.findall(str(skill.get("summary") or ""))}
+    column = bool(of) and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}  # "the highest temperature in {city}" was in the row of July there
+    ways = [[s.get("value"), (s.get("target") or {}).get("name"), (s.get("after") or {}).get("url")] for s in skill["steps"]]
+    if not of or not column and best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around"))):  # "Lowest price: $100"
+        return False
+    if again:
+        return not el.get("asked") and not re.search(r"(?<![a-z])(?:sort|rank|order(?:ed)?(?=[ _-]?by|=(?!\d))|(?:low|high|cheap)est(?![a-z])|(?:low|high)\W+(?:to\W+)?(?:low|high)(?![a-z])|(?:a|de)sc(?:ending)?(?![a-z]))", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
+    return bool(any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
+                and not (el.get("label") and (el.get("asked") is not False or str((spec.get("beside") or {}).get("rel")).startswith("td"))) and not el.get("lead")  # "Jul 27.3", where no month was asked for
+                and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps(ways + [skill["start_url"]]), re.I))
 
 
 def called_like(name: str, box: str) -> bool:
@@ -422,9 +460,8 @@ class ActionRunner:
             confirm: Callable[[dict], bool] | None = None, given: dict[str, str] | None = None, saved_only: bool = False) -> "CompassResult":
         """``given``: values of the task that are known to change from one task to the next. ``saved_only``: go by a saved route
         or not at all; no model is called."""
-        from compass.engine import CompassResult, _ensure_warmed, _Meter
+        from compass.engine import CompassResult, _Meter
 
-        _ensure_warmed()
         self._given = dict(given or {})
         started = time.monotonic()
         deadline = started + max_time_s
@@ -446,6 +483,8 @@ class ActionRunner:
             if tab is not None:
                 tab.tell_files(notes, trace)
             if trace is not None:
+                trace.hide.extend([basic["password"]] if basic else [])
+                evidence = [replace(e, url=hide_in_addresses(e.url, trace.hide)) for e in evidence or []]
                 notes["trace"] = trace.to_dict()
                 self._save_trace(notes["trace"])
             res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned, skill_id=skill_id,
@@ -474,17 +513,7 @@ class ActionRunner:
                                                      "Browser Use cannot be kept from sending, so it only runs when all sends are approved")
 
         def ended():
-            """The result to give if the session has run out or switched to the wrong account, else None."""
-            if login is None or tab is None:
-                return None
-            kind, why = sessions.check_session_health(tab, login, url)
-            if kind == "wrong_account":
-                notes["wrong_account"] = why
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why}", trace=trace)
-            if kind == "signed_out":
-                notes["signed_out"] = True
-                return result("signed_out", "unsure", reason=sessions.ended(login, why), trace=trace)
-            return None
+            return self._ended(tab, login, url, notes, trace, result) if login is not None and tab is not None else None
 
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
@@ -493,18 +522,7 @@ class ActionRunner:
         web.pictures = bool(self.picture)
         self._waited = 0.0
         self._ahead, pool = None, ThreadPoolExecutor(1)
-        ask = None
-        if confirm is not None:
-            def ask(about: dict) -> bool:
-                """The caller's yes or no. The time they take is not the run's."""
-                t0 = time.monotonic()
-                try:
-                    return confirm(about) is True
-                finally:
-                    took = time.monotonic() - t0
-                    self._waited += took
-                    web._deadline += took
-            web.confirm = ask
+        ask = web.confirm = self._asks(confirm, web)
         try:
             # 1. a saved route: exact repeat, same-shaped task, or the router's pick
             t_route = time.monotonic()
@@ -684,7 +702,7 @@ class ActionRunner:
             skill = store.load_action_skill(ptr["skill_id"])
             if skill:
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
-                if set(values) >= set(skill.get("params") or []):
+                if set(values) >= set(skill.get("params") or []) and self._start_ok(skill, url, values):
                     return skill, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
@@ -809,8 +827,8 @@ class ActionRunner:
     def _start_ok(skill: dict, url: str, values: dict) -> bool:
         if ":id}" in (skill.get("start_url") or ""):
             return same_kind(skill["start_url"], url)
-        return _low(_path_key(fill_in(skill.get("start_url") or "", values))) == _low(_path_key(url)) and \
-            site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
+        start = fill_in(skill.get("start_url") or "", values)
+        return _low(_path_key(start) + page_in(start)) == _low(_path_key(url) + page_in(url)) and site_of(start) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
                 by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False):
@@ -832,7 +850,7 @@ class ActionRunner:
         except Exception as exc:  # noqa: BLE001
             trace.failed_at, trace.failure = 0, "external" if is_external(exc) else "open_failed"
             return None, False, trace.failure, None, "", skill
-        tab.said_numbers = re.findall(r"\d+", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
+        tab.said_numbers = re.findall(r"\d+(?:[.,]\d+)*", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
         if skill.get("seen"):  # it was learned with the images loaded, and something may show only then
             tab.load_pictures()
         if skill["steps"] and skill["steps"][0]["verb"] != "goto" and not start:
@@ -994,23 +1012,27 @@ class ActionRunner:
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
-        end = time.monotonic() + (0 if by_model else ANSWER_WAIT_S)
+        cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
+                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
+        end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
         while True:
             moves = False  # a script is still writing the number
             text = tab.state()[1]
-            for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
-                                   and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
+            here = same_text(text) if exact else ""
+            for cand in cands:
+                if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
+                    continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
-                if answer is not None and (reacted or how == "beside") and self._is_about(tab, cand, values):
+                if answer is not None and (reacted or how in ("beside", "card")) and self._is_about(tab, cand, values):
                     if not cand.get("struck") and tab.struck(answer):
                         continue  # what it cost before the sale
-                    if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
+                    if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col):
                         continue
                     if not exact and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
                         continue
@@ -1026,6 +1048,8 @@ class ActionRunner:
             if moves and time.monotonic() < most:
                 continue
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
+            if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for c in cands):
+                break  # nothing more is coming that makes it the page it was
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
                 break
         if first:
@@ -1056,13 +1080,14 @@ class ActionRunner:
     def _named_by(step: dict, values: dict[str, str]) -> str:
         """The value of the task that says by name what this step clicks."""
         t = step.get("target") or {}
-        gaps = re.findall(r"\{(\w+)\}", str(t.get("name") or "")) if step["verb"] == "click" else []
-        return _low(values.get(gaps[0])) if len(gaps) == 1 else ""
+        gaps = dict.fromkeys(re.findall(r"\{(\w+)\}", str(t.get("name") or ""))) if step["verb"] == "click" else {}
+        return " | ".join(_low(values.get(n)) for n in gaps) if all(values.get(n) for n in gaps) else ""
 
     def _which(self, tab: Tab, step: dict, values: dict[str, str], *, task: str, trace: Trace, meter, deadline: float) -> dict | None:
         """The step again, on the element the model says is meant: one short question about the few that could be it, where
         doing the rest of the route afresh takes several long ones. None when there is nothing to choose or no clear choice."""
-        t, value = step["target"], fill_in(re.search(r"\{\w+\}", step["target"]["name"])[0], values)
+        t = step["target"]
+        value = ", ".join(str(values.get(n)) for n in dict.fromkeys(re.findall(r"\{(\w+)\}", t["name"])))
         parts = lambda x: set(re.findall(r"[^\W_]{2,}|\d", _low(x)))  # noqa: E731
         tab.words = task_words(task)
         obs = tab.observe()
@@ -1171,8 +1196,8 @@ class ActionRunner:
         """A pause the model took before opening what the task names: over as soon as that is there."""
         after = steps[i + 1] if i + 1 < len(steps) else {}
         name = str((after.get("target") or {}).get("name") or "")
-        if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits"):
-            return False
+        if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits") or i and steps[i - 1].get("commits"):
+            return False  # what was said yes to may still be on its way
         named = after["verb"] == "click" and "{" in name
         spec = fill_in(after["target"], values)
         spec["firm"] = {"name": [str(v) for n, v in values.items() if "{" + n in name]}
@@ -1234,7 +1259,7 @@ class ActionRunner:
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
-        spec = skill.get("answer") or {}
+        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
             got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
@@ -1243,10 +1268,10 @@ class ActionRunner:
                 return None, "", ""
             return next(((v, f"{n}: {v}", "label") for n in spec["names"] if (v := tab.read_fact(n))), (None, "", ""))
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
-        if _path_key(tab.state()[0]) != _path_key(tab.start_url):
+        if _path_key(tab.url()) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
-        if not exact and any(
-                _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
+        if exact and any(not says_name(text, x) for x in spec.get("on_page") or []) or any(
+                not value_in(text, {n: values.get(n) or ""}) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
         if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
@@ -1255,9 +1280,69 @@ class ActionRunner:
                 return None, "", ""
             spec, old = {**spec, "fresh": False}, set()
             lines = [_low(x) for x in text.split("\n")]
-            got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+            got = ActionRunner._read_its(tab, spec, skill, text, values, by_position, exact, before, old)
             return got if got[0] is not None and any(_low(got[0]) in x for x in lines) else (None, "", "")
-        return ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+        return ActionRunner._read_its(tab, spec, skill, text, values, by_position, exact, before, old)
+
+    @staticmethod
+    def _read_its(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
+                  old: set[str]) -> tuple[str | None, str, str]:
+        """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
+        where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
+        got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+        if spec.get("over") and got[2] in ("line", "position") and not (
+                _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
+            return None, "", ""  # not under the words of the task that it stood under
+        if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
+            return got
+        # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
+        # looked for by both names. And where the answer was the name itself ("Found Nerds"), it has to be that again
+        whose, el = spec.get("whose") or {}, fill_in(spec["el"], values) if spec.get("el") else None
+        if el and re.match(r"[#*\u2020\u2021\u00a7]+ ", got[0]) and (cell := tab.read_el(el)) and squash(cell) == re.sub(r"^\S+ ", "", got[0]):
+            got = (cell, *got[1:])  # the mark belongs to the name before it ("Red lentils # 21")
+        # "The past tense of teach is taught." / "Quote for Widget Beta: $42.50" / "1 results for steel bottle":
+        # the line says whose it is in the same words as when it was learned, and nothing else
+        pre, post = str(spec.get("pre") or ""), str(spec.get("post") or "")
+        line = set()
+        if got[2] == "line":
+            if re.search(r"\}(?: \w+[^{}]*|:) $", pre) and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0])):
+                line |= set(re.findall(r"\{(\w+)\}", pre))
+            if re.search(r"^ \w+[^{}]*\{", post) and _low(got[1]) == _low(fill_in(pre, values) + got[0] + fill_in(post, values)):
+                line |= set(re.findall(r"\{(\w+)\}", post))
+        if line and (headed := spec.get("headed")):  # unless a heading named it as well and now names another one: then the line only repeats the search
+            heads = {_bare(h) for _, h in tab.heads()}
+            its = lambda h: {_bare(h), _bare(h.replace(str(spec.get("answer") or got[0]), got[0]))}  # noqa: E731 - "{item} ($799)": with its own price
+            if any(n in headed and not any(its(fill_in(h, values)) & heads for h in headed[n]) for n in line):
+                return None, "", ""
+        typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
+        card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
+        links = {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
+                 and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
+                 and not (st.get("target") or {}).get("last_first")
+                 and (m := re.fullmatch(r"\{(\w+)\}", str((st.get("target") or {}).get("name") or ""))) and "{" + m[1] not in typed}
+        if links and _path_key(tab.url()) != _path_key(tab.start_url):  # a plain link of that exact name (no search box) opened its own page
+            card |= links
+        line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
+        if not whose and got[2] == "card" and spec.get("card") and (pre or post):
+            line |= set(re.findall(r"\{(\w+)\}", str(spec["card"][0] or "")))  # read_card matched a line equal to this exact name
+        every, values = values, {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
+            (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
+        boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]
+        if got[1].startswith('Box "') and len(boxes) == 1 and _path_key(tab.url()) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
+            return got  # what a converter makes of the typed words, on the same page: no record of somebody, which has more boxes
+        if ups := {n: k for n, k in whose.items() if _a_name(values.get(n))}:
+            if any(not w or w.get("self") for w in ups.values()):
+                return None, "", ""
+            return got if tab.is_its(el, got[0], every, ups, got[2] in ("beside", "card", "label")) else (None, "", "")
+        for n, v in values.items():
+            if not A_FULL_NAME.search(str(v or "")) or not _a_name(v):
+                continue
+            if "whose" not in spec:  # saved before this was looked at: once more by the model, which saves it anew
+                if got[2] == "position" and "{" + n in typed:
+                    return None, "", ""
+            elif "{" + n in typed and not tab.is_headed([str(v)]):
+                return None, "", ""  # nothing by the answer said whose it is; a page that has the whole name for its heading does
+        return got
 
     @staticmethod
     def _read_in(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
@@ -1305,7 +1390,7 @@ class ActionRunner:
         if spec.get("card") and (answer is None or alike):
             got, said = read_card(spec, spec["card"], text, values)
             if got:
-                return got, said, "beside"
+                return got, said, "card"
         if spec.get("newest"):  # an older one by the same name further down is no answer
             return (*top, "line") if (top := on_top(spec, text, values)) and (exact or by_position) else (None, "", "")
         if spec.get("kind") == "pattern" and answer is not None:
@@ -1818,7 +1903,7 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
-            sent_before = len(tab.sent)
+            sent_before, was = len(tab.sent), tab.cleared
             tab.begins = []
             try:
                 tab.act(verb, sel, value, sel2)
@@ -1835,7 +1920,7 @@ class ActionRunner:
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
-                       commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
+                       commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
@@ -1966,8 +2051,10 @@ class ActionRunner:
             if el := tab.answer_el(a + answer + b, words):
                 el["quoted"] = True
                 break
+        names = {n: v for n, v in params.items() if _a_name(v)}
+        whose = {**(names and tab.whose(el, names) or {}), **{n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}}
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el, "cross": tab.cross(answer, params)}
+                "answer_el": el, "cross": tab.cross(answer, params), "whose": whose}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -2036,6 +2123,8 @@ class ActionRunner:
 
     def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
                replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
+        if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):
+            return False  # a code to get in is not saved, and without it the way does not start
         out = {**out, "answer": out.get("as_shown") or out["answer"]}
         params = dict(base_values or {})
         params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
@@ -2145,7 +2234,7 @@ class ActionRunner:
                         str((before_it.get("target") or {}).get("name") or "")) and all(s["verb"] in ("click", "hover") for s in steps):
                     target["menu"] = True  # the step before opened a menu: another value may stand in a part that stays closed
                 # a selector that holds a task value (an address with the product in it) fits only that value
-                target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
+                target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params) and without_tokens(c) == c]
                 if "{" not in target["name"]:
                     target.pop("first_named", None)
                 lead = re.match(r"(?:(?:the|an?)\s+|[.#@])?\{\w+\}(?=\s+\S)", target["name"], re.I)
@@ -2162,9 +2251,9 @@ class ActionRunner:
             step = {
                 "verb": row["verb"],
                 "target": target,
-                "before": address(row.get("before") or ""),
+                "before": without_tokens(address(row.get("before") or "")),
                 "value": ("{" + v_name + "}") if v_name else part if part else address(value, True) if row["verb"] == "goto" else typed_gaps(value, params),
-                "after": {k: (address(v, own) if k == "url" else _marks_for(v, params, typed_secrets, answers))
+                "after": {k: (without_tokens(address(v, own)) if k == "url" else _marks_for(v, params, typed_secrets, answers))
                           for k, v in (row.get("after") or {}).items()},
                 **({"leads": leads} if leads else {}),
                 **({"calendar": row["calendar"]} if row.get("calendar") else {}),
@@ -2245,10 +2334,13 @@ class ActionRunner:
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or not steps or _low(v) not in _low(out.get("start_text"))))
+        answer_spec["on_page"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if says_name(str(out.get("final_text") or ""), x))
         if answer_spec["kind"] == "pattern" and beside:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
+        if best_by_place(skill, True):
+            skill["answer"]["page"] = same_text(out.get("final_text") or "")
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
@@ -2330,6 +2422,12 @@ class ActionRunner:
             known = {**answer_spec, "kind": "pattern", "pre": "", "post": squash(answer_spec["line"])[len(counted[1]):], "answer": counted[1]}
             if read_answer(known, out.get("final_text") or "", params, start_text=out.get("start_text") or "")[0] == counted[1]:
                 return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
+        if got.get("whose") is not None:
+            answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
+            heads = {templatize(h, params) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
+            answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview"
+        if aside := said_aside(answer_spec, got["evidence"], out.get("final_text") or "", params):
+            answer_spec["aside"] = aside
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]
@@ -2373,9 +2471,11 @@ class ActionRunner:
             answer_spec["section"] = part
             for k in ("beside", "place", "head", "newest"):
                 answer_spec.pop(k, None)
-        for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday": another date is another day of the week
+        for k in ("pre", "post"):  # "2 August  Monday  Summer bank holiday", "Tue, 13 August": another date is another day of the week
             if answer_spec["kind"] == "pattern" and _GAP.search(answer_spec[k]):
-                answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
+                answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
+        if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
+            answer_spec["over"] = over
         return answer_spec, under
 
     def _several(self, out: dict, task: str, params: dict[str, str]) -> dict[str, Any]:
@@ -2420,6 +2520,34 @@ class ActionRunner:
         return "{" + got[0] + ":" + kind + "}" if len(got) == 1 else name
 
     # ---- when it does not work ----------------------------------------------------------------------------------------------
+
+    def _asks(self, confirm: Callable[[dict], bool] | None, web: Web) -> Callable[[dict], bool] | None:
+        """``confirm`` as the browser calls it: only a real yes counts, and the time the user takes is not the run's."""
+        if confirm is None:
+            return None
+
+        def ask(about: dict) -> bool:
+            t0 = time.monotonic()
+            try:
+                return confirm(about) is True
+            finally:
+                took = time.monotonic() - t0
+                self._waited += took
+                web._deadline += took
+        return ask
+
+    @staticmethod
+    def _ended(tab: Tab, login: sessions.Session | None, url: str, notes: dict, trace: Trace | None, result: Callable, *, account: str = "",
+               done: bool = False):
+        """The result to give if the page is of another account, or signed out (which no longer matters once the task is ``done``), else None."""
+        kind, why = sessions.check_session_health(tab, login, url, expected_account=account)
+        if kind == "wrong_account":
+            notes["wrong_account"] = why
+            return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why}", trace=trace)
+        if kind == "signed_out" and not done:
+            notes["signed_out"] = True
+            return result("signed_out", "unsure", reason=sessions.ended(login, why) if login is not None else f"SIGNED_OUT: {why}", trace=trace)
+        return None
 
     def _after_failure(self, out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes, result, learn):
         if out.get("approval"):
@@ -2560,9 +2688,6 @@ class LiveActionSession:
         enable_vision: bool = False,
         owns_engine: bool = False,
     ):
-        from compass.engine import _ensure_warmed
-
-        _ensure_warmed()
         self.eng = engine
         self._owns_engine = owns_engine
         self.start_url, _, basic = sessions.split_login((start_url or "").strip())
@@ -2588,16 +2713,7 @@ class LiveActionSession:
             choice=self.eng.browser,
         )
         self.web.basic = basic
-        if confirm is not None:
-            def _ask(about: dict) -> bool:
-                t0 = time.monotonic()
-                try:
-                    return confirm(about) is True
-                finally:
-                    took = time.monotonic() - t0
-                    self.runner._waited += took
-                    self.web._deadline += took
-            self.web.confirm = _ask
+        self.web.confirm = self.runner._asks(confirm, self.web)
         self.tab: Tab = Tab(self.web, self.start_url, download_dir=download_dir)
         if self.login is not None or self.expected_account:
             self.tab.account = self.expected_account or (self.login.name if self.login is not None else "")
@@ -2700,22 +2816,8 @@ class LiveActionSession:
 
         # Keep live session policy synchronized for this turn.
         self.web._approved = effective_commit
-        if effective_confirm is not None:
-            def _ask_turn(about: dict) -> bool:
-                t0 = time.monotonic()
-                try:
-                    return effective_confirm(about) is True
-                finally:
-                    took = time.monotonic() - t0
-                    self.runner._waited += took
-                    self.web._deadline += took
-            self.tab.confirm = _ask_turn
-            self.web.confirm = _ask_turn
-            self.web._stops = lambda method, u, nav: not self.tab.cleared and commits_request(method, u, nav)
-        else:
-            self.tab.confirm = None
-            self.web.confirm = None
-            self.web._stops = None
+        self.tab.confirm = self.web.confirm = self.runner._asks(effective_confirm, self.web)
+        self.web._stops = self.tab.stops if effective_confirm is not None else None
 
         deadline = started + max_time_s
         if deadline > self.web._deadline:
@@ -2741,20 +2843,8 @@ class LiveActionSession:
         self.runner._waited = 0.0
 
         if is_private:
-            kind, why_health = sessions.check_session_health(
-                self.tab, self.login, cur_url or self.start_url, expected_account=self.expected_account
-            )
-            if kind == "wrong_account":
-                notes["wrong_account"] = why_health
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why_health}", trace=trace)
-            if kind == "signed_out":
-                notes["signed_out"] = True
-                return result(
-                    "signed_out",
-                    "unsure",
-                    reason=sessions.ended(self.login, why_health) if self.login is not None else f"SIGNED_OUT: {why_health}",
-                    trace=trace,
-                )
+            if gone := self.runner._ended(self.tab, self.login, cur_url or self.start_url, notes, trace, result, account=self.expected_account):
+                return gone
 
         out = self.runner._cold(
             self.tab,
@@ -2767,20 +2857,9 @@ class LiveActionSession:
         )
         new_downloads = [d["filename"] for d in self.tab.downloads[dl_before:]]
         if is_private and self.is_alive():
-            kind, why_health = sessions.check_session_health(
-                self.tab, self.login, cur_url or self.start_url, expected_account=self.expected_account
-            )
-            if kind == "wrong_account":
-                notes["wrong_account"] = why_health
-                return result("wrong_account", "wrong_account", reason=f"WRONG_ACCOUNT: {why_health}", trace=trace)
-            if not out["ok"] and kind == "signed_out":
-                notes["signed_out"] = True
-                return result(
-                    "signed_out",
-                    "unsure",
-                    reason=sessions.ended(self.login, why_health) if self.login is not None else f"SIGNED_OUT: {why_health}",
-                    trace=trace,
-                )
+            if gone := self.runner._ended(self.tab, self.login, cur_url or self.start_url, notes, trace, result, account=self.expected_account,
+                                          done=bool(out["ok"])):
+                return gone
         if out["ok"]:
             learned = learn and not self.turns and self.runner._learn(task, self.start_url, self.site, key, out)
             trace.outcome = "done"
@@ -2876,13 +2955,13 @@ class LiveActionSession:
                 return {"ok": False, "status": "session_lost", "reason": f"browser tab lost during resume: {exc}"}
             return {"ok": False, "status": "error", "reason": f"failed to reload page after resume: {exc}"}
 
-        if mismatch := sessions.account_mismatch(self.tab, self.login, expected_account=want_acct):
+        kind, why = sessions.check_session_health(self.tab, self.login, target_url, expected_account=want_acct)
+        if kind == "wrong_account":
             with contextlib.suppress(Exception):
                 self.tab.on(lambda page: page.context.clear_cookies())
-            return {"ok": False, "status": "wrong_account", "reason": mismatch}
-
-        if why_out := sessions.signed_out(self.tab, target_url):
-            return {"ok": False, "status": "signed_out", "reason": f"still signed out after re-authentication: {why_out}"}
+            return {"ok": False, "status": kind, "reason": why}
+        if kind == "signed_out":
+            return {"ok": False, "status": kind, "reason": f"still signed out after re-authentication: {why}"}
 
         if self.session_name:
             self.login = sessions.Session(self.base_site, self.session_name, filtered, account=want_acct)
@@ -2891,31 +2970,6 @@ class LiveActionSession:
         self.expected_account = want_acct
         self.tab.account = want_acct or self.session_name
         return {"ok": True, "status": "resumed", "url": self.url, "account": want_acct}
-
-    def reconcile_commit(
-        self,
-        *,
-        readback_url: str,
-        expected_tokens: list[str] | tuple[str, ...] = (),
-        match_fn: Callable[[str, str], bool] | None = None,
-    ) -> CommitOutcome:
-        """Reconcile an uncertain/lost commit response via read-only GET readback; never resubmits blindly."""
-        if not self.is_alive():
-            return CommitOutcome(
-                status="outcome_unknown",
-                verified=False,
-                resubmitted=False,
-                readback_url=readback_url,
-                reason="browser session lost before readback; refusing blind resubmit",
-                binding_digest=self.tab.last_approval_digest,
-            )
-        return reconcile_by_readback(
-            self.tab,
-            readback_url=readback_url,
-            expected_tokens=expected_tokens,
-            match_fn=match_fn,
-            binding_digest=self.tab.last_approval_digest,
-        )
 
     def close(self) -> None:
         if self._closed:

@@ -15,7 +15,6 @@ from atlas.compass.memory_store import MemoryStore
 from compass import sessions
 from compass.act_agent import AgentActions
 from compass.actions import site_of
-from compass.evidence import parse_money
 from compass.guards import commits
 from compass.mcp_server import build_mcp
 from compass.store import CompassStore
@@ -247,10 +246,3 @@ def test_a_quantity_that_goes_up_by_one_each_time_is_progress(tmp_path, site):
     r = eng.act(f"On {site.url}/qty raise the quantity to 5", f"{site.url}/qty", fallback=False, learn=False)
     assert r.ok and r.answer == "5", r.metadata
     eng.close()
-
-
-@pytest.mark.parametrize("raw, want", [("$1234.50", "$1234.50"), ("£12999", "£12999.00"), ("$1,234.50", "$1234.50"), ("USD 2500", "$2500.00"),
-                                       ("1.234,50 €", None), ("2 for $30", None), ("$10 - $20", None)])
-def test_prices_are_read_whole_or_not_at_all(raw, want):
-    got = parse_money(raw)
-    assert (got.format() if got else None) == want

@@ -337,10 +337,12 @@ def test_a_page_that_does_not_name_what_was_asked_is_not_read():
 
     class Page:
         start_text, start_url = "", "http://x/"
+        said_numbers: list[str] = []
         state = staticmethod(lambda: ("http://x/76", "Osmium\nFound in 1803"))
+        url = staticmethod(lambda: "http://x/76")
     skill = {"answer": {"kind": "pattern", "pre": "Found in ", "post": "", "named": ["e"]}, "steps": []}
     read = lambda e, exact: ActionRunner._read(Page, skill, Page.state()[1], {"e": e}, True, exact)[0]  # noqa: E731
-    assert read("osmium", False) == "1803" and read("tungsten", False) is None and read("tungsten", True) == "1803"
+    assert read("osmium", False) == "1803" and read("tungsten", False) is read("tungsten", True) is None  # also when the task is word for word the old one
 
 
 def test_a_fact_is_found_by_its_label_and_never_by_place_alone(tmp_path, shop):
@@ -561,6 +563,12 @@ def test_blind_action_set_is_pinned():
     v23 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v23.json").read_text(encoding="utf-8"))
     digest23 = hashlib.sha256(json.dumps(v23["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest23 == "dbdd28696984ceff91d3a517c2a5c46ac18c7ade314c504fc5011542f65c17f7"
+    v24 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v24.json").read_text(encoding="utf-8"))
+    digest24 = hashlib.sha256(json.dumps(v24["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest24 == "18539e8edd76ac54a92c361cb017614283056d21483b5e41a4e939dad6bed92f"
+    v25 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v25.json").read_text(encoding="utf-8"))
+    digest25 = hashlib.sha256(json.dumps(v25["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest25 == "0622e8afb6e4a2231b4e4f1e6429a0346d04b618485e33e4b0c527d664e5f790"
     assert len(v17["blind"]) == 94
 
 

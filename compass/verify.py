@@ -19,7 +19,7 @@ from atlas.compass import progrun
 from atlas.compass.pageweb import Page, squash
 from atlas.compass.safety import _asked_about, external_commit_intent
 from atlas.compass.pageweb import registrable
-from compass.store import hash_answer
+from compass.store import hash_answer, page_in
 
 _BLOCKED_URL_HOST = re.compile(
     r"(?:^|\.)(?:checkout|buy|pay|payments|billing|cart|basket|booking|order)\.",
@@ -116,7 +116,7 @@ def fold(text: str) -> str:
 
 
 def normalize_start_url(url: str) -> str:
-    """Normalize a start URL (scheme + host + path, no fragment or trailing slash)."""
+    """Normalize a start URL (scheme + host + path, no trailing slash, and a fragment only where it is a page: "#/west")."""
     raw = (url or "").strip()
     if not raw:
         return ""
@@ -127,7 +127,7 @@ def normalize_start_url(url: str) -> str:
     port = f":{parts.port}" if parts.port and parts.port not in (80, 443) else ""
     path = parts.path.rstrip("/") or "/"
     query = f"?{parts.query}" if parts.query else ""
-    return f"{parts.scheme.lower() or 'https'}://{host}{port}{path}{query}"
+    return f"{parts.scheme.lower() or 'https'}://{host}{port}{path}{query}{page_in(raw)}"
 
 
 def _multi_unquote(text: str, rounds: int = 3) -> str:
@@ -419,6 +419,49 @@ def _answer_is_about(answer: Any, params: dict[str, Any], example: dict[str, Any
     return any(all(_token_bounded_in(n, fold(line)) for n in need) for p in pages for line in (p.text or "").splitlines())
 
 
+def _another_things(answer: Any, params: dict[str, Any], pages: list[Page]) -> str:
+    """The number in the answer that stands under another heading than what was asked for, while one with the same words around it
+    stands under that name: the "Price: $4.90" under "Cherry", recommended on the page where "Banana" is $0.95."""
+    asked = [fold(v) for v in params.values() if isinstance(v, str) and len(v.strip()) > 2]
+    strings, numbers = _iter_scalars(answer)
+    found = [fold(x) for x in (*strings, *map(str, numbers)) if re.search(r"\d", x)]
+    for page in pages if asked and found else ():
+        heads = [(fold(h.get_text(" ")).strip(), h) for h in page.soup.find_all(re.compile("^h[1-6]$"))]
+        aside = {id(h): h.find_parent("aside") for _, h in heads}
+        # the title of the page comes before that of a box, then the name itself before a longer one ("iPhone 15 Case")
+        ranks = {a: [((aside[id(h)] is not None, h.name, x != a), x) for x, h in heads if _token_bounded_in(a, x)] for a in asked}
+        names = {x for of in ranks.values() for rank, x in of if rank == min(of)[0]}
+        if not names:
+            continue
+        under: list[tuple[int, str, Any]] = []  # the headings that the text being looked at stands under, and the <aside> each is in
+        facts: dict[int, tuple[str, tuple[int, bool, bool]]] = {}  # the smallest elements with a number and words, and how closely the name is over them
+        level = {id(h): (int(h.name[1]), x, aside[id(h)]) for x, h in heads}
+        for el in page.soup.find_all(True) if any(v in fold(page.text or "") for v in found) else ():
+            while under and under[-1][2] is not None and not any(x is under[-1][2] for x in el.parents):
+                under.pop()  # past the end of that <aside>
+            if id(el) in level:
+                under = [h for h in under if h[0] < level[id(el)][0]] + [level[id(el)]]
+            elif el.name not in ("script", "style", "noscript", "title", "template") and any(re.search(r"\d", x) for x in el.find_all(string=True, recursive=False)):
+                up = [el, *el.parents][:4]
+                up = up[:next((n for n, x in enumerate(up) if n and x.name in _HOLDERS), len(up))]
+                box = next((x for x in up if re.search(r"[^\W\d_]{2}", x.get_text())), el)
+                n = next((n for n in reversed(range(len(under))) if under[n][1] in names), -1)
+                facts[id(box)] = (fold(box.get_text()), (under[n][0], n == len(under) - 1, under[-1][2] is None) if n >= 0 else (0, False, False))
+        alike: dict[str, list[tuple[str, tuple[int, bool, bool]]]] = {}
+        for said, near in facts.values():
+            alike.setdefault(re.sub(r"\d+(?:[.,]\d+)*", "0", said), []).append((said, near))
+        for rows in alike.values():
+            for value in found:
+                mine = [near for said, near in rows if _token_bounded_in(value, said)]
+                others = [near for said, near in rows if not _token_bounded_in(value, said)]
+                if mine and others and max(mine) < max(others):
+                    return value
+    return ""
+
+
+_HOLDERS = {"table", "thead", "tbody", "ul", "ol", "dl", "main", "section", "article", "aside", "body", "html"}  # of many things, not of one fact
+
+
 def verify_live_answer(
     answer: Any,
     pages: list[Page],
@@ -520,6 +563,9 @@ def verify_live_answer(
                 orig_k = inv_map.get(k, k)
                 if v is None and out_types.get(orig_k) not in (None, "null", "NoneType"):
                     return False, f"replay produced unexpected null for key {k!r}", evidences
+
+        if other := _another_things(answer, filled_params or {}, live_pages):
+            return False, f"{other!r} stands under the heading of something else", evidences
 
         ex_params = skill.get("example_params") or {}
         if filled_params is not None and params_differ(filled_params, ex_params):

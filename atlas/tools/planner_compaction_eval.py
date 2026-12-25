@@ -21,7 +21,7 @@ ATLAS_ROOT = Path(__file__).resolve().parents[1]
 if str(ATLAS_ROOT) not in sys.path:
     sys.path.insert(0, str(ATLAS_ROOT))
 
-from atlas.compass import compact_rewrite  # noqa: E402
+from tools import compact_rewrite  # noqa: E402
 from atlas.compass.compute import evaluate, expand_expression  # noqa: E402
 from atlas.compass.engine import CompassEngine  # noqa: E402
 from atlas.compass.models import CompassAction  # noqa: E402

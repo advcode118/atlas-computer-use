@@ -1,4 +1,4 @@
-"""Bounded visual/canvas interaction and cold-vs-warm replay evaluation for Compass.
+"""Bounded visual/canvas interaction for Compass.
 
 Shift-left principles:
 - Coordinate clicks are a last resort for `<canvas>` / non-DOM visual widgets, NEVER blind guesses.
@@ -6,8 +6,6 @@ Shift-left principles:
   bounding box) verified immediately before clicking; any layout shift aborts before touching the mouse.
 - Every coordinate click must be inside the leased visual region and must produce a verifiable post-action
   change (DOM change or cropped-region pixel hash change), else it fails closed as ``unverified_click``.
-- Cold and warm replay evaluations are reported separately with mean/median/p90 latency, wrong-answer count,
-  invalid-run count, and net speedup including misses.
 """
 from __future__ import annotations
 
@@ -16,8 +14,7 @@ import contextlib
 import hashlib
 import math
 import re
-import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 MAX_CROP_BYTES = 180_000
@@ -353,187 +350,3 @@ def click_at_with_lease(
         after_url=after_url,
         lease=live,
     )
-
-
-# ---- Cold vs. Warm Replay Evaluation Discipline --------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class ArmSummary:
-    """Separated summary metrics for one benchmark arm (cold or warm)."""
-
-    label: str
-    total: int
-    verified: int
-    wrong: int
-    abstained: int
-    invalid_runs: int
-    reused_hits: int
-    pass_rate: float
-    mean_s: float
-    median_s: float
-    p90_s: float
-    total_s: float
-    model_calls: int
-    total_usd: float
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "label": self.label,
-            "total": self.total,
-            "verified": self.verified,
-            "wrong": self.wrong,
-            "abstained": self.abstained,
-            "invalid_runs": self.invalid_runs,
-            "reused_hits": self.reused_hits,
-            "pass_rate": round(self.pass_rate, 4),
-            "mean_s": round(self.mean_s, 3),
-            "median_s": round(self.median_s, 3),
-            "p90_s": round(self.p90_s, 3),
-            "total_s": round(self.total_s, 3),
-            "model_calls": self.model_calls,
-            "total_usd": round(self.total_usd, 6),
-        }
-
-
-@dataclass(frozen=True)
-class ReplayComparison:
-    """Cold vs. warm comparison enforcing the Compass keep-shortcut gate (including misses)."""
-
-    cold: ArmSummary
-    warm: ArmSummary
-    net_speedup_mean: float
-    net_speedup_p90: float
-    cost_savings_pct: float
-    keep_shortcut: bool
-    reasons: tuple[str, ...] = field(default_factory=tuple)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "cold": self.cold.to_dict(),
-            "warm": self.warm.to_dict(),
-            "net_speedup_mean": round(self.net_speedup_mean, 3),
-            "net_speedup_p90": round(self.net_speedup_p90, 3),
-            "cost_savings_pct": round(self.cost_savings_pct, 2),
-            "keep_shortcut": self.keep_shortcut,
-            "reasons": list(self.reasons),
-        }
-
-
-def _field(row: Any, name: str, default: Any = None) -> Any:
-    if isinstance(row, dict):
-        return row.get(name, default)
-    return getattr(row, name, default)
-
-
-def _p90(values: list[float]) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    idx = min(len(ordered) - 1, max(0, math.ceil(0.9 * len(ordered)) - 1))
-    return ordered[idx]
-
-
-def summarize_arm(label: str, rows: list[Any]) -> ArmSummary:
-    """Summarize a list of CompassResult or dict records with mean, median, and p90 wall time."""
-    total = len(rows)
-    if total == 0:
-        return ArmSummary(
-            label=label, total=0, verified=0, wrong=0, abstained=0, invalid_runs=0, reused_hits=0,
-            pass_rate=0.0, mean_s=0.0, median_s=0.0, p90_s=0.0, total_s=0.0, model_calls=0, total_usd=0.0,
-        )
-    verified = 0
-    wrong = 0
-    abstained = 0
-    invalid_runs = 0
-    reused_hits = 0
-    times: list[float] = []
-    calls = 0
-    usd = 0.0
-    for r in rows:
-        status = str(_field(r, "status", "") or "").lower()
-        correct = _field(r, "correct", None)
-        if status == "invalid_run":
-            invalid_runs += 1
-        elif correct is False:
-            wrong += 1
-        elif correct is True or status in ("verified", "fallback"):
-            verified += 1
-        else:
-            abstained += 1
-        if bool(_field(r, "reused", False)):
-            reused_hits += 1
-        times.append(max(0.0, float(_field(r, "elapsed_s", 0.0) or 0.0)))
-        calls += int(_field(r, "model_calls", 0) or 0)
-        usd += float(_field(r, "usd", 0.0) or 0.0)
-    return ArmSummary(
-        label=label,
-        total=total,
-        verified=verified,
-        wrong=wrong,
-        abstained=abstained,
-        invalid_runs=invalid_runs,
-        reused_hits=reused_hits,
-        pass_rate=verified / total,
-        mean_s=statistics.mean(times),
-        median_s=statistics.median(times),
-        p90_s=_p90(times),
-        total_s=sum(times),
-        model_calls=calls,
-        total_usd=usd,
-    )
-
-
-def compare_cold_warm(cold_results: list[Any], warm_results: list[Any]) -> ReplayComparison:
-    """Compare cold vs. warm runs separately and enforce the roadmap keep-shortcut discipline.
-
-    A shortcut is kept ONLY if it:
-    1. Produces zero invalid runs,
-    2. Does not lose verified completions (``warm.verified >= cold.verified``),
-    3. Does not increase wrong answers (``warm.wrong <= cold.wrong``), and
-    4. Achieves a net wall-time reduction on mean latency INCLUDING misses (``warm.mean_s < cold.mean_s``).
-    """
-    cold = summarize_arm("cold", list(cold_results))
-    warm = summarize_arm("warm", list(warm_results))
-    reasons: list[str] = []
-    if cold.total == 0 or warm.total == 0:
-        reasons.append("missing cold or warm records")
-    if cold.total != warm.total:
-        reasons.append(f"unpaired task counts: cold={cold.total} vs warm={warm.total}")
-    if warm.invalid_runs > 0:
-        reasons.append(f"warm arm recorded {warm.invalid_runs} invalid_run(s)")
-    if warm.verified < cold.verified:
-        reasons.append(f"warm arm lost verified completions ({warm.verified}/{warm.total} < {cold.verified}/{cold.total})")
-    if warm.wrong > cold.wrong:
-        reasons.append(f"warm arm increased wrong answers ({warm.wrong} > {cold.wrong})")
-    speedup_mean = (cold.mean_s / warm.mean_s) if warm.mean_s > 0 else (float("inf") if cold.mean_s > 0 else 1.0)
-    speedup_p90 = (cold.p90_s / warm.p90_s) if warm.p90_s > 0 else (float("inf") if cold.p90_s > 0 else 1.0)
-    if cold.mean_s > 0 and warm.mean_s >= cold.mean_s:
-        reasons.append(f"no net mean speedup including misses (cold={cold.mean_s:.3f}s, warm={warm.mean_s:.3f}s)")
-    cost_savings_pct = ((cold.total_usd - warm.total_usd) / cold.total_usd * 100.0) if cold.total_usd > 0 else 0.0
-    return ReplayComparison(
-        cold=cold,
-        warm=warm,
-        net_speedup_mean=speedup_mean,
-        net_speedup_p90=speedup_p90,
-        cost_savings_pct=cost_savings_pct,
-        keep_shortcut=not reasons,
-        reasons=tuple(reasons),
-    )
-
-
-__all__ = [
-    "ArmSummary",
-    "DEFAULT_LEASE_TOL_PX",
-    "MAX_CROP_BYTES",
-    "ReplayComparison",
-    "VisualClickResult",
-    "VisualCrop",
-    "VisualError",
-    "VisualLease",
-    "capture_visual_crop",
-    "capture_visual_lease",
-    "click_at_with_lease",
-    "compare_cold_warm",
-    "parse_xy",
-    "summarize_arm",
-]

@@ -1,0 +1,12 @@
+all          n= 60 right= 58 wrong= 2 unsure= 0 mean=  8.77s med=  7.54s p90= 15.02s $0.7094 calls=120
+first visit  n= 11 right= 11 wrong= 0 unsure= 0 mean= 12.66s med= 10.85s p90= 20.09s $0.2358 calls=32
+repeats      n= 44 right= 42 wrong= 2 unsure= 0 mean=  7.33s med=  6.46s p90= 12.01s $0.3930 calls=72
+exact        n= 11 right= 11 wrong= 0 unsure= 0 mean=  3.36s med=  2.61s p90=  6.18s $0.0000 calls=0
+same shape   n= 11 right=  9 wrong= 2 unsure= 0 mean= 10.51s med=  6.08s p90= 12.44s $0.1757 calls=25
+reworded     n= 11 right= 11 wrong= 0 unsure= 0 mean=  7.89s med=  7.95s p90= 12.01s $0.1236 calls=25
+related      n=  5 right=  5 wrong= 0 unsure= 0 mean= 12.96s med= 15.02s p90= 16.08s $0.0806 calls=16
+first visit: mean 1.65s of loading pages (1.9 pages), 11.01s without it
+repeats: mean 0.72s of loading pages (1.8 pages), 6.61s without it
+failure classes: misunderstanding=2
+  i6_grand_final_03 wrong action_template_replay class=misunderstanding failure= at=None '94,104' | want 115,902 | 
+  i10_tide_height_03 wrong action_pieces class=misunderstanding failure= at=None '6.773' | want 6.77 | 

@@ -15,7 +15,7 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote_plus, urlsplit
@@ -33,6 +33,7 @@ from compass.actions import (
     Trace,
     acting_params,
     fill_in,
+    hide_in_addresses,
     same_kind,
     same_place_asked,
     says_fixed,
@@ -47,7 +48,7 @@ from compass.actions import (
 )
 from compass.approvals import Yes, binding
 from compass.fields import PART_FORMS, kind_of, month_of, only_counts
-from compass.guards import commits_request, only_reads
+from compass.guards import only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
 from compass.verify import PageEvidence, check_safe_request
@@ -377,8 +378,13 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
 AT_ONCE, OTHERS_S, MOST = 4, 40.0, 50  # other things side by side, the seconds in which they begin (a client waits about a minute), and how many
 
 
-def same_for(task: str, said: str, start_url: str, values: dict[str, str], others: list[Any]) -> list[dict[str, Any]]:
-    """The task of the first thing (``said``; ``task`` may still have its gaps) for each of the others, each once."""
+def in_address(address: str, values: dict[str, str]) -> str:
+    """The values in the gaps of an address, written as one writes them: "AT%26T"; in the path "vuejs/core" stays two parts."""
+    return re.sub(r"\{([^{}]{1,60})\}", lambda m: quote(values[m[1]], safe="" if "?" in address[:m.start()] else "/") if m[1] in values else m[0], address)
+
+
+def same_for(task: str, start_url: str, values: dict[str, str], others: list[Any]) -> list[dict[str, Any]]:
+    """The task of the first thing (it and the address may still have their gaps) for each of the others, each once."""
     if not others:
         return []
     if not values:
@@ -387,7 +393,13 @@ def same_for(task: str, said: str, start_url: str, values: dict[str, str], other
         raise ValueError(f"at most {MOST} in one call")
     names = {f"v{i}": k for i, k in enumerate(values)}
     mine = {n: values[k] for n, k in names.items()}
-    text, at = templatize(said, mine), templatize(start_url, mine, url=True)
+    of = {k: n for n, k in names.items()}
+
+    def gapped(text: str, **how: Any) -> str:  # the client's own gaps say where a value changes: "from {city} to Paris"
+        rest = {n: v for n, v in mine.items() if "{" + names[n] + "}" not in text}
+        return templatize(re.sub(r"\{([^{}]{1,60})\}", lambda m: "{" + of[m[1]] + "}" if m[1] in of else m[0], text), rest, **how)
+
+    text, at = gapped(task), gapped(start_url, url=True)
     jobs, seen = [], {tuple(v.casefold() for v in values.values())}
     for other in others:
         thing = dict(other) if isinstance(other, dict) else {next(iter(values)): other}
@@ -405,7 +417,8 @@ def same_for(task: str, said: str, start_url: str, values: dict[str, str], other
         if not url and own_page({"start_url": at}):
             raise ValueError("start_url is the page of the first thing alone: give each of these its own start_url, or start where all can be found")
         fresh = {n: new[k] for n, k in names.items()}
-        jobs.append({"thing": {k: new[k] for n, k in names.items() if n in changed}, "task": fill_in(text, fresh), "url": url or fill_in(at, fresh), "values": new})
+        there = in_address(at, fresh)
+        jobs.append({"thing": {k: new[k] for n, k in names.items() if n in changed}, "task": fill_in(text, fresh), "url": url or fill_in(there, fresh), "values": new})
     return jobs
 
 
@@ -444,10 +457,10 @@ class AgentActions:
         if values is not None and not isinstance(values, dict):
             return {"ok": False, "status": "error", "error": "values is an object: {name: the value as the task writes it}"}
         gaps = {str(k): squash(str(v)) for k, v in (values or {}).items()}
-        fill = lambda text, as_is=True: re.sub(r"\{([^{}]{1,60})\}", lambda m: (gaps[m[1]] if as_is else quote(gaps[m[1]], safe="")) if m[1] in gaps else m[0], text or "")  # noqa: E731
-        given_task, task, start_url = task, fill(task), fill(start_url, False)
+        as_given = task, start_url
+        task, start_url = re.sub(r"\{([^{}]{1,60})\}", lambda m: gaps.get(m[1], m[0]), task or ""), in_address(start_url or "", gaps)
         try:
-            jobs = same_for(given_task, task, start_url, gaps, others or [])
+            jobs = same_for(*as_given, gaps, others or [])
         except ValueError as exc:
             return {"ok": False, "status": "error", "error": f"others: {exc}"}
         out = self._start(task, start_url, values=values, look=look, **how)
@@ -1047,7 +1060,7 @@ class AgentActions:
         """What the user allowed for this task: ordinary sends go, what commits needs its own yes."""
         s.web._approved, s.web._sends_nothing = s.commit_approved, False
         s.web.confirm = s.tab.confirm = s.web.yes if s.commit_approved else None
-        s.web._stops = (lambda method, u, nav: not s.tab.cleared and commits_request(method, u, nav)) if s.commit_approved else None
+        s.web._stops = s.tab.stops if s.commit_approved else None
 
     def _open(self, task, url, site, key, allow_sends, web, tab, trace) -> _Session:
         tab.words = task_words(task)
@@ -1071,7 +1084,7 @@ class AgentActions:
             if e.get("chrome") and e["role"] == "link" and e.get("i") in shown_ids
         )
         page = ("" if whole else what_changed(before, s.shown)) or s.shown
-        out = {"ok": ok, "status": status, "session_id": s.sid, "page": page + (told.fresh_lines(was, s.obs, page) if was and not whole else "")}
+        out = {"ok": ok, "status": status, "session_id": s.sid, "page": hide_in_addresses(page + (told.fresh_lines(was, s.obs, page) if was and not whole else ""), s.trace.hide)}
         if why := turned_away(s.obs, s.tab.status()):
             out["note"] = why
         return out
@@ -1121,6 +1134,7 @@ class AgentActions:
         from compass.engine import CompassResult
 
         s.trace.sent = list(s.tab.sent) if s.tab is not None else []
+        evidence = [replace(e, url=hide_in_addresses(e.url, s.trace.hide)) for e in evidence]
         trace = s.trace.to_dict()
         self.runner._save_trace(trace)
         res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,

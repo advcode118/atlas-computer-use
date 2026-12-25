@@ -86,7 +86,7 @@ def test_registry_entry_matches_the_package():
 def test_readme_gives_the_results_worked_out_from_every_run():
     r = build.results(sorted((build.BENCH / "results").glob("paired_*.jsonl"))[-1])
     tasks, lookups = (ROOT / "README.md").read_text(encoding="utf-8").split("### Tasks", 1)[1].split("## Add it", 1)[0].split("### Lookups", 1)
-    assert f"{r['task_all']['n']} paired browser tasks" in tasks and f"on {r['kinds']} websites" in tasks and f"our last {['', '', 'two', 'three', 'four'][r['sets']]} sets" in tasks
+    assert f"{r['task_all']['n']} paired browser tasks" in tasks and f"on {r['kinds']} websites" in tasks and f"our last {['', '', 'two', 'three', 'four', 'five', 'six'][r['sets']]} sets" in tasks
     old = r["old_all"]
     assert (f"In the {r['old_sets']} earlier sets ({old['n']:,} tasks), read the same way, Compass got {old['right'][0]:,} right and {old['wrong'][0]} wrong, "
             f"and Browser Use {old['right'][1]:,} right and {old['wrong'][1]} wrong") in tasks

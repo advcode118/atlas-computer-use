@@ -301,14 +301,24 @@ def test_what_waits_for_a_yes_when_the_window_closes_is_not_sent(tmp_path, site,
 
 @pytest.mark.parametrize("then", ["fetch('/order/confirm',{method:'POST',body:'x'})", "fetch('/account/7',{method:'DELETE'})"])
 def test_what_would_follow_from_a_held_request_is_not_sent_at_close(tmp_path, site, then):
-    srv = site(lambda path, q, cookie: "ok" if path != "/" else f"<h1>Notes</h1>{LONG}<button onclick=\"setTimeout(()=>fetch('/tok').then(()=>{then}),700)\">Send</button>")
+    """The server, not the clock, says when the page goes on: after the click is over, however slow the computer is."""
+    go = threading.Event()
+
+    def pages(path, q, cookie):
+        if path == "/go":
+            go.wait(20)
+        return "ok" if path != "/" else f"<h1>Notes</h1>{LONG}<button onclick=\"fetch('/go').then(()=>fetch('/tok')).then(()=>{then})\">Send</button>"
+    srv = site(pages)
     ag = _agent(tmp_path)
     out = ag.start("Send the note", srv.url + "/", allow_sends=True)
     ag.step(out["session_id"], [{"verb": "click", "el": _el(ag, out, "Send")}], ask=lambda about: True)
-    time.sleep(1.2)
+    go.set()
+    time.sleep(0.5)
+    before_close = list(srv.log)
     ag.close(out["session_id"])
     time.sleep(0.4)
-    assert not [x for x in srv.log if x[0] != "GET"]
+    assert ("GET", "/go") in before_close and ("GET", "/tok") not in before_close
+    assert ("GET", "/tok") in srv.log and not [x for x in srv.log if x[0] != "GET"]
 
 
 @pytest.mark.parametrize("name, first", [("Send", 0), ("Save", 0), ("Send", 0.3)])

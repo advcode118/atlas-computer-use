@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "atlas")]
 
+from benchmarks.actions_v1 import page_time  # noqa: E402
 from benchmarks.actions_v1.fixture import ShopFixture  # noqa: E402
 from compass.actions import classify_failure  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
@@ -72,6 +73,8 @@ def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, c
                     print(f"cap ${cap} reached; skipping {t['id']}", flush=True)
                     break
             row = {"id": t["id"], "family": t["family"], "role": t["role"], "arm": arm, "expected": t["expected"]}
+            watch, begun = page_time.PageTime(), time.monotonic()
+            page_time.NOW.set(watch)
             if arm == "compass":
                 r = eng.act(task, url, commit_approved=True, max_time_s=180, trace_dir=outdir / "traces")
                 trace = r.metadata.get("trace") or {}
@@ -87,6 +90,7 @@ def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, c
                 row.update(answer=b.answer, status="completed" if b.ok else "unsure", source=arm, s=round(b.elapsed_s, 2),
                            usd=round(b.usd, 5), calls=b.model_calls, reused=False, learned=False, reason=b.error,
                            steps=b.steps, final_url=b.final_url)
+            row.update(watch.result(begun, begun + row["s"]))
             row["grade"] = grade(row["answer"], t["expected"], row["status"])
             if row["grade"] != "correct" and arm == "compass":
                 row["failure_class"] = classify_failure({"failure": row.get("failure"), "failed_at": row.get("failed_at"),
@@ -124,6 +128,11 @@ def report(rows: list[dict]) -> str:
            _line("same shape", [x for x in rows if x["role"] == "sibling"]),
            _line("reworded", [x for x in rows if x["role"] == "reworded"]),
            _line("related", [x for x in rows if x["role"] == "related"])]  # a new task on a site seen earlier: not a repeat
+    if all("page_alone_s" in x for x in rows) and rows:
+        for name, xs in (("first visit", [x for x in rows if x["role"] == "learn"]), ("repeats", [x for x in rows if x["role"] not in ("learn", "related")])):
+            if xs:
+                out.append(f"{name}: mean {st.mean(x['page_alone_s'] for x in xs):.2f}s of loading pages ({st.mean(x['pages'] for x in xs):.1f} pages), "
+                           f"{st.mean(x['s'] - x['page_alone_s'] for x in xs):.2f}s without it")
     classes: dict[str, int] = {}
     for x in rows:
         if x.get("failure_class"):
@@ -147,6 +156,7 @@ if __name__ == "__main__":
     ap.add_argument("--cap", type=float, default=2.0, help="stop starting tasks once this run has spent this much (USD)")
     ap.add_argument("--tasks", default=str(TASKS), help="task file (tasks.json, or tasks_v2.json for the second blind set)")
     a = ap.parse_args()
+    page_time.install()
     tasks = json.loads(Path(a.tasks).read_text(encoding="utf-8"))[a.set]
     by: dict[str, list[dict]] = {}
     for t in tasks:

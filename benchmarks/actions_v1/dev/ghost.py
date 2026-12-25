@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HERE.parents[1])]
-NAMED = json.loads((HERE / "dev" / "ghost_values.json").read_text(encoding="utf-8"))  # task id -> the values a router finds in it
+NAMED = json.loads((HERE / "dev" / "ghost_values.json").read_text(encoding="utf-8"))  # task id -> the values a router finds in it, null for one the task does not name
 
 
 class Needed(Exception):
@@ -78,7 +78,7 @@ class Ghost:
         self.steps = [s for s in trace["steps"] if s.get("ok") and s["verb"] != "read"] if first else []
         self.steps_seen = trace["steps"]
         self.named = NAMED.get(row["id"])
-        self.vals, self.asked = self.named or values_in(trace, task), 0
+        self.vals, self.asked = [v for v in self.named or [] if v] or values_in(trace, task), 0
 
     def __call__(self, meter, *, messages, tag, **kw):
         said = messages[0]["content"]
@@ -89,7 +89,7 @@ class Ghost:
             if self.named:
                 for r in json.loads(said)["routes"]:
                     if all(re.fullmatch(r"v\d+", n) and int(n[1:]) < len(self.named) for n in r["params"]):
-                        return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": self.named[int(n[1:])]} for n in r["params"]],
+                        return {"json": {"skill_id": r["skill_id"], "params": [{"name": n, "value": self.named[int(n[1:])]} for n in r["params"] if self.named[int(n[1:])]],
                                          "pieces": [], "whole": False}}
             if any("{" in str((x.get("target") or {}).get("name")) for x in self.steps_seen):
                 raise Needed("its trace does not say which values it used")

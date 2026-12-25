@@ -1,0 +1,485 @@
+{
+ "version": 25,
+ "blind": [
+  {
+   "id": "i1_bank_history_01",
+   "family": "i1_bank_history",
+   "role": "learn",
+   "start_url": "https://banks.data.fdic.gov/bankfind-suite/bankfind",
+   "task": "Look up Ledyard National Bank (Norwich, Vermont) in the FDIC's BankFind Suite at banks.data.fdic.gov. On what date was the bank established? Give the date as the page shows it (MM/DD/YYYY).",
+   "expected": "05/22/1991"
+  },
+  {
+   "id": "i1_bank_history_02",
+   "family": "i1_bank_history",
+   "role": "exact",
+   "start_url": "https://banks.data.fdic.gov/bankfind-suite/bankfind",
+   "task": "Look up Ledyard National Bank (Norwich, Vermont) in the FDIC's BankFind Suite at banks.data.fdic.gov. On what date was the bank established? Give the date as the page shows it (MM/DD/YYYY).",
+   "expected": "05/22/1991"
+  },
+  {
+   "id": "i1_bank_history_03",
+   "family": "i1_bank_history",
+   "role": "sibling",
+   "start_url": "https://banks.data.fdic.gov/bankfind-suite/bankfind",
+   "task": "Look up Skowhegan Savings Bank (Skowhegan, Maine) in the FDIC's BankFind Suite at banks.data.fdic.gov. On what date was the bank established? Give the date as the page shows it (MM/DD/YYYY).",
+   "expected": "10/02/1869"
+  },
+  {
+   "id": "i1_bank_history_04",
+   "family": "i1_bank_history",
+   "role": "reworded",
+   "start_url": "https://banks.data.fdic.gov/bankfind-suite/bankfind",
+   "task": "I'm writing a piece on old community banks in Virginia. According to BankFind on banks.data.fdic.gov, what is the established date of Bank of Botetourt in Buchanan, VA? Please write it as MM/DD/YYYY, like the site does.",
+   "expected": "09/27/1899"
+  },
+  {
+   "id": "i1_bank_history_05",
+   "family": "i1_bank_history",
+   "role": "casual",
+   "start_url": "https://banks.data.fdic.gov/bankfind-suite/bankfind",
+   "task": "when was kish bank (belleville pa) established according to banks.data.fdic.gov? mm/dd/yyyy pls",
+   "expected": "01/01/1927"
+  },
+  {
+   "id": "i1_bank_history_06",
+   "family": "i1_bank_history",
+   "role": "related",
+   "start_url": "https://banks.data.fdic.gov/bankfind-suite/bankfind",
+   "task": "What FDIC certificate number does the BankFind Suite at banks.data.fdic.gov give for Alma Bank, the one with its headquarters in Astoria, New York?",
+   "expected": "58424"
+  },
+  {
+   "id": "i2_museum_object_01",
+   "family": "i2_museum_object",
+   "role": "learn",
+   "start_url": "https://www.clevelandart.org/art/collection/search",
+   "task": "Search the collection of the Cleveland Museum of Art at clevelandart.org for the painting \"Twilight in the Wilderness\" by Frederic Edwin Church. What is its accession number?",
+   "expected": "1965.233"
+  },
+  {
+   "id": "i2_museum_object_02",
+   "family": "i2_museum_object",
+   "role": "exact",
+   "start_url": "https://www.clevelandart.org/art/collection/search",
+   "task": "Search the collection of the Cleveland Museum of Art at clevelandart.org for the painting \"Twilight in the Wilderness\" by Frederic Edwin Church. What is its accession number?",
+   "expected": "1965.233"
+  },
+  {
+   "id": "i2_museum_object_03",
+   "family": "i2_museum_object",
+   "role": "sibling",
+   "start_url": "https://www.clevelandart.org/art/collection/search",
+   "task": "Search the collection of the Cleveland Museum of Art at clevelandart.org for the 1909 painting \"Stag at Sharkey's\" by George Bellows. What is its accession number?",
+   "expected": "1922.1133"
+  },
+  {
+   "id": "i2_museum_object_04",
+   "family": "i2_museum_object",
+   "role": "reworded",
+   "start_url": "https://www.clevelandart.org/art/collection/search",
+   "task": "I need to cite Vincent van Gogh's \"Adeline Ravoux\" from 1890, which belongs to the Cleveland Museum of Art. Which accession number does the museum list for it on clevelandart.org?",
+   "expected": "1958.31"
+  },
+  {
+   "id": "i2_museum_object_05",
+   "family": "i2_museum_object",
+   "role": "casual",
+   "start_url": "https://www.clevelandart.org/art/collection/search",
+   "task": "accession no. of picasso's La Vie (1903) at the cleveland museum, its on clevelandart.org",
+   "expected": "1945.24"
+  },
+  {
+   "id": "i2_museum_object_06",
+   "family": "i2_museum_object",
+   "role": "related",
+   "start_url": "https://www.clevelandart.org/art/collection/search",
+   "task": "On clevelandart.org, what are the unframed measurements in centimetres of Jacques-Louis David's 1817 painting \"Cupid and Psyche\"? Give them in the order the page shows them.",
+   "expected": "184.2 x 241.6"
+  },
+  {
+   "id": "i3_airport_elevation_01",
+   "family": "i3_airport_elevation",
+   "role": "learn",
+   "start_url": "https://ourairports.com/",
+   "task": "On ourairports.com, what is the field elevation of Innsbruck Airport (INN) in Austria, in feet above mean sea level?",
+   "expected": "1,907"
+  },
+  {
+   "id": "i3_airport_elevation_02",
+   "family": "i3_airport_elevation",
+   "role": "exact",
+   "start_url": "https://ourairports.com/",
+   "task": "On ourairports.com, what is the field elevation of Innsbruck Airport (INN) in Austria, in feet above mean sea level?",
+   "expected": "1,907"
+  },
+  {
+   "id": "i3_airport_elevation_03",
+   "family": "i3_airport_elevation",
+   "role": "sibling",
+   "start_url": "https://ourairports.com/",
+   "task": "On ourairports.com, what is the field elevation of Telluride Regional Airport (TEX) in Colorado, in feet above mean sea level?",
+   "expected": "9,070"
+  },
+  {
+   "id": "i3_airport_elevation_04",
+   "family": "i3_airport_elevation",
+   "role": "reworded",
+   "start_url": "https://ourairports.com/",
+   "task": "How high up is Kathmandu's Tribhuvan International Airport (KTM)? I'd like the field elevation in feet that ourairports.com lists.",
+   "expected": "4,390"
+  },
+  {
+   "id": "i3_airport_elevation_05",
+   "family": "i3_airport_elevation",
+   "role": "casual",
+   "start_url": "https://ourairports.com/",
+   "task": "cusco airport (CUZ) elevation in feet? check ourairports.com",
+   "expected": "10,860"
+  },
+  {
+   "id": "i3_airport_elevation_06",
+   "family": "i3_airport_elevation",
+   "role": "related",
+   "start_url": "https://ourairports.com/",
+   "task": "According to the runway page on ourairports.com, how long is the runway at London City Airport (LCY), in feet?",
+   "expected": "4,948"
+  },
+  {
+   "id": "i4_hebrew_date_01",
+   "family": "i4_hebrew_date",
+   "role": "learn",
+   "start_url": "https://www.hebcal.com/converter",
+   "task": "Use the date converter at hebcal.com to convert the Hebrew date 9 Av 5700 to the Gregorian calendar. Which day, month and year is it?",
+   "expected": "13 August 1940"
+  },
+  {
+   "id": "i4_hebrew_date_02",
+   "family": "i4_hebrew_date",
+   "role": "exact",
+   "start_url": "https://www.hebcal.com/converter",
+   "task": "Use the date converter at hebcal.com to convert the Hebrew date 9 Av 5700 to the Gregorian calendar. Which day, month and year is it?",
+   "expected": "13 August 1940"
+  },
+  {
+   "id": "i4_hebrew_date_03",
+   "family": "i4_hebrew_date",
+   "role": "sibling",
+   "start_url": "https://www.hebcal.com/converter",
+   "task": "Use the date converter at hebcal.com to convert the Hebrew date 14 Nisan 5689 to the Gregorian calendar. Which day, month and year is it?",
+   "expected": "24 April 1929"
+  },
+  {
+   "id": "i4_hebrew_date_04",
+   "family": "i4_hebrew_date",
+   "role": "reworded",
+   "start_url": "https://www.hebcal.com/converter",
+   "task": "A family gravestone gives the date of death as 27 Elul 5651. What civil (Gregorian) date does the hebcal.com converter give for that?",
+   "expected": "30 September 1891"
+  },
+  {
+   "id": "i4_hebrew_date_05",
+   "family": "i4_hebrew_date",
+   "role": "casual",
+   "start_url": "https://www.hebcal.com/converter",
+   "task": "whats 3 Tevet 5722 in the normal calendar, use hebcal.com converter. day month + year",
+   "expected": "10 December 1961"
+  },
+  {
+   "id": "i5_seed_maturity_01",
+   "family": "i5_seed_maturity",
+   "role": "learn",
+   "start_url": "https://www.southernexposure.com/",
+   "task": "Search southernexposure.com for the Cherokee Purple heirloom tomato seeds. How many days to maturity does the product page give?",
+   "expected": "85"
+  },
+  {
+   "id": "i5_seed_maturity_02",
+   "family": "i5_seed_maturity",
+   "role": "exact",
+   "start_url": "https://www.southernexposure.com/",
+   "task": "Search southernexposure.com for the Cherokee Purple heirloom tomato seeds. How many days to maturity does the product page give?",
+   "expected": "85"
+  },
+  {
+   "id": "i5_seed_maturity_03",
+   "family": "i5_seed_maturity",
+   "role": "sibling",
+   "start_url": "https://www.southernexposure.com/",
+   "task": "Search southernexposure.com for the Danvers 126 carrot seeds. How many days to maturity does the product page give?",
+   "expected": "75"
+  },
+  {
+   "id": "i5_seed_maturity_04",
+   "family": "i5_seed_maturity",
+   "role": "reworded",
+   "start_url": "https://www.southernexposure.com/",
+   "task": "I'm planning my vegetable garden and want to grow the Marketmore 76 cucumber from Southern Exposure Seed Exchange (southernexposure.com). What number of days do they state until it matures?",
+   "expected": "57"
+  },
+  {
+   "id": "i5_seed_maturity_05",
+   "family": "i5_seed_maturity",
+   "role": "casual",
+   "start_url": "https://www.southernexposure.com/",
+   "task": "clemson spineless okra seeds on southernexposure.com, how many days till harvest",
+   "expected": "56"
+  },
+  {
+   "id": "i6_grand_final_01",
+   "family": "i6_grand_final",
+   "role": "learn",
+   "start_url": "https://afltables.com/afl/afl_index.html",
+   "task": "According to the match scores on afltables.com, what was the attendance at the 1970 VFL Grand Final?",
+   "expected": "121,696"
+  },
+  {
+   "id": "i6_grand_final_02",
+   "family": "i6_grand_final",
+   "role": "exact",
+   "start_url": "https://afltables.com/afl/afl_index.html",
+   "task": "According to the match scores on afltables.com, what was the attendance at the 1970 VFL Grand Final?",
+   "expected": "121,696"
+  },
+  {
+   "id": "i6_grand_final_03",
+   "family": "i6_grand_final",
+   "role": "sibling",
+   "start_url": "https://afltables.com/afl/afl_index.html",
+   "task": "According to the match scores on afltables.com, what was the attendance at the 1956 VFL Grand Final?",
+   "expected": "115,902"
+  },
+  {
+   "id": "i6_grand_final_04",
+   "family": "i6_grand_final",
+   "role": "reworded",
+   "start_url": "https://afltables.com/afl/afl_index.html",
+   "task": "My dad says he was in the crowd when Carlton beat Richmond in the 1982 VFL Grand Final. How many people were there that day, going by afltables.com?",
+   "expected": "107,536"
+  },
+  {
+   "id": "i6_grand_final_05",
+   "family": "i6_grand_final",
+   "role": "casual",
+   "start_url": "https://afltables.com/afl/afl_index.html",
+   "task": "how many ppl at the 1933 vfl grand final? afltables.com",
+   "expected": "75,754"
+  },
+  {
+   "id": "i6_grand_final_06",
+   "family": "i6_grand_final",
+   "role": "related",
+   "start_url": "https://afltables.com/afl/afl_index.html",
+   "task": "How many goals in total did Peter Daicos kick in his VFL/AFL career for Collingwood, according to his player page on afltables.com?",
+   "expected": "549"
+  },
+  {
+   "id": "i7_coaster_capacity_01",
+   "family": "i7_coaster_capacity",
+   "role": "learn",
+   "start_url": "https://rcdb.com/",
+   "task": "Look up the roller coaster Oblivion at Alton Towers in England on rcdb.com. What capacity, in riders per hour, does its page give?",
+   "expected": "1,820"
+  },
+  {
+   "id": "i7_coaster_capacity_02",
+   "family": "i7_coaster_capacity",
+   "role": "exact",
+   "start_url": "https://rcdb.com/",
+   "task": "Look up the roller coaster Oblivion at Alton Towers in England on rcdb.com. What capacity, in riders per hour, does its page give?",
+   "expected": "1,820"
+  },
+  {
+   "id": "i7_coaster_capacity_03",
+   "family": "i7_coaster_capacity",
+   "role": "sibling",
+   "start_url": "https://rcdb.com/",
+   "task": "Look up the roller coaster Silver Star at Europa Park in Germany on rcdb.com. What capacity, in riders per hour, does its page give?",
+   "expected": "1,750"
+  },
+  {
+   "id": "i7_coaster_capacity_04",
+   "family": "i7_coaster_capacity",
+   "role": "reworded",
+   "start_url": "https://rcdb.com/",
+   "task": "How many people an hour can Montu at Busch Gardens Tampa Bay carry? Please use the figure in the Roller Coaster DataBase, rcdb.com.",
+   "expected": "1,710"
+  },
+  {
+   "id": "i7_coaster_capacity_05",
+   "family": "i7_coaster_capacity",
+   "role": "casual",
+   "start_url": "https://rcdb.com/",
+   "task": "shambhala at portaventura, riders per hour? rcdb.com",
+   "expected": "1,680"
+  },
+  {
+   "id": "i7_coaster_capacity_06",
+   "family": "i7_coaster_capacity",
+   "role": "related",
+   "start_url": "https://rcdb.com/",
+   "task": "What is the vertical angle, in degrees, of the roller coaster Takabisha at Fuji-Q Highland in Japan, according to rcdb.com?",
+   "expected": "121"
+  },
+  {
+   "id": "i8_dollar_inflation_01",
+   "family": "i8_dollar_inflation",
+   "role": "learn",
+   "start_url": "https://www.usinflationcalculator.com/",
+   "task": "Use the inflation calculator at usinflationcalculator.com: if I bought something for $250 in 1969, what would the same item cost in 2005? Give the amount in dollars and cents.",
+   "expected": "1,330.38"
+  },
+  {
+   "id": "i8_dollar_inflation_02",
+   "family": "i8_dollar_inflation",
+   "role": "exact",
+   "start_url": "https://www.usinflationcalculator.com/",
+   "task": "Use the inflation calculator at usinflationcalculator.com: if I bought something for $250 in 1969, what would the same item cost in 2005? Give the amount in dollars and cents.",
+   "expected": "1,330.38"
+  },
+  {
+   "id": "i8_dollar_inflation_03",
+   "family": "i8_dollar_inflation",
+   "role": "sibling",
+   "start_url": "https://www.usinflationcalculator.com/",
+   "task": "Use the inflation calculator at usinflationcalculator.com: if I bought something for $75 in 1948, what would the same item cost in 1990? Give the amount in dollars and cents.",
+   "expected": "406.74"
+  },
+  {
+   "id": "i8_dollar_inflation_04",
+   "family": "i8_dollar_inflation",
+   "role": "reworded",
+   "start_url": "https://www.usinflationcalculator.com/",
+   "task": "My parents paid $3,200 for a used car in 1984. What is that worth in 2019 dollars according to usinflationcalculator.com? I want the exact figure with cents.",
+   "expected": "7,873.94"
+  },
+  {
+   "id": "i8_dollar_inflation_05",
+   "family": "i8_dollar_inflation",
+   "role": "casual",
+   "start_url": "https://www.usinflationcalculator.com/",
+   "task": "18 bucks in 1955 = how much in 2010? use usinflationcalculator.com, with cents",
+   "expected": "146.46"
+  },
+  {
+   "id": "i9_flour_weight_01",
+   "family": "i9_flour_weight",
+   "role": "learn",
+   "start_url": "https://www.traditionaloven.com/conversions_of_measures/flour_volume_weight.html",
+   "task": "Using the flour amounts conversion calculator on traditionaloven.com, how many grams do 2.5 US cups of rye flour weigh?",
+   "expected": "255"
+  },
+  {
+   "id": "i9_flour_weight_02",
+   "family": "i9_flour_weight",
+   "role": "exact",
+   "start_url": "https://www.traditionaloven.com/conversions_of_measures/flour_volume_weight.html",
+   "task": "Using the flour amounts conversion calculator on traditionaloven.com, how many grams do 2.5 US cups of rye flour weigh?",
+   "expected": "255"
+  },
+  {
+   "id": "i9_flour_weight_03",
+   "family": "i9_flour_weight",
+   "role": "sibling",
+   "start_url": "https://www.traditionaloven.com/conversions_of_measures/flour_volume_weight.html",
+   "task": "Using the flour amounts conversion calculator on traditionaloven.com, how many grams do 3.25 US cups of whole wheat flour weigh?",
+   "expected": "390"
+  },
+  {
+   "id": "i9_flour_weight_04",
+   "family": "i9_flour_weight",
+   "role": "reworded",
+   "start_url": "https://www.traditionaloven.com/conversions_of_measures/flour_volume_weight.html",
+   "task": "My bread recipe asks for 4.75 US cups of bread flour, but I only have a kitchen scale. What weight in grams does the flour converter at traditionaloven.com give?",
+   "expected": "603.25"
+  },
+  {
+   "id": "i9_flour_weight_05",
+   "family": "i9_flour_weight",
+   "role": "casual",
+   "start_url": "https://www.traditionaloven.com/conversions_of_measures/flour_volume_weight.html",
+   "task": "1.5 us cups self-raising flour in grams? traditionaloven.com flour converter",
+   "expected": "187.5"
+  },
+  {
+   "id": "i10_tide_height_01",
+   "family": "i10_tide_height",
+   "role": "learn",
+   "start_url": "https://tidesandcurrents.noaa.gov/tide_predictions.html",
+   "task": "Using the NOAA tide predictions at tidesandcurrents.noaa.gov, how high is the highest high tide predicted for Bar Harbor, Maine (station 8413320) on 4 July 2027? Use local time (LST/LDT) for the day and give the height in feet above MLLW.",
+   "expected": "13.07"
+  },
+  {
+   "id": "i10_tide_height_02",
+   "family": "i10_tide_height",
+   "role": "exact",
+   "start_url": "https://tidesandcurrents.noaa.gov/tide_predictions.html",
+   "task": "Using the NOAA tide predictions at tidesandcurrents.noaa.gov, how high is the highest high tide predicted for Bar Harbor, Maine (station 8413320) on 4 July 2027? Use local time (LST/LDT) for the day and give the height in feet above MLLW.",
+   "expected": "13.07"
+  },
+  {
+   "id": "i10_tide_height_03",
+   "family": "i10_tide_height",
+   "role": "sibling",
+   "start_url": "https://tidesandcurrents.noaa.gov/tide_predictions.html",
+   "task": "Using the NOAA tide predictions at tidesandcurrents.noaa.gov, how high is the highest high tide predicted for Crescent City, California (station 9419750) on 12 June 2027? Use local time (LST/LDT) for the day and give the height in feet above MLLW.",
+   "expected": "6.77"
+  },
+  {
+   "id": "i10_tide_height_04",
+   "family": "i10_tide_height",
+   "role": "reworded",
+   "start_url": "https://tidesandcurrents.noaa.gov/tide_predictions.html",
+   "task": "We are taking the boat out of Seward, Alaska on 21 August 2027. Looking at the predictions for NOAA station 9455090 on tidesandcurrents.noaa.gov, what height in feet (MLLW datum, local time) will the higher of that day's two high tides reach?",
+   "expected": "10.47"
+  },
+  {
+   "id": "i10_tide_height_05",
+   "family": "i10_tide_height",
+   "role": "casual",
+   "start_url": "https://tidesandcurrents.noaa.gov/tide_predictions.html",
+   "task": "montauk ny (station 8510560) biggest high tide on may 30 2027, feet MLLW, local time? tidesandcurrents.noaa.gov",
+   "expected": "2.26"
+  },
+  {
+   "id": "i11_adult_bmi_01",
+   "family": "i11_adult_bmi",
+   "role": "learn",
+   "start_url": "https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index",
+   "task": "Use the BMI calculator for adults on nhs.uk. What BMI does it give for a white adult who is 178 cm tall and weighs 82 kg?",
+   "expected": "25.9"
+  },
+  {
+   "id": "i11_adult_bmi_02",
+   "family": "i11_adult_bmi",
+   "role": "exact",
+   "start_url": "https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index",
+   "task": "Use the BMI calculator for adults on nhs.uk. What BMI does it give for a white adult who is 178 cm tall and weighs 82 kg?",
+   "expected": "25.9"
+  },
+  {
+   "id": "i11_adult_bmi_03",
+   "family": "i11_adult_bmi",
+   "role": "sibling",
+   "start_url": "https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index",
+   "task": "Use the BMI calculator for adults on nhs.uk. What BMI does it give for a white adult who is 163 cm tall and weighs 71 kg?",
+   "expected": "26.7"
+  },
+  {
+   "id": "i11_adult_bmi_04",
+   "family": "i11_adult_bmi",
+   "role": "reworded",
+   "start_url": "https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index",
+   "task": "I'm a white man of 40, 185 centimetres tall, and I weigh 104 kilograms. What is my body mass index according to the adult calculator at nhs.uk?",
+   "expected": "30.4"
+  },
+  {
+   "id": "i11_adult_bmi_05",
+   "family": "i11_adult_bmi",
+   "role": "casual",
+   "start_url": "https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index",
+   "task": "bmi for 171cm 66kg, adult, white, use the nhs.uk calculator",
+   "expected": "22.6"
+  }
+ ]
+}

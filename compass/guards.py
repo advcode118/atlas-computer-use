@@ -4,7 +4,8 @@ Three kinds of step: one that only looks, one that sends something ordinary (a s
 one that commits. Approving sends covers the first two; a commit needs its own yes when the caller asks for that (see
 ``confirm`` in ``Compass.act``). The kind is told from the control's name, the form or dialog it stands in, and, behind
 that, from the request itself. It reads English. It is a safeguard and not a proof: a button with no telling name that
-sends an untelling request is taken for an ordinary send.
+sends an untelling request is taken for an ordinary send. A yes covers all that its one step sends: after a yes to
+"Delete" the page may also take money, since any address can.
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
-from atlas.compass.pageweb import OPENED_ACTS
+from atlas.compass.pageweb import OPENED_ACTS, commits_request  # noqa: F401 - what is left of a step when its name says nothing
 from compass.verify import check_safe_request
 
 _COMMIT = re.compile(
@@ -29,8 +30,8 @@ _GRAVE = re.compile(r"are you sure|(?:cannot|can't|can not) be undone|permanentl
                     r"(?:order|amount) (?:total|due)|total (?:due|to pay)|payment method", re.I)
 _GRAVE_QUESTION = re.compile(_GRAVE.pattern + r"|^\W*(?:really |do you want to )?(?:delete|remove|erase|cancel|buy|pay|send|discard)\b", re.I)
 _MESSAGE = re.compile(r"\b(?:message|comment|reply|post|tweet|chat|what's happening|what's on your mind)\b", re.I)
-_REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges?|delete|destroy|unsubscribe|subscribe|transfers?|donate)/?$", re.I)
-_PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.I)
+
+_LINE = re.compile(r"\b(?:message|comment|reply|tweet)\b|\bchat\b(?! name)", re.I)  # in a box of one line "post" may be a post code or a title
 
 # Web components keep their controls and words in shadow roots, which a plain search or innerText leaves out.
 DEEP_JS = r"""
@@ -45,21 +46,26 @@ DEEP_JS = r"""
   // what is put into a component's slots from outside ("<x-button>Save</x-button>")
   const slotText = e => [...e.querySelectorAll('slot')].flatMap(s => s.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.data : n.innerText || n.textContent || '').join(' ');
   const textDeep = x => [x.innerText || x.textContent || '', slotText(x), ...rootsIn(x).map(rootText)].filter(t => t.trim()).join('\n');
+  const stakeName = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : textDeep(x).replace(/\s+/g, ' ').trim().slice(0, 200)) || x.title || '').trim();
+  const SENDS = 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]';
+  const goOf = form => form && (allDeep(form, SENDS)[0] || [...form.elements || []].find(x => x.matches(SENDS)));  // it may stand outside, with form=...
 """
+ACTIVE_JS = "(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e || document.body; })()"
 
 # What a control is and stands in: enough to tell what pressing it would do.
 STAKES_JS = "(e) => {" + DEEP_JS + r"""
   const txt = (x, n) => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim().slice(0, n);
-  const label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x, 200)) || x.title || '').trim();
   const hit = closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
   const form = hit.form || closestDeep(hit, 'form'), box = closestDeep(hit, 'dialog,[role=dialog],[role=alertdialog]');
-  const go = form && allDeep(form, 'button:not([type=button]):not([type=reset]),input[type=submit],input[type=image]')[0];
-  const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
-  return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
-    submit: go ? label(go) : '', box: box ? txt(box, 400) : '', field: hit.getAttribute('aria-label') || hit.getAttribute('placeholder') || '',
+  const go = goOf(form);
+  const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '', text = hit.isContentEditable || hit.tagName === 'TEXTAREA';
+  return {name: stakeName(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
+    submit: go ? stakeName(go) : '', box: box ? txt(box, 400) : '', field: [hit.getAttribute('aria-label'), hit.getAttribute('placeholder'), hit.labels && hit.labels[0] && hit.labels[0].innerText, hit.getAttribute('name')].filter(Boolean).join(' '),
     card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
-    text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form,
-    button: hit.tagName === 'BUTTON' || hit.getAttribute('role') === 'button' || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)};
+    text, form: !!form,  // "button": Enter clicks it, or does what its own script says
+    button: /^(A|BUTTON)$/.test(hit.tagName) || /^(button|menuitem|link)$/.test(hit.getAttribute('role')) || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)
+      || !form && !text && !['BODY', 'HTML', 'INPUT', 'SELECT'].includes(hit.tagName),
+    part: !text && !['INPUT', 'SELECT'].includes(hit.tagName)};  // part of a form: it does what its name says, or Enter sends the form
 }"""
 
 
@@ -72,18 +78,18 @@ _DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|jo
 DOES_FOR_YOU = re.compile(r"^\W*(?:save|send|post|publish|(?:un)?subscribe|follow|delete|vote|donate|buy|pay|(?:create|set|add) (?:an? |my |new )*(?:\w+ )?(?:alert|account|list|reminder))\b", re.I)  # "Save this search" posts to an address that says "search"
 _ANSWERS = re.compile(r"^\W*(?:i )?(?:accept|agree|allow|reject|decline|deny|refuse|ok(?:ay)?|got it|only (?:necessary|essential)|(?:necessary|essential) only|continue without|save (?:my )?(?:choices|preferences|settings))\b", re.I)
 PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
-  const txt = x => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim(), label = x => (x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? x.value || x.alt : txt(x).slice(0, 200)) || x.title || '').trim();
+  const txt = x => (x ? textDeep(x) : '').replace(/\s+/g, ' ').trim();
   const hit = closestDeep(e, 'a,button,[role=button],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
   const form = hit.form || closestDeep(hit, 'form') || closestDeep(hit, '[role=form],[role=search],fieldset,section,article'), all = sel => form ? allDeep(form, sel) : [];
   const about = x => [x.getAttribute('aria-label'), x.getAttribute('placeholder'), x.getAttribute('name'), x.id, x.labels && x.labels[0] && x.labels[0].innerText, x.type].filter(Boolean).join(' ');
   const mine = /password|e-?mail|\bphone|\btel\b|first.?name|last.?name|full.?name|your name|surname|address(?!.*(?:ip|url|web))|card.?(?:number|no)|\bcvv|\bcvc\b|message|comment|\breview|feedback|question/i;
   const boxes = all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select'), href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
-  return {name: label(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
+  return {name: stakeName(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     personal: [...boxes, ...(hit.matches('input,textarea,select') ? [hit] : [])].some(x => ['password', 'email', 'tel', 'file'].includes(x.type) || /^cc-/.test(x.autocomplete || '') || mine.test(about(x))),
     search: hit.matches('input,textarea') && (hit.type === 'search' || hit.matches('[role=combobox],[role=searchbox],[aria-autocomplete=list],[aria-autocomplete=both]') || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
     opens: /^(true|menu|listbox|tree|grid|dialog)$/.test(hit.getAttribute('aria-haspopup') || '') || hit.hasAttribute('aria-expanded') || hit.getAttribute('role') === 'tab' || hit.tagName === 'SUMMARY' ||
-      hit.tagName !== 'A' && /\bdates?\b|calendar|date-?picker|\barriv|\bdepart|check-?(in|out)\b/i.test([label(hit), hit.id, hit.getAttribute('name')].join(' ')),
-    long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(label).filter(Boolean).slice(0, 60),
+      hit.tagName !== 'A' && /\bdates?\b|calendar|date-?picker|\barriv|\bdepart|check-?(in|out)\b/i.test([stakeName(hit), hit.id, hit.getAttribute('name')].join(' ')),
+    long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(stakeName).filter(Boolean).slice(0, 60),
     suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
     cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x);
       const over = x.getAttribute('role') === 'dialog' || x.getAttribute('aria-modal') === 'true' || ['fixed', 'sticky'].includes(getComputedStyle(x).position);
@@ -148,13 +154,15 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     """What a click or key press would commit to, in a few words, or nothing."""
     name = str(about.get("name") or "")
     if verb == "press" and about.get("button"):  # Enter or Space on a button is a click on it
-        if not re.fullmatch(r"(?:Numpad)?Enter| |Space(?:bar)?", str(value or "Enter"), re.I):
+        if about.get("link") or not re.fullmatch(r"(?:\w+\+)*(?:(?:Numpad)?Enter|[ \r\n]|Space(?:bar)?)", str(value or "Enter"), re.I):
             return ""
     elif verb == "press":
-        if not re.search(r"enter$", str(value or "Enter"), re.I):
+        if not re.search(r"(?:enter|[\r\n])\Z", str(value or "Enter"), re.I):
             return ""
-        if about.get("text"):  # a box for text: Enter sends a chat message, or only starts a new line
-            return "send a message" if _MESSAGE.search(str(about.get("field") or "")) else ""
+        field = str(about.get("field") or "")  # Enter sends a chat message, or only starts a new line
+        unnamed = not re.search(r"[^\W_]", str(about.get("submit") or ""))  # no button, or only a drawing of one
+        if _MESSAGE.search(field) if about.get("text") else unnamed and _LINE.search(field) and not re.search(r"\b(?:search|find|filter)", field, re.I):
+            return "send a message"
         if not about.get("form"):
             return ""
         name = str(about.get("submit") or "")
@@ -167,14 +175,11 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     return ""
 
 
+def named_commit(name: str) -> bool:
+    """A link called "Delete" or "Post" only opens a page, unless it sends something when it is clicked."""
+    return len(name) <= 80 and _COMMIT.match(name) is not None
+
+
 def grave_question(message: str) -> bool:
     """Is this a browser dialog that asks before something that cannot be taken back?"""
     return bool(_GRAVE_QUESTION.search(message or ""))
-
-
-def commits_request(method: str, url: str, navigation: bool) -> bool:
-    """Does the request itself look like a commit? The net under the names, for controls that do not say what they do."""
-    path = urlsplit(url).path
-    if method.upper() in ("GET", "HEAD", "OPTIONS") or re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search", path, re.I):
-        return False
-    return method.upper() == "DELETE" or bool(_REQUEST.search(path)) or navigation and bool(_PAGE_POST.search(path))

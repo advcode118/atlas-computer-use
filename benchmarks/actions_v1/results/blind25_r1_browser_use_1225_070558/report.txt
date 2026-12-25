@@ -1,0 +1,25 @@
+all          n= 60 right= 44 wrong=16 unsure= 0 mean= 16.88s med= 14.61s p90= 24.17s $2.1139 calls=379
+first visit  n= 11 right=  9 wrong= 2 unsure= 0 mean= 17.44s med= 14.72s p90= 25.89s $0.3764 calls=66
+repeats      n= 44 right= 31 wrong=13 unsure= 0 mean= 16.80s med= 14.51s p90= 22.57s $1.5638 calls=280
+exact        n= 11 right=  8 wrong= 3 unsure= 0 mean= 18.25s med= 15.53s p90= 20.79s $0.3988 calls=73
+same shape   n= 11 right=  9 wrong= 2 unsure= 0 mean= 15.51s med= 13.71s p90= 22.11s $0.3615 calls=64
+reworded     n= 11 right=  7 wrong= 4 unsure= 0 mean= 17.41s med= 19.01s p90= 23.98s $0.4174 calls=74
+related      n=  5 right=  4 wrong= 1 unsure= 0 mean= 16.39s med= 14.76s p90= 16.12s $0.1738 calls=33
+first visit: mean 1.64s of loading pages (2.3 pages), 15.80s without it
+repeats: mean 1.43s of loading pages (2.5 pages), 15.37s without it
+  i2_museum_object_06 wrong browser_use class=- failure=- at=None '**184.2 × 241.6 cm** (unframed), as listed on the Cleveland Museum of | want 184.2 x 241.6 | 
+  i4_hebrew_date_04 wrong browser_use class=- failure=- at=None 'The [Hebcal converter](https://www.hebcal.com/converter?hd=27&hm=Elul | want 30 September 1891 | 
+  i5_seed_maturity_05 wrong browser_use class=- failure=- at=None '[Clemson Spineless okra](https://www.southernexposure.com/products/cl | want 56 | 
+  i9_flour_weight_02 wrong browser_use class=- failure=- at=None 'According to [Traditional Oven’s rye flour calculator](https://www.tr | want 255 | 
+  i9_flour_weight_04 wrong browser_use class=- failure=- at=None 'The [Traditional Oven flour converter](https://www.traditionaloven.co | want 603.25 | 
+  i9_flour_weight_05 wrong browser_use class=- failure=- at=None '**1.5 US cups of self-raising flour = 187.5 grams**, according to [Tr | want 187.5 | 
+  i10_tide_height_01 wrong browser_use class=- failure=- at=None 'The highest predicted high tide at Bar Harbor, Maine (station 8413320 | want 13.07 | 
+  i10_tide_height_02 wrong browser_use class=- failure=- at=None 'NOAA predicts that the highest high tide at **Bar Harbor, Maine (stat | want 13.07 | 
+  i10_tide_height_03 wrong browser_use class=- failure=- at=None 'NOAA predicts the highest high tide at Crescent City, California (sta | want 6.77 | 
+  i10_tide_height_04 wrong browser_use class=- failure=- at=None 'NOAA predicts that the higher high tide at [Seward station 9455090](h | want 10.47 | 
+  i10_tide_height_05 wrong browser_use class=- failure=- at=None 'On May 30, 2027, the highest predicted tide at Montauk, NY (station 8 | want 2.26 | 
+  i11_adult_bmi_01 wrong browser_use class=- failure=- at=None 'The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-t | want 25.9 | 
+  i11_adult_bmi_02 wrong browser_use class=- failure=- at=None 'The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-t | want 25.9 | 
+  i11_adult_bmi_03 wrong browser_use class=- failure=- at=None 'The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-t | want 26.7 | 
+  i11_adult_bmi_04 wrong browser_use class=- failure=- at=None 'At 185 cm and 104 kg, your BMI is **30.4** according to the [NHS adul | want 30.4 | 
+  i11_adult_bmi_05 wrong browser_use class=- failure=- at=None 'The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-t | want 22.6 | 
