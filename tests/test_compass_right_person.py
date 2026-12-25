@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 from compass import Compass
-from compass.act_runner import longer_name
+from compass.act_runner import somebody_else
 from tests.test_compass_actions import Actor
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -375,12 +375,12 @@ def test_a_line_that_ends_in_a_longer_name_is_about_something_else(search, tmp_p
 
 def test_which_headings_name_something_else():
     known = {"the", "past", "tense", "of", "is", "what", "in", "for"}
-    for h, n in (("iPhone 15 case", "iPhone 15"), ("Paul George (politician)", "Paul George"), ("Nadia, daughter of Nigel Short", "Nigel Short"), ("iPhone 15 Pro", "iPhone 15"), ("IPHONE 15 PRO", "iPhone 15"), ("Galaxy S24+", "Galaxy S24"), ("Paris, Texas", "Paris"),
+    for h, n in (("Nadia Short", "Nigel Short"), ("GEORGE PAUL", "Paul George"), ("iPhone 15 case", "iPhone 15"), ("Paul George (politician)", "Paul George"), ("Nadia, daughter of Nigel Short", "Nigel Short"), ("iPhone 15 Pro", "iPhone 15"), ("IPHONE 15 PRO", "iPhone 15"), ("Galaxy S24+", "Galaxy S24"), ("Paris, Texas", "Paris"),
                  ("Son of Nigel Short", "Nigel Short"), ("Return of the Jedi", "Jedi")):
-        assert longer_name(h, n, known), h
+        assert somebody_else(h, n, known), h
     for h, n in (("What's the past tense of teach? Here's the word you're looking for.", "teach"), ("Weather in Paris", "Paris"),
-                 ("Pixel 9: prices", "Pixel 9"), ("Nigel Short", "Nigel Short")):
-        assert not longer_name(h, n, known), h
+                 ("Pixel 9: prices", "Pixel 9"), ("Short, Nigel", "Nigel Short"), ("SHORT Nigel", "Nigel Short"), ("Results for Nadia Short", "Nigel Short"), ("Nigel Short", "Nigel Short")):
+        assert not somebody_else(h, n, known), h
 
 
 def test_a_sentence_for_a_heading_is_nobody_else(search, tmp_path):
@@ -404,3 +404,18 @@ def test_a_name_in_the_legend_of_a_chart_is_not_whose_table_it_is(search, tmp_pa
         return (f"<div class=page><div class=chart><svg width=300 height=60 font-size=11><text y=20 font-size=16>Rating</text><text y=40>{who}</text>{other}</svg></div>"
                 f"<table><tr><td>Best</td><td>{val}</td></tr></table></div>")
     assert repeats(search(body), tmp_path / "c.sqlite", "What is the best rating of {}?", ("Emil Sutovsky", "2600"), ["Pia Cramling"], "Emil Sutovsky", "Best 2600") == {"Pia Cramling": None}
+
+
+def test_the_opponent_in_a_card_is_not_the_player(search, tmp_path):
+    def body(q: str) -> str:
+        who, other, val = ("Sutovsky, Emil", "Timman, Jan", "2611") if "Emil" in q else ("Cramling, Anna", "Cramling, Pia", "2200")
+        return f"<h2>Results for {q}</h2><div class=card><p>Player</p><b>{who}</b><p>Opponent</p><b>{other}</b><p>Player rating</p><p>{val}</p></div>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the player rating of {}?", ("Emil Sutovsky", "2611"), ["Pia Cramling"], "Emil Sutovsky") == {"Pia Cramling": None}
+
+
+def test_a_line_that_repeats_the_search_under_the_heading_of_somebody_else(search, tmp_path):
+    def body(q: str) -> str:
+        who, val = ("Emil Sutovsky", "2802007") if "Emil" in q else ("Nadia Short", "400999")
+        return f"<h2>{who}</h2><p>The FIDE ID of {q} is {val}.</p>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the FIDE ID of {}?", ("Emil Sutovsky", "2802007"), ["Pia Cramling"], "Emil Sutovsky",
+                   "The FIDE ID of Emil Sutovsky is 2802007.") == {"Pia Cramling": None}

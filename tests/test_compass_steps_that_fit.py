@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 import pytest
 
 from compass import Compass
-from compass.act_runner import ActionRunner, best_by_place
+from compass.act_runner import best_by_place
 from compass.actions import same_option, title_beside
 from tests.test_compass_actions import Actor
 
@@ -104,7 +104,7 @@ CARS = {"Subaru Outback": ("OLD MODEL Subaru Outback Mar 2021 - Mar 2026 TESTED 
         "Isuzu D-MAX": ("Isuzu D-Max Sep 2022 - onwards TESTED 2022", "86%"), "Kia Rio": ("Kia Rio Jan 2017 - Mar 2021 TESTED 2017", "91%")}
 
 
-def test_a_link_that_says_the_values_among_other_words(site, tmp_path):
+def test_a_link_with_two_values_among_other_words_is_one_short_question(site, tmp_path):
     ids = list(CARS)
 
     def page(path, q, asked):
@@ -120,31 +120,18 @@ def test_a_link_that_says_the_values_among_other_words(site, tmp_path):
     a = Actor([{"steps": [("fill", ("textbox", "Name"), "Subaru Outback"), ("click", ("button", "Search"), "")]},
                {"steps": [("click", ("link", CARS["Subaru Outback"][0]), "")]},
                {"done": True, "answer": "88%", "evidence": "Adult Occupant Protection: 88%", "expect": "x", "params": {"car": "Subaru Outback", "year": "2021"}}])
-    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+
+    def model(**kw):  # which of the links near it: the one that says when it was tested
+        if kw.get("tag") != "act_pick":
+            return a(**kw)
+        ask_ = json.loads(kw["messages"][-1]["content"])
+        el = next((c["el"] for c in ask_["choices"] if c["name"].endswith("TESTED " + ask_["thing"].split(", ")[1])), -1)
+        return {"json": {"el": el}, "text": "", "usd": 0.0, "attempts": 1}
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=model)) as e:
         assert e.act(ask.format("Subaru Outback", 2021), url, fallback=False).learned
-        assert again(e, a, ask.format("Isuzu D-MAX", 2022), url).answer == "86%"
+        got = again(e, a, ask.format("Isuzu D-MAX", 2022), url)
+        assert got.answer == "86%" and got.model_calls == 1, got.metadata
         assert again(e, a, ask.format("Kia Rio", 2021), url).answer is None  # 2021 is only when it was last sold
-
-
-def test_which_link_is_the_only_one():
-    was, year = "OLD MODEL {car} Mar {year} - Mar 2026 TESTED {year}", {"car": "Isuzu D-MAX", "year": "2022"}
-    els = [{"name": "Isuzu D-Max Sep 2022 - onwards TESTED 2022"}, {"name": "Isuzu D-Max Jan 2016 - Feb 2022 TESTED 2016"}]
-
-    def pick(name, near, values):
-        return ActionRunner._the_only_one(name, near, values, "open the rating of the Isuzu D-MAX tested in 2022")
-    assert pick(was, els, year) is els[0]
-    assert pick(was, els + [{"name": "Isuzu D-Max Jan 2022 - onwards TESTED 2022"}], year) is None  # two would do
-    assert pick(was, els + [{"name": "Isuzu D-Max Blade TESTED 2022"}], year) is els[0]  # that is another one
-    assert pick("{car} details", els, year) is None  # one value says too little
-    assert pick(was, [{"name": "Isuzu D-Max Sportback Sep 2022 - onwards TESTED 2022"}], year) is None  # another car
-
-
-@pytest.mark.parametrize("was, name, values", [
-    ("Open invoice {no} for {who}", "Delete invoice 5520 for Bolt Inc", {"no": "5520", "who": "Bolt Inc"}), ("Edit {who} {role}", "Remove Bob Admin", {"who": "Bob", "role": "Admin"}),
-    ("{thing} {colour}", "Wool Jacket Navy, Red lining", {"thing": "Wool Jacket", "colour": "Red"}), ("{home} v {away}", "Chelsea v Arsenal", {"home": "Arsenal", "away": "Chelsea"}),
-    ("{a} to {b}", "Rome to Paris", {"a": "Paris", "b": "Rome"})])
-def test_another_word_or_another_order_is_another_link(was, name, values):
-    assert ActionRunner._the_only_one(was, [{"name": name}], values, "open invoice, edit the role, jacket in red") is None
 
 
 def test_a_label_in_capitals_is_no_title():
@@ -156,7 +143,7 @@ def test_a_label_in_capitals_is_no_title():
 
 def test_a_card_drawn_with_other_classes(site, tmp_path):
     songs = {"Torn": [("Torn", "Ava Max", "2", "x"), ("Torn", "Natalie Imbruglia", "21", "stats")],
-             "Love": [("Love", "Paul Young", "13", "stats"), ("Love", "Nicky Thomas", "14", "quiet stats"), ("Love", "Nobody", "", "stats")]}
+             "Love": [("Love", "Paul Young", "13", "stats"), ("Love", "Nicky Thomas", "14", "figures"), ("Love", "Nobody", "", "stats")]}
 
     def page(path, q, asked):
         if "q" not in q:
@@ -180,18 +167,11 @@ def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):
     assert same_option(a, b) == same
 
 
-def test_the_only_one_rejects_month_prefix_words_and_overlapping_gaps():
-    was = "OLD MODEL {car} Mar {year} - Mar 2026 TESTED {year}"
-    for bad in ("Mercedes-Benz Maybach Sep 2022 - onwards TESTED 2022", "VW Golf Mark Sep 2022 - onwards TESTED 2022",
-                "John Smith Junior Sep 2022 - onwards TESTED 2022"):
-        car = bad.split()[0] + " " + bad.split()[1] if "Mercedes" not in bad else "Mercedes-Benz"
-        assert ActionRunner._the_only_one(was, [{"name": bad}], {"car": car, "year": "2022"}, f"open the rating of {car} tested in 2022") is None
-    assert ActionRunner._the_only_one("Order {item} {sku}", [{"name": "Decline Order Chair SKU-200"}], {"item": "Chair", "sku": "SKU-200"}, "order chair SKU-200") is None
-    assert ActionRunner._the_only_one("{city} to {dest}", [{"name": "New York to"}], {"city": "New York", "dest": "York"}, "route from New York to York") is None
-
-
 def test_best_by_place_does_not_treat_the_or_high_or_acting_param_as_named_row():
     el = {"sel": "table > tr:nth-child(3) > td", "col": "highest rate"}
+    # "between June and August": the row has the first, and that the page says the last is no reason to call it the only one
+    assert best_by_place({"summary": "the highest temperature in {city} between {start} and {end}", "answer": {"el": {**el, "col": "highest"}, "pre": "{start} "},
+                          "shown": {"end": "August"}, "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
     assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "The Ritz 5 "}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "High Season 5 "}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "{city} Jul 117 "},
@@ -201,17 +181,6 @@ def test_best_by_place_does_not_treat_the_or_high_or_acting_param_as_named_row()
     assert not best_by_place({"summary": "what is the highest temperature in {city} in {month}?",
                               "answer": {"el": {"sel": "table > tr:nth-child(7) > td", "col": "highest temperature"}, "pre": "{month} "},
                               "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
-
-
-@pytest.mark.parametrize("was, name, values, task, same", [
-    ("{home} v {away} 2026", "Lyon v Barcelona 2024", {"home": "Lyon", "away": "Barcelona"}, "attendance of the 2026 match Lyon v Barcelona", False),
-    ("{home} v {away} May 2026", "Lyon v Barcelona March 2026", {"home": "Lyon", "away": "Barcelona"}, "attendance of Lyon v Barcelona in May 2026", False),
-    ("{brand} {model} XL", "Puma Essentials", {"brand": "Puma", "model": "Essentials"}, "price of the Puma Essentials in XL", False),
-    ("Flights from {a} to {b}", "Flights to Oslo from Bergen", {"a": "Oslo", "b": "Bergen"}, "fare for flights from Oslo to Bergen", False),
-    ("Flights from {a} to {b}", "Flights from Oslo to Bergen", {"a": "Oslo", "b": "Bergen"}, "fare for flights from Oslo to Bergen", True),
-    ("{home} v {away} 2026", "Lyon v Celtic 2026", {"home": "Lyon", "away": "Celtic"}, "attendance of the 2026 match Lyon v Celtic", True)])
-def test_a_link_has_every_word_that_the_task_asks_for(was, name, values, task, same):
-    assert (ActionRunner._the_only_one(was, [{"name": name}], values, task) is not None) is same
 
 
 @pytest.mark.parametrize("task, best", [("highest temperature in {city} between June and August", True), ("highest temperature in {city} in June or August", True),
@@ -239,3 +208,35 @@ def test_a_search_box_with_suggestions_gets_the_moment_it_needs(site, tmp_path):
         assert e.act("how much rain has Ljubljana in July?", url, fallback=False).learned
         again = e.act("how much rain has Windhoek in July?", url, fallback=False)
         assert again.answer == "0.4" and again.model_calls == 0, again.metadata
+
+
+def test_the_weeks_in_the_chart_of_another_country_are_not_read(site, tmp_path):
+    box = "<div class={}><h4>{} chart</h4><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div>".format
+
+    def page(path, q, asked):
+        if "q" not in q:
+            return SEARCH
+        cards = [("Ava Max", box("x", "US", 7, 2)), ("Natalie Imbruglia", box("us", "US", 17, 21))] if q["q"] == "Torn" else [
+            ("Paul Young", box("us", "US", 9, 13)), ("Nicky Thomas", box("uk", "UK", 12, 14))]
+        return "<h1>Results</h1>" + "".join(f"<div class=card><h3>{q['q']}</h3><p>{who}</p>{b}</div>" for who, b in cards)
+    url, _ = site(page)
+    ask = "How many weeks was the song '{}' by {} in the US chart?"
+    a = Actor(turns("Torn", "21", "Peak: 17Weeks: 21", {"song": "Torn", "artist": "Natalie Imbruglia"}))
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act(ask.format("Torn", "Natalie Imbruglia"), url, fallback=False).learned
+        assert again(e, a, ask.format("Love", "Paul Young"), url).answer == "13"
+        assert again(e, a, ask.format("Love", "Nicky Thomas"), url).answer is None
+
+
+def test_an_option_whose_value_is_meant_to_the_letter(site, tmp_path):
+    def page(path, q, asked):
+        if "c" in q:
+            return f"<h1>Stock</h1><p>In stock: {dict(zip(('25/26', '2025/26', '2024/25'), (150, 220, 370)))[q['c']]}</p>"
+        return ("<form><select name=c aria-label=Code><option value='25/26'>25/26</option><option value='2025/26'>Widget (2025/26)</option>"
+                "<option value='2024/25'>Widget (2024/25)</option></select><button>Look up</button></form>")
+    url, _ = site(page)
+    a = Actor([{"steps": [("choose", ("combobox", "Code"), "2024/25"), ("click", ("button", "Look up"), "")]},
+               {"done": True, "answer": "370", "evidence": "In stock: 370", "expect": "x", "params": {"code": "2024/25"}}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act("how many of product code 2024/25 are in stock?", url, fallback=False).learned
+        assert again(e, a, "how many of product code 2025/26 are in stock?", url).answer in ("220", None)
