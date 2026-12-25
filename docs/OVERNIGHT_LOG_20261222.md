@@ -344,3 +344,20 @@ Rule set before each change below: no wrong answer on the free replays of sets 2
 | "VT" on the page for "Vermont" in the task | Dropped: no repeat saved a call |
 
 Together: set 25 17 repeats without a model instead of 11 (four more sites' values were also written down for the replay, which is part of that), sets 21, 23 and 24 the same as before (30, 34, 26), none wrong. In set 23 the unit converter's four repeats needed the model in the last run and not in a second run minutes later, on the old code and the new alike.
+
+## 13. A repeat trusts the page less, and waits less (25 Dec)
+
+Two reviewers went through the whole package. The first found that an exact repeat took it for granted that the page still meant the same: on small local pages it gave the price of another page of the site, the revenue of another year, the price of another product once the one asked for was gone, and the branch that used to have the highest sales, each without a model call. The blind sets hardly show this: their repeats come minutes after the first visit. Fixed in #412 (`tests/test_compass_true_repeats.py`). Free replays of sets 21, 23, 24 and 25: no repeat lost, none wrong.
+
+Rule set before the speed changes: no repeat lost on those sets, none wrong, and the mean time of the repeats without a model goes down on each set.
+
+| Change | Result |
+|---|---|
+| After a click whose outcome is known and waited for, 60 ms of quiet instead of 250 | Kept |
+| A route without steps comes to rest once, not twice | Kept |
+| A list that is all in view is not scrolled and watched for 0.8 s; its first page is read at once when nothing is loading | Kept |
+| No helper processes for lookups when a browser task starts | Kept |
+| 0.8 s instead of 1.5 s for the answer to show when nothing is loading any more: of 104 repeats that found it 101 had it within 0.3 s, all within 0.5 s, and 18 waited for nothing | Kept |
+| No second look for a "Next" button that may still be drawn; no wait for scripts after opening a page | Not done: a list may end too early, a click may do nothing |
+
+The 103 repeats without a model that worked in both runs, one run each on the live sites: 3.82 s before, 3.56 s after (set 21 4.23 to 4.14, set 23 3.00 to 2.66, set 24 4.41 to 4.14, set 25 3.91 to 3.62), measured before the change from 1.5 to 0.8 s. Set 21 is without its past tense site, which refused both versions that day.

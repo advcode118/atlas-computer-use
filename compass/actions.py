@@ -1588,6 +1588,7 @@ class Tab:
         self.only_asks = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
+        self.sure = False  # what this step does to the page is known, and waited for
         self.committed = ""  # what the last step committed to, as its control says
         self._unasked: list[str] = []  # browser dialogs refused because nobody had said yes
         if self.confirm is not None:
@@ -2498,7 +2499,8 @@ class Tab:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
             end_offers = time.monotonic() + 0.4
-            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+            sure, self.sure = self.sure, False
+            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 60 if sure else 250)
             if offers and time.monotonic() < end_offers:
                 with contextlib.suppress(Exception):
                     self.on(lambda tab: self._in(tab, sel).evaluate(OFFERS_JS, (end_offers - time.monotonic()) * 1000))
@@ -2802,7 +2804,7 @@ class Tab:
                 to = self.next_part(first, name, page + 1)
             return to if to and not to.get("dead") else None
 
-        shown = now()
+        shown = not self.loading() and (self.read_list(first) or {}).get("rows") or now()  # the page has come to rest before this
         if not shown:
             return [], "the list was not found on the page, or not every thing in it shows the same facts"
         rows, page, size, same = list(shown), 1, len(shown), False
@@ -2840,7 +2842,8 @@ class Tab:
 
     def _grown(self, spec: dict, shown: list) -> list | None:
         """The rows after a scroll to the end of the page, if that brought more."""
-        self.on(lambda t: t.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)"))
+        if not self.on(lambda t: t.evaluate("() => { const d = document.documentElement; window.scrollTo(0, d.scrollHeight); return d.scrollHeight > innerHeight + 4 || [...document.querySelectorAll('*')].some(e => e.clientHeight > 99 && e.scrollHeight > e.clientHeight + 4); }")) and not self.loading():
+            return None  # all of it is in view
         end, busy = time.monotonic() + 8.0, time.monotonic() + 0.8
         while time.monotonic() < end and (time.monotonic() < busy or self.loading()):
             rows = (self.read_list(spec) or {}).get("rows") or []
@@ -3545,6 +3548,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
+    tab.sure = check and bool(step.get("after")) and not stands and verb in ("click", "press")
     try:
         tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
