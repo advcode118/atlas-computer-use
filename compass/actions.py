@@ -735,13 +735,13 @@ _BESIDE = _LABEL + r"""
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   // "Weeks:" before the 10 in the same line, which says what it is on a card that is drawn with other classes too
-  const before = e => { const r = document.createRange(); r.setStart(e.parentElement, 0); r.setEndBefore(e); const x = low(norm(r.toString())).trim();
-    if (!/^[\p{L} ]{2,30}:$/u.test(x)) return '';
-    const heads = [...e.parentElement.parentElement.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')].filter(vis);
-    return heads.length > 1 ? '' : heads.length ? low(heads[0].innerText) + ' | ' + x : x; };
+  // and all else its part of the card says, but for the numbers ("US chart Peak: 17 Weeks: 21")
+  const before = (e, A) => { const r = document.createRange(); r.setStart(e.parentElement, 0); r.setEndBefore(e); if (!/^[\p{L} ]{2,30}:$/u.test(norm(r.toString()))) return '';
+    let c = e; while (c.parentElement !== A) c = c.parentElement;
+    r.setStart(c, 0); const pre = r.toString(); r.setStartAfter(e); r.setEnd(c, c.childNodes.length); return low(norm(pre + ' | ' + r.toString())).replace(/\d[\d.,]*/g, '#'); };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
-      if (!f.length && b.before) f = [...A.querySelectorAll(':scope > ' + b.rel.replace(/\.(?:\\.|[^ .:>\\])+/g, ''))].filter(x => before(x) === b.before);
+      if (!f.length && b.before) f = [...A.querySelectorAll(':scope > ' + b.rel.replace(/\.(?:\\.|[^ .:>\\])+/g, ''))].filter(x => before(x, A) === b.before);
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
@@ -758,7 +758,7 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
         if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
         parts.unshift(x); }
-      const b = { up: k, rel: parts.join(' > '), before: before(here[0]) }; if (t) { b.name = nameWith(t, value);
+      const b = { up: k, rel: parts.join(' > '), before: before(here[0], A) }; if (t) { b.name = nameWith(t, value);
         // which of the row's cells: the only one that looks so (the winner in bold), else the one under a heading that is asked for
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
@@ -817,9 +817,10 @@ WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = g
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
-      if (k > 4 && titled(v, true)) { const h = every('h1').find(h => vis(h) && only(h, v, true)); out[n] = { page: true, inv: !exactOrder(h, v) }; break; }
+      if (k > 4 && titled(v, true)) break;
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
-      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, v).slice(0, 20) }; break; } }
+      out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, v).slice(0, 20) }; break; }
+    const h = !out[n] && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
   return out; }"""
 IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   const down = e => { if (['SCRIPT', 'STYLE'].includes(e.tagName) || !tight(e.textContent).includes(tight(said))) return []; const under = [...e.children].flatMap(down); return under.length ? under : vis(e) ? [e] : []; };
@@ -893,15 +894,15 @@ KEYED_JS = """(e) => { if (!(e.tagName === 'BUTTON' || e.tagName === 'INPUT' && 
 # In a list that takes several: what this run chose there before, which a further choice adds to (the first one replaces
 # what was preset, as a click does). Then every option's text and value.
 CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple && e._compassChose; e._compassChose = true;
-  return [again ? all.flatMap((o, n) => o.selected ? [n] : []) : [], all.map(o => [o.text, o.value])]; }"""
+  return [again ? all.flatMap((o, n) => o.selected ? [n] : []) : [], all.map(o => [o.label, o.value])]; }"""
 
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
 # A search box that offers names while one types asks for them a moment after the last key (0.3 s in jQuery's), and some know what a button beside
 # it should look for only then: wait until the offers are there, at the most 0.4 s. No other box waits.
-FIELD_JS = """e => [e.tagName === 'INPUT' ? e.type : '', e.getAttribute('role') === 'combobox' ||
-  /list|both/.test(e.getAttribute('aria-autocomplete') || '') || /autocomplete|typeahead|autosuggest/i.test(e.className)]"""
+FIELD_JS = """e => [e.tagName === 'INPUT' ? e.type : '', e.getAttribute('aria-autocomplete') !== 'none' && (e.getAttribute('role') === 'combobox' ||
+  /list|both/.test(e.getAttribute('aria-autocomplete') || '') || /(?<!no-?)(?:autocomplete|typeahead|autosuggest)/i.test(e.className))]"""
 OFFERS_JS = """async ms => {
   const seen = () => [...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x.getClientRects().length);
   for (const end = performance.now() + ms; performance.now() < end && !seen();) await new Promise(r => setTimeout(r, 25)); }"""
@@ -955,8 +956,8 @@ LEADS_JS = """(e) => { const a = e.closest('a[href]'); if (!a) return [false, fa
     /\\.(?:pdf|csv|tsv|xlsx?|docx?|zip|ics)$/i.test(a.pathname || '')]; }"""
 
 VALUE_JS = "(sel) => {" + DEEP_JS + """ const e = document.querySelector(sel) || allDeep(document, sel)[0]; if (!e) return null;
-  if (e.tagName.toLowerCase() === 'select' && e.multiple) return [[...e.selectedOptions].map(o => o.text).join('\\n'), [...e.selectedOptions].map(o => o.value).join('\\n')];
-  if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
+  if (e.tagName.toLowerCase() === 'select' && e.multiple) return [[...e.selectedOptions].map(o => o.label).join('\\n'), [...e.selectedOptions].map(o => o.value).join('\\n')];
+  if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.label : '', e.value]; }
   if (e.type === 'checkbox' || e.type === 'radio') return [String(!!e.checked), ''];
   if (e.getAttribute('aria-checked') !== null) return [String(e.getAttribute('aria-checked') === 'true'), ''];
   if (e.getAttribute('role') === 'slider' && e.tagName !== 'INPUT') return [e.getAttribute('aria-valuenow') || '', ''];
@@ -2384,19 +2385,15 @@ class Tab:
             elif verb == "choose":
                 kept, texts = self._of(loc, CHOICES_JS)
                 months = lists_months([text for text, _ in texts])
-                if kept:
-                    at = [n for n, (text, own) in enumerate(texts) if same_option(text, value, months) or own == str(value)]
-                    if len(at) != 1:
-                        raise PageError(f"no single option is called {str(value)[:60]!r}")
-                    loc.select_option(index=[*kept, at[0]], timeout=3000)
-                else:
-                    same = [n for n, (text, _) in enumerate(texts) if text.strip() == str(value).strip()] or [n for n, (_, own) in enumerate(texts) if own == str(value)] or [
-                        n for n, (text, _) in enumerate(texts) if same_option(text, value, months)]
-                    if len(same) == 1:
-                        loc.select_option(index=same[0], timeout=3000)
-                    else:  # options may still be on their way; not in a list that is there on a page that waits for nothing
-                        busy = getattr(self.session, "_busy", None)
-                        loc.select_option(str(value), timeout=600 if len(texts) > 1 and not (busy and busy.loading()) else 3000)
+                same = [n for n, (text, _) in enumerate(texts) if _low(text) == _low(value)] or [n for n, (_, own) in enumerate(texts) if own == str(value)] or [
+                    n for n, (text, _) in enumerate(texts) if same_option(text, value, months) and (  # "25/26" is a year in a list of years, else a code
+                        not _year_to_year(f"20{value}") or all(_year_to_year(x.strip()[:7]) for x, _ in texts))]
+                if len(same) == 1:
+                    loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
+                elif kept or len(texts) > 1 and not (getattr(self.session, "_busy", None) and self.session._busy.loading()):
+                    raise PageError(f"no single option is called {str(value)[:60]!r}")
+                else:  # options may still be on their way
+                    loc.select_option(str(value), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would

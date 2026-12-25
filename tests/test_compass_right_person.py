@@ -373,6 +373,21 @@ def test_a_line_that_ends_in_a_longer_name_is_about_something_else(search, tmp_p
     assert repeats(search(body), tmp_path / "c.sqlite", "How many reviews has {}?", ("Pixel 9", "17"), ["iPhone 15"], "Pixel 9", "17 reviews for Pixel 9") == {"iPhone 15": None}
 
 
+@pytest.mark.parametrize("under", ["<h2>{q} biography</h2><p>The FIDE ID of {q} is {i}.</p>", "<h2>Short biography</h2><p>The FIDE ID of {q} is {i}.</p>",
+                                   "<section><h2>Results for {q}</h2><table><tr><td>FIDE ID<td>{i}</table></section>"])
+def test_a_heading_under_the_name_that_was_there_before_too(under, search, tmp_path):
+    ids = {"Emil Sutovsky": "2802007", "Nigel Short": "400025"}
+    line = "The FIDE ID of Emil Sutovsky is 2802007." if "{q} is" in under else "FIDE ID 2802007"
+    assert repeats(search(lambda q: f"<h1>{q}</h1>" + under.format(q=q, i=ids[q])), tmp_path / "c.sqlite", "What is the FIDE ID of {}?", ("Emil Sutovsky", "2802007"),
+                   ["Nigel Short"], "Emil Sutovsky", line) == {"Nigel Short": "400025"}
+
+
+def test_a_heading_with_the_same_word_after_every_name(search, tmp_path):
+    prices = {"Pixel 9": "$799", "iPhone 15": "$999"}
+    assert repeats(search(lambda q: f"<h1>{q} overview</h1><p>Quote for {q}: {prices[q]}</p>"), tmp_path / "c.sqlite", "What is the quote for {}?", ("Pixel 9", "$799"),
+                   ["iPhone 15"], "Pixel 9", "Quote for Pixel 9: $799") == {"iPhone 15": "$999"}
+
+
 def test_which_headings_name_something_else():
     known = {"the", "past", "tense", "of", "is", "what", "in", "for"}
     for h, n in (("Nadia Short", "Nigel Short"), ("GEORGE PAUL", "Paul George"), ("iPhone 15 case", "iPhone 15"), ("Paul George (politician)", "Paul George"), ("Nadia, daughter of Nigel Short", "Nigel Short"), ("iPhone 15 Pro", "iPhone 15"), ("IPHONE 15 PRO", "iPhone 15"), ("Galaxy S24+", "Galaxy S24"), ("Paris, Texas", "Paris"),

@@ -264,6 +264,7 @@ A_FULL_NAME = re.compile(r"[^\W\d_]{2,}.*?[\W_][^\W\d_]{2,}|[a-z] \w*\d|\d\w* [^
 
 
 _WORD = re.compile(r"[^\W_]+|(?<=\w)\+")
+_PLAIN = {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"}
 AN_ECHO = re.compile(r"\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b", re.I)
 
 
@@ -273,7 +274,7 @@ def somebody_else(heading: str, name: str, known: set[str]) -> bool:
     after a full stop, a colon or a question mark: "What's the past tense of teach? Here's the word"."""
     ws, v = list(_WORD.finditer(heading)), _WORD.findall(_low(name))
     its = [_low(w[0]) for w in ws]
-    if AN_ECHO.search(heading) or not set(its) & set(v):
+    if AN_ECHO.search(heading) or not set(its) & set(v) or not set(v) <= set(its) and set() < set(its) - set(v) <= known - _PLAIN:  # "Short biography"
         return False
     first = heading.split()[0]
     turned = "," in heading or len(first) > 1 and first.isupper() and any(c.islower() for c in heading)  # "Short, Nigel", "SHORT Nigel"
@@ -358,6 +359,14 @@ def says_number(text: str, value: str) -> bool:
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
 
 
+def names_row(task: str, label: str, text: str) -> bool:
+    """"The mean daily maximum in July": the task names the row, and only one with a number starts so. Not "since July", "in July or later", a "Jul 15"."""
+    first = lambda x: fields._month((re.findall(r"[^\W\d_]+", x) or [""])[0])  # noqa: E731
+    asked = [(by, fields._month(w), on) for by, w, on in re.findall(r"(?:\b(in|for|during) )?\b([a-z]+)\b(?= ?(or|to|till|until|through|onwards?)?\b|)", task.lower()) if fields._month(w)]
+    return len(asked) == 1 and bool(asked[0][0]) and not asked[0][2] and asked[0][1] == first(label) and sum(
+        first(x) == asked[0][1] and bool(re.search(r"\d", x)) for x in text.split("\n")) == 1
+
+
 def best_by_place(skill: dict) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
     one may well stand first because the list is in that order."""
@@ -367,13 +376,8 @@ def best_by_place(skill: dict) -> bool:
     summary = _low(skill.get("summary"))
     of = {_low(x) for x in best.findall(summary)}
     if of and of <= {_low(x) for x in best.findall(str(el.get("col") or ""))}:  # it is what its column is called
-        pre = _low(spec.get("pre"))
-        acting = acting_params({**skill, "shown": None})
-        lead_gap = re.match(r"^\{(\w+)\}(?!\w)", pre)
-        months = {fields._month(w) for w in re.findall(r"[a-z]+", _GAP.sub(" ", summary))} - {0}
-        month = fields._month(re.split(r"[\d{]", pre)[0].strip())
-        if lead_gap and lead_gap[1] not in acting and not months and set(re.findall(r"\{(\w+)\}", summary)) - acting == {lead_gap[1]} or month and months == {month}:
-            return False  # "the mean daily maximum in July": the task names the row
+        if spec.get("one_row"):
+            return False
         if any(int(n) > 1 for n in re.findall(r"tr\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or ""))):
             return True  # "the highest temperature in {city}" was in the row of July there
     return bool(of and not best.search(" ".join(str(spec.get(k) or "") for k in ("pre", "post", "above", "under", "around")))  # "Lowest price: $100"
@@ -1314,11 +1318,6 @@ class ActionRunner:
         return ActionRunner._read_its(tab, spec, skill, text, values, by_position, exact, before, old)
 
     @staticmethod
-    def _whose(tab: Tab, el: dict | None, answer: str, names: dict[str, str]) -> dict | None:
-        own = {n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}
-        return {**(tab.whose(el, names) or {}), **own} if names else {}
-
-    @staticmethod
     def _read_its(tab: Tab, spec: dict, skill: dict, text: str, values: dict, by_position: bool, exact: bool, before: list[str] | None,
                   old: set[str]) -> tuple[str | None, str, str]:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
@@ -1342,7 +1341,7 @@ class ActionRunner:
                 line |= set(re.findall(r"\{(\w+)\}", post))
         if line:  # unless the page is headed by somebody else, or had their name for a heading and has none now: then the line repeats the search
             heads = [h for _, h in tab.heads()]
-            known = {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how", *_WORD.findall(_low(_GAP.sub(" ", f"{pre} {post} {skill.get('summary') or ''}")))}
+            known = {*_PLAIN, *spec.get("heads", []), *_WORD.findall(_low(_GAP.sub(" ", f"{pre} {post} {skill.get('summary') or ''}")))}
             if any(n in spec.get("headed", []) and _low(values[n]) not in map(_low, heads) or any(somebody_else(h, values[n], known) for h in heads) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
@@ -1371,7 +1370,7 @@ class ActionRunner:
             if "whose" not in spec:  # saved before this was looked at: once more by the model, which saves it anew
                 if got[2] == "position" and "{" + n in typed:
                     return None, "", ""
-            elif "{" + n in typed and not (re.search(r"\{" + n + r"\}", typed) and tab.is_headed([str(v)])):
+            elif "{" + n in typed and not tab.is_headed([str(v)]):
                 return None, "", ""  # nothing by the answer said whose it is; a page that has the whole name for its heading does
         return got
 
@@ -2082,8 +2081,10 @@ class ActionRunner:
             if el := tab.answer_el(a + answer + b, words):
                 el["quoted"] = True
                 break
+        names = {n: v for n, v in params.items() if _a_name(v)}
+        whose = {**(names and tab.whose(el, names) or {}), **{n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}}
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el, "cross": tab.cross(answer, params), "whose": ActionRunner._whose(tab, el, answer, {n: v for n, v in params.items() if _a_name(v)})}
+                "answer_el": el, "cross": tab.cross(answer, params), "whose": whose}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -2448,8 +2449,12 @@ class ActionRunner:
                 return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
         if got.get("whose") is not None:
             answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
-            if headed := [n for n, v in params.items() if any(_low(h) == _low(v) for _, h in out.get("heads") or [])]:
+            heads = [h for _, h in out.get("heads") or []]
+            if headed := [n for n, v in params.items() if any(_low(h) == _low(v) for h in heads)]:
                 answer_spec["headed"] = headed
+            answer_spec["heads"] = sorted({w for h in heads for w in _WORD.findall(_low(_GAP.sub(" ", templatize(h, params))))})[:80]  # "Biography"
+        if names_row(task, fill_in(answer_spec.get("pre") or "", params), out.get("final_text") or ""):
+            answer_spec["one_row"] = True
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]

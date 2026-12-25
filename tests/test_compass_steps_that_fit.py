@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 import pytest
 
 from compass import Compass
-from compass.act_runner import best_by_place
+from compass.act_runner import best_by_place, names_row
 from compass.actions import same_option, title_beside
 from tests.test_compass_actions import Actor
 
@@ -95,9 +95,10 @@ def test_the_highest_when_the_task_names_no_month():
 
 def test_the_highest_of_a_column_is_still_a_superlative():
     el = {"sel": "table > tr:nth-child(3) > td", "col": "mean daily maximum"}
+    assert best_by_place({"summary": "the highest temperature between {a} and {b}", "answer": {"el": {**el, "col": "highest"}, "pre": "{a} "}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the city with the highest mean daily maximum", "answer": {"el": el}, "steps": [], "start_url": "http://x/"})
     assert best_by_place({"summary": "the cheapest hotel", "answer": {"el": {**el, "col": "price"}}, "steps": [], "start_url": "http://x/"})
-    assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 "}, "steps": [], "start_url": "http://x/"})
+    assert not best_by_place({"summary": "mean daily maximum in July", "answer": {"el": el, "pre": "Jul 14.6 ", "one_row": True}, "steps": [], "start_url": "http://x/"})
 
 
 CARS = {"Subaru Outback": ("OLD MODEL Subaru Outback Mar 2021 - Mar 2026 TESTED 2021", "88%"),
@@ -167,30 +168,16 @@ def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):
     assert same_option(a, b) == same
 
 
-def test_best_by_place_does_not_treat_the_or_high_or_acting_param_as_named_row():
-    el = {"sel": "table > tr:nth-child(3) > td", "col": "highest rate"}
-    # "between June and August": the row has the first, and that the page says the last is no reason to call it the only one
-    assert best_by_place({"summary": "the highest temperature in {city} between {start} and {end}", "answer": {"el": {**el, "col": "highest"}, "pre": "{start} "},
-                          "shown": {"end": "August"}, "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
-    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "The Ritz 5 "}, "steps": [], "start_url": "http://x/"})
-    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "High Season 5 "}, "steps": [], "start_url": "http://x/"})
-    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "{city} Jul 117 "},
-                          "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
-    assert best_by_place({"summary": "what is the highest rate in {city}?", "answer": {"el": el, "pre": "City 5 "},
-                          "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
-    assert not best_by_place({"summary": "what is the highest temperature in {city} in {month}?",
-                              "answer": {"el": {"sel": "table > tr:nth-child(7) > td", "col": "highest temperature"}, "pre": "{month} "},
-                              "steps": [{"verb": "fill", "value": "{city}"}], "start_url": "http://x/"})
-
-
-@pytest.mark.parametrize("task, best", [("highest temperature in {city} between June and August", True), ("highest temperature in {city} in June or August", True),
-                                        ("highest temperature in {city} in July and August", True), ("open {city} and tell me the highest temperature in August", False),
-                                        ("highest temperature in {city}, June to August", True), ("highest temperature in {city} in summer (June-August)", True),
-                                        ("highest temperature in {city} in June, July, August", True), ("highest temperature in {city} in August, July", True),
-                                        ("find the highest temperature in August and tell me it for {city}", False), ("highest temperature for aug in {city}", False)])
-def test_a_task_that_names_several_rows_names_none(task, best):
-    el = {"sel": "table > tr:nth-child(3) > td", "col": "Highest"}
-    assert best_by_place({"summary": task, "answer": {"el": el, "pre": "August "}, "steps": [], "start_url": "http://x/"}) is best
+@pytest.mark.parametrize("task, label, its", [
+    ("highest temperature in Oslo in July", "Jul 14.6 ", True), ("open Oslo and tell me the highest temperature in August", "August ", True), ("highest temperature for aug in Oslo", "Aug ", True),
+    ("highest temperature in Oslo between June and August", "June ", False), ("highest temperature in Oslo, June to August", "June ", False), ("highest temperature in Oslo in July, August", "July ", False),
+    ("highest temperature in Oslo since July", "Jul ", False), ("highest temperature in Oslo in July or later", "Jul ", False), ("highest temperature since the start of July", "Jul ", False),
+    ("highest temperature in Oslo from July onwards", "Jul ", False), ("highest temperature for July onwards", "Jul ", False), ("highest temperature in June or in July", "Jul ", False), ("what may be the highest temperature in Oslo", "May ", False), ("highest temperature in Oslo in July", "Oslo Jul ", False),
+    ("highest rate in Oslo", "The Ritz 5 ", False), ("highest rate in Oslo", "High Season 5 ", False), ("lowest fare to Oslo in July", "Flight 2 ", False)])
+def test_when_the_task_names_the_row(task, label, its):
+    rows = "Jan\nJul\nMonth Mean Highest\n" + "\n".join(f"{m} 14.6 27" for m in ("May", "June", "July", "August"))
+    assert names_row(task, label, rows) is its
+    assert not names_row(task, label, rows + "\nJun 7\nJul 15 $70\nAug 3")  # several rows of one month
 
 
 def test_a_search_box_with_suggestions_gets_the_moment_it_needs(site, tmp_path):
@@ -210,8 +197,11 @@ def test_a_search_box_with_suggestions_gets_the_moment_it_needs(site, tmp_path):
         assert again.answer == "0.4" and again.model_calls == 0, again.metadata
 
 
-def test_the_weeks_in_the_chart_of_another_country_are_not_read(site, tmp_path):
-    box = "<div class={}><h4>{} chart</h4><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div>".format
+@pytest.mark.parametrize("box", ["<div class={}><h4>{} chart</h4><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div>",
+                                 "<div class={}><p class=title>{} chart</p><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div>",
+                                 "<div class={}><h4>{} chart</h4><div class=in><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div></div>"])
+def test_the_weeks_in_the_chart_of_another_country_are_not_read(box, site, tmp_path):
+    box = box.format
 
     def page(path, q, asked):
         if "q" not in q:
@@ -228,6 +218,23 @@ def test_the_weeks_in_the_chart_of_another_country_are_not_read(site, tmp_path):
         assert again(e, a, ask.format("Love", "Nicky Thomas"), url).answer is None
 
 
+@pytest.mark.parametrize("options, answer", [("<option value=pro label='Basic XL'>Basic</option><option value=Basic label=Basic>Standard</option><option value=c>Classic</option>", "150"),
+                                             ("<option value=c>24/25</option><option value=pro>2025/26</option><option value=x>26/27</option>", None),
+                                             ("<option value=c>24/25</option><option value=pro>2025/26</option><option value=x>2026/27</option>", None)])
+def test_an_option_is_what_the_list_shows(options, answer, site, tmp_path):
+    def page(path, q, asked):
+        if "m" in q:
+            return f"<h1>Stock</h1><p>In stock: {dict(c='370', pro='220', Basic='150', x='9')[q['m']]}</p>"
+        return f"<form><select name=m aria-label=Model>{options}</select><button>Look up</button></form>"
+    url, _ = site(page)
+    first, then = ("Classic", "Basic") if answer else ("24/25", "25/26")
+    a = Actor([{"steps": [("choose", ("combobox", "Model"), first), ("click", ("button", "Look up"), "")]},
+               {"done": True, "answer": "370", "evidence": "In stock: 370", "expect": "x", "params": {"code": first}}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act(f"how many of model {first} are in stock?", url, fallback=False).learned
+        assert again(e, a, f"how many of model {then} are in stock?", url).answer == answer
+
+
 def test_an_option_whose_value_is_meant_to_the_letter(site, tmp_path):
     def page(path, q, asked):
         if "c" in q:
@@ -240,3 +247,17 @@ def test_an_option_whose_value_is_meant_to_the_letter(site, tmp_path):
     with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
         assert e.act("how many of product code 2024/25 are in stock?", url, fallback=False).learned
         assert again(e, a, "how many of product code 2025/26 are in stock?", url).answer in ("220", None)
+
+
+def test_an_option_goes_by_its_name_before_its_value(site, tmp_path):
+    def page(path, q, asked):
+        if "plan" in q:
+            return f"<h1>Pricing</h1><p>Monthly price: {dict(Basic='$25', b='$10', p='$50')[q['plan']]}</p>"
+        return ("<h1>Plans</h1><form><select name=plan aria-label=Plan><option value=Basic>Basic Plus</option><option value=b>BASIC</option>"
+                "<option value=p>PRO</option></select><button>Check</button></form>")
+    url, _ = site(page)
+    a = Actor([{"steps": [("choose", ("combobox", "Plan"), "PRO"), ("click", ("button", "Check"), "")]},
+               {"done": True, "answer": "$50", "evidence": "Monthly price: $50", "expect": "x", "params": {"plan": "PRO"}}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act("What is the monthly price of the PRO plan?", url, fallback=False).learned
+        assert again(e, a, "What is the monthly price of the Basic plan?", url).answer == "$10"
