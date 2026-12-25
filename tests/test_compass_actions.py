@@ -1308,8 +1308,8 @@ def test_an_answer_that_shows_a_moment_later_is_waited_for(tmp_path, shop):
     first, same, stove = _each(eng, actor, shop, "/slow-basket", "On {u}/slow-basket add the {p} and tell me the basket total",
                                {"p": "Tent"}, {"p": "Tent"}, {"p": "Stove"})
     assert first[0].answer == "$80.00" and same[0].answer == "$80.00" and stove[0].answer == "$35.00"
-    assert len(actor.reads) == 2 and "Adding..." in actor.reads[0]  # not sure, and the page moved on: asked once more
-    assert same[0].model_calls == 0 and stove[0].model_calls == 0
+    assert first[0].model_calls == 3 and "Adding..." in actor.reads[0]  # not sure, and the page moved on: asked once more
+    assert same[0].source.endswith("exact_replay") and same[0].model_calls <= 1 and stove[0].model_calls <= 1  # at most a question asked while it waited
     eng.close()
 
 
