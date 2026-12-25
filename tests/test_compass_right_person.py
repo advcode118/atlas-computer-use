@@ -9,6 +9,7 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 from compass import Compass
+from compass.act_runner import longer_name
 from tests.test_compass_actions import Actor
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -364,3 +365,25 @@ def test_quote_line_under_swapped_name_heading_is_rejected(search, tmp_path):
         who, val = ("Emil Sutovsky", "$799") if "sutovsky" in q.lower() else ("George Paul", "$1199")
         return f"<h2>{who}</h2><p>Quote for {q}: {val}</p>"
     assert repeats(search(body), tmp_path / "c.sqlite", "What is the quote for {}?", ("Emil Sutovsky", "$799"), ["Paul George"], "Emil Sutovsky", "Quote for Emil Sutovsky: $799") == {"Paul George": None}
+
+
+def test_a_line_that_ends_in_a_longer_name_is_about_something_else(search, tmp_path):
+    def body(q: str) -> str:
+        return "<p>17 reviews for Pixel 9</p>" if "pixel" in q.lower() else "<p>42 reviews for iPhone 15 Pro</p>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "How many reviews has {}?", ("Pixel 9", "17"), ["iPhone 15"], "Pixel 9", "17 reviews for Pixel 9") == {"iPhone 15": None}
+
+
+def test_which_headings_name_something_else():
+    known = {"the", "past", "tense", "of", "is", "what", "in", "for"}
+    for h, n in (("iPhone 15 Pro", "iPhone 15"), ("IPHONE 15 PRO", "iPhone 15"), ("Galaxy S24+", "Galaxy S24"), ("Paris, Texas", "Paris"),
+                 ("Son of Nigel Short", "Nigel Short"), ("Return of the Jedi", "Jedi")):
+        assert longer_name(h, n, known), h
+    for h, n in (("What's the past tense of teach? Here's the word you're looking for.", "teach"), ("Weather in Paris", "Paris"),
+                 ("Pixel 9: prices", "Pixel 9"), ("Nigel Short", "Nigel Short")):
+        assert not longer_name(h, n, known), h
+
+
+def test_a_sentence_for_a_heading_is_nobody_else(search, tmp_path):
+    def body(q: str) -> str:
+        return f"<h1>What is the past tense of {q}?</h1><h2>What's the past tense of {q}? Here's the word you're looking for.</h2><p>The past tense of {q} is {dict(forgive='forgave', teach='taught')[q]}.</p>"
+    assert repeats(search(body), tmp_path / "c.sqlite", "What is the past tense of {}?", ("forgive", "forgave"), ["teach"], "forgive", "The past tense of forgive is forgave.") == {"teach": "taught"}
