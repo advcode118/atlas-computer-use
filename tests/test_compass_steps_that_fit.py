@@ -219,3 +219,20 @@ def test_a_link_has_every_word_that_the_task_asks_for(was, name, values, task, s
 def test_a_task_that_names_several_rows_names_none(task, best):
     el = {"sel": "table > tr:nth-child(3) > td", "col": "Highest"}
     assert best_by_place({"summary": task, "answer": {"el": el, "pre": "August "}, "steps": [], "start_url": "http://x/"}) is best
+
+
+def test_a_search_box_with_suggestions_gets_the_moment_it_needs(site, tmp_path):
+    rain = {"Ljubljana": "117.0", "Windhoek": "0.4"}
+
+    def page(path, q, asked):
+        if path.startswith("/city/"):
+            return f"<h1>{path[6:]}</h1><p>Rain in July: {rain[path[6:]]}</p>"
+        return ("<input id=q class=ui-autocomplete-input aria-label=City><button onclick='if (known) location=\"/city/\" + known'>Search</button>"
+                "<script>let known = '', t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => { known = q.value }, 300) }</script>")
+    url, _ = site(page)
+    a = Actor([{"steps": [("fill", ("textbox", "City"), "Ljubljana"), ("click", ("button", "Search"), "")]},
+               {"done": True, "answer": "117.0", "evidence": "Rain in July: 117.0", "expect": "x", "params": {"city": "Ljubljana"}}])
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
+        assert e.act("how much rain has Ljubljana in July?", url, fallback=False).learned
+        again = e.act("how much rain has Windhoek in July?", url, fallback=False)
+        assert again.answer == "0.4" and again.model_calls == 0, again.metadata

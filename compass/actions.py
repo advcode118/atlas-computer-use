@@ -791,20 +791,21 @@ READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Se
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
 _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+|(?<=[\p{L}\p{N}])\+/gu) || [];  // the "S24+" is no "S24"
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
-  const saysAll = (e, v) => { const all = new Set(wordsIn(e.innerText)); return wordsIn(v).every(w => all.has(w)); };
-  const echo = e => /\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b/i.test(e.innerText) && norm(e.innerText).length < 160;
+  const said_ = e => { if (!(e instanceof SVGElement)) return e.innerText; const w = document.createTreeWalker(e, 4), all = []; while (w.nextNode()) all.push(w.currentNode.data); return all.join(' '); };  // the title of a chart is drawn
+  const saysAll = (e, v) => { const all = new Set(wordsIn(said_(e))); return wordsIn(v).every(w => all.has(w)); };
+  const echo = e => /\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b/i.test(said_(e)) && norm(said_(e)).length < 160;
   const kind = e => e.tagName + [...e.classList].filter(c => !/\d/.test(c)).map(c => '.' + c).join('');
   const road = (e, A) => { const p = []; for (; e && e !== A; e = e.parentElement) p.unshift([...e.parentElement.children].indexOf(e)); return p; };
   const walk = (A, p) => { for (const i of p) A = A && A.children[i]; return A; };
   const spots = (A, v) => { const own = [...A.children].filter(c => vis(c) && saysAll(c, v)); return own.length ? own.flatMap(c => spots(c, v)) : [A]; };
   const tight = x => low(x).replace(/\s+/g, '');
-  const ownWords = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => own.has(w)); };
+  const ownWords = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(said_(e)).filter(w => own.has(w)); };
   const exactOrder = (e, v) => ownWords(e, v).join(' ') === wordsIn(v).join(' ');
-  const invForm = e => { const t = norm(e.innerText); return /,/.test(t) || /^\p{Lu}{2,}\b/u.test(t) && /\p{Ll}/u.test(t); };
-  const only = (e, v, inv = true) => { const ew = wordsIn(e.innerText), vw = wordsIn(v);
+  const invForm = e => { const t = norm(said_(e)); return /,/.test(t) || /^\p{Lu}{2,}\b/u.test(t) && /\p{Ll}/u.test(t); };
+  const only = (e, v, inv = true) => { const ew = wordsIn(said_(e)), vw = wordsIn(v);
     if (ew.join(' ') === vw.join(' ')) return true;
     return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
-  const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => !own.has(w)); };
+  const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(said_(e)).filter(w => !own.has(w)); };
   const titled = (v, inv = false) => every('h1').some(h => vis(h) && only(h, v, inv));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 """
@@ -834,7 +835,7 @@ IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE +
     if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
     if (more(x, v).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
     // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
-    return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, v).length <= more(x, v).length && low(y.innerText) !== low(x.innerText)); };
+    return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, v).length <= more(x, v).length && low(said_(y)) !== low(said_(x))); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => w && its(e, w, values[n] || ''))); }"""
 READ_BESIDE_JS = "([value, b]) => {" + _PRELUDE + _BESIDE + " return read(value, b); }"
 
@@ -894,6 +895,12 @@ CHOICES_JS = """e => { const all = [...(e.options || [])], again = e.multiple &&
 # A box or a button that nothing can be typed into: a date for it is picked in the calendar it opens.
 NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(e.tagName) || e.readOnly || ['button', 'submit'].includes(e.type)) &&
   e.tagName !== 'SELECT' && !e.disabled"""
+# A search box that offers names while one types asks for them a moment after the last key (0.3 s in jQuery's), and some know what a button beside
+# it should look for only then: wait until the offers are there, at the most 0.4 s. No other box waits.
+OFFERS_JS = """async e => { const s = e.getAttribute('aria-autocomplete') || '';
+  if (!(e.getAttribute('role') === 'combobox' || /list|both/.test(s) || /autocomplete|typeahead|autosuggest/i.test(e.className))) return;
+  const seen = () => [...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x.getClientRects().length);
+  for (const end = performance.now() + 400; performance.now() < end && !seen();) await new Promise(r => setTimeout(r, 25)); }"""
 # The box with the cursor holds ``value``, and under it stands a list that offers other things only: what was there before the typing.
 STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
   if (!e || !/^(INPUT|TEXTAREA)$/.test(e.tagName) || low(e.value) !== low(value) || !(e.getAttribute('role') === 'combobox' || /list|both/.test(e.getAttribute('aria-autocomplete') || '')) ||
@@ -2488,6 +2495,9 @@ class Tab:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
             self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+            if verb == "fill":
+                with contextlib.suppress(Exception):
+                    self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, OFFERS_JS))
         end = time.monotonic() + 3.0
         while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
             self.on(lambda tab: tab.wait_for_timeout(100))
