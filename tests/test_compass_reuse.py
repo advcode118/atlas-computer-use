@@ -190,6 +190,22 @@ def test_another_part_of_a_film_beside_the_cinema_is_another_film(tmp_path, shop
           "open the cinema {0} and tell me when {1} starts", [(["Odeon Leeds", "Dune"], "18:00", 2), (["Odeon York", "Toy Story"], None, 0)])
 
 
+@pytest.mark.parametrize("task, values, unused, turns, want", [
+    ("I am a man of 40, 185 centimetres tall, and my weight is 104 kg: my BMI?", ["185 centimetres", "104 kg"], "40", [{"done": True, "answer": "30.4", "evidence": "BMI: 30.4"}], "30.4"),
+    ("my son is 12, 150 cm tall and weighs 45 kg: his BMI?", ["150 cm", "45 kg"], "12",
+     [{"steps": [("check", ("checkbox", "Under 18"), ""), ("click", ("button", "Work out"), "")], "last": True}, {"read": {"answer": "18.0", "evidence": "BMI: 18.0"}}], "18.0")])
+def test_a_number_the_route_never_used_leaves_the_last_word_to_the_model(tmp_path, shop, page, task, values, unused, turns, want):
+    page("/bmi", """<input id=h aria-label=Height><input id=w aria-label=Weight><label><input type=checkbox id=c>Under 18</label>
+        <button onclick="o.innerText = 'BMI: ' + (w.value * 10000 / h.value / h.value - (c.checked ? 2 : 0)).toFixed(1)">Work out</button><p id=o></p>""")
+    actor = Router([{"steps": [("fill", ("textbox", "Height"), "178"), ("fill", ("textbox", "Weight"), "82"), ("click", ("button", "Work out"), "")], "last": True,
+                     "params": {"height": "178 cm", "weight": "82 kg"}}, {"read": {"answer": "25.9", "evidence": "BMI: 25.9"}}, *turns], [values])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("what is the BMI of someone 178 cm tall who weighs 82 kg?", f"{shop.url}/bmi", fallback=False).answer == "25.9"
+    r = eng.act(task, f"{shop.url}/bmi", fallback=False)
+    assert (r.answer, r.source) == (want, "action_pieces") and f"They did not use {unused}," in "".join(actor.seen), r.metadata
+    eng.close()
+
+
 def _genre(page, shop):
     page("/books", "<p>Books</p>" + "".join(f"<a href='/book-{n.lower()}'>{n}</a> " for n in ("Dune", "Emma", "Ulysses", "Dracula")))
     for n, g in (("Dune", "sf"), ("Emma", "romance"), ("Ulysses", "novel"), ("Dracula", "horror")):

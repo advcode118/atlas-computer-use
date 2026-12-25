@@ -148,7 +148,7 @@ def test_numbers_and_months_that_go_into_boxes_of_their_own():
     assert [r.get("gap") for r in got] == ["{size:n1of3}", "{size:n2of3}", "{size:n3of3}"], got
     assert month_of("March 2021") == month_of("2021-03") == month_of("03/2021") and month_of("March") is None and month_of("13/2021") is None
     assert same_month("March", "M\u00e4rz") and not same_month("March", "Mai") and same_option("M\u00e4rz", "March", True) and not same_option("Mars", "March") and same_option("Skoda", "\u0160koda") and not same_option("Mali", "Bali")
-    assert [kind_of(v) for v in ("12 April 2027", "feb 2012", "0:44:30", "$27,450", "5 km", "DH8D", "Olea europaea")] == ["day", "month", "time", "number", "number", "code", "words"]
+    assert [kind_of(v) for v in ("12 April 2027", "feb 2012", "0:44:30", "$27,450", "5 km", "185 centimetres", "DH8D", "Olea europaea")] == ["day", "month", "time", "number", "number", "number", "code", "words"]
 
 
 def test_the_name_of_the_site_says_nothing_of_the_task():

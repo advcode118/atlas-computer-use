@@ -62,7 +62,7 @@ def kind_of(value: str) -> str:
         return "month"
     if re.fullmatch(r"\d{1,2}(?::\d{2}){1,2}", v) or clock(v):
         return "time"
-    if re.fullmatch(r"[$\u20ac\u00a3]? ?-?\d[\d.,]*(?: ?(?:%|[^\W\d_]{1,8}))?", v):
+    if re.fullmatch(r"[$\u20ac\u00a3]? ?-?\d[\d.,]*(?: ?(?:%|[^\W\d_]{1,8}))?", v) or counted(v):  # "185 centimetres"
         return "number"
     return "code" if re.search(r"\d", v) else "words"
 
