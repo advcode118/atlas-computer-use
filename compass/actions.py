@@ -33,7 +33,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
@@ -3413,7 +3413,12 @@ def names_in(task: str) -> set[str]:
     """What a task names: its numbers and capitalised words, but for one that only starts a sentence."""
     rest = _URL_IN_TEXT.sub(" ", task)
     starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?:]\s+)([^\W\d_]\w*)", rest)}
-    return {_low(w) for w in re.findall(r"\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+    return {_low(w) for w in re.findall(r"\d+(?:[.,]\d+)+[\w'’-]*|\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
+
+
+def says_name(text: str, name: str) -> bool:
+    """Does the text say a name of the task? A number only as a whole one: "500" is not in "2,500"."""
+    return re.search((r"(?<!\d[.,])" if name[:1].isdigit() else "") + _bounded(name) + (r"(?![.,]\d)" if name[-1:].isdigit() else ""), text, re.I) is not None
 
 
 def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
@@ -3477,7 +3482,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){n}(?!\d)", str(step["target"].get("name") or ""))]
+        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
@@ -3619,11 +3624,12 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
 
 # ---- what a saved route looks like -------------------------------------------------------------------------------------
 
-def _ctx_rx(text: str) -> str:
-    """Literal context, except that numbers may differ (a count, a date, "3.6 - 4" and "2.7 - 2.8") and spaces may vary."""
+def _ctx_rx(text: str, said: Collection[str] = ()) -> str:
+    """Literal context, except that numbers may differ (a count, a date, "3.6 - 4" and "2.7 - 2.8") and spaces may vary.
+    ``said``: numbers the task itself names: "the revenue for 2024" is not in the line of 2025."""
     out = []
     for part in re.split(r"(\d+(?:[.,]\d+)*)", squash(text)):
-        out.append(r"\d+(?:[.,]\d+)*" if part[:1].isdigit() else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
+        out.append(r"\d+(?:[.,]\d+)*" if part[:1].isdigit() and part.replace(",", "") not in said else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
     return "".join(out)
 
 
@@ -3631,7 +3637,7 @@ def _ctx_rx(text: str) -> str:
 _AGE = re.compile(r"\b(?:(?:about |over |almost )?(?:\d+|an?) ?(?:s|m|h|d|w|mo|y|sec|min|hr|second|minute|hour|day|week|month|year)s? ago|just now|yesterday|last (?:week|month|year))\b", re.I)
 
 
-def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str) -> str:
+def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str, said: Collection[str] = ()) -> str:
     """``_ctx_rx`` for a learned context with ``{gaps}``: the task's values must be there as they are (409 is not any
     number), and a space between a word and the answer stays one ("409 Conflict" is not "4xx Client error")."""
     out = []
@@ -3643,10 +3649,10 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str)
         elif i % 2 and fill_in(piece, values) != piece:
             out.append(r"\s*".join(re.escape(w) for w in fill_in(piece, values).split()))
         elif vary and _AGE.search(piece):
-            said = [_ctx_rx(x) for x in _AGE.split(piece)]
-            out.append((r"\s*" if piece[:1].isspace() else "") + (r"\s*(?:" + _AGE.pattern + r"|(?:on )?[a-z]{3} \d{1,2}(?:, \d{4})?)\s*").join(said) + (r"\s*" if piece[-1:].isspace() else ""))
+            ages = [_ctx_rx(x, said) for x in _AGE.split(piece)]
+            out.append((r"\s*" if piece[:1].isspace() else "") + (r"\s*(?:" + _AGE.pattern + r"|(?:on )?[a-z]{3} \d{1,2}(?:, \d{4})?)\s*").join(ages) + (r"\s*" if piece[-1:].isspace() else ""))
         elif vary:
-            out.append((r"\s*" if piece[:1].isspace() else "") + _ctx_rx(piece) + (r"\s*" if piece[-1:].isspace() else ""))
+            out.append((r"\s*" if piece[:1].isspace() else "") + _ctx_rx(piece, said) + (r"\s*" if piece[-1:].isspace() else ""))
         else:
             out.append(r"\s*".join(re.escape(w) for w in re.split(r"\s+", piece)))
     edge = squash(fill_in(template, values))
@@ -4119,9 +4125,10 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
         if len({_low(x) for x in lines}) != 1:
             return None, ""
     if spec.get("kind") == "pattern":
+        said = spec.get("said") or ()
         for vary in (False, True):  # the same numbers around it first; then they may differ (a count, a date)
-            rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +
-                            _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post") + r"(?:\[\d+\])*$", re.I)
+            rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre", said=said) + r"\s*(\S.*?)\s*" +
+                            _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post", said=said) + r"(?:\[\d+\])*$", re.I)
             every = [(m.group(1).strip(), x) for x in lines if (m := rx.match(x)) and m.group(1).strip()]
             if spec.get("aside") and not vary and every and re.search(r"\d", every[0][0]):  # only right under it is it about the same thing
                 under = line_under([every[0][1], 1], text, {})
@@ -4200,7 +4207,7 @@ def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str],
         keep = lambda x: rx.sub(lambda m: exact[m[0]], x) if isinstance(x, str) else [keep(v) for v in x] if isinstance(x, list) else {k: keep(v) for k, v in x.items()} if isinstance(x, dict) else x  # noqa: E731
         start, answer_spec = keep(start), keep(answer_spec)
         steps = [{**keep(s), **({"value": s["value"]} if s.get("calendar") else {})} for s in steps]
-    body = json.dumps([site, summary, steps], sort_keys=True)
+    body = json.dumps([site, start, summary, steps], sort_keys=True)
     return {
         "skill_id": "act_" + hashlib.sha256(body.encode()).hexdigest()[:16],
         "site": site,

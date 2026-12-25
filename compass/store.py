@@ -68,8 +68,14 @@ def _site_of_url(url: str) -> str:
     return registrable(host) if host else ""
 
 
+def page_in(url: str) -> str:
+    """The part after # where it says which page of the site it is ("#/west"), not a place on the page ("#prices")."""
+    part = urlsplit((url or "").strip()).fragment
+    return "#" + part if part[:1] in ("/", "!") else ""
+
+
 def goal_key(task: str, start_url: str = "", commit_approved: bool = False) -> str:
-    norm_url = (start_url or "").strip().split("#", 1)[0].rstrip("/")
+    norm_url = ((start_url or "").strip().split("#", 1)[0].rstrip("/") + page_in(start_url)).rstrip("/")
     payload = [STORE_VERSION, squash(task), norm_url, bool(commit_approved)]
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode("utf-8")).hexdigest()[:32]
 
