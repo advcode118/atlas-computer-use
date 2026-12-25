@@ -393,3 +393,15 @@ Kept: the second version. Reading stays 2 points under the rule; it is kept all 
 **The spend file slowed every measured call down.** It held all 27,000 calls and was read and written twice for each new one: 0.25 s a call by now. Both tools of the blind sets paid it for every call (set 25: about 0.4 s of a repeat of Compass, and more for Browser Use, which makes more calls), so without it the ratio would have been slightly lower, not higher. The calls now stand in a file of their own that is only added to: 0.006 s.
 
 - **Reading early.** After the last step Compass watches the page for the answer line, for up to 1.5 s in a repeat and 4 s in a first visit, and only then asks the model to read it. In slow repeats of set 25 the page had by then stood still for 1.6 to 1.9 s. The question can go out after 0.25 s of standing still, while the page is watched on. The reply counts only if the page is the same to the letter when the watching ends; otherwise the question is asked again as before, and the first one is paid for nothing (about $0.001, at most two a run). Rule set beforehand, on the replays of sets 21, 23, 24 and 25: no wrong answer, no repeat lost, and at least 0.8 s less in runs where the model reads the page, with at most a third of the early questions wasted.
+
+Measured without spending anything: the recorded steps of the four sets on the live sites, with a stand-in that takes 1.46 s to read (the mean of the shorter form), early reading on and off at the same moment.
+
+| Set | Repeats in which the page is read | Asked early, used / wasted | Time saved in them, mean |
+|---|---|---|---|
+| 21 | 3 | 3 / 0 | 1.38 s |
+| 23 | 3 | 3 / 0 | 1.00 s |
+| 24 | 6 | 2 / 2 | 0.15 s |
+| 25 | 5 | 5 / 0 | 1.23 s |
+| All | 17 | 13 / 2 | 0.83 s |
+
+Kept: 0.83 s (rule: 0.8), 13% wasted (rule: a third at most), every answer the same with and without it, no repeat lost. In four of the set 24 repeats there was nothing to wait for, so nothing to save. A repeat that needs no model is not changed by this.

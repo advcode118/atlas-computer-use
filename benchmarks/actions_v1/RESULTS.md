@@ -10,6 +10,8 @@ Bars: (1) at least as accurate as Browser Use, (2) first visit within 1.25x of i
 
 **Costs in sets 1 to 10 are somewhat too low for both tools.** OpenAI charges 25% extra for text it writes to its prompt cache, and the ledger did not count that until set 11. From later runs, the effect is about +20% on a Compass model call and +13% on a Browser Use one.
 
+**The spend record slowed both tools down in the later sets** (found 25 December 2026). It was one file, read and written twice for each model call, and it had grown to 27,000 calls: 0.25 s a call by set 25. Browser Use makes more calls, so it lost more by it: without it, the time ratios of the later sets would be slightly lower than shown. It takes 0.006 s a call from set 26 on.
+
 The main result for 1.2.0 is [set 19](#set-19-every-bar-passed-two-wrong-answers-on-repeats); 1.2.0 also has a fix for its two wrong answers, made after the run. The main result for 1.1.2 is [set 11](#set-11-the-main-result-for-112). Sets 1 to 9 describe 1.1.1.
 
 | Set | Pairs | Compass right / wrong | Browser Use right / wrong / unsure | First visit speed | Repeat speed | Repeat cost | Total cost | What the traces showed |
