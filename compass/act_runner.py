@@ -28,6 +28,7 @@ from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
 from compass.actions import (
+    check_after,
     AMOUNT,
     ALL_VERBS,
     DISMISS,
@@ -130,7 +131,7 @@ from compass.spend import BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
-from compass.guards import only_reads
+from compass.guards import OPENED_ACTS, only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -285,6 +286,31 @@ def straight_there(steps: list[dict], start_url: str) -> list[dict]:
             for s in before) or not gaps([s.get("value") for s in before]) <= gaps(steps[at]["value"]):
         return steps
     return [{**steps[at], "before": ""}, *steps[at + 1:]]
+
+
+def shortcut(skill: dict, values: dict[str, str], exact: bool) -> tuple[int, str] | None:
+    """The page that the first steps of a route only lead to, when its address holds all that was typed and chosen for it: how many
+    steps that saves, and the address. With another value only once a run that did the steps came to the address so made (``proved``).
+    Only where that showed the same when the route was learned (``straight``)."""
+    gaps = lambda *xs: set(re.findall(r"\{(\w+)", json.dumps(xs)))  # noqa: E731
+    was = skill.get("with") or {}
+    known = set(values) if exact else {n for n, v in values.items() if was.get(n) == same_text(_low(v))} | set(skill.get("proved") or [])
+    best, said, typed = None, set(), set()
+    for n, step in enumerate(skill["steps"] if skill.get("straight") and "pieces" not in skill else [], 1):
+        t, to = step.get("target") or {}, step.get("opens") or ""
+        if step["verb"] not in ("fill", "choose", "press", "click", "goto") or step["verb"] in ("click", "goto") and not to or t.get("type") == "password" or any(
+                step.get(k) for k in ("sends", "commits", "asks", "of", "value_from_page", "target2", "calendar")):
+            break
+        said |= gaps(step.get("value"), t.get("name"), t.get("near"))
+        typed |= {_low(step["value"])} if step["verb"] in ("fill", "choose") and not gaps(step["value"]) else set()
+        if to and "{*}" not in to and said <= gaps(to) <= known and typed <= {_low(x) for x in re.split(r"[/?&=#]", unquote_plus(to))} and not any(
+                re.search(r"[&#?%+=/]", str(values.get(g) or "&")) for g in gaps(to)):
+            best = n, fill_in(to, values)
+    return best
+
+
+def same_address(a: str, b: str) -> bool:
+    return site_of(a) == site_of(b) and _decoded(_path_key(a)) == _decoded(_path_key(b))
 
 
 # What a site says when it shows something else than what was asked for.
@@ -549,8 +575,8 @@ class ActionRunner:
                 trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
-                    if tab.picked and learn and login is None:
-                        self._keep_picks(skill, tab.picked)
+                    if (tab.picked or tab.way) and learn and login is None:
+                        self._keep_picks(skill, tab.picked, tab.way)
                     if how == "routed" and learn and login is None:
                         self._also_said(skill, task, values)
                     if how not in ("exact", "related") and learn:
@@ -894,7 +920,53 @@ class ActionRunner:
         start = fill_in(skill.get("start_url") or "", values)
         return _low(_path_key(start) + page_in(start)) == _low(_path_key(url) + page_in(url)) and site_of(start) == site_of(url)
 
-    def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
+    def _go_straight(self, web: Web, skill: dict, values: dict, n: int, to: str, trace: Trace) -> Tab | None:
+        """Open the page that the first ``n`` steps lead to. None when it does not come as the last of them left it."""
+        t0, home, tab, ok = time.monotonic(), fill_in(skill["start_url"], values), None, False
+        try:
+            if self._ahead is None:
+                tab = Tab(web, to, brisk=True, download_dir=self.download_dir)
+            else:
+                (tab := self._open(web, home)).act("goto", "", to)
+            tab.brisk, step = True, skill["steps"][n - 1]
+            ok = tab.status() < 400 and same_address(tab.url(), to) and tab.wait_until(lambda u, t: check_after(step, u, t, values), 3.0, quiet_s=1.0)
+            tab.start_url, tab.start_text, tab.straight = home, "", True
+        except (PageError, NeedsApproval):
+            pass
+        trace.add(verb="goto", value=to, ok=ok, check="passed" if ok else "no_change", how="straight there", ms=round((time.monotonic() - t0) * 1000), url=self._url(tab) if tab else to)
+        if ok:
+            return tab
+        if tab is not None:
+            tab.close()
+        return None
+
+    def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None, **how: Any):
+        """``_follow`` a route. What goes wrong on the way straight there may be right with every step, and then it keeps to those."""
+        got = self._follow(web, skill, values, trace, alts, **how)
+        if not got[1] and got[0] is not None and got[0].straight and got[2] not in ("approval", "frozen", "external"):
+            got[0].close()
+            trace.failed_at, trace.failure = None, ""
+            got = self._follow(web, {**skill, "straight": False}, values, trace, alts, **how)
+            if got[1]:
+                got[0].way = {"straight": False}
+        return got
+
+    def _same_straight(self, skill: dict, values: dict, out: dict) -> bool:
+        """Does the route come to the same without its first steps? A site may have kept something of them that its address does not say."""
+        skill, web, tab = {**skill, "straight": True}, None, None
+        if any(s.get(k) for s in skill["steps"] for k in ("sends", "commits", "asks")) or not shortcut(skill, values, True):
+            return False
+        try:
+            web = Web(f"{self._task} {skill['start_url']}", deadline=time.monotonic() + 10.0, fresh=True, choice=self.eng.browser)
+            tab, ok, _why, answer, *_ = self._follow(web, skill, values, Trace(mode="replay", task_hash="", site=skill["site"], start_url=skill["start_url"], planned_steps=0), exact=True)
+            return tab is not None and tab.straight and (ok and _low(answer) == _low(out["answer"]) or not ok and same_text(tab.state()[1]) == same_text(out.get("final_text") or ""))
+        except Exception:  # noqa: BLE001 - then it keeps to its steps
+            return False
+        finally:
+            if web is not None:
+                web.close()
+
+    def _follow(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
                 by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False,
                 early: Callable[[Tab, str, str, str], None] | None = None):
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
@@ -907,8 +979,13 @@ class ActionRunner:
         try:
             t0 = time.monotonic()
             on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
+            first, straight = not start, None
             if tab is None:
-                tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
+                way = None if begin or account else shortcut(skill, values, exact)
+                if way and (self._ahead is None or way[0] > 2):  # else the start page is open by now, and as quick
+                    tab = straight = self._go_straight(web, skill, values, *way, trace)
+                    start = way[0] if straight else 0
+                tab = tab or self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
                 tab.brisk = True
                 if account:
                     tab.account = account
@@ -932,12 +1009,12 @@ class ActionRunner:
                     is_title(v, tab.head()) for v in values.values()):
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
-        if not start:
+        if first:
             if no_such_part(skill, values) or other_make(skill.get("makes") or {}, values, self._task) or any(
                     len({_low(values.get(n)) for n in names}) > 1 for names in skill.get("alike") or []):
                 trace.failed_at, trace.failure = 0, "off_route"
                 return tab, False, "off_route", None, "", skill
-            tab.stood = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
+            tab.stood = [] if straight else [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
         before, i = tab.stood, start
         boxes = [n for n, s in enumerate(skill["steps"]) if s["verb"] in ("fill", "choose")]
         shows = lambda text: [x for x in text.split("\n") if not any(x.startswith(f"Box {json.dumps(n, ensure_ascii=False)}:") for n in typed_in)]  # noqa: E731
@@ -947,7 +1024,7 @@ class ActionRunner:
         if start and (led := (skill["steps"][start - 1].get("after") or {}).get("url")):
             landed = (led, tab.url())
         asis = not start
-        follow = start > 0  # once a link chosen by a task value was followed, ids in addresses follow that value
+        follow = any(chosen_by_task(s) for s in skill["steps"][:start]) if straight else start > 0  # once a link chosen by a task value was followed, ids in addresses follow that value
         while i < len(skill["steps"]):
             step = skill["steps"][i]
             # other saved routes that did exactly this so far and this step too, but saw something else come of it
@@ -1036,6 +1113,9 @@ class ActionRunner:
                 return tab, False, "off_route", None, "", skill
             follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
                 step["after"]["url"], tab.state()[0], values)
+            if step.get("opens") and not exact and same_address(tab.url(), fill_in(step["opens"], values)):  # another value makes its address
+                tab.way = {"proved": sorted({*(skill.get("proved") or []), *re.findall(r"\{(\w+)", step["opens"])} - {
+                    n for n, v in values.items() if n not in (skill.get("proved") or []) and (skill.get("with") or {}).get(n) == same_text(_low(v))})}
             if info.get("branch") is not None:
                 skill = twins[info["branch"]]  # carry on along the branch the page took
                 trace.steps[-1]["branch"] = skill["skill_id"]
@@ -1116,7 +1196,7 @@ class ActionRunner:
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
             if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for c in cands):
                 break  # nothing more is coming that makes it the page it was
-            still = early and (lambda u, t: early(tab, self._repair_hint(skill, trace, "answer_missing", tab), u, t))
+            still = early and not straight and (lambda u, t: early(tab, self._repair_hint(skill, trace, "answer_missing", tab), u, t))
             if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic(), still=still):  # noqa: B023
                 break
         if first:
@@ -1185,8 +1265,9 @@ class ActionRunner:
         """A saved step on the element that was said to be the one meant."""
         return {**step, "target": {**target, "name": templatize(target.get("name") or "", values), "near": templatize(target.get("near") or "", values)}, "picked": True}
 
-    def _keep_picks(self, skill: dict, picked: dict[int, tuple[str, dict]]) -> None:
-        """What a thing is called on this page, for the next task that names it."""
+    def _keep_picks(self, skill: dict, picked: dict[int, tuple[str, dict]], way: dict | None = None) -> None:
+        """What a thing is called on this page, for the next task that names it. ``way``: what was found out of the way straight there."""
+        skill.update(way or {})
         picks = dict(skill.get("picks") or {})
         for i, (who, step) in picked.items():
             picks[who] = {**picks.pop(who, {}), str(i): step["target"]}
@@ -2038,6 +2119,7 @@ class ActionRunner:
                 row["_choice"] = tab.choice(sel)
             sent_before, was = len(tab.sent), tab.cleared
             tab.begins = []
+            doc = (tab._was or [None] * 4)[3]
             try:
                 tab.act(verb, sel, value, sel2)
             except Gone:  # drawn again a moment ago: nothing was done yet
@@ -2059,6 +2141,7 @@ class ActionRunner:
                     row["code"] = own if _low(own) != _low(text) else ""
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
+            row["_opened"] = None not in (doc, now := (tab._was or [None] * 4)[3]) and doc != now  # a new page, not the same one changed
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
@@ -2422,7 +2505,7 @@ class ActionRunner:
                 named = {_low(v) for v in params.values() if len(v) > 2 and _low(v) not in name}
                 if row.get("url_after") in {r.get("url_before") for r in out["recorded"][:at]}:
                     step["of"] = beside.get("page")
-                elif (row["verb"] == "click" and target or row.get("linked")) and (
+                elif (row["verb"] == "click" and target or row.get("linked")) and not beside.get("form") and (
                         "{" not in str((target or {}).get("name") or step["value"]) and not says_name(task, name)
                         or any(says_name(task, n) or any(says_name(n, v) for v in named) for n in {_low(n) for n in beside.get("names") or []} - opened if len(n) > 2)):
                     step["of"] = beside.get("of")
@@ -2477,6 +2560,9 @@ class ActionRunner:
             placed |= set(re.findall(r"\{(\w+)(?::\w+)?\}", own))
             if row["verb"] == "goto" and _one_thing(value, list(params.values())):
                 step["one_thing"] = True
+            if row.get("_opened") and site_of(row["url_after"]) == site_of(url) and not OPENED_ACTS.search(urlsplit(row["url_after"]).path) and not any(
+                    x in unquote_plus(row["url_after"]) for x in typed_secrets):
+                step["opens"] = without_tokens(address(row["url_after"].partition("#")[0]))
             if target2:
                 step["target2"] = target2
             if from_page:
@@ -2514,6 +2600,8 @@ class ActionRunner:
                             secret_params=secret)
         if best_by_place(skill, True):
             skill["answer"]["page"] = same_text(out.get("final_text") or "")
+        if any(s.get("opens") for s in steps):
+            skill["with"] = {n: same_text(_low(v)) for n, v in params.items() if n not in secret}
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
@@ -2549,6 +2637,7 @@ class ActionRunner:
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
             skill["fixed"] = sorted(fixed.values())
+        skill["straight"] = self._same_straight(skill, params, out)
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
         if spans is not None:

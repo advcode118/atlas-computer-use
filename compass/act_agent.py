@@ -953,8 +953,8 @@ class AgentActions:
             store.mark_action_skill(skill["skill_id"], True)
             if skill.get("read_at"):  # read for this one page: nothing new is known of the route
                 how = "related"
-            if tab.picked and getattr(web, "login", None) is None:
-                self.runner._keep_picks(skill, tab.picked)
+            if (tab.picked or tab.way) and getattr(web, "login", None) is None:
+                self.runner._keep_picks(skill, tab.picked, tab.way)
             if how in ("routed", "template"):
                 self.runner._also_said(skill, task, values)
             if how not in ("exact", "related", "likely"):
