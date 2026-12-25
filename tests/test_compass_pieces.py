@@ -510,14 +510,15 @@ def test_opening_what_the_task_names_or_sending_a_form_is_no_pick(tmp_path, shop
     ("<label><input type=radio name=a onchange=\"show('{x}')\">{x}</label> {y}%", ("check", ("radio", "{x}"), "")),
     ("<button onclick=\"show('{x}')\">{x}</button> {y}%", ("click", ("button", "{x}"), "")),
     ("<a href=/w/{x}>{x}</a> {y}%", ("press", ("link", "{x}"), "Enter")),
-], ids=["ticked", "opened in place", "Enter on a link"])
+    ("<button onclick=\"show('{x}')\">Close {x}</button> {y}%", ("click", ("button", "Close {x}"), "")),
+], ids=["ticked", "opened in place", "Enter on a link", "named like a banner"])
 def test_a_pick_after_the_offers_were_opened_on_the_same_page_is_looked_at_again(tmp_path, shop, page, draw, step):  # noqa: F811
     def world(*rates):
         page("/w", "<h1>Accounts</h1><button onclick=\"document.getElementById('o').hidden=false\">Show offers</button><div id=o hidden>" + "".join(
             f"<p>{draw.format(x=x, y=y)}</p>" for x, y in zip(("Rye", "Naan"), rates)) + "</div><p id=f></p><script>function show(x) { document.getElementById('f').textContent = 'Fee: $' + x.length }</script>")
     for x in ("Rye", "Naan"):
         page(f"/w/{x}", f"<h1>{x}</h1><p>Fee: ${len(x)}</p>")
-    pick = lambda x: {"steps": [(step[0], (step[1][0], x), step[2])], "expect": "Fee: {answer}", "answer": f"${len(x)}"}  # noqa: E731
+    pick = lambda x: {"steps": [(step[0], (step[1][0], step[1][1].format(x=x)), step[2])], "expect": "Fee: {answer}", "answer": f"${len(x)}"}  # noqa: E731
     world(9, 2)
     eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Show offers"), "")]}, pick("Rye"), pick("Naan")]))
     for want, calls in (("$3", 2), ("$3", 0), ("$4", 1)):
@@ -525,4 +526,57 @@ def test_a_pick_after_the_offers_were_opened_on_the_same_page_is_looked_at_again
             world(2, 9)
         r = eng.act(f"On {shop.url}/w: what is the fee for the account paying over 8% interest?", f"{shop.url}/w", fallback=False)
         assert (r.answer, r.model_calls) == (want, calls), r.metadata
+    eng.close()
+
+
+def test_after_a_repair_the_rest_of_the_same_task_is_still_held_to_its_pages(tmp_path, shop, page):  # noqa: F811
+    """The list has another address by now, which the saved step after the repaired one does not know."""
+    def world(n, naan, at):
+        page("/w", f"<h1>Welcome</h1><p>Visitor {n}</p><a href={at}>List</a>")
+        page(at.partition("?")[0], f"<h1>List</h1><p><a href=/w/rye>Rye</a> 9 mg</p><p><a href=/w/naan>Naan</a> {naan} mg</p>")
+    page("/w/rye", "<h1>Rye</h1><p>Protein: 3 g</p>")
+    page("/w/naan", "<h1>Naan</h1><p>Protein: 4 g</p>")
+    click = lambda n, **k: {"steps": [("click", ("link", n), "")], **k}  # noqa: E731
+    world(1, 7, "/w/list")
+    eng = _eng(tmp_path, Actor([click("All"), click("Rye", expect="Protein: {answer}", answer="3 g"), click("All", note="SAVED: All"), click("Naan", expect="Protein: {answer}", answer="4 g")]))
+    page("/w", "<h1>Welcome</h1><p>Visitor 1</p><a href=/w/list>All</a>")
+    ask = lambda: eng.act(f"On {shop.url}/w how much protein has the food with the most iron?", f"{shop.url}/w", fallback=False)  # noqa: E731
+    assert ask().answer == "3 g"
+    world(2, 14, "/w/list?v=2")
+    page("/w", "<h1>Welcome</h1><p>Visitor 2</p><a href='/w/list?v=2'>All</a>")
+    r = ask()
+    assert r.answer == "4 g", r.metadata
+    eng.close()
+
+
+def test_a_button_beside_the_box_of_a_form_is_a_pick_too(tmp_path, shop, page):  # noqa: F811
+    def world(rye, naan):
+        page("/w", "<h1>Accounts</h1><form><input aria-label=City><button>Search</button>" + "".join(
+            f"<p><button type=button onclick=\"document.getElementById('f').textContent='Fee: ${len(x)}'\">{x}</button> {y}%</p>" for x, y in (("Rye", rye), ("Naan", naan))) + "</form><p id=f></p>")
+    world(9, 2)
+    pick = lambda x, *first: {"steps": [*first, ("click", ("button", x), "")], "expect": "Fee: {answer}", "answer": f"${len(x)}"}  # noqa: E731
+    eng = _eng(tmp_path, Actor([pick("Rye", ("fill", ("textbox", "City"), "Boston")), pick("Naan")]))
+    for want in ("$3", "$3", "$4"):
+        if want == "$4":
+            world(2, 9)
+        r = eng.act(f"On {shop.url}/w with city Boston: what is the fee for the account paying over 8%?", f"{shop.url}/w", fallback=False)
+        assert r.answer == want, r.metadata
+    eng.close()
+
+
+def test_the_same_task_with_its_route_named_by_the_agent_is_the_same_task(tmp_path, shop, page):  # noqa: F811
+    def world(rye, naan):
+        page("/w", "<h1>Accounts</h1>" + "".join(f"<p><a href=/w/{n.lower()}>{n}</a> {v}%</p>" for n, v in (("Rye", rye), ("Naan", naan))))
+    world(9, 2)
+    page("/w/rye", "<h1>Rye</h1><p>Fee: $3</p>")
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Rye"), "")], "expect": "Fee: {answer}", "answer": "$3"}]))
+    say = f"On {shop.url}/w: what is the fee for the account paying over 8%?"
+    r = eng.act(say, f"{shop.url}/w", fallback=False)
+    assert r.answer == "$3"
+    world(2, 9)
+    agent = AgentActions(eng)
+    for sid in ("", eng.store.all_action_skills()[0]["skill_id"]):
+        out = agent.start(say, f"{shop.url}/w", skill_id=sid)
+        assert out["status"] == "driving" and not out.get("answer"), out
+        agent.close(out["session_id"])
     eng.close()

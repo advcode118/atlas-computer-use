@@ -596,7 +596,7 @@ class ActionRunner:
                         acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
                         prefix.append(acted)
                     trace.mode = "repair"
-                    rest = [{**fill_in(s, values), **({"of": s["same"]} if how == "exact" and s.get("same") else {})} for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous", "list_changed") else []
+                    rest = [{**fill_in(s, values), "stay": how == "exact" and (s.get("of") or s.get("same"))} for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous", "list_changed") else []
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
                                      like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
@@ -808,7 +808,7 @@ class ActionRunner:
             target, verb = step.get("target") or {}, step["verb"]
             if verb == "keep" or step.get("look") or step.get("old") and not text:
                 text = "?"
-            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page", "of") if step.get(k)}
+            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page", "of", "stay") if step.get(k)}
             if verb == "goto" and text != "?":
                 was, to = step["value"], text or step["value"]
                 if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
@@ -836,7 +836,8 @@ class ActionRunner:
         while plan and plan[0][1] != "?":
             step, text = plan.pop(0)
             verb, el = step["verb"], None
-            if step.get("of") and not text and _path_key(tab.url()) == step.get("before") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
+            was = step.get("stay") or not text and _path_key(tab.url()) == step.get("before") and step.get("of")
+            if was and not tab.wait_until(lambda _u, t: same_text(t) == was, 2.0):  # noqa: B023
                 plan.insert(0, (step, "?"))
                 return False, None
             if step.get("target"):
@@ -2423,9 +2424,10 @@ class ActionRunner:
             # No word may say so ("the account paying over 8%"). When the same is asked again, what the task does not name is taken
             # only on a page that says what it said, and so is one of those it compares, and what follows on a page that was left again.
             said = _low((row["verb"] != "choose" and (row.get("target") or {}).get("name")) or value)
-            again = row.get("url_after") != row.get("url_before") and row.get("url_after") in {r.get("url_before") for r in out["recorded"][:at]}
+            to = without_tokens(address(_path_key(row.get("url_after") or "")))
+            again = to != step["before"] and to in {s.get("before") for s in steps}
             if again or (row["verb"] in ("click", "check", "choose") or row.get("linked") or row["verb"] == "press" and (target or {}).get("role") in ("link", "button")) and not (
-                    row.get("_own") or DISMISS.search(said) and not step["after"].get("url")) and (not said or not says_name(task, said) or A_PICK.search(task) or _COMPARES.search(task)):
+                    row.get("_own") or DISMISS.fullmatch(said) and not step["after"].get("url")) and (not said or not says_name(task, said) or A_PICK.search(re.sub("(?i)interest", "", task)) or _COMPARES.search(task)):
                 step["same"] = row.get("_from")
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}

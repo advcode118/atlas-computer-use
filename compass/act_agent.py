@@ -845,6 +845,9 @@ class AgentActions:
         unknown = {n: str(v) for n, v in values.items() if str(v) and n not in vals and v not in vals.values() and not as_said(str(v), fixed)}
         if unknown:
             return ({**skill, "unused": unknown}, vals, "ahead") if only_reads(skill) else (None, {}, "")
+        same = self.runner._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
+        if same[2] == "exact" and same[0]["skill_id"] == skill_id and same[1] == vals:
+            return same
         # from its own start page, wherever the client would have begun
         return skill, vals, "template" if self._asks_same(skill, task, vals) else "routed"
 

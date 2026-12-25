@@ -854,9 +854,9 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
   return !!top && top !== e && e.closest('label').contains(top); }"""
 ITS_LABEL = "e => e.closest('label') || e.labels[0]"
 
-# Is it the only button of a form that one of the values ``put`` in by this run stands in?
-OWN_FORM_JS = """(e, put) => !!e.form && [...e.form.elements].filter(x => ['submit', 'image'].includes(x.type)).length === 1 && [...e.form.elements].some(x =>
-  x !== e && x.type !== 'hidden' && !x.readOnly && [x.value, (x.selectedOptions || [])[0]?.text].some(v => v && put.includes(v.replace(/\\s+/g, ' ').trim().toLowerCase())))"""
+# What stands in the boxes of the form that this is the only button of.
+OWN_FORM_JS = """(e) => { const its = e.form ? [...e.form.elements] : [], sends = its.filter(x => ['submit', 'image'].includes(x.type));
+  return sends.length === 1 && sends[0] === e ? its.filter(x => x !== e && x.type !== 'hidden' && !x.readOnly && typeof x.value === 'string').map(x => x.value) : []; }"""
 
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
 OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -2198,7 +2198,7 @@ class Tab:
     def sends_own(self, sel: str) -> bool:
         """Does the button at ``sel`` send a form that this run filled in?"""
         with contextlib.suppress(Exception):
-            return bool(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, OWN_FORM_JS, sorted(self._entered))))
+            return any(x and _low(x) in self._entered for x in self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, OWN_FORM_JS)))
         return False
 
     def catch_up(self, most_s: float = 8.0) -> None:
