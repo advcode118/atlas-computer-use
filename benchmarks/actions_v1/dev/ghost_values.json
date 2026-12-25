@@ -143,5 +143,13 @@
   "h11_car_safety_01": ["Subaru Outback", "2021"],
   "h11_car_safety_03": ["Isuzu D-MAX", "2022"],
   "h11_car_safety_04": ["Skoda Kodiaq", "2017"],
-  "h11_car_safety_05": ["kia carnival", "2021"]
+  "h11_car_safety_05": ["kia carnival", "2021"],
+  "h6_fide_id_01": ["Emil Sutovsky"],
+  "h6_fide_id_03": ["Pia Cramling"],
+  "h6_fide_id_04": ["Matthew Sadler"],
+  "h6_fide_id_05": ["jonathan rowson"],
+  "h2_take_home_01": ["37500", "2025/26"],
+  "h2_take_home_03": ["46850", "2025/26"],
+  "h2_take_home_04": ["29400", "2025/26"],
+  "h2_take_home_05": ["63200", "25/26"]
 }
