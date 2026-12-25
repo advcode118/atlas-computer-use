@@ -190,6 +190,28 @@ def test_another_part_of_a_film_beside_the_cinema_is_another_film(tmp_path, shop
           "open the cinema {0} and tell me when {1} starts", [(["Odeon Leeds", "Dune"], "18:00", 2), (["Odeon York", "Toy Story"], None, 0)])
 
 
+def test_an_amount_over_a_thousand_is_typed_as_a_box_for_numbers_takes_it(tmp_path, shop, page):
+    page("/tax", """<form action=/tax><input name=p aria-label=Price type=number><button>Work out</button></form><p id=o></p>
+        <script>const p = new URLSearchParams(location.search).get('p'); if (p) o.innerText = 'Tax due: ' + p / 10</script>""")
+    actor = Router([{"steps": [("fill", ("textbox", "Price"), "385000"), ("click", ("button", "Work out"), "")], "last": True, "params": {"price": "\u00a3385,000"}},
+                    {"read": {"answer": "38500", "evidence": "Tax due: 38500"}}], [["\u00a31,200,000"], ["\u00a3900"], ["750,000"]])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("what is the tax on a house of \u00a3385,000?", f"{shop.url}/tax", fallback=False).answer == "38500"
+    for task, want in (("tax on a house of \u00a31,200,000?", "120000"), ("the tax if I pay \u00a3900 for it", "90"), ("house for 750,000, tax?", "75000")):
+        r = eng.act(task, f"{shop.url}/tax", fallback=False)
+        assert (r.answer, actor.calls) == (want, 1), (task, r.metadata)
+    eng.close()
+
+
+def test_what_the_model_looks_for_is_shown_when_a_long_page_is_cut(tmp_path, shop, page):
+    page("/mixer", "<h1>Mixer</h1>" + "".join(f"<p>Review {i}: a fine thing, and it went well with the rest of what we have here</p>" for i in range(400)) + "<p>Height: 40 cm</p><p>Width: 38 cm</p><p>Weight: 9 kg</p><p>Depth: 33.5 cm</p>")
+    actor = Actor([{"steps": [("scroll", None, "Depth:")]}, {"done": True, "answer": "33.5 cm", "evidence": "Depth: 33.5 cm"}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act("how many cm deep is the mixer?", f"{shop.url}/mixer", fallback=False).answer == "33.5 cm"
+    assert "Depth: 33.5" not in actor.seen[0] and "Depth: 33.5" in actor.seen[1]
+    eng.close()
+
+
 def _genre(page, shop):
     page("/books", "<p>Books</p>" + "".join(f"<a href='/book-{n.lower()}'>{n}</a> " for n in ("Dune", "Emma", "Ulysses", "Dracula")))
     for n, g in (("Dune", "sf"), ("Emma", "romance"), ("Ulysses", "novel"), ("Dracula", "horror")):
