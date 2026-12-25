@@ -46,6 +46,11 @@ def click(name, role="button"):
     ("<button onclick=\"{}\">Go</button>".format(SEND.format("/api/orders", "POST")), click("Go")),
     ("<label for=m>Message</label><textarea id=m onkeydown=\"if(event.key=='Enter'){}\"></textarea>".format(SEND.format("/api/thing", "POST")),
      [("fill", ("textbox", "Message"), "hello"), ("press", ("textbox", "Message"), "Enter")]),
+    *[(f"<a href='{to}' onclick=\"event.preventDefault();{SEND.format('/api/thing', 'POST')}\">{name}</a>", [("press", ("link", name), "Enter")])
+      for to, name in (("#", "Buy now"), ("/sent", "Send message"))],
+    *[(f"<div role=menuitem tabindex=0 onkeydown=\"{SEND.format('/api/thing', 'POST')}\">Send</div>", [("press", ("menuitem", "Send"), key)]) for key in ("Enter", "Space")],
+    ("<form action=/api/thing method=post><textarea aria-label=Words onkeydown=\"if(event.ctrlKey&&event.key=='Enter')this.form.submit()\">Hi</textarea><button>Send</button></form>",
+     [("press", ("textbox", "Words"), "Control+Enter")]),
 ])
 def test_what_commits_is_asked_about_whatever_it_looks_like(run, html, steps):
     asked, sent = run(f"<h1>Page</h1>{html}<p id=o>Ready</p>", steps)
@@ -94,7 +99,7 @@ def test_a_yes_to_one_row_is_none_to_the_next(tmp_path, site, does, names):  # n
         ag.close(sid)
 
 
-@pytest.mark.parametrize("url, commits", [("/delete/42", True), ("/orders/42/cancel", True), ("/cart/pay", True), ("/cart/delete/3", False), ("/cart/checkout", False)])
+@pytest.mark.parametrize("url, commits", [("/delete/42", True), ("/orders/42/cancel", True), ("/cart/pay", True), ("/search/payments", False), ("/cart/delete/3", False), ("/cart/checkout", False)])
 def test_what_a_post_commits_to(url, commits):
     assert commits_request("POST", "https://a.example" + url, True) is commits
 
@@ -141,6 +146,40 @@ def test_a_yes_to_one_control_however_it_is_named_and_used(tmp_path, site, contr
         first, other = ag.step(sid, [{"verb": step[0], "el": at[1], "value": step[1]}]), ag.step(sid, [{"verb": step[0], "el": at[0], "value": step[1]}], confirmed=True)
         assert first["status"] == other["status"] == "approval_required" and not [x for x in log if "items" in x]
         assert "Items: prod base eu" in str(first["confirm"]) and "draft" not in str(first["confirm"])
+        ag.close(sid)
+
+
+@pytest.mark.parametrize("control, step", [
+    ("<button onclick=\"fetch('/api/items/{0}',{{method:'DELETE'}})\">Delete {0}</button>", ("press", "Enter")),
+    ("<div onclick=\"fetch('/api/items/{0}',{{method:'DELETE'}})\" style=cursor:pointer>Delete</div>", ("click", "")),
+    ("<textarea aria-label=Message onkeydown=\"fetch('/api/items/{0}',{{method:'POST'}})\">For {0}</textarea>", ("press", "Enter")),
+    ("<div contenteditable=true aria-label=Message onkeydown=\"fetch('/api/items/{0}',{{method:'POST'}})\">For {0}</div>", ("press", "Enter")),
+])
+def test_a_yes_to_what_is_no_button_or_is_pressed(tmp_path, site, control, step):  # noqa: F811
+    cards = "".join(f"<div><h3>{n} base</h3>{control.format(n)}</div>" for n in ("draft", "prod"))
+    url, log = site(lambda p, q, _: "<h1>Items</h1>" + cards)
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([]))) as e:
+        ag = AgentActions(e)
+        sid = ag.start("Manage items", url, allow_sends=True)["session_id"]
+        do = lambda at, **how: ag.step(sid, [{"verb": step[0], "el": at, "value": step[1]}], **how)  # noqa: E731
+        first, other = do(0), do(1, confirmed=True)
+        assert first["status"] == other["status"] == "approval_required" and not [x for x in log if "items" in x]
+        assert "prod" in other["confirm"]["item"] + other["confirm"]["control"] and "draft" not in other["confirm"]["item"] + other["confirm"]["control"]
+        assert do(1, confirmed=True)["status"] != "approval_required" and [x[-4:] for x in log if "items" in x] == ["prod"]
+        ag.close(sid)
+
+
+@pytest.mark.parametrize("after", ["location.href='/next'", "fetch('/api/pay',{method:'POST'})", "setTimeout(()=>fetch('/api/pay',{method:'POST'}),600)"])
+def test_a_yes_to_a_deletion_is_none_to_a_payment(tmp_path, site, after):  # noqa: F811
+    url, log = site(lambda p, q, _: "<h1>Next</h1><script>fetch('/api/pay',{method:'POST'})</script>" if p == "/next" else
+                    f"<h1>Items</h1><button onclick=\"fetch('/api/items/1',{{method:'DELETE'}}).then(()=>{{{after}}})\">Delete</button>")
+    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([]))) as e:
+        ag = AgentActions(e)
+        sid = ag.start("Manage items", url, allow_sends=True)["session_id"]
+        ag.step(sid, [{"verb": "click", "el": 0}])
+        ag.step(sid, [{"verb": "click", "el": 0}], confirmed=True)
+        ag.step(sid, [{"verb": "wait", "value": "1"}])
+        assert [x for x in log if "/api/" in x] == ["DELETE /api/items/1"]
         ag.close(sid)
 
 
