@@ -1030,7 +1030,7 @@ class ActionRunner:
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
-                if answer is not None and (reacted or how == "beside") and self._is_about(tab, cand, values):
+                if answer is not None and (reacted or how in ("beside", "card")) and self._is_about(tab, cand, values):
                     if not cand.get("struck") and tab.struck(answer):
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col) or not exact and best_by_place(cand):
@@ -1350,12 +1350,15 @@ class ActionRunner:
                      and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
                      and not (st.get("target") or {}).get("last_first")
                      and (m := re.fullmatch(r"\{(\w+)\}", str((st.get("target") or {}).get("name") or ""))) and "{" + m[1] not in typed}
-        toks = lambda x: set(re.findall(r"[^\W_]+|(?<=\w)\+", _low(x)))  # noqa: E731
+        tlist = lambda x: re.findall(r"[^\W_]+|(?<=\w)\+", _low(x))  # noqa: E731
+        inv_h = lambda h: "," in h or bool(h.strip() and h.strip().split()[0].isupper() and len(h.strip().split()[0]) > 1 and any(c.islower() for c in h))  # noqa: E731
         echo_h = re.compile(r"\b(?:results?|search\w*|match\w*|found|showing|named|called|query)\b", re.I)
-        plain_h = toks(pre) | toks(post) | {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"}
-        if line:  # unless the page is headed by somebody else or a longer variant ("Nadia Short", "iPhone 15 Pro")
-            bad_h = {n for n in line for _, h in tab.heads() if not echo_h.search(h) and toks(h) & toks(values[n]) and (
-                not toks(values[n]) <= toks(h) or not h.rstrip().endswith("?") and bool(toks(h) - toks(values[n]) - plain_h))}
+        plain_h = set(tlist(pre)) | set(tlist(post)) | {"the", "a", "an", "of", "for", "in", "to", "is", "are", "was", "what", "who", "how"}
+        if line:  # unless the page is headed by somebody else, a longer variant, or swapped words ("Nadia Short", "iPhone 15 Pro", "George Paul")
+            bad_h = {n for n in line for _, h in tab.heads() if not echo_h.search(h) and set(tlist(h)) & set(tlist(values[n])) and (
+                not set(tlist(values[n])) <= set(tlist(h))
+                or not h.rstrip().endswith("?") and bool(set(tlist(h)) - set(tlist(values[n])) - plain_h)
+                or not inv_h(h) and [w for w in tlist(h) if w in set(tlist(values[n]))] != tlist(values[n]))}
             if bad_h:
                 return None, "", ""
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read

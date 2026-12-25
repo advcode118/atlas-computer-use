@@ -800,19 +800,19 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const tight = x => low(x).replace(/\s+/g, '');
   const ownWords = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => own.has(w)); };
   const exactOrder = (e, v) => ownWords(e, v).join(' ') === wordsIn(v).join(' ');
-  const invForm = e => /,/.test(e.innerText) || /^\p{Lu}{2,}\b/u.test(norm(e.innerText));
+  const invForm = e => { const t = norm(e.innerText); return /,/.test(t) || /^\p{Lu}{2,}\b/u.test(t) && /\p{Ll}/u.test(t); };
   const only = (e, v, inv = true) => { const ew = wordsIn(e.innerText), vw = wordsIn(v);
     if (ew.join(' ') === vw.join(' ')) return true;
     return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
   const more = (e, v) => { const own = new Set(wordsIn(v)); return wordsIn(e.innerText).filter(w => !own.has(w)); };
-  const titled = v => every('h1').some(h => vis(h) && only(h, v));  // the whole page is about it
+  const titled = (v, inv = false) => every('h1').some(h => vis(h) && only(h, v, inv));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 """
 WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, e = get(el.sel) || el.short && get(el.short); if (!e) return out;
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
       const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
-      if (k > 4 && titled(v)) { out[n] = { page: true }; break; }
+      if (k > 4 && titled(v, true)) { const h = every('h1').find(h => vis(h) && only(h, v, true)); out[n] = { page: true, inv: !exactOrder(h, v) }; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
       out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), before: isBefore(x, e), inv: !exactOrder(x, v), more: more(x, v).slice(0, 20) }; break; } }
   return out; }"""
@@ -822,13 +822,13 @@ IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE +
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
   if (row) { const same = at.filter(e => tight(e.innerText) === tight(said)); if (same.length) at = same;  // not the 15 for a 1, nor the losses for the wins
     placed = !(el && el.label); if (!placed) at = at.filter(e => [pairOf(e), blockOf(e)].some(p => p && word(p[0].innerText) === low(el.label)) || leadOf(e) === low(el.label)); }
-  const its = (e, w, v) => { if (w.self) return false; if (w.page) return titled(v);
+  const its = (e, w, v) => { if (w.self) return false; if (w.page) return titled(v, w.inv);
     // "28 losses", "15 wins": nothing but its place says which of the two it is
     let A = e, k = w.up; while (A && k-- > 0) A = A.parentElement; if (!A || !saysAll(A, v)) return false;
     let x = e;
-    if (w.up) {
+    if (w.up || (w.at && w.at.length)) {
       const same = JSON.stringify(road(e, A)) === JSON.stringify(w.me); if (placed && !same) return false; x = same ? walk(A, w.at) : null;  // drawn as when it was learned; else the nearest of its kind
-      if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && c !== e && isBefore(c, e) === w.before && !c.contains(e)); x = w.before ? like.pop() : like[0]; }
+      if (!x || !saysAll(x, v)) { const like = [...A.querySelectorAll(w.kind.split('.')[0])].filter(c => kind(c) === w.kind && (w.up ? c !== e && isBefore(c, e) === w.before && !c.contains(e) : e.contains(c))); x = w.before ? like.pop() : like[0]; }
     }
     if (!x || !saysAll(x, v) || echo(x)) return false; if (only(x, v, w.inv)) return true;
     if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
