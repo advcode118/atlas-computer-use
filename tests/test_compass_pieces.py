@@ -435,3 +435,22 @@ def test_the_best_of_a_list_is_looked_for_again_once_the_list_says_something_els
     r = ask()
     assert (r.answer, r.model_calls) == ("4 g", 0), r.metadata
     eng.close()
+
+
+def test_a_pick_is_not_taken_over_where_the_list_has_changed(tmp_path, shop, page):  # noqa: F811
+    """The start page changed too, so the saved steps go on after a repair. And a pick between two that the task names."""
+    def world(n, *foods):
+        page("/w", f"<h1>Welcome</h1><p>Visitor {n}</p><a href=/w/list>List</a>")
+        page("/w/list", "<h1>List</h1>" + "".join(f"<p><a href=/w/{f.lower()}>{f}</a> {v} mg</p>" for f, v in foods))
+        for f, _ in foods:
+            page(f"/w/{f.lower()}", f"<h1>{f}</h1><p>Protein: {len(f)} g</p>")
+    click = lambda n, **k: {"steps": [("click", ("link", n), "")], **k}  # noqa: E731
+    for i, ask in enumerate(("how much protein has the food with the most iron?", "Which has more iron, Rye or Naan, and how much protein is in it?")):
+        world(1, ("Rye", 9), ("Naan", 2))
+        (tmp_path / str(i)).mkdir()
+        eng = _eng(tmp_path / str(i), Actor([click("List"), click("Rye", expect="Protein: {answer}", answer="1 g"), click("List", note="SAVED: list"), click("Naan", expect="Protein: {answer}", answer="1 g")]))
+        assert eng.act(f"On {shop.url}/w {ask}", f"{shop.url}/w", fallback=False).answer == "3 g"
+        world(2, ("Rye", 9), ("Naan", 20))
+        r = eng.act(f"On {shop.url}/w {ask}", f"{shop.url}/w", fallback=False)
+        assert r.answer == "4 g", r.metadata
+        eng.close()
