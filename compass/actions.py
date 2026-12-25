@@ -1246,9 +1246,11 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
                                                         "{" + name + "}", x))
             continue
         forms = [(f, "{" + name + "}") for f in (*_written(v), *_written(v.lower()), *_written(v.upper()))]  # /file-extension/EPUB for "epub"
-        if (bare := _PARTS["bare"](v)) != v:  # ?amount=1200 for "$1,200"
+        bare = _PARTS["bare"](v)
+        alone = not bare or [_PARTS["bare"](str(x)) for x in params.values()].count(bare) == 1  # not of item 1200 for $1,200
+        if alone and bare != v:  # ?amount=1200 for "$1,200"
             forms.append((bare, "{" + name + ":bare}"))
-        if plain := _PARTS["plain"](v):  # /2a9d8f for "#2a9d8f"
+        if alone and (plain := _PARTS["plain"](v)):  # /2a9d8f for "#2a9d8f"
             forms += [(f, "{" + name + ":plain}") for f in (*_written(plain), *_written(plain.lower()), *_written(plain.upper()))]
         if (digits := _PARTS["digits"](v)) and digits != v and len(digits) >= 2:  # /416.html for "CWE-416"
             forms.append((digits, "{" + name + ":digits}"))

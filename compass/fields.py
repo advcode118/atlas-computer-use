@@ -400,7 +400,7 @@ def _count(text: str) -> int:
 
 def _bare(text: str) -> str:
     """An amount as a box for numbers takes it: "385000" for "\u00a3385,000". "" for one that can be read in two ways ("1.200", "1,00,000")."""
-    m = re.fullmatch(r"[$\u00a3\u20ac\u00a5]? ?((?!0\d)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?) ?[%$\u00a3\u20ac\u00a5]?", str(text).strip())
+    m = re.fullmatch(r"[$\u00a3\u20ac\u00a5]? ?((?!0\d)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?) ?[$\u00a3\u20ac\u00a5]?", str(text).strip())
     return m[1].replace(",", "") if m else ""
 
 

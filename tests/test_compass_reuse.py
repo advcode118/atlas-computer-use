@@ -219,6 +219,20 @@ def test_an_amount_is_typed_again_as_it_was_typed(tmp_path, shop, page, typed, v
     eng.close()
 
 
+@pytest.mark.parametrize("budget, item, other", [("$1,200", "1200", "1300"), ("$1,200", "1,200", "1,300"), ("$250", "250", "300")])
+def test_the_item_in_an_address_is_not_the_budget(tmp_path, shop, page, budget, item, other):
+    page("/list", "<input aria-label=Budget id=b><input aria-label=Item id=i><button onclick=\"t.innerText='found '+i.value+' for '+b.value\">Show</button><p id=t></p>")
+    page("/item", "<p id=o></p><script>const i = new URLSearchParams(location.search).get('id'); if (i) o.innerText = 'Price: $' + (+i - 100)</script>")
+    n = lambda x: int(x.replace(",", ""))  # noqa: E731
+    actor = Actor([{"steps": [("fill", ("textbox", "Budget"), budget), ("fill", ("textbox", "Item"), item), ("click", ("button", "Show"), "")]},
+                   {"steps": [("goto", None, f"{shop.url}/item?id={n(item)}")], "last": True, "params": {"budget": budget, "item": item}},
+                   {"read": {"answer": f"${n(item) - 100}", "evidence": f"Price: ${n(item) - 100}"}}, *[{"impossible": "asked the model"}] * 2])
+    eng = _eng(tmp_path, actor)
+    for x in (item, other):
+        assert eng.act(f"with a budget of {budget}, what is the price of item {x}?", f"{shop.url}/list", fallback=False).answer == f"${n(x) - 100}"
+    eng.close()
+
+
 def test_what_the_model_looks_for_is_shown_when_a_long_page_is_cut(tmp_path, shop, page):
     page("/mixer", "<h1>Mixer</h1>" + "".join(f"<p>Review {i}: a fine thing, and it went well with the rest of what we have here</p>" for i in range(400)) + "<p>Height: 40 cm</p><p>Width: 38 cm</p><p>Weight: 9 kg</p><p>Depth: 33.5 cm</p>")
     actor = Actor([{"steps": [("scroll", None, "Depth:")]}, {"done": True, "answer": "33.5 cm", "evidence": "Depth: 33.5 cm"}])
