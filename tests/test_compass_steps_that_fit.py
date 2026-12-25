@@ -172,7 +172,8 @@ def test_a_tax_year_is_the_same_however_it_is_written(a, b, same):
     ("highest temperature in Oslo in July", "Jul 14.6 ", True), ("open Oslo and tell me the highest temperature in August", "August ", True), ("highest temperature for aug in Oslo", "Aug ", True),
     ("highest temperature in Oslo between June and August", "June ", False), ("highest temperature in Oslo, June to August", "June ", False), ("highest temperature in Oslo in July, August", "July ", False),
     ("highest temperature in Oslo since July", "Jul ", False), ("highest temperature in Oslo in July or later", "Jul ", False), ("highest temperature since the start of July", "Jul ", False),
-    ("highest temperature in Oslo from July onwards", "Jul ", False), ("highest temperature for July onwards", "Jul ", False), ("highest temperature in June or in July", "Jul ", False), ("what may be the highest temperature in Oslo", "May ", False), ("highest temperature in Oslo in July", "Oslo Jul ", False),
+    ("highest temperature in Oslo from July onwards", "Jul ", False), ("highest temperature for July onwards", "Jul ", False), ("highest temperature in June or in July", "Jul ", False),
+    ("highest temperature in July and later months", "Jul ", False), ("highest temperature in July, or later", "Jul ", False), ("what may be the highest temperature in Oslo", "May ", False), ("highest temperature in Oslo in July", "Oslo Jul ", False),
     ("highest rate in Oslo", "The Ritz 5 ", False), ("highest rate in Oslo", "High Season 5 ", False), ("lowest fare to Oslo in July", "Flight 2 ", False)])
 def test_when_the_task_names_the_row(task, label, its):
     rows = "Jan\nJul\nMonth Mean Highest\n" + "\n".join(f"{m} 14.6 27" for m in ("May", "June", "July", "August"))
@@ -200,17 +201,18 @@ def test_a_search_box_with_suggestions_gets_the_moment_it_needs(site, tmp_path):
 @pytest.mark.parametrize("box", ["<div class={}><h4>{} chart</h4><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div>",
                                  "<div class={}><p class=title>{} chart</p><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div>",
                                  "<div class={}><h4>{} chart</h4><div class=in><span>Peak: <b>{}</b></span><span>Weeks: <b>{}</b></span></div></div>"])
-def test_the_weeks_in_the_chart_of_another_country_are_not_read(box, site, tmp_path):
+@pytest.mark.parametrize("its, other", [("US", "UK"), ("2025", "2024")])
+def test_the_weeks_in_the_chart_of_another_country_are_not_read(its, other, box, site, tmp_path):
     box = box.format
 
     def page(path, q, asked):
         if "q" not in q:
             return SEARCH
-        cards = [("Ava Max", box("x", "US", 7, 2)), ("Natalie Imbruglia", box("us", "US", 17, 21))] if q["q"] == "Torn" else [
-            ("Paul Young", box("us", "US", 9, 13)), ("Nicky Thomas", box("uk", "UK", 12, 14))]
+        cards = [("Ava Max", box("x", its, 7, 2)), ("Natalie Imbruglia", box("us", its, 17, 21))] if q["q"] == "Torn" else [
+            ("Paul Young", box("us", its, 9, 13)), ("Nicky Thomas", box("uk", other, 12, 14))]
         return "<h1>Results</h1>" + "".join(f"<div class=card><h3>{q['q']}</h3><p>{who}</p>{b}</div>" for who, b in cards)
     url, _ = site(page)
-    ask = "How many weeks was the song '{}' by {} in the US chart?"
+    ask = "How many weeks was the song '{}' by {} in the " + its + " chart?"
     a = Actor(turns("Torn", "21", "Peak: 17Weeks: 21", {"song": "Torn", "artist": "Natalie Imbruglia"}))
     with closing(Compass(db_path=tmp_path / "c.sqlite", complete=a)) as e:
         assert e.act(ask.format("Torn", "Natalie Imbruglia"), url, fallback=False).learned
@@ -219,6 +221,7 @@ def test_the_weeks_in_the_chart_of_another_country_are_not_read(box, site, tmp_p
 
 
 @pytest.mark.parametrize("options, answer", [("<option value=pro label='Basic XL'>Basic</option><option value=Basic label=Basic>Standard</option><option value=c>Classic</option>", "150"),
+                                             ("<option value=pro>basic</option><option value=Basic>Basic</option><option value=c>Classic</option>", "150"),
                                              ("<option value=c>24/25</option><option value=pro>2025/26</option><option value=x>26/27</option>", None),
                                              ("<option value=c>24/25</option><option value=pro>2025/26</option><option value=x>2026/27</option>", None)])
 def test_an_option_is_what_the_list_shows(options, answer, site, tmp_path):

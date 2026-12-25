@@ -735,10 +735,10 @@ _BESIDE = _LABEL + r"""
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
   // "Weeks:" before the 10 in the same line, which says what it is on a card that is drawn with other classes too
-  // and all else its part of the card says, but for the numbers ("US chart Peak: 17 Weeks: 21")
+  // and all else its part of the card says, but for the other numbers after a colon ("US chart Peak: 17 Weeks: 21")
   const before = (e, A) => { const r = document.createRange(); r.setStart(e.parentElement, 0); r.setEndBefore(e); if (!/^[\p{L} ]{2,30}:$/u.test(norm(r.toString()))) return '';
     let c = e; while (c.parentElement !== A) c = c.parentElement;
-    r.setStart(c, 0); const pre = r.toString(); r.setStartAfter(e); r.setEnd(c, c.childNodes.length); return low(norm(pre + ' | ' + r.toString())).replace(/\d[\d.,]*/g, '#'); };
+    r.setStart(c, 0); const pre = r.toString(); r.setStartAfter(e); r.setEnd(c, c.childNodes.length); return low(norm(pre + ' | ' + r.toString())).replace(/(:\s*)\d[\d.,]*/g, '$1#'); };
   const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
       if (!f.length && b.before) f = [...A.querySelectorAll(':scope > ' + b.rel.replace(/\.(?:\\.|[^ .:>\\])+/g, ''))].filter(x => before(x, A) === b.before);
@@ -905,7 +905,7 @@ FIELD_JS = """e => [e.tagName === 'INPUT' ? e.type : '', e.getAttribute('aria-au
   /list|both/.test(e.getAttribute('aria-autocomplete') || '') || /(?<!no-?)(?:autocomplete|typeahead|autosuggest)/i.test(e.className))]"""
 OFFERS_JS = """async ms => {
   const seen = () => [...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x.getClientRects().length);
-  for (const end = performance.now() + ms; performance.now() < end && !seen();) await new Promise(r => setTimeout(r, 25)); }"""
+  for (const end = performance.now() + ms; performance.now() < end && !seen() && document.activeElement !== document.body;) await new Promise(r => setTimeout(r, 25)); }"""
 # The box with the cursor holds ``value``, and under it stands a list that offers other things only: what was there before the typing.
 STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
   if (!e || !/^(INPUT|TEXTAREA)$/.test(e.tagName) || low(e.value) !== low(value) || !(e.getAttribute('role') === 'combobox' || /list|both/.test(e.getAttribute('aria-autocomplete') || '')) ||
@@ -2385,9 +2385,9 @@ class Tab:
             elif verb == "choose":
                 kept, texts = self._of(loc, CHOICES_JS)
                 months = lists_months([text for text, _ in texts])
-                same = [n for n, (text, _) in enumerate(texts) if _low(text) == _low(value)] or [n for n, (_, own) in enumerate(texts) if own == str(value)] or [
-                    n for n, (text, _) in enumerate(texts) if same_option(text, value, months) and (  # "25/26" is a year in a list of years, else a code
-                        not _year_to_year(f"20{value}") or all(_year_to_year(x.strip()[:7]) for x, _ in texts))]
+                year = _year_to_year(f"20{value}") and not all(_year_to_year(x.strip()[:7]) for x, _ in texts)  # "25/26" is a year in a list of years, else a code
+                same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value),
+                                             lambda x, own: not year and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
                 if len(same) == 1:
                     loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
                 elif kept or len(texts) > 1 and not (getattr(self.session, "_busy", None) and self.session._busy.loading()):
