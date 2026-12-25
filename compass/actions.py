@@ -3416,22 +3416,12 @@ def names_in(task: str) -> set[str]:
     return {_low(w) for w in re.findall(r"\w[\w'’-]*", rest) if re.search(r"\d", w) or (w[0].isupper() and w not in starts and w != "I")}
 
 
-def spare_params(skill: dict) -> list[str]:
-    """What only stood beside the link that was followed, or on the page ("England", of a ride at Alton Towers). A task that names
-    no country can do without: if two links have the name then, none is clicked."""
-    aside = lambda t: {k: v for k, v in (t or {}).items() if k != "near" or t.get("by_near")}  # noqa: E731
-    ans = skill.get("answer") or {}
-    used = json.dumps([[{**s, "target": aside(s.get("target"))} for s in skill.get("steps") or []], skill.get("start_url"), ans])
-    picks = {(ans.get("beside") or {}).get("param"), *(ans.get("cross") or {}).values(), *(skill.get("about") or [])}
-    return [n for n in skill.get("params") or [] if n not in picks and not re.search(r"\{" + n + r"[:}]", used)]
-
-
 def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
     """Does the page still say what it said of the thing the route was learned with ("Sweden"), or not what the task says now ("Finland")?"""
     says = lambda v: bool(re.search(_bounded(_low(v)), _low(text)))  # noqa: E731
     # "New York" is not York: it has to stand somewhere without another name beside it
     alone = lambda v: any(not re.search(r"[A-Z][\w'\u2019.-]* $", text[:m.start()]) and not re.match(r" [A-Z]", text[m.end():]) for m in re.finditer(rf"(?<![^\W_]){re.escape(squash(v))}(?![^\W_])", text, re.I))  # noqa: E731
-    return any(_low(values.get(n)) != _low(old) and (says(old) or not alone(values.get(n) or "-")) for n, old in (skill.get("shown") or {}).items() if n in values)
+    return any(_low(values.get(n)) != _low(old) and (says(old) or not alone(values.get(n) or "-")) for n, old in (skill.get("shown") or {}).items())
 
 
 def no_such_part(skill: dict, values: dict[str, str]) -> bool:
@@ -3464,13 +3454,12 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False, jumped: Callable[[str, str], bool] | None = None) -> tuple[bool, str, dict]:
+             prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
     ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one.
-    ``jumped``: is the page of the step after this one open already?
     """
     verb = step["verb"]
     info: dict[str, Any] = {}
@@ -3610,9 +3599,6 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
-            if jumped and u != before_url and jumped(u, t):
-                info["jumped"] = True
-                return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
             return banner and not tab.resolve(spec).get("ok")
         # Enter in a box that offers as one types does nothing until its offers are in: once more, then
@@ -3909,13 +3895,13 @@ def out_of_place(around: dict[str, str], value: str, text: str, values: dict[str
     return False
 
 
-def said_aside(spec: dict[str, Any], text: str, params: dict[str, str]) -> list[str]:
-    """How the lines go on that begin like the answer's and have no number, where the answer is one: "Your BMI is 25.9", then
-    "Your BMI is in the overweight category." Only after it: before it they may be about something else."""
-    every: list[str] = []
-    if spec.get("kind") == "pattern" and re.search(r"\d", spec["answer"]) and re.search(r"[^\W\d_]{3}", spec["pre"]):
-        read_answer(spec, text, params, every_one=every)
-    return sorted({" ".join(w[:2]) + " " for x in every if every[0] == spec["answer"] and not re.search(r"\d", x) and len(w := _low(x).split()) > 2})
+def said_aside(spec: dict[str, Any], line: str, text: str, params: dict[str, str]) -> str:
+    """How the line right under the answer's goes on when it begins alike and has no number, where the answer is one: "Your BMI
+    is 25.9", then "Your BMI is in the overweight category"."""
+    if spec.get("kind") != "pattern" or not re.search(r"\d", spec["answer"]) or not re.search(r"[^\W\d_]{3}", spec["pre"]):
+        return ""
+    under = read_answer({**spec, "fresh": False}, line_under([line, 1], text, {}), params)[0] or ""
+    return " ".join(w[:2]) + " " if len(w := _low(under).split()) > 2 and not re.search(r"\d", under) else ""
 
 
 def place_under(spec: dict[str, Any], text: str, params: dict[str, str]) -> list | None:
@@ -4139,8 +4125,9 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
             rx = re.compile("^" + _context_rx(spec["pre"], values, vary=vary, side="pre") + r"\s*(\S.*?)\s*" +
                             _context_rx(_NOTES.sub("", spec["post"]), values, vary=vary, side="post") + r"(?:\[\d+\])*$", re.I)
             every = [(m.group(1).strip(), x) for x in lines if (m := rx.match(x)) and m.group(1).strip()]
-            if spec.get("aside") and every and re.search(r"\d", every[0][0]):
-                every = [(v, x) for v, x in every if re.search(r"\d", v) or not _low(v).startswith(tuple(spec["aside"]))]
+            if spec.get("aside") and len(every) > 1 and re.search(r"\d", every[0][0]):  # only right under it is it about the same thing
+                under = lines[lines.index(every[0][1]) + 1:][:1]
+                every = [(v, x) for v, x in every if x not in under or re.search(r"\d", v) or not _low(v).startswith(spec["aside"])]
             if every:
                 if every_one is not None:
                     every_one += [x for x, _ in every]

@@ -337,8 +337,8 @@ Rule set before each change below: no wrong answer on the free replays of sets 2
 | Change | Result |
 |---|---|
 | The answer has to stand under the words of the task it stood under when learned ("Grand Final" over one of a season's matches) | Kept: the wrong answer of set 25 is gone, no repeat lost |
-| A search that opens its only hit at once: the click on the result is not needed, also where the page's address has only a number | Kept |
-| A detail that steers no step may be missing from a reworded task ("in England") | Kept |
+| A search that opens its only hit at once: the click on the result is not needed, also where the page's address has only a number | Dropped after review: it helped one site of set 25 and none of the other 129 repeats, and pages were found where it read another thing's page |
+| A detail that steers no step may be missing from a reworded task ("in England") | Dropped after review, for the same reasons |
 | "9th of Av" and "3rd of Tevet", "Tue," and "Sun,", names of two letters; "Your BMI is in the overweight category" is not the answer beside "Your BMI is 25.9" | Kept |
 | "VT" on the page for "Vermont" in the task | Dropped: no repeat saved a call |
 
