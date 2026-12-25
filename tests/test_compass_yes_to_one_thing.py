@@ -51,6 +51,12 @@ def click(name, role="button"):
     *[(f"<div role=menuitem tabindex=0 onkeydown=\"{SEND.format('/api/thing', 'POST')}\">Send</div>", [("press", ("menuitem", "Send"), key)]) for key in ("Enter", "Space")],
     ("<form action=/api/thing method=post><textarea aria-label=Words onkeydown=\"if(event.ctrlKey&&event.key=='Enter')this.form.submit()\">Hi</textarea><button>Send</button></form>",
      [("press", ("textbox", "Words"), "Control+Enter")]),
+    *[(f"{form}<input placeholder='Type a message' onkeydown=\"if(event.key=='Enter'){SEND.format('/api/thing', 'POST')}\">",
+       [("fill", ("textbox", "Type a message"), "hello"), ("press", ("textbox", "Type a message"), "Enter")]) for form in ("", "<form onsubmit='return false'>")],
+    ("<form id=f action=/api/thing method=post><input aria-label=Words></form><button form=f>Send</button>", [("press", ("textbox", "Words"), "Enter")]),
+    *[(f"<form action=/api/save method=post>{tag} onkeydown=\"{SEND.format('/api/thing', 'POST')}\">Buy now</div><button>Save</button></form>", [("press", (role, "Buy now"), "Enter")])
+      for tag, role in (("<div role=link tabindex=0", "link"), ("<div role=button tabindex=0", "button"))],
+    *[(f"<button onclick=\"{SEND.format('/api/thing', 'POST')}\">Buy now</button>", [("press", ("button", "Buy now"), key)]) for key in ("Shift+Enter", "Shift+Space", "\n")],
 ])
 def test_what_commits_is_asked_about_whatever_it_looks_like(run, html, steps):
     asked, sent = run(f"<h1>Page</h1>{html}<p id=o>Ready</p>", steps)
@@ -99,7 +105,7 @@ def test_a_yes_to_one_row_is_none_to_the_next(tmp_path, site, does, names):  # n
         ag.close(sid)
 
 
-@pytest.mark.parametrize("url, commits", [("/delete/42", True), ("/orders/42/cancel", True), ("/cart/pay", True), ("/search/payments", False), ("/cart/delete/3", False), ("/cart/checkout", False)])
+@pytest.mark.parametrize("url, commits", [("/delete/42", True), ("/orders/42/cancel", True), ("/cart/pay", True), ("/search/payments", False), ("/research/purchase", True), ("/cart/delete/3", False), ("/cart/checkout", False)])
 def test_what_a_post_commits_to(url, commits):
     assert commits_request("POST", "https://a.example" + url, True) is commits
 
@@ -169,18 +175,46 @@ def test_a_yes_to_what_is_no_button_or_is_pressed(tmp_path, site, control, step)
         ag.close(sid)
 
 
-@pytest.mark.parametrize("after", ["location.href='/next'", "fetch('/api/pay',{method:'POST'})", "setTimeout(()=>fetch('/api/pay',{method:'POST'}),600)"])
-def test_a_yes_to_a_deletion_is_none_to_a_payment(tmp_path, site, after):  # noqa: F811
-    url, log = site(lambda p, q, _: "<h1>Next</h1><script>fetch('/api/pay',{method:'POST'})</script>" if p == "/next" else
-                    f"<h1>Items</h1><button onclick=\"fetch('/api/items/1',{{method:'DELETE'}}).then(()=>{{{after}}})\">Delete</button>")
-    with closing(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([]))) as e:
-        ag = AgentActions(e)
-        sid = ag.start("Manage items", url, allow_sends=True)["session_id"]
-        ag.step(sid, [{"verb": "click", "el": 0}])
-        ag.step(sid, [{"verb": "click", "el": 0}], confirmed=True)
-        ag.step(sid, [{"verb": "wait", "value": "1"}])
-        assert [x for x in log if "/api/" in x] == ["DELETE /api/items/1"]
-        ag.close(sid)
+def _agent(tmp_path, site, html):  # noqa: F811
+    """An agent's steps on one page: do(name, ...) clicks the control of that name; and what reached the site."""
+    url, log = site(lambda p, q, _: html(p) if callable(html) else html)
+    ag = AgentActions(Compass(db_path=tmp_path / "c.sqlite", complete=Actor([])))
+    sid = ag.start("Manage items", url, allow_sends=True)["session_id"]
+    return url, [ag, sid], lambda *steps, **how: ag.step(sid, list(steps), **how), lambda: [x for x in log if "/api/" in x]
+
+
+def test_a_payment_that_was_said_yes_to_goes(tmp_path, site):  # noqa: F811
+    _, (ag, sid), do, sent = _agent(tmp_path, site, f"<h1>Ads</h1><button onclick=\"{SEND.format('/api/payments', 'POST')}\">Post ad & pay $5</button><p id=o></p>")
+    pay = {"verb": "click", "el": 0}
+    assert do(pay)["status"] == "approval_required" and not sent()
+    assert "Done it" in str(do(pay, confirmed=True)) and sent() == ["POST /api/payments"]
+    ag.close(sid)
+
+
+def test_a_deletion_with_a_moment_to_undo_it_goes_while_the_agent_waits(tmp_path, site):  # noqa: F811
+    _, (ag, sid), do, sent = _agent(tmp_path, site, "<h1>Items</h1><button onclick=\"o.textContent='Deleted. Undo';setTimeout(()=>fetch('/api/items/1',{method:'DELETE'}),1500)\">Delete</button><p id=o></p>")
+    do({"verb": "click", "el": 0})
+    do({"verb": "click", "el": 0}, confirmed=True)
+    assert not sent() and do({"verb": "wait", "value": "2"})["status"] != "approval_required" and sent() == ["DELETE /api/items/1"]
+    ag.close(sid)
+
+
+def test_a_yes_is_none_to_what_the_same_lone_button_does_elsewhere(tmp_path, site):  # noqa: F811
+    form = "<h1>{0} database</h1><form action=/api/remove method=post><input type=hidden name=id value={0}><button>Delete</button></form>"
+    url, (ag, sid), do, sent = _agent(tmp_path, site, lambda p: form.format("prod" if "prod" in p else "draft"))
+    asked = do({"verb": "click", "el": 0})["confirm"]
+    do({"verb": "goto", "value": url + "prod"})
+    again = do({"verb": "click", "el": 0}, approved=asked["binding_digest"])
+    assert "draft" in asked["item"] and again["status"] == "approval_required" and "prod" in again["confirm"]["item"] and not sent()
+    ag.close(sid)
+
+
+def test_a_yes_is_none_to_another_entry_opened_on_the_same_page(tmp_path, site):  # noqa: F811
+    _, (ag, sid), do, sent = _agent(tmp_path, site, "<h1>Mail</h1><button onclick=\"h.textContent='contract'\">Open contract</button><h2 id=h>draft</h2>"
+                                    "<button onclick=\"fetch('/api/mail/'+h.textContent,{method:'DELETE'})\">Delete</button>")
+    asked = do({"verb": "click", "el": 1})["confirm"]
+    assert do({"verb": "click", "el": 0}, {"verb": "click", "el": 1}, approved=asked["binding_digest"])["confirm"]["item"].startswith("contract") and not sent()
+    ag.close(sid)
 
 
 def test_the_time_of_a_slot_is_what_is_said_yes_to():

@@ -1909,7 +1909,7 @@ class ActionRunner:
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, sends=tab.sent[sent_before:], asks=tab.only_asks,
-                       commits=tab.committed or ("what was confirmed" if tab.cleared else ""))
+                       commits=tab.committed or ("what was confirmed" if tab.cleared and verb not in ("wait", "scroll") else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
