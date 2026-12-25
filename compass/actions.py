@@ -854,12 +854,9 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
   return !!top && top !== e && e.closest('label').contains(top); }"""
 ITS_LABEL = "e => e.closest('label') || e.labels[0]"
 
-# What else could have been clicked, by name. ``form``: it is the one button of a form that something was put into, and no choice.
-CHOICE_JS = """(e) => { const say = x => (x.innerText || x.value || x.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
-  const put = x => x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked : x.type === 'select-one' ? x.selectedIndex > 0 : x.type !== 'hidden' && x.value !== x.defaultValue;
-  const its = e.form ? [...e.form.elements] : [], sends = its.filter(x => ['submit', 'image'].includes(x.type));
-  const all = e.tagName === 'SELECT' ? [...e.options] : [...document.querySelectorAll('a,button,input[type=submit],input[type=button],[role=button],[role=link],[role=tab],label')].slice(0, 5000);
-  return { form: e.tagName !== 'SELECT' && sends.length === 1 && sends[0] === e && its.some(put), names: [...new Set(all.filter(x => x !== e).map(say))].filter(Boolean) }; }"""
+# Is it the only button of a form that one of the values ``put`` in by this run stands in?
+OWN_FORM_JS = """(e, put) => !!e.form && [...e.form.elements].filter(x => ['submit', 'image'].includes(x.type)).length === 1 && [...e.form.elements].some(x =>
+  x !== e && x.type !== 'hidden' && !x.readOnly && [x.value, (x.selectedOptions || [])[0]?.text].some(v => v && put.includes(v.replace(/\\s+/g, ' ').trim().toLowerCase())))"""
 
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
 OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -2131,27 +2128,6 @@ class Tab:
             with contextlib.suppress(Exception):
                 self.on(work)
 
-    def said(self) -> str:
-        """All the page says, as a hash. Not what its boxes hold: that is what was put there."""
-        return hashlib.sha256(squash("\n".join(x for x in self.state()[1].split("\n") if not x.startswith('Box "'))).encode()).hexdigest()[:16]
-
-    def choice(self, sel: str) -> dict[str, Any]:
-        """What the page ``said`` when the element at ``sel`` (none: an address on it) was chosen, and what else there was to choose."""
-        try:
-            got = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, CHOICE_JS)) if sel else {}
-        except Exception:  # noqa: BLE001 - it is gone
-            got = {}
-        return {**got, "said": self.said()}
-
-    def says_still(self, said: str, most_s: float = 2.0) -> bool:
-        """Does the page say what it said when this was chosen? Some of it may come a moment later."""
-        end = time.monotonic() + most_s
-        while self.said() != said:
-            if time.monotonic() > end:
-                return False
-            self.on(lambda tab: tab.wait_for_timeout(150))
-        return True
-
     def ready(self) -> None:
         """Following a saved route: before a control of a page just opened is used, let the page's own scripts take hold."""
         def work(tab):
@@ -2218,6 +2194,12 @@ class Tab:
         cur_u = self.on(work)
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
             self.nav_log.append(cur_u)
+
+    def sends_own(self, sel: str) -> bool:
+        """Does the button at ``sel`` send a form that this run filled in?"""
+        with contextlib.suppress(Exception):
+            return bool(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, OWN_FORM_JS, sorted(self._entered))))
+        return False
 
     def catch_up(self, most_s: float = 8.0) -> None:
         """Let the data come in that the page still waits for, before what it shows is taken as proof: the price of the last visit
@@ -3635,11 +3617,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             tab.on(lambda t: t.wait_for_timeout(150))
         info["how"] = got.get("how")
         if not got.get("ok"):
-            asked_for = "{" in f"{step['target'].get('name')}{step['target'].get('near')}"  # then the page has changed, not the choice
-            return False, "list_changed" if step.get("of") and not asked_for else "target_ambiguous" if got.get("n", 0) > 1 else "target_missing", info
+            return False, ("target_ambiguous" if got.get("n", 0) > 1 else "target_missing"), info
         sel = got["sel"]
-    if check and step.get("of") and not tab.says_still(step["of"]):
-        return False, "list_changed", info
     value = fill_in(step.get("value") or "", values)
     if verb == "fill" and not str(value).strip() and _PLACE.search(str(step.get("value") or "")):
         return False, "value_missing", info  # the part of the value that was typed is not in this one
