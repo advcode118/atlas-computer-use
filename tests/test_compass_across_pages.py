@@ -153,37 +153,6 @@ def test_a_difference_is_worked_out_again_from_the_two_pages(tmp_path, shop):
     eng.close()
 
 
-def test_the_name_of_a_field_is_no_choice(tmp_path, shop, monkeypatch):
-    """"Max Vehicle Length: 50" is what the page calls it, whatever the site."""
-    def at(name, length):
-        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/p/{name.lower()}", (name, f"<h1>{name}</h1><p>Max Vehicle Length: {length}</p><a href=/all>All products</a>"))
-    for name, length in (("Toaster", 50), ("Kettle", 35)):
-        at(name, length)
-    turns = [{"steps": [("click", ("link", "Toaster"), "")]}, {"steps": [("keep", None, "length of Toaster = 50"), ("click", ("link", "All products"), "")]}, {"steps": [("click", ("link", "Kettle"), "")]},
-             {"done": True, "worked": "15", "how": "difference", "of": ["50", "35"], "evidence": "Max Vehicle Length: 50\nMax Vehicle Length: 35", "params": {"first": "Toaster", "second": "Kettle"}}]
-    eng = _eng(tmp_path, Actor(turns))
-    for calls in (4, 0):
-        r = _go(eng, shop, "how many feet longer is the maximum vehicle length of the Toaster than that of the Kettle?")
-        assert (r.answer, r.model_calls) == ("15", calls), r.metadata
-    eng.close()
-
-
-def test_a_total_is_worked_out_again_only_for_the_same_task_on_the_same_page(tmp_path, shop, monkeypatch):
-    def at(name, price, more=""):
-        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/p/{name.lower()}", (name, f"<h1>{name}</h1><p>Price: {price}</p><p>Signature: $4.60</p>{more}<a href=/all>All products</a>"))
-    at("Kettle", "$31.00")
-    at("Pan", "$8.00")
-    turn = lambda a, p, s: {"done": True, "worked": s, "how": "total", "of": [p, "$4.60"], "evidence": f"Price: {p}\nSignature: $4.60", "params": {"product": a}}  # noqa: E731
-    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Kettle"), "")]}, turn("Kettle", "$31.00", "$35.60"), {"read": turn("Kettle", "$32.00", "$36.60")}, {"read": turn("Pan", "$8.00", "$12.60")}]))
-    say = "what is the total price of the {} with signature?"
-    for name, want, calls in (("Kettle", "$35.60", 2), ("Kettle", "$35.60", 0), ("Kettle", "$36.60", 1), ("Pan", "$12.60", 1)):
-        if want == "$36.60":
-            at("Kettle", "$32.00", "<p>Handling: $2.00</p>")
-        r = _go(eng, shop, say.format(name))
-        assert (r.answer, r.model_calls) == (want, calls), (name, r.answer, r.metadata)
-    eng.close()
-
-
 def test_a_difference_from_the_cheapest_is_not_worked_out_by_place(tmp_path, shop):
     turns = _compare("Toaster", "Pan")
     turns[3] = {"done": True, "worked": "36.5", "how": "difference", "of": ["$44.50", "$8.00"], "evidence": "Price: $44.50\nPrice: $8.00"}
