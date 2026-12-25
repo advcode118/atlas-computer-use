@@ -1,12 +1,12 @@
 # Compass actions: blind results
 
-Each set was pre-registered (tasks, expected answers, grader, bars) and pinned by SHA-256 before its first run, run once per arm (Compass first, then Browser Use 1.0.12 with the same model, `gpt-6.1-sol` up to set 22 and `gpt-6.2-sol` in sets 23 to 26), and published whichever way it went. A set is retired after its run; fixes are tested on the next set, never by rerunning one. Results per run are in `results/` (`rows.jsonl`, `report.txt`, one trace per Compass run in `traces/`), and `results/blind*_compare.json` holds the bars, replay check failures and every task Compass did not get right, regraded with the frozen grader in `run.py`.
+Each set was pre-registered (tasks, expected answers, grader, bars) and pinned by SHA-256 before its first run, run once per arm (Compass first, then Browser Use 1.0.12 with the same model, `gpt-6.1-sol` up to set 22 and `gpt-6.2-sol` in sets 23 to 27), and published whichever way it went. A set is retired after its run; fixes are tested on the next set, never by rerunning one. Results per run are in `results/` (`rows.jsonl`, `report.txt`, one trace per Compass run in `traces/`), and `results/blind*_compare.json` holds the bars, replay check failures and every task Compass did not get right, regraded with the frozen grader in `run.py`.
 
 Bars: (1) at least as accurate as Browser Use, (2) first visit within 1.25x of its time, (3) repeats at least 3x faster, (4) cheaper overall and repeats at least 3x cheaper. Ratios are Browser Use over Compass (higher is better for Compass).
 
 **Two things favour Compass in every set** (added 23 December 2026 after an independent audit). It ran the model at low effort, Browser Use at its default, medium; set 1's preregistration says so, this page did not. And Compass keeps its browser open between tasks while Browser Use started one for each: 1.8 to 2.2 s to start and close on this computer. Taking 2 s off, repeats of sets 19, 20, 21 and 23 together go from 2.7x to 2.4x.
 
-**The marking program refuses some right answers, mostly Browser Use's**, because they are long or write a date or a number another way. The tables per set are as marked. [`read_by_hand.json`](results/read_by_hand.json) lists the 73 answers marked wrong that are right when read, and one that is a refusal. With those, sets 1 to 18 are Compass 1,046 right and 10 wrong, Browser Use 1,040 right and 2 wrong; sets 19, 20, 21, 23, 24, 25 and 26 are Compass 408 right and 12 wrong, Browser Use 428 right and 0 wrong, of 431.
+**The marking program refuses some right answers, mostly Browser Use's**, because they are long or write a date or a number another way. The tables per set are as marked. [`read_by_hand.json`](results/read_by_hand.json) lists the 100 answers marked wrong that are right when read, and one that is a refusal. With those, sets 1 to 18 are Compass 1,046 right and 10 wrong, Browser Use 1,040 right and 2 wrong; sets 19, 20, 21, 23, 24, 25, 26 and 27 are Compass 451 right and 12 wrong, Browser Use 474 right and 0 wrong, of 477.
 
 **Costs in sets 1 to 10 are somewhat too low for both tools.** OpenAI charges 25% extra for text it writes to its prompt cache, and the ledger did not count that until set 11. From later runs, the effect is about +20% on a Compass model call and +13% on a Browser Use one.
 
@@ -29,6 +29,50 @@ The main result for 1.2.0 is [set 19](#set-19-every-bar-passed-two-wrong-answers
 Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Browser Use 187 of 189 (2 unsure). Mean 14.6 s against 18.5 s, p90 24.8 s against 25.9 s, $1.74 against $2.57. First visits (48): 19.1 s against 19.0 s. Repeats (141): 13.1 s against 18.3 s; the 60 that ran on saved steps with no model call: 4.0 s against 17.4 s. On 14 tasks Compass gave up or handed over to Browser Use: 76.6 s against 16.9 s. The fixes made after set 9 have not been measured on a blind set.
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
+
+## Set 27: repeats no faster than Browser Use, so it failed
+
+[Preregistered](PREREGISTRATION_v27.md), 50 tasks on 10 new sites, half ordinary and half as hard as hard set 1, run once per arm with the product code of `ee7a1017` (`results/blind27_r1_*`). It measures the work done after set 26 and hard set 1 (#419, #421, #422). Compass reached its spending cap of $1.70 after 46 tasks, so those 46 are compared, as preregistered. The four it did not reach (j9_05, j10_03 to 05) are all hard ones, so they would hardly have helped it.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 39 / 4 / 3 | 27 / 19 / 0 |
+| Right / wrong / unsure, read by hand | 43 / 0 / 3 | 46 / 0 / 0 |
+| First visit (10), mean / median / p90 | 28.9 s / 22.2 s / 46.5 s, $0.570 | 25.3 s / 21.8 s / 43.5 s, $0.518 |
+| Repeats (36), mean / median / p90 | 21.2 s / 14.2 s / 49.0 s, $1.297 | 20.9 s / 16.0 s / 34.8 s, $1.935 |
+| - exact (10) | 17.4 s | 24.0 s |
+| - same shape (9) | 17.4 s | 21.2 s |
+| - reworded (9) | 29.8 s | 18.8 s |
+| - casual (8) | 20.5 s | 19.2 s |
+| All, mean / median / p90 | 22.9 s / 15.4 s / 49.0 s, $1.867 | 21.9 s / 16.6 s / 35.1 s, $2.453 |
+
+| Bar | Result | |
+|---|---|---|
+| At least 95% as many right as Browser Use | **43 against 46 read by hand (93%)** | **missed** |
+| First visit at most 1.25x its time and 1.2x its cost | 1.14x its time, 1.10x its cost | passed |
+| Repeats at least 3x faster | **0.99x** | **missed** |
+| Repeats at least 3x cheaper | **1.5x** | **missed** |
+
+| Repeats | Compass | Browser Use | |
+|---|---:|---:|---|
+| ordinary, exact (5) | 6.4 s | 12.9 s | 2.0x |
+| ordinary, other values or words (15) | 10.2 s | 12.4 s | 1.2x |
+| hard, exact (5) | 28.3 s | 35.2 s | 1.2x |
+| hard, other values or words (11) | 39.5 s | 29.8 s | 0.75x |
+| no call to the model (6) | 5.9 s | 13.5 s | 2.3x |
+| 1 to 3 calls (16) | 11.7 s | 17.1 s | 1.5x |
+| 4 or 5 calls (4) | 17.2 s | 20.0 s | 1.2x |
+| 6 or more (10) | 47.0 s | 32.0 s | 0.7x |
+
+- **The second number, without the time pages take to load:** repeats 19.9 s against 19.7 s, 0.99x.
+- **As graded, bar 1 looks passed** (39 against 27). That is the marking program refusing long answers. Read by hand it is missed.
+- **Four of the right answers are Browser Use's own.** On the rugby rankings Compass got stuck and handed over to it. The fifth task there had all three values and ran out of turns one click before the end.
+- **No wrong answer.** The three without one all ran out of their 12 turns: a comparison of three dates, and twice a list where the value stands on the page of each item.
+- **Only 6 of 36 repeats ran with no model**, all of them ordinary; of the 16 hard ones, 3 got by with one call. Where Compass has to work a task out, a turn takes it about as long as one of Browser Use.
+- **One fault made by the last change (#422):** it looks for words like "cheapest" by their ending, and "interest" has it too. All three loan repeats with other values took a needless look at the page.
+- **One task took 105 s:** the postage page lost its form and one wait for it took 47 s.
+- **What was tuned on the seen sets did not carry over**, once more: there the same code was 2.2x (set 26) and about 1.5x (hard set 1).
+- **The author of the tasks was not fully blind**, as with the sets before: its session started in the project's folder, with the project's instructions and an index of its notes in view. It opened no file of the repository.
 
 ## Hard set 1: 35 of 40 right against 40, and repeats 1.4x faster, so it failed
 
