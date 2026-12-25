@@ -37,7 +37,7 @@ from typing import Any, Callable, Collection
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, counted, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
@@ -805,6 +805,8 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
   const only = (e, v, inv = true) => { const ew = wordsIn(said_(e)), vw = wordsIn(v);
     if (ew.join(' ') === vw.join(' ')) return true;
     return !!inv && invForm(e) && ew.length >= 2 && ew.slice().sort().join(' ') === vw.slice().sort().join(' '); };
+  const together = (e, v) => { const ew = wordsIn(said_(e)), vw = wordsIn(v), n = vw.length, set = x => x.slice().sort().join(' ');  // "Cramling, Pia", and not a word here and a word there
+    return ew.some((_, i) => set(ew.slice(i, i + n)) === set(vw)); };
   const more = (e, all) => { const own = new Set(all.flatMap(wordsIn)); return wordsIn(said_(e)).filter(w => !own.has(w)); };
   const titled = (v, inv = false) => every('h1').some(h => vis(h) && only(h, v, inv));  // the whole page is about it
   const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -812,13 +814,13 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
 WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, all_ = Object.values(values), e = get(el.sel) || el.short && get(el.short); if (!e) return out;
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
-      const all = spots(A, v), own = all.filter(x => !echo(x)); if (!own.length) { out[n] = null; continue; }
+      const all = spots(A, v), own = all.filter(x => !echo(x) && (exactOrder(x, v) || together(x, v))); if (!own.length) { out[n] = null; continue; }
       if (k > 4 && titled(v, true)) { out[n] = null; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
       out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, all_).slice(0, 20) }; break; }
     const h = out[n] === null && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
   return out; }"""
-IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+IS_ITS_JS = "([el, said, values, ups, row, codes]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   const down = e => { if (['SCRIPT', 'STYLE'].includes(e.tagName) || !tight(e.textContent).includes(tight(said))) return []; const under = [...e.children].flatMap(down); return under.length ? under : vis(e) ? [e] : []; };
   if (!at.length) at = down(document.body);
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
@@ -833,7 +835,10 @@ IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE +
     if (!x || !saysAll(x, v) || echo(x)) return false;
     if (only(x, v, w.inv)) return true;
     if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
-    if (more(x, all).some(m => !(w.more || []).includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
+    // The page is headed by the thing itself: "Buchanan, VA 24066" beside it is the town asked for, whatever its postcode is
+    const headed = same && all.some(o => o !== v && titled(o));
+    const post = headed && /,\\s*([A-Z]{2}) (\\d{5})\\s*$/.exec(norm(said_(x))) || [], sent = codes.includes(post[1]) ? [low(post[1]), post[2]] : [];
+    if (more(x, all).some(m => !(w.more || []).includes(m) && !sent.includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
     // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
     return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, all).length <= more(x, all).length && low(said_(y)) !== low(said_(x))); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => its(e, w, values[n] || ''))); }"""
@@ -1117,6 +1122,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: (v.split() or [""])[-1],
     "first": lambda v: (v.split() or [""])[0],
+    "count": counted,  # "82" for "82 kg"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
     **DATE_FORMS, **SPAN_FORMS, **TIME_FORMS, **NUMBER_FORMS, **PART_FORMS,
@@ -1135,7 +1141,11 @@ def part_of(typed: str, params: dict[str, str]) -> str:
         v = str(value)
         if _low(v) == _low(typed):
             return ""
-        if AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
+        if counted(v) == typed:
+            got.append("{" + name + ":count}")
+        elif len(typed) < 2:
+            continue
+        elif AMOUNT.fullmatch(typed) and _low(_PARTS["joined"](v)) == _low(typed):
             got.append("{" + name + ":joined}")
         elif _PARTS["plain"](v) and _low(_PARTS["plain"](v)) == _low(typed):
             got.append("{" + name + ":plain}")
@@ -1632,6 +1642,7 @@ class Tab:
         self._typed = ""  # what was filled in last
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
+        self.codes: dict[str, str] = {}  # field of an address -> what the list calls the option chosen for it: "VA" for "Virginia"
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
@@ -2426,7 +2437,7 @@ class Tab:
                 kept, texts = self._of(loc, CHOICES_JS)
                 months = lists_months([text for text, _ in texts])
                 code = is_code(value, [text for text, _ in texts])
-                same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value),
+                same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value), lambda x, own: _low(own) == _low(value),
                                              lambda x, own: not code and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
                 if len(same) == 1:
                     loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
@@ -2954,7 +2965,7 @@ class Tab:
         """Does the row or card in which ``said`` stands now say this task's values? In doubt it does not. ``row``: it was read
         beside such a value, so the same words in other rows ("Yes") don't matter."""
         try:
-            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row])))
+            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row, [*self.codes.values()]])))
         except Exception:  # noqa: BLE001
             return False
 
@@ -3630,6 +3641,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if got_v is not None and not any(_low(value) == _low(own) or same_option(text, value, True)
                                          for text, own in zip(got_v[0].split("\n"), got_v[1].split("\n"))):
             return False, "value_mismatch", info
+        tab.codes |= {k: got_v[1] if got_v else "" for k in step.get("code_in") or []}
     elif verb in ("check", "uncheck"):
         got_v = tab.value_of(sel)
         if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
@@ -3670,6 +3682,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if not came:
             info["observed_after"] = observed_change(before_url, before_text, *tab.state())
             return False, "no_change", info
+        wants = dict(parse_qsl(urlsplit(step["after"].get("url") or "").query))
+        if any(wants.get(k) == "{*}" and k in tab.codes and v != tab.codes[k] for k, v in parse_qsl(urlsplit(tab.url()).query, keep_blank_values=True)):
+            return False, "no_change", info  # it went on with another choice than the one just made
         if hit and hit[-1] >= 0:
             info["branch"] = (branches or []).index(alts[hit[-1]])
     return True, "", info
@@ -3831,7 +3846,12 @@ def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, 
             # "1 James Linda": what stands beside the answer is not its name but more data, which another page has in
             # another row. A row of three cells or more, or a line that starts with its rank, is no proof by itself.
             cells = next((x.count("\t") + 1 for x in str(final_text or "").split("\n") if _low(x) == _low(line)), 1)
-            if (cells > 2 or re.match(r"\W{0,2}\d+[.):]?\s", pre)) and "{" not in spec["pre"] + spec["post"]:
+            # Nor is a year that every row of the page has: "Collingwood 4.8 10.13 14.17 101 26-Sep-{year} Att:" is any match of theirs.
+            data = len(re.findall(r"\d[\d.,]*", _PLACE.sub(" ", spec["pre"]))) > 2
+            names = [n for n in dict.fromkeys(m[1] for m in _PLACE.finditer(spec["pre"] + " " + spec["post"])) if not (
+                data and re.fullmatch(r"[\d.,]+", str(params.get(n))) and not spec["pre"].startswith("{" + n) and
+                sum(value_in(x, {n: str(params[n])}) for x in _lines(final_text)) > 3)]
+            if (cells > 2 or data and "{" in spec["pre"] + spec["post"] or re.match(r"\W{0,2}\d+[.):]?\s", pre)) and not names:
                 spec["row"] = True
             return spec
     return {"kind": "literal", "line": templatize(line, params), "answer": templatize(answer or line, params), "fresh": fresh}

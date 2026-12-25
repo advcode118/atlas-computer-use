@@ -95,9 +95,99 @@ def test_a_part_of_a_value_that_was_typed_is_that_part_of_the_next_one(tmp_path,
                            {"read": {"answer": "1 Aug 1940", "evidence": "Launched: 1 Aug 1940"}}], "/boats", "find the submarine {0} and say when it was launched",
           [(["U-96"], "1 Aug 1940", 2), (["U-552"], "14 Sep 1940", 0)])
     assert part_of("96", {"boat": "U-96"}) == "{boat:digits}" and part_of("Kane", {"p": "Harry Kane"}) == "{p:last}"
-    assert not part_of("5", {"t": "5.5 years"}) and not part_of("5", {"t": "5 years"}) and not part_of("Kane", {"a": "Harry Kane", "b": "Will Kane"})
+    assert not part_of("5", {"t": "5.5 years"}) and part_of("5", {"t": "5 years"}) == "{t:count}" and not part_of("Kane", {"a": "Harry Kane", "b": "Will Kane"})
     assert fill_in("{t:digits}", {"t": "5.5 years"}) == "" and fill_in("/{n:last}", {"n": "Harry Kane"}) == "/Kane"
     assert _gaps({"v": "{boat:digits} {boat}"}) == ["boat"] and _renamed("{boat:digits}", {"boat": "b"}) == "{b:digits}"
+
+
+def test_each_number_with_a_unit_is_the_number_of_the_next_one_in_that_unit_only(tmp_path, shop, page):
+    page("/dose", """<input id=h aria-label="Height (cm)"><input id=w aria-label="Weight (kg)"><input id=n aria-label=Years>
+        <button onclick="o.innerText = 'Dose: ' + (+h.value + 2 * w.value + 3 * n.value) + ' units'">Work out</button><p id=o></p>""")
+    fill = lambda h, w, n, t="": {"steps": [("fill", ("textbox", "Height (cm)"), h), ("fill", ("textbox", "Weight (kg)"), w), ("fill", ("textbox", "Years"), n),  # noqa: E731
+                                      ("click", ("button", "Work out"), "")], "last": True, "params": {"height": f"{h} cm", "weight": f"{w} kg", "time": t or f"{n} years"}}
+    read = lambda x: {"read": {"answer": f"{x} units", "evidence": f"Dose: {x} units"}}  # noqa: E731
+    _asks(tmp_path, shop, [fill("178", "82", "5"), read(357), fill("180", "68", "7"), read(337), fill("180", "70", "1", "12 months"), read(323)], "/dose",
+          "work out the dose for a height of {0}, a weight of {1} and {2} of use",
+          [(["178 cm", "82 kg", "5 years"], "357 units", 2), (["165 cm", "66kg", "9 years"], "324 units", 0), (["201 cm", "104 kg", "12 years"], "445 units", 0),
+           (["180 cm", "150 lb", "7 years"], "337 units", 2), (["180 cm", "70 kg", "12 months"], "323 units", 3)])
+    assert [part_of(t, {"v": v}) for t, v in (("82", "82kg"), ("2", "2 juin"), ("5", "5 May"), ("6", "U-6"), ("82", "1,082 kg"))] == ["{v:count}", "", "", "", ""]
+    assert not part_of("82", {"a": "82 kg", "b": "82 cm"}) and fill_in("{v:count}", {"v": "71 juin"}) == ""
+
+
+@pytest.mark.parametrize("first", ["Vermont", "VT"])
+def test_the_code_a_list_gives_a_choice_may_be_another_one_in_the_address(tmp_path, shop, page, first):
+    page("/banks", """<select id=pick aria-label=State><option value="">All</option><option value=VT>Vermont</option><option value=ME>Maine</option><option value=NH>New Hampshire</option></select>
+        <button onclick="location = '/banks?kind=all&st=' + document.getElementById('pick').value">Search</button><p id=o></p><script>
+        const s = new URLSearchParams(location.search).get('st'); if (s) o.innerText = 'Oldest: ' + ({VT: 1831, ME: 1869, NH: 1833})[s]</script>""")
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "State"), first), ("click", ("button", "Search"), "")], "last": True, "params": {"state": first}},
+                           {"read": {"answer": "1831", "evidence": "Oldest: 1831"}}], "/banks", "search the banks in {0} and tell me the year of the oldest one",
+          [([first], "1831", 2), (["Maine"], "1869", 0), (["New Hampshire"], "1833", 0), (["me"], "1869", 0)])
+
+
+def test_a_page_headed_by_the_thing_may_give_its_town_with_a_code_and_a_postcode(tmp_path, shop, page):
+    page("/lenders", """<select id=pick aria-label=State><option value="">All</option><option value=ME>Maine</option><option value=VA>Virginia</option><option value=TX>Texas</option></select>
+        <input id=q aria-label=Name><button onclick="location = '/lender?st=' + document.getElementById('pick').value + '&name=' + encodeURIComponent(document.getElementById('q').value)">Search</button>""")
+    page("/lender", """<h1 id=h></h1><div class=facts><div class=row><div class=k>Address</div><div class=v id=a></div></div>
+        <div class=row><div class=k>Established</div><div class=v id=d></div></div><div class=row><div class=k>Class</div><div class=v id=c></div></div></div><script>
+        const n = new URLSearchParams(location.search).get('name'), x = ({'Skowhegan Savings Bank': ['Skowhegan, ME 04976', '10/02/1869'], 'Bank of Botetourt': ['Buchanan, VA 24066', '09/27/1899'],
+          'First Paris Bank': ['Paris, KY 40361', '03/04/1921']})[n]; h.innerText = n; a.innerText = x[0]; d.innerText = x[1]; c.innerText = 'Savings, state chartered. Bank office: ' + x[0].split(',')[0]</script>""")
+    steps = [("choose", ("combobox", "State"), "Maine"), ("fill", ("textbox", "Name"), "Skowhegan Savings Bank"), ("click", ("button", "Search"), "")]
+    _asks(tmp_path, shop, [{"steps": steps, "last": True, "params": {"bank": "Skowhegan Savings Bank", "town": "Skowhegan", "state": "Maine"}},
+                           {"read": {"answer": "10/02/1869", "evidence": "10/02/1869"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "that bank is in Kentucky"}], "/lenders",
+          "on what date was {0} ({1}, {2}) established?",
+          [(["Skowhegan Savings Bank", "Skowhegan", "Maine"], "10/02/1869", 2), (["Bank of Botetourt", "Buchanan", "Virginia"], "09/27/1899", 0),
+           (["First Paris Bank", "Paris", "Texas"], None, 0)])
+
+
+def test_a_year_that_every_row_has_does_not_say_which_row_is_meant(tmp_path, shop, page):
+    page("/seasons", "<p>Seasons</p><a href=/season-1970>1970</a> <a href=/season-1956>1956</a>")
+    match = lambda a, b, day, n: f"<p>{a} 4.8 10.13 13.16 14.17 101 Sat {day} 2:30 PM Att: {n} Venue: M.C.G.</p><p>{b} 1.3 4.5 9.8 12.10 82</p>"  # noqa: E731
+    page("/season-1970", match("Carlton", "Essendon", "05-Sep-1970", "80,000") + match("St Kilda", "Fitzroy", "12-Sep-1970", "91,000") + match("Hawthorn", "Geelong", "19-Sep-1970", "95,000")
+         + "<h2>Grand Final</h2>" + match("Collingwood", "Carlton", "26-Sep-1970", "121,696"), "1970")
+    page("/season-1956", match("Footscray", "Geelong", "01-Sep-1956", "60,000") + match("Collingwood", "Footscray", "08-Sep-1956", "94,104") + match("Essendon", "Carlton", "02-Sep-1956", "31,000")
+         + "<h2>Grand Final</h2>" + match("Melbourne", "Collingwood", "15-Sep-1956", "115,902"), "1956")
+    line = "Collingwood 4.8 10.13 13.16 14.17 101 Sat 26-Sep-1970 2:30 PM Att: 121,696 Venue: M.C.G."
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "1970"), "")], "last": True, "params": {"year": "1970", "match": "VFL Grand Final"}}, {"read": {"answer": "121,696", "evidence": "Att: 121,696"}},
+                           {"read": {"answer": "115,902", "evidence": line.replace("Collingwood", "Melbourne").replace("26-Sep-1970", "15-Sep-1956").replace("121,696", "115,902")}}],
+          "/seasons", "what was the attendance at the {0} VFL Grand Final?", [(["1970"], "121,696", 2), (["1970"], "121,696", 0), (["1956"], "115,902", 1)])
+
+
+@pytest.mark.parametrize("who", ["2 people", "a couple"])
+def test_a_number_typed_twice_is_not_taken_from_an_amount(tmp_path, shop, page, who):
+    page("/stay", """<input id=p aria-label=People><input id=w aria-label=Weeks><button onclick="o.innerText = 'Total: ' + (100 * p.value + 7 * w.value) + ' euros'">Work out</button><p id=o></p>""")
+    fill = lambda w: {"steps": [("fill", ("textbox", "People"), "2"), ("fill", ("textbox", "Weeks"), w), ("click", ("button", "Work out"), "")], "last": True, "params": {"stay": f"{w} weeks"}}  # noqa: E731
+    read = lambda n: {"read": {"answer": f"{n} euros", "evidence": f"Total: {n} euros"}}  # noqa: E731
+    _asks(tmp_path, shop, [fill("2"), read(214), fill("4"), read(228)], "/stay", f"work out the total for {who} who stay {{0}}",
+          [(["2 weeks"], "214 euros", 2), (["4 weeks"], "228 euros", 3)])
+
+
+@pytest.mark.parametrize("late", ["VT", ""])
+def test_an_address_with_the_code_of_another_choice_is_not_the_one_asked_for(tmp_path, shop, page, late):
+    page("/slow-banks", """<select id=pick aria-label=State onchange="const v = this.value; setTimeout(() => st = v, v === 'ME' ? 1500 : 0)"><option value=VT>Vermont</option><option value=ME>Maine</option>
+        <option value=NH>New Hampshire</option></select><button onclick="location = '/slow-banks?st=' + st">Search</button><p id=o></p><script>
+        let st = 'LATE'; const s = new URLSearchParams(location.search).get('st'); if (s !== null) o.innerText = 'Oldest: ' + (({VT: 1831, ME: 1869, NH: 1833})[s] || 1782)</script>""".replace("LATE", late))
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "State"), "New Hampshire"), ("click", ("button", "Search"), "")], "last": True, "params": {"state": "New Hampshire"}},
+                           {"read": {"answer": "1833", "evidence": "Oldest: 1833"}}, {"impossible": "another state"}], "/slow-banks", "search the banks in {0} and tell me the year of the oldest one",
+          [(["New Hampshire"], "1833", 2), (["Maine"], None, 1)])
+
+
+def test_the_code_of_a_choice_is_no_known_word_in_a_name(tmp_path, shop, page):
+    page("/shops", """<select id=pick aria-label=Country><option value="">Any</option><option value=DE>Germany</option><option value=SE>Sweden</option></select>
+        <button onclick="location = '/offer?c=' + pick.value">Show</button>""")
+    page("/offer", """<p>Offer of the week</p><div><div><div>Phone</div><div id=p></div></div><div><div>Price</div><div id=e></div></div></div><script>
+        [p.innerText, e.innerText] = location.search.includes('DE') ? ['Galaxy', '900 euros'] : ['iPhone SE', '500 euros']</script>""")
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "Country"), "Germany"), ("click", ("button", "Show"), "")], "last": True, "params": {"country": "Germany", "phone": "Galaxy"}},
+                           {"read": {"answer": "900 euros", "evidence": "900 euros"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "only the iPhone SE is on offer"}], "/shops",
+          "open the offer for {0} and tell me the price of the {1}", [(["Germany", "Galaxy"], "900 euros", 2), (["Sweden", "iPhone"], None, 0)])
+
+
+def test_another_part_of_a_film_beside_the_cinema_is_another_film(tmp_path, shop, page):
+    page("/cinemas", "<p>Cinemas</p><a href=/leeds>Odeon Leeds</a> <a href=/york>Odeon York</a>")
+    for at, c, f, t in (("leeds", "Odeon Leeds", "Dune", "18:00"), ("york", "Odeon York", "Toy Story 3", "14:30")):
+        page(f"/{at}", f"<h1>{c}</h1><div><div class=row><div class=k>Film</div><div class=v>{f}</div></div><div class=row><div class=k>Starts</div><div class=v>{t}</div></div></div>", c)
+    _asks(tmp_path, shop, [{"steps": [("click", ("link", "Odeon Leeds"), "")], "last": True, "params": {"cinema": "Odeon Leeds", "film": "Dune"}},
+                           {"read": {"answer": "18:00", "evidence": "18:00"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "it only shows Toy Story 3"}], "/cinemas",
+          "open the cinema {0} and tell me when {1} starts", [(["Odeon Leeds", "Dune"], "18:00", 2), (["Odeon York", "Toy Story"], None, 0)])
 
 
 def _genre(page, shop):

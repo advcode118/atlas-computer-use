@@ -75,7 +75,7 @@ def _code_parts(value: str) -> list[str]:
 _UNITS = {w: one for one, words in {
     "$": "$ usd dollar dollars", "\u20ac": "\u20ac eur euro euros", "\u00a3": "\u00a3 gbp quid", "pound": "pound pounds", "\u00a5": "\u00a5 jpy yen", "inr": "\u20b9 inr rupee rupees", "cny": "cny yuan rmb",
     "aud": "aud", "cad": "cad", "chf": "chf franc francs", "sek": "sek", "nok": "nok", "dkk": "dkk", "%": "% percent",
-    "lb": "lb lbs", "kg": "kg kgs kilo kilos kilogram kilograms", "g": "g gram grams", "oz": "oz ounce ounces", "stone": "stone stones", "tonne": "tonne tonnes ton tons",
+    "lb": "lb lbs", "kg": "kg kgs kilo kilos kilogram kilograms", "g": "g gram grams", "oz": "oz ounce ounces", "stone": "stone stones", "tonne": "tonne tonnes", "ton": "ton tons",
     "mi": "mi mile miles", "km": "km kilometer kilometers kilometre kilometres", "m": "m meter meters metre metres", "cm": "cm centimeter centimeters centimetre centimetres",
     "mm": "mm millimeter millimeters millimetre millimetres", "ft": "ft foot feet", "yd": "yd yard yards", "in": "in inch inches", "acre": "acre acres", "ha": "ha hectare hectares",
     "l": "l litre litres liter liters", "ml": "ml millilitre millilitres milliliter milliliters", "gal": "gallon gallons", "cup": "cup cups", "tbsp": "tbsp tablespoon tablespoons", "tsp": "tsp teaspoon teaspoons",
@@ -111,6 +111,13 @@ def only_counts(said: str, value: str) -> bool:
     """Is this the value and only what it counts: "45 dollars", where the client gave 45? The task still says which."""
     got = _COUNTED.fullmatch(said[len(value):]) if value and said != value and said.startswith(value) and value[-1].isdigit() else None
     return bool(got and _UNITS.get((got[2] or "").casefold()))
+
+
+def counted(value: str) -> str:
+    """The number alone of a number with its unit: "82" of "82 kg", also as "82kg" or without one."""
+    v = value.strip()
+    m = re.match(r"\d(?:[\d.,]*\d)?", v)
+    return m[0] if m and (m[0] == v or only_counts(v, m[0])) else ""
 
 
 def _same_unit(a: str, b: str) -> bool:
@@ -309,6 +316,8 @@ def times_in(task: str) -> list[str]:
 
 def clock(text: str) -> str:
     """"7 pm" as "19:00", or "" when it is no time of day."""
+    if re.fullmatch(r"\s*\d+\.\d+\s*", str(text)):
+        return ""  # 3.25 cups
     try:
         return _time(str(text))[:5]
     except ValueError:

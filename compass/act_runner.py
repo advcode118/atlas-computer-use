@@ -1900,6 +1900,10 @@ class ActionRunner:
                 chosen, tab.begins = tab.begins, None
             if chosen:
                 row["value"] = value = chosen[-1]
+            if verb == "choose" and (el or {}).get("tag") == "select":
+                with contextlib.suppress(Exception):  # it may be gone already
+                    text, own = tab.value_of(sel)[:2]
+                    row["code"] = own if _low(own) != _low(text) else ""
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
@@ -2167,8 +2171,11 @@ class ActionRunner:
             box = (target or {}).get("tag") in ("input", "textarea", "select") and (target or {}).get("role") != "button"
             v_name = _param_for(value, params, password=is_secret, used=used, alike=alike,
                                 box=" ".join(str((target or {}).get(k) or "") for k in ("name", "near")) if box else "") if value and not row.get("gap") else None
-            part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) or len(value) < 2 else part_of(value, params)
-            if part and not row.get("gap"):
+            part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) else part_of(value, params)
+            if part.endswith(":count}") and (len(re.findall(r"(?<![\w.,])" + re.escape(value) + r"(?!\d|[.,]\d)", task)) != 1 or sum(
+                    _low(str(r.get("value") or "")) in (_low(value), _low(params[part[1:-7]])) for r in out["recorded"]) != 1):
+                part = ""  # "2 people who stay 2 weeks": which of them was typed here?
+            if part and not row.get("gap") and len(value) > 1:
                 parts[value] = part
             if v_name:
                 used.add(v_name)
@@ -2254,6 +2261,11 @@ class ActionRunner:
                             composed |= {k: "".join(step["value"] if i % 2 else "{*}" if x else "" for i, x in enumerate(re.split(f"({re.escape(str(value))})", v, maxsplit=1)))
                                          for k, v in parse_qsl(urlsplit(nxt_u).query) if str(value) in v and str(value) != v}
                             break
+            if row.get("code") and "{" in str(step["value"]):  # "Vermont" is "VT" in the addresses from here on, wherever that was not so before
+                old = parse_qsl(urlsplit(row.get("before") or "").query)
+                later = [kv for nxt in out["recorded"][at + 1:] for kv in parse_qsl(urlsplit((nxt.get("after") or {}).get("url") or "").query)]
+                step["code_in"] = sorted({k for k, v in later if v == row["code"] and (k, v) not in old and all(w == v for j, w in later if j == k)})
+                composed |= dict.fromkeys(step["code_in"], "{*}")
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
                 said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
                 fields |= {k for k in mirrored(row.get("before") or "", now) if "{" not in said.get(k, "")}
@@ -2340,7 +2352,8 @@ class ActionRunner:
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
         if any(n not in secret and is_title(v, out.get("head") or "") for n, v in params.items()):
             skill["titled"] = True  # so is the page of another one: "Dune Messiah" is not the page of "Dune"
-        about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "")]
+        about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "") and not any(
+            len(w) > len(v) and value_in(w, {n: v}) and not names_page(v, re.sub(re.escape(w), " ", out.get("head") or "", flags=re.I)) for w in params.values())]  # "Skowhegan" stands there for "Skowhegan Savings Bank"
         if about and ("{" in templatize(out.get("final_url") or "", params, url=True) or ":id}" in skill["start_url"]):
             skill["about"] = about  # it steers nothing, but the page of another one has that one's name in its heading
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
