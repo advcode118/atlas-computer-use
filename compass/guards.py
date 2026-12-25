@@ -4,7 +4,8 @@ Three kinds of step: one that only looks, one that sends something ordinary (a s
 one that commits. Approving sends covers the first two; a commit needs its own yes when the caller asks for that (see
 ``confirm`` in ``Compass.act``). The kind is told from the control's name, the form or dialog it stands in, and, behind
 that, from the request itself. It reads English. It is a safeguard and not a proof: a button with no telling name that
-sends an untelling request is taken for an ordinary send.
+sends an untelling request is taken for an ordinary send. A yes covers all that its one step sends: after a yes to
+"Delete" the page may also take money, since any address can.
 """
 from __future__ import annotations
 
@@ -29,6 +30,8 @@ _GRAVE = re.compile(r"are you sure|(?:cannot|can't|can not) be undone|permanentl
                     r"(?:order|amount) (?:total|due)|total (?:due|to pay)|payment method", re.I)
 _GRAVE_QUESTION = re.compile(_GRAVE.pattern + r"|^\W*(?:really |do you want to )?(?:delete|remove|erase|cancel|buy|pay|send|discard)\b", re.I)
 _MESSAGE = re.compile(r"\b(?:message|comment|reply|post|tweet|chat|what's happening|what's on your mind)\b", re.I)
+
+_LINE = re.compile(r"\b(?:message|comment|reply|tweet)\b|\bchat\b(?! name)", re.I)  # in a box of one line "post" may be a post code or a title
 
 # Web components keep their controls and words in shadow roots, which a plain search or innerText leaves out.
 DEEP_JS = r"""
@@ -61,7 +64,8 @@ STAKES_JS = "(e) => {" + DEEP_JS + r"""
     card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
     text, form: !!form,  // "button": Enter clicks it, or does what its own script says
     button: /^(A|BUTTON)$/.test(hit.tagName) || /^(button|menuitem|link)$/.test(hit.getAttribute('role')) || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)
-      || !text && !['BODY', 'HTML', 'INPUT', 'SELECT'].includes(hit.tagName) && !(form && (/-/.test(hit.tagName) || /box$|spinbutton/.test(hit.getAttribute('role'))))};
+      || !form && !text && !['BODY', 'HTML', 'INPUT', 'SELECT'].includes(hit.tagName),
+    part: !text && !['INPUT', 'SELECT'].includes(hit.tagName)};  // part of a form: it does what its name says, or Enter sends the form
 }"""
 
 
@@ -156,7 +160,8 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
         if not re.search(r"(?:enter|[\r\n])\Z", str(value or "Enter"), re.I):
             return ""
         field = str(about.get("field") or "")  # Enter sends a chat message, or only starts a new line
-        if _MESSAGE.search(field) and (about.get("text") or not about.get("submit") and not re.search(r"search|find|filter", field, re.I)):
+        unnamed = not re.search(r"[^\W_]", str(about.get("submit") or ""))  # no button, or only a drawing of one
+        if _MESSAGE.search(field) if about.get("text") else unnamed and _LINE.search(field) and not re.search(r"\b(?:search|find|filter)", field, re.I):
             return "send a message"
         if not about.get("form"):
             return ""
