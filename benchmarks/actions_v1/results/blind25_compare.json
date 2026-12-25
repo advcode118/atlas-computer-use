@@ -1,0 +1,305 @@
+{
+ "pairs": 60,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 60,
+   "right": 58,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 8.77,
+   "median_s": 7.54,
+   "p90_s": 15.02,
+   "usd": 0.7094
+  },
+  "browser_use": {
+   "n": 60,
+   "right": 44,
+   "wrong": 16,
+   "unsure": 0,
+   "mean_s": 16.88,
+   "median_s": 14.61,
+   "p90_s": 24.17,
+   "usd": 2.1139
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 11,
+   "right": 11,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.66,
+   "median_s": 10.85,
+   "p90_s": 20.09,
+   "usd": 0.2358
+  },
+  "browser_use": {
+   "n": 11,
+   "right": 9,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 17.44,
+   "median_s": 14.72,
+   "p90_s": 25.89,
+   "usd": 0.3764
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 44,
+   "right": 42,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 7.33,
+   "median_s": 6.46,
+   "p90_s": 12.01,
+   "usd": 0.393
+  },
+  "browser_use": {
+   "n": 44,
+   "right": 31,
+   "wrong": 13,
+   "unsure": 0,
+   "mean_s": 16.8,
+   "median_s": 14.51,
+   "p90_s": 22.57,
+   "usd": 1.5638
+  }
+ },
+ "related": {
+  "compass": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.96,
+   "median_s": 15.02,
+   "p90_s": 16.08,
+   "usd": 0.0806
+  },
+  "browser_use": {
+   "n": 5,
+   "right": 4,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 16.39,
+   "median_s": 14.76,
+   "p90_s": 16.12,
+   "usd": 0.1738
+  }
+ },
+ "bars": {
+  "1_accuracy_within_5pct": true,
+  "2_first_visit_within_1.25x": true,
+  "2_first_visit_cost_within_1.2x": true,
+  "3_repeats_3x_faster": false,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_cost": 0.63,
+  "first_visit_speed": 1.38,
+  "repeat_speed": 2.29,
+  "repeat_cost": 3.98,
+  "total_cost": 2.98
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:i3_airport_elevation_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i4_hebrew_date_03",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i4_hebrew_date_05",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i5_seed_maturity_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i6_grand_final_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i6_grand_final_05",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i9_flour_weight_03",
+   "at": 0,
+   "why": "off_route",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i9_flour_weight_04",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:i9_flour_weight_05",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:i10_tide_height_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "6.773",
+   "want": "6.77"
+  },
+  {
+   "row": "r0:i6_grand_final_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "94,104",
+   "want": "115,902"
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:i10_tide_height_01",
+   "grade": "wrong",
+   "answer": "The highest predicted high tide at Bar Harbor, Maine (station 8413320), on July 4, 2027, is **13.07 feet above Mean Lowe",
+   "want": "13.07",
+   "reason": ""
+  },
+  {
+   "row": "r0:i10_tide_height_02",
+   "grade": "wrong",
+   "answer": "NOAA predicts that the highest high tide at **Bar Harbor, Maine (station 8413320)** on July 4, 2027, will be **13.07 fee",
+   "want": "13.07",
+   "reason": ""
+  },
+  {
+   "row": "r0:i10_tide_height_03",
+   "grade": "wrong",
+   "answer": "NOAA predicts the highest high tide at Crescent City, California (station 9419750), on June 12, 2027, will be **6.77 fee",
+   "want": "6.77",
+   "reason": ""
+  },
+  {
+   "row": "r0:i10_tide_height_04",
+   "grade": "wrong",
+   "answer": "NOAA predicts that the higher high tide at [Seward station 9455090](https://tidesandcurrents.noaa.gov/noaatideprediction",
+   "want": "10.47",
+   "reason": ""
+  },
+  {
+   "row": "r0:i10_tide_height_05",
+   "grade": "wrong",
+   "answer": "On May 30, 2027, the highest predicted tide at Montauk, NY (station 8510560) is **2.26 ft above MLLW at 5:50 PM EDT** (l",
+   "want": "2.26",
+   "reason": ""
+  },
+  {
+   "row": "r0:i11_adult_bmi_01",
+   "grade": "wrong",
+   "answer": "The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index/) gives a BMI o",
+   "want": "25.9",
+   "reason": ""
+  },
+  {
+   "row": "r0:i11_adult_bmi_02",
+   "grade": "wrong",
+   "answer": "The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index/calculate-bmi-f",
+   "want": "25.9",
+   "reason": ""
+  },
+  {
+   "row": "r0:i11_adult_bmi_03",
+   "grade": "wrong",
+   "answer": "The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index/) gives a BMI o",
+   "want": "26.7",
+   "reason": ""
+  },
+  {
+   "row": "r0:i11_adult_bmi_04",
+   "grade": "wrong",
+   "answer": "At 185 cm and 104 kg, your BMI is **30.4** according to the [NHS adult BMI calculator](https://www.nhs.uk/health-assessm",
+   "want": "30.4",
+   "reason": ""
+  },
+  {
+   "row": "r0:i11_adult_bmi_05",
+   "grade": "wrong",
+   "answer": "The [NHS adult BMI calculator](https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index/) gave a BMI of",
+   "want": "22.6",
+   "reason": ""
+  },
+  {
+   "row": "r0:i2_museum_object_06",
+   "grade": "wrong",
+   "answer": "**184.2 × 241.6 cm** (unframed), as listed on the Cleveland Museum of Art’s [*Cupid and Psyche* page](https://www.clevel",
+   "want": "184.2 x 241.6",
+   "reason": ""
+  },
+  {
+   "row": "r0:i4_hebrew_date_04",
+   "grade": "wrong",
+   "answer": "The [Hebcal converter](https://www.hebcal.com/converter?hd=27&hm=Elul&hy=5651&h2g=1) gives **Wednesday, September 30, 18",
+   "want": "30 September 1891",
+   "reason": ""
+  },
+  {
+   "row": "r0:i5_seed_maturity_05",
+   "grade": "wrong",
+   "answer": "[Clemson Spineless okra](https://www.southernexposure.com/products/clemson-spineless-okra/) takes **56 days to harvest**",
+   "want": "56",
+   "reason": ""
+  },
+  {
+   "row": "r0:i9_flour_weight_02",
+   "grade": "wrong",
+   "answer": "According to [Traditional Oven’s rye flour calculator](https://www.traditionaloven.com/culinary-arts/flours/rye-flour/co",
+   "want": "255",
+   "reason": ""
+  },
+  {
+   "row": "r0:i9_flour_weight_04",
+   "grade": "wrong",
+   "answer": "The [Traditional Oven flour converter](https://www.traditionaloven.com/conversions_of_measures/flour_volume_weight.html)",
+   "want": "603.25",
+   "reason": ""
+  },
+  {
+   "row": "r0:i9_flour_weight_05",
+   "grade": "wrong",
+   "answer": "**1.5 US cups of self-raising flour = 187.5 grams**, according to [Traditional Oven’s flour converter](https://www.tradi",
+   "want": "187.5",
+   "reason": ""
+  }
+ ]
+}
