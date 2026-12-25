@@ -218,7 +218,8 @@ def test_a_short_year_in_a_list_the_page_draws():
     assert _called([(x, [], False) for x in ("2024/25", "2025/26 (current)", "2025/26")], "25/26") == [2]
 
 
-def test_the_month_a_row_is_called_by():
+def test_the_short_word_a_row_is_called_by():
+    assert asked_for("Fee", "the lowest fee for Starter", {}) and not asked_for("The", "the lowest fee for Starter", {})
     assert all(asked_for(x, "the highest temperature in July in Oslo", {"city": "Oslo"}) for x in ("Jul", "jul.")) and not asked_for("Jul", "the highest temperature in Oslo", {"city": "Oslo"})
 
 

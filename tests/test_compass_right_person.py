@@ -391,9 +391,9 @@ def test_a_heading_with_the_same_word_after_every_name(search, tmp_path):
                                   "<h1>{q} ({p})</h1><p>Quote for {q}: {p}</p>"])
 def test_a_heading_that_still_names_it(body, search, tmp_path):
     """Another heading may name something called nearly so, and the site may write it with its own letters."""
-    its = {"Reykjavik": ("Reykjavik", "$799"), "Tromso": ("Troms\u00f8", "$699")}
-    assert repeats(search(lambda q: body.format(q=q, shown=its[q][0], p=its[q][1])), tmp_path / "c.sqlite", "What is the quote for {}?", ("Reykjavik", "$799"),
-                   ["Tromso"], "Reykjavik", "Quote for Reykjavik: $799") == {"Tromso": "$699"}
+    its = {"Reykjavik": ("Reykjavik", "$9"), "Tromso": ("Troms\u00f8", "$699")}
+    assert repeats(search(lambda q: body.format(q=q, shown=its[q][0], p=its[q][1])), tmp_path / "c.sqlite", "What is the quote for {}?", ("Reykjavik", "$9"),
+                   ["Tromso"], "Reykjavik", "Quote for Reykjavik: $9") == {"Tromso": "$699"}
 
 
 def test_a_sentence_for_a_heading_is_nobody_else(search, tmp_path):

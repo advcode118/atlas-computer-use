@@ -1310,7 +1310,8 @@ class ActionRunner:
                 line |= set(re.findall(r"\{(\w+)\}", post))
         if line and (headed := spec.get("headed")):  # unless a heading named it as well and now names another one: then the line only repeats the search
             heads = {_bare(h) for _, h in tab.heads()}
-            if any(n in headed and not any(_bare(fill_in(h, {**values, "_": got[0]})) in heads for h in headed[n]) for n in line):
+            its = lambda h: {_bare(h), _bare(h.replace(str(spec.get("answer") or got[0]), got[0]))}  # noqa: E731 - "{item} ($799)": with its own price
+            if any(n in headed and not any(its(fill_in(h, values)) & heads for h in headed[n]) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
@@ -2417,9 +2418,8 @@ class ActionRunner:
                 return {**{k: v for k, v in known.items() if k != "el"}, "unit": counted[2]}, None
         if got.get("whose") is not None:
             answer_spec["whose"] = {n: k for n, k in got["whose"].items() if n in params}
-            said = {**params, "_": got["answer"]} if len(str(got["answer"])) > 1 else params
-            heads = {templatize(h, said) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
-            answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview", "{item} ({_})" for its price
+            heads = {templatize(h, params) for _, h in out.get("heads") or [] if not AN_ECHO.search(h)}
+            answer_spec["headed"] = {n: its for n in params if (its := sorted(h for h in heads if "{" + n + "}" in h))}  # "{city} overview"
         if place := place_under(answer_spec, out.get("final_text") or "", params):
             answer_spec["place"] = place
         typed_in = [r for r in out.get("recorded") or [] if r.get("verb") == "fill"]

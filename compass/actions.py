@@ -895,11 +895,11 @@ NO_TYPING_JS = """e => !e.isContentEditable && (!['INPUT', 'TEXTAREA'].includes(
   e.tagName !== 'SELECT' && !e.disabled"""
 # A search box that offers names while one types asks for them a moment after the last key (0.3 s in jQuery's), and some know what a button beside
 # it should look for only then: wait until the offers are there, at the most 0.4 s. No other box waits.
-FIELD_JS = """e => [e.tagName === 'INPUT' ? e.type : '', e.getAttribute('aria-autocomplete') !== 'none' && (e.getAttribute('role') === 'combobox' ||
+FIELD_JS = """e => [e.tagName === 'INPUT' ? e.type : '', !e.list && e.getAttribute('aria-autocomplete') !== 'none' && (e.getAttribute('role') === 'combobox' ||
   /list|both/.test(e.getAttribute('aria-autocomplete') || '') || /(?<!no-?)(?:autocomplete|typeahead|autosuggest)/i.test(e.className))]"""
 OFFERS_JS = """async ms => {
-  const its = (document.activeElement?.getAttribute('aria-controls') || document.activeElement?.getAttribute('aria-owns') || '').trim().split(' ')[0];
-  const seen = () => [document.getElementById(its), ...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x?.getClientRects().length && x.innerText?.trim());
+  const its = (document.activeElement?.getAttribute('aria-controls') || document.activeElement?.getAttribute('aria-owns') || '').split(' ').map(x => document.getElementById(x));
+  const seen = () => [...its, ...document.querySelectorAll('[role=option],.ui-autocomplete li,.tt-suggestion,.autocomplete-suggestion')].some(x => x?.getClientRects().length && x.innerText?.trim());
   for (const end = performance.now() + ms; performance.now() < end && !seen() && document.activeElement !== document.body;) await new Promise(r => setTimeout(r, 25)); }"""
 # The box with the cursor holds ``value``, and under it stands a list that offers other things only: what was there before the typing.
 STALE_JS = "(value) => {" + _PRELUDE + r"""let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
@@ -3799,7 +3799,7 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
 def asked_for(label: str, task: str, params: dict[str, str]) -> bool:
     """Does the task ask for what this label names ("rarity" for "Rarity:")? Other words beside an answer may be data."""
     words = re.findall(r"[^\W\d_]{3,}", _low(re.sub(r"\{[^{}]*\}", " ", templatize(task, params))))
-    return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{4,}", _low(label)) for x in words) or bool(m := _month(label.strip(". "))) and any(_month(x) == m for x in words)  # "Jul" for July
+    return any(w[:5] == x[:5] for w in re.findall(r"[^\W\d_]{3,}", _low(label)) if len(w) > 3 or w not in _PLAIN for x in words) or bool(m := _month(label.strip(". "))) and any(_month(x) == m for x in words)  # "Jul" for July
 
 
 def names_it(label: str, task: str, params: dict[str, str]) -> bool:
