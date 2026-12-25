@@ -454,3 +454,9 @@ def test_a_pick_is_not_taken_over_where_the_list_has_changed(tmp_path, shop, pag
         r = eng.act(f"On {shop.url}/w {ask}", f"{shop.url}/w", fallback=False)
         assert r.answer == "4 g", r.metadata
         eng.close()
+
+
+def test_interest_is_not_the_most_of_anything():
+    from compass.act_runner import A_PICK
+    assert not any(A_PICK.search(x) for x in ("how much interest do I pay", "the forest of Budapest", "a request in the Midwest", "Mount Everest"))
+    assert all(A_PICK.search(x) for x in ("the lowest interest", "the newest one", "the tallest tree", "the latest entry", "which is richer in iron than the other"))
