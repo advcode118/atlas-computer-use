@@ -387,7 +387,11 @@ def same_for(task: str, said: str, start_url: str, values: dict[str, str], other
         raise ValueError(f"at most {MOST} in one call")
     names = {f"v{i}": k for i, k in enumerate(values)}
     mine = {n: values[k] for n, k in names.items()}
-    text, at = templatize(said, mine), templatize(start_url, mine, url=True)
+    at = templatize(start_url, mine, url=True)
+    if all("{" + k + "}" in task for k in values):  # the client's own gaps say where: "from {city} to Paris"
+        text = re.sub(r"\{([^{}]{1,60})\}", lambda m: next(("{" + n + "}" for n, k in names.items() if k == m[1]), m[0]), task)
+    else:
+        text = templatize(said, mine)
     jobs, seen = [], {tuple(v.casefold() for v in values.values())}
     for other in others:
         thing = dict(other) if isinstance(other, dict) else {next(iter(values)): other}

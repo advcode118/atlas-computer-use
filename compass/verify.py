@@ -419,6 +419,24 @@ def _answer_is_about(answer: Any, params: dict[str, Any], example: dict[str, Any
     return any(all(_token_bounded_in(n, fold(line)) for n in need) for p in pages for line in (p.text or "").splitlines())
 
 
+def _another_things(answer: Any, params: dict[str, Any], pages: list[Page]) -> str:
+    """The number in the answer that stands under another thing's heading, while one like it stands under the heading of what was
+    asked for: the $4.90 of "Cherry", recommended on the page where "Banana" is $0.95."""
+    asked = [fold(v) for v in params.values() if isinstance(v, str) and len(v.strip()) > 2]
+    shape = lambda x: re.sub(r"\d+(?:[.,]\d+)*", "0", fold(x))  # noqa: E731
+    strings, numbers = _iter_scalars(answer)
+    for value in (x for x in (*strings, *map(str, numbers)) if asked and re.search(r"\d", x)):
+        own: list[bool] = []  # for each number like it under a heading that names what was asked for: is it the answer?
+        for text in (t for p in pages for t in p.soup.find_all(string=re.compile(r"\d"))):
+            if (says := _token_bounded_in(fold(value), fold(text))) or shape(value) in shape(text):
+                head = text.find_previous(re.compile(r"^h[1-6]$"))
+                if head and any(_token_bounded_in(a, fold(head.get_text(" "))) for a in asked):
+                    own.append(says)
+        if own and not any(own):
+            return value
+    return ""
+
+
 def verify_live_answer(
     answer: Any,
     pages: list[Page],
@@ -520,6 +538,9 @@ def verify_live_answer(
                 orig_k = inv_map.get(k, k)
                 if v is None and out_types.get(orig_k) not in (None, "null", "NoneType"):
                     return False, f"replay produced unexpected null for key {k!r}", evidences
+
+        if other := _another_things(answer, filled_params or {}, live_pages):
+            return False, f"{other!r} stands under the heading of something else", evidences
 
         ex_params = skill.get("example_params") or {}
         if filled_params is not None and params_differ(filled_params, ex_params):

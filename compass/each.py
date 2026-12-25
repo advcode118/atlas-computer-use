@@ -70,12 +70,9 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
         return res
 
     out: list[CompassResult] = []
-    while len(out) < min(2, len(jobs)):  # until there is a route to go by; not every first thing can be found
+    while not saved_only and len(out) < min(2, len(jobs)):  # until there is a route to go by; not every first thing can be found
         out.append(one(jobs[len(out)]))
-        if out[-1].ok or saved_only and out[-1].source != "no_route":
+        if out[-1].ok:
             break
-    if saved_only and out[-1].source == "no_route":
-        rest = [CompassResult(status="unsure", answer=None, source="no_route", reason=out[-1].reason, metadata={"thing": j[0]}) for j in jobs[len(out):]]
-        return out + rest
     with ThreadPoolExecutor(at_once) as pool:
         return out + list(pool.map(one, jobs[len(out):]))

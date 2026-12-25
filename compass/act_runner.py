@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import hashlib
 import inspect
 import json
 import os
@@ -120,7 +121,7 @@ from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use
 from compass.guards import commits_request
 from compass.pieces import join, list_pieces, pieces_for
 from compass.spend import BudgetExceeded
-from compass.store import goal_key
+from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
 
@@ -341,6 +342,10 @@ def says_number(text: str, value: str) -> bool:
     """Does the page say the number of a code or id ("2616" of "RFC 2616")? One of two digits may stand anywhere."""
     n = _PARTS["digits"](str(value))
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
+
+
+def same_text(text: str) -> str:
+    return hashlib.sha256(squash(text).encode()).hexdigest()[:16]
 
 
 def best_by_place(skill: dict) -> bool:
@@ -711,7 +716,7 @@ class ActionRunner:
             skill = store.load_action_skill(ptr["skill_id"])
             if skill:
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
-                if set(values) >= set(skill.get("params") or []):
+                if set(values) >= set(skill.get("params") or []) and self._start_ok(skill, url, values):
                     return skill, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
@@ -836,8 +841,8 @@ class ActionRunner:
     def _start_ok(skill: dict, url: str, values: dict) -> bool:
         if ":id}" in (skill.get("start_url") or ""):
             return same_kind(skill["start_url"], url)
-        return _low(_path_key(fill_in(skill.get("start_url") or "", values))) == _low(_path_key(url)) and \
-            site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
+        start = fill_in(skill.get("start_url") or "", values)
+        return _low(_path_key(start) + page_in(start)) == _low(_path_key(url) + page_in(url)) and site_of(start) == site_of(url)
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
                 by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False):
@@ -1031,6 +1036,8 @@ class ActionRunner:
             moves = False  # a script is still writing the number
             text = tab.state()[1]
             for cand in cands:
+                if best_by_place(cand) and cand["answer"].get("page") != same_text(text):
+                    continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
@@ -1263,7 +1270,7 @@ class ActionRunner:
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
-        spec = skill.get("answer") or {}
+        spec = {**(skill.get("answer") or {}), "said": tab.said_numbers}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
             got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
@@ -1274,7 +1281,7 @@ class ActionRunner:
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.url()) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
-        if not exact and any(
+        if exact and any(x not in _low(text) for x in spec.get("names") or []) or any(
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
@@ -1294,7 +1301,7 @@ class ActionRunner:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
-        if spec.get("over") and not exact and got[2] in ("line", "position") and not (
+        if spec.get("over") and got[2] in ("line", "position") and not (
                 _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
             return None, "", ""  # not under the words of the task that it stood under
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
@@ -2336,6 +2343,9 @@ class ActionRunner:
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
         answer_spec["named"] = sorted(n for n, v in params.items() if n not in secret and len(v) > 2 and re.search(r"[^\W\d_]", v)
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or not steps or _low(v) not in _low(out.get("start_text"))))
+        if best_by_place({"answer": answer_spec, "summary": task, "steps": steps, "start_url": url}):
+            answer_spec["page"] = same_text(out.get("final_text") or "")
+        answer_spec["names"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if x in _low(out.get("final_text")))
         if answer_spec["kind"] == "pattern" and beside:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,

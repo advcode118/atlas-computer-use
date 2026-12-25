@@ -28,6 +28,7 @@ _MISSING_RE = re.compile(
 _FREE_RE = re.compile(r"^\s*free(?:\s+shipping)?\s*$", re.I)
 _CURRENCY_SYMBOLS = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
 _CURRENCY_CODES = re.compile(r"\b(USD|EUR|GBP|CAD|AUD|JPY)\b", re.I)
+_DOLLARS = re.compile(r"\b([A-Z]{1,3})\s?\$")  # "C$12", "HK$90"
 _NUMBER_RE = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 
 
@@ -96,17 +97,12 @@ def parse_money(raw: Any, *, default_currency: str = "") -> MoneyValue | None:
         return None
     if _FREE_RE.match(text):
         return MoneyValue(Decimal("0.00"), default_currency.upper(), text)
-    currency = ""
-    for sym, code in _CURRENCY_SYMBOLS.items():
-        if sym in text:
-            currency = code
-            break
-    if not currency:
-        m_code = _CURRENCY_CODES.search(text)
-        if m_code:
-            currency = m_code.group(1).upper()
-    if not currency:
-        currency = default_currency.upper()
+    if m_code := _CURRENCY_CODES.search(text):  # "CAD $12": the code says which dollar it is
+        currency = m_code.group(1).upper()
+    elif m_code := _DOLLARS.search(text):
+        currency = {"C": "CAD", "CA": "CAD", "A": "AUD", "AU": "AUD", "US": "USD"}.get(m_code.group(1), m_code.group(0))
+    else:
+        currency = next((code for sym, code in _CURRENCY_SYMBOLS.items() if sym in text), default_currency.upper())
     found = list(_NUMBER_RE.finditer(text))
     if len(found) != 1:  # "2 for $30", "1.234,50", "$10 - $20": which number is the price is a guess
         return None
@@ -185,7 +181,7 @@ class ComparisonResult:
 
 
 def _norm_key(key: Any) -> str:
-    return " ".join(str(key or "").split()).strip()
+    return " ".join(("" if key is None else str(key)).split()).strip()
 
 
 def _get_dotted(obj: Any, path: str) -> Any:
