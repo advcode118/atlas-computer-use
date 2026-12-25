@@ -22,30 +22,30 @@ There are two ways to use it:
 
 ### Tasks
 
-269 paired browser tasks (calculators, searches, lists, reference pages) on 54 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. These are our last four sets with both tools (19, 20, 21 and 23), together. The tasks, answers and targets of each were fixed before its only run. Compass changed between sets, so they don't all measure the same version.
+311 paired browser tasks (calculators, searches, lists, reference pages) on 63 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. These are our last five sets with both tools (19, 20, 21, 23 and 24), together. The tasks, answers and targets of each were fixed before its only run. Compass changed between sets, so they don't all measure the same version.
 
 | | Compass | Browser Use |
 |---|---:|---:|
-| Right answers, read by hand | 252 of 269 | 266 of 269 |
-| Wrong answers | 7 | 0 |
+| Right answers, read by hand | 291 of 311 | 308 of 311 |
+| Wrong answers | 10 | 0 |
 | No answer | 10 | 3 |
-| Average time, first time (54) | 12.8s | 19.8s |
-| Average time, second time on (215) | 7.5s | 20.0s |
-| Average time, repeats finished on saved steps alone (95 of the 215) | 3.3s | 18.8s |
-| 90th percentile time, everything | 17.0s | 29.8s |
-| Cost of 100, first time | $1.41 | $2.04 |
-| Cost of 100, second time on | $0.53 | $2.15 |
+| Average time, first time (63) | 13.0s | 20.0s |
+| Average time, second time on (248) | 8.0s | 20.5s |
+| Average time, repeats finished on saved steps alone (104 of the 248) | 3.4s | 19.3s |
+| 90th percentile time, everything | 17.7s | 29.8s |
+| Cost of 100, first time | $1.41 | $2.16 |
+| Cost of 100, second time on | $0.57 | $2.39 |
 
-So repeats were 2.7 times faster and 4 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed one or passed only as marked by the program. Together they miss two of the three: 2.7 times is under 3, and 252 against 266 right answers is 94.7%, just under 95%.
+So repeats were 2.6 times faster and 4 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed at least one or passed only as marked by the program. The newest, set 24, was the weakest: 2.1 times faster, with three wrong answers. Together they miss two of the three: 2.6 times is under 3, and 291 against 308 right answers is 94.5%, just under 95%. In set 24 Browser Use stopped at its spending cap after 42 of 60 tasks, so only those 42 count.
 
-**What went wrong.** All seven wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, or a filter menu. We fixed each cause after its run, and only the first of those fixes is in 1.2.0. The ten without an answer were two websites that asked for a human check. Compass never works round one: it stops and says so. Browser Use did all ten with an ordinary browser setup, so this is a real gap in Compass and not only the sites' doing ([more](benchmarks/actions_v1/RESULTS.md#the-ten-tasks-without-an-answer)).
+**What went wrong.** All ten wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, a filter menu, or another person with the same surname. We fixed each cause after its run, and only the first of those fixes is in 1.2.0. The ten without an answer were two websites that asked for a human check. Compass never works round one: it stops and says so. Browser Use did all ten with an ordinary browser setup, so this is a real gap in Compass and not only the sites' doing ([more](benchmarks/actions_v1/RESULTS.md#the-ten-tasks-without-an-answer)).
 
 **What favours Compass here:**
 
 - It ran the model at low effort. Browser Use ran at its default, medium.
-- It keeps its browser open between tasks. Browser Use started a new one for each, about 2 seconds a task. Without that, repeats would be about 2.4 times faster.
+- It keeps its browser open between tasks. Browser Use started a new one for each, about 2 seconds a task. Without that, repeats would be about 2.3 times faster.
 
-**How we marked.** The program that marks answers refuses some right ones, mostly for being long, so we read every answer it called wrong: 21 of Browser Use's and 1 of ours were right. In the 18 earlier sets (1,087 tasks), read the same way, Compass got 1,046 right and 10 wrong, and Browser Use 1,040 right and 2 wrong. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
+**How we marked.** The program that marks answers refuses some right ones, mostly for being long, so we read every answer it called wrong: 37 of Browser Use's and 1 of ours were right. In the 18 earlier sets (1,087 tasks), read the same way, Compass got 1,046 right and 10 wrong, and Browser Use 1,040 right and 2 wrong. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
 
 ### In an agent, through the MCP server
 
