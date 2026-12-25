@@ -212,7 +212,7 @@ def test_what_a_plan_may_hold():
     same = goto("/race/2?sort=size", "/race/2")
     assert plan([goto("/v?id=1")], ["https://x.org/v?id=3"]) == plan([goto("/v?id=1")], ["https://x.org/v?id=77"]) == ([], False)
     assert plan([click("Zinc"), click("B")], ["", ""], {"zinc"}) == (["?", ""], True) and plan([click("Zinc")], ["Iron"], {"zinc"}) == (["Iron"], True)
-    assert plan([{**box, "value": "LHR"}, click("B")], ["", ""]) == plan([goto("/v?id=9", "/u"), click("B")], ["", ""]) == (["?", ""], True)  # a code of the old thing
+    assert plan([{**box, "value": "LHR"}, click("B")], ["", ""]) == plan([goto("/v?id=9", "/u"), click("B")], ["", ""]) == plan([goto("/air/LHR"), click("B")], ["", ""]) == (["?", ""], True)  # a code of the old thing
     assert plan([{**box, "target": {"role": "textbox", "name": "Note"}}, find], ["rye", ""]) == (["rye"], False)  # only a search box has suggestions beside its button
     assert plan([{**box, "value": "zinc"}, click("B")], ["", ""], {"zinc"}) == (["?", ""], True)
     for near in ("Kettle", "{item}"):  # the quantity of another thing, the button of another thing
@@ -398,7 +398,7 @@ def test_steps_of_one_form_take_one_look(tmp_path, shop, page):  # noqa: F811
 def test_only_the_steps_that_were_done_are_ticked_off():
     from compass.act_runner import _planned
     asked = [({"verb": v}, "?") for v in ("fill", "click", "keep", "keep")]
-    assert [_planned(x, asked) for x in (["fill"], ["fill", "check"], [], ["click"], ["keep"], ["fill", "click", "keep", "keep", "click"])] == [1, 2, 0, 0, 0, 0]
+    assert [_planned(x, asked) for x in (["fill"], ["fill", "check"], [], ["click"], ["keep"], ["fill", "scroll"], ["fill", "click", "keep", "keep", "click"])] == [1, 2, 0, 0, 0, 0, 0]
     assert _planned(["keep"], asked[2:]) == _planned(["keep"] * 3, asked[2:]) == 2
 
 
