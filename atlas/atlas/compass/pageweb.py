@@ -65,11 +65,15 @@ _REQUEST = re.compile(r"[/_-](?:place[-_]?order|purchases?|pay|payments?|charges
 _PAGE_POST = re.compile(r"/(?:orders?|bookings?|reservations?|checkout)/?$", re.I)
 
 
+def pays(method: str, url: str) -> bool:
+    return method.upper() == "POST" and re.search(r"(?<!search)/(?:place[-_]?order|purchases?|pay|payments?|charges?)/?$", urlsplit(url).path, re.I) is not None
+
+
 def commits_request(method: str, url: str, navigation: bool, by_step: bool = False) -> bool:
     """Does the request itself look like a commit? The net under the names, for controls that do not say what they do. ``by_step``: it
     was sent by something that was done on the page, not by the page itself, which may ask for its orders this way."""
     path = urlsplit(url).path
-    if method.upper() == "POST" and re.search(r"/(?:place[-_]?order|purchases?|pay|payments?|charges?)/?$", path, re.I):
+    if pays(method, url):
         return True
     if re.search(r"cart|basket|\bbag\b|wishlist|log-?in|sign-?in|session|search|cookie|consent", path, re.I) or method.upper() in ("HEAD", "OPTIONS"):
         return False

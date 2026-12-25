@@ -23,11 +23,14 @@ FORM_PREVIEW_JS = "(e) => {" + DEEP_JS + r"""
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
   // where a control stands among others of the same name: the heading over its row or card, the words of that, and which one of them it is
   const itemOf = (hit, form) => {
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test(hit.tagName) && !/^(submit|button|image)$/i.test(hit.type)) hit = goOf(form) || form || hit;  // Enter in a box sends its form
-    const said = (x, n) => norm(textDeep(x)).slice(0, n), up = x => x.parentElement || hostOf(x), holds = new Map();
-    const mine = stakeName(hit), twins = allDeep(document, 'a,button,[role=button],[role=menuitem],form,input[type=submit],input[type=button],input[type=image]')
-      .filter(x => x === hit || (x.tagName === 'FORM' ? hit.tagName === 'FORM' : stakeName(x) === mine));
-    if (twins.length < 2 || !twins.includes(hit)) return '';
+    const boxed = x => x.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName) && !/^(submit|button|image)$/i.test(x.type);
+    if (boxed(hit)) hit = goOf(form) || form || hit;  // Enter in a box sends its form
+    const said = (x, n) => norm(textDeep(x)).slice(0, n), up = x => x.parentElement || hostOf(x), holds = new Map(), mine = stakeName(hit), size = hit.textContent.length + 200;
+    // of the same name; a form or a box to type in stands among all others of its kind, since what a box holds is no name
+    const alike = boxed(hit) ? boxed : hit.tagName === 'FORM' ? x => x.tagName === 'FORM' : x => !boxed(x) && x.textContent.length < size && stakeName(x) === mine;
+    const twins = allDeep(document, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true],' + CSS.escape(hit.tagName))
+      .filter(x => x === hit || !x.contains(hit) && !hit.contains(x) && alike(x)).filter((x, i, all) => x === hit || !(all[i + 1] && x.contains(all[i + 1])));
+    if (twins.length < 2) return '';
     for (const t of twins) for (let x = t; x; x = up(x)) holds.set(x, (holds.get(x) || 0) + 1);
     const boxes = twins.map(t => { while (up(t) && holds.get(up(t)) === 1) t = up(t); return t; }), at = twins.indexOf(hit);
     const over = allDeep(document, 'h1,h2,h3,h4,h5,h6,[role=heading],legend,caption').reverse()

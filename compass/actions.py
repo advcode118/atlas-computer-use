@@ -40,9 +40,9 @@ from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata,
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
+from compass.guards import COSTS_NOTHING, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
-from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site,
+from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site, pays,
                                    registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
@@ -1599,6 +1599,7 @@ class Tab:
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
+        self._free = False  # the yes was to something that costs nothing
         self._link, self._control = False, ""  # is what is clicked a link with the name of a commit ("Delete"), and its name
         if self.confirm is not None:
             web._stops = self.stops  # before the page opens: it may send something by itself
@@ -2194,7 +2195,7 @@ class Tab:
     def stops(self, request: Any) -> bool:
         """With sends allowed: is this one that is asked about first, and nobody has been?"""
         method, path = request.method.upper(), urlsplit(request.url).path
-        if self.cleared or method in ("HEAD", "OPTIONS"):
+        if method in ("HEAD", "OPTIONS") or self.cleared and not (self._free and pays(method, request.url)):
             return False
         by_step = method != "GET" and self.web._acted
         if by_step and self._link and not _STATISTICS.search(path) and (not _SEARCHY.search(path) or _also_acts(request)):
@@ -2204,7 +2205,7 @@ class Tab:
     def _ask(self, verb: str, sel: str, value: str, cleared: bool) -> None:
         """Note what a step commits or discloses, preview exact form/file state, bind a single-use approval token,
         and invalidate immediately if live page values drift between approval and execution."""
-        self.cleared, self.committed, self._link, self._control = cleared, "", False, ""
+        self.cleared, self.committed, self._link, self._control, self._free = cleared, "", False, "", False
         self._unasked.clear()
         if verb == "upload":
             meta = attachment_metadata(value)
@@ -2227,7 +2228,7 @@ class Tab:
         else:
             about = self.on(lambda tab: tab.evaluate(f"() => ({STAKES_JS})(document.activeElement || document.body)"))
         self.committed = commits("click" if verb != "press" else verb, value, about)
-        self._control = squash(str(about.get("submit" if verb == "press" else "name") or ""))[:80]
+        self._control = squash(str(about.get("name") if verb != "press" or about.get("button") else about.get("submit") or about.get("field") or ""))[:80]
         self._link = bool(about.get("link")) and named_commit(self._control)
         if self.committed and self.confirm is not None and not cleared:
             preview = capture_commit_preview(
@@ -2238,6 +2239,7 @@ class Tab:
             if about.get("box") and not about_dict.get("dialog"):
                 about_dict["dialog"] = squash(str(about.get("box") or ""))[:300]
             self._confirmed_bound(preview, about_dict=about_dict, sel=sel, attachments=self.attachments)
+            self._free = COSTS_NOTHING.match(self.committed) is not None
 
     def _at_point(self, value: str) -> dict:
         """What a click at a place would hit. Only the drawing itself: a control over it has a number to be clicked by."""
@@ -2548,6 +2550,8 @@ class Tab:
         except NeedsApproval as exc:
             if self.confirm is None:
                 raise
+            if self.cleared:  # what was said yes to has been done: doing it again would do it twice
+                raise PageError(f"done, but the page then tried to pay for something by itself, which was stopped ({str(exc).rpartition(': ')[2][:200]})") from None
             why, what = "the request looks like a purchase, payment or deletion", str(exc).rpartition(": ")[2][:200]
         if self._unasked:
             why, what = "the page asks first", self._unasked[-1]

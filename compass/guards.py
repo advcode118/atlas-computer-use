@@ -53,12 +53,13 @@ STAKES_JS = "(e) => {" + DEEP_JS + r"""
   const hit = closestDeep(e, 'a,button,[role=button],[role=menuitem],input,textarea,select,[contenteditable=""],[contenteditable=true]') || e;
   const form = hit.form || closestDeep(hit, 'form'), box = closestDeep(hit, 'dialog,[role=dialog],[role=alertdialog]');
   const go = goOf(form);
-  const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '';
+  const href = hit.tagName === 'A' ? hit.getAttribute('href') || '' : '', text = hit.isContentEditable || hit.tagName === 'TEXTAREA';
   return {name: stakeName(hit), link: !!href && !/^(#|javascript:)/i.test(href) && !/^(post|put|patch|delete)$/i.test(hit.dataset.method || ''),
     submit: go ? stakeName(go) : '', box: box ? txt(box, 400) : '', field: [hit.getAttribute('aria-label'), hit.getAttribute('placeholder'), hit.labels && hit.labels[0] && hit.labels[0].innerText, hit.getAttribute('name')].filter(Boolean).join(' '),
     card: !!(form && allDeep(form, '[autocomplete^="cc-"],[name*="cardnumber" i],[name*="card_number" i],[name*="cvv" i],[name*="cvc" i]').length),
-    text: hit.isContentEditable || hit.tagName === 'TEXTAREA', form: !!form,
-    button: hit.tagName === 'BUTTON' || hit.getAttribute('role') === 'button' || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)};
+    text, form: !!form,  // "button": Enter clicks it, or does what its own script says
+    button: /^(A|BUTTON)$/.test(hit.tagName) || /^(button|menuitem)$/.test(hit.getAttribute('role')) || hit.tagName === 'INPUT' && /^(submit|button|image)$/i.test(hit.type)
+      || !form && !text && !['BODY', 'HTML', 'INPUT', 'SELECT'].includes(hit.tagName)};
 }"""
 
 
@@ -147,13 +148,13 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     """What a click or key press would commit to, in a few words, or nothing."""
     name = str(about.get("name") or "")
     if verb == "press" and about.get("button"):  # Enter or Space on a button is a click on it
-        if not re.fullmatch(r"(?:Numpad)?Enter| |Space(?:bar)?", str(value or "Enter"), re.I):
+        if about.get("link") or not re.fullmatch(r"(?:Numpad)?Enter| |Space(?:bar)?", str(value or "Enter"), re.I):
             return ""
     elif verb == "press":
         if not re.search(r"enter$", str(value or "Enter"), re.I):
             return ""
-        if about.get("text"):  # a box for text: Enter sends a chat message, or only starts a new line
-            return "send a message" if _MESSAGE.search(str(about.get("field") or "")) else ""
+        if about.get("text") and _MESSAGE.search(str(about.get("field") or "")):  # Enter sends a chat message, or only starts a new line
+            return "send a message"
         if not about.get("form"):
             return ""
         name = str(about.get("submit") or "")
@@ -164,6 +165,10 @@ def commits(verb: str, value: str, about: dict[str, Any]) -> str:
     if _VAGUE.match(name) and (about.get("card") or _GRAVE.search(str(about.get("box") or ""))):
         return "pay" if about.get("card") else "confirm what the dialog asks"
     return ""
+
+
+# A yes to one of these is none to a payment the page makes of it.
+COSTS_NOTHING = re.compile(r"delete|erase|destroy|deactivate|terminate|wipe|empty|close|post|publish|tweet|reply|comment|review|send a message|disclose", re.I)
 
 
 def named_commit(name: str) -> bool:
