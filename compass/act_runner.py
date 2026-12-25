@@ -308,6 +308,11 @@ A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|lar
 A_PICK = re.compile(r"\b(?:most|least|best|worst|top|\w{3,}est|(?<!the )\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
 
 
+def here_only(skill: dict) -> bool:
+    """Was it worked out from values that only this page puts together? Another page has other ones."""
+    return bool((skill["answer"].get("work") or {}).get("here"))
+
+
 def best_by_place(skill: dict, again: bool = False) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
     one may well stand first because the list is in that order. ``again``: the same question later: then only steps that put it in order count."""
@@ -1082,7 +1087,7 @@ class ActionRunner:
             return tab, False, "answer_missing", None, "", skill
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
-                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
+                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c) and not here_only(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
@@ -1092,7 +1097,7 @@ class ActionRunner:
             text = tab.state()[1]
             here = same_text(text) if exact else ""
             for cand in cands:
-                if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
+                if exact and (best_by_place(cand, True) or here_only(cand)) and cand["answer"]["page"] != here:
                     continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
@@ -2653,10 +2658,14 @@ class ActionRunner:
             # names each by a word of its own: who "the leader" or "the cheapest" is, and what a total is of, may be another by then
             at = [c for r in out.get("cells") or [[{}]] for c in r]
             said = [set(task_words(task)) & _words(str(c.get("evidence") or "")) for c in at if "kept" not in c]
-            if not work["sign"] or A_BEST.search(task) or any("text" in c for c in at) or len(said) > 1 and (
-                    work["how"] == "total" or not all(x - set().union(*said[:i], *said[i + 1:]) for i, x in enumerate(said))):
+            best = lambda x: {_low(w)[:3] for w in A_BEST.findall(x)}  # noqa: E731 - no choice where the page calls it so: "Max Vehicle Length: 50"
+            chosen = not all(best(task) <= best(x) for x in [*(str(c.get("evidence") or "") for c in at if "kept" not in c), *str(out.get("evidence") or "").split(" | ")])
+            here = chosen or len(said) > 1 and (work["how"] == "total" or not all(x - set().union(*said[:i], *said[i + 1:]) for i, x in enumerate(said)))
+            if not work["sign"] or any("text" in c or here and "kept" in c for c in at):
                 return spec
-            spec["work"] = work
+            if here:  # then only for the same task, on a page that says the same
+                spec["page"] = same_text(out.get("final_text") or "")
+            spec["work"] = {**work, "here": here}
         if out.get("cells"):
             if several.decides(task, params.values()) and any("text" in c for r in out["cells"] for c in r):
                 return spec  # one of the things the task names may be the answer: the model decides each time
