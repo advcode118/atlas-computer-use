@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, timedelta
 from itertools import permutations
 from typing import Any, Callable
@@ -416,7 +418,7 @@ def date_gaps(text: str, params: dict[str, str], url: bool = False) -> str:
                 if shown and shown in text:
                     rx = re.compile(r"(\{[^{}]*\})|(?<!\w)" + re.escape(shown) + r"(?!\w)")
                     text = rx.sub(lambda m, gap="{" + name + ":" + form + "}": m[1] or gap, text)  # noqa: B023
-    firsts = [(n, d.replace(day=1)) for n, v in params.items() for d in (span(v) or [when(v) or month_of(v)]) if d]
+    firsts = [(n, d.replace(day=1)) for n, v in (params.items() if _OF_MONTHS.get() else ()) for d in (span(v) or [when(v) or month_of(v)]) if d]
     for name, first in firsts:
         if [d for _, d in firsts].count(first) > 1 or span(params[name]):
             continue  # two days in one month: nobody can say whose month it is
@@ -445,13 +447,31 @@ def dated(text: str, value: str) -> bool:
     return bool(kinds) and all(any((x := say(value)) and re.search(rf"(?<!\w){re.escape(x)}(?!\w)", text, re.I) for say in forms.values()) for forms in kinds)
 
 
+_OF_MONTHS: ContextVar[bool] = ContextVar("of_months", default=False)
+
+
+@contextmanager
+def of_months(on: bool) -> Any:
+    """Whether MONTH_FORMS make gaps meanwhile: only in what is saved of a task that looks something up."""
+    was = _OF_MONTHS.set(on)
+    try:
+        yield
+    finally:
+        _OF_MONTHS.reset(was)
+
+
+def as_month(text: str) -> bool:
+    """Is this a month of a year that MONTH_FORMS write now?"""
+    return _OF_MONTHS.get() and month_of(text) is not None
+
+
 def forms_of(params: dict[str, str]) -> dict[str, str]:
     """For each day or time of a task that is written there as a page writes it, the gap that keeps to that form: on a page that
     says "14 March 2027", another task's "tomorrow" has to be written out too."""
     out = {}
     for name, value in params.items():
         day = when(value)
-        for form, say in (DATE_FORMS if day else TIME_FORMS if clock(value) else MONTH_FORMS if month_of(value) else {}).items():
+        for form, say in (DATE_FORMS if day else TIME_FORMS if clock(value) else MONTH_FORMS if as_month(value) else {}).items():
             if say(value) == value and not (day and day.day == day.month and form in _TWO_WAYS):
                 out["{" + name + "}"] = "{" + name + ":" + form + "}"
                 break

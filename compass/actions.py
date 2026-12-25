@@ -37,7 +37,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, MONTH_FORMS, NUMBER_FORMS, ONLY_MONTH, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, date_gaps, forms_of, period_gap, lists_months, month_of, same_month, span, when
+from compass.fields import DATE_FORMS, MONTH_FORMS, NUMBER_FORMS, ONLY_MONTH, PART_FORMS, SPAN_FORMS, TIME_FORMS, as_field, as_month, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, purpose
@@ -1104,7 +1104,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "id": lambda v: "",  # the site's own number for it: only an address the client gives has another one's
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
-    "digits": lambda v: "" if month_of(v) else (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
+    "digits": lambda v: "" if as_month(v) else (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
     # "#2a9d8f" -> "2a9d8f", "$250" -> "250", "20%" -> "20"
     "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else v.strip()[:-1].rstrip() if re.fullmatch(r"\d[\d.,]* ?[%$\u00a3\u20ac\u00a5]", v.strip()) else "",
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
@@ -2983,6 +2983,11 @@ class Tab:
     def read_day(self, way: dict, value: str) -> dict | None:
         """The same place in the cell of another day: {value, line}."""
         return self._by_day(value, None, way)
+
+    def controls(self) -> list[str]:
+        """The controls that can be seen on the page, by what they are and are called."""
+        return self.on(lambda tab: tab.evaluate("() => {" + _PRELUDE + " return every('input,select,textarea,[role=combobox],[role=radio],[role=checkbox],[role=spinbutton],[role=slider],[role=switch]')"
+                                                ".filter(vis).map(e => [e.tagName, e.type, e.name, e.id, e.type === 'radio' || e.type === 'checkbox' ? e.value : ''].join('|')); }"))
 
     def day_shown(self, value: str) -> dict | None:
         """How the calendar that stands on the page shows a day now."""

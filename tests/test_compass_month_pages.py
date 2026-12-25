@@ -150,5 +150,5 @@ def test_a_month_box_for_a_month(tmp_path, site, preset):  # noqa: F811
                     "expect": "You sent: m=2027-03 / town=Bergen", "answer": "m=2027-03 / town=Bergen", "last": True, "params": {"town": "Bergen", "month": "March 2027"}}])
     eng = _eng(tmp_path, actor)
     assert eng.act(ask.format("Bergen", "March 2027"), srv.url + "/", commit_approved=True, fallback=False).ok
-    assert _again(eng, actor, srv, ask.format("Oslo", "May 2028")) == ("" if preset else "m=2028-05 / town=Oslo")  # what stood in a box is not set again
+    assert _again(eng, actor, srv, ask.format("Oslo", "May 2028")) == "" and not [x for x in srv.log if "2027-03" in x[1] and "Oslo" in x[1]]  # nothing on the page says whose month it is
     eng.close()

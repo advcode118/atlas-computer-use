@@ -10,7 +10,7 @@ import re
 import time
 from typing import Any
 
-from compass.actions import _PRELUDE, _low, same_option, value_in
+from compass.actions import _PRELUDE, _low, same_option, squash, templatize, value_in
 from compass.fields import dated, kind_of
 from compass.guards import STAKES_JS, commits
 
@@ -74,6 +74,9 @@ def _says(value: str, text: str) -> bool:
                            bool(re.search(rf"(?<![^\W_]){re.escape(_words(value))}(?![^\W_])", _words(text))))
 
 
+_LANGUAGE = re.compile(r"\b(?:site|page|display|interface|ui|shop|store|preferred|your|change|select)\b.*\b(?:language|currency|country|region)\b|^\W*(?:language|locale|lang)\b", re.I)  # of the site, not of the task
+
+
 def _which(name: str, value: str, held_: dict[str, Any]) -> dict[str, Any] | None:
     """The one control of a form that shows this value of the task and is meant by it, or None."""
     from compass.act_runner import called_like
@@ -89,6 +92,8 @@ def _which(name: str, value: str, held_: dict[str, Any]) -> dict[str, Any] | Non
     if commits("click", "", {**(c.get("about") or {}), **({"name": c["shows"]} if c["kind"] == "radio" else {})}):
         return None  # to set it is itself something the user is asked about
     others = [x for x in controls if x is not c and not x["used"] and not (c["group"] and x["group"] == c["group"])]
+    if _LANGUAGE.search(c["field"]):
+        return None
     if any(called_like(name, x["field"]) for x in others) and not called_like(name, c["field"]):
         return None  # "colour" goes by the list "Colour", whatever this one happens to say
     return None if any(_says(value, o) for x in others for o in x["offers"]) else c  # another list has it too, and nobody set that one
@@ -129,6 +134,52 @@ def with_presets(rows: list[dict[str, Any]], idle: dict[str, str]) -> list[dict[
     if len({(at, i) for at, these in adds.items() for i, _ in these}) != sum(map(len, adds.values())):
         return None  # two values of the task in one control
     return [x for at, r in enumerate(rows) for x in (*(s for _, s in sorted(adds.get(at, []), key=lambda p: p[0])), r)] if adds else None
+
+
+_LITTLE = {"a", "an", "the", "of", "per", "for", "in", "on", "at", "to", "is", "are", "and", "or", "by", "with", "from"}
+
+
+def its_own(answer: str, evidence: str, text: str, task: str, params: dict[str, str]) -> bool:
+    """Is the line of an answer known by what the task says, where the page has more lines like it? A result page may list the number of
+    men and of women, of all months or fares, whichever was chosen: "Main cabin $120" is no line for "business". The words that tell
+    its line from the others have to be a value of the task, or words that the task says besides ("Maintenance: 2,148"). True when
+    there is no other line like it."""
+    answer, evidence = squash(answer), squash(evidence)
+    lines = [x for x in str(text or "").split("\n") if squash(x)]
+    at = [i for i, x in enumerate(lines) if _low(x) == _low(evidence)] or [i for i, x in enumerate(lines) if _low(evidence) in _low(x)]
+    if not at or not answer or _low(answer) not in _low(lines[at[0]]):
+        return False
+    digits = bool(re.search(r"\d", answer))
+    like = re.compile(r"(?<![\w.,:])" + re.sub(r"\d[\d.,:]*", lambda _: r"\d[\d.,:]*", re.escape(_low(answer)).replace("\\,", ",").replace("\\:", ":").replace("\\.", ".")) + r"(?!\w)") if digits else None
+    words = lambda x: [w for w in re.findall(r"[^\W\d_]+|\d+", _low(x)) if w not in _LITTLE]  # noqa: E731
+    line, tabs = lines[at[0]], lines[at[0]].count("\t")
+    alone = _low(line) == _low(answer)
+
+    def label(i: int) -> str:
+        """What a line says besides its value; of a line that is only a value, the lines around it."""
+        x = _low(lines[i])
+        rest = like.sub(" ", x) if like else x.replace(_low(answer), " ") if _low(answer) in x else x
+        if words(rest):
+            return rest
+        return " ".join(_low(lines[j]) for j in (i - 1, i + 1) if 0 <= j < len(lines) and not (like and words(lines[j]) and not words(like.sub(" ", _low(lines[j])))))
+    if like:
+        if len({m[0] for m in like.finditer(_low(line))}) > 1:
+            return False  # two of them in one line: which is which goes by the column
+        others = [i for i, x in enumerate(lines) if x.count("\t") == tabs and (m := like.search(_low(x))) and m[0] != _low(answer)]
+    elif alone:
+        return False  # a word by itself: nobody can say which other words are like it
+    else:
+        others = [i for i, x in enumerate(lines) if i not in at and x.count("\t") == tabs and (tabs or ":" in line and ":" in x)]
+    if not others:
+        return True
+    mine, theirs = label(at[0]), [set(words(label(i))) for i in others]
+    left = dict.fromkeys(w for w in words(mine) if alone or not all(w in t for t in theirs))  # alone: the lines around may be another's label
+    if not left or any(set(words(mine)) <= t for t in theirs):
+        return False
+    gapless = lambda x: re.sub(r"\{[^{}]*\}", " ", templatize(x, params))  # noqa: E731
+    said, own = set(words(gapless(re.sub(r"https?://\S+", " ", task)))), set(words(gapless(mine)))
+    near = lambda w: w in said or w.isalpha() and len(w) > 2 and any(x.isalpha() and (x.startswith(w) or len(x) > 3 and w.startswith(x) or len(w) > 5 and x[:5] == w[:5]) for x in said)  # noqa: E731
+    return all(w not in own or near(w) for w in left)
 
 
 def names(rows: list[dict[str, Any]]) -> set[str]:

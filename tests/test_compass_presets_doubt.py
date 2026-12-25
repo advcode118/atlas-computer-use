@@ -9,6 +9,7 @@ import pytest
 
 from compass.actions import same_but_bracket, says_place
 from compass.guards import only_asks
+from compass.presets import its_own, with_presets
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_presets import _again
 from tests.test_compass_replay_waits import LONG, site  # noqa: F401
@@ -218,6 +219,88 @@ def test_what_says_the_same():
     assert says_place("March 2027 - Reykjav\u00edk, Iceland", "Reykjavik, Iceland") and says_place("Sun in Paris, France (Europe)", "Paris, France") and says_place("anything", "Paris")
     for text, value in (("Bissau, Guinea-Bissau", "Bissau, Guinea"), ("Malabo, Equatorial Guinea", "Malabo, Guinea"), ("Bissau, Guinea Bissau", "Bissau, Guinea"), ("Paris", "Paris, Texas"), ("Paris, France\nNot Paris, Texas", "Paris, Texas"), ("", "Paris, Texas")):
         assert not says_place(text, value), text
+
+
+def _shows(rows, before="Kind\tPrice"):
+    return "Prices\n" + "\n".join([before, *(f"{a}\t{b}" for a, b in rows)])
+
+
+@pytest.mark.parametrize(("answer", "evidence", "text", "task", "params", "fine"), [
+    # which line it is says nothing the task says
+    ("1340", "Daily calories, men: 1340", "Daily calories, men: 1340\nDaily calories, women: 840", "How many calories does a 34 year old male need", {"sex": "male"}, False),
+    ("$11.25", "Ground, 5 days $11.25", _shows([("Ground, 5 days", "$11.25"), ("Air, 1 day", "$36.25")]), "What does a parcel by standard service cost", {"service": "standard"}, False),
+    ("$125.25", "Main cabin $125.25", _shows([("Main cabin", "$125.25"), ("Premium cabin", "$455.25")]), "What does a flight in economy cost", {"kind": "economy"}, False),
+    ("37 mm", "Mar 37 mm", _shows([("Feb", "27 mm"), ("Mar", "37 mm")]), "How much rain falls in March 2027", {"month": "March 2027"}, False),
+    ("1:22 am", "Tue 12 High 1:22 am", _shows([("Mon 11", "High 12:21 am"), ("Tue 12", "High 1:22 am")]), "When is high tide on 12 January 2027", {"date": "12 January 2027"}, False),
+    ("840", "840", "Men\n1340\nWomen\n840", "How many calories", {"sex": "female"}, False),
+    ("1340", "1340", "Calories\n1340\nfor men\n840\nfor women", "How many calories does a male need", {"sex": "male"}, False),
+    ("1340", "Calories: 1340", "Calories: 1340\nCalories, women: 840", "How many calories does a male need", {"sex": "male"}, False),  # all it says the other says too
+    ("1340", "Daily: 1340", "Men\nDaily: 1340\nWomen\nDaily: 840", "How many daily calories does a male need", {"sex": "male"}, False),
+    ("1340", "Calories 1340 840", "\tMale\tFemale\nCalories\t1340\t840", "How many calories does a male need", {"sex": "male"}, False),
+    ("not there", "not there", "Calories: 1340", "How many calories", {}, False),
+    # it says a value of the task, or words of the task, or stands alone
+    ("$14.25", "Adult ticket $14.25", _shows([("Adult ticket", "$14.25"), ("Senior ticket", "$10.25")]), "What does it cost for one adult", {"kind": "adult"}, True),
+    ("2,148 calories per day", "Maintain weight 2,148 calories per day", _shows([("Maintain weight", "2,148 calories per day"), ("Lose weight", "1,648 calories per day")]), "What are the maintenance calories to keep my weight", {"age": "34"}, True),
+    ("$20.25", "Vehicle Under 22' (standard veh) & Driver $20.25", _shows([("Vehicle Under 14' (less than 168) & Driver", "$16.05"), ("Vehicle Under 22' (standard veh) & Driver", "$20.25")]),
+     "What does a standard vehicle under 22 feet with its driver cost from Vashon", {"from": "Vashon"}, True),
+    ("1340", "You need 1340 calories", "Result\nYou need 1340 calories\nThat is all", "How many calories", {"sex": "male"}, True)])
+def test_a_page_that_lists_every_kind_says_which_is_which(answer, evidence, text, task, params, fine):
+    assert its_own(answer, evidence, text, task, params) is fine
+
+
+@pytest.mark.parametrize("words", [("Main cabin", "Premium cabin"), ("Economy", "Business")])
+def test_prices_of_every_cabin_whichever_was_chosen(tmp_path, site, words):  # noqa: F811
+    srv = site(lambda p, q, c: f"<h1>Prices</h1><table><tr><th>Kind</th><th>Price</th></tr><tr><td>{words[0]}</td><td>${120 + len(q['to'])}.25</td></tr><tr><td>{words[1]}</td><td>${450 + len(q['to'])}.25</td></tr></table>{LONG}"
+               if p == "/got" else f"<h1>Prices</h1>{LONG}<form action=/got><label>Cabin <select name=k><option value=1>Economy<option value=2>Business</select></label><label>To <input name=to></label><button>Show prices</button></form>")
+    turns = [{"steps": [("fill", ("textbox", "To"), "Vashon"), ("click", ("button", "Show prices"), "")]}, {"done": True, "answer": "$126.25", "evidence": f"{words[0]}\t$126.25", "params": {"to": "Vashon", "kind": "economy"}}]
+    ask = "What does a flight to {} in {} cost".format
+    assert _repeat(tmp_path, srv, turns, ask("Vashon", "economy"), ask("Orcas", "business"))[0] == ("$455.25" if words[1] == "Business" else "")
+
+
+def test_a_month_box_and_a_page_of_the_whole_year(tmp_path, site):  # noqa: F811
+    def page(p, q, c):
+        if p != "/got":
+            return f"<h1>Rain</h1>{LONG}<form action=/got><label>Month <input type=month name=month value=2026-12></label><button>Show</button></form>"
+        y, m = map(int, q["month"].split("-"))
+        return f"<h1>Rain in {y}</h1><table>" + "".join(f"<tr><td>{calendar.month_abbr[i]}</td><td>{i * 10 + y % 10} mm</td></tr>" for i in range(1, 13)) + f"</table>{LONG}"
+    turns = [{"steps": [("fill", ("textbox", "Month"), "2027-03"), ("click", ("button", "Show"), "")]}, {"done": True, "answer": "37 mm", "evidence": "Mar\t37 mm", "params": {"month": "March 2027"}}]
+    assert _repeat(tmp_path, site(page), turns, "How much rain falls in March 2027", "How much rain falls in May 2028") == ("", [])
+
+
+def test_a_choice_that_brings_up_another_list(tmp_path, site):  # noqa: F811
+    form = ("<fieldset><legend>Trip</legend><label><input type=radio name=t value=1 checked onclick='r.hidden=true'> Domestic</label><label><input type=radio name=t value=2 onclick='r.hidden=false'> International</label></fieldset>"
+            "<div id=r hidden><label>Zone <select name=z><option>1<option>2<option>9</select></label></div><label>Weight <input name=w></label><button>Calculate</button>")
+    srv = site(lambda p, q, c: f"<h1>Price</h1>{LONG}<p>Price: ${int(q['w']) * int(q['t']) * int(q['z'])}</p>" if p == "/got" else f"<h1>Parcel</h1>{LONG}<form action=/got>{form}</form>")
+    turns = [{"steps": [("fill", ("textbox", "Weight"), "5"), ("click", ("button", "Calculate"), "")]}, {"done": True, "answer": "$5", "evidence": "Price: $5", "params": {"weight": "5", "service": "domestic"}}]
+    assert _repeat(tmp_path, srv, turns, "What does a 5 kg domestic parcel cost", "What does a 7 kg international parcel cost") == ("", [])
+
+
+def test_a_booking_for_a_month_goes_as_before(tmp_path, site):  # noqa: F811
+    srv = site(lambda p, q, c: f"<h1>Done</h1>{LONG}<p>Your permit: {q['who']} {q['month']}</p>" if p == "/got" else
+               "<h1>Permit</h1><form action=/got><label>Month <input type=month name=month value=2026-12></label><label>Name <input name=who></label><button>Book</button></form>")
+    turns = [{"steps": [("fill", ("textbox", "Month"), "2027-03"), ("fill", ("textbox", "Name"), "Adalbert"), ("click", ("button", "Book"), "")], "expect": "Your permit: Adalbert 2027-03", "answer": "Adalbert 2027-03",
+              "params": {"name": "Adalbert", "month": "March 2027"}, "last": True}]
+    ask = "Book a parking permit for {} for {} and tell me the permit".format
+    assert _repeat(tmp_path, srv, turns, ask("Adalbert", "March 2027"), ask("Beatrice", "April 2027")) == ("", [])
+
+
+def test_the_language_of_the_site_is_not_the_tasks():
+    c = {"i": 0, "kind": "list", "shows": "English", "type": "", "group": "", "ids": [], "field": "Site language ui", "offers": ["English", "German"], "off": False, "busy": False,
+         "about": {}, "spec": {"role": "combobox", "name": "Site language", "near": "", "tag": "select", "type": "", "cands": []}}
+    rows = lambda c: [{"verb": "click", "target": {"role": "button", "name": "Translate"}, "before": "/", "held": {"controls": [c], "more": []}}]  # noqa: E731
+    assert with_presets(rows(c), {"a": "English"}) is None and with_presets(rows({**c, "field": "From src"}), {"a": "English"})
+
+
+@pytest.mark.parametrize("task", ["I need a ticket from Boston", "Get me a table for two", "Help me rent a car", "Reschedule my visit", "Claim my refund", "Enrol Ada", "Remove item 5", "Check in from Boston",
+                                  "Find a boat from Boston and reserve it", "What does it say when you book a seat", "On https://a.org/x, book a hall", "Weather in Oslo"])
+def test_a_task_that_may_be_a_booking(task):
+    assert not only_asks(task, "https://a.org/", [])
+
+
+@pytest.mark.parametrize("task", ["What is the fare", "Please find the fare", "Using the fare calculator at https://a.org/tickets/, what does it cost", "On https://a.org/, work out the calories", "How much rain falls in May"])
+def test_a_task_that_only_asks(task):
+    assert only_asks(task, "https://a.org/", [])
+    assert not only_asks(task, "https://a.org/", [{"verb": "click", "target": {"name": "Get ticket"}, "asks": True}, {"verb": "click", "target": {"name": "Check me in"}, "asks": True}])
 
 
 def test_which_tasks_only_ask():

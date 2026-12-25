@@ -144,19 +144,24 @@ def only_reads(route: dict[str, Any]) -> bool:
     return True
 
 
-_BOOKS = re.compile(r"^\W*(?:please |can you |could you |i(?: want|'d like| would like) to )?(?:rent|hire|reserve|order|book|schedule|request|send|submit|apply|register|sign|cancel|change|update|add|create|save|post|make)\b", re.I)
+_LOOKS_UP = re.compile(r"^\W*(?:please\W+)?(?:(?:using|use|with|on|at|in|from|according to)\b[^?\n]*?, *(?:and )?)?(?:please )?(?:what|which|when|where|whose?|why|how|is|are|was|were|does|did|has|have|"
+                       r"look up|find|show|tell me|work out|calculate|compute|convert|search|list|compare|translate|estimate)\b", re.I)
+_BOOKS = re.compile(r"\b(?:tickets?|table for|rent(?:al|ing)?|hir(?:e|ing)|reserv\w*|book(?:s|ing|ings|ed)?|order(?:s|ing|ed)?|buy(?:ing)?|purchas\w*|pay(?:ing|ment)?|(?:re)?schedul\w*|claim\w*|refund\w*|enrol\w*|"
+                    r"remov\w*|delet\w*|cancel\w*|check(?:ing)?[ -](?:\w+ )?in|seats?|appl(?:y|ying|ication)|subscri\w*|unsubscri\w*|register|registration|sign(?: me)? up|send(?:ing)?|submit\w*|donat\w*|transfer\w*|"
+                    r"appointments?|renew\w*|(?:change|update|return|add) (?:my|the|it|them|this)|cart|basket|checkout|post(?:ing)?|get me|me in)\b", re.I)
 
 
 def only_asks(task: str, url: str, rows: list[dict[str, Any]]) -> bool:
-    """Did a first visit only look something up? Every click and key press was one that asks ("Calculate", "Get fares") or looks (a link),
-    none is called like something done, and the task does not start with one. In doubt it did not."""
-    if _BOOKS.match(task) or _COMMIT.match(task) or DOES_FOR_YOU.match(task) or check_safe_request(task, url):
+    """Did a first visit only look something up? The task starts as a question or a lookup and has no word of a booking, every click and key
+    press was one that asks ("Calculate", "Get fares") or looks (a link), and none is called like something done. In doubt it did not."""
+    said = re.sub(r"https?://\S+", lambda m: "," if m[0].endswith(",") else " ", task)
+    if not _LOOKS_UP.match(said) or _BOOKS.search(said) or _COMMIT.match(task) or DOES_FOR_YOU.match(task) or check_safe_request(task, url):
         return False
     for r in rows:
         name = str((r.get("target") or {}).get("name") or "")
         if r.get("commits") or r["verb"] in ("upload", "drag") or r["verb"] in ("click", "press") and not r.get("asks"):
             return False
-        if r["verb"] == "click" and not _ANSWERS.match(name) and len(name) <= 80 and (_COMMIT.match(name) or _DOES.search(name)):
+        if r["verb"] == "click" and not _ANSWERS.match(name) and len(name) <= 80 and (_COMMIT.match(name) or _DOES.search(name) or _BOOKS.search(name)):
             return False
         if r["verb"] in ("fill", "choose") and ((r.get("target") or {}).get("type") in ("password", "email", "tel", "file") or _PERSONAL.search(name)):
             return False

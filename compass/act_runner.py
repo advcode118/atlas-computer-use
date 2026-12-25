@@ -14,6 +14,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
+from collections import Counter
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, squash
@@ -940,6 +941,7 @@ class ActionRunner:
             # other saved routes that did exactly this so far and this step too, but saw something else come of it
             twins = [a for a in alts if len(a["steps"]) > i and all(same_step(x, y) for x, y in zip(a["steps"][: i + 1], skill["steps"][: i + 1]))]
             t0 = time.monotonic()
+            seen = tab.controls() if step.get("preset") else []
             if len(boxes) > 1 and i == boxes[-1] == len(skill["steps"]) - 1:
                 tab.wait_until(lambda _u, t: shows(t) != shows(tab.start_text), 0.6)
                 before_last = shows(tab.state()[1])
@@ -1021,6 +1023,12 @@ class ActionRunner:
                     [str(v) for n, v in values.items() if "{" + n in step["value"]]):
                 trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
                 return tab, False, "off_route", None, "", skill
+            if step.get("preset") and not info.get("stood"):
+                tab.settle()
+                tab.on(lambda t: t.wait_for_timeout(400))
+                if Counter(tab.controls()) - Counter(seen):  # "International" brings up a list of zones that nobody chose from
+                    trace.failed_at, trace.failure, trace.sent = i, "value_mismatch", list(tab.sent)
+                    return tab, False, "value_mismatch", None, "", skill
             if step.get("own") and (now := holds(tab, step, values)):
                 values[step["own"]] = now[1]  # the site's own word for what was chosen: "7", which its address has to say
             if checks and sets(step):
@@ -1455,7 +1463,7 @@ class ActionRunner:
             if "whose" not in spec:  # saved before this was looked at: once more by the model, which saves it anew
                 if got[2] == "position" and "{" + n in typed:
                     return None, "", ""
-            elif "{" + n in typed and not (re.search(r"\{" + n + r"\}", typed) and tab.is_headed([str(v)])):
+            elif "{" + n in typed and not (re.search(r"\{" + n + r"(?::head)?\}", typed) and tab.is_headed([str(v)])):
                 return None, "", ""  # nothing by the answer said whose it is; a page that has the whole name for its heading does
         return got
 
@@ -2260,8 +2268,14 @@ class ActionRunner:
 
     # ---- saving what worked -----------------------------------------------------------------------------------------------
 
-    def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
-               replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
+    def _learn(self, task: str, url: str, site: str, key: str, out: dict, **kw: Any) -> bool:
+        # presets, days in a standing calendar, months of a day and places typed short are not for a task that books or orders
+        asks = not out.get("plain") and not out.get("prefix") and only_asks(task, url, out.get("recorded") or [])
+        with fields.of_months(asks):
+            return self._learn_so(task, url, site, key, {"raw": out, **out}, asks, **kw)
+
+    def _learn_so(self, task: str, url: str, site: str, key: str, out: dict, asks: bool, *, base_values: dict | None = None,
+                  replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
         out = {**out, "answer": out.get("as_shown") or out["answer"]}
         params = dict(base_values or {})
         params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
@@ -2299,7 +2313,6 @@ class ActionRunner:
             if (s.get("target") or {}).get("type") == "password":
                 secret.update(re.findall(r"\{(\w+)(?::\w+)?\}", str(s.get("value") or "")))
             steps.append(s)
-        asks = not out.get("prefix") and only_asks(task, url, out.get("recorded") or [])  # what follows is not for a task that books or orders
         kept = [r for r in out.get("recorded") or [] if not (fixed and presets.names([r]) & set(fixed) or r.get("preset") and not asks)]
         out = {**out, "recorded": in_boxes(with_days(kept, params, asks), params)}
         for at, row in enumerate(out.get("recorded") or []):
@@ -2480,6 +2493,9 @@ class ActionRunner:
             if title and "title" not in params:
                 return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},
                                    base_values=base_values, replaces=replaces)
+        if asks and not answer_spec.get("by_day") and any(s.get("preset") or s.get("calendar") == "here" or ":ofmonth" in json.dumps(s) for s in steps) and (
+                out.get("table") or out.get("verdict") or not presets.its_own(out["answer"], out.get("evidence") or "", out.get("final_text") or "", task, params)):
+            return self._learn(task, url, site, key, {**out["raw"], "plain": True}, base_values=base_values, replaces=replaces, fixed=fixed)
         for st in steps if not answer_spec.get("card") else ():
             st.pop("entered", None)  # "Leeds" in the offers under a box is no result yet
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]

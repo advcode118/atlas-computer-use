@@ -139,11 +139,11 @@ def test_a_control_that_empties_another_box_stops_the_repeat(tmp_path, site):  #
     """The country is set after the town was typed, and the page then empties the town."""
     form = ("<label>Town <input name=town id=town></label><label>Country <select name=c onchange=\"town.value=''\"><option>Norway<option selected>Iceland</select></label>" + GO)
     srv = site(_pages(form))
-    eng, actor = _learn(tmp_path, srv, "Weather in Vik, country Iceland", [("fill", ("textbox", "Town"), "Vik"), ("click", ("button", "Calculate"), "")],
+    eng, actor = _learn(tmp_path, srv, "What is the weather in Vik, country Iceland", [("fill", ("textbox", "Town"), "Vik"), ("click", ("button", "Calculate"), "")],
                         "town=Vik / c=Iceland", {"town": "Vik", "country": "Iceland"})
-    assert _again(eng, actor, srv, "Weather in Hofn, country Iceland") == "town=Hofn / c=Iceland"
+    assert _again(eng, actor, srv, "What is the weather in Hofn, country Iceland") == "town=Hofn / c=Iceland"
     srv.log.clear()
-    assert _again(eng, actor, srv, "Weather in Moss, country Norway") == "" and not _sent(srv)
+    assert _again(eng, actor, srv, "What is the weather in Moss, country Norway") == "" and not _sent(srv)
     eng.close()
 
 
@@ -152,9 +152,9 @@ def test_the_button_in_the_row_of_the_value_is_still_chosen_by_that_row(tmp_path
     srv = site(lambda path, q, cookie: f"<h1>Result</h1>{LONG}<p>You sent: {q.get('go')} / who={q.get('who')}</p>" if path == "/got" else (
         "<h1>Boats</h1><form action=/got>" + REF + "<label>Port <select><option selected>Seattle<option>Clinton</select></label><table>" + "".join(
             f"<tr><td>{x}</td><td><button name=go value={x}>Take it</button></td></tr>" for x in ("Seattle", "Clinton")) + "</table></form>"))
-    eng, actor = _learn(tmp_path, srv, "Seat for Adalbert on the boat of Seattle", [("fill", ("textbox", "Ref"), "Adalbert"), ("click", ("button", "Take it"), "")],
+    eng, actor = _learn(tmp_path, srv, "What is there for Adalbert on the boat of Seattle", [("fill", ("textbox", "Ref"), "Adalbert"), ("click", ("button", "Take it"), "")],
                         "Seattle / who=Adalbert", {"name": "Adalbert", "port": "Seattle"})
-    assert _again(eng, actor, srv, "Seat for Beatrice on the boat of Clinton") in ("Clinton / who=Beatrice", "")
+    assert _again(eng, actor, srv, "What is there for Beatrice on the boat of Clinton") in ("Clinton / who=Beatrice", "")
     eng.close()
 
 
@@ -162,9 +162,9 @@ def test_what_needs_a_yes_is_not_made_a_step(tmp_path, site):  # noqa: F811
     """A radio button that says "Pay now" is something the user is asked about, whoever chose it at first."""
     form = ("<fieldset><legend>Paying</legend><label><input type=radio name=p value=n checked> Pay now</label><label><input type=radio name=p value=l> Pay at the door</label></fieldset>")
     srv = site(_pages(form + REF + GO))
-    eng, actor = _learn(tmp_path, srv, "Seat for Adalbert, Pay now", [("fill", ("textbox", "Ref"), "Adalbert"), ("click", ("button", "Calculate"), "")],
+    eng, actor = _learn(tmp_path, srv, "What is the sum for Adalbert, Pay now", [("fill", ("textbox", "Ref"), "Adalbert"), ("click", ("button", "Calculate"), "")],
                         "p=n / who=Adalbert", {"name": "Adalbert", "pays": "Pay now"})
-    assert _again(eng, actor, srv, "Seat for Beatrice, Pay at the door") == "" and not _sent(srv)
+    assert _again(eng, actor, srv, "What is the sum for Beatrice, Pay at the door") == "" and not _sent(srv)
     eng.close()
 
 
