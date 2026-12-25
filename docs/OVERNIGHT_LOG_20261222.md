@@ -368,3 +368,26 @@ Half of a repeat's time on set 25 was the model. Rules set before any of this wa
 - **A smaller model or no reasoning for choosing the route** (`gpt-6-luna`, or `gpt-6.2-sol` without reasoning, instead of `gpt-6.2-sol` at low effort): keep if its mean time is at most 60% of the present one, it never picks a wrong route or value where the present one is right (differences read by hand), and it misses at most 5% of the routes that fit.
 - **If it is fast but not that exact:** it may only guess. The saved steps that only read start on its guess, and count only once the present model has said the same. Keep if it says the same in at least 80% of the calls.
 - **The provider's faster paid tiers** (2 and 3 times the price): measured only. They would have to be used for Browser Use as well, or be named wherever a number is given.
+
+The three variants above, 85 calls each, mean time of a call (29 for the paid tiers):
+
+| Variant | Time | Result |
+|---|---|---|
+| `gpt-6.2-sol`, low effort (now) | 1.93 s | |
+| `gpt-6-luna`, no reasoning | 1.28 s (66%) | Dropped: not fast enough by the rule, and it chose differently in some calls. As a guesser it would save 0.6 s of a repeat at the most, since the page opens during that call anyway |
+| `gpt-6-luna`, low effort | 1.55 s (80%) | Dropped |
+| `gpt-6.2-sol`, tiers fast and ultrafast | 1.49 s, 1.47 s | Not used: Browser Use would gain as much |
+
+Where those seconds go (34 calls, read as they came in): the first word comes after 0.7 s, and there is no hidden reasoning at low effort. The rest, 1.0 s of 1.7 s for a route and 1.4 s of 2.1 s for a turn, is the model writing 60 to 100 tokens, many of them empty fields and long ids.
+
+- **Shorter replies, same model:** numbers instead of ids, values without their names, `null` instead of an empty table, one line. Rule set beforehand: on the recorded calls of sets 24 and 25 (85 routes, 64 turns, 14 readings) each kind of call takes at least 15% less time; differences are read by hand, and there are no more wrong ones than when the present form is asked twice.
+
+| Kind of call | Present form (asked again beside it) | First version: numbers, no names, no empty table | Second version: also only the fields that apply |
+|---|---|---|---|
+| Choose a route (85) | 1.73 s and 1.68 s, 52 tokens | 1.46 s (-15%), 30 tokens | 1.32 s (-21%), 24 tokens |
+| A turn (64) | 2.36 s and 2.35 s, 105 tokens | 2.10 s (-12%), 86 tokens | 2.00 s (-15%), 71 tokens |
+| Read the result (14) | 1.62 s and 1.68 s, 54 tokens | 1.50 s (-8%), 37 tokens | 1.46 s (-13%), 29 tokens |
+
+Kept: the second version. Reading stays 2 points under the rule; it is kept all the same because it uses the same form as a turn, and its 14 answers are the same ones. Routes: 6 of 85 choices differ (1 when the present form is asked twice), none of them a wrong route or value. Turns: 8 of 64 differ in what is done or answered (7 when asked twice), all 22 results the same but for "Per Night" after a price, none wrong.
+
+**The spend file slowed every measured call down.** It held all 27,000 calls and was read and written twice for each new one: 0.25 s a call by now. Both tools of the blind sets paid it for every call (set 25: about 0.4 s of a repeat of Compass, and more for Browser Use, which makes more calls), so without it the ratio would have been slightly lower, not higher. The calls now stand in a file of their own that is only added to: 0.006 s.

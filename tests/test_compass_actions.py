@@ -75,12 +75,12 @@ class Actor:
             read = self.turns.pop(0)["read"] if self.turns and "read" in self.turns[0] else {}
             time.sleep(read.get("sleep", 0))
             read = read if "answer" in read or "table" in read else {}
-            return {"json": {"done": bool(read), "answer": read.get("answer", ""), "evidence": read.get("evidence", ""), "table": read.get("table")},
+            return {"json": {"result": {k: read.get(k, "") for k in ("answer", "table", "evidence") if k in read or k == "evidence"} if read else None},
                     "text": "", "usd": 0.0005, "attempts": 1}
         self.calls += 1
         self.seen.append(msg)
         if kw.get("tag") == "act_route":
-            return {"json": {"skill_id": "", "params": []}, "text": "", "usd": 0.0, "attempts": 1}
+            return {"json": {"use": None}, "text": "", "usd": 0.0, "attempts": 1}
         turn = self.turns.pop(0)
         els = _els(msg)
         steps = []
@@ -95,10 +95,14 @@ class Actor:
             if isinstance(value, tuple):  # an element named like `who`: its number (a drag's drop target)
                 value = str(next(e["i"] for e in els if e["role"] == value[0] and e["name"].lower() == value[1].lower()))
             steps.append({"verb": verb, "el": idx, "value": value})
-        data = {"note": "", "steps": steps, "done": bool(turn.get("done")), "answer": turn.get("answer", ""),
-                "evidence": turn.get("evidence", ""), "expect": turn.get("expect", ""), "impossible": turn.get("impossible", ""),
-                "last": bool(turn.get("last")), "table": turn.get("table"),
-                "params": [{"name": k, "value": v} for k, v in turn.get("params", {}).items()]}
+        params = [f"{k}={v}" for k, v in turn.get("params", {}).items()]
+        if turn.get("impossible"):
+            then = {"impossible": turn["impossible"]}
+        elif turn.get("done") and not steps:
+            then = {**{k: turn[k] for k in ("answer", "table") if k in turn}, "evidence": turn.get("evidence", ""), "params": params}
+        else:
+            then = {"steps": steps, "expect": turn.get("expect", ""), "answer": turn.get("answer", ""), "last": bool(turn.get("last")), "params": params}
+        data = {"note": "", "then": then}
         return {"json": data, "text": json.dumps(data), "usd": 0.001, "attempts": 1}
 
 

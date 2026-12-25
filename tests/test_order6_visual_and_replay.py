@@ -276,7 +276,7 @@ def test_cold_warm_unchanged_and_changed_layout_replay_no_stale_answers(tmp_path
                 "expect": "",
                 "last": False,
                 "impossible": "",
-                "params": [{"name": "item", "value": item}],
+                "params": [f"item={item}"],
             }
             return {"text": json.dumps(payload), "json": payload, "usd": 0.01, "attempts": 1}
         if m_v2 and m_v2.group(1) == item:
@@ -289,7 +289,7 @@ def test_cold_warm_unchanged_and_changed_layout_replay_no_stale_answers(tmp_path
                 "expect": "",
                 "last": False,
                 "impossible": "",
-                "params": [{"name": "item", "value": item}],
+                "params": [f"item={item}"],
             }
             return {"text": json.dumps(payload), "json": payload, "usd": 0.01, "attempts": 1}
         # Find input and button indices from ELEMENTS
@@ -309,7 +309,7 @@ def test_cold_warm_unchanged_and_changed_layout_replay_no_stale_answers(tmp_path
             "expect": "",
             "last": False,
             "impossible": "",
-            "params": [{"name": "item", "value": item}],
+            "params": [f"item={item}"],
         }
         return {"text": json.dumps(payload), "json": payload, "usd": 0.01, "attempts": 1}
 

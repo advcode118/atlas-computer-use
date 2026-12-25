@@ -164,10 +164,18 @@ class SpendLedger:
     def _read(self) -> dict[str, Any]:
         if self.path.exists():
             return json.loads(_patiently(lambda: self.path.read_text(encoding="utf-8")))
-        return {"cap_usd": self.cap_usd, "spent_usd": 0.0, "reservations": {}, "calls": []}
+        return {"cap_usd": self.cap_usd, "spent_usd": 0.0, "reservations": {}, "n_calls": 0}
+
+    def _log(self, calls: list[dict[str, Any]]) -> None:
+        """The calls stand in a file of their own that is only added to: with them in the ledger, 27,000 calls made every new one 0.25 s slower."""
+        with self.path.with_name(self.path.name + ".calls.jsonl").open("a", encoding="utf-8") as f:
+            f.write("".join(json.dumps(c) + "\n" for c in calls))
 
     def _write(self, data: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if old := data.pop("calls", None):  # a ledger of version 1.2 or older
+            self._log(old)
+            data["n_calls"] = len(old) + int(data.get("n_calls") or 0)
         tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp")
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         _patiently(lambda: tmp.replace(self.path))
@@ -183,7 +191,7 @@ class SpendLedger:
                 "spent_usd": round(spent, 6),
                 "reserved_usd": round(reserved, 6),
                 "remaining_usd": round(max(0.0, self.cap_usd - spent - reserved), 6),
-                "calls": len(data.get("calls") or []),
+                "calls": len(data.get("calls") or []) + int(data.get("n_calls") or 0),
             }
 
     def reserve(self, amount_usd: float) -> str:
@@ -229,19 +237,11 @@ class SpendLedger:
             reservations.pop(token, None)
             data["reservations"] = reservations
             data["spent_usd"] = round(float(data.get("spent_usd") or 0.0) + float(usd), 6)
-            calls = list(data.get("calls") or [])
-            calls.append({
-                "ts": round(time.time(), 2),
-                "model": model,
-                "tag": tag,
-                "in": int(input_tokens),
-                "cached": int(cached_tokens),
-                "out": int(output_tokens),
-                "usd": round(float(usd), 6),
-            })
-            data["calls"] = calls
+            data["n_calls"] = int(data.get("n_calls") or 0) + 1
             data["cap_usd"] = self.cap_usd
             self._write(data)
+            self._log([{"ts": round(time.time(), 2), "model": model, "tag": tag, "in": int(input_tokens), "cached": int(cached_tokens),
+                        "out": int(output_tokens), "usd": round(float(usd), 6)}])
 
 
 @dataclass

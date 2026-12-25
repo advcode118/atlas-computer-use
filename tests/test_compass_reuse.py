@@ -40,9 +40,7 @@ class Router(Actor):
         self.asked += 1
         time.sleep(self.wait)
         got, r = json.loads(kw["messages"][-1]["content"])["routes"], self.routes.pop(0)
-        names = got[0]["params"] if got else []
-        return {"json": {"skill_id": got[0]["skill_id"] if got and r is not None else "", "pieces": [], "whole": False,
-                         "params": [{"name": n, "value": v} for n, v in zip(names, r or [])]}, "text": "", "usd": 0.001, "attempts": 1}
+        return {"json": {"use": {"route": got[0]["route"], "values": r} if got and r is not None else None}, "text": "", "usd": 0.001, "attempts": 1}
 
 
 def test_an_answer_under_its_label_is_not_another_row_of_the_table_below(tmp_path, shop, page):

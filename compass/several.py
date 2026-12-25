@@ -33,9 +33,9 @@ LONG_HELP = (
     "when there are only page numbers); \"\" when `rows` has everything, or when the task picks things out of the list by anything but a number. "
     "`want`: with `more`, how many things the task asks for, 0 for all of them. " + choose.HELP)
 HELP = (
-    "- `table`: only when the task asks for more than one value; else names [], rows [], more \"\", want 0 and pick []. `names`: what each value of a row is, in a word or two (\"title\", \"price\"). "
+    "- `table`: instead of `answer`, only when the task asks for more than one value. `names`: what each value of a row is, in a word or two (\"title\", \"price\"). "
     "`rows`: a list has one row for each thing, in page order, all that the task asks for and no others; several facts about one thing are one row. Each value "
-    "exactly as the page shows it, \"\" when the thing has none. Then `answer` is \"\", and `evidence` is \"\" for a list, or for several facts about one thing "
+    "exactly as the page shows it, \"\" when the thing has none. `evidence` is then \"\" for a list, or for several facts about one thing "
     "the whole line of each, one per line, in the order of `names`. Values noted with keep go in too: a comparison has one row for each thing compared. " + LONG_HELP)
 
 

@@ -56,7 +56,7 @@ class ScriptedModel:
         self.seen.append(msg)
         self.calls += 1
         if kw.get("tag") == "act_route":
-            return {"json": {"skill_id": "", "params": [], "pieces": [], "whole": False}, "text": "", "usd": 0.0, "attempts": 1}
+            return {"json": {"use": None}, "text": "", "usd": 0.0, "attempts": 1}
         if kw.get("tag") == "act_read":
             return {"json": {"done": False, "answer": "", "evidence": ""}, "text": "", "usd": 0.0, "attempts": 1}
         if not self.turns:
