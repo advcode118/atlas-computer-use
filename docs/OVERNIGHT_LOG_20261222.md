@@ -339,7 +339,7 @@ Rule set before each change below: no wrong answer on the free replays of sets 2
 | The answer has to stand under the words of the task it stood under when learned ("Grand Final" over one of a season's matches) | Kept: the wrong answer of set 25 is gone, no repeat lost |
 | A search that opens its only hit at once: the click on the result is not needed, also where the page's address has only a number | Dropped after review: it helped one site of set 25 and none of the other 129 repeats, and pages were found where it read another thing's page |
 | A detail that steers no step may be missing from a reworded task ("in England") | Dropped after review, for the same reasons |
-| "9th of Av" and "3rd of Tevet", "Tue," and "Sun,", names of two letters; "Your BMI is in the overweight category" is not the answer beside "Your BMI is 25.9" | Kept |
+| "9th of Av" and "3rd of Tevet", "Tue," and "Sun,"; "Your BMI is in the overweight category" is not the answer beside "Your BMI is 25.9" | Kept |
 | "VT" on the page for "Vermont" in the task | Dropped: no repeat saved a call |
 
-Together: set 25 23 repeats without a model instead of 11 (four more sites' values were also written down for the replay, which is part of that), sets 21, 23 and 24 the same as before (30, 34, 26), none wrong.
+Together: set 25 20 repeats without a model instead of 11 (four more sites' values were also written down for the replay, which is part of that), sets 21, 23 and 24 the same as before (30, 34, 26), none wrong. In set 23 the unit converter's four repeats needed the model in the last run and not in a second run minutes later, on the old code and the new alike.
