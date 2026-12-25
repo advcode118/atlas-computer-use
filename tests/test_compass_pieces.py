@@ -190,7 +190,7 @@ def test_what_a_plan_may_hold():
     click = lambda name, **k: {"verb": "click", "target": {"role": "link", "name": name}, **k}  # noqa: E731
 
     def plan(steps, texts, gone=frozenset()):
-        got = ActionRunner._plan([ActionRunner._by_name(*x, gone) for x in zip(steps, [{}, *steps])], texts, "the 3 towns of 2024 by age") or {"plan": [], "whole": False}
+        got = ActionRunner._plan([ActionRunner._by_name(*x, gone, gone) for x in zip(steps, [{}, *steps])], texts, "the 3 towns of 2024 by age") or {"plan": [], "whole": False}
         return [t for _, t in got["plan"]], got["whole"]
     assert plan([click("A"), click("B")], ["", "C"]) == (["", "C"], True)
     assert plan([click("{x}"), click("B")], ["", ""]) == ([], False)  # which one, was not said
@@ -204,7 +204,7 @@ def test_what_a_plan_may_hold():
     find = {"verb": "click", "target": {"role": "button", "name": "Search", "near": "{q}, sliced", "type": "submit"}}  # beside a suggestion
     box = {"verb": "fill", "target": {"role": "textbox", "name": "Find"}, "value": "{q}"}
     assert plan([box, find], ["rye", ""]) == (["rye", ""], True) and plan([click("A"), find], ["", ""]) == ([""], False)
-    assert [ActionRunner._by_name({"verb": "click", "target": {"role": "button", "name": "Pick", "near": n}}, {}, set())["target"].get("near") for n in ("Year:", "Kettle", "{x}:")] == ["Year:", None, None]
+    assert [ActionRunner._by_name({"verb": "click", "target": {"role": "button", "name": "Pick", "near": n}}, {}, set(), set())["target"].get("near") for n in ("Year:", "Kettle", "{x}:")] == ["Year:", None, None]
     goto = lambda to, before="": {"verb": "goto", "value": f"https://x.org{to}", "before": before}  # noqa: E731
     assert plan([goto("/y/2020/towns")], ["https://x.org/y/2024/towns"]) == (["https://x.org/y/2024/towns"], True)
     for vote in "73":  # which number that one has, only the site can say
@@ -373,3 +373,20 @@ def test_what_the_planner_names_sends_nothing(tmp_path, shop, page):  # noqa: F8
         r = eng.act(f"In {shop.url}/kit2, what about the Pan, how dear is it?", f"{shop.url}/kit2", commit_approved=yes, fallback=False)
         assert r.reason.startswith("impossible") and not [w for w in shop.writes if w["path"] == "/order"], r.metadata
         eng.close()
+
+
+def test_steps_of_one_form_take_one_look(tmp_path, shop, page):  # noqa: F811
+    """What only the model knows (where a town lies), in two boxes and a hidden round one that its label is drawn for."""
+    page("/sun", """<h1>Sun</h1><input id=a aria-label=Latitude><input id=b aria-label=Longitude>
+        <input type=radio name=s id=e value=E style="position:absolute;left:-999em"><label for=e>East</label><input type=radio name=s id=w value=W style="position:absolute;left:-999em"><label for=w>West</label>
+        <button onclick="o.textContent='Hours: '+a.value+'/'+b.value+'/'+document.querySelector('[name=s]:checked').value">Work out</button><p id=o></p>""")
+    form = lambda a, b, side, *more: [("fill", ("textbox", "Latitude"), a), ("fill", ("textbox", "Longitude"), b), ("check", ("radio", side), ""), *more]  # noqa: E731
+    actor = Planner([{"steps": form("60", "5", "East", ("click", ("button", "Work out"), "")), "expect": "Hours: {answer}", "answer": "1"},
+                     {"note": "SAVED: Lisbon", "steps": form("38", "9", "West")}, {"read": {"answer": "38/9/W", "evidence": "Hours: 38/9/W"}}],
+                    lambda routes: {"steps": ["?", "?", "?", ""], "whole": True})
+    eng = _eng(tmp_path, actor)
+    t = time.monotonic()
+    assert eng.act(f"On {shop.url}/sun how many hours are there in Bergen?", f"{shop.url}/sun", fallback=False).answer == "60/5/E"
+    r = eng.act(f"In {shop.url}/sun, what are the hours for Lisbon?", f"{shop.url}/sun", fallback=False)
+    assert (r.answer, r.model_calls) == ("38/9/W", 3) and time.monotonic() - t < 12, r.metadata
+    eng.close()

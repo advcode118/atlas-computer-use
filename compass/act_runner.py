@@ -9,6 +9,7 @@ import contextvars
 import functools
 import hashlib
 import inspect
+import itertools
 import json
 import os
 import re
@@ -191,7 +192,7 @@ The new task may be worded in any other way: only what has to be done and what i
 
 A route without `params` in the list is never a `route`.
 
-If no route does the whole task, `use` may be `like`: the route whose steps, or the first of them, lead furthest into the new task once some are changed. `steps`: one entry for each of its steps, in order, for as many as the new task needs. "" leaves a step as it is. Else the entry is the new text for what the step names or types, written as this site writes it ("Vitamin C (mg)" for "Zinc (mg)"); a step with a {gap} always needs one. "?" is for a thing that can only be told by looking at the page (the cheapest, one the task does not name, a button `near` another thing than this task's) and for a value to be noted. Stop before the first step that the new task does not need. `params`: every value copied verbatim from the new task that a similar task would change, each as "snake_case_name=value". `whole`: true only when these steps do everything the task asks, so that only the result is left to read. null if no route is like it.
+If no route does the whole task, `use` may be `like`: the route whose steps, or the first of them, lead furthest into the new task once some are changed. `steps`: one entry for each of its steps, in order, for as many as the new task needs. "" leaves a step as it is. Else the entry is the new text for what the step names or types, written as this site writes it ("Vitamin C (mg)" for "Zinc (mg)"); a step with a {gap} always needs one. "?" is for a thing that can only be told by looking at the page (the cheapest, one the task does not name), for a control `near` the name of another product, person or entry than this task's, and for a value to be noted. Stop before the first step that the new task does not need. `params`: every value copied verbatim from the new task that a similar task would change, each as "snake_case_name=value". `whole`: true only when these steps do everything the task asks, so that only the result is left to read. null if no route is like it.
 Write the JSON on one line, without spaces between its parts."""
 
 PICK_SYSTEM = """A saved browser route clicks the thing a task names. This time no name on the page matches it for certain. Say which of the numbered `choices` is that very thing.
@@ -350,10 +351,15 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
 
 
-def _beside(step: dict) -> str:
-    """What stood beside a button: which thing it was for."""
+def _forms_own(step: dict, before: dict) -> bool:
+    """Is it the button of the form that the step before filled in?"""
+    return (step.get("target") or {}).get("type") == "submit" and before.get("verb") in ("fill", "choose")
+
+
+def _beside(step: dict, before: dict) -> str:
+    """What stood beside a button or a box: which thing it was for."""
     near = str((step.get("target") or {}).get("near") or "")
-    return f' near "{near[:40]}"' if near and step["target"].get("role") == "button" else ""
+    return f' near "{near[:40]}"' if near and step["target"].get("role") in ("button", "textbox", "spinbutton", "combobox", "checkbox", "radio") and not _forms_own(step, before) else ""
 
 
 def _describe(step: dict) -> str:
@@ -707,7 +713,7 @@ class ActionRunner:
             ahead()
         # numbers for the ids and values without their names: every word the model writes takes time
         listing = [{"route": str(n), "task": s["summary"], **({"params": s.get("params") or []} if s in whole else {}),
-                    "steps": [_describe(x) + _beside(x) for x in s["steps"]][:14]} for n, s in enumerate(skills, 1)]
+                    "steps": [_describe(x) + _beside(x, b) for x, b in zip(s["steps"], [{}, *s["steps"]])][:14]} for n, s in enumerate(skills, 1)]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
                                        deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
@@ -722,8 +728,8 @@ class ActionRunner:
         pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route", data.get("like"))), None)
         if pick is not None and "like" in data:
             was = _GAP.sub(" ", pick["summary"])
-            gone = {*task_words(was), *re.findall(r"\d+", was)} - _words(task)
-            like = self._plan([self._by_name(*x, gone) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
+            names = names_in(was) - _words(task)
+            like = self._plan([self._by_name(*x, names, {*task_words(was), *names} - _words(task)) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
             return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
         if pick is None or pick not in whole:
             return None, {}, ""
@@ -765,20 +771,21 @@ class ActionRunner:
         return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
     @staticmethod
-    def _by_name(step: dict, before: dict, gone: set[str]) -> dict:
-        """A saved step as it can be used for another task, that has no longer the words ``gone``. What stood beside a control,
+    def _by_name(step: dict, before: dict, names: set[str], words: set[str]) -> dict:
+        """A saved step as it can be used for another task, that has no longer the ``names`` and ``words``. What stood beside a control,
         or its place on the page, may be another thing's: it goes by its name and its own label ("Year:"). Where a value of
-        the task or one of those words stood beside it, somebody has to look, unless it is the button of the form that the
+        the task or such words stood beside it (not one of many), somebody has to look, unless it is the button of the form that the
         step before filled in. ``old``: the step itself has such a word, so it needs a new text."""
         target = step.get("target") or {}
-        said = lambda *xs: bool(gone & _words(" ".join(str(x or "") for x in xs)))  # noqa: E731
-        step = {**step, "old": said(target.get("name"), step.get("value"))}
+        gone = words if step["verb"] in ("fill", "choose") else names  # a button's words may only be put another way ("Food groups")
+        step = {**step, "old": bool(names & _words(str(target.get("name"))) or words & _words(str(step.get("value"))))}
         if not target or step["verb"] == "press" or target.get("type") == "search":
             return step
-        label, beside = str(target.get("near") or ""), json.dumps([target.get(k) for k in ("near", "within")], ensure_ascii=False)
+        label = str(target.get("near") or "")
+        beside = [str(target.get(k) or "") for k in ("near", "within")]
         own = ("near", "nth", "count") if label.endswith(":") and not _GAP.search(label) else ()
         return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame", "lead", *own) if k in target},
-                "look": bool(_GAP.search(beside) or said(beside)) and not (target.get("type") == "submit" and before.get("verb") in ("fill", "choose"))}
+                "look": any(_GAP.search(x) or 3 * len(gone & _words(x)) >= len(_words(x)) > 0 for x in beside) and not _forms_own(step, before)}
 
     @staticmethod
     def _plan(steps: list[dict], texts: list[str], task: str) -> dict[str, Any] | None:
@@ -1601,8 +1608,10 @@ class ActionRunner:
             if history:
                 msg.append(so_far())
             if plan:
-                msg.append(f"NOW: a saved route for a task like this did one step here: {_describe(plan[0][0])}. If that is what is needed next, do only that one step (or every `keep` this page is good for, at once), for the thing or "
-                           "value that this task wants, and begin `note` with \"SAVED: \"; what comes after it is done for you. If something else comes first (a panel to open, another page of the list), do that without the word. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[1:]))
+                asked = list(itertools.takewhile(lambda x: x[1] == "?", plan))  # noqa: B023
+                msg.append("NOW: a saved route for a task like this did here: " + "; ".join(_describe(s) for s, _ in asked) + ". If that is what is needed next, do the first of these and, at once, those after it that need "
+                           "nothing but this page, one step for each, for the thing or value that this task wants, and begin `note` with \"SAVED: \"; what comes after them is done for you. If something else comes first "
+                           "(a panel to open, another page of the list), do that without the word. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[len(asked):]))
             if feedback:
                 msg.append(feedback)
                 feedback = ""
@@ -1680,11 +1689,13 @@ class ActionRunner:
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history)
             if stop:
                 return stop
-            if plan and (len(batch_steps) > 1 and any(s.get("verb") != "keep" for s in batch_steps) or not batch_ok or data.get("expect") or not str(data.get("note")).startswith("SAVED")):
+            did = [s.get("verb") for s in batch_steps[:6]]
+            if plan and (set(did) != {"keep"} and (len(did) > len(asked) or any((v in ("fill", "keep") or s["verb"] in ("fill", "keep")) and v != s["verb"] for v, (s, _) in zip(did, asked))) or not batch_ok or data.get("expect") or not str(data.get("note")).startswith("SAVED")):
                 plan.clear()  # it went another way
             elif plan:
-                while plan.pop(0)[0]["verb"] == "keep" and plan and plan[0][0]["verb"] == "keep":
-                    pass  # one turn notes all there is to note here
+                del plan[:min(len(did), len(asked))]
+                while did[0] == "keep" and plan and plan[0][0]["verb"] == "keep":
+                    plan.pop(0)  # one turn notes all there is to note here
                 if out := go_on():
                     return out
                 continue
