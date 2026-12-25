@@ -264,11 +264,6 @@ def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], ans
     return list(dict.fromkeys(out))
 
 
-def headed_code(code: str, head: str) -> bool:
-    """Does the heading have this code: "INN" in "Innsbruck Airport (INN, LOWI)"? "Isle of Man" has no "MAN"."""
-    return bool(re.fullmatch(r"[A-Za-z0-9]{2,5}", code) and re.search(_bounded(code.upper()), head))
-
-
 def straight_there(steps: list[dict], start_url: str) -> list[dict]:
     """Leave out a search that came to nothing: when the model then went to an address made of the same values, that
     address is all the route needs. Only typing, waiting and closing banners before it may go, and nothing that sent."""
@@ -1033,7 +1028,7 @@ class ActionRunner:
                     m[1].casefold() != was["lead"]) and bare(values[n]) not in bare(text):
                 return False
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
-        if skill.get("shown") and shows_other(skill, values, text) or not all(headed_code(str(values.get(n) or ""), head) for n in skill.get("by_code") or []):
+        if skill.get("shown") and shows_other(skill, values, text):
             return False
         return not said or any((is_title if skill.get("titled") else names_page)(v, head) for v in values.values() if v) and all(names_page(v, head) or whole_in(v, path) for v in said)
 
@@ -2136,7 +2131,6 @@ class ActionRunner:
                          if (r.get("target") or {}).get("type") == "password"} - {""}
         parts: dict[str, str] = {}  # typed parts of a value, and the gap each stands for
         alike: list[list[str]] = []  # names of values that were the same, in boxes that do not say which is which
-        by_code: list[str] = []  # typed in a search that opened the page of one thing
         composed: dict[str, str] = {}  # "year1" -> "{year}{*}", for year1=199001
         fixed_pages: set[str] = set()  # addresses that a number in them ties to one thing
 
@@ -2178,7 +2172,8 @@ class ActionRunner:
             v_name = _param_for(value, params, password=is_secret, used=used, alike=alike,
                                 box=" ".join(str((target or {}).get(k) or "") for k in ("name", "near")) if box else "") if value and not row.get("gap") else None
             part = row["gap"] if row.get("gap") else "" if v_name or not value or is_secret or not (box and row["verb"] == "fill" or row["verb"] == "choose" and AMOUNT.fullmatch(value)) else part_of(value, params)
-            if part.endswith(":count}") and len(re.findall(r"(?<![\w.,])" + re.escape(value) + r"(?!\d|[.,]\d)", task)) != 1:
+            if part.endswith(":count}") and (len(re.findall(r"(?<![\w.,])" + re.escape(value) + r"(?!\d|[.,]\d)", task)) != 1 or sum(
+                    _low(str(r.get("value") or "")) in (_low(value), _low(params[part[1:-7]])) for r in out["recorded"]) != 1):
                 part = ""  # "2 people who stay 2 weeks": which of them was typed here?
             if part and not row.get("gap") and len(value) > 1:
                 parts[value] = part
@@ -2268,8 +2263,8 @@ class ActionRunner:
                             break
             if row.get("code") and "{" in str(step["value"]):  # "Vermont" is "VT" in the addresses from here on, wherever that was not so before
                 old = parse_qsl(urlsplit(row.get("before") or "").query)
-                step["code_in"] = sorted({k for nxt in out["recorded"][at + 1:] for k, v in parse_qsl(urlsplit((nxt.get("after") or {}).get("url") or "").query)
-                                           if v == row["code"] and (k, v) not in old})
+                later = [kv for nxt in out["recorded"][at + 1:] for kv in parse_qsl(urlsplit((nxt.get("after") or {}).get("url") or "").query)]
+                step["code_in"] = sorted({k for k, v in later if v == row["code"] and (k, v) not in old and all(w == v for j, w in later if j == k)})
                 composed |= dict.fromkeys(step["code_in"], "{*}")
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and at + 1 < len(out["recorded"]):  # "?d1=12&m1=4" as soon as a day is given
                 said = dict(parse_qsl(urlsplit(address(now := out["recorded"][at + 1].get("before") or "")).query))
@@ -2290,10 +2285,6 @@ class ActionRunner:
                 if entered and row["verb"] in ("click", "press") and not chosen_by_task(step) and re.search(
                         r"\d", re.sub(r"\{[^{}]*\}", "", step["after"]["url"])):
                     step["typed"] = entered  # the search box decides which page this leads to, by its number
-                elif entered and row["verb"] in ("click", "press") and at == len(out["recorded"]) - 1 and re.search(r"/[A-Z]{3,8}$", step["after"]["url"]) and all(
-                        headed_code(params[n], out.get("head") or "") for n in entered):
-                    # or by its code (/airports/LOWI for "INN"): any other one, as long as the heading there names what was typed
-                    step["after"]["url"], by_code = re.sub(r"[A-Z]+$", "{*}", step["after"]["url"]), entered
                 entered = []
             elif entered and step["after"].get("appear") and row["verb"] in ("click", "press") and not chosen_by_task(step):
                 step["entered"], entered = entered, []  # the results within the page name what was typed
@@ -2363,8 +2354,6 @@ class ActionRunner:
             skill["titled"] = True  # so is the page of another one: "Dune Messiah" is not the page of "Dune"
         about = [n for n, v in params.items() if n not in secret and n not in acting_params(skill) and names_page(v, out.get("head") or "") and not any(
             len(w) > len(v) and value_in(w, {n: v}) and not names_page(v, re.sub(re.escape(w), " ", out.get("head") or "", flags=re.I)) for w in params.values())]  # "Skowhegan" stands there for "Skowhegan Savings Bank"
-        if by_code:
-            skill["by_code"] = by_code
         if about and ("{" in templatize(out.get("final_url") or "", params, url=True) or ":id}" in skill["start_url"]):
             skill["about"] = about  # it steers nothing, but the page of another one has that one's name in its heading
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (

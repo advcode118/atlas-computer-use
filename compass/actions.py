@@ -820,7 +820,7 @@ WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, all_ 
       out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, all_).slice(0, 20) }; break; }
     const h = out[n] === null && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
   return out; }"""
-IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+IS_ITS_JS = "([el, said, values, ups, row, codes]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
   const down = e => { if (['SCRIPT', 'STYLE'].includes(e.tagName) || !tight(e.textContent).includes(tight(said))) return []; const under = [...e.children].flatMap(down); return under.length ? under : vis(e) ? [e] : []; };
   if (!at.length) at = down(document.body);
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
@@ -837,7 +837,8 @@ IS_ITS_JS = "([el, said, values, ups, row]) => {" + _PRELUDE + _LABEL + _WHOSE +
     if (!exactOrder(x, v) && !(w.inv && invForm(x))) return false;  // "George Paul" is not "Paul George"
     // The page is headed by the thing itself: "Buchanan, VA 24066" beside it is the town asked for, whatever its postcode is
     const headed = same && all.some(o => o !== v && titled(o));
-    if (more(x, all).some(m => !(w.more || []).includes(m) && !(headed && /^\\d{5}$/.test(m)))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
+    const post = headed && /,\\s*([A-Z]{2}) (\\d{5})\\s*$/.exec(norm(said_(x))) || [], sent = codes.includes(post[1]) ? [low(post[1]), post[2]] : [];
+    if (more(x, all).some(m => !(w.more || []).includes(m) && !sent.includes(m))) return false;  // "iPhone 15 Pro", "Toy Story 3", "Daughter of Pia Cramling": another one
     // "GM Pia Cramling" while another one's name is as near to the one asked for, or nearer
     return ![...document.body.querySelectorAll(w.kind.split('.')[0])].some(y => y !== x && kind(y) === w.kind && low(y.textContent).length < 200 && saysAll(y, v) && vis(y) && more(y, all).length <= more(x, all).length && low(said_(y)) !== low(said_(x))); };
   return at[row ? "some" : "every"](e => Object.entries(ups).every(([n, w]) => its(e, w, values[n] || ''))); }"""
@@ -2964,8 +2965,7 @@ class Tab:
         """Does the row or card in which ``said`` stands now say this task's values? In doubt it does not. ``row``: it was read
         beside such a value, so the same words in other rows ("Yes") don't matter."""
         try:
-            known = {**values, **{f"code {k}": c for k, c in self.codes.items() if re.fullmatch(r"[A-Za-z]{2,3}", c)}}
-            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, known, ups, row])))
+            return bool(self.on(lambda tab: tab.evaluate(IS_ITS_JS, [el, said, values, ups, row, [*self.codes.values()]])))
         except Exception:  # noqa: BLE001
             return False
 
@@ -3683,7 +3683,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             info["observed_after"] = observed_change(before_url, before_text, *tab.state())
             return False, "no_change", info
         wants = dict(parse_qsl(urlsplit(step["after"].get("url") or "").query))
-        if any(wants.get(k) == "{*}" and k in tab.codes and v != tab.codes[k] for k, v in parse_qsl(urlsplit(tab.url()).query)):
+        if any(wants.get(k) == "{*}" and k in tab.codes and v != tab.codes[k] for k, v in parse_qsl(urlsplit(tab.url()).query, keep_blank_values=True)):
             return False, "no_change", info  # it went on with another choice than the one just made
         if hit and hit[-1] >= 0:
             info["branch"] = (branches or []).index(alts[hit[-1]])

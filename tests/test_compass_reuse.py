@@ -152,21 +152,33 @@ def test_a_year_that_every_row_has_does_not_say_which_row_is_meant(tmp_path, sho
           "/seasons", "what was the attendance at the {0} VFL Grand Final?", [(["1970"], "121,696", 2), (["1970"], "121,696", 0), (["1956"], "115,902", 1)])
 
 
-def test_a_number_the_task_says_twice_is_not_taken_from_its_amount(tmp_path, shop, page):
+@pytest.mark.parametrize("who", ["2 people", "a couple"])
+def test_a_number_typed_twice_is_not_taken_from_an_amount(tmp_path, shop, page, who):
     page("/stay", """<input id=p aria-label=People><input id=w aria-label=Weeks><button onclick="o.innerText = 'Total: ' + (100 * p.value + 7 * w.value) + ' euros'">Work out</button><p id=o></p>""")
     fill = lambda w: {"steps": [("fill", ("textbox", "People"), "2"), ("fill", ("textbox", "Weeks"), w), ("click", ("button", "Work out"), "")], "last": True, "params": {"stay": f"{w} weeks"}}  # noqa: E731
     read = lambda n: {"read": {"answer": f"{n} euros", "evidence": f"Total: {n} euros"}}  # noqa: E731
-    _asks(tmp_path, shop, [fill("2"), read(214), fill("4"), read(228)], "/stay", "work out the total for 2 people who stay {0}",
+    _asks(tmp_path, shop, [fill("2"), read(214), fill("4"), read(228)], "/stay", f"work out the total for {who} who stay {{0}}",
           [(["2 weeks"], "214 euros", 2), (["4 weeks"], "228 euros", 3)])
 
 
-def test_an_address_with_the_code_of_another_choice_is_not_the_one_asked_for(tmp_path, shop, page):
+@pytest.mark.parametrize("late", ["VT", ""])
+def test_an_address_with_the_code_of_another_choice_is_not_the_one_asked_for(tmp_path, shop, page, late):
     page("/slow-banks", """<select id=pick aria-label=State onchange="const v = this.value; setTimeout(() => st = v, v === 'ME' ? 1500 : 0)"><option value=VT>Vermont</option><option value=ME>Maine</option>
         <option value=NH>New Hampshire</option></select><button onclick="location = '/slow-banks?st=' + st">Search</button><p id=o></p><script>
-        let st = 'VT'; const s = new URLSearchParams(location.search).get('st'); if (s) o.innerText = 'Oldest: ' + ({VT: 1831, ME: 1869, NH: 1833})[s]</script>""")
+        let st = 'LATE'; const s = new URLSearchParams(location.search).get('st'); if (s !== null) o.innerText = 'Oldest: ' + (({VT: 1831, ME: 1869, NH: 1833})[s] || 1782)</script>""".replace("LATE", late))
     _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "State"), "New Hampshire"), ("click", ("button", "Search"), "")], "last": True, "params": {"state": "New Hampshire"}},
                            {"read": {"answer": "1833", "evidence": "Oldest: 1833"}}, {"impossible": "another state"}], "/slow-banks", "search the banks in {0} and tell me the year of the oldest one",
           [(["New Hampshire"], "1833", 2), (["Maine"], None, 1)])
+
+
+def test_the_code_of_a_choice_is_no_known_word_in_a_name(tmp_path, shop, page):
+    page("/shops", """<select id=pick aria-label=Country><option value="">Any</option><option value=DE>Germany</option><option value=SE>Sweden</option></select>
+        <button onclick="location = '/offer?c=' + pick.value">Show</button>""")
+    page("/offer", """<p>Offer of the week</p><div><div><div>Phone</div><div id=p></div></div><div><div>Price</div><div id=e></div></div></div><script>
+        [p.innerText, e.innerText] = location.search.includes('DE') ? ['Galaxy', '900 euros'] : ['iPhone SE', '500 euros']</script>""")
+    _asks(tmp_path, shop, [{"steps": [("choose", ("combobox", "Country"), "Germany"), ("click", ("button", "Show"), "")], "last": True, "params": {"country": "Germany", "phone": "Galaxy"}},
+                           {"read": {"answer": "900 euros", "evidence": "900 euros"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "only the iPhone SE is on offer"}], "/shops",
+          "open the offer for {0} and tell me the price of the {1}", [(["Germany", "Galaxy"], "900 euros", 2), (["Sweden", "iPhone"], None, 0)])
 
 
 def test_another_part_of_a_film_beside_the_cinema_is_another_film(tmp_path, shop, page):
@@ -176,15 +188,6 @@ def test_another_part_of_a_film_beside_the_cinema_is_another_film(tmp_path, shop
     _asks(tmp_path, shop, [{"steps": [("click", ("link", "Odeon Leeds"), "")], "last": True, "params": {"cinema": "Odeon Leeds", "film": "Dune"}},
                            {"read": {"answer": "18:00", "evidence": "18:00"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "it only shows Toy Story 3"}], "/cinemas",
           "open the cinema {0} and tell me when {1} starts", [(["Odeon Leeds", "Dune"], "18:00", 2), (["Odeon York", "Toy Story"], None, 0)])
-
-
-def test_a_search_that_opens_a_page_by_the_sites_own_code(tmp_path, shop, page):
-    page("/fields", """<input id=q aria-label="Look up"><button onclick="location = '/fields/' + ({INN: 'LOWI', TEX: 'KTEX', ZZZ: 'EGLL', MAN: 'EGNS'})[q.value]">Search</button>""")
-    for code, name, ft in (("LOWI", "Innsbruck (INN, LOWI)", "1,907"), ("KTEX", "Telluride (TEX, KTEX)", "9,070"), ("EGLL", "Heathrow (LHR, EGLL)", "83"), ("EGNS", "Isle of Man (IOM, EGNS)", "52")):
-        page(f"/fields/{code}", f"<h1>{name}</h1><p>Elevation: {ft} ft</p><p>Not ZZZ</p>", name)
-    _asks(tmp_path, shop, [{"steps": [("fill", ("textbox", "Look up"), "INN"), ("click", ("button", "Search"), "")], "last": True, "params": {"code": "INN"}},
-                           {"read": {"answer": "1,907 ft", "evidence": "Elevation: 1,907 ft"}}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "no such field"}, {"read": {"answer": "", "evidence": ""}}, {"impossible": "that is the Isle of Man"}],
-          "/fields", "look up the airport {0} and tell me its elevation", [(["INN"], "1,907 ft", 2), (["TEX"], "9,070 ft", 0), (["ZZZ"], None, 0), (["MAN"], None, 0)])
 
 
 def _genre(page, shop):
