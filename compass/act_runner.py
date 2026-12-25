@@ -1281,7 +1281,7 @@ class ActionRunner:
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
         if _path_key(tab.url()) != _path_key(tab.start_url):
             old = set()  # another page: a price that the start page also shows is this page's own here
-        if exact and any(x not in _low(text) for x in spec.get("names") or []) or any(
+        if exact and any(x not in _low(text) for x in spec.get("on_page") or []) or any(
                 _low(values.get(n)) not in _low(text) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
@@ -2345,7 +2345,7 @@ class ActionRunner:
                                       and value_in(str(out.get("final_text") or ""), {n: v}) and (moved or not steps or _low(v) not in _low(out.get("start_text"))))
         if best_by_place({"answer": answer_spec, "summary": task, "steps": steps, "start_url": url}):
             answer_spec["page"] = same_text(out.get("final_text") or "")
-        answer_spec["names"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if x in _low(out.get("final_text")))
+        answer_spec["on_page"] = sorted(x for x in names_in(_GAP.sub(" ", templatize(task, params))) if x in _low(out.get("final_text")))
         if answer_spec["kind"] == "pattern" and beside:
             answer_spec.update({k: open_words(answer_spec[k], beside) for k in ("pre", "post")})
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
