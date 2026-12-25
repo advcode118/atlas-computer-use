@@ -386,6 +386,13 @@ def _as_said(answer: str, evidence: str) -> str:
     return m.group(0) if m else ""
 
 
+def _over_lines(answer: str, evidence: str, text: str) -> bool:
+    """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
+    lines = [_low(x) for x in text.split("\n") if _low(x)]
+    return any(" ".join(lines[i:i + n]) == _low(answer) and _low(evidence) in [_low(answer), *lines[max(0, i - 2):i + n + 2]]
+               for n in (2, 3) for i in range(len(lines) - n + 1))
+
+
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
@@ -752,7 +759,7 @@ class ActionRunner:
             if step["verb"] == "goto":
                 old, new = (set(re.findall(r"[^\W_]+", unquote_plus(x).lower())) for x in (step["value"], text))
                 if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
-                    text = "?" + urlsplit(text or step["value"]).query
+                    text = "?" + urlsplit(text if "://" in text else step["value"]).query
                 elif new - old - set(re.findall(r"[^\W_]+", task.lower())):
                     break  # an address made up for the occasion
             step = {k: step[k] for k in ("verb", "target", "value", "target2", "value_from_page") if step.get(k)} | {
@@ -783,7 +790,7 @@ class ActionRunner:
             if value.startswith("?") and verb == "goto":
                 value = tab.url().partition("#")[0].partition("?")[0] + value
             ok, stop = self._run_batch(tab, {"url": tab.url(), "els": [el] if el else []}, [{"verb": verb, "el": el["i"] if el else -1, "value": value}],
-                                       trace, recorded, history)
+                                       trace, recorded, history, offers=not plan or plan[0][1] == "?" or (plan[0][0].get("target") or {}).get("role") in ("option", "menuitem"))
             if stop or not ok:
                 plan.clear()
                 return False, stop
@@ -1542,8 +1549,8 @@ class ActionRunner:
             if history:
                 msg.append(so_far())
             if plan:
-                msg.append(f"NOW: do only the one step that a saved route has here ({_describe(plan[0][0])}), for the thing or value that this task wants. "
-                           "What followed it then is done for you: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[1:]))
+                msg.append(f"NOW: a saved route for a task like this did one step here: {_describe(plan[0][0])}. If that is what is needed next, do only that one step, for the thing or "
+                           "value that this task wants, and what comes after it is done for you. If not, go your own way. After it: " + "; ".join(f"{_describe(s)}{t and ' -> ' + t}" for s, t in plan[1:]))
             if feedback:
                 msg.append(feedback)
                 feedback = ""
@@ -1764,9 +1771,10 @@ class ActionRunner:
         return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"]), "table": data.get("table")}
 
     def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],
-                   history: list[str], most: int = 6) -> tuple[bool, dict | None]:
+                   history: list[str], most: int = 6, offers: bool = True) -> tuple[bool, dict | None]:
         """Do up to ``most`` steps on the page as ``obs`` showed it, recording each; stop at the first failure or new page.
 
+        ``offers``: somebody looks at the page next, and wants to see what a box suggests for what was typed.
         Returns (all done, a result to stop with: approval needed)."""
         els = {e["i"]: e for e in obs.get("els") or []}
         start_url = obs.get("url") or ""
@@ -1865,7 +1873,7 @@ class ActionRunner:
                     if urlsplit(str(row.get("url_after")))[:3] != urlsplit(start_url)[:3] or not tab.still_there(ahead.get("el")):
                         break
                     start_url = row["url_after"]  # the page only wrote the choice into its own address
-            if recorded and recorded[-1]["verb"] == "fill" and batch_ok:
+            if offers and recorded and recorded[-1]["verb"] == "fill" and batch_ok:
                 tab.fresh_offers(str(recorded[-1].get("value") or ""))
                 tab.settle(quiet_ms=600)  # what a box suggests comes a moment after the typing, and whoever typed last wants to see it
             return batch_ok, None
@@ -2080,6 +2088,8 @@ class ActionRunner:
             evidence = cut if _low(evidence) == _low(answer) else evidence
             answer = data["answer"] = cut
             data["evidence"] = evidence
+        if _over_lines(answer, evidence, text):
+            return True, ""
         if not _shown(evidence, text, loose=False):
             return False, f"the line {evidence[:80]!r} is not on the page"
         lines = [x for x in text.split("\n") if _low(x)]
@@ -2163,6 +2173,8 @@ class ActionRunner:
         elif (all_of_it := tab.uncut([answer]).get(answer)):
             known = {**where(answer), "as_shown": answer}
             answer = all_of_it
+        elif _over_lines(answer, evidence, text):  # no line to know it by: the steps are saved, and the page is read each time
+            known = {"verdict": True, "beside": {}, "answer_el": None}
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))

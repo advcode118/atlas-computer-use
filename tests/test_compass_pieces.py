@@ -174,7 +174,7 @@ def test_a_changed_route_stops_for_one_look_and_goes_on_by_itself(tmp_path, shop
     assert eng.act(say.format(u=shop.url, k="cheese"), f"{shop.url}/foods", fallback=False).answer == "5 g"
     r = eng.act(other.format(u=shop.url, k="bread"), f"{shop.url}/foods", fallback=False)
     assert (r.answer, r.source, r.model_calls) == ("3 g", "action_like", 3), r.metadata  # the plan, the look, the reading
-    assert "NOW: do only the one step" in actor.seen[-1] and 'click link "All values (per 100 g)"' in actor.seen[-1]
+    assert "NOW: a saved route" in actor.seen[-1] and 'click link "All values (per 100 g)"' in actor.seen[-1]
     assert [s["target"]["name"] for s in r.metadata["trace"]["steps"]] == ["Bread foods", "Rye", "All values (per 100 g)"]
     eng.close()
 
@@ -203,7 +203,7 @@ def test_what_a_plan_may_hold():
     goto = lambda to, before="": {"verb": "goto", "value": f"https://x.org{to}", "before": before}  # noqa: E731
     assert plan([goto("/y/2020/towns")], ["https://x.org/y/2024/towns"]) == ["https://x.org/y/2024/towns"]
     assert plan([goto("/vote/2/towns")], ["https://x.org/vote/7/towns"]) == []  # which number that one has, only the site can say
-    assert plan([goto("/vote/2?sort=size", "/vote/2")], [""]) == ["?sort=size"]  # on the page it is on by then
+    assert plan([goto("/vote/2?sort=size", "/vote/2")], [""]) == plan([goto("/vote/2?sort=size", "/vote/2")], ["?"]) == ["?sort=size"]  # on the page it is on by then
 
 
 def test_after_a_repaired_step_the_saved_ones_go_on(tmp_path, shop, page):  # noqa: F811
