@@ -1219,6 +1219,10 @@ class BrowserSession:
                 if self._stuck:
                     self._thread.submit(shut)  # if it ever wakes up
                 else:
-                    self._run(shut)
+                    try:
+                        # Cleanup must never be skipped when the task deadline has already expired.
+                        self._thread.run(shut, timeout=5.0, limit=5.0)
+                    except Exception:  # noqa: BLE001
+                        self._thread.submit(shut)
             finally:
                 self._thread.done()
