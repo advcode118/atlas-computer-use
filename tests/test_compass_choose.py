@@ -24,7 +24,7 @@ def priced(*prices):
     (["$1,299.00", "$399.99"], [1299, 399.99]), (["1.299,00 \u20ac", "399,99 \u20ac"], [1299, 399.99]), (["1 234 kr", "999 kr"], [1234, 999]),
     (["4.5 out of 5", "3 out of 5"], [4.5, 3]), (["12k views", "1.2M views", "900 views"], [12e3, 1.2e6, 900]), (["$20k", "$1.5m"], [2e4, 1.5e6]),
     (["1 review", "12 reviews"], [1, 12]), (["Free", "$3.00"], [0, 3]), (["", "-7"], [None, -7]), (["0.125", "0.250"], [0.125, 0.25]),
-    (["$25", "-$120", "\u2212$1,300.50", "\u2013$4", "$-7"], [25, -120, -1300.5, -4, -7]), (["25 \u20a9", "-\u20a9120"], [25, -120]), (["+\u00a35", "-\u00a35"], [5, -5]), (["US$5", "-US$6"], [5, -6]),
+    (["$25", "-$120", "\u2212$1,300.50", "\u2013$4", "$-7", "\uff0d$3"], [25, -120, -1300.5, -4, -7, -3]), (["25 \u20a9", "-\u20a9120"], [25, -120]), (["+\u00a35", "-\u00a35"], [5, -5]), (["US$5", "-US$6"], [5, -6]),
     (["EUR 5", "-EUR 6"], [5, -6]), (["\u20137\u00b0", "3\u00b0"], [-7, 3]), (["$5 - $20", "$5 - $30"], [20, 30]), (["$5 \u2013$20", "$5 \u2013$30"], [20, 30]),
     (["5,- \u20ac", "12,- \u20ac"], [5, 12])])
 def test_numbers_as_pages_write_them(texts, nums):
@@ -98,9 +98,10 @@ def test_the_lowest_balance_is_the_one_below_nothing(tmp_path, shop, page):  # n
     eng.close()
 
 
-def test_a_list_that_cannot_be_compared_is_not_judged_by_its_last_page(tmp_path, shop, page):  # noqa: F811
-    """The pages were turned to read it. The model is not asked about the one that happens to show now."""
-    rows = [("Checking", "$1,200"), ("Savings", "$600"), ("Card", "$50"), ("Travel", "$95"), ("Gift", "$60"), ("Wallet", "$10")]
+@pytest.mark.parametrize("fourth", [("Travel", "$95"), ("Everyday", "$25")])
+def test_a_list_that_cannot_be_compared_is_not_judged_by_its_last_page(tmp_path, shop, page, fourth):  # noqa: F811
+    """The pages were turned to read it. The model is not asked about the one that happens to show now, also when that begins with the same row."""
+    rows = [("Everyday", "$25"), ("Checking", "$1,200"), ("Card", "$50"), fourth, ("Gift", "$60"), ("Wallet", "$10")]
     owed = [("Card", "($50)") if r[0] == "Card" else r for r in rows]
     most = {"done": True, "table": {**said(rows[:2], "Next", 1), "pick": [pick("highest")]}}
     last = {"done": True, "table": {**said(rows[3:], "", 1), "pick": [pick("highest")]}}
@@ -188,7 +189,7 @@ def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     ("total", ["5 of 10", "6 of 10"], "11", None, None),
     ("total", ["5"], "5", None, None),
     ("total", ["$10", "-$4"], "$14", None, None),
-    *(("total", ["$10", "-$4"], six, None, None) for six in ("-$6", "($6)", "$6-", "$6\u2212", "Total: ($6)", "$ (6)")),
+    *(("total", ["$10", "-$4"], six, None, None) for six in ("-$6", "($6)", "$6-", "$6\u2212", "Total: ($6)", "$ (6)", "\uff0d$6", "\u2014$6", "minus $6")),
     ("difference", ["\u20115", "3"], "-8", ["-6", "3"], "-9"),
     ("total", ["$10", "-$4"], "$6", ["$10", "-$3"], "$7"),
     ("difference", ["5", "3"], "2:00", None, None),

@@ -25,15 +25,16 @@ HELP = (
 _NUM = re.compile(r"(?<![\d.,])[-+\u2212]?(?:\d{1,3}(?:[ .,'\u2019]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?)")
 _BIG = {"k": 1e3, "m": 1e6, "mn": 1e6, "b": 1e9, "bn": 1e9}
 _MONEY = "$\u20ac\u00a3\u00a5\u20b9"
+_DASHES = "\u2010-\u2015\u207b\u2212\u2796\ufe58\ufe63\uff0d"  # with which pages write a minus
 
 
 def _signed(text: str) -> str:
     """"-$120" as "$-120". A dash is a minus only at the very start; "$5 - $9" is a range. Any other by a number, or a number in
     brackets ("$ (120)"), may be a minus or not: an error."""
-    dash, money = r"[-\u2010-\u2013\u2212]", r"(?:(?:[A-Z]{0,3}[^\w\s+.,\u2010-\u2013\u2212-]|[A-Z]{3}) ?)?"
+    dash, money = rf"[-{_DASHES}]", rf"(?:(?:[A-Z]{{0,3}}[^\w\s+.,{_DASHES}-]|[A-Z]{{3}}) ?)?"
     text = re.sub(rf"^([+]|{dash})({money})(?=\d)", lambda m: m[2] + (m[1] if m[1] in "+\u2212" else "-"), text.strip())
     if (re.search(rf"(?:^|[^\d\s])\s*{dash}\s*{money}[.,]?\d|\d{dash}(?!\S)|\d[^\d.,]{{0,5}}{dash}$", re.sub(rf"^{money}[-+\u2212](?=\d)", "", text))
-            or re.search(r"\([^()]*\d", text)):
+            or re.search(r"\([^()]*\d|\b(?i:minus|negative)\b", text)):
         raise ValueError(f"a dash or brackets in {text[:40]!r} may stand for a minus")
     return text
 

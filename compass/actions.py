@@ -2915,7 +2915,7 @@ class Tab:
             else:
                 rows += got
             shown, page = got, page + 1
-        self.strayed = self.strayed and rows[0] not in shown  # until the caller is content with what was read
+        self.strayed = self.strayed and rows != shown  # until the caller is content with what was read
         spec.update(size=size, more=name or "here", under=first.get("under", False))
         return rows[:want] if want else rows, ""
 
