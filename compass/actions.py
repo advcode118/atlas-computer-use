@@ -854,6 +854,17 @@ COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].inc
   return !!top && top !== e && e.closest('label').contains(top); }"""
 ITS_LABEL = "e => e.closest('label') || e.labels[0]"
 
+# What the choice of this one may have followed from: the list it stands in with others of its kind, or the whole page where
+# that speaks of it elsewhere as well. ``names``: of those others. No text: it stands alone, there was nothing to
+# choose from. ``form``: and it sends its form.
+CHOICE_JS = """(e) => { const say = x => (x.innerText || x.value || '').replace(/\\s+/g, ' ').trim(), own = say(e), body = document.body;
+  const way = x => { let w = ''; for (; x && x !== body; x = x.parentElement) w += x.tagName + '>'; return w; }, mine = way(e);
+  const like = [...document.querySelectorAll(e.tagName)].slice(0, 3000).filter(x => way(x) === mine), times = t => own ? t.split(own).length - 1 : 0;
+  if (like.length < 2) return { text: '', names: [], form: !!e.form };
+  let at = e; while (at !== body && at.parentElement && !(say(at) !== own && like.every(x => at.contains(x)))) at = at.parentElement;
+  const same = [...document.querySelectorAll('a,button')].filter(x => !at.contains(x) && say(x) === own).length;
+  return { text: say(times(say(body)) > times(say(at)) + same ? body : at), names: [...new Set(like.filter(x => x !== e).map(say))].filter(Boolean) }; }"""
+
 # What lies over an element and stays there: the words of the fixed or sticky box on top of its middle.
 OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!t || e.contains(t) || t.contains(e)) return '';
@@ -1639,6 +1650,8 @@ class Tab:
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
         self.picked: dict[int, tuple[str, dict]] = {}  # step -> the value that names it, and the step on what the model said is meant
+        self.straight = False  # was this page opened in place of the first saved steps
+        self.way: dict[str, Any] = {}  # what a repeat found out of the way straight to a later page
         self.stood: list[str] = []  # what stood where the answer comes, before the first saved step
         self._coming: list[str] = []  # names of files that are still arriving
         self._lost: list[str] = []  # and of those that never did
@@ -2123,6 +2136,24 @@ class Tab:
         if value and len(value) < 80:
             with contextlib.suppress(Exception):
                 self.on(work)
+
+    def choice(self, sel: str) -> dict[str, Any]:
+        """What the choice of the element at ``sel`` (none: of an address on the page) may have followed from, and the whole ``page``, as hashes."""
+        text = self.state()[1]
+        try:
+            got = self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, CHOICE_JS)) if sel else {"text": text}
+        except Exception:  # noqa: BLE001 - it is gone
+            return {}
+        return {**got, **{k: hashlib.sha256(squash(t).encode()).hexdigest()[:16] for k, t in (("of", got["text"]), ("page", text))}}
+
+    def same_choice(self, sel: str, of: str) -> bool:
+        """Does the page still say what it said when this one was chosen? A list may come a moment later."""
+        end = time.monotonic() + 2.0
+        while of not in ((now := self.choice(sel)).get("of"), now.get("page")):
+            if time.monotonic() > end:
+                return False
+            self.on(lambda tab: tab.wait_for_timeout(150))
+        return True
 
     def ready(self) -> None:
         """Following a saved route: before a control of a page just opened is used, let the page's own scripts take hold."""
@@ -3607,8 +3638,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             tab.on(lambda t: t.wait_for_timeout(150))
         info["how"] = got.get("how")
         if not got.get("ok"):
-            return False, ("target_ambiguous" if got.get("n", 0) > 1 else "target_missing"), info
+            asked_for = "{" in f"{step['target'].get('name')}{step['target'].get('near')}"  # then the page has changed, not the choice
+            return False, "list_changed" if step.get("of") and not asked_for else "target_ambiguous" if got.get("n", 0) > 1 else "target_missing", info
         sel = got["sel"]
+    if check and step.get("of") and not tab.same_choice(sel, step["of"]):
+        return False, "list_changed", info
     value = fill_in(step.get("value") or "", values)
     if verb == "fill" and not str(value).strip() and _PLACE.search(str(step.get("value") or "")):
         return False, "value_missing", info  # the part of the value that was typed is not in this one
