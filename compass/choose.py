@@ -25,6 +25,7 @@ HELP = (
 _NUM = re.compile(r"(?<![\d.,])[-+\u2212]?(?:\d{1,3}(?:[ .,'\u2019]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?)")
 _BIG = {"k": 1e3, "m": 1e6, "mn": 1e6, "b": 1e9, "bn": 1e9}
 _MONEY = "$\u20ac\u00a3\u00a5\u20b9"
+_BELOW = re.compile(rf"\s*[-\u2212](?:[A-Z]{{0,3}}[{_MONEY}]|[A-Z]{{3}}) ?\d")  # "-$120": the sign stands apart from the number
 
 
 def _mark(numbers: list[str]) -> str:
@@ -122,9 +123,12 @@ def choose(rows: list[list[str]], names: list[str], pick: list[dict[str, str]], 
             raise ValueError(f"`by` {p['by']!r} is not one of the names {names}")
         c = names.index(p["by"])
         try:
-            nums, unit, mark = amounts([r[c] for r in rows])  # what a column means is told by all of it
+            nums, unit, mark = amounts(said := [r[c] for r in rows])  # what a column means is told by all of it
         except ValueError as exc:
             raise ValueError(f"the values under {p['by']!r} cannot be compared: {exc}") from None
+        below = [n is not None and bool(_BELOW.match(t)) for n, t in zip(nums, said)]
+        if any(n and n > 0 and not b for n, b in zip(nums, below)):  # with nothing above zero it is a list of what was spent
+            nums = [-n if b else n for n, b in zip(nums, below)]
         of = dict(zip(map(id, rows), nums))
         left = [r for r in left if of[id(r)] is not None]
         if p["how"] in ("lowest", "highest"):
