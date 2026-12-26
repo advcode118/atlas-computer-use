@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from atlas.compass.pageweb import Web, _Busy
+from atlas.compass.pageweb import BrowserThread, Web, _Busy
 from compass.actions import Tab, Trace, run_step
 from compass.act_runner import ActionRunner
 from tests.test_compass_actions import _eng
@@ -106,15 +106,21 @@ def test_ready_wait_carries_elapsed_time_without_double_sleeping(shop, page):  #
         web.close()
 
 
-def test_browser_thread_idle_pump_overlaps_chained_fetches_behind_inference_and_respects_guards():
+def test_browser_thread_idle_pump_overlaps_chained_fetches_behind_inference_and_respects_guards(monkeypatch):
     """On a public read-only tab, BrowserThread pumps Playwright events while waiting on LLM inference so chained
     background fetches complete behind model latency; commit_approved/confirm/signed-in tabs never enable pumping."""
+    # Control the worker leases independently of tabs left open by other tests.
+    monkeypatch.setattr(BrowserThread, "_pool", [])
+    monkeypatch.setattr(BrowserThread, "SHARED", 1)
+    started = threading.Event()
+
     class _H(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_GET(self):
             if self.path == "/api/step1":
+                started.set()
                 time.sleep(0.25)
                 body = b"ok1"
             elif self.path == "/api/step2":
@@ -139,9 +145,18 @@ def test_browser_thread_idle_pump_overlaps_chained_fetches_behind_inference_and_
         web_pub = Web(f"test {url}", commit_approved=False, deadline=time.monotonic() + 30.0, fresh=True)
         tab_pub = Tab(web_pub, url)
         try:
-            tab_pub.on(lambda p: p.locator("#go").click())
+            other = BrowserThread.shared()
+            try:
+                assert other is tab_pub.session._thread and other.load == 2
+                tab_pub.on(lambda p: p.locator("#go").click())
+                with tab_pub.pump_while_thinking():
+                    assert not started.wait(0.4), "a shared worker must not advance idle requests"
+            finally:
+                other.done()
+            assert tab_pub.session._thread.load == 1
             with tab_pub.pump_while_thinking():
-                time.sleep(0.95)  # simulates LLM thinking while BrowserThread pumps intercepted fetches!
+                time.sleep(0.95)
+                assert started.is_set(), "the exclusive worker must progress before catch_up"
             t_catch = time.monotonic()
             tab_pub.catch_up()
             catch_dt = time.monotonic() - t_catch
@@ -180,6 +195,7 @@ def test_browser_thread_idle_pump_overlaps_chained_fetches_behind_inference_and_
             web_acct.close()
     finally:
         srv.shutdown()
+        srv.server_close()
 
 
 def test_failed_auth_reload_keeps_idle_pump_disabled(tmp_path, shop, page):  # noqa: F811
