@@ -1698,13 +1698,17 @@ class ActionRunner:
                 trace.sent = list(tab.sent)
                 return tab, False, "answer_missing", None, "", skill
             try:
-                if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
+                ready_ok, ready_spent = self._ready(tab, skill["steps"], i, values) if step["verb"] == "wait" else (False, 0.0)
+                if step["verb"] == "wait" and ready_ok:
                     ok, why, info = True, "", {"how": "no need to wait"}
                 elif step.get("of") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
                     ok, why, info = False, "list_changed", {}
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "not in the way"}
                 else:
+                    if step["verb"] == "wait" and ready_spent > 0.0:
+                        wanted = min(5.0, float(re.sub(r"[^\d.]", "", str(step.get("value") or "")) or "1"))
+                        step = {**step, "value": f"{max(0.0, wanted - ready_spent):.2f}"}
                     pick_miss = None
                     miss_fired = False
                     pick_consumed = False
@@ -2070,30 +2074,32 @@ class ActionRunner:
         return (answer, line) if answer is not None else None
 
     @staticmethod
-    def _ready(tab: Tab, steps: list[dict], i: int, values: dict) -> bool:
-        """A pause the model took before opening what the task names: over as soon as that is there."""
+    def _ready(tab: Tab, steps: list[dict], i: int, values: dict) -> tuple[bool, float]:
+        """A pause the model took before opening what the task names: over as soon as that is there.
+        Returns ``(ready, spent_s)`` so a timeout carries elapsed wait into ``run_step`` instead of waiting twice."""
         after = steps[i + 1] if i + 1 < len(steps) else {}
         name = str((after.get("target") or {}).get("name") or "")
         if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits") or i and steps[i - 1].get("commits"):
-            return False  # what was said yes to may still be on its way
+            return False, 0.0  # what was said yes to may still be on its way
         named = after["verb"] == "click" and "{" in name
         spec = fill_in(after["target"], values)
         spec["firm"] = {"name": [str(v) for n, v in values.items() if "{" + n in name]}
         most = re.sub(r"[^\d.]", "", str(steps[i].get("value") or "")) or "1"
-        end = time.monotonic() + min(5.0, float(most))
-        face, since = "", time.monotonic()
+        t0 = time.monotonic()
+        end = t0 + min(5.0, float(most))
+        face, since = "", t0
         while time.monotonic() < end:
             if tab.resolve(spec).get("ok"):
                 if named:
-                    return True
+                    return True, time.monotonic() - t0
                 # any page may have such a button ("Next"): the page must also have come to rest
                 now = tab.state()[1]
                 if now != face:
                     face, since = now, time.monotonic()
                 elif time.monotonic() - since > 0.4 and not tab.loading():
-                    return True
+                    return True, time.monotonic() - t0
             tab.on(lambda t: t.wait_for_timeout(100))
-        return False
+        return False, time.monotonic() - t0
 
     @staticmethod
     def _out_of_the_way(tab: Tab, steps: list[dict], i: int, values: dict) -> bool:
@@ -2509,13 +2515,14 @@ class ActionRunner:
                     self._spec_waste += 1
             t0 = time.monotonic()
             try:
-                if spec_future is not None:
-                    reply = spec_future.result()
-                else:
-                    reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
-                                               max_out=4000, effort=self.effort, tag="act", deadline=deadline,
-                                               most_s=TABLE_S if several.asked(task) else TURN_S,
-                                               json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
+                with tab.pump_while_thinking():
+                    if spec_future is not None:
+                        reply = spec_future.result()
+                    else:
+                        reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
+                                                   max_out=4000, effort=self.effort, tag="act", deadline=deadline,
+                                                   most_s=TABLE_S if several.asked(task) else TURN_S,
+                                                   json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
@@ -2906,7 +2913,12 @@ class ActionRunner:
                         break
                 is_final_step = step_pos == len(capped) - 1
                 step_on_still = on_still if (is_final_step and on_still is not None and not (offers and verb == "fill")) else None
-                row = self._do(tab, verb, el, idx, value, trace, el2=el2, prefetched_live=prefetched_live, on_still=step_on_still)
+                prev_state = (
+                    (str(recorded[-1].get("url_after") or ""), str(recorded[-1]["_text_after"]))
+                    if step_pos > 0 and recorded and "_text_after" in recorded[-1] else None
+                )
+                row = self._do(tab, verb, el, idx, value, trace, el2=el2, prefetched_live=prefetched_live,
+                               on_still=step_on_still, prev_state=prev_state)
                 if verb in COVERABLE and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
                     # a cookie notice: close it here, not with one more look by the model
                     shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
@@ -3004,7 +3016,8 @@ class ActionRunner:
 
     def _do(self, tab: Tab, verb: str, el: dict | None, idx: Any, value: str, trace: Trace, *,
             el2: dict | None = None, prefetched_live: dict[str, Any] | None = None,
-            on_still: Callable[[dict[str, Any], dict[str, Any], str], None] | None = None) -> dict[str, Any]:
+            on_still: Callable[[dict[str, Any], dict[str, Any], str], None] | None = None,
+            prev_state: tuple[str, str] | None = None) -> dict[str, Any]:
         spec = self._spec(tab, el, idx, prefetched_live=prefetched_live) if el is not None else None
         if verb == "fill" and spec and spec.get("type") == "password" and value:
             trace.hide.append(value)
@@ -3023,7 +3036,7 @@ class ActionRunner:
         try:
             if verb == "upload" and (not value or value not in self._task):
                 raise PageError("a file to upload must be named in the task, word for word")
-            before_url, before_text = tab.state()
+            before_url, before_text = prev_state if prev_state is not None else tab.state()
             sel = f'[data-compass-i="{idx}"]' if el is not None else ""
             if el is not None:
                 still = tab.count(sel)

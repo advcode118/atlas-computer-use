@@ -2161,6 +2161,11 @@ class Tab:
         except Exception:  # noqa: BLE001 - it is gone: say it cannot be reached
             return "?"
 
+    def pump_while_thinking(self):
+        """Pump Playwright's event loop while waiting on LLM inference for eligible public read-only tabs."""
+        pump = getattr(self.session, "pump_during_idle", None)
+        return pump() if callable(pump) else contextlib.nullcontext()
+
     def loading(self) -> bool:
         """Is the page still waiting for anything it asked for?"""
         busy = getattr(self.session, "_busy", None)
@@ -2429,7 +2434,7 @@ class Tab:
                 if self._of(loc, COVERED_JS):
                     loc.evaluate_handle(ITS_LABEL).as_element().click(timeout=3000)
                 else:
-                    self._click(loc, open_link)
+                    self._click(loc, open_link, busy=getattr(s, "_busy", None))
             elif verb == "double_click":
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
@@ -2572,7 +2577,9 @@ class Tab:
             elif verb == "drag":
                 loc.drag_to(self._in(tab, sel2).locator(sel2).first, timeout=6000)
             elif verb == "wait":
-                tab.wait_for_timeout(min(5.0, max(0.2, float(value or 1))) * 1000)
+                sec = float(value or 1)
+                if sec > 0.02:
+                    tab.wait_for_timeout(min(5.0, max(0.2, sec)) * 1000)
             elif verb == "click_at":
                 raise PageError("click_at must run through lease-verified path")
             else:
@@ -2707,7 +2714,7 @@ class Tab:
             raise PageError(f"the box now shows {' '.join(shown for _, shown in got)!r}")
 
     @staticmethod
-    def _click(loc: Any, go: Callable[[str], None] | None = None) -> None:
+    def _click(loc: Any, go: Callable[[str], None] | None = None, busy: Any = None) -> None:
         """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
         page = loc.page
         before = page.url
@@ -2722,13 +2729,21 @@ class Tab:
                 if to.startswith("http") and to.partition("#")[0] != before.partition("#")[0]:
                     go(to)
                     return
+        new_before = busy.new_page if busy is not None else 0.0
         try:
             loc.click(timeout=1500)
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
             if "click action done" in msg:  # clicked; only the page it leads to is slow
-                with contextlib.suppress(Exception):
-                    page.wait_for_url(lambda u: u != before, timeout=4500, wait_until="commit")
+                # Exit as soon as URL changes OR a same-URL document navigation commits (avoids 4.5s stall on same-URL reloads).
+                wait_t0 = time.monotonic()
+                end_wait = wait_t0 + 4.5
+                while time.monotonic() < end_wait:
+                    if page.url != before or (busy is not None and busy.new_page > new_before):
+                        break
+                    if busy is not None and not busy.leaving() and time.monotonic() - wait_t0 >= 0.5:
+                        break
+                    page.wait_for_timeout(50)
                 return
             if "performing click" in msg:
                 raise  # it may have been clicked: never twice
