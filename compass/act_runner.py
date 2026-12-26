@@ -450,78 +450,228 @@ def _strip_peek_chrome(
     text: str,
     words: list[str],
     live_lines: set[str],
-    doc_freq: dict[str, int],
-    total_peeked: int,
+    all_lines_list: list[list[str]],
     own_names: set[str],
 ) -> str:
-    """Drop only leading header and trailing footer site chrome for prompt display (never touches interior lines or stored proof text)."""
+    """Drop only exact positional common header prefix and footer suffix across peeked pages (never interior lines or proof text)."""
     lines = [ln for ln in text.split("\n") if squash(ln)]
     if len(lines) < 4:
         return text
     norms = [squash(ln) for ln in lines]
-    min_shared = max(2, (total_peeked + 1) // 2)
+    total_peeked = len(all_lines_list)
 
-    def _is_edge_chrome(idx: int) -> bool:
-        norm = norms[idx]
-        if any(ch.isdigit() for ch in norm) or norm in own_names:
-            return False
-        if live_lines:
-            if total_peeked >= 2:
-                return norm in live_lines and doc_freq.get(norm, 0) >= min_shared
-            return norm in live_lines and not _line_matches_words(_low(norm), words)
-        return total_peeked >= 2 and doc_freq.get(norm, 0) == total_peeked and not _line_matches_words(_low(norm), words)
-
-    head_end = 0
-    while head_end < len(lines) and _is_edge_chrome(head_end):
-        head_end += 1
-    if not live_lines and head_end < 3:
+    if total_peeked >= 2:
+        # Exact positional prefix shared by ALL peeked pages (handles header banners/cart counts like "New for 2027" / "0").
+        min_len = min(len(xs) for xs in all_lines_list)
         head_end = 0
+        while head_end < min_len:
+            n = norms[head_end]
+            if n in own_names or not all(xs[head_end] == n for xs in all_lines_list):
+                break
+            if (any(ch.isdigit() for ch in n) or _line_matches_words(_low(n), words)) and n not in live_lines:
+                break
+            head_end += 1
+        # Backtrack past any trailing task-word lines at the prefix boundary so category/label headings stay intact.
+        while head_end > 0 and _line_matches_words(_low(norms[head_end - 1]), words):
+            head_end -= 1
+        if head_end < 3:
+            head_end = 0
 
-    tail_start = len(lines)
-    while tail_start > head_end and _is_edge_chrome(tail_start - 1):
-        tail_start -= 1
-    if not live_lines and (len(lines) - tail_start) < 3:
+        # Exact positional suffix shared by ALL peeked pages (never strips task-relevant lines or diverging statuses).
+        tail_count = 0
+        max_tail = min_len - head_end
+        while tail_count < max_tail:
+            n = norms[len(lines) - 1 - tail_count]
+            if n in own_names or _line_matches_words(_low(n), words) or not all(xs[len(xs) - 1 - tail_count] == n for xs in all_lines_list):
+                break
+            if any(ch.isdigit() for ch in n) and n not in live_lines:
+                break
+            tail_count += 1
+        if tail_count < 3:
+            tail_count = 0
+        tail_start = len(lines) - tail_count
+    else:
+        # Single peeked page: strip only leading/trailing >=3-line runs matching live_lines with no digits or task words.
+        def _single_edge(idx: int) -> bool:
+            n = norms[idx]
+            return bool(live_lines) and n in live_lines and n not in own_names and not any(ch.isdigit() for ch in n) and not _line_matches_words(_low(n), words)
+
+        head_end = 0
+        while head_end < len(lines) and _single_edge(head_end):
+            head_end += 1
+        if head_end < 3:
+            head_end = 0
         tail_start = len(lines)
+        while tail_start > head_end and _single_edge(tail_start - 1):
+            tail_start -= 1
+        if (len(lines) - tail_start) < 3:
+            tail_start = len(lines)
 
     kept = lines[head_end:tail_start]
     return "\n".join(kept) if kept else text
 
 
-def _fit_peek_body(body: str, head_part: str, words: list[str], limit: int) -> str:
-    """Enforce ``len(body) <= limit`` without dropping short factual/task lines behind a long paragraph."""
-    if len(body) <= limit:
-        return body
-    if len(head_part) >= limit:
-        cut = head_part.rfind("\n", 0, limit)
-        return head_part[:cut] if cut > limit // 2 else head_part[:limit]
-    tail_text = body[len(head_part):]
-    tail_lines = [ln for ln in tail_text.split("\n") if ln and ln != "…(further down)"]
-    if not tail_lines:
-        return head_part[:limit]
-    sep = "\n…(further down)\n"
-    rem = limit - len(head_part) - len(sep)
-    if rem <= 0:
-        return head_part[:limit]
-    ranked = sorted(
-        enumerate(tail_lines),
-        key=lambda item: (
-            not (any(ch.isdigit() for ch in item[1]) or _line_matches_words(_low(item[1]), words)),
-            len(item[1]),
-            item[0],
-        ),
-    )
-    chosen: list[tuple[int, str]] = []
-    used = 0
-    for idx, ln in ranked:
-        need = len(ln) + (1 if chosen else 0)
-        if used + need <= rem:
-            chosen.append((idx, ln))
+def _peek_excerpt(
+    cleaned: str,
+    words: list[str],
+    doc_freq: dict[str, int],
+    total_peeked: int,
+    limit: int,
+) -> str:
+    """Budget-bounded, multi-page-aware excerpt that prioritizes lines varying across peeked pages and short factual lines."""
+    if len(cleaned) <= limit:
+        return cleaned
+    lines = cleaned.split("\n")
+    head_cap = min(320, max(120, limit // 3))
+    head_lines: list[str] = []
+    head_used = 0
+    head_end_idx = 0
+
+    if len(lines[0]) > head_cap:
+        if len(lines[0]) <= limit:
+            head_lines.append(lines[0])
+            head_used = len(lines[0])
+            head_end_idx = 1
+        else:
+            # Oversized first line: if a task word appears inside lines[0][head_cap:limit], keep through that match.
+            first_slice = lines[0][:limit]
+            target_cap = head_cap
+            if words:
+                for m in _PEEK_TOKEN_RE.finditer(_low(first_slice)):
+                    tok = m.group(0)
+                    if any(tok.startswith(w) or w.startswith(tok) for w in words):
+                        target_cap = max(target_cap, min(limit, m.end() + 40))
+            head_lines.append(lines[0][:target_cap])
+            head_used = len(head_lines[0])
+            head_end_idx = 1
+    else:
+        for i, ln in enumerate(lines):
+            need = len(ln) + (1 if head_lines else 0)
+            if head_lines and head_used + need > head_cap:
+                break
+            head_lines.append(ln)
+            head_used += need
+            head_end_idx = i + 1
+
+    tail = lines[head_end_idx:]
+    if not tail:
+        return "\n".join(head_lines)[:limit]
+
+    sep = "…(further down)"
+    rem = limit - head_used
+    if rem <= len(sep) + 10:
+        return "\n".join(head_lines)[:limit]
+
+    norms = [squash(ln) for ln in tail]
+    lows = [_low(n) for n in norms]
+    said: dict[str, list[int]] = {}
+    for i, lx in enumerate(lows):
+        if not lx:
+            continue
+        for tok in set(_PEEK_TOKEN_RE.findall(lx)):
+            for w in words:
+                if tok.startswith(w) or w.startswith(tok):
+                    said.setdefault(w, []).append(i)
+
+    worth: dict[int, float] = {}
+    for hits in said.values():
+        uniq = set(hits)
+        inv = 1.0 / len(uniq)
+        for i in uniq:
+            worth[i] = worth.get(i, 0.0) + inv
+
+    scores: dict[int, float] = {}
+    all_norms = [squash(ln) for ln in lines]
+    all_lows = [_low(n) for n in all_norms]
+    for i, n in enumerate(norms):
+        if not n:
+            continue
+        base = worth.get(i, 0.0)
+        freq = doc_freq.get(n, 1)
+        freq_frac = (freq / total_peeked) if total_peeked >= 2 else 0.0
+        shared_all = total_peeked >= 2 and freq >= total_peeked
+        has_digit = any(ch.isdigit() for ch in n)
+        abs_i = head_end_idx + i
+        near_label = (
+            has_digit
+            and len(n) <= 60
+            and any(
+                0 < len(all_norms[b]) <= 80 and _line_matches_words(all_lows[b], words)
+                for b in range(max(0, abs_i - 5), abs_i)
+            )
+        )
+        if base <= 0.0 and not near_label and not (total_peeked >= 2 and freq_frac < 0.75 and has_digit and len(n) <= 120):
+            continue
+        s = base / max(1.0, len(n) / 40.0)
+        if total_peeked >= 2:
+            novelty = 1.0 - freq_frac  # 0.0 when identical on all pages, up to (N-1)/N when unique
+            if shared_all:
+                s *= 0.1 if (len(n) > 150 and not has_digit) else 0.25
+            else:
+                s *= 1.0 + 3.0 * novelty
+                if has_digit and len(n) <= 80:
+                    s += 0.4 * novelty
+        if near_label:
+            s += 1.5
+        scores[i] = s
+
+    if not scores:
+        # No task/varying hits below head: fill the remaining budget sequentially with whole lines.
+        out = list(head_lines)
+        used = head_used
+        for ln in tail:
+            need = len(ln) + 1
+            if used + need > limit:
+                break
+            out.append(ln)
             used += need
-    if not chosen:
-        return head_part[:limit]
-    chosen.sort(key=lambda item: item[0])
-    out = head_part + sep + "\n".join(ln for _, ln in chosen)
-    return out[:limit]
+        return "\n".join(out)[:limit]
+
+    picked: dict[int, str] = {}
+
+    def _rendered_len(cand_idx: int, cand_line: str) -> int:
+        idxs = sorted([*picked.keys(), cand_idx])
+        total = head_used
+        prev = -1
+        for k in idxs:
+            if prev < 0 or k != prev + 1:
+                total += 1 + len(sep)
+            line_s = cand_line if k == cand_idx else picked[k]
+            total += 1 + len(line_s)
+            prev = k
+        return total
+
+    def _try_add(idx: int) -> bool:
+        if idx < 0 or idx >= len(tail) or idx in picked or not norms[idx]:
+            return False
+        ln = squash(tail[idx])[:600]
+        if _rendered_len(idx, ln) <= limit:
+            picked[idx] = ln
+            return True
+        return False
+
+    for i in sorted(scores, key=lambda idx: (-scores[idx], idx)):
+        if not _try_add(i):
+            continue
+        # Attach concise nearby label/value context without pulling in long repeated tooltips.
+        for nb in (i - 1, i + 1):
+            if 0 <= nb < len(tail) and len(norms[nb]) <= 120 and norms[nb] not in ("×", "x", "-", "|"):
+                _try_add(nb)
+        # If separated from its short heading by a tooltip/close-icon (e.g. "Days To Maturity" -> tooltip -> "×" -> "83 days"), attach that heading.
+        if any(ch.isdigit() for ch in norms[i]) and (i - 1 < 0 or not _line_matches_words(lows[i - 1], words)):
+            for back in range(i - 2, max(-1, i - 6), -1):
+                if 0 < len(norms[back]) <= 80 and _line_matches_words(lows[back], words):
+                    _try_add(back)
+                    break
+
+    out = list(head_lines)
+    prev = -1
+    for k in sorted(picked):
+        if prev < 0 or k != prev + 1:
+            out.append(sep)
+        out.append(picked[k])
+        prev = k
+    return "\n".join(out)[:limit]
 
 
 def _render_peeked(peeked: list[dict[str, Any]], words: list[str], live_text: str = "") -> str:
@@ -530,9 +680,10 @@ def _render_peeked(peeked: list[dict[str, Any]], words: list[str], live_text: st
     if not shown:
         return ""
     live_lines = {squash(ln) for ln in live_text.split("\n") if squash(ln)}
+    all_lines_list = [[squash(ln) for ln in pk["text"].split("\n") if squash(ln)] for pk in shown]
     doc_freq: dict[str, int] = {}
-    for pk in shown:
-        for norm in {squash(ln) for ln in pk["text"].split("\n") if squash(ln)}:
+    for xs in all_lines_list:
+        for norm in set(xs):
             doc_freq[norm] = doc_freq.get(norm, 0) + 1
     header_line = "PEEKED PAGES (read-only parallel excerpts):"
     avail = PEEK_PROMPT_CHARS - len(header_line) - 2 * len(shown)
@@ -545,25 +696,8 @@ def _render_peeked(peeked: list[dict[str, Any]], words: list[str], live_text: st
         head = f'[{pk["el"]}] {label_disp} ({url_disp})'
         body_budget = max(120, per_page - len(head) - 1)
         own_names = {squash(str(pk.get("name") or "")), squash(str(pk.get("title") or ""))} - {""}
-        cleaned = _strip_peek_chrome(pk["text"], words, live_lines, doc_freq, len(shown), own_names)
-        if len(cleaned) <= body_budget:
-            body = cleaned
-        else:
-            head_cap = min(320, body_budget // 3)
-            nl = cleaned.rfind("\n", 0, head_cap)
-            if nl > 0:
-                head_cap = nl
-            else:
-                first_nl = cleaned.find("\n")
-                if 0 < first_nl <= body_budget:
-                    head_cap = first_nl
-            more_cap = max(0, body_budget - head_cap - 40)
-            body = excerpt(cleaned, words, head_cap, more=more_cap) if more_cap >= 40 else cleaned[:head_cap]
-            if "…(further down)" not in body:
-                cut = cleaned.rfind("\n", 0, body_budget)
-                body = cleaned[:cut] if cut > body_budget // 2 else cleaned[:body_budget]
-            else:
-                body = _fit_peek_body(body, cleaned[:head_cap], words, body_budget)
+        cleaned = _strip_peek_chrome(pk["text"], words, live_lines, all_lines_list, own_names)
+        body = _peek_excerpt(cleaned, words, doc_freq, len(shown), body_budget)
         blocks.append(f"{head}\n{body}"[:per_page])
     return "\n\n".join(blocks)
 

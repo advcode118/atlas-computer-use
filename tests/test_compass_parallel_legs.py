@@ -528,6 +528,52 @@ def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
     head_out = _render_peeked(long_head_pages, task_words("what is the price of Widget"), "")
     assert "Price: $19" in head_out
 
+    # Shared factual suffixes (Availability / In stock vs Sold out) MUST NOT be stripped even when present in live catalog filters
+    avail_pages = [
+        {"el": str(i), "name": f"Prod {i}", "url": f"https://example.test/p/{i}", "title": f"Prod {i}",
+         "text": f"Nav 1\nNav 2\nNav 3\nProd {i}\nAvailability\n{'In stock' if i < 2 else 'Sold out'}\nFooter 1\nFooter 2\nFooter 3"}
+        for i in range(4)
+    ]
+    live_avail = "Nav 1\nNav 2\nNav 3\nFilter: Availability\nIn stock\nSold out\nFooter 1\nFooter 2\nFooter 3"
+    avail_out = _render_peeked(avail_pages, task_words("check product availability and stock status"), live_avail)
+    assert avail_out.count("In stock") == 2 and avail_out.count("Sold out") == 2
+    assert "Footer 1" not in avail_out
+
+    # Oversized first line (> body_budget across 12 pages) still preserves task-matched fact inside the line
+    oversized = ("Summary detail " * 25) + "Price: $19" + (" more" * 100)
+    twelve_oversized = [
+        {"el": str(i), "name": f"W{i}", "url": f"https://example.test/w/{i}", "title": f"W{i}",
+         "text": (oversized if i == 0 else f"W{i}\nPrice: ${20 + i}") + "\nPrice policy applies."}
+        for i in range(12)
+    ]
+    over_out = _render_peeked(twelve_oversized, task_words("what is the lowest price"), "")
+    assert len(over_out) <= PEEK_PROMPT_CHARS
+    assert "Price: $19" in over_out
+
+    # Tooltip-separated numeric spec value ("Days To Maturity" -> 445-char tooltip -> "×" -> "80 days") beats shared boilerplate
+    tooltip = "Average number of days from seeding date to harvest, within a specific crop group. " * 5
+    shared_guide = "Bush to short-vine habits generally require 6ft between-row spacing and lots of space for varieties."
+    tooltip_pages = [
+        {
+            "el": str(i),
+            "name": f"Squash {i}",
+            "url": f"https://example.test/sq/{i}",
+            "title": f"Squash {i}",
+            "text": (
+                f"Skip to main\nNew for 2027\nSign In\n0\nSquash {i}\nQuick Facts\nDays To Maturity\n"
+                f"{tooltip}\n×\n{90 - i * 2} days\n{shared_guide}\n"
+                "Winter Squash Varieties Comparison Chart PDF\nFooter A\nFooter B\nFooter C"
+            ),
+        }
+        for i in range(9)
+    ]
+    live_sq = "Skip to main\nNew for 2027\nSign In\n0\nFooter A\nFooter B\nFooter C"
+    sq_out = _render_peeked(tooltip_pages, task_words("shortest days to maturity among squash varieties"), live_sq)
+    assert len(sq_out) <= PEEK_PROMPT_CHARS
+    assert "New for 2027" not in sq_out and "Footer A" not in sq_out
+    for i in range(9):
+        assert f"{90 - i * 2} days" in sq_out
+
 
 def test_peek_many_boilerplate_pages_answers_in_two_turns(tmp_path, shop, page):  # noqa: F811
     """Peeking 8 boilerplate-heavy pages in one parallel burst surfaces the 8th page's fact without truncation or re-peeking."""
