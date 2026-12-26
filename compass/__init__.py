@@ -156,6 +156,7 @@ def act(
     session: str = "",
     confirm: Callable[[dict[str, Any]], bool] | None = None,
     enable_vision: bool = False,
+    trace_dir: str | os.PathLike | None = None,
     download_dir: str | os.PathLike | None = None,
     picture: str | os.PathLike | None = None,
 ) -> CompassResult:
@@ -174,7 +175,7 @@ def act(
     eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless, browser=browser)
     try:
         return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
-                       session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir, picture=picture)
+                       trace_dir=trace_dir, session=session, confirm=confirm, enable_vision=enable_vision, download_dir=download_dir, picture=picture)
     finally:
         eng.close()
 

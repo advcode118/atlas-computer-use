@@ -4458,9 +4458,14 @@ def turned_away(obs: dict[str, Any], status: int = 200) -> str:
 
 def not_opened(exc: BaseException) -> str:
     """Why an address could not be opened, for someone who does not know the browser's codes."""
-    code = re.search(r"net::(ERR_\w+)", str(exc))
+    msg = str(exc)
+    if m := re.search(r"Timeout \d+ms", msg):
+        return f"the page did not finish loading in time ({m[0]}). Try again later, or check the address"
+    if "Cannot navigate to invalid URL" in msg or "ERR_INVALID_URL" in msg:
+        return "that is not a valid address; give a full http:// or https:// address"
+    code = re.search(r"net::(ERR_\w+)", msg)
     if not code:
-        return str(exc)[:300]
+        return msg.split("\nCall log:", 1)[0][:300]
     if code[1] in ("ERR_NAME_NOT_RESOLVED", "ERR_ADDRESS_UNREACHABLE", "ERR_INTERNET_DISCONNECTED"):
         return f"there is no site at that address, or no internet connection ({code[1]})"
     if code[1].startswith("ERR_CERT"):

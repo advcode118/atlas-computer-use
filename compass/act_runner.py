@@ -126,7 +126,7 @@ from compass.actions import (
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.lists import NO_LIST
 from compass.pieces import could_be
-from compass.spend import BudgetExceeded, price_usd
+from compass.spend import AuthenticationError, BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
@@ -485,6 +485,9 @@ class ActionRunner:
 
         if not url:
             return result("error", "unsure", reason="an action task needs a start address")
+        parsed_url = urlsplit(url)
+        if parsed_url.scheme.lower() not in ("http", "https") or not parsed_url.netloc:
+            return result("error", "unsure", reason="that is not a valid address; give a full http:// or https:// address")
         commit_approved = commit_approved or confirm is not None  # ordinary sends go; what commits is asked about
         blocked = check_safe_request(task, url, commit_approved=commit_approved)
         if blocked:
@@ -652,6 +655,8 @@ class ActionRunner:
                                        result, learn)
         except BudgetExceeded as exc:
             return result("error", "unsure", reason=f"budget: {exc}")
+        except AuthenticationError as exc:
+            return result("error", "unsure", reason=str(exc))
         finally:
             if self._ahead is not None:  # opened for nothing
                 with contextlib.suppress(Exception):
@@ -1652,7 +1657,7 @@ class ActionRunner:
                                            max_out=4000, effort=self.effort, tag="act", deadline=deadline,
                                            most_s=TABLE_S if several.asked(task) else TURN_S,
                                            json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
-            except BudgetExceeded:
+            except (BudgetExceeded, AuthenticationError):
                 raise
             except Exception as exc:  # noqa: BLE001
                 trace.record_phase("model", time.monotonic() - t0)
@@ -1778,7 +1783,9 @@ class ActionRunner:
             trace.failure = trace.failure or "turn_limit"
         trace.failure = trace.failure or "gave_up"
         trace.sent = list(tab.sent)
-        return {"ok": False, "why": trace.failure}
+        last_err = (trace.turns[-1].get("error") or "") if trace.turns else ""
+        why = f"{trace.failure}: {last_err}" if trace.failure == "model_error" and last_err else trace.failure
+        return {"ok": False, "why": why}
 
     @staticmethod
     def _can_reopen(tab: Tab, steps: list[dict]) -> bool:
