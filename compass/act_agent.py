@@ -448,6 +448,37 @@ class AgentActions:
 
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
+    def _has_readonly_route(self, task: str, start_url: str, values: dict[str, str] | None = None, skill_id: str = "") -> bool:
+        """True when ``(task, start_url)`` deterministically matches a saved read-only route (no guess/ahead, no sends)."""
+        url, clean_task, basic = sessions.split_login((start_url or "").strip(), squash(task))
+        if basic or skill_id == "new":
+            return False
+        if not url:
+            found = re.findall(r"https?://[^\s\"'<>`]+", clean_task)
+            url = found[0].rstrip(".,)") if found else ""
+        if not url and skill_id:
+            saved = self.eng.store.load_action_skill(skill_id) or {}
+            if own_page(saved):
+                return False
+            url = fill_in(saved.get("start_url") or "", {k: str(v) for k, v in (values or {}).items()})
+        parsed = urlsplit(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return False
+        if check_safe_request(clean_task, url, commit_approved=False):
+            return False
+        norm_vals = {gap_name(k): squash(str(v)) for k, v in (values or {}).items() if squash(str(v))}
+        given = {k: said for k, v in norm_vals.items() if (said := as_said(v, clean_task))}
+        norm_vals = {**norm_vals, **given}
+        site, key = site_of(url), goal_key(clean_task, url, False)
+        skill, _, how = self._route(clean_task, url, site, key, skill_id, norm_vals)
+        if skill is not None and how in ("exact", "template", "alias") and only_reads(skill):
+            return True
+        if not skill_id and given:
+            skill, _, how, _, _, _ = self._by_values(clean_task, url, site, given)
+            if skill is not None and how == "template" and only_reads(skill):
+                return True
+        return False
+
     def start(self, task: str, start_url: str = "", *, values: dict[str, str] | None = None, others: list[Any] | None = None,
               look: str = "", **how: Any) -> dict[str, Any]:
         """``_start``, for one thing or for several. ``others``: the values of the same task for more things ({"product": "Toaster"},
@@ -463,6 +494,28 @@ class AgentActions:
             jobs = same_for(*as_given, gaps, others or [])
         except ValueError as exc:
             return {"ok": False, "status": "error", "error": f"others: {exc}"}
+        can_parallel = (
+            bool(jobs)
+            and not how.get("session")
+            and not how.get("continue_session")
+            and not how.get("pieces")
+            and not how.get("allow_sends")
+            and how.get("ask") is None
+            and not how.get("confirmed")
+            and not how.get("approved")
+            and self._has_readonly_route(task, start_url, values=values, skill_id=str(how.get("skill_id") or ""))
+            and any(self._has_readonly_route(j["task"], j["url"], values=j["values"]) for j in jobs)
+        )
+        if can_parallel:
+            out, other_rows = self._start_parallel(task, start_url, values, jobs, look, began, how)
+            if out.get("status") in ("verified", "likely"):
+                out["others"] = other_rows
+            if look and out.get("session_id") in self._sessions:
+                self._sessions[out["session_id"]].look = look
+            if jobs and out.get("status") == "driving":
+                self._sessions[out["session_id"]].more = jobs
+                out["hint"] = (out.get("hint", "") + f" Do this one; act_done then does the {len(jobs)} other(s) the same way and gives you all the answers.").strip()
+            return out
         out = self._start(task, start_url, values=values, look=look, **how)
         if jobs and out.get("status") in ("verified", "likely"):
             out["others"] = self._others(jobs, look, began, how.get("session") or "")
@@ -473,31 +526,66 @@ class AgentActions:
             out["hint"] = (out.get("hint", "") + f" Do this one; act_done then does the {len(jobs)} other(s) the same way and gives you all the answers.").strip()
         return out
 
+    def _one_other(self, job: dict[str, Any], look: str, began: float, session: str = "", *, defer_session: bool = False) -> tuple[dict[str, Any], _Session | None]:
+        row = dict(job["thing"])
+        if time.monotonic() - began > OTHERS_S:
+            return {**row, "error": "no time left for this one: give it to act_start again"}, None
+        mine = AgentActions(self.eng)
+        how: dict[str, Any] = {"values": job["values"], "look": look, "session": session}
+        try:
+            got = mine._start(job["task"], job["url"], **how)
+        except Exception as exc:  # noqa: BLE001 - one thing's trouble is not the others'
+            return {**row, "error": f"{type(exc).__name__}: {exc}"[:200]}, None
+        if got.get("status") in ("verified", "likely"):
+            line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
+            sure = {} if got["status"] == "verified" else {"likely": f"the answer to {got.get('answers')!r}"}
+            return {**row, "answer": got.get("answer"), **sure, **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
+                    **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}, None
+        if got.get("status") != "driving":
+            return {**row, "error": str(got.get("error") or got.get("status"))[:200]}, None
+        s = mine._sessions.pop(got["session_id"])
+        item = {**row, "not_proven": told.matches(s.obs, look)[:900] if look else "", "session_id": s.sid}
+        if defer_session:
+            return item, s
+        with self._lock:
+            self._sessions[s.sid] = s
+        return item, None
+
+    def _start_parallel(self, task: str, start_url: str, values: dict[str, str] | None, jobs: list[dict[str, Any]],
+                        look: str, began: float, how: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """Run item 1 and read-only ``others`` in one concurrent wave when a saved route already covers them."""
+        other_results: list[tuple[dict[str, Any], _Session | None]] = []
+        registered = False
+        try:
+            with ThreadPoolExecutor(min(AT_ONCE, 1 + len(jobs))) as pool:
+                first_fut = pool.submit(self._start, task, start_url, values=values, look=look, **how)
+                other_futs = [pool.submit(self._one_other, job, look, began, "", defer_session=True) for job in jobs]
+                try:
+                    out = first_fut.result()
+                finally:
+                    for f in other_futs:
+                        try:
+                            other_results.append(f.result())
+                        except Exception:  # noqa: BLE001
+                            pass
+            if out.get("status") in ("verified", "likely"):
+                with self._lock:
+                    for _, s in other_results:
+                        if s is not None:
+                            self._sessions[s.sid] = s
+                registered = True
+                return out, [row for row, _ in other_results]
+            return out, []
+        finally:
+            if not registered:
+                for _, s in other_results:
+                    if s is not None:
+                        self._shut(s.tab, s.web)
+
     def _others(self, jobs: list[dict[str, Any]], look: str, began: float, session: str = "") -> list[dict[str, Any]]:
         """The same task for other things by the saved way. One it does not work for comes back open, with what its page says."""
-        def one(job: dict[str, Any]) -> dict[str, Any]:
-            row = dict(job["thing"])
-            if time.monotonic() - began > OTHERS_S:
-                return {**row, "error": "no time left for this one: give it to act_start again"}
-            mine = AgentActions(self.eng)
-            how: dict[str, Any] = {"values": job["values"], "look": look, "session": session}
-            try:
-                got = mine._start(job["task"], job["url"], **how)
-            except Exception as exc:  # noqa: BLE001 - one thing's trouble is not the others'
-                return {**row, "error": f"{type(exc).__name__}: {exc}"[:200]}
-            if got.get("status") in ("verified", "likely"):
-                line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
-                sure = {} if got["status"] == "verified" else {"likely": f"the answer to {got.get('answers')!r}"}
-                return {**row, "answer": got.get("answer"), **sure, **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
-                        **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}
-            if got.get("status") != "driving":
-                return {**row, "error": str(got.get("error") or got.get("status"))[:200]}
-            s = mine._sessions.pop(got["session_id"])
-            with self._lock:
-                self._sessions[s.sid] = s
-            return {**row, "not_proven": told.matches(s.obs, look)[:900] if look else "", "session_id": s.sid}
         with ThreadPoolExecutor(1 if session else AT_ONCE) as pool:
-            return list(pool.map(one, jobs))
+            return [row for row, _ in pool.map(lambda j: self._one_other(j, look, began, session), jobs)]
 
     def _start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
