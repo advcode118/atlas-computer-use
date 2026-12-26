@@ -1124,8 +1124,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
     "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
-    "last": lambda v: (v.split() or [""])[-1],
-    "first": lambda v: (v.split() or [""])[0],
+    "last": lambda v: (v.split() or [""])[-1].strip("()[]{}\"'.,;:"),
+    "first": lambda v: (v.split() or [""])[0].strip("()[]{}\"'.,;:"),
     "count": counted,  # "82" for "82 kg"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
@@ -3517,6 +3517,28 @@ def shows_other(skill: dict, values: dict[str, str], text: str) -> bool:
 def no_such_part(skill: dict, values: dict[str, str]) -> bool:
     """Does the route type a part that a value does not have: the third number of "205/55"?"""
     return any(m.group(1) in values and not _filled(m, values) for st in skill.get("steps") or [] for m in _PLACE.finditer(str(st.get("value") or "")) if m.group(2))
+
+
+def bad_transform(skill: dict, values: dict[str, str]) -> bool:
+    """Preflight learned parameter transforms before opening a browser for replay.
+
+    Rejects routes where a required part transform yields an empty string (``no_such_part``) or where a
+    transformed ``fill`` targeting a ``type="number"`` input produces a non-numeric value.
+    """
+    if no_such_part(skill, values):
+        return True
+    for st in skill.get("steps") or []:
+        if st.get("verb") != "fill":
+            continue
+        raw = str(st.get("value") or "")
+        if not any(m.group(2) and m.group(1) in values for m in _PLACE.finditer(raw)):
+            continue
+        filled = fill_in(raw, values).strip()
+        if not filled:
+            return True
+        if (st.get("target") or {}).get("type") == "number" and not re.fullmatch(r"[-+]?\d+(?:[.,]\d+)?", filled):
+            return True
+    return False
 
 
 def says_fixed(skill: dict, task: str) -> bool:
