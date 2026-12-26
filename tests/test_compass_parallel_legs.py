@@ -238,14 +238,18 @@ def test_split_parallel_legs_rejects_stateful_verbs_and_non_url_goto_after():
     base = {
         "start_url": "https://example.test/goods",
         "steps": [
-            {"verb": "click", "target": {"role": "link", "name": "{a}"}},
+            {"verb": "click", "target": {"role": "link", "name": "{a}"}, "after": {"url": "/p/{a}"}},
             {"verb": "keep", "value": "a", "fact": {"kind": "pattern", "pre": "Price: ", "post": ""}},
             {"verb": "goto", "value": "https://example.test/goods", "after": {"url": "/goods"}},
-            {"verb": "click", "target": {"role": "link", "name": "{b}"}},
+            {"verb": "click", "target": {"role": "link", "name": "{b}"}, "after": {"url": "/p/{b}"}},
         ],
         "answer": {"kind": "several", "names": ["item", "price"], "cells": []},
     }
     assert split_parallel_legs(base, {"a": "Kettle", "b": "Toaster"}) is not None
+
+    # Stateful button click (non-navigation) MUST be rejected
+    with_button = {**base, "steps": [{"verb": "click", "target": {"role": "button", "name": "EUR"}, "after": {"appear": ["EUR"]}}, *base["steps"]]}
+    assert split_parallel_legs(with_button, {"a": "Kettle", "b": "Toaster"}) is None
 
     with_fill = {**base, "steps": [{"verb": "fill", "target": {"role": "textbox", "name": "Currency"}, "value": "EUR"}, *base["steps"]]}
     assert split_parallel_legs(with_fill, {"a": "Kettle", "b": "Toaster"}) is None
@@ -286,7 +290,19 @@ def test_peek_prevents_cross_page_table_fabrication_and_enforces_whole_line_and_
 
     # Fabricated cross-page row (Kettle from page A + $24.00 from page B) MUST fail
     ok, why = runner._proven(fake_tab, {"table": {"names": ["Product", "Price"], "rows": [["Kettle", "$24.00"]], "want": 1}})
-    assert not ok and "single page" in why
+    assert not ok and "single peeked page" in why
+
+    # Far-apart values on a peeked page (>14 lines apart) MUST fail proximity check
+    far_tab = SimpleNamespace(
+        **{**fake_tab.__dict__, "peeked": [{"el": "1", "name": "Far", "url": "https://example.test/p/far", "title": "Far",
+                                            "text": "Kettle\n" + "\n".join(f"Spacer {i}" for i in range(25)) + "\nPrice: $31.00"}]}
+    )
+    ok_far, why_far = runner._proven(far_tab, {"table": {"names": ["Product", "Price"], "rows": [["Kettle", "$31.00"]], "want": 1}})
+    assert not ok_far
+
+    # allow_peek=False (action expect postcondition) MUST NOT pass using a previously peeked page
+    ok_no_peek, _ = runner._proven(fake_tab, {"answer": "$31.00", "evidence": "Price: $31.00"}, allow_peek=False)
+    assert not ok_no_peek
 
     # Genuine per-page rows succeed with per-page provenance
     data_ok = {"table": {"names": ["Product", "Price"], "rows": [["Kettle", "$31.00"], ["Toaster", "$24.00"]], "want": 2}}
@@ -371,10 +387,10 @@ def test_parallel_hard_stop_preserves_trace_and_acting_params_ignores_unused_kee
     skill = {
         "skill_id": "s1", "summary": "compare {a} and {b}", "start_url": f"{shop.url}/p1",
         "steps": [
-            {"verb": "click", "target": {"role": "link", "name": "View"}},
+            {"verb": "click", "target": {"role": "link", "name": "View"}, "after": {"url": "/p1-view"}},
             {"verb": "keep", "value": "a", "fact": {"kind": "pattern", "pre": "Price: ", "post": ""}},
             {"verb": "goto", "value": f"{shop.url}/p2", "after": {"url": "/p2"}},
-            {"verb": "click", "target": {"role": "link", "name": "Other"}},
+            {"verb": "click", "target": {"role": "link", "name": "Other"}, "after": {"url": "/p2-other"}},
         ],
         "answer": {"kind": "several", "names": ["x"], "cells": [[{"kept": 0}]]},
     }
@@ -397,6 +413,28 @@ def test_parallel_hard_stop_preserves_trace_and_acting_params_ignores_unused_kee
         assert tab_out is None and not ok_out and why_out == "approval" and hard_stop
         assert trace.steps and trace.steps[-1].get("error")  # never empty -> no IndexError in caller!
         assert trace.failed_at in (0, 3)
+        assert web._sends_nothing is False  # Web state restored when final_tab is None!
     finally:
         web.close()
         eng.close()
+
+    # Hash-fragment SPA links must be rejected by peek (Web.get strips fragments)
+    page("/spa", "<h1>SPA</h1><a href='/spa#/item/1'>Item 1</a>")
+    spa_url = f"{shop.url}/spa"
+    spa_calls = 0
+
+    def spa_complete(**kw):
+        nonlocal spa_calls
+        spa_calls += 1
+        prompt = kw["messages"][0]["content"]
+        if spa_calls == 1:
+            line = next(x for x in prompt.split("\n") if '"Item 1"' in x)
+            el_id = line[1:line.index("]")]
+            return {"json": {"note": "Try hash link", "then": {"steps": [{"verb": "peek", "el": -1, "value": el_id}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+        assert "hash fragment" in prompt
+        return {"json": {"note": "Rejected", "then": {"impossible": "hash link"}}, "attempts": 1, "usd": 0.0}
+
+    eng2 = _eng(tmp_path / "spa", spa_complete)
+    r_spa = eng2.act(f"On {spa_url} peek Item 1", spa_url, fallback=False)
+    assert not r_spa.ok and spa_calls == 2
+    eng2.close()

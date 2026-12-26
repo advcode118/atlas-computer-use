@@ -445,6 +445,10 @@ def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") ->
         st.get("verb") not in PARALLEL_LEG_VERBS
         or st.get("commits")
         or st.get("sends")
+        or (
+            st.get("verb") == "click"
+            and not ((st.get("target") or {}).get("role") == "link" and bool((st.get("after") or {}).get("url")))
+        )
         for st in steps
     ):
         return None
@@ -1180,6 +1184,7 @@ class ActionRunner:
                 if final_tab is not None:
                     with contextlib.suppress(Exception):
                         final_tab.close()
+                _restore_web()
                 if outcome["trace"].confirm:
                     trace.confirm = outcome["trace"].confirm
                 for st_row in outcome["trace"].steps:
@@ -1228,6 +1233,8 @@ class ActionRunner:
             final_tab.picked = combined_picked
 
         if not final_outcome["ok"]:
+            if final_tab is None:
+                _restore_web()
             trace.failed_at = int(legs[-1]["offset"]) + int(final_outcome["failed_at"] or 0)
             trace.failure = final_outcome["why"]
             trace.sent = list(final_tab.sent) if final_tab is not None else []
@@ -2136,7 +2143,7 @@ class ActionRunner:
                 got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, tab.state()[1]) if batch_ok else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
-                if got and self._proven(tab, {"evidence": got[1], "answer": got[0]})[0]:
+                if got and self._proven(tab, {"evidence": got[1], "answer": got[0]}, allow_peek=False)[0]:
                     return self._finish(tab, task, {**data, "answer": got[0], "evidence": got[1]}, recorded, prefix, values)
             elif data.get("expect") and batch_ok:
                 url_now, _ = tab.state()
@@ -2144,7 +2151,7 @@ class ActionRunner:
                     trace.turns[-1]["expect"] = "was there before"  # it proves nothing about the steps: look again
                     continue
                 ok, why = self._proven(tab, {"evidence": data["expect"], "answer": data.get("answer", ""),
-                                             "params": data.get("params") or []})
+                                             "params": data.get("params") or []}, allow_peek=False)
                 trace.turns[-1]["expect"] = "shown" if ok else why[:160]
                 if ok:
                     return self._finish(tab, task, {**data, "evidence": data["expect"]}, recorded, prefix, values)
@@ -2508,6 +2515,8 @@ class ActionRunner:
             parsed = urlsplit(full_url)
             if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
                 return fail(f"element [{el_id}] does not point to a valid http(s) page")
+            if parsed.fragment:
+                return fail(f"element [{el_id}] uses a hash fragment link; click it instead of peeking")
             if root_site and site_of(full_url) != root_site:
                 return fail(f"element [{el_id}] points to another site ({site_of(full_url)})")
             if acts_when_opened(full_url) or commits_request("GET", full_url, True) or check_safe_request(self._task, full_url, commit_approved=False):
@@ -2619,7 +2628,7 @@ class ActionRunner:
         return why
 
     def _match_table_rows(
-        self, tab: Tab, table: dict, evidence: str, live_text: str, live_url: str
+        self, tab: Tab, table: dict, evidence: str, live_text: str, live_url: str, *, allow_peek: bool = True
     ) -> tuple[list[list[str]], str, bool, list[tuple[str, str]]]:
         """Verify table rows without ever crossing page boundaries between the live tab and peeked pages.
 
@@ -2627,15 +2636,16 @@ class ActionRunner:
         """
         elsewhere = self._elsewhere_said(tab)
         lines, why = several.lines_of(table, evidence, live_text, whole_at, elsewhere)
-        if not why or not tab.peeked:
+        if not why or not (allow_peek and tab.peeked):
             return lines, why, False, []
         if table.get("more") or table.get("pick"):
             return [], "more and pick require a live list on the page, not peeked pages", True, []
         sources: list[tuple[str, str]] = []
+        peek_candidates = [(p["url"], p["text"]) for p in tab.peeked]
         # For a 1-row ``worked`` comparison across pages (e.g. difference of two prices), each operand may come from its own page.
         if table.get("how") and len(table.get("rows") or []) == 1:
             row_lines: list[str] = []
-            candidates = [(live_url, live_text, elsewhere), *((p["url"], p["text"], None) for p in tab.peeked)]
+            candidates = [(live_url, live_text, elsewhere), *((u, t, None) for u, t in peek_candidates)]
             for cell in table["rows"][0]:
                 if not cell:
                     row_lines.append("")
@@ -2651,32 +2661,41 @@ class ActionRunner:
                 row_lines.append(matched[1])
                 sources.append(matched)
             return [row_lines], "", True, sources
-        # Normal tables: every non-empty cell of a row MUST coexist on ONE single page (never mix page A and page B).
-        candidates = [(live_url, live_text, elsewhere), *((p["url"], p["text"], None) for p in tab.peeked)]
+        # Normal tables: NEVER retry live_text row-by-row (would bypass several.lines_of's proximity check on live_text).
+        # Match each row against ONE single peeked page, enforcing the same several.APART proximity check per row.
         matched_rows: list[list[str]] = []
         for row in table.get("rows") or []:
             row_match = None
-            for src_url, src_text, extra in candidates:
-                r_lines, r_why = several.lines_of({"names": table.get("names") or [], "rows": [row]}, "", src_text, whole_at, extra)
-                if not r_why and r_lines:
-                    row_match = (src_url, r_lines[0])
-                    break
+            for src_url, src_text in peek_candidates:
+                r_lines, r_why = several.lines_of({"names": table.get("names") or [], "rows": [row]}, "", src_text, whole_at, None)
+                if r_why or not r_lines:
+                    continue
+                p_lines = [x for x in (squash(x) for x in src_text.split("\n")) if x]
+                spots = [[k for k, x in enumerate(p_lines) if whole_at(v, x) >= 0] for v in row if v]
+                if len(spots) > 1 and not any(
+                    all(any(abs(k - k0) <= several.APART for k in s) for s in spots[1:]) for k0 in spots[0]
+                ):
+                    continue
+                row_match = (src_url, r_lines[0])
+                break
             if row_match is None:
-                return [], f"no single page shows the full row {row!r} together", True, []
+                return [], f"no single peeked page shows the full row {row!r} together", True, []
             matched_rows.append(row_match[1])
             sources.append((row_match[0], " | ".join(dict.fromkeys(filter(None, row_match[1])))))
         return matched_rows, "", True, sources
 
-    def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
+    def _proven(self, tab: Tab, data: dict, *, allow_peek: bool = True) -> tuple[bool, str]:
         tab.catch_up()
         if data.get("table"):
             live_url, live_text = tab.state()
-            all_texts = [live_text, *(p["text"] for p in tab.peeked)]
+            all_texts = [live_text, *(p["text"] for p in tab.peeked)] if allow_peek else [live_text]
             low_all = "\n".join(_low(t) for t in all_texts)
             lost = [v for r in data["table"]["rows"] for v in r if v and _low(v) not in low_all]
             if cut := tab.recut(lost) if lost else {}:  # whole titles, known from the pictures
                 data["table"]["rows"] = [[cut.get(_low(v), v) for v in r] for r in data["table"]["rows"]]
-            lines, why, from_peek, sources = self._match_table_rows(tab, data["table"], str(data.get("evidence") or ""), live_text, live_url)
+            lines, why, from_peek, sources = self._match_table_rows(
+                tab, data["table"], str(data.get("evidence") or ""), live_text, live_url, allow_peek=allow_peek
+            )
             if (how := data["table"].get("how")) and not why:
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
@@ -2703,7 +2722,7 @@ class ActionRunner:
         source_text = text
         from_peek = False
         if not _shown(evidence, text, loose=False):
-            hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None)
+            hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]
