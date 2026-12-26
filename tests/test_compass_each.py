@@ -46,6 +46,29 @@ def test_missing_sibling_runs_normally_without_losing_the_other_reads(tmp_path, 
         assert srv.log.count(("GET", "/")) == 2
 
 
+def test_exact_repeats_still_follow_the_named_row(tmp_path, site):  # noqa: F811
+    sites = {"North Yard": ("Blue", 27), "West Mill": ("Red", 33), "East Depot": ("Orange", 94)}
+
+    def capacities(*_):
+        return "<table><tr><th>Site</th><th>Area</th><th>Capacity</th></tr>" + "".join(
+            f"<tr><td><div>{name}</div></td><td>Zone {zone}</td><td>{n}</td></tr>"
+            for name, (zone, n) in sites.items()) + "</table>"
+
+    url = site(capacities).url + "/"
+    task = "How much capacity does {site} have? Just the number."
+    actor = Actor([{"done": True, "answer": "27", "evidence": "Zone Blue 27", "params": {"site": "North Yard"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        assert [r.answer for r in eng.act_each(task, sites, url)] == ["27", "33", "94"]
+        sites["West Mill"] = ("Red", 38)
+        sites["North Yard"] = sites.pop("North Yard")
+        again = eng.act_each(task, sites, url, at_once=2)
+        assert [r.answer for r in again] == ["38", "94", "27"]
+        assert all(r.source == "action_exact_replay" and r.evidence and not r.model_calls for r in again)
+        del sites["West Mill"]
+        missing, other = eng.act_each(task, ["West Mill", "East Depot"], url, saved_only=True)
+        assert not missing.ok and other.answer == "94" and not (missing.model_calls or other.model_calls)
+
+
 def test_warm_workers_read_queued_items_from_fresh_tabs(tmp_path, site):  # noqa: F811
     cities = ["Rome", "Madrid", "Paris", "New York", "Sydney", "London", "Berlin", "Oslo"]
     fares = {city: f"${i}" for i, city in enumerate(cities, 11)}

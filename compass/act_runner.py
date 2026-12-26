@@ -2232,6 +2232,10 @@ class ActionRunner:
                   old: set[str]) -> tuple[str | None, str, str]:
         """The same, and what was found has to be this task's own. A search for "Cramling" lists Anna before Pia,
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
+        # Exact pointers for different names can share the same route. The recorded cell
+        # belongs to the seed, not necessarily this name, even if it hasn't moved.
+        if exact and (way := spec.get("beside")) and spec.get("row") and way["param"] not in acting_params({**skill, "answer": {}}):
+            exact = False
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
         if spec.get("over") and got[2] in ("line", "position") and not (
                 _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
