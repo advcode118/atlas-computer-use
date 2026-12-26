@@ -63,7 +63,7 @@ def resolve_openai_key(api_key: str | None = None) -> str:
         val = key_file.read_text(encoding="utf-8").strip()
         if val:
             return val
-    raise RuntimeError(
+    raise AuthenticationError(
         "OPENAI_API_KEY is not set. Export OPENAI_API_KEY in your environment or pass api_key=..."
     )
 

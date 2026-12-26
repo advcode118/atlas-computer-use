@@ -217,8 +217,15 @@ async def run_browser_use_async(
     tag: str = "browser_use",
 ) -> FallbackOutcome:
     """Run unmodified stock Browser Use on `(task, start_url)` with clean Windows lifecycle & spend metering."""
-    from browser_use import Agent as StockAgent
-    from browser_use import Browser, ChatOpenAI
+    try:
+        from browser_use import Agent as StockAgent
+        from browser_use import Browser, ChatOpenAI
+    except ImportError:
+        return FallbackOutcome(
+            ok=False,
+            answer=None,
+            error="browser-use is not installed; install compass-browser[all] to enable Browser Use fallback",
+        )
 
     started = time.monotonic()
     active_ledger = ledger if ledger is not None else default_ledger()

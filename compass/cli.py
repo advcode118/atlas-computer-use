@@ -10,6 +10,7 @@ import time
 import compass
 from compass import watching
 from compass.browser_flags import add_browser_flags, browser_from
+from compass.spend import AuthenticationError, BudgetExceeded
 from compass.store import CompassStore
 
 
@@ -188,16 +189,20 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd in ("run", "act"):
         more = {"commit_approved": args.allow_sends and args.yes, "confirm": _ask if args.allow_sends and not args.yes else None,
                 "session": args.session, "enable_vision": args.vision, "download_dir": args.downloads, "picture": args.picture} if args.cmd == "act" else {}
-        res = getattr(compass, args.cmd)(
-            args.task,
-            args.url,
-            db_path=args.db,
-            model=args.model,
-            fallback=not args.no_fallback,
-            learn=not args.no_learn,
-            browser=browser_from(parser, args),
-            **more,
-        )
+        try:
+            res = getattr(compass, args.cmd)(
+                args.task,
+                args.url,
+                db_path=args.db,
+                model=args.model,
+                fallback=not args.no_fallback,
+                learn=not args.no_learn,
+                browser=browser_from(parser, args),
+                **more,
+            )
+        except (AuthenticationError, BudgetExceeded) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            sys.exit(1)
         if args.as_json:
             print(json.dumps(res.to_dict(), indent=2, ensure_ascii=False))
         else:

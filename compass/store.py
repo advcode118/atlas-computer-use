@@ -644,8 +644,14 @@ class CompassStore:
         """Compute concise usage & savings statistics."""
         with self._lock:
             rows = self._conn.execute("SELECT * FROM runs").fetchall()
-            skills_count = int(self._conn.execute("SELECT COUNT(*) FROM skills").fetchone()[0])
-            sites_count = int(self._conn.execute("SELECT COUNT(DISTINCT primary_site) FROM skills").fetchone()[0])
+            skills_count = int(self._conn.execute(
+                "SELECT (SELECT COUNT(*) FROM skills) + (SELECT COUNT(*) FROM action_skills)"
+            ).fetchone()[0])
+            sites_count = int(self._conn.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT primary_site AS site FROM skills WHERE primary_site != '' "
+                "UNION SELECT site FROM action_skills WHERE site != '')"
+            ).fetchone()[0])
 
         total = len(rows)
         reused_rows = [r for r in rows if r["reused"]]

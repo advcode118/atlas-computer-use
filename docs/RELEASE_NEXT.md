@@ -1,48 +1,69 @@
-# The next release: what it fixes in 1.2.0, and what stays open
+# Next release notes (since v1.2.0)
 
-Prepared on 24 Dec 2026. **Not released.** A release needs Alex's yes. No new speed numbers go with it until a fresh blind set has been run.
+Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
 
-## Fixed since 1.2.0
+**A safety and feature release. Please update if you use Compass for bookings, orders or forms.**
 
-| Fault in 1.2.0 | How it shows | Fixed in | Checked how |
-|---|---|---|---|
-| A repeat can book the wrong day, room, nights or guests | A form already shows "4 August" and the first task only typed a name. The same task for another day books 4 August again | #399 | Eight small booking pages, learned with 1.2.0 and repeated for another value. 1.2.0 sent the old value in 8 of 8 and called 6 of them verified. The new version sent nothing in 8 of 8, also with the file 1.2.0 had saved, and the very same task still worked |
-| A repeat can answer for another person | A search that found one person is repeated for a name that finds several, written "Last, First": the first one's number is returned as verified | #405 | Two page shapes, three ways to write a name; 1.2.0 answers for the wrong person in 4 of the 6 where the full name is typed (8 of 24 repeats) |
-| An old value is taken as proof | The page shows a number from before and replaces it a moment later. The old one is returned as verified | #393 | The tests in `tests/test_compass_replay_waits.py`, run against 1.2.0: it returned 10 where 31 was right, and 1 where 185 was right |
-| Something is sent without the yes it needs | "Save this search", a search that also subscribes, a GraphQL change, a request sent as the page closes, a "Search" button that sends DELETE or PUT | #383, #389 | 13 ways to send something without a yes: 6 get through in 1.2.0, none on `main` since #389 |
-| `act_start` cannot open a page on a computer that has Chrome but not Playwright's own browser | Agents get an error at the first call | #377 | It falls back to the Chrome or Edge on the computer, as lookups did already |
+## What was wrong and is fixed
 
-Saved steps from 1.2.0 can be kept. The new rule is worked out each time a route is used, so it covers them too.
+### Safety and approvals
 
-## Still open
+- **Compass asks you directly before anything final (#328, #413).** Over MCP, steps that buy, pay, post, send, delete or book are put to you through MCP elicitation rather than taking the agent's word. If your app does not support elicitation, Compass refuses those steps unless started with `--trust-agent-confirm`.
+- **One yes covers one thing (#413).** Approval is tied to the specific item and action shown, expires a few seconds after its step, and a yes to one kind of commit (such as deleting) does not allow another (such as paying).
+- **Unapproved sends closed (#383, #389, #402).** Blocked sends without approval on "Save this search", searches that also subscribe, GraphQL mutations, `select` `onchange` submits, requests sent as a page closes (`pagehide`/`keepalive`), non-POST requests on search paths (`DELETE`/`PUT`), and acting addresses (`/cancel/12`, `/delete/42`) opened by frames or redirects while saved steps run ahead.
+- **No stale form values booked on repeats (#399).** In 1.2.0, if a form already held a value (such as a date, room or number of guests) that the first run did not type, a repeat for another value could send the old value and report it as verified. Compass now refuses to send the old value, including for routes saved by 1.2.0.
 
-- **What a page does by itself after a yes.** You allow an order; if the page then also cancels or deletes something by itself, that goes out as well. A first fix could leave a real order half done, so it was not merged (#398).
-- **Wrong hold through an unusual button.** A value nobody typed, which the result's heading repeats, with a button that sounds like a question ("Get room"), a button that only opens a page ("Hold room"), or a link whose address a script sets. The old value can still be sent.
-- **Ways to send that are not seen:** a timer that sends nothing at first, an answer that streams for longer than 1.5 s, a page that keeps asking for its status, and the requests of a pop-up window.
-- **Opening an address can itself do something.** When saved read-only steps run ahead, a page with a frame that opens an acting address (`/cancel/12`), or a link that the site sends on to one, still reaches the site. So does a WebSocket opened by a worker, a last message a frame sends as the window closes, and a link called "Accept invite", which is taken for a cookie notice. Found on 24 Dec by the review of #400.
-- After a first step that fails because something covers the button, what the page sends later is treated as if the step had been done.
-- The words that mark a step as one that commits are English. The approval is a safeguard, not a guarantee.
+### Repeat accuracy
 
-## Repeats that now ask the model
+- **Stale numbers no longer count as proof (#393).** A page that shows a number from before and replaces it a moment later no longer returns the old number as verified.
+- **Right person, right item, right row (#330, #377, #388, #403, #407, #411, #412, #416, #417, #419, #422).** Fixed repeat misreads when a search returns several people ("Last, First"), when a link holds an unrelated number, when a value stands on another item's card, when a number is still counting up, when a table's row count changes, when a unit is written out ("185 centimetres"), and when "the one with the most ..." runs on a list whose order changed.
+- **Dropdown choices are not clicked twice (#430).** A clicked dropdown option counts as chosen and is not clicked a second time.
 
-The new rule is stricter. Routes where a value is only in the address, or where a date in it is written another way (`/on/2027-3-8`, learned as `2026-08-04`), need the model again. Of 49 saved routes checked, none was lost.
+### Clean install, errors and browser reliability
 
-## Draft of the text
+- **Fallback to local Chrome or Edge (#377).** `act_start` now uses Chrome or Edge when Playwright's own Chromium is not installed.
+- **Dead browser drivers restart automatically (#395).**
+- **No crash when `browser-use` is not installed.** `compass run` and MCP `compass_run` now return a clear error instead of raising `ModuleNotFoundError` on a default install (without `[all]`).
+- **Clear missing-key errors.** When `OPENAI_API_KEY` is unset, `compass run`, `compass act`, `compass watch`, `compass_run` and `compass_act` report the missing key plainly instead of showing `model_error` or waiting between watch intervals.
+- **Plain messages for bad addresses and hanging pages.** Invalid URLs and page-load timeouts no longer dump raw Playwright call logs; `--http` without `--token` exits with a clean usage error.
+- **`compass stats` and `compass_stats` count action routes.** Routes saved by `act` / `act_done` are now included in `skills_learned` and `sites_known`.
+- **Python API matches `README.md`.** Added `Compass.watch(...)` and forwarded `trace_dir=` on `compass.act(...)`.
 
-> **A safety release. Please update if you use Compass for bookings, orders or forms.**
->
-> - In 1.2.0 a repeated booking could go out with the day, room or number of guests of the first one, and be reported as done. This happened when the form already had a value and the first task did not change it.
-> - Pages that replace a number a moment after loading could give the old number as a checked answer.
-> - Some buttons could send something without the separate yes they should have needed, such as "Save this search".
-> - `act_start` now works on computers that have Chrome but not Playwright's own browser.
->
-> Your saved steps keep working. Some repeats will ask the model once more, because the new rules are stricter.
->
-> Still open: after you allow a step, Compass does not stop what the page then does by itself. Check important bookings and orders yourself.
+## What is new
+
+- **One MCP workflow for tasks and lookups (#378, #385, #386).** `act_start` / `act_step` / `act_done` handle lookups as well as interactive tasks, with shorter page views (main-content focus, deduplicated site chrome, diffs while staying on a page) and faster lazy-loaded startup.
+- **Many things at once (#377, #380).** `compass.act_each`, `compass act --each`, and `others` in `act_start` learn the way on the first item and run the rest side by side (read-only).
+- **Watch a page for changes (#392).** `compass watch`, `compass.watch` and `Compass.watch` re-check on a schedule (`--every`), re-verify a change 45 seconds later, never send forms, and support `--until-change` and `--max-usd`.
+- **Lists, tables and sums (#377, #421).** Read paginated lists into `metadata["data"]`, pick lowest/highest/filtered/counted rows in code, and compute sums or differences from values across pages (`keep` / `worked`).
+- **Reuse saved steps on similar tasks (#383, #421).** New tasks on a known site can reuse matching saved steps (`saved_pieces` over MCP) and `resume` in `act_step` lets a saved route finish after one manual step.
+- **Vision, pictures, downloads, sessions and browser choice (#377, #392).** `see` step in MCP for maps/charts/drawings; `picture=` / `--picture` / `picture=True` to save the answer page; `download_dir=` / `--downloads` to keep downloaded files; `BrowserChoice` (`--browser`, `--show`, `--locale`, `--timezone`, `--location`); HTTP Basic Auth in URLs (`https://name:password@host/`); stateful `compass.session` / `Compass.session` / `continue_session`; and `compass forget` / `act_forget`.
+- **Harder form controls (#377).** Calendars, split day/month/year boxes, custom and searchable dropdowns, and table row/column lookups.
+- **Default model updated.** Python, CLI and `--enable-llm` now default to `gpt-6.2-sol` (was `gpt-6.1-sol`).
+
+## Public Python API and upgrade notes
+
+- **Removed or renamed in `compass/__init__.py`:** None. All 15 public names from `v1.2.0` (`Agent`, `Compass`, `CompassAgent`, `CompassHistory`, `CompassResult`, `CompassStore`, `PageEvidence`, `__version__`, `act`, `default_db_path`, `format_stats`, `reset_stats`, `run`, `start`, `stats`) and all `Compass` methods (`run`, `act`, `wait_learning`, `stats`, `close`) are unchanged.
+- **Added to `compass/__init__.py`:** `act_each`, `watch`, `session`, `LiveActionSession`, `BrowserChoice`, `ApprovalError`, `ApprovalPreview`, `ApprovalToken`, `attachment_metadata`, `capture_commit_preview`, `HandoffContext`, `validate_fallback_outcome`, and visual helpers (`VisualClickResult`, `VisualCrop`, `VisualError`, `VisualLease`, `capture_visual_crop`, `capture_visual_lease`, `click_at_with_lease`).
+- **MCP tool defaults changed:** The 9 older manual lookup tools (`session_open`, `page_read`, `page_act`, `save_skill`, `find_skill`, `run_skill`, `get_site_map`, `report_failure`, `trace_get`) are off by default. Use `act_start`, `act_step` and `act_done` instead, or pass `--lookup-tools` to bring the old tools back (including lookup skills saved in 1.2.0 and earlier).
+- **Saved routes from 1.2.0 keep working.** Stricter checks mean some repeats (such as values only in the URL or dates formatted differently) will ask the model once more.
+
+## Known limits
+
+- **Benchmark results (`benchmarks/`):**
+  - Tasks (sets 19–21 and 23–27 combined, 477 paired tasks on 95 sites vs Browser Use 1.0.12): 451 of 477 right vs 474 of 477 (12 wrong, 14 no answer); repeats averaged 9.5s vs 19.7s (2.1 times faster) and $1.00 vs $2.95 per 100 (2.96 times cheaper). On hard multi-step tasks, repeats save little time today (hard set 1: 35 of 40 right vs 40, repeats 1.4 times faster; 21 hard tasks in set 27: 37.9s vs 32.8s).
+  - MCP agent tasks (sets 1 to 4, 240 paired tasks vs Playwright MCP): 236 vs 227 right, but 1.4 to 1.7 times the cost, and 1.3 times the time in sets 3 and 4.
+  - Lookups (`benchmarks/blind_v4`, 400 paired lookups on 20 sites vs Browser Use 1.0.12): 400 of 400 right for both; repeats averaged 2.9s vs 9.3s and $0.45 vs $1.03 per 100.
+- **Approvals are a safeguard, not a guarantee.** Commit-word matching is English only; an unlabelled button sending an uninformative request counts as an ordinary send. Check important bookings and orders yourself.
+- **Send paths not yet caught:** delayed timers outside the approval window, responses streaming longer than 1.5 s, polling pages, requests from pop-up windows, WebSockets opened by a worker, and a last request sent by a frame as a window closes.
+- **Unusual pre-filled controls:** a pre-filled value repeated in a result heading behind a question-like button ("Get room"), a button that only opens a page ("Hold room"), or a script-set link address can still carry the old value.
+- **Blocked first step:** after a first step fails because an overlay covers the button, what the page sends later may be treated as if the step had succeeded.
+- **Bot checks and sign-ins:** Compass stops rather than bypassing human checks, and saved sessions (`compass login`) cannot be reused on sites that keep login state only in `sessionStorage` or tie it to one browser.
+
+- **Lists of amounts:** "-$120" and "($120)" are compared as 120 ("-120" is not), so "the lowest balance" can come out wrong. When a list over several pages cannot be compared, the answer may come from its last page. When the page has two lines that fit what the model expected, the wrong one may be taken.
 
 ## To do on the day
 
 1. Alex says yes.
-2. Set the version in `pyproject.toml`, `server.json` and the links in `README.md`.
-3. Whole test suite green on GitHub on that commit; build the wheel from it; install it in an empty environment and run one task.
-4. GitHub release with the wheel. PyPI only by hand (`publish.yml`), if Alex wants it; the last version there is 1.1.2.
+2. Bump the version in `pyproject.toml`, `compass/__init__.py`, `server.json`, `README.md`, and `web/public/` (`install.md`, `check.py`).
+3. Full test suite green on GitHub on that commit; build the wheel from it; install in a clean environment and run one task.
+4. GitHub release with the wheel. PyPI only by hand (`publish.yml`), if Alex wants it.

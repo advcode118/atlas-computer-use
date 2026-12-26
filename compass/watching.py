@@ -87,7 +87,7 @@ def watch(eng: Compass, task: str, start_url: str = "", *, every_s: float = 1800
         if r.ok and (last is None or _said(r) != _said(last)):
             last = r = replace(r, metadata={**r.metadata, "was": last.answer if last else None})
             yield r
-        if r.status in ("approval_required", "signed_out", "wrong_account"):  # nobody is here to answer
+        if r.status in ("approval_required", "signed_out", "wrong_account") or (r.status == "error" and last is None):  # nobody is here to answer
             yield r
             return
         if fails >= FAILS or spent():

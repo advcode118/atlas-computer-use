@@ -1339,6 +1339,12 @@ class Compass:
 
         return each.run(self, task, things, start_url, at_once=at_once, saved_only=saved_only, total_s=total_s, session=session, **how)
 
+    def watch(self, task: str, start_url: str = "", **how: Any):
+        """Look again every so often and give each new answer. See ``compass.watching.watch``."""
+        from compass import watching
+
+        return watching.watch(self, task, start_url, **how)
+
     def session(
         self,
         start_url: str,

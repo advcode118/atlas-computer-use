@@ -324,7 +324,7 @@ def build_mcp(
         continue_session: Annotated[str, Field(description="Optional: session_id kept open by a prior act_done(keep_open=True) "
                                                            "to continue on the exact live page without restarting")] = "",
         picture: Annotated[bool, Field(description="True when the user wants a picture of the page that shows the answer: the result's "
-                                                   "metadata.picture is the path of a .png in the downloads folder")] = False,
+                                                   "picture is the path of a .png in the downloads folder")] = False,
     ) -> str | InputRequiredResult:
         """Do something or look something up on a website: always the first call. If the way is saved you get the answer at once: tell the user.
         Else you get the page (numbered elements, text) and a session_id. If this page already answers the task with no steps needed, you may
@@ -390,9 +390,11 @@ def build_mcp(
             """Run Compass v1 (replay -> cold skill -> Browser Use fallback) and return verified live answer + evidence."""
             from compass.engine import Compass
 
-            eng = Compass(store=store, model=model, browser=browser or "")
-            res = eng.run(task, start_url)
-            return res.to_dict()
+            def _do() -> dict[str, Any]:
+                eng = Compass(store=store, model=model, browser=browser or "")
+                return eng.run(task, start_url).to_dict()
+
+            return _safe(_do)
 
         @mcp.tool(structured_output=True)
         def compass_act(
@@ -412,23 +414,27 @@ def build_mcp(
 
             if session and not allow_sessions:
                 return dict(NO_SESSIONS)
-            eng = Compass(store=store, model=model, browser=browser or "")
-            ask = asker.now(ctx, task)
-            trusted = trust_agent_confirm and confirmed
-            res = eng.act(task, start_url, commit_approved=allow_sends and trusted, session=session,
-                          confirm=(ask or (lambda about: False)) if allow_sends and not trusted else None,
-                          enable_vision=enable_vision, download_dir=download_dir)
-            out = res.to_dict()
-            if (res.metadata or {}).get("confirm") and ask is None:
-                out["note"] = SHOW_AND_REPEAT if trust_agent_confirm else (
-                    "nothing was committed. Do this task with act_start and act_step instead: there Compass can ask the user"
-                    if asker.later(ctx) else CANNOT_ASK)
-            trace = (res.metadata or {}).get("trace") or {}
-            out["steps"] = [{k: s.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (s.get("target") or {}).get("name")}
-                            for s in trace.get("steps") or []]
-            if (res.metadata or {}).get("downloads"):
-                out["downloads"] = res.metadata["downloads"]
-            return out
+
+            def _do() -> dict[str, Any]:
+                eng = Compass(store=store, model=model, browser=browser or "")
+                ask = asker.now(ctx, task)
+                trusted = trust_agent_confirm and confirmed
+                res = eng.act(task, start_url, commit_approved=allow_sends and trusted, session=session,
+                              confirm=(ask or (lambda about: False)) if allow_sends and not trusted else None,
+                              enable_vision=enable_vision, download_dir=download_dir)
+                out = res.to_dict()
+                if (res.metadata or {}).get("confirm") and ask is None:
+                    out["note"] = SHOW_AND_REPEAT if trust_agent_confirm else (
+                        "nothing was committed. Do this task with act_start and act_step instead: there Compass can ask the user"
+                        if asker.later(ctx) else CANNOT_ASK)
+                trace = (res.metadata or {}).get("trace") or {}
+                out["steps"] = [{k: s.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (s.get("target") or {}).get("name")}
+                                for s in trace.get("steps") or []]
+                if (res.metadata or {}).get("downloads"):
+                    out["downloads"] = res.metadata["downloads"]
+                return out
+
+            return _safe(_do)
 
     return mcp
 
@@ -500,6 +506,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.2-sol"))
     add_browser_flags(parser)
     args = parser.parse_args(argv)
+    if args.http and not args.token:
+        parser.error("--http requires --token (or COMPASS_MCP_TOKEN)")
     browser = browser_from(parser, args)
 
     db_path = Path(args.db) if args.db else default_db_path()

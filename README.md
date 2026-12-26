@@ -51,7 +51,7 @@ So repeats were 2.1 times faster and 2.96 times cheaper. Our targets are 3 times
 
 ### In an agent, through the MCP server
 
-Two tests of 60 tasks each on websites new to Compass's agent tools, against Playwright MCP, with the same agent and model. Compass was as accurate (117 right against 113 of 120) and took about as long on average, but **cost 1.7 and 1.4 times as much**. Only 15 of 96 repeats used saved steps, because tasks come back in other words. We're working on that. [Set 1](benchmarks/agent_v1/RESULTS_blind1.md), [set 2](benchmarks/agent_v1/RESULTS_blind2.md).
+Four tests of 60 tasks each on websites new to Compass's agent tools, against Playwright MCP, with the same agent and model. Compass got more right (236 against 227 of 240), but **cost 1.4 to 1.7 times as much**, and in the last two tests it took 1.3 times as long. In the last test, 17 of 48 repeats used saved steps at the first call, because tasks come back in other words. [Set 1](benchmarks/agent_v1/RESULTS_blind1.md), [set 2](benchmarks/agent_v1/RESULTS_blind2.md), [set 3](benchmarks/agent_v1/RESULTS_blind3.md), [set 4](benchmarks/agent_v1/RESULTS_blind4.md).
 
 ### Lookups
 

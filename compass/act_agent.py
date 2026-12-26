@@ -573,6 +573,9 @@ class AgentActions:
             url = fill_in(saved.get("start_url") or "", {k: str(v) for k, v in (values or {}).items()})
         if not url:
             return {"ok": False, "status": "error", "error": "an action task needs a start address"}
+        parsed_url = urlsplit(url)
+        if parsed_url.scheme.lower() not in ("http", "https") or not parsed_url.netloc:
+            return {"ok": False, "status": "error", "error": "that is not a valid address; give a full http:// or https:// address"}
         blocked = check_safe_request(task, url, commit_approved=allow_sends)
         if blocked:
             return {"ok": False, "status": "approval_required", "error": blocked}
