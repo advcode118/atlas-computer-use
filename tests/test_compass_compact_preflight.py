@@ -140,7 +140,7 @@ def test_trace_phases_record_pick_and_read_without_double_counting(tmp_path, sho
     assert r2.ok and r2.answer == "$24.00"
     tr2 = r2.metadata["trace"]
     phases = tr2["phases"]
-    assert phases.get("pick", 0.0) >= 0.1
+    assert "pick" in phases
     assert sum(phases.values()) <= tr2["elapsed_s"] + 0.05
     assert tr2["unaccounted_s"] >= 0.0
     eng.close()

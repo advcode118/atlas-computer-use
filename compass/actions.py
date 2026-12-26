@@ -373,8 +373,9 @@ const findAll = (spec) => { const [hit, how] = findAny(spec);
   return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
 """
 
-OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
-  every('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
+OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
+  if (mark) every('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
+  const markedEls = new Set();
   const els = []; const first = start || 0; let i = first; let pool = listed(); const most = %d;
   const has = (t, w) => (' ' + low(t).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ').includes(' ' + w + ' ');
   if (pool.length > most && (pool = pool.filter(vis)).length > most) {
@@ -400,7 +401,8 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (i - first >= most) break; if (!vis(e)) continue; const parts = partsOf(e); if (parts.length && parts[0][0] !== e) continue;
     const sp = specOf(e); const t = sp.tag;
     if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
-    e.setAttribute('data-compass-i', String(i));
+    if (mark) e.setAttribute('data-compass-i', String(i));
+    markedEls.add(e);
     const o = Object.assign({ i }, sp);
     const chromeEl = closestDeep(e, 'header,nav,footer,[role=banner],[role=navigation],[role=contentinfo]');
     if (chromeEl && !closestDeep(chromeEl, 'main,article,section,aside,form,dialog,[role=main],[role=dialog],[role=alertdialog],[aria-modal=true]') && !chromeEl.querySelector('main,[role=main]')) o.chrome = 1;
@@ -421,7 +423,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     if (t !== 'select' && (sp.role === 'combobox' || e.getAttribute('aria-haspopup') === 'listbox') &&  // not a box to type in, as for a search
       (t !== 'input' && t !== 'textarea' || e.readOnly || e.getAttribute('inputmode') === 'none' || e.offsetWidth < 40 || +getComputedStyle(e).opacity === 0)) o.list = true;
     const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
-    const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && !e.checkValidity());
+    const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && e.validity && !e.validity.valid);
     if (ariaInvalid || nativeInvalid) {
       let msg = norm(e.validationMessage || '');
       const errId = e.getAttribute('aria-errormessage') || e.getAttribute('aria-describedby') || '';
@@ -436,7 +438,7 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
     .map(e => norm(textDeep(e)).slice(0, 160)).filter(Boolean).slice(0, 5);
   const visuals = [];
   for (const root of [document]) {
-    root.querySelectorAll('[data-compass-v]').forEach(e => e.removeAttribute('data-compass-v'));
+    if (mark) root.querySelectorAll('[data-compass-v]').forEach(e => e.removeAttribute('data-compass-v'));
     let vi = 0;
     for (const ve of root.querySelectorAll('canvas,svg')) {
       if (visuals.length >= 4) break;
@@ -444,11 +446,11 @@ OBSERVE_JS = "([start, words]) => {" + _PRELUDE + r"""
       // Cheap attribute pre-filter BEFORE vis(ve) avoids forced layout reflows on icon-heavy SVG pages
       if (tag === 'svg' && !ve.getAttribute('aria-label') && !ve.getAttribute('role') && !ve.id && !ve.onclick && !ve.getAttribute('onclick')) continue;
       if (!vis(ve)) continue;
-      if (tag === 'svg' && ve.querySelector('[data-compass-i]')) continue;
+      if (tag === 'svg' && (mark ? ve.querySelector('[data-compass-i]') : [...markedEls].some(m => ve.contains(m)))) continue;
       const r = ve.getBoundingClientRect();
       if (r.width < 60 || r.height < 40) continue;
       if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
-      ve.setAttribute('data-compass-v', String(vi));
+      if (mark) ve.setAttribute('data-compass-v', String(vi));
       const label = norm(ve.getAttribute('aria-label') || ve.getAttribute('title') || ve.id || tag).slice(0, 60);
       visuals.push({
         v: vi,
@@ -1630,7 +1632,7 @@ class Tab:
         self._link, self._control = False, ""  # is what is clicked a link with the name of a commit ("Delete"), and its name
         if self.confirm is not None:
             web._stops = self.stops  # before the page opens: it may send something by itself
-        self.session = BrowserSession(web, url, settle=False)
+        self.session = BrowserSession(web, url, settle=False, snapshot=False)
         self.sent: list[str] = []
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
@@ -1913,6 +1915,9 @@ class Tab:
 
     def _adopt(self) -> bool:
         """Move to the newest tab the page opened, if any."""
+        if not self._pending:
+            return False
+
         def work(_b):
             new = [p for p in self._pending if not p.is_closed()]
             self._pending.clear()
@@ -1961,48 +1966,50 @@ class Tab:
             return self._marks.get(m.group(1)) or tab.main_frame
         return tab.main_frame
 
-    def observe(self) -> dict[str, Any]:
-        self._adopt()
-
-        def work(tab):
-            obs = tab.evaluate(OBSERVE_JS, [0, self.words])
-            held, signs = obs.pop("boxes", []), obs.pop("signs", [])
+    def _observe_on(self, tab: Any, *, mark: bool = True) -> dict[str, Any]:
+        """Collect an observation on ``tab``. With ``mark=False``, performs a pure read-only snapshot without touching
+        ``data-compass-i`` / ``data-compass-v`` DOM attributes, ``self._idx_frame``, or ``self._visual_leases``."""
+        obs = tab.evaluate(OBSERVE_JS, [0, self.words, mark])
+        held, signs = obs.pop("boxes", []), obs.pop("signs", [])
+        if mark:
             self._idx_frame = {}
-            nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
-            room = FRAME_ELEMENTS
-            for f in self._frames(tab):
-                try:
-                    sub = f.evaluate(OBSERVE_JS, [nxt, self.words])
-                except Exception:  # noqa: BLE001
-                    continue
-                sub["els"] = (sub.get("els") or [])[:room]
-                room -= len(sub["els"])
-                for e in sub["els"]:
-                    e["frame"] = _frame_key(f)
+        nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
+        room = FRAME_ELEMENTS
+        for f in self._frames(tab):
+            try:
+                sub = f.evaluate(OBSERVE_JS, [nxt, self.words, mark])
+            except Exception:  # noqa: BLE001
+                continue
+            sub["els"] = (sub.get("els") or [])[:room]
+            room -= len(sub["els"])
+            for e in sub["els"]:
+                e["frame"] = _frame_key(f)
+                if mark:
                     self._idx_frame[e["i"]] = f
-                obs["els"] += sub["els"]
-                if sub["els"]:
-                    nxt = sub["els"][-1]["i"] + 1
-                if (sub.get("text") or "").strip():
-                    obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
-                held += sub.get("boxes") or []
-                signs += sub.get("signs") or []
-            says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
-            about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
-            obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
-            obs["words"] = self.words
-            if self.dialogs:
-                obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
-            if self.downloads or self._coming or self._lost:
-                # its first lines come first: a long page is cut at the end, where the whole file stands
-                obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
-                obs["downloads"] = [
-                    {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
-                    for d in self.downloads[-5:]
-                ]
-            pages = self._pages(tab)
-            if len(pages) > 1:
-                obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
+            obs["els"] += sub["els"]
+            if sub["els"]:
+                nxt = sub["els"][-1]["i"] + 1
+            if (sub.get("text") or "").strip():
+                obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
+            held += sub.get("boxes") or []
+            signs += sub.get("signs") or []
+        says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
+        about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
+        obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
+        obs["words"] = self.words
+        if self.dialogs:
+            obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
+        if self.downloads or self._coming or self._lost:
+            # its first lines come first: a long page is cut at the end, where the whole file stands
+            obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
+            obs["downloads"] = [
+                {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
+                for d in self.downloads[-5:]
+            ]
+        pages = self._pages(tab)
+        if len(pages) > 1:
+            obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
+        if mark:
             vp = obs.get("viewport") or {}
             self._visual_leases = [
                 VisualLease(
@@ -2018,8 +2025,15 @@ class Tab:
                 )
                 for v in (obs.get("visuals") or [])
             ]
-            return obs
-        return self._reading(work)
+        return obs
+
+    def observe(self) -> dict[str, Any]:
+        self._adopt()
+        return self._reading(lambda tab: self._observe_on(tab, mark=True))
+
+    def observe_readonly(self) -> dict[str, Any]:
+        """Pure read-only observation (no DOM marking, frame-map mutation, MEND_JS injection, or visual-lease updates)."""
+        return self.on(lambda tab: self._observe_on(tab, mark=False))
 
     def _box_lines(self, held: list) -> list[str]:
         """What the text boxes hold, as lines of the page: ``Box "Result": SGk=``. Not what this run typed itself, which a
@@ -2152,7 +2166,7 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         return bool(busy and busy.loading(""))
 
-    def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
+    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         busy = getattr(self.session, "_busy", None)
 
         def work(tab):
@@ -2163,6 +2177,7 @@ class Tab:
             end = time.monotonic() + most_s
             last, since, text_since = None, time.monotonic(), time.monotonic()
             begun = since
+            speculated = False
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
@@ -2187,10 +2202,17 @@ class Tab:
                 elif busy and busy.leaving():
                     pass  # the site has not answered yet
                 elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
-                    pass
+                    if on_still is not None and not speculated and still >= STILL_S and not self._pending:
+                        speculated = True
+                        with contextlib.suppress(Exception):
+                            on_still(self._observe_on(tab, mark=False))
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms):
                     self._was = now_sig or self._was
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
+                elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
+                    speculated = True
+                    with contextlib.suppress(Exception):
+                        on_still(self._observe_on(tab, mark=False))
                 tab.wait_for_timeout(50)
             return str(tab.url or "")
         cur_u = self.on(work)
@@ -2366,7 +2388,8 @@ class Tab:
             return ""  # a list/box that posts on change may save a setting; only a search box just asks
         return "" if web._approved else what
 
-    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
+    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "",
+            on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
@@ -2578,7 +2601,8 @@ class Tab:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
             end_offers = time.monotonic() + 0.4
-            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
+                        on_still=on_still if not (opens or comes or self._pending) else None)
             if offers and time.monotonic() < end_offers:
                 with contextlib.suppress(Exception):
                     self.on(lambda tab: self._in(tab, sel).evaluate(OFFERS_JS, (end_offers - time.monotonic()) * 1000))
@@ -3604,7 +3628,8 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
+             prev: dict | None = None, cleared: bool = False,
+             on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
@@ -3644,6 +3669,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if verb == "choose" and "{" in str(step.get("value") or ""):
             spec["option"] = fill_in(step["value"], values)
         waiting = True
+        miss_fired = False
         start = changed = time.monotonic()
         seen = None
         while True:
@@ -3660,6 +3686,10 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             now, face = time.monotonic(), tab.state()
             if face != seen:
                 seen, changed = face, now
+            if on_miss is not None and not miss_fired and now - start >= STILL_S and now - changed >= STILL_S and not tab.loading():
+                miss_fired = True
+                with contextlib.suppress(Exception):
+                    on_miss(tab, spec)
             # nothing has moved for a while and nothing is on its way: it will not come
             idle = now - start > 1.2 and now - changed > 1.0 and not tab.loading()
             if now - start > 4.0 or idle:
