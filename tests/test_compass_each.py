@@ -46,6 +46,41 @@ def test_missing_sibling_runs_normally_without_losing_the_other_reads(tmp_path, 
         assert srv.log.count(("GET", "/")) == 2
 
 
+def test_warm_workers_read_queued_items_from_fresh_tabs(tmp_path, site):  # noqa: F811
+    cities = ["Rome", "Madrid", "Paris", "New York", "Sydney", "London", "Berlin", "Oslo"]
+    fares = {city: f"${i}" for i, city in enumerate(cities, 11)}
+    srv = site(lambda *_: "<h1>Fares</h1>" + "".join(f"<p>{c}: {v}</p>" for c, v in fares.items()))
+    task = "What is the fare for {city}?"
+    actor = Actor([{"done": True, "answer": "$11", "evidence": "Rome: $11", "params": {"city": "Rome"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        first = eng.act_each(task, cities, srv.url + "/")
+        assert all(r.ok for r in first)
+        srv.log.clear()
+        fares["London"] = "$88"
+        got = eng.act_each(task, cities[::-1], srv.url + "/", at_once=2, learn=False)
+        assert [(r.metadata["thing"], r.answer) for r in got] == [(city, fares[city]) for city in reversed(cities)]
+        assert all(r.evidence and r.source == "action_exact_replay" and not r.model_calls for r in got)
+        assert sum(bool(r.metadata.get("shared_page")) for r in got) == len(cities) - 2
+        assert srv.log.count(("GET", "/")) == 2
+
+
+def test_warm_worker_returns_claimed_item_on_callback_error(tmp_path, site, monkeypatch):  # noqa: F811
+    def fail(*args, **kw):
+        raise RuntimeError("sibling failed")
+
+    cities = ["Rome", "Paris", "Oslo", "Dublin", "Lima"]
+    srv = site(lambda *_: "<h1>Fares</h1>" + "".join(f"<p>{c}: ${i}</p>" for i, c in enumerate(cities, 11)))
+    actor = Actor([{"done": True, "answer": "$11", "evidence": "Rome: $11", "params": {"city": "Rome"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        task = "What is the fare for {city}?"
+        assert eng.act_each(task, cities[:1], srv.url + "/")[0].learned
+        monkeypatch.setattr(ActionRunner, "read_sibling", fail)
+        got = eng.act_each(task, cities, srv.url + "/", at_once=2)
+        assert [r.answer for r in got] == ["$11", "$12", "$13", "$14", "$15"]
+        assert any(r.metadata["trace"].get("shared_page_error") == "RuntimeError" for r in got)
+        assert not any(r.model_calls for r in got)
+
+
 def test_batch_error_is_traced_without_disclosing_page_data(tmp_path, site, monkeypatch):  # noqa: F811
     def fail(*args):
         raise RuntimeError("private page data")

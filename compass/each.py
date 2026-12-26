@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any, Iterable
 from urllib.parse import quote
@@ -108,12 +109,47 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
 
     covered = [i for i, (_, _, said, url) in enumerate(jobs) if _has_saved_route(engine, said, url)]
     uncovered = [i for i in range(len(jobs)) if i not in set(covered)]
-    if not uncovered:
-        # Every item already matches a deterministic read-only saved route: skip the serial learning seed.
-        with ThreadPoolExecutor(at_once) as pool:
-            return list(pool.map(one, jobs))
-
     results: dict[int, CompassResult] = {}
+
+    if not uncovered:
+        # Start a full wave as before. A worker with a verified zero-step read can keep
+        # its own live tab for queued siblings. Never hand a tab to another worker.
+        pending = deque(covered)
+
+        def take():
+            try:
+                return pending.popleft()
+            except IndexError:
+                return None
+
+        def more(tab, skill_id):
+            while pending and min(end - time.monotonic(), tab.web._left(each_s)) >= 5 and tab.batch_ready():
+                j = take()
+                if j is None:
+                    break
+                try:
+                    thing, _, said, url = jobs[j]
+                    res = ActionRunner(engine, effort=effort).read_sibling(tab, skill_id, said, url, learn=learn)
+                    if res is None:
+                        break
+                    res.metadata["thing"] = thing
+                    results[j] = res
+                finally:
+                    if j not in results:
+                        pending.appendleft(j)
+
+        def worker():
+            while (i := take()) is not None:
+                results[i] = one(jobs[i], more if pending else None)
+
+        with ThreadPoolExecutor(at_once) as pool:
+            if len(jobs) <= at_once or len({j[3] for j in jobs}) != 1:
+                return list(pool.map(one, jobs))
+            workers = [pool.submit(worker) for _ in range(at_once)]
+            for f in workers:
+                f.result()
+        return [results[i] for i in range(len(jobs))]
+
     if not covered:
         def read_more(tab, skill_id):
             # Still inside the serial seed: finish pure reads before its tab closes. No tab goes to a worker.

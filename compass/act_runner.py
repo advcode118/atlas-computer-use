@@ -918,6 +918,21 @@ class ActionRunner:
         def ended():
             return self._ended(tab, login, url, notes, trace, result) if login is not None and tab is not None else None
 
+        def offer_page(skill_id: str = "") -> None:
+            if not on_learned_page or (login or basic or commit_approved or saved_only or tab.sent or tab.kept
+                                       or tab.peeked or tab.downloads or tab.table or tab.dialogs):
+                return
+            try:
+                if not skill_id:
+                    ptr = self.eng.store.load_action_pointer(key)
+                    if not ptr:
+                        return
+                    skill_id = ptr["skill_id"]
+                on_learned_page(tab, skill_id)
+            except Exception as exc:  # noqa: BLE001 - retry unresolved jobs without sharing
+                notes["trace"]["shared_page_error"] = type(exc).__name__  # exception text may contain page data
+                self._save_trace(notes["trace"])
+
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
         web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
                   state=login.state if login else None, choice=self.eng.browser)
@@ -977,8 +992,11 @@ class ActionRunner:
                     trace.outcome = "done"
                     ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=line[:240],
                                        captured_at=time.time())]
-                    return result("verified", f"action_{how}_replay", answer=answer, trace=trace, evidence=ev, reused=True,
-                                  skill_id=skill["skill_id"])
+                    res = result("verified", f"action_{how}_replay", answer=answer, trace=trace, evidence=ev, reused=True,
+                                 skill_id=skill["skill_id"])
+                    if on_learned_page and how in ("exact", "template") and self._shareable(skill, url):
+                        offer_page(skill["skill_id"])
+                    return res
                 away = tab.refused() if tab is not None and why not in ("approval", "frozen") else ""
                 if away:  # nothing is wrong with the route: the site is not there, or not for this browser
                     trace.failure, trace.outcome = "external", "human_check"
@@ -1070,14 +1088,8 @@ class ActionRunner:
                 trace.outcome = "done"
                 res = result("verified", "action_like" if like else "action_cold", answer=out["answer"], trace=trace,
                              evidence=self._ev(out), reused=bool(like), learned=learned)
-                if (on_learned_page and learned and not (like or login or basic or commit_approved or trace.steps or
-                        tab.sent or tab.kept or tab.peeked or tab.downloads or tab.table or tab.dialogs)):
-                    try:
-                        if ptr := self.eng.store.load_action_pointer(key):
-                            on_learned_page(tab, ptr["skill_id"])
-                    except Exception as exc:  # noqa: BLE001 - keep the seed and retry unresolved jobs without sharing
-                        notes["trace"]["shared_page_error"] = type(exc).__name__  # exception text may contain page data
-                        self._save_trace(notes["trace"])
+                if learned and not (like or trace.steps):
+                    offer_page()
                 return res
             return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
                                        result, learn)
@@ -1099,7 +1111,12 @@ class ActionRunner:
             except Exception:  # noqa: BLE001
                 pass
 
-    def read_sibling(self, tab: Tab, skill_id: str, task: str, start_url: str) -> "CompassResult | None":
+    @staticmethod
+    def _shareable(skill: dict, url: str) -> bool:
+        return (not skill["steps"] and skill["start_url"] == url and not skill.get("seen") and not skill.get("secret_params")
+                and "pieces" not in skill and only_reads(skill) and (skill.get("answer") or {}).get("kind") == "pattern")
+
+    def read_sibling(self, tab: Tab, skill_id: str, task: str, start_url: str, *, learn: bool = True) -> "CompassResult | None":
         """Try the seed's actual saved route on its live page. A miss is not a route failure."""
         from compass.engine import CompassResult
 
@@ -1112,23 +1129,22 @@ class ActionRunner:
             return None
         site, key = site_of(url), goal_key(task, url, False)
         skill, values, how = self._find_route(task, url, site, key, None, 0, {}, allow_model=False)
-        if (how != "template" or skill["skill_id"] != skill_id or skill["steps"] or skill["start_url"] != url
-                or skill.get("seen") or skill.get("secret_params") or "pieces" in skill or not only_reads(skill)
-                or (skill.get("answer") or {}).get("kind") != "pattern"):
+        if how not in ("exact", "template") or skill["skill_id"] != skill_id or not self._shareable(skill, url):
             return None
         self._task = task
         trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, began=began)
         values = fields.whole_days(task, values)
-        _, ok, _, answer, line, _ = self._replay(tab.web, skill, values, trace, tab=tab, by_position=True, shared_read=True)
+        _, ok, _, answer, line, _ = self._replay(tab.web, skill, values, trace, tab=tab, by_position=True,
+                                                 exact=how == "exact", shared_read=True)
         if not ok or not answer or not line or re.fullmatch(r"\D*0(?:[.,]0+)?\D*", answer) or not tab.batch_ready():
             return None
         self.eng.store.mark_action_skill(skill_id, True)
-        if (spans := spans_for(task, values)) is not None:
+        if learn and how == "template" and (spans := spans_for(task, values)) is not None:
             self.eng.store.save_action_pointer(key, skill_id, spans)
         trace.outcome = "done"
         trace.record_phase("replay", time.monotonic() - began)
         evidence = PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=line[:240], captured_at=time.time())
-        res = CompassResult(status="verified", source="action_template_replay", reused=True, skill_id=skill_id, answer=answer,
+        res = CompassResult(status="verified", source=f"action_{how}_replay", reused=True, skill_id=skill_id, answer=answer,
                             evidence=[evidence], elapsed_s=time.monotonic() - began,
                             metadata={"model": self.eng.model, "kind": "action", "route": how, "shared_page": True, "trace": trace.to_dict()})
         self._save_trace(res.metadata["trace"])
@@ -1875,7 +1891,7 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
-        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
+        typed = any(s["verb"] in ("fill", "choose") for s in skill["steps"]) and _path_key(tab.url()) == _path_key(tab.start_url)
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if shared_read or by_model or not cands else ANSWER_WAIT_S)
