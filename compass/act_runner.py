@@ -995,6 +995,7 @@ class ActionRunner:
                 else:
                     pick_miss = None
                     miss_fired = False
+                    pick_consumed = False
                     if who and pick and not step.get("commits") and self._spec_waste < MAX_SPEC_WASTE:
                         pick_kw = getattr(pick, "keywords", None) or {}
                         if all(k in pick_kw for k in ("task", "meter", "deadline")):
@@ -1008,19 +1009,20 @@ class ActionRunner:
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
-                    ok, why, info = do(step, on_miss=pick_miss)
-                    if ok and miss_fired:
-                        self._spec_waste += 1  # deterministic resolution won; count wasted speculative pick
-                    if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
-                        it = pick(tab, skill["steps"][i], values)
-                        if it:
-                            step = it
-                            ok, why, info = do(step)
-                            info["how"] = "asked which"
-                            if ok:
-                                tab.picked[i] = (who, step)
-                    elif not ok and miss_fired:
-                        self._spec_waste += 1
+                    try:
+                        ok, why, info = do(step, on_miss=pick_miss)
+                        if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
+                            pick_consumed = True
+                            it = pick(tab, skill["steps"][i], values)
+                            if it:
+                                step = it
+                                ok, why, info = do(step)
+                                info["how"] = "asked which"
+                                if ok:
+                                    tab.picked[i] = (who, step)
+                    finally:
+                        if miss_fired and not pick_consumed:
+                            self._spec_waste += 1
                 landed = info.pop("landed", None) or landed
                 asis = asis and ok and bool(info.get("stood"))
                 if asis and i == len(skill["steps"]) - 1:  # the page came as the steps leave it: what it showed from the start is the answer to them
