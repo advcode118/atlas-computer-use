@@ -34,7 +34,7 @@ def test_numbers_as_pages_write_them(texts, nums):
 @pytest.mark.parametrize("texts", [["1.234", "5.678"], ["\u00a35", "$6"], ["3 kg", "500 g"], ["$5 $7", "$6 $9"], ["2h 5m", "1h 7m"],
                                    ["From $5", "$6"], ["$5", "Sold out"], ["1.5", "1,5"], ["", ""], ["$25", "($120)"], ["($25)", "($120)"], ["25", "(120)"], ["$25", "$120-"], ["25 \u20ac", "\u2212 120 \u20ac"], ["$25", "$- 120"],
                                    ["5% \u20139%", "5% \u201315%"], ["$50k \u2013$60k", "$50k \u2013$80k"], ["Basic \u2013$9", "Basic \u2013$15"], ["Balance $5", "Balance -$9"], ["- 5 kg", "- 7 kg"],
-                                   ["-.50%", "2.00%"], ["\u2212,50", "2,00"], ["$25", "Owed ($120)"], ["$25", "$120 \u2212"], ["25", "(120)"], ["(12)", "(120)"]])
+                                   ["-.50%", "2.00%"], ["\u2212,50", "2,00"], ["$25", "Owed ($120)"], ["$25", "$120 \u2212"], ["25", "(120)"], ["(12)", "(120)"], ["$25", "$ (120)"], ["25 USD", "(120) USD"]])
 def test_a_column_that_does_not_say_what_it_means_is_not_compared(texts):
     with pytest.raises(ValueError):
         amounts(texts)
@@ -96,6 +96,23 @@ def test_the_lowest_balance_is_the_one_below_nothing(tmp_path, shop, page):  # n
     r = _go(eng, shop, "/bank", "show all accounts and give the name and balance of the one with the lowest balance")
     assert r.answer == "name: Card\nprice: -$120", r.reason
     eng.close()
+
+
+def test_a_list_that_cannot_be_compared_is_not_judged_by_its_last_page(tmp_path, shop, page):  # noqa: F811
+    """The pages were turned to read it. The model is not asked about the one that happens to show now."""
+    rows = [("Checking", "$1,200"), ("Savings", "$600"), ("Card", "$50"), ("Travel", "$95"), ("Gift", "$60"), ("Wallet", "$10")]
+    owed = [("Card", "($50)") if r[0] == "Card" else r for r in rows]
+    most = {"done": True, "table": {**said(rows[:2], "Next", 1), "pick": [pick("highest")]}}
+    last = {"done": True, "table": {**said(rows[3:], "", 1), "pick": [pick("highest")]}}
+    say = "give the name and balance of the account with the highest balance on all pages"
+    for path, turns in (("a", [most, most, last, last]), ("b", [most, last, last])):
+        eng = _eng(tmp_path / path, Actor(turns))
+        if path == "a":
+            paged(page, "/l", rows[:3], rows[3:])
+            assert _go(eng, shop, "/l-1", say).answer == "name: Checking\nprice: $1,200"
+        paged(page, "/l", owed[:3], owed[3:])
+        assert _go(eng, shop, "/l-1", say).answer is None
+        eng.close()
 
 
 @pytest.mark.parametrize("limit", ["13", "$13"])
@@ -171,7 +188,7 @@ def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     ("total", ["5 of 10", "6 of 10"], "11", None, None),
     ("total", ["5"], "5", None, None),
     ("total", ["$10", "-$4"], "$14", None, None),
-    *(("total", ["$10", "-$4"], six, None, None) for six in ("-$6", "($6)", "$6-", "$6\u2212", "Total: ($6)")),
+    *(("total", ["$10", "-$4"], six, None, None) for six in ("-$6", "($6)", "$6-", "$6\u2212", "Total: ($6)", "$ (6)")),
     ("difference", ["\u20115", "3"], "-8", ["-6", "3"], "-9"),
     ("total", ["$10", "-$4"], "$6", ["$10", "-$3"], "$7"),
     ("difference", ["5", "3"], "2:00", None, None),

@@ -1070,7 +1070,7 @@ class ActionRunner:
                 table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows}
                 try:
                     line = self._chosen(table, [{**p, "by": fill_in(p["by"], values), "value": fill_in(p["value"], values)} for p in spec.get("pick") or []], spec.get("top") or 0)
-                    tab.table = several.as_data(table)
+                    tab.table, tab.strayed = several.as_data(table), False
                     return tab, True, "", several.in_words(table), line, skill
                 except ValueError as exc:
                     trace.steps[-1].update(ok=False, check=str(exc))
@@ -2142,6 +2142,7 @@ class ActionRunner:
             except ValueError as exc:
                 return str(exc)
             table.update(rows=whole_list["rows"], names=whole_list["names"], columns=table["names"], list=spec, line=line)
+            tab.strayed = False
         return why
 
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:

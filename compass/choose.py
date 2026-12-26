@@ -28,12 +28,12 @@ _MONEY = "$\u20ac\u00a3\u00a5\u20b9"
 
 
 def _signed(text: str) -> str:
-    """"-$120" as "$-120". A dash is a minus only at the very start; "$5 - $9" is a range. Any other by a number, or money in
-    brackets, may be a minus or not: an error."""
+    """"-$120" as "$-120". A dash is a minus only at the very start; "$5 - $9" is a range. Any other by a number, or a number in
+    brackets ("$ (120)"), may be a minus or not: an error."""
     dash, money = r"[-\u2010-\u2013\u2212]", r"(?:(?:[A-Z]{0,3}[^\w\s+.,\u2010-\u2013\u2212-]|[A-Z]{3}) ?)?"
     text = re.sub(rf"^([+]|{dash})({money})(?=\d)", lambda m: m[2] + (m[1] if m[1] in "+\u2212" else "-"), text.strip())
     if (re.search(rf"(?:^|[^\d\s])\s*{dash}\s*{money}[.,]?\d|\d{dash}(?!\S)|\d[^\d.,]{{0,5}}{dash}$", re.sub(rf"^{money}[-+\u2212](?=\d)", "", text))
-            or re.search(r"^\(.*\d.*\)$|\((?=[^()]*\d)[^()]*(?:[^\w\s.,()]|[A-Z]{3})[^()]*\)", text)):
+            or re.search(r"\([^()]*\d", text)):
         raise ValueError(f"a dash or brackets in {text[:40]!r} may stand for a minus")
     return text
 
