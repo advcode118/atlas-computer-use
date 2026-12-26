@@ -111,12 +111,12 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
     uncovered = [i for i in range(len(jobs)) if i not in set(covered)]
     results: dict[int, CompassResult] = {}
 
-    def can_share(tab):
+    def time_left(tab):
         try:
             left = tab.web._left(each_s)
         except TimeoutError:
             return False
-        return min(end - time.monotonic(), left) >= 5 and tab.batch_ready()
+        return min(end - time.monotonic(), left) >= 5
 
     if not uncovered:
         # Start a full wave as before. A worker with a verified zero-step read can keep
@@ -131,7 +131,8 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
                 return None
 
         def more(tab, skill_id):
-            while pending and can_share(tab):
+            # Replay checks the document before extraction and again on success.
+            while pending and time_left(tab):
                 j = take(pending)
                 if j is None:
                     break
@@ -139,6 +140,8 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
                     thing, _, said, url = jobs[j]
                     res = ActionRunner(engine, effort=effort).read_sibling(tab, skill_id, said, url, learn=learn)
                     if res is None:
+                        if not tab.batch_ready():
+                            break
                         continue
                     res.metadata["thing"] = thing
                     results[j] = res
@@ -166,17 +169,19 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
     if not covered:
         def read_more(tab, skill_id):
             # Still inside the serial seed: finish pure reads before its tab closes. No tab goes to a worker.
-            if not can_share(tab):
+            if not time_left(tab) or not tab.batch_ready():
                 return
             tab.settle()
             for j in uncovered[seeded + 1:]:
-                if not can_share(tab):
+                if not time_left(tab):
                     break
                 thing, _, said, url = jobs[j]
                 res = ActionRunner(engine, effort=effort).read_sibling(tab, skill_id, said, url)
                 if res is not None:
                     res.metadata["thing"] = thing
                     results[j] = res
+                elif not tab.batch_ready():
+                    break
 
         seeded = 0
         for i in uncovered[:2]:  # until there is a route to go by; not every first thing can be found

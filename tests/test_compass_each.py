@@ -64,6 +64,7 @@ def test_exact_repeats_still_follow_the_named_row(tmp_path, site):  # noqa: F811
         again = eng.act_each(task, sites, url, at_once=2)
         assert [r.answer for r in again] == ["38", "94", "27"]
         assert all(r.source == "action_exact_replay" and r.evidence and not r.model_calls for r in again)
+        assert all(name in r.evidence[0].snippet and r.answer in r.evidence[0].snippet for name, r in zip(sites, again))
         del sites["West Mill"]
         missing, other = eng.act_each(task, ["West Mill", "East Depot"], url, saved_only=True)
         assert not missing.ok and other.answer == "94" and not (missing.model_calls or other.model_calls)

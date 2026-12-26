@@ -1903,10 +1903,10 @@ class ActionRunner:
         most = time.monotonic() + COUNTS_S
         while True:
             moves = False  # a script is still writing the number
-            page = tab.state()
-            text = page[1]
-            if shared_read and not tab.batch_ready(page):
+            if shared_read and not tab.batch_ready():
                 return tab, False, "off_route", None, "", skill
+            page = (tab.start_url, tab.start_text) if shared_read else tab.state()
+            text = page[1]
             here = same_text(text) if exact else ""
             for cand in cands:
                 if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
@@ -1925,6 +1925,15 @@ class ActionRunner:
                     if not tab.rested(answer):
                         first, moves, end = None, True, min(most, time.monotonic() + ANSWER_WAIT_S)  # between two looks it may read as nothing
                         break
+                    if how == "beside" and line == answer and not cand["steps"] and not cand.get("secret_params") and (
+                            way := cand["answer"].get("beside")):
+                        # Quote only the two visible cells, not the rest of a potentially private row.
+                        name = str(values.get(way["param"]) or "")
+                        if name and len(name) + len(answer) + 3 <= 240:
+                            # Block elements inside cells introduce newlines next to the tab.
+                            rows = re.sub(r"\n*\t\n*", "\t", text).splitlines()
+                            if any({name, answer} <= set(map(squash, row.split("\t"))) for row in rows if name in row and answer in row):
+                                line = f"{name} | {answer}"
                     first = tab, True, "", tab.uncut([answer]).get(answer, answer), line, cand
                     if none(answer) and not none(cand["answer"].get("answer")) and time.monotonic() < end:
                         break

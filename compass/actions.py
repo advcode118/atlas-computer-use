@@ -265,8 +265,8 @@ const alsoCalled = v => { const n = low(v).replace(/\.$/, ''), all = ['january',
     'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const it = all.find(x => x === n || x.slice(0, 3) === n || x === 'september' && n === 'sept'); return it ? [...new Set([v, it, it.slice(0, 3), ...(it === 'september' ? ['sept'] : [])])] : [v]; };
 // Elements whose whole visible text is `name`, innermost only: for a control that looks like plain text.
-const plainAll = name => { const n = low(name); const hit = [...(document.body ? document.body.querySelectorAll('*') : []), ...roots().flatMap(r => [...r.querySelectorAll('*')])].filter(e => vis(e) &&
-    !['SCRIPT', 'STYLE'].includes(e.tagName) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n);
+const plainAll = name => { const n = low(name); const hit = [...(document.body ? document.body.querySelectorAll('*') : []), ...roots().flatMap(r => [...r.querySelectorAll('*')])].filter(e =>
+    !['SCRIPT', 'STYLE'].includes(e.tagName) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n && vis(e));
   return hit.filter(e => !hit.some(x => x !== e && e.contains(x))); };
 // A list of choices says every unit or size there is: that names nothing.
 const isChoice = (e, v) => [...e.querySelectorAll('option')].some(o => low(o.text) === v);
@@ -556,6 +556,7 @@ MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototyp
     window[k] = f.contentWindow[k]; mended = true; }
   f.remove(); return mended; }"""
 STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes(), signs()]; }"
+BATCH_STATE_JS = "() => [performance.timeOrigin, (" + STATE_JS + ")()]"
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
 SPEC_JS = "(i) => {" + _PRELUDE + r"""
@@ -2195,14 +2196,20 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         return bool(busy and busy.loading(""))
 
-    def batch_ready(self, page: tuple[str, str] | None = None) -> bool:
+    def batch_ready(self) -> bool:
         """Only reuse an unchanged start document, not a redirect, popup or late update."""
         busy = getattr(self.session, "_busy", None)
         if busy is None or self._start_origin is None or busy.sent or self.sent or self.downloads or self.dialogs:
             return False
-        url, text = page or self.state()
+        # Read identity and content in the same browser turn. Child frames have
+        # independent document lifetimes, so leave them to ordinary replay.
+        snapshot = self.on(lambda p: p.evaluate(BATCH_STATE_JS) if len(p.frames) == 1 else None)
+        if not snapshot:
+            return False
+        origin, (url, body, held, signs) = snapshot
+        text = "\n".join(x for x in self._box_lines(held) + [body] + _sign_lines(signs) if x)
         return (url == self.start_url and text == self.start_text and self.status() == 200 and not self.locked()
-                and self._start_origin == self.on(lambda p: p.evaluate("performance.timeOrigin"))
+                and self._start_origin == origin
                 and time.monotonic() - self._opened_at < BATCH_PAGE_S
                 and not (busy or busy.sent or busy.next_page or self._pending or self.session.refresh or self.sent or self.downloads
                          or self._coming or self._lost or self.dialogs or self.account or getattr(self.web, "basic", None) or self.web._state))
