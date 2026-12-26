@@ -1659,7 +1659,7 @@ class ActionRunner:
             and not getattr(web, "basic", None)
             and getattr(web, "held", None) is None
             and not no_such_part(skill, values)
-            and not other_make(skill.get("makes") or {}, values, self._task)
+            and not other_make(skill.get("makes") or {}, values, self._task, route=skill)
             and not any(len({_low(values.get(n)) for n in names}) > 1 for names in skill.get("alike") or [])
             and (legs := split_parallel_legs(skill, values, begin=begin)) is not None
         ):
@@ -1702,7 +1702,7 @@ class ActionRunner:
                     trace.failed_at, trace.failure = 0, "off_route"
                     return tab, False, "off_route", None, "", skill
             if not start:
-                if no_such_part(skill, values) or other_make(skill.get("makes") or {}, values, self._task) or any(
+                if no_such_part(skill, values) or other_make(skill.get("makes") or {}, values, self._task, route=skill) or any(
                         len({_low(values.get(n)) for n in names}) > 1 for names in skill.get("alike") or []):
                     trace.failed_at, trace.failure = 0, "off_route"
                     return tab, False, "off_route", None, "", skill
