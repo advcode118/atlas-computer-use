@@ -291,35 +291,74 @@ def test_mcp_speculation_requires_all_others_validated_and_closes_on_exception(t
         return {"ok": True, "status": "driving", "session_id": "s1"}
 
     with patch.object(AgentActions, "_start", fake_start_driving), patch("compass.act_agent.told.matches", side_effect=RuntimeError("boom")):
-        row, sess = agent._one_other({"thing": {"product": "Toaster"}, "task": "t", "url": "https://example.test", "values": {}}, "price", time.monotonic(), defer_session=True)
-    assert sess is None and "boom" in row["error"] and closed == ["tab", "web"]
+        row, sess, rec = agent._one_other({"thing": {"product": "Toaster"}, "task": "t", "url": "https://example.test", "values": {}}, "price", time.monotonic(), defer_session=True)
+    assert sess is None and rec is None and "boom" in row["error"] and closed == ["tab", "web"]
     eng.close()
 
 
-def test_mixed_each_batch_schedules_uncovered_tail_without_waiting_for_slow_covered(tmp_path):
-    """In a mixed batch (1 slow covered + 2 uncovered), once seed finishes, uncovered tail runs immediately alongside slow covered."""
+def test_mixed_each_batch_does_not_starve_seed_and_unblocks_tail(tmp_path):
+    """With at_once=2 and 2 slow covered jobs + 2 uncovered jobs, the seed starts immediately without starvation and the tail runs alongside slow covered work."""
     eng = _eng(tmp_path, Actor([]))
-    covered_can_finish = threading.Event()
+    seed_started = threading.Event()
     tail_started = threading.Event()
+    covered_can_finish = threading.Event()
+    active = 0
+    peak = 0
+    lock = threading.Lock()
 
     def fake_has(engine, task, url):
-        return "Kettle" in task
+        return "Kettle" in task or "Blue Lamp" in task
 
     def fake_run(self, task, start_url, **kw):
-        thing = (kw.get("given") or {}).get("product", "")
-        if thing == "Kettle":
-            # Wait until Mixer (uncovered tail) starts! Would deadlock if Mixer waited for Kettle to finish.
-            assert tail_started.wait(timeout=3.0), "uncovered tail waited for slow covered item!"
-            covered_can_finish.set()
-        elif thing == "Mixer":
-            tail_started.set()
-            covered_can_finish.wait(timeout=3.0)
-        return CompassResult(status="verified", answer=PRICES[thing], source="action_cold")
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        try:
+            thing = (kw.get("given") or {}).get("product", "")
+            if thing == "Kettle":
+                # Must NOT starve the seed (Toaster) or block the uncovered tail (Mixer)
+                assert seed_started.wait(timeout=3.0), "covered item starved the serial seed!"
+                assert tail_started.wait(timeout=3.0), "uncovered tail waited for slow covered item!"
+                covered_can_finish.set()
+            elif thing == "Blue Lamp":
+                assert seed_started.wait(timeout=3.0)
+            elif thing == "Toaster":
+                seed_started.set()
+            elif thing == "Mixer":
+                tail_started.set()
+                covered_can_finish.wait(timeout=3.0)
+            return CompassResult(status="verified", answer=PRICES[thing], source="action_cold")
+        finally:
+            with lock:
+                active -= 1
 
     with patch.object(each, "_has_saved_route", fake_has), patch.object(ActionRunner, "run", fake_run):
-        got = each.run(eng, SAY, ["Kettle", "Toaster", "Mixer"], "https://example.test/goods", at_once=2)
+        got = each.run(eng, SAY, ["Kettle", "Blue Lamp", "Toaster", "Mixer"], "https://example.test/goods", at_once=2)
 
-    assert [r.metadata["thing"] for r in got] == ["Kettle", "Toaster", "Mixer"]
-    assert tail_started.is_set()
+    assert [r.metadata["thing"] for r in got] == ["Kettle", "Blue Lamp", "Toaster", "Mixer"]
+    assert all(r.ok for r in got), [(r.metadata["thing"], r.status, r.reason) for r in got]
+    assert peak <= 2
+    assert seed_started.is_set() and tail_started.is_set()
     eng.close()
+
+
+def test_discarded_mcp_speculation_leaves_store_stats_untouched(tmp_path, shop, goods):  # noqa: F811
+    """When item 1 enters driving during speculative parallel start, discarded siblings write zero runs/uses/failures to the store."""
+    call, store = _mcp_call(tmp_path)
+    url = f"{shop.url}/goods"
+    one = call("act_start", task=SAY, start_url=url, values={"product": "Kettle"})
+    el_line = next(x for x in one["page"].split("\n") if '"Kettle"' in x)
+    el_num = int(el_line[1:el_line.index("]")])
+    call("act_step", session_id=one["session_id"], steps=[{"verb": "click", "el": el_num, "value": ""}])
+    done = call("act_done", session_id=one["session_id"], answer="$31.00", evidence="Price: $31.00")
+    assert done["answer"] == "$31.00"
+
+    runs_before = store.stats()["total_runs"]
+    # Trigger parallel start where item 1 ("Wardrobe") is missing on /goods -> enters driving, while Toaster succeeds speculatively
+    miss = call("act_start", task=SAY, start_url=url, values={"product": "Wardrobe"}, others=[{"product": "Toaster"}])
+    assert miss["status"] == "driving" and "others" not in miss
+    assert store.stats()["total_runs"] == runs_before  # discarded speculative sibling was NOT recorded!
+    assert call("act_close", session_id=miss["session_id"])["closed"]
+    store.close()
 

@@ -534,10 +534,10 @@ class AgentActions:
         return out
 
     def _one_other(self, job: dict[str, Any], look: str, began: float, session: str = "", *,
-                   defer_session: bool = False, speculative: bool = False) -> tuple[dict[str, Any], _Session | None]:
+                   defer_session: bool = False, speculative: bool = False) -> tuple[dict[str, Any], _Session | None, tuple[str, Any] | None]:
         row = dict(job["thing"])
         if time.monotonic() - began > OTHERS_S:
-            return {**row, "error": "no time left for this one: give it to act_start again"}, None
+            return {**row, "error": "no time left for this one: give it to act_start again"}, None, None
         mine = AgentActions(self.eng)
         how: dict[str, Any] = {"values": job["values"], "look": look, "session": session}
         if speculative:
@@ -546,24 +546,25 @@ class AgentActions:
         handed_off = False
         try:
             got = mine._start(job["task"], job["url"], **how)
+            rec = got.pop("_deferred_record", None)
             if got.get("status") in ("verified", "likely"):
                 line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
                 sure = {} if got["status"] == "verified" else {"likely": f"the answer to {got.get('answers')!r}"}
                 return {**row, "answer": got.get("answer"), **sure, **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
-                        **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}, None
+                        **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}, None, rec
             if got.get("status") != "driving":
-                return {**row, "error": str(got.get("error") or got.get("status"))[:200]}, None
+                return {**row, "error": str(got.get("error") or got.get("status"))[:200]}, None, None
             popped = mine._sessions.pop(got["session_id"])
             item = {**row, "not_proven": told.matches(popped.obs, look)[:900] if look else "", "session_id": popped.sid}
             if defer_session:
                 handed_off = True
-                return item, popped
+                return item, popped, None
             with self._lock:
                 self._sessions[popped.sid] = popped
             handed_off = True
-            return item, None
+            return item, None, None
         except Exception as exc:  # noqa: BLE001 - one thing's trouble is not the others'
-            return {**row, "error": f"{type(exc).__name__}: {exc}"[:200]}, None
+            return {**row, "error": f"{type(exc).__name__}: {exc}"[:200]}, None, None
         finally:
             if popped is not None and not handed_off:
                 self._shut(popped.tab, popped.web)
@@ -574,7 +575,7 @@ class AgentActions:
     def _start_parallel(self, task: str, start_url: str, values: dict[str, str] | None, jobs: list[dict[str, Any]],
                         look: str, began: float, how: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         """Run item 1 and read-only ``others`` in one concurrent wave when a saved route already covers them."""
-        other_results: list[tuple[dict[str, Any], _Session | None]] = []
+        other_results: list[tuple[dict[str, Any], _Session | None, tuple[str, Any] | None]] = []
         registered = False
         try:
             with ThreadPoolExecutor(min(AT_ONCE, 1 + len(jobs))) as pool:
@@ -587,25 +588,30 @@ class AgentActions:
                         try:
                             other_results.append(f.result())
                         except Exception as exc:  # noqa: BLE001 - preserve one result row per job
-                            other_results.append(({**dict(job["thing"]), "error": f"{type(exc).__name__}: {exc}"[:200]}, None))
+                            other_results.append(({**dict(job["thing"]), "error": f"{type(exc).__name__}: {exc}"[:200]}, None, None))
             if out.get("status") in ("verified", "likely"):
                 with self._lock:
-                    for _, s in other_results:
+                    for _, s, _ in other_results:
                         if s is not None:
                             self._sessions[s.sid] = s
+                for _, _, rec in other_results:
+                    if rec is not None:
+                        site_rec, res_rec, trace_rec = rec
+                        self.runner._save_trace(trace_rec)
+                        self.eng._record(site_rec, res_rec)
                 registered = True
-                return out, [row for row, _ in other_results]
+                return out, [row for row, _, _ in other_results]
             return out, []
         finally:
             if not registered:
-                for _, s in other_results:
+                for _, s, _ in other_results:
                     if s is not None:
                         self._shut(s.tab, s.web)
 
     def _others(self, jobs: list[dict[str, Any]], look: str, began: float, session: str = "") -> list[dict[str, Any]]:
         """The same task for other things by the saved way. One it does not work for comes back open, with what its page says."""
         with ThreadPoolExecutor(1 if session else AT_ONCE) as pool:
-            return [row for row, _ in pool.map(lambda j: self._one_other(j, look, began, session), jobs)]
+            return [row for row, _, _ in pool.map(lambda j: self._one_other(j, look, began, session), jobs)]
 
     def _start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
@@ -722,19 +728,23 @@ class AgentActions:
                 skill, vals, how, near, guess, ahead = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None, None)
                 if skill is None and other[0]:
                     skill, vals, how = other
-                if skill is None and guess and not skill_id and not pieces:
-                    if (out := self._replay(task, url, site, key, allow_sends, web, *guess, "likely"))["status"] == "approval_required":
+                if skill is None and guess and not skill_id and not pieces and mutate_store:
+                    if (out := self._replay(task, url, site, key, allow_sends, web, *guess, "likely", mutate_store=mutate_store))["status"] == "approval_required":
                         return afresh()
                     if out["status"] == "verified":
                         out.update(ok=True, status="likely")
                         out["answers"] = fill_in(guess[0]["summary"], guess[1])
                         out["note"] = "This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\"new\""
                     return out
-                if skill is None and ahead and not skill_id and not pieces and login is None:
-                    out = self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look)
+                if skill is None and ahead and not skill_id and not pieces and login is None and mutate_store:
+                    out = self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look, mutate_store=mutate_store)
                     return afresh() if out["status"] == "approval_required" else out
             if how == "ahead" and login is not None:
                 skill = None  # in someone's account a page may change something by being opened
+            if not mutate_store and (skill is None or how not in ("exact", "template", "alias") or not only_reads(skill)):
+                # Binding re-check right before speculative replay: refuse if ranking shifted to a non-read-only or unvalidated route.
+                web.close()
+                return {"ok": False, "status": "error", "error": "speculative route is unavailable or not read-only"}
             if skill_id not in ("", "new") and skill is None:
                 web.close()
                 return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
@@ -1082,7 +1092,7 @@ class AgentActions:
             ev = [PageEvidence(url=self.runner._url(tab), title="", status=200, opened_with="replay", snippet=line[:240],
                                captured_at=time.time())]
             res = self._result(s, "verified", f"action_{how}_replay", answer=answer, evidence=ev, reused=True,
-                               skill_id=skill["skill_id"])
+                               skill_id=skill["skill_id"], record_run=mutate_store)
             self._shut(tab, web)
             return res
         if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):
@@ -1243,23 +1253,26 @@ class AgentActions:
             pass
 
     def _result(self, s: _Session, status: str, source: str, *, answer: Any, evidence: list, reused: bool = False,
-                learned: bool = False, skill_id: str | None = None) -> dict[str, Any]:
+                learned: bool = False, skill_id: str | None = None, record_run: bool = True) -> dict[str, Any]:
         from compass.engine import CompassResult
 
         s.trace.sent = list(s.tab.sent) if s.tab is not None else []
         evidence = [replace(e, url=hide_in_addresses(e.url, s.trace.hide)) for e in evidence]
         trace = s.trace.to_dict()
-        self.runner._save_trace(trace)
         res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned,
                             skill_id=skill_id, reason=None, evidence=evidence, elapsed_s=max(time.monotonic() - s.started, trace.get("elapsed_s") or 0.0), model_calls=0, usd=0.0,
                             metadata={"kind": "action", "trace": trace, **({"data": s.tab.table} if status == "verified" and
                                                                                    s.tab is not None and s.tab.table is not None else {})})
-        self.eng._record(s.site, res)
+        if record_run:
+            self.runner._save_trace(trace)
+            self.eng._record(s.site, res)
         if status == "verified" and s.web.pictures:
             folder = self.runner.download_dir
             res.metadata.update(self.runner._photo(s.tab, Path(folder) / f"{re.sub(r'[^a-z0-9.-]', '_', s.site)}.png") if folder else
                                 {"picture_error": "this server keeps no files; start it with --downloads DIR"})
         out = res.to_dict()
+        if not record_run:
+            out["_deferred_record"] = (s.site, res, trace)
         out["steps"] = [{k: x.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (x.get("target") or {}).get("name")}
                         for x in trace.get("steps") or []]
         return out

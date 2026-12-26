@@ -126,8 +126,8 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
                 results[i] = res
         return [results[i] for i in range(len(jobs))]
 
-    # Mixed batch: a semaphore bounds total concurrency to at_once while covered items run alongside
-    # the serial seed and remaining uncovered items start immediately once seeding finishes.
+    # Mixed batch: reserve one semaphore slot for the serial seed BEFORE submitting covered jobs
+    # so saturated covered work can never starve seeding, while total concurrency stays <= at_once.
     import threading
     slots = threading.Semaphore(at_once)
 
@@ -135,16 +135,26 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
         with slots:
             return one(job)
 
-    with ThreadPoolExecutor(at_once) as pool:
-        futs = {i: pool.submit(bounded_one, jobs[i]) for i in covered}
-        seeded = 0
-        for i in uncovered[:2]:
-            results[i] = bounded_one(jobs[i])
-            seeded += 1
-            if results[i].ok:
-                break
-        for i in uncovered[seeded:]:
-            futs[i] = pool.submit(bounded_one, jobs[i])
-        for i, fut in futs.items():
-            results[i] = fut.result()
+    slots.acquire()
+    released = False
+    try:
+        with ThreadPoolExecutor(at_once) as pool:
+            futs = {i: pool.submit(bounded_one, jobs[i]) for i in covered}
+            seeded = 0
+            try:
+                for i in uncovered[:2]:
+                    results[i] = one(jobs[i])
+                    seeded += 1
+                    if results[i].ok:
+                        break
+            finally:
+                slots.release()
+                released = True
+            for i in uncovered[seeded:]:
+                futs[i] = pool.submit(bounded_one, jobs[i])
+            for i, fut in futs.items():
+                results[i] = fut.result()
+    finally:
+        if not released:
+            slots.release()
     return [results[i] for i in range(len(jobs))]
