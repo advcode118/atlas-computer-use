@@ -772,14 +772,19 @@ def test_peek_prefix_learns_replays_exact_and_parameterized_and_enforces_guards(
 
     # 12. Failed prefix entering ordinary repair (target_missing) MUST NOT replace the peek_prefix skill with a non-peek winner
     page("/catalog", "<h1>Squash Catalog</h1>"
-         "<p><a href='/catalog/acorn'>Acorn Varieties</a></p>"
+         "<p><a href='/catalog/winter-v2'>Winter Varieties</a></p>"
          "<p><a href='/catalog/spaghetti'>Spaghetti</a></p>")
+    page("/catalog/winter-v2", "<h1>Acorn Squash</h1>"
+         "<p><a href='/v/honey'>Honey Bear</a></p>"
+         "<p><a href='/v/autumn'>Autumn Delight</a></p>")
+
     def repair_click_complete(**kw):
         prompt = kw["messages"][0]["content"]
         if "Honey Bear" in prompt and "Days to maturity:" in prompt:
             return {"json": {"note": "Answer", "then": {"answer": "72 days", "evidence": "Days to maturity: 72 days", "params": []}}, "attempts": 1, "usd": 0.0}
-        target_lbl = "Acorn Varieties" if "Acorn Varieties" in prompt else "Honey Bear"
-        line = next(x for x in prompt.split("\n") if f'"{target_lbl}"' in x)
+        el_lines = [x for x in prompt.split("\n") if x.startswith("[")]
+        target_lbl = "Winter Varieties" if any('"Winter Varieties"' in x for x in el_lines) else "Honey Bear"
+        line = next(x for x in el_lines if f'"{target_lbl}"' in x)
         el_id = int(line[1:line.index("]")])
         return {"json": {"note": f"Click {target_lbl}", "then": {"steps": [{"verb": "click", "el": el_id, "value": ""}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
 
@@ -787,6 +792,8 @@ def test_peek_prefix_learns_replays_exact_and_parameterized_and_enforces_guards(
     try:
         r_rep = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
         assert r_rep.ok and r_rep.answer == "72 days" and not r_rep.learned
+        assert r_rep.source == "action_repair"
+        assert (r_rep.metadata.get("replay_failed") or {}).get("why") == "target_missing"
         skills_now = eng.store.action_skills_for_site(site_of(url))
         assert len(skills_now) == 1 and skills_now[0].get("peek_prefix") is True
     finally:

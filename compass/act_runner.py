@@ -935,6 +935,7 @@ class ActionRunner:
             if saved_only and skill is None:
                 return result("unsure", "no_route", reason="no saved route does this task yet")
             like, skill = (skill, None) if how == "like" else (None, skill)
+            had_peek_prefix = bool(skill and skill.get("peek_prefix"))
             if skill is not None:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
                               planned_steps=len(skill["steps"]), private=login is not None, began=t_route)
@@ -1103,9 +1104,11 @@ class ActionRunner:
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
-                t_learn = time.monotonic()
-                learned = learn and self._learn(task, url, site, key, out, private=login is not None or bool(basic))
-                if learn:
+                has_peek_cold = any(r.get("verb") == "peek" for r in out.get("recorded") or [])
+                learned = False
+                if learn and (not had_peek_prefix or has_peek_cold):
+                    t_learn = time.monotonic()
+                    learned = self._learn(task, url, site, key, out, private=login is not None or bool(basic))
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
                 return result("verified", "action_like" if like else "action_cold", answer=out["answer"], trace=trace, evidence=self._ev(out),
