@@ -4261,7 +4261,7 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
 
     The model wrote this before seeing the page, so it counts only when it is beyond doubt: some words beside the gap, a
     whole line (or the label on one line and the value on the next), not on the page before the steps, one reading only,
-    and a number where the example has a number.
+    and a number where the example has a number. ("", "") when the page has two such values: no use in waiting, it has to be read.
     """
     pre, gap, post = squash(expect).partition("{answer}")
     if not gap or "{answer}" in post or len(re.findall(r"[^\W\d_]", pre + post)) < 3:
@@ -4289,7 +4289,9 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
             if a == label and re.fullmatch(r"[^\w\s]{0,2}\s?\d[\d.,]*\s?[^\w\s]?", b):
                 found.setdefault(_low(b), (b, b))
                 stood = stood or (a, _low(b)) in seen
-    return next(iter(found.values())) if len(found) == 1 and not stood else None
+    if len(found) > 1:
+        return "", ""
+    return next(iter(found.values())) if found and not stood else None
 
 
 def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str], steps: list[dict],

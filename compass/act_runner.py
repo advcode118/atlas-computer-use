@@ -1750,10 +1750,14 @@ class ActionRunner:
                     last_noop_sig = None
                     noop_streak = 0
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
-                comes = lambda _u, t: bool(expected_line(data["expect"], str(data.get("answer") or ""), before_text, t))  # noqa: E731, B023
+                shown_as: list[tuple[str, str] | None] = [None]
+
+                def comes(_u: str, t: str) -> bool:
+                    shown_as[0] = expected_line(data["expect"], str(data.get("answer") or ""), before_text, t)  # noqa: B023
+                    return shown_as[0] is not None  # noqa: B023
                 if batch_ok:
                     tab.wait_until(comes, 4.0, quiet_s=1.2, still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()))  # a site that answers late costs less than another turn
-                got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, tab.state()[1]) if batch_ok else None
+                got = shown_as[0] if shown_as[0] and shown_as[0][0] else None  # as it was seen: one of two may be gone a moment later
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
                 if got and self._proven(tab, {"evidence": got[1], "answer": got[0]})[0]:
