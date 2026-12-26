@@ -66,10 +66,11 @@
       <h1>Give your AI a browser<br>that remembers.</h1>
       <p>Compass saves the steps your AI takes on a website. Change the input and it runs those steps on the live page, calling the model only when needed.</p>
       <div class="hero-stats" aria-label="Headline benchmark numbers">
-        <div><b>{{FASTER}}&times;</b><span>faster on repeats</span></div>
-        <div><b>{{CHEAPER_PCT}}%</b><span>lower repeat cost</span></div>
-        <div><b>{{TASK_SAVED}}s</b><span>zero-model replay</span></div>
+        <div><b>{{SAME}}&times;</b><span>faster on the same job again</span></div>
+        <div><b>{{FASTER}}&times;</b><span>faster on all repeats</span></div>
+        <div><b>{{CHEAPER_PCT}}%</b><span>lower cost on all repeats</span></div>
       </div>
+      <p class="trust">Against Browser Use, with our Python version. The first number is for {{N_SAME}} everyday tasks repeated word for word. Hard tasks gain less. <a href="#results">See the results</a></p>
       <div class="actions">
         <a class="button primary" href="#install"><svg aria-hidden="true"><use href="#download"/></svg>Install Compass</a>
         <a class="button watch" href="#film"><svg aria-hidden="true"><use href="#play"/></svg>Watch {{DEMO_AGAIN_S}}s vs {{DEMO_BU_S}}s</a>
@@ -310,20 +311,21 @@ r = Compass().act(
   <h2>Benchmarks</h2>
   <div class="legend"><span>Compass</span><span>Browser Use</span></div>
 </div>
-<p class="lede">Same jobs, same model. Repeats were {{FASTER}} times faster with Compass and much cheaper, but it got {{WRONG}} of {{N_TASK_ALL}} tasks wrong and Browser Use {{BU_WRONG}}.</p>
+<p class="lede">Same jobs, same model. When an everyday job came back word for word, Compass was {{SAME}} times faster than Browser Use. Over all repeats, with other items, other wording and hard jobs, it was {{FASTER}} times faster and much cheaper. It got {{WRONG}} of {{N_TASK_ALL}} tasks wrong, and Browser Use {{BU_WRONG}}.</p>
 <div class="boards">{{BOARDS}}</div>
 <details class="more"><summary>Full results, method and failures</summary><div>
-<p class="cap">Repeats include similar jobs with a different item. Saved steps alone finished {{N_TASK_SAVED}} of {{N_TASK_AGAIN}} repeat tasks, averaging {{TASK_SAVED}}s against {{TASK_SAVED_BU}}s with no model cost.</p>
+<p class="cap">The {{SAME}} times is {{SAME_S}}s against {{SAME_BU_S}}s on {{N_SAME}} repeats: every one that was word for word in these sets, without the 5 from the half of the last set that we wrote to be hard. We split the results this way afterwards, so it isn't a target we set beforehand. All repeats include similar jobs with a different item. Saved steps alone finished {{N_TASK_SAVED}} of {{N_TASK_AGAIN}} repeat tasks, averaging {{TASK_SAVED}}s against {{TASK_SAVED_BU}}s with no model cost.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Every number"><table class="score"><caption class="sr">Compass and Browser Use (BU) compared</caption>
 <thead><tr><td rowspan="2"></td><th scope="col" rowspan="2">Runs</th><th scope="colgroup" colspan="2">Average time</th><th scope="colgroup" colspan="2">9 in 10 took under</th><th scope="colgroup" colspan="2">Cost of 100</th><th scope="colgroup" colspan="2">Right answers</th></tr>
 <tr><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th></tr></thead>
 <tbody>{{FULL_TABLE}}</tbody></table></div>
 <div class="facts">
 <div><h3>How we tested</h3><p>We fixed the jobs, answers and marking before the run, on websites we hadn't tuned Compass for, and ran each tool once. Tasks are our last {{SETS}} sets against Browser Use together: {{KINDS}} kinds of job on {{KINDS}} websites. The {{OLD_SETS}} earlier sets ({{N_OLD_ALL}} tasks) are in the table too, the bad ones included. Compass kept improving between sets, so they don't all measure the same version. Our automatic marking refused {{BY_HAND}} right answers from Browser Use in these sets, mostly for being long; we read them and count them as right. Lookups are our fourth test, on {{SITES}} websites; the first was stopped early, the second passed and the third missed its speed target. Costs for lookups and our first ten task sets miss a charge OpenAI adds for saving prompts, so both tools really cost a bit more.</p></div>
-<div><h3>What favours Compass</h3><p>It ran the model at low effort, and Browser Use at its default, medium. Compass also keeps its browser open between jobs, while Browser Use started a new one each time, about 2 seconds a job on our computer. Without that, repeats would be about {{FASTER_OPEN}} times faster.</p></div>
-<div><h3>What went wrong</h3><p>Compass gave {{WRONG}} wrong answers, all on repeats, and didn't notice. Each time the saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, or a filter menu. We fixed each cause after its run, and only the first of those fixes is in {{REF}}. Our targets were repeats 3 times faster and 3 times cheaper, with at least 95% as many right answers. Only the first of these {{SETS}} sets met them all. Together they miss the ones for speed and accuracy ({{RIGHT_PCT}}% as many). Compass also gave no answer to {{NO_ANSWER}} tasks, on two websites that asked for a human check. It never works round one.</p></div>
+<div><h3>What favours Compass</h3><p>It ran the model at low effort, and Browser Use at its default, medium. Compass also keeps its browser open between jobs, while Browser Use started a new one each time, about 2 seconds a job on our computer. Without that, repeats would be about {{FASTER_OPEN}} times faster, and the same everyday job again {{SAME_OPEN}} times.</p></div>
+<div><h3>What went wrong</h3><p>Compass gave {{WRONG}} wrong answers, all on repeats, and didn't notice. Each time the saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, a filter menu, or another person with the same surname. We fixed each cause after its run, and the fixes are in {{REF}}. Our targets were repeats 3 times faster and 3 times cheaper, with at least 95% as many right answers. Only the first of these {{SETS}} sets met them all. Together they miss the one for speed and, just, the one for cost, and reach {{RIGHT_PCT}}% as many right answers. Compass also gave no answer to {{NO_ANSWER}} tasks. Ten were on two websites that asked for a human check, which it never works round.</p></div>
+<div><h3>Hard tasks</h3><p>In a separate test of 40 tasks that each take six steps or more, Compass got 35 right and Browser Use 40, and repeats were only 1.4 times faster. We've since fixed the cause of the five wrong ones. In our last set, where half the tasks were hard, repeats were no faster than Browser Use.</p></div>
 </div>
-<p class="cap">These numbers are for the Python version. Through the MCP server, in two tests of 60 tasks, an agent was as accurate with Compass as with Playwright MCP, but Compass cost 1.7 and 1.4 times as much: only 15 of 96 repeats used saved steps. See every job and result for <a href="{{REPO}}/blob/main/benchmarks/agent_v1">MCP</a>, <a href="{{REPO}}/blob/main/benchmarks/actions_v1/RESULTS.md">tasks</a> and <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">lookups</a>.</p>
+<p class="cap">These numbers are for the Python version. Through the MCP server, in four tests of 60 tasks each, an agent got 236 of 240 right with Compass and 227 with Playwright MCP. But Compass cost 1.4 to 1.7 times as much, and took 1.3 times as long in the last two tests. See every job and result for <a href="{{REPO}}/blob/main/benchmarks/agent_v1">MCP</a>, <a href="{{REPO}}/blob/main/benchmarks/actions_v1/RESULTS.md">tasks</a> and <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">lookups</a>.</p>
 </div></details>
 </div></section>
 
@@ -342,7 +344,7 @@ r = Compass().act(
 <section class="leave" id="limits"><div class="in">
 <h2>When to leave it off</h2>
 <div class="stop">
-<div><h3>You'll only do it once</h3><p>The first time on a site can cost more—the payoff comes when you repeat it.</p></div>
+<div><h3>You'll only do it once</h3><p>The first time on a site can cost more—the payoff comes when you repeat it. Long, hard tasks gain little even then.</p></div>
 <div><h3>It needs your open Chrome tabs</h3><p>It opens a clean browser without your everyday profile. Use <code>compass login</code> to save a site login, though pages that block bots or use session-only storage won't carry over.</p></div>
 <div><h3>The page has unusual controls</h3><p>It can miss oddly built buttons, and getting unstuck is slow.</p></div>
 <div><h3>The site blocks bots</h3><p>It can't get past "verify you're human" pages and doesn't try to.</p></div>

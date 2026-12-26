@@ -15,8 +15,8 @@ curl -fsSL https://compass-browser.vercel.app/install.md
 The short version, for Claude Code:
 
 1. Make sure `uvx` exists. If not, install uv from https://docs.astral.sh/uv/getting-started/installation/
-2. Download Compass: `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl compass-browser --help`
-3. Add it: `claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl compass-browser`
+2. Download Compass: `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl compass-browser --help`
+3. Add it: `claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl compass-browser`
 4. Check it, including a real page: `uv run https://compass-browser.vercel.app/check.py`
 5. Tell the user to restart the agent and try "Use Compass to find the latest version of the serde crate on lib.rs"
 
@@ -31,7 +31,7 @@ The short version, for Claude Code:
 
 - For tasks and for lookups, call `act_start`, then `act_step` if more is needed, then `act_done`. For the same question about several things, give the first to `act_start` and the rest in its `others`: one call answers them all.
 - It stops before sending anything (a form, a login, an order, a booking) unless the user approved it. Only set `allow_sends` when they did.
-- Before it buys, pays, posts, sends, deletes or books anything, Compass asks the user itself, in their app. You can't answer for them. **If the app can't show the question (it needs MCP elicitation), the step is refused.** The user can do that step themselves, use an app that can ask, or choose to add `--trust-agent-confirm` to Compass's arguments. Never add it without asking them. (New after 1.2.0, which doesn't know that setting.)
+- Before it buys, pays, posts, sends, deletes or books anything, Compass asks the user itself, in their app. You can't answer for them. **If the app can't show the question (it needs MCP elicitation), the step is refused.** The user can do that step themselves, use an app that can ask, or choose to add `--trust-agent-confirm` to Compass's arguments. Never add it without asking them. (New in 1.3.0. Replace older versions.)
 - It opens a clean browser with none of the user's logins. It can type a password the user put in the task, and never saves it.
 - Saved steps are in the `.compass` folder in the user's home folder. Lookup answers are never saved; a task's last result can be.
 - The first time on a site is no faster. It helps when the user comes back with similar tasks or questions.

@@ -113,7 +113,7 @@ p { color: var(--soft); letter-spacing: -.012em }
   margin-top: 28px;
   font-variant-numeric: tabular-nums;
 }
-.hero-stats div { display: grid; gap: 4px }
+.hero-stats div { display: grid; gap: 4px; align-content: start }
 .hero-stats div+div { padding-left: clamp(12px, 2vw, 28px); border-left: 1px solid var(--hair) }
 .hero-stats b { font-size: clamp(24px, 2vw, 30px); line-height: 1.15; font-weight: 555; letter-spacing: -.04em }
 .hero-stats span { font-size: 13px; color: var(--soft); text-wrap: balance }

@@ -9,6 +9,8 @@ The first time, a model works out each step: what to click, what to type, where 
 - **Do things:** click, type, choose from lists, tick boxes, hover, scroll, drag and drop, upload a file, switch tabs, answer pop-ups and work inside frames. It stops before sending anything unless you approve.
 - **Look things up:** find a short fact on a public page, read fresh from the live page every time.
 
+**On the same job again, it's 3.6 times faster than Browser Use:** 5.4 against 19.6 seconds, over 89 everyday tasks repeated word for word with the Python version. Over all repeats, with other items, other wording and hard tasks, it's 2.1 times faster. [How we measured](#results).
+
 [See real recordings of it working](https://compass-browser.vercel.app/#demo).
 
 There are two ways to use it:
@@ -30,22 +32,25 @@ There are two ways to use it:
 | Wrong answers | 12 | 0 |
 | No answer | 14 | 3 |
 | Average time, first time (95) | 14.7s | 20.2s |
+| Average time, same everyday task again, word for word (89) | 5.4s | 19.6s |
 | Average time, second time on (382) | 9.5s | 19.7s |
 | Average time, repeats finished on saved steps alone (137 of the 382) | 3.6s | 18.8s |
 | 90th percentile time, everything | 20.2s | 30.8s |
 | Cost of 100, first time | $1.99 | $2.74 |
 | Cost of 100, second time on | $1.00 | $2.95 |
 
-So repeats were 2.1 times faster and 2.96 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed at least one or passed only as marked by the program. Set 24 had the most wrong answers, three. The newest, set 27, is the worst: half its tasks are hard ones, and **repeats were no faster than Browser Use** (21.2 against 20.9 seconds) and 1.5 times cheaper. It had no wrong answer, but Compass gave up on 3 of 46. Together the sets miss the first target clearly (2.1 times) and the second just (2.96 times). 451 against 474 right answers is 95.1%, just over 95%. A spending cap stopped Browser Use after 42 of 60 tasks in set 24 and Compass after 46 of 50 in set 27, so only those count.
+**The same job again** was 3.6 times faster on everyday tasks. Of those 89, 83 ran with no model; Compass got 87 right, none wrong and gave no answer to 2, and Browser Use got all 89. That is every task repeated word for word in these sets, except the 5 from the half of set 27 that was written to be hard. With those 5 it is 3.1 times. Counting only hard ones, those 5 and 8 from the separate test below, it is 1.7 times. We split the results this way after the runs, so it wasn't a target set beforehand.
+
+Over all repeats, where most have another item or other words, repeats were 2.1 times faster and 2.96 times cheaper. Our targets are 3 times faster, 3 times cheaper and at least 95% as many right answers. Set 19 met them all. The later sets have more tasks in other words, which is closer to real use, and each missed at least one or passed only as marked by the program. Set 24 had the most wrong answers, three. The newest, set 27, is the worst: half its tasks are hard ones, and **repeats were no faster than Browser Use** (21.2 against 20.9 seconds) and 1.5 times cheaper. It had no wrong answer, but Compass gave up on 3 of 46. Together the sets miss the first target clearly (2.1 times) and the second just (2.96 times). 451 against 474 right answers is 95.1%, just over 95%. A spending cap stopped Browser Use after 42 of 60 tasks in set 24 and Compass after 46 of 50 in set 27, so only those count.
 
 **Harder tasks.** In a separate test of 40 tasks that each take at least six steps on 8 other websites, Compass got 35 right and Browser Use 40. Repeats were only 1.4 times faster and 1.6 times cheaper. All five wrong ones asked for a difference between two values: Compass found both and didn't do the sum. It does now, but it is still no faster: on the 21 hard tasks of set 27 it took 37.9 seconds and Browser Use 32.8. If your tasks take many steps and rarely repeat word for word, Compass saves you little today. [Details](benchmarks/actions_v1/RESULTS.md#hard-set-1-35-of-40-right-against-40-and-repeats-14x-faster-so-it-failed).
 
-**What went wrong.** All twelve wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, a filter menu, another person with the same surname, another match of the same season, or a job title in place of the name beside it. We fixed each cause but the last after its run, and only the first of those fixes is in 1.2.0. Ten of the fourteen without an answer were on two websites that asked for a human check. In one Compass did not find a measurement that was on the page, and in three it ran out of turns on a long task. Compass never works round one: it stops and says so. Browser Use did all fourteen, those ten with an ordinary browser setup, so this is a real gap in Compass and not only the sites' doing ([more](benchmarks/actions_v1/RESULTS.md#the-ten-tasks-without-an-answer)).
+**What went wrong.** All twelve wrong answers were on repeats, with no warning. The saved steps ran, but the answer was read from the wrong place: another room's price, another state's symbol, another year's interest, a filter menu, another person with the same surname, another match of the same season, or a job title in place of the name beside it. We fixed each cause after its run, and all the fixes are in 1.3.0. Ten of the fourteen without an answer were on two websites that asked for a human check. In one Compass did not find a measurement that was on the page, and in three it ran out of turns on a long task. Compass never works round a human check: it stops and says so. Browser Use did all fourteen, those ten with an ordinary browser setup, so this is a real gap in Compass and not only the sites' doing ([more](benchmarks/actions_v1/RESULTS.md#the-ten-tasks-without-an-answer)).
 
 **What favours Compass here:**
 
 - It ran the model at low effort. Browser Use ran at its default, medium.
-- It keeps its browser open between tasks. Browser Use started a new one for each, about 2 seconds a task. Without that, repeats would be about 1.9 times faster.
+- It keeps its browser open between tasks. Browser Use started a new one for each, about 2 seconds a task. Without that, repeats would be about 1.9 times faster, and the same everyday task again 3.3 times.
 
 **How we marked.** The program that marks answers refuses some right ones, mostly for being long, so we read every answer it called wrong: 78 of Browser Use's and 6 of ours were right. In the 18 earlier sets (1,087 tasks), read the same way, Compass got 1,046 right and 10 wrong, and Browser Use 1,040 right and 2 wrong. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
 
@@ -79,7 +84,7 @@ This was the fourth test of this kind. The first was stopped early when it went 
 Install Compass for me by following https://compass-browser.vercel.app/install.md
 ```
 
-**One click**, once you've done steps 1 and 2 below: [add to Cursor](https://cursor.com/install-mcp?name=compass&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJodHRwczovL2dpdGh1Yi5jb20vYWR2Y29kZTExOC9hdGxhcy1jb21wdXRlci11c2UvcmVsZWFzZXMvZG93bmxvYWQvdjEuMi4wL2NvbXBhc3NfYnJvd3Nlci0xLjIuMC1weTMtbm9uZS1hbnkud2hsIiwiY29tcGFzcy1icm93c2VyIl19) or [add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522compass%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522https%253A%252F%252Fgithub.com%252Fadvcode118%252Fatlas-computer-use%252Freleases%252Fdownload%252Fv1.2.0%252Fcompass_browser-1.2.0-py3-none-any.whl%2522%252C%2522compass-browser%2522%255D%257D).
+**One click**, once you've done steps 1 and 2 below: [add to Cursor](https://cursor.com/install-mcp?name=compass&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJodHRwczovL2dpdGh1Yi5jb20vYWR2Y29kZTExOC9hdGxhcy1jb21wdXRlci11c2UvcmVsZWFzZXMvZG93bmxvYWQvdjEuMy4wL2NvbXBhc3NfYnJvd3Nlci0xLjMuMC1weTMtbm9uZS1hbnkud2hsIiwiY29tcGFzcy1icm93c2VyIl19) or [add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522compass%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522https%253A%252F%252Fgithub.com%252Fadvcode118%252Fatlas-computer-use%252Freleases%252Fdownload%252Fv1.3.0%252Fcompass_browser-1.3.0-py3-none-any.whl%2522%252C%2522compass-browser%2522%255D%257D).
 
 **By hand:**
 
@@ -88,7 +93,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
 2. Download Compass once. A slow first download can make an agent give up waiting.
 
    ```bash
-   uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl compass-browser --help
+   uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl compass-browser --help
    ```
 
 3. Add it to your agent.
@@ -96,7 +101,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
    **Claude Code**
 
    ```bash
-   claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl compass-browser
+   claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl compass-browser
    ```
 
    **Cursor** (`~/.cursor/mcp.json`), **Claude Desktop** and most other clients. VS Code uses `"servers"` instead of `"mcpServers"`.
@@ -108,7 +113,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
          "command": "uvx",
          "args": [
            "--from",
-           "https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl",
+           "https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl",
            "compass-browser"
          ]
        }
@@ -121,7 +126,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
    ```toml
    [mcp_servers.compass]
    command = "uvx"
-   args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl", "compass-browser"]
+   args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl", "compass-browser"]
    startup_timeout_sec = 60
    ```
 
@@ -138,7 +143,7 @@ Compass uses its own Chromium, or Chrome or Edge if you have them. If you have n
 You need Python 3.11 or newer.
 
 ```bash
-pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl"
+pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl"
 playwright install chromium
 export OPENAI_API_KEY="your-key"   # PowerShell: $env:OPENAI_API_KEY="your-key"
 ```
@@ -184,8 +189,8 @@ asyncio.run(main())
 ```bash
 compass run "What is the latest version of requests?" --url https://pypi.org/
 compass act "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/
-compass act "Search for {tool} and tell me its price" --each "Claw Hammer" --each "Bolt Cutters" --url https://practicesoftwaretesting.com/  # after 1.2.0
-compass watch "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/ --every 1h  # after 1.2.0
+compass act "Search for {tool} and tell me its price" --each "Claw Hammer" --each "Bolt Cutters" --url https://practicesoftwaretesting.com/
+compass watch "Search for Claw Hammer and tell me its price" --url https://practicesoftwaretesting.com/ --every 1h
 compass stats
 compass skills
 ```
@@ -204,7 +209,7 @@ print(r.answer, r.source, r.model_calls)
 print(r.metadata["trace"])  # every step: what it targeted, what the check saw, how long it took
 ```
 
-> **Compass refuses to buy, post, book or delete anything if your app can't ask you first.** Over MCP, it puts the question to you itself, which needs an app that supports MCP elicitation. Claude Code does. This is new after 1.2.0, where your agent passed on your yes. See [Be asked before anything final](#be-asked-before-anything-final) for the `--trust-agent-confirm` setting and what it risks.
+> **Compass refuses to buy, post, book or delete anything if your app can't ask you first.** Over MCP, it puts the question to you itself, which needs an app that supports MCP elicitation. Claude Code does. This is new in 1.3.0; before, your agent passed on your yes. See [Be asked before anything final](#be-asked-before-anything-final) for the `--trust-agent-confirm` setting and what it risks.
 
 - **Nothing is sent without your say-so.** A step that would send a form (a POST, a checkout, a booking) stops with `approval_required` unless you pass `commit_approved=True` or a `confirm` function (below). Browser Use can't be held to that, so `act` only falls back to it when you approve everything. Once something has been sent, Compass never starts again elsewhere, so nothing is sent twice.
 - **Passwords are never stored.** A saved route keeps where a password goes, not the password: it must come from the task each time, or be read again from the page when the page itself shows it (demo accounts). Traces show `(secret)`, also where a site puts the password in an address.
@@ -213,7 +218,7 @@ print(r.metadata["trace"])  # every step: what it targeted, what the check saw, 
 
 ### Lists, many things at once, files and your own browser
 
-*New since 1.2.0: in this repository, not yet in the download above.*
+*New in 1.3.0.*
 
 ```python
 url = "https://books.toscrape.com/"
@@ -315,7 +320,7 @@ Repeating a task with other values doesn't always skip the model. If a saved ste
 4. **New site or question type:** Compass opens the likely page and reads the answer, which must be on the page along with the text around it. You get the answer, then Compass writes a reusable route in the background and saves it only if running it gives the same answer.
 5. **Not sure:** Browser Use takes over, and Compass tries to learn a route from its run.
 
-With the MCP server, your agent does lookups the same way as tasks: `act_start`, then `act_step` if the page shown isn't enough, then `act_done`. *(New since 1.2.0.)* The older lookup tools, where the agent writes the route itself (`find_skill`, `save_skill`, `run_skill`, `session_open` and five more), are only there when the server is started with `--lookup-tools`.
+With the MCP server, your agent does lookups the same way as tasks: `act_start`, then `act_step` if the page shown isn't enough, then `act_done`. *(New in 1.3.0.)* The older lookup tools, where the agent writes the route itself (`find_skill`, `save_skill`, `run_skill`, `session_open` and five more), are only there when the server is started with `--lookup-tools`.
 
 ## What it stores
 

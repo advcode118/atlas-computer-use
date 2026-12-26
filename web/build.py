@@ -25,6 +25,7 @@ WEB = Path(__file__).resolve().parent
 BENCH = ROOT / "benchmarks" / "blind_v4"
 TASKS = ROOT / "benchmarks" / "actions_v1" / "results"
 SINCE = 19  # the page leads with every paired task set from this one on, never one picked out; the older ones are in the full table
+HARD = re.compile(r"j(6|7|8|9|10)_")  # the half of set 27 that was written to be hard, by its preregistration; no other set here has one
 LAUNCH_S = 2.0  # what Browser Use 1.0.12 takes to start and close its browser here: six runs of 1.8 to 2.2 s, 23 December 2026
 REPO = "https://github.com/advcode118/atlas-computer-use"
 LIVE = "https://compass-browser.vercel.app"
@@ -158,7 +159,7 @@ FAQ = [
     ("Why did it refuse to buy, post, book or delete something?",
      "Your app may not be able to show Compass's question (it needs \"MCP elicitation\"). Compass then doesn't do the step, and says so. You can do that step yourself, "
      "use an app that can ask, such as Claude Code, or add <code>--trust-agent-confirm</code> to the end of Compass's arguments. With that setting your agent "
-     "tells Compass that you said yes, and Compass takes its word for it, so only use it with an agent you trust to ask. This is new after version 1.2.0."),
+     "tells Compass that you said yes, and Compass takes its word for it, so only use it with an agent you trust to ask. This is new in version 1.3.0."),
     ("What happens when the website changes?",
      "Compass checks every step: it must be on the same page, find exactly one match, and see the page change the way it did before. "
      "If a check fails, the model takes over from that point and Compass saves the new way."),
@@ -245,7 +246,7 @@ def results(source: Path) -> dict:
         "sets": len({k[0] for k in main}), "old_sets": len({k[0] for k in found} - {k[0] for k in main}), "kinds": len({(k[0], p[0]["family"]) for k, p in main.items()}),
         "by_hand": sum(p[1].get("by_hand", False) for p in tasks), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
         "task_first": sums([p for p in tasks if p[0]["role"] == "learn"]), "task_again": sums(again),
-        "task_same": sums([p for p in again if p[0]["role"] == "exact"]), "task_other": sums([p for p in again if p[0]["role"] != "exact"]),
+        "task_same": sums([p for p in again if p[0]["role"] == "exact"]), "task_plain": sums([p for p in again if p[0]["role"] == "exact" and not HARD.match(p[0]["id"])]), "task_other": sums([p for p in again if p[0]["role"] != "exact"]),
         "task_saved": sums([p for p in again if not p[0]["calls"] and p[0]["status"] == "verified"]), "task_all": sums(tasks),
         "old_first": sums([p for p in old if p[0]["role"] == "learn"]), "old_again": sums([p for p in old if p[0]["role"] != "learn"]),
         "old_all": sums(old),
@@ -287,7 +288,7 @@ def board(title: str, what: str, first: dict, again: dict, note: str, top: dict)
 
 
 def full_table(r: dict) -> str:
-    rows = [("Tasks, first time", "task_first"), ("Tasks, same one again", "task_same"), ("Tasks, same kind, different item", "task_other"),
+    rows = [("Tasks, first time", "task_first"), ("Tasks, same one again", "task_same"), ("&ndash; without the hard ones", "task_plain"), ("Tasks, same kind, different item", "task_other"),
             ("Tasks, everything", "task_all"), ("Earlier tasks, first time", "old_first"), ("Earlier tasks, after that", "old_again"),
             ("Earlier tasks, everything", "old_all"), ("Lookups, first on a site", "look_first"), ("Lookups, after that", "look_again"),
             ("Lookups, everything", "look_all")]
@@ -373,7 +374,8 @@ def render(src: Path, destination: Path) -> None:
         "SITES": str(r["sites"]), "SETS": str(r["sets"]), "OLD_SETS": str(r["old_sets"]), "KINDS": str(r["kinds"]), "BY_HAND": str(r["by_hand"]),
         "WRONG": str(r["task_all"]["wrong"][0]), "NO_ANSWER": str(r["task_all"]["n"] - r["task_all"]["right"][0] - r["task_all"]["wrong"][0]), "RIGHT_PCT": f"{100 * r['task_all']['right'][0] / r['task_all']['right'][1]:.1f}",
         "BU_WRONG": str(r["task_all"]["wrong"][1] or "none"), "FASTER": f"{r['task_again']['s'][1] / r['task_again']['s'][0]:.1f}",
-        "FASTER_OPEN": f"{(r['task_again']['s'][1] - LAUNCH_S) / r['task_again']['s'][0]:.1f}",
+        "SAME": f"{r['task_plain']['s'][1] / r['task_plain']['s'][0]:.1f}", "N_SAME": str(r["task_plain"]["n"]), "SAME_S": f"{r['task_plain']['s'][0]:.1f}", "SAME_BU_S": f"{r['task_plain']['s'][1]:.1f}",
+        "SAME_OPEN": f"{(r['task_plain']['s'][1] - LAUNCH_S) / r['task_plain']['s'][0]:.1f}", "FASTER_OPEN": f"{(r['task_again']['s'][1] - LAUNCH_S) / r['task_again']['s'][0]:.1f}",
         "CHEAPER_PCT": f"{abs(100 * (r['task_again']['usd'][0] / r['task_again']['usd'][1] - 1)):.0f}",
         "DEMO_FIRST_S": f"{by_id['first']['s']:.1f}",
         "DEMO_AGAIN_S": f"{by_id['again']['s']:.1f}", "DEMO_BU_S": f"{by_id['browser_use']['s']:.1f}",

@@ -21,6 +21,9 @@ def test_every_wheel_url_is_the_current_release():
     for path in (ROOT / "README.md", PUBLIC / "install.md", PUBLIC / "llms.txt", PUBLIC / "check.py"):
         urls = set(re.findall(r"https://github\.com/\S+?\.whl", path.read_text(encoding="utf-8")))
         assert urls == {build.WHEEL}, path.name
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert build.SERVER == json.loads(base64.b64decode(re.search(r"config=([\w+/=]+)\)", readme).group(1)))
+    assert build.WHEEL in unquote(unquote(unquote(re.search(r"https://vscode\.dev/\S+", readme).group(0))))
 
 
 def test_agent_instructions_use_the_site_commands():
@@ -94,6 +97,10 @@ def test_readme_gives_the_results_worked_out_from_every_run():
     assert f"right answers is {100 * r['task_all']['right'][0] / r['task_all']['right'][1]:.1f}%" in tasks
     speed = lambda off: (r["task_again"]["s"][1] - off) / r["task_again"]["s"][0]  # noqa: E731
     assert f"repeats were {speed(0):.1f} times faster" in tasks and f"repeats would be about {speed(build.LAUNCH_S):.1f} times faster" in tasks
+    same = r["task_plain"]
+    assert "word for word ({}) | {:.1f}s | {:.1f}s |".format(same["n"], *same["s"]) in tasks and f"was {same['s'][1] / same['s'][0]:.1f} times faster on everyday tasks" in tasks
+    assert "Compass got {} right, none wrong".format(same["right"][0]) in tasks and same["wrong"][0] == 0 and same["right"][1] == same["n"]
+    assert f"With those 5 it is {r['task_same']['s'][1] / r['task_same']['s'][0]:.1f} times" in tasks and r["task_same"]["n"] - same["n"] == 5
     for table, kind, parts in ((tasks, "task", ("first", "again", "saved")), (lookups, "look", ("first", "again"))):
         every = r[f"{kind}_all"]
         assert "| Right answers{3} | {0} of {2} | {1} of {2} |".format(*every["right"], every["n"], ", read by hand" if kind == "task" else "") in table
