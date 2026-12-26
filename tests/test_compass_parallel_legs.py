@@ -727,4 +727,46 @@ def test_peek_prefix_learns_replays_exact_and_parameterized_and_enforces_guards(
 
     # 7. Autonomous ActionRunner.run() sets self._task before _replay() (parity with MCP)
     assert runner._task == "What is the shortest days to maturity for Acorn squash?"
+
+    # 8. No-peek continuation after peek_resume MUST NOT overwrite the peek_prefix recipe with a hardcoded detail-page winner
+    def click_only_complete(**kw):
+        prompt = kw["messages"][0]["content"]
+        if "Honey Bear" in prompt and "Days to maturity:" in prompt:
+            return {"json": {"note": "Answer directly", "then": {"answer": "72 days", "evidence": "Days to maturity: 72 days", "params": []}}, "attempts": 1, "usd": 0.0}
+        line = next(x for x in prompt.split("\n") if '"Honey Bear"' in x)
+        el_id = int(line[1:line.index("]")])
+        return {"json": {"note": "Click Honey Bear", "then": {"steps": [{"verb": "click", "el": el_id, "value": ""}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+
+    orig_complete = eng._complete
+    eng._complete = click_only_complete
+    try:
+        r_nopeek = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+        assert r_nopeek.ok and r_nopeek.answer == "72 days" and not r_nopeek.learned
+        skills_after = eng.store.action_skills_for_site(site_of(url))
+        assert len(skills_after) == 1 and skills_after[0].get("peek_prefix") is True
+    finally:
+        eng._complete = orig_complete
+
+    # 9. only_reads() rejects personal/acting URLs inside peek_prefix learning
+    acting_out = {**dummy_out, "recorded": [{**dummy_out["recorded"][0], "verb": "goto", "value": f"{shop.url}/delete/42"}, dummy_out["recorded"][1]]}
+    assert runner._learn("acting task", url, site_of(url), "k_act", acting_out, private=False) is False
+
+    # 10. MCP peek_resume handoff does NOT set s.repairs (never replaces original peek_prefix skill on act_done)
+    mcp_res = agent.start("What is the shortest days to maturity for Acorn squash?", url,
+                          skill_id=skills[0]["skill_id"], values={"type": "Acorn"})
+    assert mcp_res.get("status") == "driving", mcp_res
+    sess = agent._get(mcp_res["session_id"])
+    assert sess is not None and sess.repairs == "" and sess.why == "peek_resume"
+    agent._end(sess, "")
+
+    # 11. External / model_error during _cold after peek_resume MUST NOT demote a working peek_prefix skill
+    before_fails = eng.store.load_action_skill(skills[0]["skill_id"]).get("failures", 0)
+    eng._complete = lambda **kw: (_ for _ in ()).throw(RuntimeError("transient model error"))
+    try:
+        r_err = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+        assert not r_err.ok
+        after_fails = eng.store.load_action_skill(skills[0]["skill_id"]).get("failures", 0)
+        assert after_fails == before_fails
+    finally:
+        eng._complete = orig_complete
     eng.close()

@@ -949,7 +949,8 @@ class ActionRunner:
                                       reason="APPROVAL_REQUIRED: the saved route commits to something: " + "; ".join(about["steps"]))
                     deadline += self._take_waited()
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
-                        and s["summary"] == skill["summary"] and how != "related"]
+                        and s["summary"] == skill["summary"] and how != "related"
+                        and (not saved_only or not s.get("peek_prefix"))]
                 t_rep = time.monotonic()
                 pick_before = trace.phases.get("pick", 0.0)
                 read_before = trace.phases.get("read", 0.0)
@@ -999,7 +1000,7 @@ class ActionRunner:
                         has_peek = any(r.get("verb") == "peek" for r in rec_after)
                         first_peek = next((idx for idx, r in enumerate(rec_after) if r.get("verb") == "peek"), 0)
                         learned = False
-                        if learn and (not has_peek or first_peek > 0):
+                        if learn and has_peek and first_peek > 0:
                             t_learn = time.monotonic()
                             learned = self._learn(task, url, site, key, out, base_values=values,
                                                   replaces=skill["skill_id"], private=is_private)
@@ -1007,7 +1008,11 @@ class ActionRunner:
                         trace.outcome = "done"
                         return result("verified", f"action_{how}_peek_prefix", answer=out["answer"], trace=trace,
                                       evidence=self._ev(out), reused=True, learned=learned, skill_id=skill["skill_id"])
-                    self.eng.store.mark_action_skill(skill["skill_id"], False)
+                    away_after = tab.refused() if tab is not None else ""
+                    if away_after:
+                        trace.failure, trace.outcome = "external", "human_check"
+                    elif trace.failure not in ("external", "timeout", "model_error") and trace.outcome != "human_check":
+                        self.eng.store.mark_action_skill(skill["skill_id"], False)
                     return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline,
                                                notes, result, learn)
                 away = tab.refused() if tab is not None and why not in ("approval", "frozen", "peek_resume") else ""
@@ -3715,6 +3720,8 @@ class ActionRunner:
             answer_spec: dict[str, Any] = {"kind": "peek_resume"}
             skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                                 secret_params=secret)
+            if not only_reads(skill):
+                return False
             skill["peek_prefix"] = True
             skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
             used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
@@ -4306,7 +4313,9 @@ class LiveActionSession:
                                           done=bool(out["ok"])):
                 return gone
         if out["ok"]:
-            learned = learn and not self.turns and self.runner._learn(task, self.start_url, self.site, key, out)
+            learned = learn and not self.turns and self.runner._learn(
+                task, self.start_url, self.site, key, out, private=is_private or bool(self.basic)
+            )
             trace.outcome = "done"
             self.turns.append({
                 "task": task,

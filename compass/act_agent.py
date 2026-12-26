@@ -915,9 +915,11 @@ class AgentActions:
             return out
         out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
         branch = s.why in ("no_change", "answer_missing")
-        learned = (not s.prior_turns) and self.runner._learn(
+        can_learn = (not s.prior_turns) and (s.why != "peek_resume" or any(r.get("verb") == "peek" for r in s.recorded))
+        learned = can_learn and self.runner._learn(
             s.task, s.url, s.site, s.key, {**out, "seen": s.web.seen, "struck": s.tab.struck(str(out["answer"]))}, base_values=s.values,
             replaces="" if (branch or not s.repairs) else s.repairs,
+            private=getattr(s.web, "login", None) is not None or bool(getattr(s.web, "basic", None)),
         )
         s.trace.outcome = "done"
         files: dict[str, Any] = {}
@@ -1073,7 +1075,7 @@ class AgentActions:
         tab, ok, why, answer, line, skill = got
         if how == "pieces":
             trace.mode = "pieces"
-        elif how == "ahead" and tab is not None and (ok or why == "answer_missing"):
+        elif how == "ahead" and tab is not None and (ok or why in ("answer_missing", "peek_resume")):
             return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look)
         elif ok:
             if mutate_store:
@@ -1125,9 +1127,9 @@ class AgentActions:
             acted = dict(skill["steps"][trace.failed_at])
             acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
             prefix.append(acted)
-        trace.mode = "repair"
+        trace.mode = "peek_prefix" if why == "peek_resume" else "repair"
         s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
-        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") or why == "list_changed" and how != "exact" else skill["skill_id"], why
+        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") or why == "peek_resume" or (why == "list_changed" and how != "exact") else skill["skill_id"], why
         stop_status = ("declined" if web.yes.declined else "approval_required") if trace.confirm else "driving"
         out = self._page(s, status=stop_status, ok=not trace.confirm)
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
