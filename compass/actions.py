@@ -3111,6 +3111,9 @@ class Tab:
             self.session.close()
         except Exception:  # noqa: BLE001
             pass
+        if getattr(self, "_owns_web", False):
+            with contextlib.suppress(Exception):
+                self.web.close()
         if self._download_dir is not None and self._owns_download_dir:
             shutil.rmtree(self._download_dir, ignore_errors=True)
             self._download_dir = None

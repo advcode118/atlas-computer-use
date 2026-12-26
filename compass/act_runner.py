@@ -1001,26 +1001,20 @@ class ActionRunner:
           - ``None`` when a non-final leg failed softly and the caller should fall back to normal sequential replay.
         """
         t_start = time.monotonic()
-        _MISSING = object()
-        saved_web_state = (web._sends_nothing, web._acted, getattr(web, "_step", _MISSING))
-
-        def _restore_web() -> None:
-            web._sends_nothing, web._acted = saved_web_state[0], saved_web_state[1]
-            if saved_web_state[2] is _MISSING:
-                if hasattr(web, "_step"):
-                    delattr(web, "_step")
-            else:
-                web._step = saved_web_state[2]
 
         def run_leg(leg: dict[str, Any]) -> dict[str, Any]:
             is_final = bool(leg["is_final"])
-            leg_web = web if is_final else Web(
+            # Every leg gets its own isolated Web instance so no worker (even a timed-out one) can ever mutate caller's ``web``.
+            leg_web = Web(
                 getattr(web, "_goal", "") or leg["start_url"],
-                commit_approved=False,
+                commit_approved=bool(getattr(web, "_approved", False)) if is_final else False,
                 deadline=getattr(web, "_deadline", None),
                 fresh=True,
                 choice=getattr(web, "_choice", None),
             )
+            if is_final:
+                leg_web.confirm = getattr(web, "confirm", None)
+                leg_web.pictures = bool(getattr(web, "pictures", False))
             leg_trace = Trace(
                 mode="replay",
                 task_hash=trace.task_hash,
@@ -1034,6 +1028,7 @@ class ActionRunner:
                 on_page = {(st.get("after") or {}).get("url") for st in leg["steps"]} <= {None, "", _path_key(leg["start_url"])}
                 # Do not steal caller's self._ahead (which belongs to caller's web, not leg_web).
                 leg_tab = Tab(leg_web, leg["start_url"], brisk=not on_page, download_dir=self.download_dir)
+                leg_tab._owns_web = True
                 leg_tab.brisk = True
                 leg_tab.said_numbers = re.findall(r"\d+(?:[.,]\d+)*", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
                 if skill.get("seen"):
@@ -1156,7 +1151,7 @@ class ActionRunner:
                 if leg_tab is not None and not keep_tab:
                     with contextlib.suppress(Exception):
                         leg_tab.close()
-                if not is_final:
+                if not keep_tab:
                     with contextlib.suppress(Exception):
                         leg_web.close()
 
@@ -1184,7 +1179,6 @@ class ActionRunner:
                 if final_tab is not None:
                     with contextlib.suppress(Exception):
                         final_tab.close()
-                _restore_web()
                 if outcome["trace"].confirm:
                     trace.confirm = outcome["trace"].confirm
                 for st_row in outcome["trace"].steps:
@@ -1197,7 +1191,7 @@ class ActionRunner:
                 return None, False, outcome["why"], True
 
         # If any non-final leg failed softly, OR a split goto's recorded ``before`` page did not match the previous leg's end URL,
-        # close final_tab, restore caller's Web state, and fall back cleanly to sequential replay.
+        # close final_tab and fall back cleanly to sequential replay (caller's ``web`` was never mutated by any worker).
         before_mismatch = False
         for prev_outcome, leg in zip(leg_outcomes, legs[1:]):
             goto_step = leg.get("goto_step") or {}
@@ -1213,7 +1207,6 @@ class ActionRunner:
             if final_tab is not None:
                 with contextlib.suppress(Exception):
                     final_tab.close()
-            _restore_web()
             return None
 
         # All non-final legs succeeded! Merge kept values, global picks, and trace steps in exact leg order.
@@ -1233,8 +1226,6 @@ class ActionRunner:
             final_tab.picked = combined_picked
 
         if not final_outcome["ok"]:
-            if final_tab is None:
-                _restore_web()
             trace.failed_at = int(legs[-1]["offset"]) + int(final_outcome["failed_at"] or 0)
             trace.failure = final_outcome["why"]
             trace.sent = list(final_tab.sent) if final_tab is not None else []
