@@ -17,7 +17,6 @@ Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
 
 - **Stale numbers no longer count as proof (#393).** A page that shows a number from before and replaces it a moment later no longer returns the old number as verified.
 - **Right person, right item, right row (#330, #377, #388, #403, #407, #411, #412, #416, #417, #419, #422).** Fixed repeat misreads when a search returns several people ("Last, First"), when a link holds an unrelated number, when a value stands on another item's card, when a number is still counting up, when a table's row count changes, when a unit is written out ("185 centimetres"), and when "the one with the most ..." runs on a list whose order changed.
-- **"-$120" is less than "$25" (#431).** In a list with amounts above and below zero, a minus before the currency sign was ignored, so "the lowest balance" could name the wrong account.
 - **Dropdown choices are not clicked twice (#430).** A clicked dropdown option counts as chosen and is not clicked a second time.
 
 ### Clean install, errors and browser reliability
@@ -60,7 +59,7 @@ Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
 - **Blocked first step:** after a first step fails because an overlay covers the button, what the page sends later may be treated as if the step had succeeded.
 - **Bot checks and sign-ins:** Compass stops rather than bypassing human checks, and saved sessions (`compass login`) cannot be reused on sites that keep login state only in `sessionStorage` or tie it to one browser.
 
-- **Lists of amounts:** "($120)" in brackets is compared as 120, and when a list over several pages cannot be compared, the answer may come from its last page. When the page has two lines that fit what the model expected, the wrong one may be taken.
+- **Lists of amounts:** "-$120" and "($120)" are compared as 120 ("-120" is not), so "the lowest balance" can come out wrong. When a list over several pages cannot be compared, the answer may come from its last page. When the page has two lines that fit what the model expected, the wrong one may be taken.
 
 ## To do on the day
 
