@@ -1796,12 +1796,11 @@ class ActionRunner:
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float, doubt: bool = False) -> dict[str, Any] | None:
         """``_look_once``, and once more if the page has changed since (it was still at work) and the model was not sure, or there is doubt."""
-        for again in (False, True):
-            text = tab.state()[1]
-            got = self._look_once(tab, task, done, trace, meter, deadline)
-            if got and (again or not doubt) or tab.strayed or tab.state()[1] == text:
-                return got
-        return None
+        text = tab.state()[1]
+        got = self._look_once(tab, task, done, trace, meter, deadline)
+        if tab.strayed or tab.state()[1] == text or got and (not doubt or (got["table"] or {}).get("list")):  # a list read to its end has turned the pages itself
+            return got
+        return self._look_once(tab, task, done, trace, meter, deadline)
 
     def _ask_to_read(self, task: str, done: str, page: tuple[str, str], words: list[str], meter, deadline: float) -> dict[str, Any]:
         url, text = page

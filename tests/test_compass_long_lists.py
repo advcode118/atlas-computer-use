@@ -50,6 +50,18 @@ def test_a_list_over_several_pages_is_read_to_its_end_and_again_without_a_model(
     eng.close()
 
 
+def test_a_list_whose_values_all_fit_the_expected_line_is_read_once(tmp_path, shop, page):  # noqa: F811
+    """Reading it to its end turns the pages: that is not a page that changed while it was read."""
+    rows = [(n, f"Fee: {p}") for n, p in things(1, 9)]
+    page("/prices", "<h1>Things</h1><a href=/l-1>Prices</a>")
+    paged(page, "/l", rows[:5], rows[5:])
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Prices"), "")], "expect": "Fee: {answer}", "answer": "$1", "last": True},
+                                {"read": {"table": said(rows[:5], "Next")}}, {"read": {"table": said(rows[5:])}}]))
+    r = _go(eng, shop, "/prices", "list the name and fee of all things")
+    assert r.answer == words(rows), r.reason
+    eng.close()
+
+
 def test_the_first_so_many_stop_there(tmp_path, shop, page):  # noqa: F811
     rows = things(1, 30, none=(8,))  # one has no price
     paged(page, "/l", rows[:10], rows[10:20], rows[20:])
