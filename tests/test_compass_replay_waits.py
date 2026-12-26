@@ -283,6 +283,54 @@ def test_a_short_page_is_not_read_before_its_total_has_come(site):
         web.close()
 
 
+@pytest.mark.parametrize("delay", ["none", "timer", "fetch"])
+def test_a_frameset_is_not_blank_but_the_form_and_price_must_be_ready(tmp_path, site, delay):
+    searches = []
+
+    def pages(path, q, cookie):
+        if path == "/":
+            return "<frameset rows='*'><frame name=main src=/shop></frameset>"
+        if path == "/shop":
+            # The visible choice is immediate. The code the search uses can lag behind,
+            # or a request with no visible effect may still be setting up the search.
+            changed = {"none": "code.value='EU'", "timer": "setTimeout(()=>code.value='EU',1400)",
+                       "fetch": "code.value='EU';fetch('/region').then(r=>r.text()).then(()=>ready=true)"}[srv.delay]
+            return f"""<form action=/search><label>Region <select onchange="{changed}">
+                <option>World</option><option>Europe</option></select></label>
+                <input type=hidden id=code name=area><label>Product <input name=item></label>
+                <button type=submit onclick="if(!ready)code.value='old'">Search</button></form>
+                <script>let ready = {str(srv.delay != 'fetch').lower()}</script>"""
+        if path == "/region":
+            time.sleep(1.4)
+            return "ok"
+        if path == "/search":
+            searches.append(q)
+            return f"""<h1>Matching products for tea</h1><p id=o>Price: 10</p>
+                <script>setTimeout(()=>o.textContent='Price: 15',400);
+                setTimeout(()=>o.textContent='Price: {srv.price}',1600)</script>"""
+        return ""
+
+    srv = site(pages)
+    srv.delay, srv.price = "none", 20
+    task = "Search for tea in Europe. What is the price?"
+    actor = Actor([{"steps": [("choose", ("combobox", "Region"), "Europe"), ("fill", ("textbox", "Product"), "tea"),
+                              ("click", ("button", "Search"), "")]},
+                   {"done": True, "answer": "20", "evidence": "Price: 20"}])
+    eng = _eng(tmp_path, actor)
+    try:
+        assert eng.act(task, srv.url + "/", fallback=False).learned
+        srv.delay, srv.price = delay, 31
+        got = eng.act(task, srv.url + "/", fallback=False)
+        assert searches == [{"area": "EU", "item": "tea"}] * 2, (got.reason, got.metadata["trace"]["steps"])
+        assert (got.source, got.model_calls, got.answer) == ("action_exact_replay", 0, "31")
+        choose, fill = got.metadata["trace"]["steps"][:2]
+        assert fill["ms"] < 2000
+        if delay == "none":
+            assert choose["ms"] < 2000
+    finally:
+        eng.close()
+
+
 # ---- what may not go out when the window closes ----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("sends", [False, True])

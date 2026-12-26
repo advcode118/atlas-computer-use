@@ -2146,7 +2146,24 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         return bool(busy and busy.loading(""))
 
-    def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
+    def form_stamp(self, tab: Any, sel: str) -> str:
+        """A frameset looks blank even when its search form is ready. A choice can fill
+        other fields later, so compare the whole form, not just the box touched."""
+        try:
+            state = self._in(tab, sel).evaluate("""sel => {
+              const e = document.querySelector(sel), f = e?.form;
+              if (!f || f.method !== 'get' || !e.matches('input[type=text],input:not([type]),input[type=search],select') ||
+                  !e.getClientRects().length || !f.querySelector('input[type=submit]:enabled,button[type=submit]:enabled') ||
+                  Array.from(f.elements).some(x => x.type === 'password' || x.type === 'file') || top.document.body.tagName !== 'FRAMESET' ||
+                  top.document.readyState !== 'complete' || document.readyState !== 'complete') return null;
+              return JSON.stringify([location.href, f.action, f.innerText, Array.from(f.elements, x =>
+                [x.name, x.type, x.disabled, x.checked, x.value, x.selectedOptions && Array.from(x.selectedOptions, o => o.value)])]);
+            }""", sel)
+            return hashlib.sha256(state.encode()).hexdigest() if state else ""
+        except Exception:  # noqa: BLE001 - another origin, detached, navigating: take the full wait
+            return ""
+
+    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, *, field: str = "", stamp: str = "") -> None:
         busy = getattr(self.session, "_busy", None)
 
         def work(tab):
@@ -2176,6 +2193,8 @@ class Tab:
                 was = self._was  # another view of the same document, with most of the text gone: the new one is on its way
                 bare = was and now_sig and now_sig[3] == was[3] and now_sig[0].partition("#")[0] != was[0].partition("#")[0] and now_sig[1] < was[1] / 3
                 empty = now_sig and now_sig[1] < 20 and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))  # a few words and a link may be all
+                if empty and stamp and busy is not None and not busy and not busy.leaving() and (t - since) * 1000 >= quiet_ms:
+                    empty = self.form_stamp(tab, field) != stamp or bool(busy) or busy.leaving()
                 if (now_sig is None or empty or bare and still < 1.2 and not brisk) and still < 2.5 and t - begun < 3.0:
                     pass  # as when the page is blank
                 elif busy and busy.leaving():
@@ -2360,7 +2379,7 @@ class Tab:
             return ""  # a list/box that posts on change may save a setting; only a search box just asks
         return "" if web._approved else what
 
-    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "") -> None:
+    def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "", stamp: str = "") -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
@@ -2572,7 +2591,7 @@ class Tab:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
             end_offers = time.monotonic() + 0.4
-            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250, field=sel, stamp=stamp)
             if offers and time.monotonic() < end_offers:
                 with contextlib.suppress(Exception):
                     self.on(lambda tab: self._in(tab, sel).evaluate(OFFERS_JS, (end_offers - time.monotonic()) * 1000))
@@ -3544,7 +3563,7 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False) -> tuple[bool, str, dict]:
+             prev: dict | None = None, cleared: bool = False, form_entry: bool = False) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
@@ -3636,7 +3655,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
     try:
-        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
+        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "",
+                stamp=step.get("form_stamp", "") if form_entry else "")
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
         got = tab.resolve(spec) if sel else {}
         if not got.get("ok"):

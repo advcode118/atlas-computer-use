@@ -949,6 +949,14 @@ class ActionRunner:
             landed = (led, tab.url())
         asis = not start
         follow = start > 0  # once a link chosen by a task value was followed, ids in addresses follow that value
+        # Only entering fields of a recorded search, never the submit or the reading that follows it.
+        submit = skill["steps"][-1] if skill["steps"] else {}
+        target = submit.get("target") or {}
+        form_entry = (exact and not alts and "pieces" not in skill and target.get("frame") and
+                      submit["verb"] == "click" and target.get("type") == "submit" and (submit.get("after") or {}).get("appear") and
+                      not any(s.get("sends") or s.get("commits") for s in skill["steps"]) and
+                      all(s["verb"] in ("fill", "choose") and s.get("form_stamp") and not s.get("value_from_page") and
+                          (s.get("target") or {}).get("frame") == target["frame"] for s in skill["steps"][:-1]))
         while i < len(skill["steps"]):
             step = skill["steps"][i]
             # other saved routes that did exactly this so far and this step too, but saw something else come of it
@@ -980,6 +988,7 @@ class ActionRunner:
                 else:
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
+                                           form_entry=bool(form_entry and i < len(skill["steps"]) - 1),
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
                     ok, why, info = do(step)
                     if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits") and (
@@ -2059,6 +2068,8 @@ class ActionRunner:
                     text, own = tab.value_of(sel)[:2]
                     row["code"] = own if _low(own) != _low(text) else ""
             after_url, after_text = tab.state()
+            if verb in ("fill", "choose") and (spec or {}).get("frame") and not trace.private:
+                row["form_stamp"] = tab.on(lambda t: tab.form_stamp(t, sel))
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
@@ -2479,6 +2490,8 @@ class ActionRunner:
                     step["asks"] = True
             if row.get("commits"):
                 step["commits"] = row["commits"]
+            if row.get("form_stamp"):
+                step["form_stamp"] = row["form_stamp"]
             steps.append(step)
         if not steps and (base_values or out.get("prefix")):
             return False
