@@ -133,27 +133,22 @@ def test_what_the_model_picks_when_code_cannot_compare_holds_for_that_page_only(
     eng.close()
 
 
-def test_the_same_question_with_other_numbers():
-    from compass.act_runner import same_but_numbers as same
-    assert same("each account over $100 in 2024", "Each account over $1,250.50 in 2025") and same("each account over ${limit} in {place} for 3 people", "each account over $90 in New York for 12 people")
-    assert same("the balance of each account", "The balance of each account") and not same("each account over $100", "each account under $100") and not same("the balance", "the balance of each account")
-
-
 @pytest.mark.parametrize("scalar", [False, True])
-def test_another_limit_is_the_same_question(tmp_path, shop, page, scalar):  # noqa: F811
-    """"over $200" after "over $100" had to be picked by hand. Only one account shows then, and the model reads it at once."""
+@pytest.mark.parametrize("then", ["with a balance over $200", "over $0.2k", "exceeding $200", "with 200 dollars or more"])
+def test_another_limit_is_read_as_well(tmp_path, shop, page, scalar, then):  # noqa: F811
+    """However it is worded, after "over $100" had to be picked by hand. Only one account shows then, and the model reads it at once."""
     by_eye = lambda r: {"answer": r[0], "evidence": r[0]} if scalar else {"table": said([r])}  # noqa: E731
     first = [("Checking", "$120"), ("Savings", "$80"), ("Card", "($30)")]
     actor = Actor([{"done": True, "params": {"limit": "100"}, "table": {**said(first), "pick": [pick("more than", "100")]}},
                    {"done": True, "params": {"limit": "100"}, **by_eye(first[0])}])
     eng = _eng(tmp_path, actor)
-    ask = lambda limit: eng.act(f"give the name {'' if scalar else 'and balance '}of each account with a balance over ${limit}", shop.url + "/l", fallback=False)  # noqa: E731
+    ask = lambda which: eng.act(f"give the name {'' if scalar else 'and balance '}of each account {which}", shop.url + "/l", fallback=False)  # noqa: E731
     page("/l", f"<h1>Accounts</h1><ul>{cards(first)}</ul>")
-    assert "Checking" in str(ask(100).answer)
+    assert "Checking" in str(ask("with a balance over $100").answer)
     for rows, who in (([("Savings", "$235")], 0), ([("Checking", "$260"), ("Savings", "$180")], 0), ([("Checking", "$90"), ("Savings", "$1,235")], 1), ([("Checking", "$260"), ("Savings", "$180")], 0)):
         page("/l", f"<h1>Accounts</h1><ul>{cards(rows)}</ul>")
         actor.turns = [{"read": by_eye(rows[who])}, {"done": True, "params": {"limit": "200"}, **by_eye(rows[who])}]
-        r = ask(200)
+        r = ask(then)
         if actor.turns and "read" in actor.turns[0]:
             actor.turns.pop(0)
         assert rows[who][0] in str(r.answer) and r.model_calls, (r.answer, r.source, r.reason)

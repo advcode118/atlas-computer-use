@@ -352,13 +352,6 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
 
 
-def same_but_numbers(summary: str, task: str) -> bool:
-    """Is this the wording of a saved task, whatever its values and whatever numbers either has?"""
-    n = itertools.count()
-    rx = template_regex(re.sub(r"\{[^{}]*\}|\d(?:[\d.,]*\d)?", lambda m: m[0] if m[0][0] == "{" else f"{{number_{next(n)}}}", summary))
-    return bool(rx and rx.match(_low(task))) or _low(summary) == _low(task)
-
-
 def _planned(done: list[str], asked: list[tuple[dict, str]]) -> int:
     """How many of the steps ``asked`` for were done, one for each; 0 when it was something else. One turn notes all there is to note on a page."""
     kinds = [[v if v in ("fill", "keep", "scroll", "wait", "hover") else "click" for v in vs] for vs in (done, [s["verb"] for s, _ in asked])]
@@ -2296,8 +2289,9 @@ class ActionRunner:
         if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):
             return False  # a code to get in is not saved, and without it the way does not start
         out = {**out, "answer": out.get("as_shown") or out["answer"]}
-        if not (out.get("list") and out["table"].get("pick")) and any(  # once picked by hand, it stays that way until code can compare, also with another limit
-                s["answer"].get("by_hand") and same_but_numbers(s["summary"], task) for s in self.eng.store.action_skills_for_site(site)):
+        # Where code once could not compare, the model reads the page for every later task that chooses or has a number in it, until code can.
+        if not (out.get("list") and out["table"].get("pick")) and (several.picks(task, {}) or re.search(r"\d", _URL_IN_TEXT.sub(" ", task))) and any(
+                s["answer"].get("by_hand") for s in self.eng.store.action_skills_for_site(site)):
             out["by_hand"] = True
         params = dict(base_values or {})
         params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
