@@ -282,9 +282,23 @@ class BrowserThread:
 
     @classmethod
     def warm_up(cls) -> None:
-        """Start the shared browsers and warm contexts ahead of the first page that needs one."""
-        for browser in [cls.shared() for _ in range(cls.WARM_SHARED)]:
-            browser.submit(lambda b, t=browser: t._ensure_warm_context(b)).add_done_callback(lambda _f, b=browser: b.done())
+        """Give the first launch priority. A warm-up job isn't a reservation for a page."""
+        def fill(count: int) -> Future | None:
+            with cls._pool_lock:
+                cls._pool = [b for b in cls._pool if b._thread.is_alive()]
+                existing = sum(not b.choice.name and b.choice.headless for b in cls._pool)
+                last = None
+                for _ in range(existing, min(count, cls.SHARED)):
+                    browser = cls()
+                    cls._pool.append(browser)
+                    last = browser.submit(lambda b, t=browser: t._ensure_warm_context(b))
+                return last
+
+        first = fill(1)
+        if first is None:
+            fill(cls.WARM_SHARED)
+        else:
+            first.add_done_callback(lambda _: fill(cls.WARM_SHARED))
 
     def _on_context_page(self, page) -> None:
         if page in self._page_guards or page is self._warm_anchor:

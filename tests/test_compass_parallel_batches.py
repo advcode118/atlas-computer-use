@@ -242,6 +242,24 @@ def test_browser_thread_pool_capacity_matches_batch_parallelism():
     assert BrowserThread.WARM_SHARED <= BrowserThread.SHARED
 
 
+def test_first_request_can_use_a_browser_still_starting(monkeypatch):
+    stop = threading.Event()
+    monkeypatch.setattr(BrowserThread, "_pool", [])
+    monkeypatch.setattr(BrowserThread, "_loop", lambda self: stop.wait(5))
+    try:
+        BrowserThread.warm_up()
+        first = BrowserThread.shared()
+        assert first is BrowserThread._pool[0] and first.load == 1
+        second = BrowserThread.shared()
+        assert second is not first
+        # Complete the queued warm-up after two real reservations have arrived.
+        first._jobs.get_nowait()[1].set_result(None)
+        assert first.load == second.load == 1
+        assert len(BrowserThread._pool) == BrowserThread.WARM_SHARED
+    finally:
+        stop.set()
+
+
 def test_preflight_malformed_url_does_not_abort_batch(tmp_path):
     """Malformed port in one item's URL must fall through to per-item error handling instead of aborting the batch."""
     eng = _eng(tmp_path, Actor([]))
@@ -420,4 +438,3 @@ def test_speculative_replay_filters_non_readonly_alternatives_and_isolates_recor
     assert closed == []
     assert "s_keep" in agent._sessions
     eng.close()
-
