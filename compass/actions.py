@@ -2196,13 +2196,13 @@ class Tab:
     def batch_ready(self, page: tuple[str, str] | None = None) -> bool:
         """Only reuse an unchanged start document, not a redirect, popup or late update."""
         busy = getattr(self.session, "_busy", None)
-        if busy is None or self._start_origin is None or self.sent or self.downloads or self.dialogs:
+        if busy is None or self._start_origin is None or busy.sent or self.sent or self.downloads or self.dialogs:
             return False
         url, text = page or self.state()
         return (url == self.start_url and text == self.start_text and self.status() == 200 and not self.locked()
                 and self._start_origin == self.on(lambda p: p.evaluate("performance.timeOrigin"))
-                and not (busy or busy.leaving() or self._pending or self.session.refresh or self.sent or self.downloads
-                         or self.dialogs or self.account or getattr(self.web, "basic", None) or self.web._state))
+                and not (busy or busy.sent or busy.next_page or self._pending or self.session.refresh or self.sent or self.downloads
+                         or self._coming or self._lost or self.dialogs or self.account or getattr(self.web, "basic", None) or self.web._state))
 
     def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         busy = getattr(self.session, "_busy", None)

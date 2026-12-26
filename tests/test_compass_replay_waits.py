@@ -107,6 +107,21 @@ def test_batch_rejects_identical_reload_and_missing_tracker(site, monkeypatch):
         web.close()
 
 
+def test_batch_rejects_a_send_completed_before_dom_ready(site):
+    def page(path, *_):
+        return ("<p>Regional fares: Rome $11</p><script>const req=new XMLHttpRequest();"
+                "req.open('POST','/early',false);req.send('seen')</script>") if path == "/" else "ok"
+
+    srv = site(page)
+    web = Web(srv.url, fresh=True)
+    try:
+        tab = Tab(web, srv.url + "/")
+        assert ("POST", "/early") in srv.log
+        assert not tab.session._busy and not tab.batch_ready()
+    finally:
+        web.close()
+
+
 def test_short_document_is_ready_but_a_pending_navigation_is_not(site, monkeypatch):
     srv = site(lambda path, q, cookie: "<p>Price: 35</p>" if path == "/" else "<p>Price: 42</p>")
     web = Web(srv.url)

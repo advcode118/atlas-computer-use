@@ -930,6 +930,7 @@ class _Busy(set):
 
     def __init__(self):
         super().__init__()
+        self.sent = False  # even a short-lived send before the first DOMContentLoaded
         self.begun: dict[object, float] = {}
         self.next_page: dict[object, float] = {}  # asked for, and the site has not answered yet
         self.new_page = 0.0  # when the page now open came
@@ -982,6 +983,8 @@ def _loading(tab) -> _Busy:
     busy = _Busy()
 
     def begun(request):
+        if request.method.upper() not in ("GET", "HEAD", "OPTIONS"):
+            busy.sent = True
         if request.resource_type in ("xhr", "fetch"):
             busy.add(request)
         elif request.resource_type == "document" and request.is_navigation_request() and not _in_frame(request):
