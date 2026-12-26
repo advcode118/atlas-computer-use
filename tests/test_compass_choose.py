@@ -26,14 +26,15 @@ def priced(*prices):
     (["1 review", "12 reviews"], [1, 12]), (["Free", "$3.00"], [0, 3]), (["", "-7"], [None, -7]), (["0.125", "0.250"], [0.125, 0.25]),
     (["$25", "-$120", "\u2212$1,300.50", "\u2013$4", "$-7"], [25, -120, -1300.5, -4, -7]), (["25 \u20a9", "-\u20a9120"], [25, -120]), (["+\u00a35", "-\u00a35"], [5, -5]), (["US$5", "-US$6"], [5, -6]),
     (["EUR 5", "-EUR 6"], [5, -6]), (["\u20137\u00b0", "3\u00b0"], [-7, 3]), (["$5 - $20", "$5 - $30"], [20, 30]), (["$5 \u2013$20", "$5 \u2013$30"], [20, 30]),
-    (["(12)", "(1,234)"], [12, 1234]), (["5,- \u20ac", "12,- \u20ac"], [5, 12])])
+    (["5,- \u20ac", "12,- \u20ac"], [5, 12])])
 def test_numbers_as_pages_write_them(texts, nums):
     assert amounts(texts)[0] == nums
 
 
 @pytest.mark.parametrize("texts", [["1.234", "5.678"], ["\u00a35", "$6"], ["3 kg", "500 g"], ["$5 $7", "$6 $9"], ["2h 5m", "1h 7m"],
                                    ["From $5", "$6"], ["$5", "Sold out"], ["1.5", "1,5"], ["", ""], ["$25", "($120)"], ["($25)", "($120)"], ["25", "(120)"], ["$25", "$120-"], ["25 \u20ac", "\u2212 120 \u20ac"], ["$25", "$- 120"],
-                                   ["5% \u20139%", "5% \u201315%"], ["$50k \u2013$60k", "$50k \u2013$80k"], ["Basic \u2013$9", "Basic \u2013$15"], ["Balance $5", "Balance -$9"], ["- 5 kg", "- 7 kg"]])
+                                   ["5% \u20139%", "5% \u201315%"], ["$50k \u2013$60k", "$50k \u2013$80k"], ["Basic \u2013$9", "Basic \u2013$15"], ["Balance $5", "Balance -$9"], ["- 5 kg", "- 7 kg"],
+                                   ["-.50%", "2.00%"], ["\u2212,50", "2,00"], ["$25", "Owed ($120)"], ["$25", "$120 \u2212"], ["25", "(120)"], ["(12)", "(120)"]])
 def test_a_column_that_does_not_say_what_it_means_is_not_compared(texts):
     with pytest.raises(ValueError):
         amounts(texts)
@@ -60,7 +61,7 @@ def test_limits_order_and_ties():
     signed = [["a", "$25"], ["b", "-$120"], ["c", "$40"]]
     of = lambda *p: [r[0] for r in choose(signed, ["name", "price"], list(p), 1)[1]]  # noqa: E731
     assert of(pick("lowest")) == ["b"] and of(pick("highest")) == ["c"] and of(pick("more than", "-$50")) == ["a", "c"] and of(pick("less than", "0")) == ["b"]
-    for bad in (pick("less than", "20 kg"), pick("less than", "\u20ac20"), pick("less than", "cheap"), pick("less than", "1"), pick("lowest", by="weight")):
+    for bad in (pick("less than", "20 kg"), pick("less than", "\u20ac20"), pick("less than", "cheap"), pick("less than", "($50)"), pick("less than", "$50-"), pick("more than", "(50)"), pick("less than", "1"), pick("lowest", by="weight")):
         with pytest.raises(ValueError):
             left(bad)
 
@@ -170,7 +171,7 @@ def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     ("total", ["5 of 10", "6 of 10"], "11", None, None),
     ("total", ["5"], "5", None, None),
     ("total", ["$10", "-$4"], "$14", None, None),
-    ("total", ["$10", "-$4"], "-$6", None, None),
+    *(("total", ["$10", "-$4"], six, None, None) for six in ("-$6", "($6)", "$6-", "$6\u2212", "Total: ($6)")),
     ("difference", ["\u20115", "3"], "-8", ["-6", "3"], "-9"),
     ("total", ["$10", "-$4"], "$6", ["$10", "-$3"], "$7"),
     ("difference", ["5", "3"], "2:00", None, None),
