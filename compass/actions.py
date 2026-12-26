@@ -556,7 +556,20 @@ MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototyp
     window[k] = f.contentWindow[k]; mended = true; }
   f.remove(); return mended; }"""
 STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes(), signs()]; }"
-BATCH_STATE_JS = "() => [performance.timeOrigin, (" + STATE_JS + ")()]"
+# A private Playwright handle, never a window property. Read the entire current
+# state each time, but transfer the document text only on the initial comparison.
+BATCH_STATE_JS = """() => {
+  const read = """ + STATE_JS + """;
+  const first = read(), origin = performance.timeOrigin;
+  const same = (a, b) => a.length === b.length && a.every((row, i) =>
+    row.length === b[i].length && row.every((v, j) => v === b[i][j]));
+  return initial => {
+    if (initial) return [origin, first];
+    const [url, text, held, signs] = read();
+    return performance.timeOrigin === origin && url === first[0] && text === first[1]
+      && same(held, first[2]) && same(signs, first[3]);
+  };
+}"""
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
 SPEC_JS = "(i) => {" + _PRELUDE + r"""
@@ -1670,6 +1683,7 @@ class Tab:
         if self.confirm is not None:
             web._stops = self.stops  # before the page opens: it may send something by itself
         self._opened_at = time.monotonic()
+        self._batch_probe = None
         self.session = BrowserSession(web, url, settle=False, snapshot=False, init_script=_PLAIN_PAGE_JS)
         self.sent: list[str] = []
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
@@ -2211,15 +2225,30 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         if busy is None or self._start_origin is None or busy.sent or self.sent or self.downloads or self.dialogs:
             return False
+
         # Read identity and content in the same browser turn. Child frames have
         # independent document lifetimes, so leave them to ordinary replay.
-        snapshot = self.on(lambda p: p.evaluate(BATCH_STATE_JS) if len(p.frames) == 1 else None)
-        if not snapshot:
-            return False
-        origin, (url, body, held, signs) = snapshot
-        text = "\n".join(x for x in self._box_lines(held) + [body] + _sign_lines(signs) if x)
-        return (url == self.start_url and text == self.start_text and self.status() == 200 and not self.locked()
-                and self._start_origin == origin
+        def unchanged(page):
+            if len(page.frames) != 1:
+                return False
+            if self._batch_probe is not None:
+                return self._batch_probe.evaluate("probe => probe(false)") is True
+            probe = page.evaluate_handle(BATCH_STATE_JS)
+            origin, (url, body, held, signs) = probe.evaluate("probe => probe(true)")
+            text = "\n".join(x for x in self._box_lines(held) + [body] + _sign_lines(signs) if x)
+            if origin != self._start_origin or url != self.start_url or text != self.start_text:
+                probe.dispose()
+                return False
+            self._batch_probe = probe  # scoped to this tab; closing its context releases it
+            return True
+
+        try:
+            same = self.on(unchanged)
+        except Exception as exc:  # a reload destroys the handle, even at the same URL
+            if "context was destroyed" in str(exc) or "different context" in str(exc):
+                return False
+            raise
+        return (same and self.status() == 200 and not self.locked()
                 and time.monotonic() - self._opened_at < BATCH_PAGE_S
                 and not (busy or busy.sent or busy.next_page or self._pending or self.session.refresh or self.sent or self.downloads
                          or self._coming or self._lost or self.dialogs or self.account or getattr(self.web, "basic", None) or self.web._state))

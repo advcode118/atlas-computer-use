@@ -102,9 +102,23 @@ def test_batch_rejects_identical_reload_and_missing_tracker(site, monkeypatch):
         with monkeypatch.context() as patch:
             patch.setattr(tab.session, "_busy", None)
             assert not tab.batch_ready()
+        tab.on(lambda page: page.evaluate("document.querySelector('p').textContent = 'Rome: $22'"))
+        assert not tab.batch_ready()
         tab.on(lambda page: page.reload(wait_until="domcontentloaded"))
         tab.settle()
         assert tab.state() == (tab.start_url, tab.start_text)
+        assert not tab.batch_ready()
+    finally:
+        web.close()
+
+
+def test_shared_page_probe_checks_box_values_even_when_visible_text_is_unchanged(site):
+    srv = site(lambda *_: "<p>Currency converter</p><label>Result<input readonly value='100'></label>")
+    web = Web(srv.url, fresh=True)
+    try:
+        tab = Tab(web, srv.url + "/")
+        assert tab.batch_ready()
+        tab.on(lambda page: page.evaluate("document.querySelector('input').value = '105'"))
         assert not tab.batch_ready()
     finally:
         web.close()
