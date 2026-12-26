@@ -1757,7 +1757,9 @@ class ActionRunner:
                     return shown_as[0] is not None  # noqa: B023
                 if batch_ok:
                     tab.wait_until(comes, 4.0, quiet_s=1.2, still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()))  # a site that answers late costs less than another turn
-                got = shown_as[0] if shown_as[0] and shown_as[0][0] else None  # as it was seen: one of two may be gone a moment later
+                got = shown_as[0]
+                if got and (not got[0] or not comes(*tab.state()) or shown_as[0] != got):  # two fitted, though one may be gone by now, or two do now
+                    got = None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
                 if got and self._proven(tab, {"evidence": got[1], "answer": got[0]})[0]:

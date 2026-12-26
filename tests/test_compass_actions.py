@@ -1075,6 +1075,8 @@ def test_the_line_the_model_expects_is_read_only_when_beyond_doubt():
     assert expected_line("Subtotal {answer}", "$1.00", old, "Cart\nSubtotal:\n$18.50\nCheckout") == ("$18.50", "$18.50")
     assert expected_line("Total: {answer}", "$1.00", old, old) is None  # it was there before the steps
     assert expected_line("Total: {answer}", "$1.00", old, "Total: $18.50\nTotal: $20.00") == ("", "")  # two readings
+    assert expected_line("Total: {answer}", "$1.00", old, "Total: $0.00\nTotal: $20.00") == ("", "")  # one of them was there before
+    assert expected_line("Total: {answer}", "$1.00", old, "Total: $0.00\nTotal:\n$0.00") == ("$0.00", "Total: $0.00")  # both say the same, and one is new
     assert expected_line("Total: {answer}", "$1.00", old, "Total: unknown") is None  # no number
     crew = "Michael Bradsell\nEditor\nJim Howe\nFirst Assistant Editor\nEditor Emeritus"
     assert expected_line("{answer} Editor", "Jane Doe", old, crew) is None and expected_line("Editor {answer}", "Jane Doe", old, crew) is None  # set 26
