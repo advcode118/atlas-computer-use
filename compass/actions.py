@@ -423,7 +423,7 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
     if (t !== 'select' && (sp.role === 'combobox' || e.getAttribute('aria-haspopup') === 'listbox') &&  // not a box to type in, as for a search
       (t !== 'input' && t !== 'textarea' || e.readOnly || e.getAttribute('inputmode') === 'none' || e.offsetWidth < 40 || +getComputedStyle(e).opacity === 0)) o.list = true;
     const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
-    const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && !e.checkValidity());
+    const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && e.validity && !e.validity.valid);
     if (ariaInvalid || nativeInvalid) {
       let msg = norm(e.validationMessage || '');
       const errId = e.getAttribute('aria-errormessage') || e.getAttribute('aria-describedby') || '';
@@ -2026,8 +2026,8 @@ class Tab:
         return self._reading(lambda tab: self._observe_on(tab, mark=True))
 
     def observe_readonly(self) -> dict[str, Any]:
-        """Pure read-only observation (no DOM marking, frame-map mutation, or visual-lease updates)."""
-        return self._reading(lambda tab: self._observe_on(tab, mark=False))
+        """Pure read-only observation (no DOM marking, frame-map mutation, MEND_JS injection, or visual-lease updates)."""
+        return self.on(lambda tab: self._observe_on(tab, mark=False))
 
     def _box_lines(self, held: list) -> list[str]:
         """What the text boxes hold, as lines of the page: ``Box "Result": SGk=``. Not what this run typed itself, which a

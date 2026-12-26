@@ -437,10 +437,9 @@ class ActionRunner:
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
         self._early: list[tuple[tuple, Future]] = []  # what was asked about the page while it was still watched, and the replies
-        self._spec_act: list[tuple[int, Future]] = []  # (prompt_chars, future) for spend accounting of speculative act turns
-        self._spec_act_waste = 0
-        self._spec_pick: list[tuple[str, Future]] = []  # (payload_json, future) for speculative _which pick calls
-        self._spec_pick_waste = 0
+        self._spec_act: list[tuple[int, Future, list[bool]]] = []  # (prompt_chars, future, [metered]) for exact-once spend accounting
+        self._spec_pick: list[tuple[str, Future, list[bool]]] = []  # (payload_json, future, [metered]) for speculative _which picks
+        self._spec_waste = 0  # shared per-run discarded speculative call budget across act + pick
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
         self.effort = effort
         self.max_turns = max_turns
@@ -460,9 +459,8 @@ class ActionRunner:
         self._given = dict(given or {})
         self._early = []
         self._spec_act = []
-        self._spec_act_waste = 0
         self._spec_pick = []
-        self._spec_pick_waste = 0
+        self._spec_waste = 0
         started = time.monotonic()
         deadline = started + max_time_s
         meter = _Meter()
@@ -997,7 +995,7 @@ class ActionRunner:
                 else:
                     pick_miss = None
                     miss_fired = False
-                    if who and pick and not step.get("commits") and self._spec_pick_waste < MAX_SPEC_WASTE:
+                    if who and pick and not step.get("commits") and self._spec_waste < MAX_SPEC_WASTE:
                         pick_kw = getattr(pick, "keywords", None) or {}
                         if all(k in pick_kw for k in ("task", "meter", "deadline")):
                             def _on_miss(t: Tab, _sp: dict) -> None:
@@ -1012,14 +1010,17 @@ class ActionRunner:
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
                     ok, why, info = do(step, on_miss=pick_miss)
                     if ok and miss_fired:
-                        self._spec_pick_waste += 1  # deterministic resolution won; count wasted speculative pick
-                    if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits") and (
-                            it := pick(tab, skill["steps"][i], values)):
-                        step = it
-                        ok, why, info = do(step)
-                        info["how"] = "asked which"
-                        if ok:
-                            tab.picked[i] = (who, step)
+                        self._spec_waste += 1  # deterministic resolution won; count wasted speculative pick
+                    if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
+                        it = pick(tab, skill["steps"][i], values)
+                        if it:
+                            step = it
+                            ok, why, info = do(step)
+                            info["how"] = "asked which"
+                            if ok:
+                                tab.picked[i] = (who, step)
+                    elif not ok and miss_fired:
+                        self._spec_waste += 1
                 landed = info.pop("landed", None) or landed
                 asis = asis and ok and bool(info.get("stood"))
                 if asis and i == len(skill["steps"]) - 1:  # the page came as the steps leave it: what it showed from the start is the answer to them
@@ -1201,27 +1202,45 @@ class ActionRunner:
 
     def _pick_early(self, tab: Tab, step: dict, values: dict[str, str], *, task: str, meter, deadline: float) -> bool:
         """Speculatively start ``_which`` while deterministic resolution keeps polling; deterministic match always wins."""
-        if self._spec_pick_waste >= MAX_SPEC_WASTE or deadline - time.monotonic() < 8:
+        from compass.engine import _Meter
+
+        if self._spec_waste >= MAX_SPEC_WASTE or deadline - time.monotonic() < 8:
             return False
         tab.words = task_words(task)
         obs = tab.observe_readonly()
         near, payload = self._pick_payload(task, step, values, obs)
-        if not near or not payload or any(k == payload for k, _ in self._spec_pick):
+        if not near or not payload or any(k == payload for k, _, _ in self._spec_pick):
             return False
         reply: Future = Future()
+        metered = [False]
+        caller_ctx = contextvars.copy_context()
 
         def ask() -> None:
+            local_meter = _Meter()
             try:
-                reply.set_result(self.eng._call_llm(
-                    meter, system=PICK_SYSTEM, max_out=300, effort="low", tag="act_pick",
+                res = self.eng._call_llm(
+                    local_meter, system=PICK_SYSTEM, max_out=300, effort="low", tag="act_pick",
                     deadline=deadline, most_s=SHORT_S, json_schema=PICK_SCHEMA, schema_name="pick",
                     messages=[{"role": "user", "content": payload}],
-                ))
+                )
+                with meter.lock:
+                    if not metered[0]:
+                        metered[0] = True
+                        meter.calls += local_meter.calls
+                        meter.usd += local_meter.usd
+                        meter.model_s += local_meter.model_s
+                reply.set_result(res)
             except Exception as exc:  # noqa: BLE001
+                with meter.lock:
+                    if not metered[0]:
+                        metered[0] = True
+                        meter.calls += local_meter.calls
+                        meter.usd += local_meter.usd
+                        meter.model_s += local_meter.model_s
                 reply.set_exception(exc)
 
-        self._spec_pick.append((payload, reply))
-        threading.Thread(target=contextvars.copy_context().run, args=(ask,)).start()
+        self._spec_pick.append((payload, reply, metered))
+        threading.Thread(target=caller_ctx.run, args=(ask,), daemon=False).start()
         return True
 
     def _which(self, tab: Tab, step: dict, values: dict[str, str], *, task: str, trace: Trace, meter, deadline: float) -> dict | None:
@@ -1231,10 +1250,12 @@ class ActionRunner:
         obs = tab.observe()
         near, payload = self._pick_payload(task, step, values, obs)
         if not near:
+            if self._spec_pick:
+                self._spec_waste += 1
             return None
-        early = next((fut for k, fut in reversed(self._spec_pick) if k == payload), None)
+        early = next((fut for k, fut, _ in reversed(self._spec_pick) if k == payload), None)
         if early is None and self._spec_pick:
-            self._spec_pick_waste += 1
+            self._spec_waste += 1
         t0, el = time.monotonic(), None
         try:
             reply = early.result() if early is not None else self.eng._call_llm(
@@ -1648,12 +1669,12 @@ class ActionRunner:
             deadline += self._take_waited()
             if deadline - time.monotonic() < 8:
                 if spec_cand is not None:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
                 trace.failure = "timeout"
                 break
             if tab.strayed:  # a list could not be read to its end, and the page stands somewhere in the middle of it
                 if spec_cand is not None:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
                 trace.failure = "list_not_whole"
                 break
             try:
@@ -1662,7 +1683,7 @@ class ActionRunner:
                 trace.record_phase("observe", time.monotonic() - t_obs)
             except Exception as exc:  # noqa: BLE001
                 if spec_cand is not None:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
                 if not tab.is_alive():
                     trace.failure = "session_lost"
                 else:
@@ -1670,13 +1691,13 @@ class ActionRunner:
                 break
             if why := turned_away(obs, tab.status()):
                 if spec_cand is not None:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
                 trace.failure = "external"
                 trace.outcome = "human_check"
                 return {"ok": False, "why": why}
             if tab.locked():
                 if spec_cand is not None:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
                 trace.failure, trace.outcome = "external", "signed_out"
                 return {"ok": False, "why": sessions.locked(tab)}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
@@ -1702,7 +1723,7 @@ class ActionRunner:
             before = len(recorded)
             if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
                 if spec_cand is not None:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
                 trace.failure = "stuck"
                 break
             msg = [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
@@ -1739,7 +1760,7 @@ class ActionRunner:
                     spec_future = cand_fut
                     used_spec = True
                 else:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
             t0 = time.monotonic()
             try:
                 if spec_future is not None:
@@ -1812,23 +1833,30 @@ class ActionRunner:
                 and not gap
                 and not data.get("expect")
                 and bool(batch_steps)
-                and self._spec_act_waste < MAX_SPEC_WASTE
+                and self._spec_waste < MAX_SPEC_WASTE
                 and turn + 1 < self.max_turns
                 and deadline - time.monotonic() >= 10
                 and batch_steps[-1].get("verb") not in ("wait", "scroll", "keep", "upload", "click_at")
             )
+            # Capture runner thread's contextvars before entering Playwright's daemon thread.
+            caller_ctx = contextvars.copy_context() if can_spec else None
 
-            def _spec_start(snap: dict[str, Any], pred_row: dict[str, Any], url_before: str) -> None:
-                if spec_box or self._spec_act_waste >= MAX_SPEC_WASTE:
+            def _spec_start(snap: dict[str, Any], pred_row: dict[str, Any] | None, url_before: str) -> None:
+                from compass.engine import _Meter
+
+                if spec_box or self._spec_waste >= MAX_SPEC_WASTE:
                     return
                 if turned_away(snap, tab.status()) or tab.locked() or deadline - time.monotonic() < 10:
                     return
-                snap_url = str(snap.get("url") or "")
-                pred_line = (
-                    f"- {_describe(pred_row)} -> ok"
-                    + (f"; now at {snap_url}" if snap_url and snap_url != url_before else "")
-                )
-                pred_hist = [*history, pred_line]
+                if pred_row is None:
+                    pred_hist = list(history)  # already appended to history (e.g. post-fill settle)
+                else:
+                    snap_url = str(snap.get("url") or "")
+                    pred_line = (
+                        f"- {_describe(pred_row)} -> ok"
+                        + (f"; now at {snap_url}" if snap_url and snap_url != url_before else "")
+                    )
+                    pred_hist = [*history, pred_line]
                 pred_msg = [
                     f"TASK: {task}",
                     f"START: {url}",
@@ -1840,21 +1868,36 @@ class ActionRunner:
                 pred_prompt = "\n\n".join(pred_msg)
                 pred_sig = self._el_sig(snap)
                 fut: Future = Future()
+                metered = [False]
 
                 def ask() -> None:
+                    local_meter = _Meter()
                     try:
-                        fut.set_result(self.eng._call_llm(
-                            meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": pred_prompt}],
+                        res = self.eng._call_llm(
+                            local_meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": pred_prompt}],
                             max_out=4000, effort=self.effort, tag="act", deadline=deadline,
                             most_s=TABLE_S if several.asked(task) else TURN_S,
                             json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True,
-                        ))
+                        )
+                        with meter.lock:
+                            if not metered[0]:
+                                metered[0] = True
+                                meter.calls += local_meter.calls
+                                meter.usd += local_meter.usd
+                                meter.model_s += local_meter.model_s
+                        fut.set_result(res)
                     except Exception as exc:  # noqa: BLE001
+                        with meter.lock:
+                            if not metered[0]:
+                                metered[0] = True
+                                meter.calls += local_meter.calls
+                                meter.usd += local_meter.usd
+                                meter.model_s += local_meter.model_s
                         fut.set_exception(exc)
 
-                self._spec_act.append((len(pred_prompt), fut))
+                self._spec_act.append((len(pred_prompt), fut, metered))
                 spec_box.append((pred_prompt, pred_sig, fut))
-                threading.Thread(target=contextvars.copy_context().run, args=(ask,)).start()
+                threading.Thread(target=caller_ctx.run, args=(ask,), daemon=False).start()
 
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history,
                                              on_still=_spec_start if can_spec else None)
@@ -1862,7 +1905,7 @@ class ActionRunner:
                 if batch_ok and not stop:
                     pending_spec = spec_box[0]
                 else:
-                    self._spec_act_waste += 1
+                    self._spec_waste += 1
             if stop:
                 return stop
             done = [r["verb"] for r in recorded[rec_before:]]
@@ -1996,16 +2039,22 @@ class ActionRunner:
         )
 
     def _count_open(self, meter) -> None:
-        """An early or speculative question that is still on its way when the run ends costs money all the same."""
+        """An early or speculative question that is still on its way when the run ends costs money all the same (exact-once)."""
         for (task, done, (_, text)), reply in self._early:
             if not reply.done():
                 meter.add(calls=1, usd=price_usd(self.eng.model, (len(READ_SYSTEM + task + done) + min(len(text), READ_CHARS)) // 3, 60))
-        for prompt_chars, reply in self._spec_act:
-            if not reply.done():
-                meter.add(calls=1, usd=price_usd(self.eng.model, (len(ACT_SYSTEM) + prompt_chars) // 3, 180))
-        for payload, reply in self._spec_pick:
-            if not reply.done():
-                meter.add(calls=1, usd=price_usd(self.eng.model, (len(PICK_SYSTEM) + len(payload)) // 3, 40))
+        for prompt_chars, _reply, metered in self._spec_act:
+            with meter.lock:
+                if not metered[0]:
+                    metered[0] = True
+                    meter.calls += 1
+                    meter.usd += price_usd(self.eng.model, (len(ACT_SYSTEM) + prompt_chars) // 3, 180)
+        for payload, _reply, metered in self._spec_pick:
+            with meter.lock:
+                if not metered[0]:
+                    metered[0] = True
+                    meter.calls += 1
+                    meter.usd += price_usd(self.eng.model, (len(PICK_SYSTEM) + len(payload)) // 3, 40)
 
     def _look_once(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """Read the result with a small model call that sees only the page's text. It can only say "this line proves it",
@@ -2141,8 +2190,9 @@ class ActionRunner:
             if offers and recorded and recorded[-1]["verb"] == "fill" and batch_ok:
                 last_fill = recorded[-1]
                 tab.fresh_offers(str(last_fill.get("value") or ""))
+                # ``last_fill`` is already appended to ``history`` above; pass pred_row=None so it is not duplicated.
                 fill_cb = (
-                    (lambda snap: on_still(snap, last_fill, str(last_fill.get("url_before") or "")))
+                    (lambda snap: on_still(snap, None, str(last_fill.get("url_before") or "")))
                     if on_still is not None else None
                 )
                 tab.settle(quiet_ms=600, on_still=fill_cb)  # what a box suggests comes a moment after the typing, and whoever typed last wants to see it
@@ -3108,11 +3158,17 @@ class LiveActionSession:
         return (not self._closed) and self.tab.is_alive()
 
     def observe(self) -> dict[str, Any]:
+        self.runner._waited, self.runner._early = 0.0, []
+        self.runner._spec_act, self.runner._spec_pick, self.runner._spec_waste = [], [], 0
+
         if not self.is_alive():
             raise PageError("browser session is closed or lost")
         return self.tab.observe()
 
     def state(self) -> tuple[str, str]:
+        self.runner._waited, self.runner._early = 0.0, []
+        self.runner._spec_act, self.runner._spec_pick, self.runner._spec_waste = [], [], 0
+
         if not self.is_alive():
             raise PageError("browser session is closed or lost")
         return self.tab.state()
@@ -3173,6 +3229,9 @@ class LiveActionSession:
             self.eng._record(self.site, res)
             return res
 
+        self.runner._waited, self.runner._early = 0.0, []
+        self.runner._spec_act, self.runner._spec_pick, self.runner._spec_waste = [], [], 0
+
         if not self.is_alive():
             return result(
                 "session_lost",
@@ -3211,9 +3270,6 @@ class LiveActionSession:
         )
         if self.login is not None:
             trace.hide.extend(sessions.private_secrets(self.login))
-        self.runner._waited, self.runner._early = 0.0, []
-        self.runner._spec_act, self.runner._spec_act_waste = [], 0
-        self.runner._spec_pick, self.runner._spec_pick_waste = [], 0
 
         if is_private:
             if gone := self.runner._ended(self.tab, self.login, cur_url or self.start_url, notes, trace, result, account=self.expected_account):
@@ -3284,6 +3340,9 @@ class LiveActionSession:
         Stops safely on user cancel (``cancelled``), site mismatch (``site_mismatch``), wrong account
         (``wrong_account``), or lost browser/worker (``session_lost``). Never saves unverified state.
         """
+        self.runner._waited, self.runner._early = 0.0, []
+        self.runner._spec_act, self.runner._spec_pick, self.runner._spec_waste = [], [], 0
+
         if not self.is_alive():
             return {"ok": False, "status": "session_lost", "reason": "worker or browser tab was lost; cannot resume"}
         want_acct = (expected_account or self.expected_account).strip()

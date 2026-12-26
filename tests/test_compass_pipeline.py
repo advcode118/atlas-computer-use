@@ -270,3 +270,57 @@ def test_pipelined_pick_overlaps_miss_wait_and_deterministic_always_wins(tmp_pat
     finally:
         web.close()
     eng.close()
+
+
+def test_post_fill_speculation_hits_inherits_caller_context_and_invalid_input_stays_quiet(tmp_path, shop, page):  # noqa: F811
+    """Post-fill settle speculation does not duplicate history lines (spec_hit=True), runs non-daemon with caller
+    contextvars, and observe_readonly() never dispatches DOM 'invalid' events."""
+    import contextvars
+
+    page(
+        "/form-spec",
+        "<h1>Search</h1>"
+        "<input id='q' aria-label='Query' required>"
+        "<p id='out'></p><p id='inv'>invalid_events=0</p>"
+        "<script>"
+        "let inv=0; document.getElementById('q').addEventListener('invalid', ()=>{ inv++; document.getElementById('inv').textContent='invalid_events='+inv; });"
+        "document.getElementById('q').addEventListener('input', ()=>{ document.getElementById('out').textContent='Found: '+document.getElementById('q').value; });"
+        "</script>",
+    )
+    url = f"{shop.url}/form-spec"
+    tag_var: contextvars.ContextVar[str] = contextvars.ContextVar("tag_var", default="unset")
+    seen_ctx: list[tuple[str, bool]] = []
+
+    def complete(**kw):
+        prompt = kw["messages"][0]["content"]
+        seen_ctx.append((tag_var.get(), threading.current_thread().daemon))
+        if "DONE SO FAR:" not in prompt:
+            line = next(x for x in prompt.split("\n") if '"Query"' in x)
+            el_id = int(line[1:line.index("]")])
+            return {
+                "json": {
+                    "note": "Type Kettle",
+                    "then": {"steps": [{"verb": "fill", "el": el_id, "value": "Kettle"}], "expect": "", "answer": "", "last": False, "params": []},
+                },
+                "attempts": 1, "usd": 0.0,
+            }
+        assert "Found: Kettle" in prompt
+        assert "invalid_events=0" in prompt
+        # Verify the fill line was NOT duplicated in DONE SO FAR
+        assert prompt.count('fill textbox "Query" = "Kettle"') == 1
+        return {
+            "json": {"note": "Read result", "then": {"answer": "Kettle", "evidence": "Found: Kettle", "params": []}},
+            "attempts": 1, "usd": 0.0,
+        }
+
+    eng = _eng(tmp_path, complete)
+    tok = tag_var.set("caller-scope")
+    try:
+        r = eng.act(f"On {url} type Kettle into Query and report what is Found", url, fallback=False)
+    finally:
+        tag_var.reset(tok)
+    assert r.ok and r.answer == "Kettle", r
+    turns = r.metadata["trace"]["turns"]
+    assert any(t.get("spec_hit") for t in turns), turns
+    assert all(val == "caller-scope" and not is_daemon for val, is_daemon in seen_ctx), seen_ctx
+    eng.close()
