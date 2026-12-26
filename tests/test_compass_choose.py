@@ -110,6 +110,21 @@ def test_a_pick_without_the_list_is_asked_for_again(tmp_path, shop, page):  # no
     eng.close()
 
 
+@pytest.mark.parametrize("texts, how, value, want", [
+    (["$25", "-$120", "$40"], "lowest", "", ["-$120"]), (["$25", "-$120", "$40"], "highest", "", ["$40"]),
+    (["$25", "\u2212$120.50", "$40"], "less than", "30", ["$25", "\u2212$120.50"]), (["US$25", "-US$120"], "more than", "100", None),
+    (["USD 25", "-USD 120"], "lowest", "", ["-USD 120"]), (["$0", "-$5", "$3", ""], "lowest", "", ["-$5"]),
+    (["-$25", "-$120", "$0"], "highest", "", ["-$120"]),  # a list of what was spent: the largest payment, as before
+    (["$5 - $9", "$5 - $7"], "lowest", "", ["$5 - $7"]), (["25", "-120"], "lowest", "", ["-120"])])
+def test_a_minus_before_the_currency_counts_beside_amounts_above_zero(texts, how, value, want):
+    rows = [[t] for t in texts]
+    if want is None:
+        with pytest.raises(ValueError, match="fits"):
+            choose(rows, ["price"], [{"by": "price", "how": how, "value": value}], 1)
+    else:
+        assert [r[0] for r in choose(rows, ["price"], [{"by": "price", "how": how, "value": value}], 1)[1]] == want
+
+
 def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     rows = things(1, 23)
     paged(page, "/l", rows[:10], rows[10:20], rows[20:])
