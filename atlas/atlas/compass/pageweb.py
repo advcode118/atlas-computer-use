@@ -276,6 +276,8 @@ class BrowserThread:
         self._page_guards: dict[object, object] = {}
         self._tab_popups: dict[object, list[object]] = {}
         self._current_tab = None
+        self._pump_lock = threading.Lock()
+        self._pump_tabs: list[object] = []
         self.warm_reuses = 0
         self._thread = threading.Thread(target=self._loop, daemon=True, name="atlas-pilot-browser")
         self._thread.start()
@@ -352,18 +354,56 @@ class BrowserThread:
             try:
                 pw = driver.start()
             except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
-                (again or self._jobs.get())[1].set_exception(exc)
+                item = again or self._jobs.get()
+                if item is not None:
+                    item[1].set_exception(exc)
                 again = None
                 continue
             again = self._serve(pw, again)
             with contextlib.suppress(Exception):
                 pw.stop()
 
+    def register_pump(self, tab) -> None:
+        """Allow Playwright's event loop to pump pending network events for ``tab`` while this thread is otherwise idle."""
+        with self._pump_lock:
+            if tab not in self._pump_tabs:
+                self._pump_tabs.append(tab)
+                self._jobs.put(None)  # wake blocked _jobs.get() so pumping starts immediately
+
+    def unregister_pump(self, tab) -> None:
+        with self._pump_lock:
+            if tab in self._pump_tabs:
+                self._pump_tabs.remove(tab)
+
     def _serve(self, pw, again):
         """Do one job after another. When no browser can be started any more, give back the job that found it so."""
         browser = None
         while True:
-            fn, future = job = again or self._jobs.get()
+            if again is not None:
+                job = again
+            else:
+                with self._pump_lock:
+                    has_pump = len(self._pump_tabs) == 1
+                try:
+                    job = self._jobs.get(timeout=0.04 if has_pump else None)
+                except queue.Empty:
+                    if browser is not None and browser.is_connected():
+                        # Only pump when this BrowserThread has exclusive single-session ownership (load == 1)
+                        # so events of unrelated/signed-in/approved sessions on a saturated worker are never advanced.
+                        with self._pool_lock:
+                            exclusive = self.load == 1
+                        with self._pump_lock:
+                            pump_tab = self._pump_tabs[0] if (exclusive and len(self._pump_tabs) == 1) else None
+                        if pump_tab is not None:
+                            try:
+                                if not pump_tab.is_closed():
+                                    pump_tab.wait_for_timeout(15)
+                            except Exception:  # noqa: BLE001
+                                pass
+                    continue
+                if job is None:
+                    continue
+            fn, future = job
             try:
                 if browser is None or not browser.is_connected():
                     self._warm_context = None
@@ -957,15 +997,18 @@ class _Busy(set):
         self.answered.pop(request, None)
 
     def loading(self, site: str = "") -> bool:
-        """Is anything still loading, or anything from ``site``?"""
+        """Is anything still loading for the current document (excluding requests from a replaced document)?"""
         now = time.monotonic()
-        return any(now - t < self.POLL_S and (not site or registrable(urlsplit(r.url).hostname or "") == site)
-                   for r, t in list(self.begun.items()))
+        return any(
+            now - t < self.POLL_S and t >= self.new_page and (not site or registrable(urlsplit(r.url).hostname or "") == site)
+            for r, t in list(self.begun.items())
+        )
 
 
 def _loading(tab) -> _Busy:
     """The data requests a page is still waiting for, kept up to date while it is open."""
     busy = _Busy()
+    document_response = 0.0
 
     def begun(request):
         if request.resource_type in ("xhr", "fetch"):
@@ -980,12 +1023,20 @@ def _loading(tab) -> _Busy:
     tab.on("request", begun)
 
     def answered(response):
+        nonlocal document_response
         request = response.request
-        if busy.next_page.pop(request, None) is not None:
-            busy.new_page = time.monotonic()
+        if busy.next_page.pop(request, None) is not None and not 300 <= response.status < 400 and response.status not in (204, 205):
+            document_response = time.monotonic()
         if request in busy.begun:
             busy.answered[request] = time.monotonic()
+
+    def doc_loaded():
+        # Only a replacement document retires old requests. Inline scripts can
+        # start fetching its data between the response and DOMContentLoaded.
+        busy.new_page = document_response
+
     tab.on("response", answered)
+    tab.on("domcontentloaded", doc_loaded)
     tab.on("requestfinished", ended)
     tab.on("requestfailed", ended)
     return busy
@@ -1063,6 +1114,7 @@ class BrowserSession:
         self._closed = False
         self._stuck = False  # the page froze: nothing more is asked of it
         self._touched = False  # whether the program clicked or typed on the page now open
+        self._private = bool(getattr(web, "_state", None) is not None or getattr(web, "basic", None) is not None)
         self._status = 200
         self.locked = False
         self._refusals: list[str] = []  # sends refused in this tab and not yet reported
@@ -1212,10 +1264,34 @@ class BrowserSession:
         self._refused()
         return self._web._log(page)
 
+    @contextlib.contextmanager
+    def pump_during_idle(self):
+        """Pump Playwright network events while an exclusively owned public, signed-out, read-only tab waits on inference."""
+        eligible = (
+            not self._closed
+            and not self._stuck
+            and not self._private
+            and getattr(self, "_tab", None) is not None
+            and getattr(self._web, "_state", None) is None
+            and getattr(self._web, "basic", None) is None
+            and getattr(self._web, "confirm", None) is None
+            and not getattr(self._web, "_approved", False)
+        )
+        tab = getattr(self, "_tab", None) if eligible else None
+        if tab is not None:
+            self._thread.register_pump(tab)
+        try:
+            yield
+        finally:
+            if tab is not None:
+                self._thread.unregister_pump(tab)
+
     def close(self) -> None:
         """Close the tab (keeping the shared warm context alive). Safe to call twice."""
         if not self._closed:
             self._closed = True
+            if getattr(self, "_tab", None) is not None:
+                self._thread.unregister_pump(self._tab)
             shut = lambda _b: _close_tab(self._tab, self._own_context, self._thread, self._web._approved)  # noqa: E731
             try:
                 if self._stuck:

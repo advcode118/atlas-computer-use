@@ -1417,7 +1417,8 @@ class ActionRunner:
                         return {"ok": False, "why": "answer_missing", "failed_at": i, "trace": leg_trace,
                                 "tab": leg_tab if is_final else None, "kept": list(leg_tab.kept), "picked": dict(leg_tab.picked)}
                     try:
-                        if step["verb"] == "wait" and self._ready(leg_tab, steps, i, values):
+                        ready_ok, ready_spent = self._ready(leg_tab, steps, i, values) if step["verb"] == "wait" else (False, 0.0)
+                        if ready_ok:
                             ok, why, info = True, "", {"how": "no need to wait"}
                         elif step.get("of") and not leg_tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
                             ok, why, info = False, "list_changed", {}
@@ -1426,7 +1427,7 @@ class ActionRunner:
                         else:
                             do = functools.partial(run_step, leg_tab, values=values, check=True, branches=[],
                                                    ids_follow=follow, landed=landed, prev=steps[i - 1] if i else None,
-                                                   cleared=False)
+                                                   cleared=False, waited=ready_spent > 0)
                             ok, why, info = do(step)
                             if not ok and why in ("target_missing", "target_ambiguous") and who and is_final and pick and (
                                     it := pick(leg_tab, steps[i], values)):
@@ -1698,7 +1699,8 @@ class ActionRunner:
                 trace.sent = list(tab.sent)
                 return tab, False, "answer_missing", None, "", skill
             try:
-                if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
+                ready_ok, ready_spent = self._ready(tab, skill["steps"], i, values) if step["verb"] == "wait" else (False, 0.0)
+                if ready_ok:
                     ok, why, info = True, "", {"how": "no need to wait"}
                 elif step.get("of") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
                     ok, why, info = False, "list_changed", {}
@@ -1720,7 +1722,7 @@ class ActionRunner:
                             pick_miss = _on_miss
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
-                                           cleared=bool(step.get("commits")))  # yes was said to these before the start
+                                           waited=ready_spent > 0, cleared=bool(step.get("commits")))  # yes was said to these before the start
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
@@ -2070,30 +2072,32 @@ class ActionRunner:
         return (answer, line) if answer is not None else None
 
     @staticmethod
-    def _ready(tab: Tab, steps: list[dict], i: int, values: dict) -> bool:
-        """A pause the model took before opening what the task names: over as soon as that is there."""
+    def _ready(tab: Tab, steps: list[dict], i: int, values: dict) -> tuple[bool, float]:
+        """A pause the model took before opening what the task names: over as soon as that is there.
+        Returns ``(ready, spent_s)`` so a timeout carries elapsed wait into ``run_step`` instead of waiting twice."""
         after = steps[i + 1] if i + 1 < len(steps) else {}
         name = str((after.get("target") or {}).get("name") or "")
         if after.get("verb") not in ("click", "fill", "choose", "check", "uncheck") or not after.get("target") or after.get("commits") or i and steps[i - 1].get("commits"):
-            return False  # what was said yes to may still be on its way
+            return False, 0.0  # what was said yes to may still be on its way
         named = after["verb"] == "click" and "{" in name
         spec = fill_in(after["target"], values)
         spec["firm"] = {"name": [str(v) for n, v in values.items() if "{" + n in name]}
         most = re.sub(r"[^\d.]", "", str(steps[i].get("value") or "")) or "1"
-        end = time.monotonic() + min(5.0, float(most))
-        face, since = "", time.monotonic()
+        t0 = time.monotonic()
+        end = t0 + min(5.0, max(0.2, float(most)))
+        face, since = "", t0
         while time.monotonic() < end:
             if tab.resolve(spec).get("ok"):
                 if named:
-                    return True
+                    return True, time.monotonic() - t0
                 # any page may have such a button ("Next"): the page must also have come to rest
                 now = tab.state()[1]
                 if now != face:
                     face, since = now, time.monotonic()
                 elif time.monotonic() - since > 0.4 and not tab.loading():
-                    return True
+                    return True, time.monotonic() - t0
             tab.on(lambda t: t.wait_for_timeout(100))
-        return False
+        return False, time.monotonic() - t0
 
     @staticmethod
     def _out_of_the_way(tab: Tab, steps: list[dict], i: int, values: dict) -> bool:
@@ -2509,13 +2513,14 @@ class ActionRunner:
                     self._spec_waste += 1
             t0 = time.monotonic()
             try:
-                if spec_future is not None:
-                    reply = spec_future.result()
-                else:
-                    reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
-                                               max_out=4000, effort=self.effort, tag="act", deadline=deadline,
-                                               most_s=TABLE_S if several.asked(task) else TURN_S,
-                                               json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
+                with tab.pump_while_thinking():
+                    if spec_future is not None:
+                        reply = spec_future.result()
+                    else:
+                        reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
+                                                   max_out=4000, effort=self.effort, tag="act", deadline=deadline,
+                                                   most_s=TABLE_S if several.asked(task) else TURN_S,
+                                                   json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
@@ -4310,6 +4315,8 @@ class LiveActionSession:
             }
 
         target_url = (url or self.url or self.start_url).strip()
+        # The context can keep cookies even when reload or validation fails.
+        self.tab.session._private = True
         try:
             def _apply_and_reload(page):
                 ctx = page.context

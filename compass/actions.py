@@ -2161,6 +2161,13 @@ class Tab:
         except Exception:  # noqa: BLE001 - it is gone: say it cannot be reached
             return "?"
 
+    def pump_while_thinking(self):
+        """Pump Playwright's event loop while waiting on LLM inference for eligible public read-only tabs."""
+        if getattr(self, "account", ""):
+            return contextlib.nullcontext()
+        pump = getattr(self.session, "pump_during_idle", None)
+        return pump() if callable(pump) else contextlib.nullcontext()
+
     def loading(self) -> bool:
         """Is the page still waiting for anything it asked for?"""
         busy = getattr(self.session, "_busy", None)
@@ -2429,7 +2436,7 @@ class Tab:
                 if self._of(loc, COVERED_JS):
                     loc.evaluate_handle(ITS_LABEL).as_element().click(timeout=3000)
                 else:
-                    self._click(loc, open_link)
+                    self._click(loc, open_link, busy=getattr(s, "_busy", None))
             elif verb == "double_click":
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
@@ -2707,7 +2714,7 @@ class Tab:
             raise PageError(f"the box now shows {' '.join(shown for _, shown in got)!r}")
 
     @staticmethod
-    def _click(loc: Any, go: Callable[[str], None] | None = None) -> None:
+    def _click(loc: Any, go: Callable[[str], None] | None = None, busy: Any = None) -> None:
         """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
         page = loc.page
         before = page.url
@@ -2722,13 +2729,19 @@ class Tab:
                 if to.startswith("http") and to.partition("#")[0] != before.partition("#")[0]:
                     go(to)
                     return
+        doc_before = busy.new_page if busy is not None else 0.0
         try:
             loc.click(timeout=1500)
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
             if "click action done" in msg:  # clicked; only the page it leads to is slow
+                # A same-URL postback can finish without changing the address.
                 with contextlib.suppress(Exception):
-                    page.wait_for_url(lambda u: u != before, timeout=4500, wait_until="commit")
+                    end_wait = time.monotonic() + 4.5
+                    while page.url == before and time.monotonic() < end_wait:
+                        if busy is not None and busy.new_page > doc_before:
+                            break
+                        page.wait_for_timeout(50)
                 return
             if "performing click" in msg:
                 raise  # it may have been clicked: never twice
@@ -3628,7 +3641,7 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False,
+             prev: dict | None = None, cleared: bool = False, waited: bool = False,
              on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
@@ -3712,10 +3725,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if not got2.get("ok"):
             return False, ("target_ambiguous" if got2.get("n", 0) > 1 else "target_missing"), info
         sel2 = got2["sel"]
-    if check and verb == "wait" and step.get("after"):
-        # Wait for what the wait was for. If that shows already it says nothing about what is still loading: take the time.
-        if check_after(step, *tab.state(), values, ids_follow):
-            tab.act(verb, "", step.get("value") or "")
+    if check and verb == "wait" and (waited or step.get("after")):
+        # Polling for the next target can spend the entire pause, but not waive its postcondition.
+        if not step.get("after") or check_after(step, *tab.state(), values, ids_follow):
+            if not waited:
+                tab.act(verb, "", step.get("value") or "")
             return True, "", info
         ok = tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S)
         return ok, "" if ok else "no_change", info
