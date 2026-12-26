@@ -42,6 +42,24 @@ def test_an_ambiguous_row_alone_needs_the_model(tmp_path, site):  # noqa: F811
     assert not rome.ok and rome.model_calls == 1 and actor.calls == 1
 
 
+def test_indexed_articles_need_a_column_convention_and_no_collision(tmp_path, site):  # noqa: F811
+    def serve(path, *_):
+        rows = "<tr><td>Globe (the)</td><td>$7</td><td>+$1</td></tr>"
+        if path != "/lone":
+            rows += "<tr><td>Regent (the)</td><td>$9</td><td>+$1</td></tr>"
+        if path == "/both":
+            rows += "<tr><td>Globe</td><td>$8</td><td>+$2</td></tr>"
+        return fares(rows)
+    srv = site(serve)
+    with closing(_eng(tmp_path, Actor([{"impossible": "unclear"}] * 2))) as eng:
+        task = "Tell me the fare for Globe"
+        got = eng.act(task, srv.url, fallback=False)
+        assert got.answer == "$7" and got.model_calls == 0 and "Globe (the)" in got.evidence[0].snippet
+        for path in ("/lone", "/both"):
+            got = eng.act(task, srv.url + path, fallback=False)
+            assert not got.ok and got.model_calls == 1
+
+
 @pytest.mark.parametrize("html", [
     fares(price="<s>$20</s>"),
     fares().replace("<td id=price>", "<td hidden>"),
@@ -87,3 +105,10 @@ def test_a_pending_price_refresh_finishes_before_batch_proof(tmp_path, site):  #
         results = eng.act_each(ASK, ["Paris", "Rome"], srv.url)
     assert [r.answer for r in results] == ["$42", "$31"]
     assert srv.log.count(("GET", "/price")) == 1
+
+
+def test_a_timer_can_change_a_price_without_a_pending_request(tmp_path, site):  # noqa: F811
+    srv = site(lambda *_: fares() + "<script>setTimeout(()=>price.textContent='$31',500)</script>")
+    with closing(_eng(tmp_path, Actor([{"impossible": "still changing"}]))) as eng:
+        got = eng.act(ASK.format(city="Rome"), srv.url, fallback=False)
+    assert not got.ok or got.answer == "$31"

@@ -19,8 +19,9 @@ def question(task: str, url: str) -> tuple[str, str] | None:
     if task[:3].lower() == "on " and task[3:].startswith(url + " "):
         task = task[len(url) + 4:]
     m = _QUESTION.fullmatch(task)
-    if not m or re.search(r"\b(?:and|or|then|not|except|excluding|before|after)\b", task, re.I) or re.search(
-            r"\b(?:of|for)\b", m[2], re.I):
+    if not m or re.search(r"\b(?:and|or|then|not|except|excluding|before|after)\b", task, re.I):
+        return None
+    if re.search(r"\b(?:of|for)\b", m[2], re.I):
         return None
     return _low(m[2]), _low(m[1])
 
@@ -42,7 +43,7 @@ _TABLES = "() => {" + _PRELUDE + r"""
       for (const c of r.cells) {
         if (c.rowSpan !== 1 || c.colSpan !== 1 || !shown(c) || c.innerText.length > 240 ||
             (!rows.length && c.tagName !== 'TH') || (rows.length && row.length && c.tagName !== 'TD' && !r.closest('tfoot')) ||
-            [c, ...c.querySelectorAll('*')].some(x => getComputedStyle(x).textDecorationLine.includes('line-through'))) return null;
+            [r,t,c, ...c.querySelectorAll('*')].some(x => getComputedStyle(x).textDecorationLine.includes('line-through'))) return null;
         row.push(norm(c.innerText));
       }
       if (r.parentElement.tagName === 'TFOOT' && row.every((v,i) => v === rows[0][i])) continue;
@@ -50,7 +51,23 @@ _TABLES = "() => {" + _PRELUDE + r"""
     }
     tables.push(rows);
   }
-  return [location.href, performance.timeOrigin, tables, window.__compassWrote?.at(-1)?.[0] || 0]; }"""
+  return [location.href, performance.timeOrigin, tables, window.__compassPlain === true]; }"""
+
+
+def _matches(tables: list, wanted: set[tuple[str, str]]):
+    for header, *rows in tables:
+        columns = list(map(_low, header))
+        # Some catalogues file the article last. A lone parenthetical may instead identify a variant.
+        indexed = len({r[0] for r in rows if r[0].endswith(" (the)")}) >= 2
+        for row in rows:
+            name = _low(row[0])
+            names = {name}
+            if indexed and row[0].endswith(" (the)"):
+                names.add(name.removesuffix(" (the)"))
+            for i in range(1, len(row)):
+                for n in names:
+                    if (n, columns[i]) in wanted:
+                        yield (n, columns[i]), row, header[i], row[i]
 
 
 class TableBatch:
@@ -69,11 +86,13 @@ class TableBatch:
         before = tab.on(lambda p: p.evaluate(_TABLES))
         if not before or not before[2] or urlsplit(before[0])[:2] != urlsplit(self.url)[:2]:
             return
-        if before[3]:
-            tab.on(lambda p: p.wait_for_timeout(REST_MS))
+        # A timer can replace the original value without ever making a network request.
+        began = time.monotonic()
         obs = tab.observe_readonly()
         if turned_away(obs, tab.status()):
             return
+        if not before[3]:
+            tab.on(lambda p: p.wait_for_timeout(max(0, REST_MS - (time.monotonic() - began) * 1000)))
         tab.catch_up()
         url, text = tab.state()
         if url != before[0] or tab.on(lambda p: p.evaluate(_TABLES)) != before:
@@ -85,21 +104,15 @@ class TableBatch:
         seen = set()
         answers = {}
         now = time.time()
-        for header, *rows in before[2]:
-            columns = list(map(_low, header))
-            for row in rows:
-                for i, value in enumerate(row[1:], 1):
-                    key = _low(row[0]), columns[i]
-                    if key not in self.wanted:
-                        continue
-                    if key in seen:
-                        answers.pop(key, None)
-                        continue
-                    seen.add(key)
-                    if is_empty_answer(value) or len(value) > 100 or " ".join(row) not in lines or re.fullmatch(
-                            r"(?:[-. ]+|loading.*|please wait.*|pending|unknown|n/?a)", value, re.I):
-                        continue
-                    snippet = f"{row[0]} | {header[i]}: {value}"
-                    answers[key] = value, PageEvidence(url=url, title="", status=200, opened_with="browser",
-                                                       snippet=snippet, captured_at=now)
+        for key, row, label, value in _matches(before[2], self.wanted):
+            if key in seen:
+                answers.pop(key, None)
+                continue
+            seen.add(key)
+            if is_empty_answer(value) or len(value) > 100 or " ".join(row) not in lines or re.fullmatch(
+                    r"(?:[-. ]+|loading.*|please wait.*|pending|unknown|n/?a)", value, re.I):
+                continue
+            snippet = f"{row[0]} | {label}: {value}"
+            answers[key] = value, PageEvidence(url=url, title="", status=200, opened_with="browser",
+                                               snippet=snippet, captured_at=now)
         self.answers = answers
