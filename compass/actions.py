@@ -1110,6 +1110,11 @@ def _clean(v: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"['\u2019]", "", str(v).lower())).strip("-")
 
 
+def _strip_edge_punct(token: str) -> str:
+    """Strip wrapping delimiters/trailing punctuation without corrupting leading decimals like '.125'."""
+    return token.lstrip("()[]{}\"' ,;:").rstrip("()[]{}\"'.,;:")
+
+
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
 AMOUNT = re.compile(r"\d+(?:[.,]\d+)? ?[^\W\d_]{1,5}")  # with its unit
 _PARTS: dict[str, Callable[[str], str]] = {
@@ -1124,8 +1129,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
     "one": lambda v: re.sub(r"(?<=ch|sh|ss)es$|(?<=x)es$|(?<=[^s])s$", "", v.strip()) if re.fullmatch(r"[^\W\d_]{4,}", v.strip()) else "",  # the "furlong" box for "7 furlongs"
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
-    "last": lambda v: (v.split() or [""])[-1].strip("()[]{}\"'.,;:"),
-    "first": lambda v: (v.split() or [""])[0].strip("()[]{}\"'.,;:"),
+    "last": lambda v: _strip_edge_punct((v.split() or [""])[-1]),
+    "first": lambda v: _strip_edge_punct((v.split() or [""])[0]),
     "count": counted,  # "82" for "82 kg"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
@@ -3536,8 +3541,10 @@ def bad_transform(skill: dict, values: dict[str, str]) -> bool:
         filled = fill_in(raw, values).strip()
         if not filled:
             return True
-        if (st.get("target") or {}).get("type") == "number" and not re.fullmatch(r"[-+]?\d+(?:[.,]\d+)?", filled):
-            return True
+        if (st.get("target") or {}).get("type") == "number":
+            norm = as_field("number", filled).strip()
+            if not re.fullmatch(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", norm):
+                return True
     return False
 
 

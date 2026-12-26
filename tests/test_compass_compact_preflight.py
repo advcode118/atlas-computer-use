@@ -22,6 +22,9 @@ def _eng(tmp_path, complete) -> Compass:
 def test_compact_intermediate_steps_schema_and_runtime_acceptance(tmp_path, shop, page):  # noqa: F811
     """ACT_SCHEMA accepts compact intermediate {"steps": [...]} without empty expect/answer/last/params boilerplate."""
     branches = ACT_SCHEMA["properties"]["then"]["anyOf"]
+    # Every anyOf branch must have a distinct first property key for OpenAI Structured Outputs strict-mode compatibility
+    first_keys = [next(iter(b["properties"])) for b in branches]
+    assert len(first_keys) == len(set(first_keys)), first_keys
     assert any(set(b["required"]) == {"steps"} and b["additionalProperties"] is False for b in branches)
     assert any({"steps", "expect", "answer", "last", "params"} <= set(b["required"]) for b in branches)
 
@@ -51,16 +54,19 @@ def test_compact_intermediate_steps_schema_and_runtime_acceptance(tmp_path, shop
     r = eng.act(f"On {url} click Next and report the Code", url, fallback=False)
     assert r.ok and r.answer == "COMPACT-7", r
     assert "learn" in r.metadata["trace"]["phases"]
-    assert r.metadata["trace"]["unaccounted_s"] >= 0.0
+    tr = r.metadata["trace"]
+    assert sum(tr["phases"].values()) <= tr["elapsed_s"] + 0.05
+    assert tr["unaccounted_s"] >= 0.0
     eng.close()
 
 
 def test_last_first_strips_wrapping_punctuation_and_bad_transform_preflight():
-    """{:last} and {:first} strip outer punctuation (e.g. 'Hobart (TAS 7000)' -> '7000') and bad_transform rejects invalid fills."""
+    """{:last} and {:first} strip outer delimiters without corrupting leading decimals, and bad_transform uses as_field."""
     assert fill_in("{loc:last}", {"loc": "Hobart (TAS 7000)"}) == "7000"
     assert fill_in("{loc:last}", {"loc": "Melbourne 3000"}) == "3000"
     assert fill_in("{loc:first}", {"loc": "(TAS) Hobart"}) == "TAS"
     assert fill_in("{name:last}", {"name": "Harry Kane"}) == "Kane"
+    assert fill_in("{rate:last}", {"rate": "Rate .125"}) == ".125"
 
     num_skill = {
         "steps": [
@@ -68,6 +74,10 @@ def test_last_first_strips_wrapping_punctuation_and_bad_transform_preflight():
         ],
     }
     assert not bad_transform(num_skill, {"loc": "Hobart (TAS 7000)"})
+    assert not bad_transform(num_skill, {"loc": "Rate .125"})
+    assert not bad_transform(num_skill, {"loc": "Total 1,200.50"})
+    assert not bad_transform(num_skill, {"loc": "Total 1,200,000"})
+    assert not bad_transform(num_skill, {"loc": "Scale 1e3"})
     assert bad_transform(num_skill, {"loc": "Hobart (TAS)"})  # "TAS" is non-numeric for type=number!
     assert bad_transform(
         {"steps": [{"verb": "fill", "target": {"role": "textbox", "name": "Rim"}, "value": "{size:n3of3}"}]},
@@ -128,7 +138,9 @@ def test_trace_phases_record_pick_and_read_without_double_counting(tmp_path, sho
     assert r1.ok and r1.answer == "$31.00"
     r2 = eng.act(f"On {url} what is the price of Toaster?", url, fallback=False)
     assert r2.ok and r2.answer == "$24.00"
-    phases = r2.metadata["trace"]["phases"]
+    tr2 = r2.metadata["trace"]
+    phases = tr2["phases"]
     assert phases.get("pick", 0.0) >= 0.1
-    assert r2.metadata["trace"]["unaccounted_s"] >= 0.0
+    assert sum(phases.values()) <= tr2["elapsed_s"] + 0.05
+    assert tr2["unaccounted_s"] >= 0.0
     eng.close()

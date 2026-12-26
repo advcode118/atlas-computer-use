@@ -165,9 +165,10 @@ _STEPS_SCHEMA = {"type": "array", "items": _obj(verb={"type": "string", "enum": 
     "click", "fill", "choose", "check", "uncheck", "press", "goto", "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag",
     "wait", "click_at", "double_click", "right_click", "keep"]}, el={"type": "integer"}, value=_TEXT)}
 # Every word of a reply takes time: intermediate steps omit empty expect/answer/last/params boilerplate.
+# Each anyOf branch starts with a distinct first key for OpenAI Structured Outputs strict-mode compatibility.
 ACT_SCHEMA = _obj(note=_TEXT, then={"anyOf": [
     _obj(steps=_STEPS_SCHEMA),
-    _obj(steps=_STEPS_SCHEMA, expect=_TEXT, answer=_TEXT, last={"type": "boolean"}, params=_TEXTS),
+    _obj(expect=_TEXT, answer=_TEXT, last={"type": "boolean"}, params=_TEXTS, steps=_STEPS_SCHEMA),
     _obj(answer=_TEXT, evidence=_TEXT, params=_TEXTS),
     _obj(table=several.SCHEMA, evidence=_TEXT, params=_TEXTS),
     _obj(**several.WORKED, evidence=_TEXT, params=_TEXTS),
@@ -537,7 +538,7 @@ class ActionRunner:
             like, skill = (skill, None) if how == "like" else (None, skill)
             if skill is not None:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
-                              planned_steps=len(skill["steps"]), private=login is not None)
+                              planned_steps=len(skill["steps"]), private=login is not None, began=t_route)
                 if login is not None:
                     trace.hide.extend(sessions.private_secrets(login))
                 trace.record_phase("route", route_s)
@@ -635,7 +636,7 @@ class ActionRunner:
             # 2. first visit
             if like:
                 notes["route"] = how
-            trace = Trace(mode="like" if like else "cold", planned_steps=len(like["plan"]) if like else 0, task_hash=key[:12], site=site, start_url=url, private=login is not None)
+            trace = Trace(mode="like" if like else "cold", planned_steps=len(like["plan"]) if like else 0, task_hash=key[:12], site=site, start_url=url, private=login is not None, began=t_route)
             if login is not None:
                 trace.hide.extend(sessions.private_secrets(login))
             trace.record_phase("route", route_s)
@@ -1624,12 +1625,13 @@ class ActionRunner:
                 # Only commit to the full 45s WAKE_S stall when the page shows active loading, navigation, waking text, or ticking updates.
                 t_wait = time.monotonic()
                 busy = getattr(tab.session, "_busy", None)
+                # Compare consecutive full tab.state() snapshots (not truncated obs text) so >200k-char static pages never look ticking.
+                raw_before = tab.state()[1]
                 waking = bool(
                     tab.loading()
                     or (busy is not None and busy.leaving())
-                    or _WAKING_RE.search(str(obs.get("text") or ""))
+                    or _WAKING_RE.search(raw_before)
                 )
-                raw_before = str(obs.get("text") or "")
 
                 def moved(most_s: float) -> bool:
                     nonlocal waking
