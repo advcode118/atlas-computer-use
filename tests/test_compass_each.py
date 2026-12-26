@@ -69,6 +69,25 @@ def test_exact_repeats_still_follow_the_named_row(tmp_path, site):  # noqa: F811
         assert not missing.ok and other.answer == "94" and not (missing.model_calls or other.model_calls)
 
 
+def test_same_value_in_other_rows_does_not_disqualify_a_named_cell(tmp_path, site):  # noqa: F811
+    stock = [("Red Widget", "17"), ("Blue Widget", "29"), ("Green Widget", "29")]
+
+    def products(*_):
+        return "<table><tr><th>Product</th><th>Stock</th><th>Depot</th></tr>" + "".join(
+            f"<tr><td><a href='#'>{name}</a></td><td>{n}</td><td>Central</td></tr>" for name, n in stock) + "</table>"
+
+    url = site(products).url + "/"
+    task = "How many units of {product} are in stock?"
+    actor = Actor([{"done": True, "answer": "17", "evidence": "Red Widget 17 Central", "params": {"product": "Red Widget"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        first, second = eng.act_each(task, ["Red Widget", "Blue Widget"], url)
+        assert first.learned and second.answer == "29" and not second.model_calls
+        assert "Blue Widget" in second.evidence[0].snippet
+        stock.append(("Green Widget", "38"))
+        ambiguous, = eng.act_each(task, ["Green Widget"], url, saved_only=True)
+        assert not ambiguous.ok
+
+
 def test_warm_workers_read_queued_items_from_fresh_tabs(tmp_path, site):  # noqa: F811
     cities = ["Rome", "Madrid", "Paris", "New York", "Sydney", "London", "Berlin", "Oslo"]
     fares = {city: f"${i}" for i, city in enumerate(cities, 11)}

@@ -2359,6 +2359,10 @@ class ActionRunner:
                 own = _low(tab.read_beside(str(values.get(way["param"]) or ""), way)) if way and not exact else ""
                 if own and own not in _low(line) and _low(answer) not in own:
                     return None, "", ""  # the card of what the task names says something else than this line does
+                # Both the line and the named cell agree. Other rows can legitimately
+                # have the same value; check ownership at this row, not every occurrence.
+                if own and own == _low(answer) and not skill.get("steps") and not spec.get("over") and not spec.get("headed"):
+                    return answer, line, "beside"
                 return answer, line, "line"
             # a table row known only by the data in it, or a line like others: the answer must also stand where it
             # stood, there or in the row that says what the task names
