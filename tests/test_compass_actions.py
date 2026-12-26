@@ -407,6 +407,15 @@ def test_a_row_known_by_a_name_is_not_read_by_its_place(tmp_path, shop):
     eng.close()
 
 
+def test_learning_prefers_a_whole_answer_over_part_of_a_name_or_code():
+    line = "Orange crate: OR"
+    spec = make_answer_spec("OR", line, line, {"fruit": "Orange"})
+    assert read_answer(spec, "Lemon crate: LE", {"fruit": "Lemon"})[0] == "LE"
+    line = "Bin A4 contains 4 cartons"
+    spec = make_answer_spec("4", line, line, {})
+    assert read_answer(spec, "Bin A4 contains 9 cartons", {})[0] == "9"
+
+
 def test_part_of_a_number_is_no_proof(tmp_path, shop):
     """A quote that ended in "1" was found in the page's "Ammo loaded: 16"."""
     assert whole_at("1", "Ammo loaded: 16") == -1 and whole_at("849 m", "8,849 m") == -1 and whole_at("8", "8,849 m") == -1

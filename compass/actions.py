@@ -3889,18 +3889,22 @@ def _context_rx(template: str, values: dict[str, str], *, vary: bool, side: str,
 _PINNED = re.compile(r"/\d+/[^/?]*\{\w+(?::\w+)?\}[^/?]*/?(?:[?#]|$)|/\d+[-_.]\{\w+(?::\w+)?\}|\{\w+(?::\w+)?\}[-_.](?:\w-?)?\d+(?:[/?.]|$)")
 
 
-def whole_at(part: str, line: str) -> int:
+def whole_at(part: str, line: str, *, prefer_word: bool = False) -> int:
     """Where ``part`` stands in ``line`` without cutting a number short ("1" is not in "Ammo: 16"), or -1."""
     part, line = _low(part), _low(line)
     group = bool(re.match(r"\d{3}(?!\d)", part))  # "849" in "8,849"
     at = line.find(part) if part else -1
+    first = -1
     while at >= 0:
         before, after = line[:at], line[at + len(part):]
         if not (part[0].isdigit() and re.search(r"\d,?$" if group else r"\d$", before)) and \
                 not (part[-1].isdigit() and re.match(r"\d|,\d{3}(?!\d)", after)):
-            return at
+            if not prefer_word or not part.isalnum() or not (before[-1:].isalnum() or after[:1].isalnum()):
+                return at
+            if first < 0:
+                first = at
         at = line.find(part, at + 1)
-    return -1
+    return first
 
 
 def cuts_a_word(part: str, line: str) -> bool:
@@ -3993,7 +3997,10 @@ def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, 
         next((x for x in _lines(final_text) if _low(evidence) and _low(evidence) in _low(x)), evidence)
     fresh = _low(line) not in {_low(x) for x in _lines(start_text)}
     if answer and _low(answer) in _low(line) and _low(answer) != _low(line):
-        i = max(whole_at(answer, line), 0) or _low(line).index(_low(answer))
+        # A short value can also occur inside the name or product code before it.
+        i = whole_at(answer, line, prefer_word=True)
+        if i < 0:
+            i = _low(line).index(_low(answer))
         pre, post = line[:i], line[i + len(answer):]
         if len(squash(pre)) + len(squash(post)) >= 3:
             spec = {"kind": "pattern", "pre": templatize(pre, params), "post": templatize(post, params),
