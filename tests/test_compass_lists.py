@@ -80,3 +80,57 @@ def test_an_option_that_deletes_is_not_chosen(tmp_path, shop, page):  # noqa: F8
     _go(eng, shop, "/post", "pick Delete account")
     assert "open the list and click it" in actor.seen[1] and "Gone" not in actor.seen[1], actor.seen[1][:1500]
     eng.close()
+
+
+def test_busy_click_handler_after_click_action_done_succeeds(tmp_path, shop, page):  # noqa: F811
+    """Click closes the menu, starts a navigation and blocks the main thread past the 1300 ms click timeout."""
+    page("/busy", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden></ul><script>
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); l.innerHTML = '<li role=option>France</li><li role=option>Peru</li>'; };
+      l.onclick = e => { const o = e.target.closest('[role=option]'); if (!o) return;
+        l.hidden = true; c.setAttribute('aria-expanded', 'false');
+        location.href = '/chosen?c=' + encodeURIComponent(o.innerText);
+        const t = Date.now(); while (Date.now() - t < 1600) {} };</script>""")
+    page("/chosen", "<h1>Chosen</h1><p>Shipping to Peru costs $13</p>")
+    actor = Actor([{"steps": [("choose", ("button", "Country"), "Peru")], "last": True, "params": {"country": "Peru"},
+                    "answer": "$13", "evidence": "Shipping to Peru costs $13"},
+                   {"done": True, "answer": "$13", "evidence": "Shipping to Peru costs $13", "params": {"country": "Peru"}}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/busy", "tell me what shipping to Peru costs")
+    assert r.answer == "$13", (r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_click_that_times_out_while_performing_is_not_retried_and_not_counted_done(tmp_path, shop, page):  # noqa: F811
+    """A busy click handler with no navigation times out in 'performing click': never clicked twice, never counted done."""
+    from atlas.compass.pageweb import Web
+    from compass.actions import Tab
+
+    page("/stuck", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden><li role=option>Peru</li></ul><p id=cnt>0</p><script>
+      let n = 0;
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); };
+      l.onclick = () => { n++; cnt.textContent = String(n); const t = Date.now(); while (Date.now() - t < 1600) {} };</script>""")
+    web = Web("x " + shop.url)
+    try:
+        tab = Tab(web, shop.url + "/stuck", brisk=True)
+        sel = tab.resolve({"role": "button", "name": "Country"})["sel"]
+        with pytest.raises(Exception):
+            tab.act("choose", sel, "Peru")
+        assert tab.on(lambda t: t.locator("#cnt").inner_text()) == "1"
+        tab.close()
+    finally:
+        web.close()
+
+
+def test_list_that_closes_before_click_fails(tmp_path, shop, page):  # noqa: F811
+    """A list that closes itself without choosing must fail and never report the choice as made."""
+    page("/closes", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden></ul><p id=o>Shipping to None costs $0</p><script>
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); l.innerHTML = '<li role=option>Peru</li>';
+        setTimeout(() => { l.hidden = true; l.innerHTML = ''; c.setAttribute('aria-expanded', 'false'); }, 15); };</script>""")
+    actor = Actor([{"steps": [("choose", ("button", "Country"), "Peru")]}, {"steps": [], "impossible": "closed"}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/closes", "tell me what shipping to Peru costs")
+    assert r.answer is None and not r.metadata["trace"]["steps"][0]["ok"]
+    eng.close()
