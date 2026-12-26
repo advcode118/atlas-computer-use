@@ -1159,6 +1159,14 @@ class ActionRunner:
                     with contextlib.suppress(Exception):
                         leg_web.close()
 
+        def _close_abandoned(f: Future) -> None:
+            try:
+                res = f.result()
+                if isinstance(res, dict) and (t := res.get("tab")) is not None:
+                    t.close()
+            except Exception:  # noqa: BLE001
+                pass
+
         leg_pool = ThreadPoolExecutor(len(legs))
         futs = [leg_pool.submit(run_leg, leg) for leg in legs]
         leg_outcomes: list[dict[str, Any]] = []
@@ -1171,6 +1179,7 @@ class ActionRunner:
                 except Exception as exc:  # noqa: BLE001
                     with abandon_lock:
                         abandoned = True
+                    fut.add_done_callback(_close_abandoned)
                     leg_outcomes.append({"ok": False, "why": "open_failed", "failed_at": 0, "trace": Trace(mode="replay"),
                                          "tab": None, "kept": [], "picked": {}, "error": str(exc)[:200]})
         finally:
