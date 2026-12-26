@@ -94,6 +94,24 @@ def test_same_names_on_distinct_pages_do_not_share_evidence(tmp_path, site):  # 
     assert [r.evidence[0].url for r in results] == [srv.url + "/Paris", srv.url + "/Rome"]
 
 
+def test_address_in_task_and_redirect_to_a_different_table(tmp_path, site):  # noqa: F811
+    srv = site(lambda path, *_: "-> /archive" if path == "/today" else fares())
+    with closing(_eng(tmp_path, Actor([{"impossible": "archived fares"}]))) as eng:
+        results = eng.act_each(f"On {srv.url} {ASK}", ["Rome", "Paris"])
+        assert [r.answer for r in results] == ["$10", "$42"]
+        assert srv.log.count(("GET", "/")) == 1
+        got = eng.act(ASK.format(city="Rome"), srv.url + "/today", fallback=False)
+        assert not got.ok and got.model_calls == 1
+
+
+def test_basic_auth_and_approved_runs_still_take_the_normal_path(tmp_path, site):  # noqa: F811
+    srv = site(lambda *_: fares())
+    with closing(_eng(tmp_path, Actor([{"impossible": "not public"}] * 2))) as eng:
+        for url, approved in [(srv.url, True), (srv.url.replace("://", "://reader:example@"), False)]:
+            got = eng.act(ASK.format(city="Rome"), url, commit_approved=approved, fallback=False)
+            assert not got.ok and got.model_calls == 1
+
+
 def test_a_pending_price_refresh_finishes_before_batch_proof(tmp_path, site):  # noqa: F811
     def serve(path, *_):
         if path == "/price":

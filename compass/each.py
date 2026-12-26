@@ -88,10 +88,13 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
         raise TypeError(f"act_each does not take {', '.join(sorted(how))}")
 
     # Only a serial first job can publish evidence to its siblings, never another call or URL.
-    first, url = jobs[0][2:]
+    first, address = jobs[0][2:]
     batch = None
-    if not session and not saved_only and url and question(first, url) and all(j[3] == url for j in jobs):
-        batch = TableBatch(url, [j[2] for j in jobs])
+    if not session and not saved_only and all(j[3] == address for j in jobs):
+        if not address and (m := re.match(r"on (https?://\S+) ", first, re.I)):
+            address = m[1]
+        if address and question(first, address):
+            batch = TableBatch(address, [j[2] for j in jobs])
 
     def one(job: tuple[Any, dict[str, str], str, str]) -> CompassResult:
         thing, values, said, url = job

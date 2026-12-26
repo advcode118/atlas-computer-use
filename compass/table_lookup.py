@@ -82,9 +82,14 @@ class TableBatch:
     def read(self, tab: Tab) -> None:
         if tab.status() != 200 or tab.locked() or tab.session.refresh or tab._pending:
             return
-        tab.catch_up()
         before = tab.on(lambda p: p.evaluate(_TABLES))
-        if not before or not before[2] or urlsplit(before[0])[:2] != urlsplit(self.url)[:2]:
+        if not before or not before[2]:
+            return
+        start, landed = urlsplit(self.url), urlsplit(before[0])
+        if start._replace(path=start.path or "/") != landed:
+            return
+        matches = list(_matches(before[2], self.wanted))
+        if not matches:
             return
         # A timer can replace the original value without ever making a network request.
         began = time.monotonic()
@@ -104,7 +109,7 @@ class TableBatch:
         seen = set()
         answers = {}
         now = time.time()
-        for key, row, label, value in _matches(before[2], self.wanted):
+        for key, row, label, value in matches:
             if key in seen:
                 answers.pop(key, None)
                 continue
