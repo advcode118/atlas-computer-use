@@ -99,18 +99,37 @@ def test_the_lowest_balance_is_the_one_below_nothing(tmp_path, shop, page):  # n
 
 
 @pytest.mark.parametrize("scalar", [False, True])
-def test_what_the_model_picks_when_code_cannot_compare_holds_for_that_page_only(tmp_path, shop, page, scalar):  # noqa: F811
-    """"($30)" is not compared, so the model says who has over $100. Another time that may be somebody else."""
+@pytest.mark.parametrize("sibling", [False, True])
+def test_what_the_model_picks_when_code_cannot_compare_holds_for_that_page_only(tmp_path, shop, page, scalar, sibling):  # noqa: F811
+    """"($30)" is not compared, so the model says who has over $100. Another time that may be somebody else, also when it was read at
+    once in between, and when the same question was answered on another page of the site (``sibling``)."""
     say = f"give the name {'' if scalar else 'and balance '}of each account with a balance over $100"
     first = [("Checking", "$120"), ("Savings", "$80"), ("Card", "($30)")]
     then = [("Checking", "$75"), ("Savings", "$130"), ("Card", "($30)")]
     by_code = {"done": True, "table": {**said(first), "pick": [pick("more than", "100")]}}
-    by_eye = lambda r: {"done": True, "answer": r[0], "evidence": r[0]} if scalar else {"done": True, "table": said([r])}  # noqa: E731
-    eng = _eng(tmp_path, Actor([by_code, by_eye(first[0]), {"read": {k: v for k, v in by_eye(then[1]).items() if k != "done"}}, by_eye(then[1])]))
-    for rows, who in ((first, first[0]), (then, then[1])):
+    by_eye = lambda r: {"answer": r[0], "evidence": r[0]} if scalar else {"table": said([r])}  # noqa: E731
+    actor = Actor([])
+    eng = _eng(tmp_path, actor)
+    ask = lambda path: eng.act(say, shop.url + path, fallback=False)  # noqa: E731
+    if sibling:
+        page("/own", f"<h1>Accounts</h1><ul>{cards(first[:1])}</ul>")
+        actor.turns = [{"done": True, **by_eye(first[0])}]
+        assert "Checking" in str(ask("/own").answer)
+    page("/l", f"<h1>Accounts</h1><ul>{cards(first)}</ul>")
+    actor.turns = [by_code, {"done": True, **by_eye(first[0])}]
+    assert "Checking" in str(ask("/l").answer)
+    for rows, who in ((then, then[1]), (first, first[0]), (then, then[1])):
         page("/l", f"<h1>Accounts</h1><ul>{cards(rows)}</ul>")
-        r = _go(eng, shop, "/l", say)
-        assert who[0] in str(r.answer) and r.model_calls, (r.answer, r.source, r.reason)
+        actor.turns = [{"read": by_eye(who)}]
+        r = ask("/l")
+        assert who[0] in str(r.answer) and r.model_calls == 1, (r.answer, r.source, r.reason)
+    whole = [*then[:2], ("Card", "$30")]  # now code can compare them, and does so from here on
+    page("/l", f"<h1>Accounts</h1><ul>{cards(whole)}</ul>")
+    actor.turns = [{"read": {"table": {**said(whole), "pick": [pick("more than", "100")]}}}]
+    assert "Savings" in str(ask("/l").answer)
+    page("/l", f"<h1>Accounts</h1><ul>{cards([first[0], first[1], whole[2]])}</ul>")
+    r = ask("/l")
+    assert "Checking" in str(r.answer) and not r.model_calls, (r.answer, r.source, r.reason)
     eng.close()
 
 

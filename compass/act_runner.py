@@ -1083,7 +1083,7 @@ class ActionRunner:
             return tab, False, "answer_missing", None, "", skill
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
-                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
+                 if not spec.get("by_hand") and (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
@@ -2264,7 +2264,7 @@ class ActionRunner:
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         if tab.by_hand:
-            known = {"verdict": True, "beside": {}, "answer_el": None}
+            known = {"by_hand": True, "beside": {}, "answer_el": None}
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
@@ -2289,6 +2289,9 @@ class ActionRunner:
         if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):
             return False  # a code to get in is not saved, and without it the way does not start
         out = {**out, "answer": out.get("as_shown") or out["answer"]}
+        if not (out.get("list") and out["table"].get("pick")) and any(s["answer"].get("by_hand") and (  # once picked by hand, it stays that way until code can compare
+                _low(s["summary"]) == _low(task) or (rx := template_regex(s["summary"], s.get("numbers") or [])) and rx.match(_low(task))) for s in self.eng.store.action_skills_for_site(site)):
+            out["by_hand"] = True
         params = dict(base_values or {})
         params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
         secret: set[str] = set()
@@ -2493,7 +2496,9 @@ class ActionRunner:
         if not steps and (base_values or out.get("prefix")):
             return False
         steps = straight_there(steps, url)
-        if out.get("table"):
+        if out.get("by_hand"):
+            answer_spec = {"kind": "several", "names": [], "by_hand": True}
+        elif out.get("table"):
             answer_spec = self._several(out, task, params)
         elif out.get("verdict"):
             answer_spec = {"kind": "several", "names": []}  # the steps and the notes are saved; the verdict is the model's
