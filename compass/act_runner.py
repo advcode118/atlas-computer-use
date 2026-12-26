@@ -1900,7 +1900,10 @@ class ActionRunner:
         most = time.monotonic() + COUNTS_S
         while True:
             moves = False  # a script is still writing the number
-            text = tab.state()[1]
+            page = tab.state()
+            text = page[1]
+            if shared_read and not tab.batch_ready(page):
+                return tab, False, "off_route", None, "", skill
             here = same_text(text) if exact else ""
             for cand in cands:
                 if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
@@ -1909,7 +1912,7 @@ class ActionRunner:
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
-                if answer is not None and (reacted or how in ("beside", "card")) and self._is_about(tab, cand, values):
+                if answer is not None and (reacted or how in ("beside", "card")) and self._is_about(tab, cand, values, page if shared_read else None):
                     if not cand.get("struck") and tab.struck(answer):
                         continue  # what it cost before the sale
                     if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col):
@@ -1939,10 +1942,10 @@ class ActionRunner:
         return tab, False, "answer_missing", None, "", skill
 
     @staticmethod
-    def _is_about(tab: Tab, skill: dict, values: dict[str, str]) -> bool:
+    def _is_about(tab: Tab, skill: dict, values: dict[str, str], page: tuple[str, str] | None = None) -> bool:
         """Does the heading of the page have the values that steered nothing on the way here? One may stand in its address
         instead ("/kai-lungs-golden-hours-by-ernest-bramah/"), as long as another is in the heading."""
-        (at, text, *_), head = tab.state(), tab.head()
+        at, text = page or tab.state()
         path = unquote(urlsplit(at).path)
         if any(re.fullmatch(r"\D*\d{3,}", str(values.get(n) or "").strip()) and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
                 skill.get("says_none") is False and NO_RESULT.search(text)) or tab.status() >= 400:
@@ -1955,7 +1958,10 @@ class ActionRunner:
         said = [str(values.get(n) or "") for n in skill.get("about") or []]
         if skill.get("shown") and shows_other(skill, values, text):
             return False
-        return not said or any((is_title if skill.get("titled") else names_page)(v, head) for v in values.values() if v) and all(names_page(v, head) or whole_in(v, path) for v in said)
+        if not said:
+            return True
+        head = tab.head()
+        return any((is_title if skill.get("titled") else names_page)(v, head) for v in values.values() if v) and all(names_page(v, head) or whole_in(v, path) for v in said)
 
     @staticmethod
     def _named_by(step: dict, values: dict[str, str]) -> str:
