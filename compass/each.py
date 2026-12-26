@@ -10,6 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any, Iterable
 from urllib.parse import quote
 
+from compass.table_lookup import TableBatch, question
+
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
 
@@ -85,6 +87,12 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
     if how:
         raise TypeError(f"act_each does not take {', '.join(sorted(how))}")
 
+    # Only a serial first job can publish evidence to its siblings, never another call or URL.
+    first, url = jobs[0][2:]
+    batch = None
+    if not session and not saved_only and url and question(first, url) and all(j[3] == url for j in jobs):
+        batch = TableBatch(url, [j[2] for j in jobs])
+
     def one(job: tuple[Any, dict[str, str], str, str]) -> CompassResult:
         thing, values, said, url = job
         left = end - time.monotonic()
@@ -94,7 +102,7 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
             try:
                 res = ActionRunner(engine, effort=effort).run(
                     said, url, commit_approved=False, fallback=False, learn=learn, max_time_s=min(each_s, left), fallback_runner=None,
-                    session=session, given=values, saved_only=saved_only)
+                    session=session, given=values, saved_only=saved_only, table_batch=batch)
             except Exception as exc:  # noqa: BLE001 - one thing's trouble is not the others'
                 res = CompassResult(status="error", answer=None, source="unsure", reason=f"{type(exc).__name__}: {exc}"[:300])
         res.metadata["thing"] = thing
@@ -107,6 +115,8 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
         return [one(j) for j in jobs]
 
     covered = [i for i, (_, _, said, url) in enumerate(jobs) if _has_saved_route(engine, said, url)]
+    if covered:
+        batch = None
     uncovered = [i for i in range(len(jobs)) if i not in set(covered)]
     if not uncovered:
         # Every item already matches a deterministic read-only saved route: skip the serial learning seed.

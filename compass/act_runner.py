@@ -131,6 +131,7 @@ from compass.lists import NO_LIST
 from compass.pieces import could_be
 from compass.spend import AuthenticationError, BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
+from compass.table_lookup import TableBatch, question
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
 from compass.guards import only_reads
@@ -851,7 +852,8 @@ class ActionRunner:
 
     def run(self, task: str, start_url: str, *, commit_approved: bool, fallback: bool, learn: bool, max_time_s: float,
             fallback_runner: Callable[..., FallbackOutcome] | None, session: str = "",
-            confirm: Callable[[dict], bool] | None = None, given: dict[str, str] | None = None, saved_only: bool = False) -> "CompassResult":
+            confirm: Callable[[dict], bool] | None = None, given: dict[str, str] | None = None, saved_only: bool = False,
+            table_batch: TableBatch | None = None) -> "CompassResult":
         """``given``: values of the task that are known to change from one task to the next. ``saved_only``: go by a saved route
         or not at all; no model is called."""
         from compass.engine import CompassResult, _Meter
@@ -1045,6 +1047,13 @@ class ActionRunner:
                 trace.failure, trace.outcome = "known_stuck", "skipped"
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason="Compass got stuck on a task like this here")
+            lookup = None if like or login or basic or commit_approved or meter.calls else question(task, url)
+            if lookup:
+                if table_batch is None or table_batch.url != url:
+                    table_batch = TableBatch(url, [task])
+                if hit := table_batch.answers.get(lookup):
+                    trace.outcome = "done"
+                    return result("verified", "action_table", answer=hit[0], trace=trace, evidence=[hit[1]], reused=True)
             try:
                 t_open = time.monotonic()
                 tab = self._open(web, url)
@@ -1060,6 +1069,14 @@ class ActionRunner:
                                               reason=f"could not open the start page: {not_opened(exc)}")
             if gone := ended():
                 return gone
+            if lookup and task == table_batch.seed:
+                t_read = time.monotonic()
+                with contextlib.suppress(Exception):  # an unsupported or changing DOM still gets the normal first turn
+                    table_batch.read(tab)
+                trace.record_phase("read", time.monotonic() - t_read)
+                if hit := table_batch.answers.get(lookup):
+                    trace.outcome = "done"
+                    return result("verified", "action_table", answer=hit[0], trace=trace, evidence=[hit[1]])
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 t_learn = time.monotonic()
