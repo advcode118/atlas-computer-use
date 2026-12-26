@@ -2163,6 +2163,8 @@ class Tab:
 
     def pump_while_thinking(self):
         """Pump Playwright's event loop while waiting on LLM inference for eligible public read-only tabs."""
+        if getattr(self, "account", ""):
+            return contextlib.nullcontext()
         pump = getattr(self.session, "pump_during_idle", None)
         return pump() if callable(pump) else contextlib.nullcontext()
 
@@ -2729,17 +2731,17 @@ class Tab:
                 if to.startswith("http") and to.partition("#")[0] != before.partition("#")[0]:
                     go(to)
                     return
-        new_before = busy.new_page if busy is not None else 0.0
+        doc_before = busy.doc_committed if busy is not None else 0.0
         try:
             loc.click(timeout=1500)
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
             if "click action done" in msg:  # clicked; only the page it leads to is slow
-                # Exit as soon as URL changes OR a same-URL document navigation commits (avoids 4.5s stall on same-URL reloads).
+                # Exit as soon as URL changes OR a same-URL document actually commits (domcontentloaded; ignores 3xx/204).
                 wait_t0 = time.monotonic()
                 end_wait = wait_t0 + 4.5
                 while time.monotonic() < end_wait:
-                    if page.url != before or (busy is not None and busy.new_page > new_before):
+                    if page.url != before or (busy is not None and busy.doc_committed > doc_before):
                         break
                     if busy is not None and not busy.leaving() and time.monotonic() - wait_t0 >= 0.5:
                         break

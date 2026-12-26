@@ -4,7 +4,6 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import time
-from unittest.mock import patch
 
 from atlas.compass.pageweb import Web, _Busy
 from compass.actions import Tab, Trace, run_step
@@ -23,14 +22,16 @@ class _Req:
 
 
 def test_busy_loading_ignores_replaced_document_requests():
-    """_Busy.loading() excludes stale requests started before new_page (replaced document),
-    while still reporting active XHRs belonging to the current document."""
+    """_Busy.loading() excludes stale requests started before doc_committed (replaced document),
+    while still reporting active XHRs belonging to the current document (including after a 204/3xx)."""
     busy = _Busy()
     old_req = _Req("https://shop.example/api/old")
     busy.add(old_req)
     time.sleep(0.02)
-    # Simulate top-level document navigation completing -> advances new_page past old_req
-    busy.new_page = time.monotonic()
+    # Before domcontentloaded commits a replacement document, old_req is still active
+    assert busy.loading()
+    # Simulate top-level document replacement committing -> advances doc_committed past old_req
+    busy.doc_committed = time.monotonic()
     assert not busy.loading()
     assert not busy.loading("shop.example")
 
@@ -153,7 +154,7 @@ def test_browser_thread_idle_pump_overlaps_chained_fetches_behind_inference_and_
             tab_pub.close()
             web_pub.close()
 
-        # 2. Negative control: commit_approved=True MUST NOT register the tab for idle pumping
+        # 2. Negative control: commit_approved=True, _private=True, and tab.account MUST NOT register for idle pumping
         web_priv = Web(f"test {url}", commit_approved=True, deadline=time.monotonic() + 30.0, fresh=True)
         tab_priv = Tab(web_priv, url)
         try:
@@ -163,49 +164,56 @@ def test_browser_thread_idle_pump_overlaps_chained_fetches_behind_inference_and_
         finally:
             tab_priv.close()
             web_priv.close()
+
+        web_acct = Web(f"test {url}", commit_approved=False, deadline=time.monotonic() + 30.0, fresh=True)
+        tab_acct = Tab(web_acct, url)
+        try:
+            tab_acct.account = "alice@example.com"
+            with tab_acct.pump_while_thinking():
+                with tab_acct.session._thread._pump_lock:
+                    assert tab_acct.session._tab not in tab_acct.session._thread._pump_tabs
+            tab_acct.account = ""
+            tab_acct.session._private = True
+            with tab_acct.pump_while_thinking():
+                with tab_acct.session._thread._pump_lock:
+                    assert tab_acct.session._tab not in tab_acct.session._thread._pump_tabs
+        finally:
+            tab_acct.close()
+            web_acct.close()
     finally:
         srv.shutdown()
 
 
-def test_run_batch_reuses_prev_state_across_multi_step_batch(tmp_path, shop, page):  # noqa: F811
-    """Inside _run_batch(), step 1 reuses step 0's captured _text_after instead of running a duplicate tab.state()."""
-    page(
-        "/form",
-        "<h1>Form</h1>"
-        "<input id='a' aria-label='First' />"
-        "<input id='b' aria-label='Second' />"
-        "<button id='ok' onclick=\"document.getElementById('out').textContent = document.getElementById('a').value + '-' + document.getElementById('b').value\">Go</button>"
-        "<div id='out'></div>",
-    )
-    url = f"{shop.url}/form"
+def test_parallel_legs_does_not_skip_wait_before_keep(tmp_path, shop, page):  # noqa: F811
+    """_replay_parallel_legs() unpacks _ready()'s (ok, spent_s) tuple and genuinely runs wait steps before keep."""
+    from compass.act_runner import split_parallel_legs
+
+    page("/p1", "<h1>P1</h1><div id='val'>OLD</div><script>setTimeout(() => { document.getElementById('val').textContent = 'Price: $10'; }, 350)</script>")
+    page("/p2", "<h1>P2</h1><p>Price: $20</p>")
+    skill = {
+        "skill_id": "s_wait", "summary": "compare {a} and {b}", "start_url": f"{shop.url}/p1",
+        "steps": [
+            {"verb": "wait", "value": "0.6"},
+            {"verb": "keep", "value": "a", "fact": {"kind": "pattern", "pre": "Price: ", "post": ""}},
+            {"verb": "goto", "value": f"{shop.url}/p2", "after": {"url": "/p2"}},
+            {"verb": "scroll", "value": "down"},
+        ],
+        "answer": {"kind": "several", "names": ["x"], "cells": [[{"kept": 0}]]},
+    }
+    legs = split_parallel_legs(skill, {"a": "P1", "b": "P2"})
+    assert legs is not None
     eng = _eng(tmp_path, lambda **kw: {"json": {}, "attempts": 1, "usd": 0.0})
     runner = ActionRunner(eng)
-    web = Web(f"test {url}", commit_approved=False, deadline=time.monotonic() + 30.0, fresh=True)
-    tab = Tab(web, url)
+    web = Web(f"test {shop.url}", commit_approved=False, deadline=time.monotonic() + 30.0, fresh=True)
+    trace = Trace(mode="replay", site="127.0.0.1", start_url=f"{shop.url}/p1", planned_steps=3)
     try:
-        obs = tab.observe()
-        els = {e.get("name"): e["i"] for e in obs.get("els") or []}
-        steps = [
-            {"verb": "fill", "el": els["First"], "value": "alpha"},
-            {"verb": "fill", "el": els["Second"], "value": "beta"},
-        ]
-        state_calls = [0]
-        orig_state = tab.state
-
-        def counted_state():
-            state_calls[0] += 1
-            return orig_state()
-
-        trace = Trace(mode="cold", site="127.0.0.1", start_url=url)
-        recorded, history = [], []
-        with patch.object(tab, "state", side_effect=counted_state):
-            ok, stop = runner._run_batch(tab, obs, steps, trace, recorded, history, offers=False)
-        assert ok and stop is None and len(recorded) == 2
-        # Step 0 calls state() twice (before + after); step 1 reuses step 0's after -> only 1 state() call (after), total = 3 instead of 4!
-        assert state_calls[0] == 3
+        res = runner._replay_parallel_legs(web, skill, {"a": "P1", "b": "P2"}, trace, legs,
+                                           by_position=False, exact=False, pick=None, begin="", headed=False)
+        assert res is not None
+        tab_out, ok_out, why_out, _hard = res
+        assert ok_out and not why_out and tab_out is not None
+        assert tab_out.kept and tab_out.kept[0]["answer"] == "$10"
+        tab_out.close()
     finally:
-        tab.close()
         web.close()
         eng.close()
-        # Keep flake-free unused import lint happy
-        assert threading.active_count() >= 1

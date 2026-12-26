@@ -384,25 +384,23 @@ class BrowserThread:
                 job = again
             else:
                 with self._pump_lock:
-                    has_pump = bool(self._pump_tabs)
+                    has_pump = len(self._pump_tabs) == 1
                 try:
                     job = self._jobs.get(timeout=0.04 if has_pump else None)
                 except queue.Empty:
                     if browser is not None and browser.is_connected():
+                        # Only pump when this BrowserThread has exclusive single-session ownership (load == 1)
+                        # so events of unrelated/signed-in/approved sessions on a saturated worker are never advanced.
+                        with self._pool_lock:
+                            exclusive = self.load == 1
                         with self._pump_lock:
-                            pump_tab = self._pump_tabs[self._pump_idx % len(self._pump_tabs)] if self._pump_tabs else None
-                            if pump_tab is not None:
-                                self._pump_idx += 1
+                            pump_tab = self._pump_tabs[0] if (exclusive and len(self._pump_tabs) == 1) else None
                         if pump_tab is not None:
-                            prev_tab = self._current_tab
-                            self._current_tab = pump_tab
                             try:
                                 if not pump_tab.is_closed():
                                     pump_tab.wait_for_timeout(15)
                             except Exception:  # noqa: BLE001
                                 pass
-                            finally:
-                                self._current_tab = prev_tab
                     continue
                 if job is None:
                     continue
@@ -962,6 +960,7 @@ class _Busy(set):
         self.begun: dict[object, float] = {}
         self.next_page: dict[object, float] = {}  # asked for, and the site has not answered yet
         self.new_page = 0.0  # when the page now open came
+        self.doc_committed = 0.0  # when the current top-level document replaced the previous one (domcontentloaded)
         self.again: dict[tuple, int] = {}  # how often the page has asked just this since the last step
         self.answered: dict[object, float] = {}  # the site has begun to answer
 
@@ -1003,7 +1002,7 @@ class _Busy(set):
         """Is anything still loading for the current document (excluding requests from a replaced document)?"""
         now = time.monotonic()
         return any(
-            now - t < self.POLL_S and t >= self.new_page and (not site or registrable(urlsplit(r.url).hostname or "") == site)
+            now - t < self.POLL_S and t >= self.doc_committed and (not site or registrable(urlsplit(r.url).hostname or "") == site)
             for r, t in list(self.begun.items())
         )
 
@@ -1026,11 +1025,18 @@ def _loading(tab) -> _Busy:
 
     def answered(response):
         request = response.request
-        if busy.next_page.pop(request, None) is not None:
+        if busy.next_page.pop(request, None) is not None and not 300 <= response.status < 400 and response.status != 204:
             busy.new_page = time.monotonic()
         if request in busy.begun:
             busy.answered[request] = time.monotonic()
+
+    def doc_loaded():
+        now = time.monotonic()
+        busy.doc_committed = now
+        busy.new_page = max(busy.new_page, now)
+
     tab.on("response", answered)
+    tab.on("domcontentloaded", doc_loaded)
     tab.on("requestfinished", ended)
     tab.on("requestfailed", ended)
     return busy
@@ -1108,6 +1114,7 @@ class BrowserSession:
         self._closed = False
         self._stuck = False  # the page froze: nothing more is asked of it
         self._touched = False  # whether the program clicked or typed on the page now open
+        self._private = bool(getattr(web, "_state", None) is not None or getattr(web, "basic", None) is not None)
         self._status = 200
         self.locked = False
         self._refusals: list[str] = []  # sends refused in this tab and not yet reported
@@ -1259,10 +1266,11 @@ class BrowserSession:
 
     @contextlib.contextmanager
     def pump_during_idle(self):
-        """Pump Playwright network events while a public, signed-out, read-only tab waits on model inference."""
+        """Pump Playwright network events while an exclusively owned public, signed-out, read-only tab waits on inference."""
         eligible = (
             not self._closed
             and not self._stuck
+            and not self._private
             and getattr(self, "_tab", None) is not None
             and getattr(self._web, "_state", None) is None
             and getattr(self._web, "basic", None) is None
