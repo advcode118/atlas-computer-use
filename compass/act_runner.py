@@ -929,6 +929,7 @@ class ActionRunner:
             def ahead() -> None:  # the page is needed whatever the model says: open it meanwhile
                 self._ahead = pool.submit(Tab, web, url, download_dir=self.download_dir)
             skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, allow_model=not saved_only,
+                                                  allow_prefix=not saved_only and login is None and not basic,
                                                   ahead=None if ask is not None else ahead)
             values = fields.whole_days(task, values or {})
             route_s = time.monotonic() - t_route
@@ -950,8 +951,7 @@ class ActionRunner:
                                       reason="APPROVAL_REQUIRED: the saved route commits to something: " + "; ".join(about["steps"]))
                     deadline += self._take_waited()
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
-                        and s["summary"] == skill["summary"] and how != "related"
-                        and (not saved_only or not s.get("peek_prefix"))]
+                        and s["summary"] == skill["summary"] and how != "related"]
                 t_rep = time.monotonic()
                 pick_before = trace.phases.get("pick", 0.0)
                 read_before = trace.phases.get("read", 0.0)
@@ -981,7 +981,7 @@ class ActionRunner:
                 is_private = login is not None or bool(basic)
                 if why == "peek_resume" and tab is not None and not saved_only:
                     prefix = [dict(tab.picked[i][1] if i in tab.picked else skill["steps"][i]) for i in range(len(skill["steps"]))]
-                    trace.mode = "peek_prefix"
+                    trace.mode, trace.failed_at = "peek_prefix", None
                     out = self._cold(
                         tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
                         hint="The saved navigation/filter prefix has already been applied on this page. Inspect or peek the current results directly and answer from fresh page text.",
@@ -997,18 +997,10 @@ class ActionRunner:
                             spans = spans_for(task, values)
                             if spans is not None:
                                 self.eng.store.save_action_pointer(key, skill["skill_id"], spans)
-                        rec_after = out.get("recorded") or []
-                        has_peek = any(r.get("verb") == "peek" for r in rec_after)
-                        first_peek = next((idx for idx, r in enumerate(rec_after) if r.get("verb") == "peek"), 0)
-                        learned = False
-                        if learn and has_peek and first_peek > 0:
-                            t_learn = time.monotonic()
-                            learned = self._learn(task, url, site, key, out, base_values=values,
-                                                  replaces=skill["skill_id"], private=is_private)
-                            trace.record_phase("learn", time.monotonic() - t_learn)
+                        # Extra steps on this visit can describe today's winner, not a reusable filter.
                         trace.outcome = "done"
                         return result("verified", f"action_{how}_peek_prefix", answer=out["answer"], trace=trace,
-                                      evidence=self._ev(out), reused=True, learned=learned, skill_id=skill["skill_id"])
+                                      evidence=self._ev(out), reused=True, learned=False, skill_id=skill["skill_id"])
                     away_after = tab.refused() if tab is not None else ""
                     if away_after:
                         trace.failure, trace.outcome = "external", "human_check"
@@ -1068,7 +1060,7 @@ class ActionRunner:
                             t_learn = time.monotonic()
                             learned = self._learn(task, url, site, key, out, base_values=values,
                                                   replaces="" if branch else skill["skill_id"],
-                                                  private=login is not None or bool(basic))
+                                                  private=is_private)
                             trace.record_phase("learn", time.monotonic() - t_learn)
                         trace.outcome = "done"
                         return result("verified", "action_repair", answer=out["answer"], trace=trace,
@@ -1140,19 +1132,19 @@ class ActionRunner:
     # ---- finding and replaying a saved route --------------------------------------------------------------------------
 
     def _find_route(self, task: str, url: str, site: str, key: str, meter, deadline: float, notes: dict, *,
-                    allow_model: bool = True, ahead: Callable[[], None] | None = None):
+                    allow_model: bool = True, allow_prefix: bool = False, ahead: Callable[[], None] | None = None):
         store = self.eng.store
         ptr = store.load_action_pointer(key)
         if ptr:
             skill = store.load_action_skill(ptr["skill_id"])
-            if skill and (allow_model or not skill.get("peek_prefix")):
+            if skill and (allow_prefix or not skill.get("peek_prefix")):
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
                 if set(values) >= set(skill.get("params") or []) and self._start_ok(skill, url, values):
                     return skill, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
         saved = [s for s in store.action_skills_for_site(site)
-                 if (s.get("steps") or s.get("params")) and (allow_model or not s.get("peek_prefix"))]
+                 if (s.get("steps") or s.get("params")) and (allow_prefix or not s.get("peek_prefix"))]
         skills = [s for s in saved if set(s.get("params") or []) <= acting_params(s)]
         low_task = _low(task)
         aligned = len(low_task) == len(task)
@@ -1652,7 +1644,8 @@ class ActionRunner:
         ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
         and with ``headed`` (the address has the site's own number for the thing in it) in its heading.
         ``early``: asks the model to read the page while the answer is still waited for."""
-        alts = list(alts or [])
+        # Never branch between complete routes and prefixes that require a fresh read.
+        alts = [a for a in alts or [] if bool(a.get("peek_prefix")) == bool(skill.get("peek_prefix"))]
         if tab is not None:
             trace.failed_at, trace.failure, tab.brisk = None, "", True
         parallel_done = False
@@ -2389,6 +2382,8 @@ class ActionRunner:
         lines += [f"  {i + 1}. {_describe(s)}" for i, s in enumerate(done[-8:])]
         if trace.failed_at is not None and trace.failed_at < len(skill["steps"]):
             lines.append(f"Its next step ({_describe(skill['steps'][trace.failed_at])}) failed its check: {why}.")
+        elif why == "peek_resume":
+            lines.append("The saved filters are applied. Inspect the current results and answer from fresh page text.")
         elif (skill.get("answer") or {}).get("kind") == "fact":
             lines.append("All its steps passed. It was saved for another question about the same page.")
         else:
@@ -3147,7 +3142,8 @@ class ActionRunner:
             trace.add(verb="peek", value=row["value"], ok=False, check="error", ms=row["ms"], url=cur_url, error=msg)
             return row
 
-        if getattr(tab.web, "_state", None) is not None or getattr(tab.web, "basic", None) is not None:
+        if (getattr(tab.web, "_state", None) is not None or getattr(tab.web, "basic", None) is not None
+                or getattr(tab, "account", "") or getattr(tab.session, "_private", False)):
             return fail("peek is only available on public, signed-out pages")
         raw_ids = [int(x) for x in re.findall(r"\d+", str(value or ""))]
         ids = list(dict.fromkeys(raw_ids))[:MAX_PEEK]
@@ -4320,7 +4316,8 @@ class LiveActionSession:
                 return gone
         if out["ok"]:
             learned = learn and not self.turns and self.runner._learn(
-                task, self.start_url, self.site, key, out, private=is_private or bool(self.basic)
+                task, self.start_url, self.site, key, out,
+                private=is_private or bool(self.web.basic) or getattr(self.tab.session, "_private", False),
             )
             trace.outcome = "done"
             self.turns.append({
@@ -4403,6 +4400,8 @@ class LiveActionSession:
             }
 
         target_url = (url or self.url or self.start_url).strip()
+        # The context can keep cookies even when reload or validation fails.
+        self.tab.session._private = True
         try:
             def _apply_and_reload(page):
                 ctx = page.context

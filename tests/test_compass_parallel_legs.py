@@ -351,8 +351,9 @@ def test_peek_resolves_long_urls_via_browser_and_clears_across_live_session_turn
     eng = _eng(tmp_path, complete)
     sess = eng.session(url)
     try:
-        r1 = sess.act("What is the code of Long Item?", fallback=False)
+        r1 = sess.act("What is the code of Long Item?", fallback=False, learn=True)
         assert r1.ok and r1.answer == "LONG-99"
+        assert not r1.learned  # the very first step was peek, so there was no navigation to save
         assert long_slug in r1.evidence[0].url
         r2 = sess.act("What is the heading of this page?", fallback=False)
         assert r2.ok and r2.answer == "Index"
@@ -758,6 +759,11 @@ def test_peek_prefix_learns_replays_exact_and_parameterized_and_enforces_guards(
     sess = agent._get(mcp_res["session_id"])
     assert sess is not None and sess.repairs == "" and sess.why == "peek_resume"
     agent._end(sess, "")
+    # An ordinary MCP repeat should reach the same handoff without a caller-supplied skill ID.
+    repeat = agent.start("What is the shortest days to maturity for Acorn squash?", url)
+    assert repeat["status"] == "driving" and "Honey Bear" in repeat["page"]
+    assert "saved filters are applied" in repeat["hint"]
+    agent.close(repeat["session_id"])
 
     # 11. External / model_error during _cold after peek_resume MUST NOT demote a working peek_prefix skill (checked via DB column)
     before_fails = next(x["failures"] for x in eng.store.all_action_skills() if x["skill_id"] == skills[0]["skill_id"])
