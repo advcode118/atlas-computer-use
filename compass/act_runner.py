@@ -1916,15 +1916,22 @@ class ActionRunner:
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
                 if answer is not None and (reacted or how in ("beside", "card")) and self._is_about(tab, cand, values, page if shared_read else None):
-                    if not cand.get("struck") and tab.struck(answer):
-                        continue  # what it cost before the sale
-                    if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col):
-                        continue
-                    if not exact and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
-                        continue
-                    if not tab.rested(answer):
-                        first, moves, end = None, True, min(most, time.monotonic() + ANSWER_WAIT_S)  # between two looks it may read as nothing
-                        break
+                    col = (cand["answer"].get("el") or {}).get("col", "")
+                    parts = None if exact else [_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])]
+                    things = [str(v) for v in values.values() if v] if parts else []
+                    if shared_read:
+                        if not tab.batch_check(answer, bool(cand.get("struck")), col, parts, things):
+                            continue
+                    else:
+                        if not cand.get("struck") and tab.struck(answer):
+                            continue  # what it cost before the sale
+                        if col and tab.under_another(answer, col):
+                            continue
+                        if parts and tab.on_other_card(parts, things):
+                            continue
+                        if not tab.rested(answer):
+                            first, moves, end = None, True, min(most, time.monotonic() + ANSWER_WAIT_S)  # between two looks it may read as nothing
+                            break
                     if how == "beside" and line == answer and not cand["steps"] and not cand.get("secret_params") and (
                             way := cand["answer"].get("beside")):
                         # Quote only the two visible cells, not the rest of a potentially private row.

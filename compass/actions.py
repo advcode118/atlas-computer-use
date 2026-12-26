@@ -650,19 +650,21 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
 }"""
 
 # Is this text crossed out wherever the page shows it: the price before the sale?
-STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck = 0; if (!want) return false;
+_STRUCK = r"""said => { const want = low(said); let struck = 0; if (!want) return false;
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (!low(n.data).includes(want) || !n.parentElement.getClientRects().length) continue;
     let e = n.parentElement, off = false; for (let k = 0; e && k < 5 && !off; k++, e = e.parentElement) off = getComputedStyle(e).textDecorationLine.includes('line-through');
     if (!off) return false; struck++; }
   return struck > 0; }"""
+STRUCK_JS = "said => {" + _PRELUDE + "return (" + _STRUCK + ")(said); }"
 # Does this stand under another name than ``col`` in every table that has it?
-ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
+_ELSEWHERE = r"""([said, col]) => { const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+ELSEWHERE_JS = "args => {" + _PRELUDE + _LABEL + "return (" + _ELSEWHERE + ")(args); }"
 # Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
 # own heading is about one of ``things``? A card is a block under a heading that links elsewhere, without the page's own heading in it. A heading
 # in a block of its own with more text, or in a cell of a table's row beside others, says nothing about what comes after that block.
-OTHER_CARD_JS = "([parts, things]) => {" + _PRELUDE + r""" const has = e => parts.every(p => low(e.innerText).includes(low(p))), of = t => things.some(v => holds(t, v));
+_OTHER_CARD = r"""([parts, things]) => { const has = e => parts.every(p => low(e.innerText).includes(low(p))), of = t => things.some(v => holds(t, v));
   if (!document.body || !has(document.body) || ![...document.querySelectorAll('h1')].some(h => of(h.innerText))) return false;
   const down = e => { const k = [...e.children].filter(has); return k.length ? k.flatMap(down) : [e]; };
   const card = e => { const past = []; for (let p = e; p && p !== document.body && p.tagName !== 'MAIN' && !p.querySelector('h1'); p = p.parentElement) {
@@ -673,6 +675,7 @@ OTHER_CARD_JS = "([parts, things]) => {" + _PRELUDE + r""" const has = e => part
       return !!a && a.href.split('#')[0] !== location.href.split('#')[0] && !of(h.innerText); }
     return false; };
   return down(document.body).every(card); }"""
+OTHER_CARD_JS = "args => {" + _PRELUDE + "return (" + _OTHER_CARD + ")(args); }"
 # What scripts wrote in the page lately, and when: a number may be running up to what it will be ("$1,320" on the way to "$1,471").
 WRITES_JS = r"""if (document.body && !window.__compassWrote) { const wrote = window.__compassWrote = [];
   new MutationObserver(ms => { for (const m of ms.slice(-200)) for (const n of m.type === 'childList' ? m.addedNodes : [m.target]) { const t = (n.nodeType === 3 && n.parentElement || n).textContent || '';
@@ -682,6 +685,13 @@ WRITES_JS = r"""if (document.body && !window.__compassWrote) { const wrote = win
 WRITTEN_JS = r"""said => { const it = said.toLowerCase().replace(/\s+/g, ''), whole = t => { for (let i = t.indexOf(it); i >= 0; i = t.indexOf(it, i + 1))
     if (!(/^\d/.test(it) && /[\d.,]/.test(t[i - 1] || '')) && !(/\d$/.test(it) && /^[.,]?\d/.test(t.slice(i + it.length)))) return true; return false; };
   const at = (window.__compassWrote || []).find(w => whole(w[1])); return at ? performance.now() - at[0] : null; }"""
+# Run the same guards in one browser turn. A moving number falls back to ordinary replay.
+BATCH_CHECK_JS = "([said, allowStruck, col, parts, things, rest]) => {" + _PRELUDE + _LABEL + """
+  if (!allowStruck && (""" + _STRUCK + """)(said)) return false;
+  if (col && (""" + _ELSEWHERE + """)([said, col])) return false;
+  if (parts && (""" + _OTHER_CARD + """)([parts, things])) return false;
+  const ago = rest ? (""" + WRITTEN_JS + """)(said) : null;
+  return ago === null || ago >= rest; }"""
 READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 'text';
   const shown = e => !!e.getClientRects().length;
   const get = sel => { let f = []; try { f = inside(sel); } catch (e) { return null; } return f.length === 1 ? f[0] : null; };
@@ -2886,6 +2896,10 @@ class Tab:
             return bool(self.on(lambda tab: tab.evaluate(OTHER_CARD_JS, [parts, things])))
         except Exception:  # noqa: BLE001
             return False
+
+    def batch_check(self, said: str, allow_struck: bool, col: str, parts: list[str] | None, things: list[str]) -> bool:
+        args = [said, allow_struck, col, parts, things, REST_MS if re.search(r"\d", said) else 0]
+        return self.on(lambda tab: tab.evaluate(BATCH_CHECK_JS, args)) is True
 
     def rested(self, said: str) -> bool:
         """Is this no number that a script wrote just now? If it is, wait until it would have rested: then it must be read again."""

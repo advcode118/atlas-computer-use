@@ -110,6 +110,21 @@ def test_batch_rejects_identical_reload_and_missing_tracker(site, monkeypatch):
         web.close()
 
 
+def test_shared_answer_checks_reject_wrong_columns_old_prices_and_unsettled_numbers(site):
+    srv = site(lambda *_: "<h1>Fares</h1><s>$43</s><table><tr><th>City</th><th>Fare</th></tr>"
+               "<tr><td>Paris</td><td>$31</td></tr></table><p id=changing></p>")
+    web = Web(srv.url, fresh=True)
+    try:
+        tab = Tab(web, srv.url + "/")
+        assert tab.batch_check("$31", False, "fare", ["$31"], ["Paris"])
+        assert not tab.batch_check("$31", False, "city", None, [])
+        assert not tab.batch_check("$43", False, "", None, [])
+        tab.on(lambda p: p.evaluate("document.getElementById('changing').textContent = '$98'"))
+        assert not tab.batch_check("$98", False, "", None, [])
+    finally:
+        web.close()
+
+
 def test_batch_rejects_a_send_completed_before_dom_ready(site):
     def page(path, *_):
         return ("<p>Regional fares: Rome $11</p><script>const req=new XMLHttpRequest();"
