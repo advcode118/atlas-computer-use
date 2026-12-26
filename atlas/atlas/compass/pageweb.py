@@ -1055,7 +1055,7 @@ def _snapshot(tab, asked: str, response=None) -> Page:
 class BrowserSession:
     """An open browser tab: fill, choose, click, press, wait, then ``page()`` for what it shows now."""
 
-    def __init__(self, web: Web, url: str, settle: bool = True):
+    def __init__(self, web: Web, url: str, settle: bool = True, snapshot: bool = True):
         self._web = web
         self._thread = web._browser or BrowserThread.shared(web._choice)
         self._asked = url
@@ -1092,10 +1092,12 @@ class BrowserSession:
                 self._tab.remove_listener("download", took)
                 if settle:  # callers that wait for the page their own way skip this
                     _settle(self._tab, self._busy)
-                return _snapshot(self._tab, url, self._response)
+                return _snapshot(self._tab, url, self._response) if snapshot else None
             finally:
                 self._thread._current_tab = prev_tab
-        web._log(self._run(start))
+        page = self._run(start)
+        if page is not None:
+            web._log(page)
 
     def _run(self, fn, limit: float | None = None):
         if self._stuck:
