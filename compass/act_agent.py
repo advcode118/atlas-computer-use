@@ -81,6 +81,7 @@ class _Session:
     values: dict = field(default_factory=dict)
     repairs: str = ""  # skill_id of the saved route this session carries on from
     why: str = ""  # why that route's check failed
+    peek_prefix: bool = False
     given: dict[str, str] = field(default_factory=dict)  # the values of the task, as the client named them when it began
     more: list[dict[str, Any]] = field(default_factory=list)  # the same task for other things, done once this one is
     look: str = ""
@@ -477,11 +478,11 @@ class AgentActions:
             site, key = site_of(url), goal_key(clean_task, url, False)
             skill, _, how = self._route(clean_task, url, site, key, skill_id, norm_vals)
             if skill is not None and how != "related":
-                return how in ("exact", "template", "alias") and only_reads(skill)
+                return how in ("exact", "template", "alias") and only_reads(skill) and not skill.get("peek_prefix")
             if not skill_id and given:
                 skill, _, how, _, _, _ = self._by_values(clean_task, url, site, given)
                 if skill is not None and how == "template":
-                    return only_reads(skill)
+                    return only_reads(skill) and not skill.get("peek_prefix")
             return False
         except Exception:  # noqa: BLE001 - malformed URL or store error falls through to normal per-item handling
             return False
@@ -660,6 +661,7 @@ class AgentActions:
             s.values.clear()
             s.repairs = ""
             s.why = ""
+            s.peek_prefix = False
             s.rest = None
             s.started = time.monotonic()
             login_obj = getattr(s.web, "login", None)
@@ -724,11 +726,13 @@ class AgentActions:
             if skill_id:  # the page that was opened beside the offer of saved routes has done its work
                 for s in [x for x in list(self._sessions.values()) if x.offered and (x.task, x.url) == (task, url) and not x.history]:
                     self._end(s, "")
-            skill, vals, how = self._route(task, url, site, key, "" if skill_id == "new" else skill_id, values)
+            allow_prefix = mutate_store and login is None and not basic and skill_id != "new"
+            skill, vals, how = self._route(task, url, site, key, "" if skill_id == "new" else skill_id, values,
+                                           allow_prefix=allow_prefix)
             vals = {n: str(given[n]) if n in given and only_counts(str(v), str(given[n])) else v for n, v in (vals or {}).items()}
             if (skill is None or how == "related") and skill_id in ("", "new") and given:
                 other = (skill, vals, how)
-                skill, vals, how, near, guess, ahead = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None, None)
+                skill, vals, how, near, guess, ahead = self._by_values(task, url, site, given, allow_prefix=allow_prefix) if not skill_id else (None, {}, "", [], None, None)
                 if skill is None and other[0]:
                     skill, vals, how = other
                 if skill is None and guess and not skill_id and not pieces and mutate_store:
@@ -744,7 +748,7 @@ class AgentActions:
                     return afresh() if out["status"] == "approval_required" else out
             if how == "ahead" and login is not None:
                 skill = None  # in someone's account a page may change something by being opened
-            if not mutate_store and (skill is None or how not in ("exact", "template", "alias") or not only_reads(skill)):
+            if not mutate_store and (skill is None or how not in ("exact", "template", "alias") or not only_reads(skill) or skill.get("peek_prefix")):
                 # Binding re-check right before speculative replay: refuse if ranking shifted to a non-read-only or unvalidated route.
                 web.close()
                 return {"ok": False, "status": "error", "error": "speculative route is unavailable or not read-only"}
@@ -915,15 +919,17 @@ class AgentActions:
             return out
         out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
         branch = s.why in ("no_change", "answer_missing")
-        learned = (not s.prior_turns) and self.runner._learn(
+        can_learn = not s.prior_turns and not s.peek_prefix
+        learned = can_learn and self.runner._learn(
             s.task, s.url, s.site, s.key, {**out, "seen": s.web.seen, "struck": s.tab.struck(str(out["answer"]))}, base_values=s.values,
             replaces="" if (branch or not s.repairs) else s.repairs,
+            private=getattr(s.web, "login", None) is not None or bool(getattr(s.web, "basic", None)),
         )
         s.trace.outcome = "done"
         files: dict[str, Any] = {}
         s.tab.tell_files(files, s.trace)
         res = self._result(s, "verified", "action_agent_repair" if s.repairs else "action_agent", answer=out["answer"],
-                           evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs))
+                           evidence=self.runner._ev(out), learned=learned, reused=bool(s.repairs) or s.why == "peek_resume")
         res.update(files)
         if keep_open:
             s.prior_turns.append({
@@ -937,7 +943,7 @@ class AgentActions:
             res["session_id"] = s.sid
         else:
             self._end(s, None)
-        if not learned and not s.prior_turns:
+        if not learned and not s.prior_turns and not s.peek_prefix:
             res["note"] = ("the route was not saved: a step could not be pinned to one element, or a password was not "
                            "in the task (passwords are never stored)")
         if s.more:
@@ -955,10 +961,12 @@ class AgentActions:
 
     # ---- inside -----------------------------------------------------------------------------------------------------------
 
-    def _route(self, task: str, url: str, site: str, key: str, skill_id: str, values: dict[str, str]):
+    def _route(self, task: str, url: str, site: str, key: str, skill_id: str, values: dict[str, str], *, allow_prefix: bool = False):
         if not skill_id:
-            return self.runner._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
+            return self.runner._find_route(task, url, site, key, None, 0.0, {}, allow_model=False, allow_prefix=allow_prefix)
         skill = self.eng.store.load_action_skill(skill_id)
+        if skill and skill.get("peek_prefix") and not allow_prefix:
+            return None, {}, ""
         if not skill or skill.get("site") != site or not set(skill.get("params") or []) <= acting_params(skill) or \
                 not says_fixed(skill, task):
             return None, {}, ""
@@ -978,7 +986,7 @@ class AgentActions:
         mine = says(task, vals, skill.get("site") or "")
         return bool(mine) and any(mine == says(x, vals, skill.get("site") or "") for x in [skill["summary"], *(skill.get("aliases") or [])])
 
-    def _by_values(self, task: str, url: str, site: str, given: dict[str, str]) -> tuple[dict | None, dict[str, str], str, list[dict[str, Any]], tuple[dict, dict] | None, tuple[dict, dict] | None]:
+    def _by_values(self, task: str, url: str, site: str, given: dict[str, str], *, allow_prefix: bool = False) -> tuple[dict | None, dict[str, str], str, list[dict[str, Any]], tuple[dict, dict] | None, tuple[dict, dict] | None]:
         """The saved route for a task whose values the client has named, whatever words it is in: the one that asks for the same
         with gaps for just these values. Else those that may be meant, for the client to choose from, and the one of them that can
         be followed at once, since the client is told which question it answers. Last, the one whose steps
@@ -987,6 +995,8 @@ class AgentActions:
         fit: list[tuple[dict, dict]] = []
         ahead, step_ahead = -1.0, None  # the route whose steps lead on, whatever is asked
         for r in self.eng.store.action_skills_for_site(site):
+            if r.get("peek_prefix") and not allow_prefix:
+                continue
             if not (r.get("steps") or r.get("params")) or not says_fixed(r, task):
                 continue
             if not set(r.get("params") or []) <= acting_params(r):
@@ -1031,7 +1041,7 @@ class AgentActions:
             trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
                 and x["summary"] == skill["summary"] and how not in ("related", "ahead")
-                and (mutate_store or only_reads(x))]
+                and (mutate_store or (only_reads(x) and not x.get("peek_prefix")))]
         begin = url if skill.get("read_at") or same_kind(skill.get("start_url") or "", url) else ""
         if not begin and how != "exact" and own_page(skill):
             begin = fill_in(skill["start_url"], values)  # the number in it may be another one's: the page has to say whose it is
@@ -1073,8 +1083,8 @@ class AgentActions:
         tab, ok, why, answer, line, skill = got
         if how == "pieces":
             trace.mode = "pieces"
-        elif how == "ahead" and tab is not None and (ok or why == "answer_missing"):
-            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look)
+        elif how == "ahead" and tab is not None and (ok or why in ("answer_missing", "peek_resume")):
+            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look, why=why)
         elif ok:
             if mutate_store:
                 store.mark_action_skill(skill["skill_id"], True)
@@ -1099,7 +1109,7 @@ class AgentActions:
                                skill_id=skill["skill_id"], record_run=mutate_store)
             self._shut(tab, web)
             return res
-        if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):
+        if mutate_store and how != "pieces" and how != "ahead" and why != "peek_resume" and (how != "related" or why != "answer_missing"):
             store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone
@@ -1125,9 +1135,12 @@ class AgentActions:
             acted = dict(skill["steps"][trace.failed_at])
             acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
             prefix.append(acted)
-        trace.mode = "repair"
+        trace.mode = "peek_prefix" if why == "peek_resume" else "repair"
+        if why == "peek_resume":
+            trace.failed_at = None
         s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
-        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") or why == "list_changed" and how != "exact" else skill["skill_id"], why
+        s.peek_prefix = bool(skill.get("peek_prefix"))
+        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") or why == "peek_resume" or s.peek_prefix or (why == "list_changed" and how != "exact") else skill["skill_id"], why
         stop_status = ("declined" if web.yes.declined else "approval_required") if trace.confirm else "driving"
         out = self._page(s, status=stop_status, ok=not trace.confirm)
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
@@ -1148,11 +1161,13 @@ class AgentActions:
             trace.confirm, trace.failure = None, ""
         return out
 
-    def _ahead_of(self, task, url, site, key, allow_sends, web, trace, values, tab, skill, answer, line, look) -> dict[str, Any]:
+    def _ahead_of(self, task, url, site, key, allow_sends, web, trace, values, tab, skill, answer, line, look, *, why: str = "") -> dict[str, Any]:
         """The saved steps were done with the values of a task in other words, or one that asks something else: the client reads the
         page they lead to. Nothing is said to be proven, and what the route had no use for is named."""
         trace.mode = "ahead"
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
+        s.peek_prefix = bool(skill.get("peek_prefix"))
+        s.why = why
         s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values), {**(skill.get("unused") or {}), **values}, look, True
         if look:
             tab.words = [*task_words(look), *tab.words]

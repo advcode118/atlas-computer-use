@@ -221,6 +221,18 @@ def test_how_a_value_is_written():
     assert called_like("children", "Number of children") and called_like("price", "Car price ($)") and not called_like("children", "Rooms") and not called_like("year", "Yield")
 
 
+def test_changing_only_the_output_unit_does_not_convert_the_input():
+    was = makes(["{n}"], {"n": "7"}, "convert 7 miles to feet")
+    route = {"summary": "convert {n} {source} to {dest}", "steps": [
+        {"verb": "fill", "value": "{n}", "target": {"name": "Miles"}},
+        {"verb": "choose", "value": "{dest}"},
+    ]}
+    values = {"n": "36", "source": "inches", "dest": "feet"}
+    assert other_make(was, values, "convert 36 inches to feet", route=route) == "n"
+    route["steps"].insert(0, {"verb": "choose", "value": "{source}"})
+    assert other_make(was, values, "convert 36 million inches to feet", route=route) == "n"
+
+
 def test_three_sizes_with_decimals_are_three_boxes():
     rows = [{"verb": "fill", "value": v, "target": {"name": n, "tag": "input"}} for n, v in (("Length", "1.5"), ("Width", "2.5"), ("Height", "3"))]
     assert [r.get("gap") for r in in_boxes(rows, {"size": "1.5x2.5x3 cm"})] == ["{size:n1of3}", "{size:n2of3}", "{size:n3of3}"]

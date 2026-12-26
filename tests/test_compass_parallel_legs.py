@@ -351,8 +351,9 @@ def test_peek_resolves_long_urls_via_browser_and_clears_across_live_session_turn
     eng = _eng(tmp_path, complete)
     sess = eng.session(url)
     try:
-        r1 = sess.act("What is the code of Long Item?", fallback=False)
+        r1 = sess.act("What is the code of Long Item?", fallback=False, learn=True)
         assert r1.ok and r1.answer == "LONG-99"
+        assert not r1.learned  # the very first step was peek, so there was no navigation to save
         assert long_slug in r1.evidence[0].url
         r2 = sess.act("What is the heading of this page?", fallback=False)
         assert r2.ok and r2.answer == "Index"
@@ -634,4 +635,173 @@ def test_peek_many_boilerplate_pages_answers_in_two_turns(tmp_path, shop, page):
     res = eng.act("What is the shortest days to maturity among the Acorn Squash varieties?", url, fallback=False)
     assert res.ok and res.answer == "80 days" and turns == 2
     assert res.evidence and "/sq/7" in res.evidence[0].url
+    eng.close()
+
+
+def test_peek_prefix_learns_replays_exact_and_parameterized_and_enforces_guards(tmp_path, shop, page):  # noqa: F811
+    """Public read-only filter prefix before peek is learned, replays exact & same-shape tasks with fewer LLM calls,
+    always reads fresh live winners (no answer cache), and enforces saved_only / private / MCP speculation guards."""
+    from compass.act_agent import AgentActions
+    from compass.actions import site_of
+
+    page("/catalog", "<h1>Squash Catalog</h1>"
+         "<p><a href='/catalog/acorn'>Acorn</a></p>"
+         "<p><a href='/catalog/spaghetti'>Spaghetti</a></p>")
+    page("/catalog/acorn", "<h1>Acorn Squash</h1>"
+         "<p><a href='/v/honey'>Honey Bear</a></p>"
+         "<p><a href='/v/autumn'>Autumn Delight</a></p>")
+    page("/catalog/spaghetti", "<h1>Spaghetti Squash</h1>"
+         "<p><a href='/v/string'>String Theory</a></p>"
+         "<p><a href='/v/tivoli'>Tivoli</a></p>")
+    page("/v/honey", "<h1>Honey Bear</h1><p>Days to maturity: 85 days</p>")
+    page("/v/autumn", "<h1>Autumn Delight</h1><p>Days to maturity: 80 days</p>")
+    page("/v/string", "<h1>String Theory</h1><p>Days to maturity: 83 days</p>")
+    page("/v/tivoli", "<h1>Tivoli</h1><p>Days to maturity: 78 days</p>")
+
+    url = f"{shop.url}/catalog"
+    seen_prompts: list[str] = []
+
+    def complete(**kw):
+        prompt = kw["messages"][0]["content"]
+        seen_prompts.append(prompt)
+        if "PEEKED PAGES" in prompt:
+            nums = [int(x) for x in __import__("re").findall(r"Days to maturity: (\d+) days", prompt)]
+            best = min(nums)
+            return {"json": {"note": f"Lowest is {best} days", "then": {"answer": f"{best} days", "evidence": f"Days to maturity: {best} days", "params": []}}, "attempts": 1, "usd": 0.0}
+        if "Squash Catalog" in prompt:
+            # Cold visit turn 1: click the requested category filter
+            cat = "Acorn" if "Acorn" in prompt.splitlines()[0] else "Spaghetti"
+            line = next(x for x in prompt.split("\n") if f'"{cat}"' in x)
+            el_id = int(line[1:line.index("]")])
+            return {"json": {"note": f"Filter to {cat}", "then": {"steps": [{"verb": "click", "el": el_id, "value": ""}], "expect": "", "answer": "", "last": False, "params": [f"type={cat}"]}}, "attempts": 1, "usd": 0.0}
+        # On filtered page: peek both varieties in parallel
+        ids = []
+        for name in ("Honey Bear", "Autumn Delight", "String Theory", "Tivoli"):
+            hit = next((x for x in prompt.split("\n") if f'"{name}"' in x), None)
+            if hit:
+                ids.append(hit[1:hit.index("]")])
+        return {"json": {"note": "Peek filtered varieties", "then": {"steps": [{"verb": "peek", "el": -1, "value": ",".join(ids)}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+
+    eng = _eng(tmp_path, complete)
+    # 1. Cold visit: 3 LLM calls (filter click -> peek -> answer) and learns peek_prefix
+    r1 = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+    assert r1.ok and r1.answer == "80 days" and r1.model_calls == 3 and r1.learned
+    skills = eng.store.action_skills_for_site(site_of(url))
+    assert len(skills) == 1 and skills[0].get("peek_prefix") is True
+    assert skills[0]["answer"] == {"kind": "peek_resume"}  # never caches answers or winners!
+
+    # 2. Change live winner on Honey Bear (85 -> 72) and run exact repeat: replays filter in 0 filter calls (2 calls total) & finds 72 days!
+    page("/v/honey", "<h1>Honey Bear</h1><p>Days to maturity: 72 days</p>")
+    r2 = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+    assert r2.ok and r2.answer == "72 days" and r2.model_calls == 2 and r2.reused
+    assert r2.source == "action_exact_peek_prefix"
+
+    # 3. Same-shape repeat (Spaghetti instead of Acorn): replays parameterized {type} filter with 0 filter calls (2 calls total)!
+    r3 = eng.act("What is the shortest days to maturity for Spaghetti squash?", url, fallback=False)
+    assert r3.ok and r3.answer == "78 days" and r3.model_calls == 2 and r3.reused
+    assert r3.source == "action_template_peek_prefix"
+
+    # 4. Negative control: saved_only=True MUST NOT run peek_prefix or claim verified without model
+    from compass.act_runner import ActionRunner
+    runner = ActionRunner(eng)
+    r_saved = runner.run("What is the shortest days to maturity for Acorn squash?", url,
+                         commit_approved=False, fallback=False, learn=False, max_time_s=30,
+                         fallback_runner=None, saved_only=True)
+    assert not r_saved.ok and r_saved.source == "no_route"
+
+    # 5. Negative control: MCP batch speculation MUST NOT treat peek_prefix as an autonomous read-only route
+    agent = AgentActions(eng)
+    assert agent._has_readonly_route("What is the shortest days to maturity for Acorn squash?", url) is False
+
+    # 6. Negative control: private=True or committing pre-peek step MUST NOT be saved as peek_prefix
+    dummy_out = {
+        "ok": True, "answer": "80 days", "evidence": "Days to maturity: 80 days", "params": {},
+        "recorded": [
+            {"verb": "click", "target": {"role": "link", "name": "Acorn", "near": "", "cands": []}, "value": "", "before": "/catalog", "after": {"url": "/catalog/acorn"}, "ok": True},
+            {"verb": "peek", "value": "1,2", "ok": True},
+        ],
+        "final_url": f"{shop.url}/catalog/acorn", "final_text": "Acorn Squash", "start_text": "Squash Catalog",
+    }
+    assert runner._learn("private task", url, site_of(url), "k_priv", dummy_out, private=True) is False
+    commit_out = {**dummy_out, "recorded": [{**dummy_out["recorded"][0], "commits": "submit"}, dummy_out["recorded"][1]]}
+    assert runner._learn("commit task", url, site_of(url), "k_comm", commit_out, private=False) is False
+
+    # 7. Autonomous ActionRunner.run() sets self._task before _replay() (parity with MCP)
+    assert runner._task == "What is the shortest days to maturity for Acorn squash?"
+
+    # 8. No-peek continuation after peek_resume MUST NOT overwrite the peek_prefix recipe with a hardcoded detail-page winner
+    def click_only_complete(**kw):
+        prompt = kw["messages"][0]["content"]
+        if "Honey Bear" in prompt and "Days to maturity:" in prompt:
+            return {"json": {"note": "Answer directly", "then": {"answer": "72 days", "evidence": "Days to maturity: 72 days", "params": []}}, "attempts": 1, "usd": 0.0}
+        line = next(x for x in prompt.split("\n") if '"Honey Bear"' in x)
+        el_id = int(line[1:line.index("]")])
+        return {"json": {"note": "Click Honey Bear", "then": {"steps": [{"verb": "click", "el": el_id, "value": ""}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+
+    orig_complete = eng._complete
+    eng._complete = click_only_complete
+    try:
+        r_nopeek = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+        assert r_nopeek.ok and r_nopeek.answer == "72 days" and not r_nopeek.learned
+        skills_after = eng.store.action_skills_for_site(site_of(url))
+        assert len(skills_after) == 1 and skills_after[0].get("peek_prefix") is True
+    finally:
+        eng._complete = orig_complete
+
+    # 9. only_reads() rejects personal/acting URLs inside peek_prefix learning
+    acting_out = {**dummy_out, "recorded": [{**dummy_out["recorded"][0], "verb": "goto", "value": f"{shop.url}/delete/42"}, dummy_out["recorded"][1]]}
+    assert runner._learn("acting task", url, site_of(url), "k_act", acting_out, private=False) is False
+
+    # 10. MCP peek_resume handoff does NOT set s.repairs (never replaces original peek_prefix skill on act_done)
+    mcp_res = agent.start("What is the shortest days to maturity for Acorn squash?", url,
+                          skill_id=skills[0]["skill_id"], values={"type": "Acorn"})
+    assert mcp_res.get("status") == "driving", mcp_res
+    sess = agent._get(mcp_res["session_id"])
+    assert sess is not None and sess.repairs == "" and sess.why == "peek_resume"
+    agent._end(sess, "")
+    # An ordinary MCP repeat should reach the same handoff without a caller-supplied skill ID.
+    repeat = agent.start("What is the shortest days to maturity for Acorn squash?", url)
+    assert repeat["status"] == "driving" and "Honey Bear" in repeat["page"]
+    assert "saved filters are applied" in repeat["hint"]
+    agent.close(repeat["session_id"])
+
+    # 11. External / model_error during _cold after peek_resume MUST NOT demote a working peek_prefix skill (checked via DB column)
+    before_fails = next(x["failures"] for x in eng.store.all_action_skills() if x["skill_id"] == skills[0]["skill_id"])
+    eng._complete = lambda **kw: (_ for _ in ()).throw(RuntimeError("transient model error"))
+    try:
+        r_err = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+        assert not r_err.ok
+        after_fails = next(x["failures"] for x in eng.store.all_action_skills() if x["skill_id"] == skills[0]["skill_id"])
+        assert after_fails == before_fails
+    finally:
+        eng._complete = orig_complete
+
+    # 12. Failed prefix entering ordinary repair (target_missing) MUST NOT replace the peek_prefix skill with a non-peek winner
+    page("/catalog", "<h1>Squash Catalog</h1>"
+         "<p><a href='/catalog/winter-v2'>Winter Varieties</a></p>"
+         "<p><a href='/catalog/spaghetti'>Spaghetti</a></p>")
+    page("/catalog/winter-v2", "<h1>Acorn Squash</h1>"
+         "<p><a href='/v/honey'>Honey Bear</a></p>"
+         "<p><a href='/v/autumn'>Autumn Delight</a></p>")
+
+    def repair_click_complete(**kw):
+        prompt = kw["messages"][0]["content"]
+        if "Honey Bear" in prompt and "Days to maturity:" in prompt:
+            return {"json": {"note": "Answer", "then": {"answer": "72 days", "evidence": "Days to maturity: 72 days", "params": []}}, "attempts": 1, "usd": 0.0}
+        el_lines = [x for x in prompt.split("\n") if x.startswith("[")]
+        target_lbl = "Winter Varieties" if any('"Winter Varieties"' in x for x in el_lines) else "Honey Bear"
+        line = next(x for x in el_lines if f'"{target_lbl}"' in x)
+        el_id = int(line[1:line.index("]")])
+        return {"json": {"note": f"Click {target_lbl}", "then": {"steps": [{"verb": "click", "el": el_id, "value": ""}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+
+    eng._complete = repair_click_complete
+    try:
+        r_rep = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+        assert r_rep.ok and r_rep.answer == "72 days" and not r_rep.learned
+        assert r_rep.source == "action_repair"
+        assert (r_rep.metadata.get("replay_failed") or {}).get("why") == "target_missing"
+        skills_now = eng.store.action_skills_for_site(site_of(url))
+        assert len(skills_now) == 1 and skills_now[0].get("peek_prefix") is True
+    finally:
+        eng._complete = orig_complete
     eng.close()
