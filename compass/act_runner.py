@@ -305,6 +305,7 @@ def same_text(text: str) -> str:
 
 
 A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
+_COMPARES = re.compile(r"\b(?:or|between|which|whichever|either)\b", re.I)
 A_PICK = re.compile(r"\b(?:most|least|best|worst|top|\w{3,}est|(?<!the )\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
 
 
@@ -598,7 +599,7 @@ class ActionRunner:
                         acted["_after_raw"] = trace.steps[-1].get("observed_after") or {}
                         prefix.append(acted)
                     trace.mode = "repair"
-                    rest = [fill_in(s, values) for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous", "list_changed") else []
+                    rest = [{**fill_in(s, values), "stay": skill.get("held") and (s.get("of") or s.get("same"))} for s in skill["steps"][len(prefix):]] if why in ("target_missing", "target_ambiguous", "list_changed") else []
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
                                      like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
@@ -686,7 +687,7 @@ class ActionRunner:
             if skill:
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
                 if set(values) >= set(skill.get("params") or []) and self._start_ok(skill, url, values):
-                    return skill, values, "exact"
+                    return {**skill, "held": skill.get("asked") == key}, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
         saved = [s for s in store.action_skills_for_site(site) if s.get("steps") or s.get("params")]
@@ -772,7 +773,7 @@ class ActionRunner:
             return
         old = skill.get("aliases") or []
         if said != skill["summary"] and said not in old:
-            self.eng.store.save_action_skill({**skill, "aliases": [said, *old][:ALIASES]})
+            self.eng.store.save_action_skill({**{k: v for k, v in skill.items() if k != "held"}, "aliases": [said, *old][:ALIASES]})
 
     def _open(self, web: Web, url: str, brisk: bool = False) -> Tab:
         """The start page: the one opened while the model looked for a route, if there is one."""
@@ -812,7 +813,7 @@ class ActionRunner:
             target, verb = step.get("target") or {}, step["verb"]
             if verb == "keep" or step.get("look") or step.get("old") and not text:
                 text = "?"
-            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page", "of") if step.get(k)}
+            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page", "of", "stay") if step.get(k)}
             if verb == "goto" and text != "?":
                 was, to = step["value"], text or step["value"]
                 if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
@@ -840,7 +841,8 @@ class ActionRunner:
         while plan and plan[0][1] != "?":
             step, text = plan.pop(0)
             verb, el = step["verb"], None
-            if step.get("of") and not text and _path_key(tab.url()) == step.get("before") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
+            was = step.get("stay") or not text and _path_key(tab.url()) == step.get("before") and step.get("of")
+            if was and not tab.wait_until(lambda _u, t: same_text(t) == was, 2.0):  # noqa: B023
                 plan.insert(0, (step, "?"))
                 return False, None
             if step.get("target"):
@@ -978,7 +980,7 @@ class ActionRunner:
             try:
                 if step["verb"] == "wait" and self._ready(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "no need to wait"}
-                elif step.get("of") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
+                elif (was := step.get("of") or skill.get("held") and step.get("same")) and not tab.wait_until(lambda _u, t: same_text(t) == was, 2.0):  # noqa: B023
                     ok, why, info = False, "list_changed", {}
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "not in the way"}
@@ -1199,7 +1201,7 @@ class ActionRunner:
         for i, (who, step) in picked.items():
             picks[who] = {**picks.pop(who, {}), str(i): step["target"]}
         skill["picks"] = dict(list(picks.items())[-PICKS:])
-        self.eng.store.save_action_skill(skill)
+        self.eng.store.save_action_skill({k: v for k, v in skill.items() if k != "held"})
 
     def _keep_again(self, tab: Tab, skill: dict, step: dict, values: dict, by_position: bool, exact: bool) -> bool:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
@@ -2046,6 +2048,7 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
+            row["_own"] = verb == "click" and bool(sel) and tab.sends_own(sel)
             sent_before, was = len(tab.sent), tab.cleared
             tab.begins = []
             try:
@@ -2427,6 +2430,17 @@ class ActionRunner:
             if (row["verb"] == "click" and target or row.get("linked")) and step["after"].get("url") and (
                     A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", task) and not any(r["verb"] == "keep" for r in out["recorded"])):
                 step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
+            # No word may say so ("the account paying over 8%"). When the same is asked again, what the task does not name is taken
+            # only on a page that says what it said, and so is one of those it compares, and what follows on a page that was left again.
+            said = _low((row["verb"] != "choose" and (row.get("target") or {}).get("name")) or value)
+            to = _path_key(row.get("url_after") or "")
+            again = bool(row.get("url_after")) and to != row.get("before") and any("before" in s and _path_matches(s["before"], row["url_after"], params) for s in steps)
+            # what was noted on the page that is left is part of the answer: it was read there, nothing was decided by it
+            noted = again and steps and steps[-1]["verb"] == "keep" and not re.search(r"\b(?:if|else|unless|otherwise|whichever)\b", task, re.I) and (
+                out.get("verdict") or out.get("table") and not out.get("cells") or sum(s["verb"] == "keep" for s in steps) - 1 in [c.get("kept") for r in out.get("cells") or [] for c in r])
+            if not noted and (again or (row["verb"] in ("click", "check", "choose") or row.get("linked") or row["verb"] == "press" and (target or {}).get("role") in ("link", "button")) and not (
+                    row.get("_own") or DISMISS.fullmatch(said) and "url" not in step["after"]) and (not said or not says_name(task, said) or A_PICK.search(re.sub("(?i)interest", "", task)) or _COMPARES.search(task))):
+                step["same"] = row.get("_from")
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
             if row["verb"] in ("fill", "choose") and "{" in str(step["value"]) and len(str(value)) >= 4:
@@ -2453,8 +2467,8 @@ class ActionRunner:
                 for k in ("before", "url"):
                     for unit, gap in units.items() if isinstance(where.get(k), str) else ():
                         where[k] = re.sub(r"(?<==)" + re.escape(unit) + r"(?=&|$)", lambda _m, gap=gap: gap, where[k], flags=re.I)
-                    for key, holds in composed.items() if isinstance(where.get(k), str) else ():
-                        where[k] = re.sub(rf"(?<=[?&]){re.escape(key)}=[^&]*", lambda _m, key=key, holds=holds: f"{key}={holds}", where[k])
+                    for box, holds in composed.items() if isinstance(where.get(k), str) else ():
+                        where[k] = re.sub(rf"(?<=[?&]){re.escape(box)}=[^&]*", lambda _m, box=box, holds=holds: f"{box}={holds}", where[k])
                     if isinstance(where.get(k), str):
                         where[k] = open_words(open_fields(where[k], fields), beside)
             if row["verb"] == "fill" and v_name and len(value) > 2:
@@ -2550,9 +2564,10 @@ class ActionRunner:
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
             skill["fixed"] = sorted(fixed.values())
+        skill["asked"] = key  # the pages it remembers are those of this task
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
-        if spans is not None:
+        if spans is not None and not composed:  # with a site's own code in an address nothing there says whose page it is: a first repeat has to show it
             self.eng.store.save_action_pointer(key, skill["skill_id"], spans)
         return True
 

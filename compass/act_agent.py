@@ -970,6 +970,8 @@ class AgentActions:
         unknown = {n: str(v) for n, v in values.items() if str(v) and n not in vals and v not in vals.values() and not as_said(str(v), fixed)}
         if unknown:
             return ({**skill, "unused": unknown}, vals, "ahead") if only_reads(skill) else (None, {}, "")
+        if (self.eng.store.load_action_pointer(key) or {}).get("skill_id") == skill_id and skill.get("asked") == key:
+            skill = {**skill, "held": True}  # the same task again: its picks need the same pages
         # from its own start page, wherever the client would have begun
         return skill, vals, "template" if self._asks_same(skill, task, vals) else "routed"
 

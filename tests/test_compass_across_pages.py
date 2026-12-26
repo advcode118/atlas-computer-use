@@ -53,6 +53,19 @@ def test_a_price_that_changed_is_read_afresh_and_one_that_went_is_noticed(tmp_pa
     eng.close()
 
 
+def test_what_was_noted_to_decide_by_is_looked_at_again(tmp_path, shop, monkeypatch):
+    """The price of the Kettle is no part of the answer: it said which way to go."""
+    turns = _compare("Kettle", "Toaster")
+    turns[3] = {"done": True, "answer": "$44.50", "evidence": "Price: $44.50", "params": {"second": "Toaster"}}
+    eng = _eng(tmp_path, Actor([*turns, {"impossible": "only looking"}]))
+    say = "what is the price of the Kettle when it is under $20, and that of the Toaster when it is not?"
+    assert [_go(eng, shop, say).answer for _ in range(2)] == ["$44.50"] * 2
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/p/kettle", ("Kettle", "<h1>Kettle</h1><p>Price: $9.00</p><a href=/all>All products</a>"))
+    r = _go(eng, shop, say)
+    assert r.answer is None, r.metadata
+    eng.close()
+
+
 def test_two_things_at_one_price_keep_their_own(tmp_path, shop, monkeypatch):
     def at(name, price):
         monkeypatch.setitem(fixture.EXTRA_PAGES, f"/p/{name.lower()}", (name, f"<h1>{name}</h1><p>Price: {price}</p><a href=/all>All products</a>"))
