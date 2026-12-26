@@ -721,7 +721,7 @@ class ActionRunner:
                 for name in s.get("params") or []:
                     a, b = m.span(name)
                     values[name] = (task[a:b] if aligned and 0 <= a < b else m.group(name)).strip()
-                if not all(values.values()) or bad_transform(s, values):
+                if not all(values.values()) or bad_transform(s, fields.whole_days(task, values)):
                     continue
                 if self._start_ok(s, url, values):
                     return s, values, "template" if said == s["summary"] else "alias"
@@ -774,7 +774,7 @@ class ActionRunner:
         if not pick.get("params") and names_in(pick["summary"]) != names_in(task):
             notes["route_reject"] = "the route is for one thing only, and the task names another"
             return None, {}, ""
-        if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, values):
+        if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
         return pick, values, "routed"
