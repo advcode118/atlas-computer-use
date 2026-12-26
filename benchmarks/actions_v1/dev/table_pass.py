@@ -42,7 +42,7 @@ def main() -> int:
     output = parser.parse_args().output
     output.mkdir(parents=True, exist_ok=False)
     config = {"revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-              "model": "scripted", "at_once": 3, "unit": "batch"}
+              "model": "scripted", "at_once": 3, "unit": "batch", "warmup": "discarded one-item visit"}
     (output / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     rates = {f"Area {i}": f"${i + 7}" for i in range(1, 31)}
     body = "<table><tr><th>District</th><th>Rate</th><th>Zone</th></tr>" + "".join(
@@ -52,6 +52,12 @@ def main() -> int:
     start()
     rows = []
     with closing(ShopFixture()) as shop, (output / "rows.jsonl").open("x", encoding="utf-8") as log:
+        # start() is asynchronous. Don't charge the entire browser launch to the first size.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td, closing(
+            Compass(db_path=Path(td) / "warm.sqlite", complete=scripted, model="scripted")
+        ) as warm:
+            if not warm.act("What is the rate for Area 1?", shop.url + "/plain", fallback=False).ok:
+                raise RuntimeError("warm-up failed")
         for family in ("plain", "scripted"):
             for n in (1, 12, 30):
                 names = list(rates)[:n]
@@ -61,10 +67,12 @@ def main() -> int:
                     t = time.monotonic()
                     got = engine.act_each("What is the rate for {district}?", names, shop.url + "/" + family, at_once=3)
                     elapsed = time.monotonic() - t
-                correct = sum(r.ok and bool(r.evidence) and r.metadata["thing"] == name and r.answer == rates[name]
-                              for r, name in zip(got, names, strict=True))
-                row = dict(id=f"{family}-{n}", n=n, correct=correct, grade="correct" if correct == n else "wrong",
-                           calls=sum(r.model_calls for r in got), usd=0, s=round(elapsed, 4))
+                misses = [{"name": name, "status": r.status, "source": r.source, "answer": r.answer, "reason": r.reason}
+                          for r, name in zip(got, names, strict=True)
+                          if not (r.ok and r.evidence and r.metadata["thing"] == name and r.answer == rates[name])]
+                row = dict(id=f"{family}-{n}", n=n, correct=n - len(misses), misses=misses, grade="wrong" if misses else "correct",
+                           calls=sum(r.model_calls for r in got), shared=sum(bool(r.metadata.get("shared_page")) for r in got),
+                           usd=0, s=round(elapsed, 4))
                 print(json.dumps(row), file=log, flush=True)
                 rows.append(row)
     print(json.dumps({**summary(rows), "simulated_calls": sum(r["calls"] for r in rows)}))

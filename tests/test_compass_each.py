@@ -1,17 +1,69 @@
 """One task for many things: the first finds the way, the others go it side by side with no model; nothing is ever sent."""
 from __future__ import annotations
 
+from contextlib import closing
+
 import pytest
 
 from compass import cli
 from compass.act_agent import same_for
 from compass.each import tasks_for
 from tests.test_compass_actions import Actor, _eng, _mcp_call
+from tests.test_compass_replay_waits import site  # noqa: F401
 from tests.test_compass_several import _go, page, shop  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 PRICES = {"Kettle": "$31.00", "Toaster": "$22.50", "Blue Lamp": "$9.99", "Mixer": "$60.00"}
 SAY = "open the page of {product} and tell me its price"
+
+
+def test_a_cold_batch_learns_normally_and_reads_the_same_live_page(tmp_path, site):  # noqa: F811
+    price = "$42"
+    srv = site(lambda *_: f"<h1>Fares</h1><p>Rome: $11</p><p>New York: {price}</p><p>Paris: $17</p>")
+    task = "How much  does a ticket to {city} cost?"
+    actor = Actor([{"done": True, "answer": "$11", "evidence": "Rome: $11", "params": {"city": "Rome"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        got = eng.act_each(task, ["Rome", "New York", "Paris"], srv.url + "/")
+        assert [r.answer for r in got] == ["$11", "$42", "$17"]
+        assert got[0].learned and got[0].model_calls == 1
+        assert all(r.metadata.get("shared_page") and r.evidence and not r.model_calls for r in got[1:])
+        assert srv.log.count(("GET", "/")) == 1
+        price = "$48"
+        again = eng.act_each(task, ["New York", "Rome"], srv.url + "/", saved_only=True)
+        assert [r.answer for r in again] == ["$48", "$11"]
+        assert all(r.ok and not r.model_calls for r in again)
+
+
+def test_missing_sibling_runs_normally_without_losing_the_other_reads(tmp_path, site):  # noqa: F811
+    srv = site(lambda *_: "<h1>Fares</h1><p>Rome: $11</p><p>Paris: $17</p>")
+    actor = Actor([{"done": True, "answer": "$11", "evidence": "Rome: $11", "params": {"city": "Rome"}},
+                   {"impossible": "not listed"}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        first, missing, last = eng.act_each("What is the fare for {city}?", ["Rome", "Lima", "Paris"], srv.url + "/")
+        assert first.learned and not missing.ok and not missing.metadata.get("shared_page")
+        assert last.answer == "$17" and last.metadata.get("shared_page")
+        assert srv.log.count(("GET", "/")) == 2
+
+
+def test_a_table_is_not_self_verifying(tmp_path, site):  # noqa: F811
+    srv = site(lambda *_: "<h1>Archive</h1><table><tr><th>City</th><th>Fare</th></tr>"
+                          "<tr><td>Rome</td><td>$11</td></tr><tr><td>Paris</td><td>$17</td></tr></table>")
+    with closing(_eng(tmp_path, Actor([{"impossible": "archived"}] * 2))) as eng:
+        got = eng.act_each("What is the fare for {city}?", ["Rome", "Paris"], srv.url + "/")
+        assert all(not r.ok and r.model_calls == 1 for r in got)
+
+
+def test_a_changed_seed_document_is_not_shared(tmp_path, site):  # noqa: F811
+    def page_at(path, *_):
+        return ("<h1>Fares</h1><p>Rome: $11</p><p id=other>Paris: $10</p>"
+                "<script>setTimeout(()=>other.textContent='Paris: $31',500)</script>")
+    srv = site(page_at)
+    actor = Actor([{"done": True, "answer": "$11", "evidence": "Rome: $11", "params": {"city": "Rome"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        first, second = eng.act_each("What is the fare for {city}?", ["Rome", "Paris"], srv.url + "/")
+        assert first.learned and not second.metadata.get("shared_page")
+        assert second.answer == "$31"
+        assert srv.log.count(("GET", "/")) == 2
 
 
 @pytest.fixture

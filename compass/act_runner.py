@@ -131,7 +131,6 @@ from compass.lists import NO_LIST
 from compass.pieces import could_be
 from compass.spend import AuthenticationError, BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
-from compass.table_lookup import TableBatch, question
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
 from compass.guards import only_reads
@@ -853,7 +852,7 @@ class ActionRunner:
     def run(self, task: str, start_url: str, *, commit_approved: bool, fallback: bool, learn: bool, max_time_s: float,
             fallback_runner: Callable[..., FallbackOutcome] | None, session: str = "",
             confirm: Callable[[dict], bool] | None = None, given: dict[str, str] | None = None, saved_only: bool = False,
-            table_batch: TableBatch | None = None) -> "CompassResult":
+            on_learned_page: Callable[[Tab, str], None] | None = None) -> "CompassResult":
         """``given``: values of the task that are known to change from one task to the next. ``saved_only``: go by a saved route
         or not at all; no model is called."""
         from compass.engine import CompassResult, _Meter
@@ -1047,13 +1046,6 @@ class ActionRunner:
                 trace.failure, trace.outcome = "known_stuck", "skipped"
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason="Compass got stuck on a task like this here")
-            lookup = None if like or login or basic or commit_approved or meter.calls else question(task, url)
-            if lookup:
-                if table_batch is None or table_batch.url != url:
-                    table_batch = TableBatch(url, [task])
-                if hit := table_batch.answers.get(lookup):
-                    trace.outcome = "done"
-                    return result("verified", "action_table", answer=hit[0], trace=trace, evidence=[hit[1]], reused=True)
             try:
                 t_open = time.monotonic()
                 tab = self._open(web, url)
@@ -1069,14 +1061,6 @@ class ActionRunner:
                                               reason=f"could not open the start page: {not_opened(exc)}")
             if gone := ended():
                 return gone
-            if lookup and task == table_batch.seed:
-                t_read = time.monotonic()
-                with contextlib.suppress(Exception):  # an unsupported or changing DOM still gets the normal first turn
-                    table_batch.read(tab)
-                trace.record_phase("read", time.monotonic() - t_read)
-                if hit := table_batch.answers.get(lookup):
-                    trace.outcome = "done"
-                    return result("verified", "action_table", answer=hit[0], trace=trace, evidence=[hit[1]])
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 t_learn = time.monotonic()
@@ -1084,8 +1068,14 @@ class ActionRunner:
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
-                return result("verified", "action_like" if like else "action_cold", answer=out["answer"], trace=trace, evidence=self._ev(out),
-                              reused=bool(like), learned=learned)
+                res = result("verified", "action_like" if like else "action_cold", answer=out["answer"], trace=trace,
+                             evidence=self._ev(out), reused=bool(like), learned=learned)
+                if (on_learned_page and learned and not (like or login or basic or commit_approved or trace.steps or
+                        tab.sent or tab.kept or tab.peeked or tab.downloads or tab.table or tab.dialogs)):
+                    with contextlib.suppress(Exception):  # the seed succeeded; unresolved siblings still run normally
+                        if ptr := self.eng.store.load_action_pointer(key):
+                            on_learned_page(tab, ptr["skill_id"])
+                return res
             return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
                                        result, learn)
         except BudgetExceeded as exc:
@@ -1105,6 +1095,42 @@ class ActionRunner:
                 web.close()
             except Exception:  # noqa: BLE001
                 pass
+
+    def read_sibling(self, tab: Tab, skill_id: str, task: str, start_url: str) -> "CompassResult | None":
+        """Try the seed's actual saved route on its live page. A miss is not a route failure."""
+        from compass.engine import CompassResult
+
+        began = time.monotonic()
+        url, task, basic = sessions.split_login(start_url.strip(), squash(task))
+        if not url:
+            found = re.findall(r"https?://[^\s\"'<>`]+", task)
+            url = found[0].rstrip(".,)") if found else ""
+        if basic or url != tab.start_url or check_safe_request(task, url, commit_approved=False):
+            return None
+        site, key = site_of(url), goal_key(task, url, False)
+        skill, values, how = self._find_route(task, url, site, key, None, 0, {}, allow_model=False)
+        if (how != "template" or skill["skill_id"] != skill_id or skill["steps"] or skill["start_url"] != url
+                or skill.get("seen") or skill.get("secret_params") or "pieces" in skill or not only_reads(skill)
+                or (skill.get("answer") or {}).get("kind") != "pattern"):
+            return None
+        self._task = task
+        trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, began=began)
+        values = fields.whole_days(task, values)
+        _, ok, _, answer, line, _ = self._replay(tab.web, skill, values, trace, tab=tab, by_position=True, shared_read=True)
+        if not ok or not answer or not line or re.fullmatch(r"\D*0(?:[.,]0+)?\D*", answer) or not tab.batch_ready():
+            return None
+        self.eng.store.mark_action_skill(skill_id, True)
+        if (spans := spans_for(task, values)) is not None:
+            self.eng.store.save_action_pointer(key, skill_id, spans)
+        trace.outcome = "done"
+        trace.record_phase("replay", time.monotonic() - began)
+        evidence = PageEvidence(url=tab.url(), title="", status=200, opened_with="replay", snippet=line[:240], captured_at=time.time())
+        res = CompassResult(status="verified", source="action_template_replay", reused=True, skill_id=skill_id, answer=answer,
+                            evidence=[evidence], elapsed_s=time.monotonic() - began,
+                            metadata={"model": self.eng.model, "kind": "action", "route": how, "shared_page": True, "trace": trace.to_dict()})
+        self._save_trace(res.metadata["trace"])
+        self.eng._record(site, res)
+        return res
 
     def _take_waited(self) -> float:
         waited, self._waited = self._waited, 0.0
@@ -1619,7 +1645,7 @@ class ActionRunner:
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
                 by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False,
-                early: Callable[[Tab, str, str, str], None] | None = None):
+                early: Callable[[Tab, str, str, str], None] | None = None, shared_read: bool = False):
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
         ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
         and with ``headed`` (the address has the site's own number for the thing in it) in its heading.
@@ -1823,7 +1849,7 @@ class ActionRunner:
         if before_last not in (None, shows(tab.start_text)):  # it answered the boxes before: what it shows may still be their answer
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
         trace.sent = list(tab.sent)
-        if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
+        if not shared_read and not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
             tab.brisk = False
             tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
@@ -1849,7 +1875,7 @@ class ActionRunner:
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
-        end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
+        end = time.monotonic() + (0 if shared_read or by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
