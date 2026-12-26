@@ -231,3 +231,172 @@ def test_peek_blocks_acting_urls_and_cross_site_links(tmp_path, shop, page):  # 
     r = eng.act(f"On {url} inspect those links", url, fallback=False)
     assert not r.ok and calls == 3
     eng.close()
+
+
+def test_split_parallel_legs_rejects_stateful_verbs_and_non_url_goto_after():
+    """Parallel leg splitting rejects stateful inputs (fill/choose/check) and non-URL goto after checks."""
+    base = {
+        "start_url": "https://example.test/goods",
+        "steps": [
+            {"verb": "click", "target": {"role": "link", "name": "{a}"}},
+            {"verb": "keep", "value": "a", "fact": {"kind": "pattern", "pre": "Price: ", "post": ""}},
+            {"verb": "goto", "value": "https://example.test/goods", "after": {"url": "/goods"}},
+            {"verb": "click", "target": {"role": "link", "name": "{b}"}},
+        ],
+        "answer": {"kind": "several", "names": ["item", "price"], "cells": []},
+    }
+    assert split_parallel_legs(base, {"a": "Kettle", "b": "Toaster"}) is not None
+
+    with_fill = {**base, "steps": [{"verb": "fill", "target": {"role": "textbox", "name": "Currency"}, "value": "EUR"}, *base["steps"]]}
+    assert split_parallel_legs(with_fill, {"a": "Kettle", "b": "Toaster"}) is None
+
+    with_appear = {
+        **base,
+        "steps": [
+            base["steps"][0], base["steps"][1],
+            {"verb": "goto", "value": "https://example.test/goods", "after": {"appear": ["Loaded"]}},
+            base["steps"][3],
+        ],
+    }
+    assert split_parallel_legs(with_appear, {"a": "Kettle", "b": "Toaster"}) is None
+
+
+def test_peek_prevents_cross_page_table_fabrication_and_enforces_whole_line_and_more_pick(tmp_path):
+    """Peek never mixes values across two peeked pages into one table row, requires whole-line scalar grounding, and rejects more/pick."""
+    from types import SimpleNamespace
+    from compass.act_runner import ActionRunner
+
+    eng = _eng(tmp_path, lambda **kw: {"json": {}, "attempts": 1, "usd": 0.0})
+    runner = ActionRunner(eng)
+    runner._task = "list each product and its price"
+
+    fake_tab = SimpleNamespace(
+        catch_up=lambda: None,
+        state=lambda: ("https://example.test/list", "Listing\nKettle\nToaster"),
+        peeked=[
+            {"el": "1", "name": "Kettle", "url": "https://example.test/p/kettle", "title": "Kettle", "text": "Kettle\nPrice: $31.00"},
+            {"el": "2", "name": "Toaster", "url": "https://example.test/p/toaster", "title": "Toaster", "text": "Toaster\nPrice: $24.00"},
+        ],
+        kept=[],
+        recut=lambda lost: {},
+        answer_el=lambda a: None,
+        start_text="Listing",
+        told_more=False,
+    )
+
+    # Fabricated cross-page row (Kettle from page A + $24.00 from page B) MUST fail
+    ok, why = runner._proven(fake_tab, {"table": {"names": ["Product", "Price"], "rows": [["Kettle", "$24.00"]], "want": 1}})
+    assert not ok and "single page" in why
+
+    # Genuine per-page rows succeed with per-page provenance
+    data_ok = {"table": {"names": ["Product", "Price"], "rows": [["Kettle", "$31.00"], ["Toaster", "$24.00"]], "want": 2}}
+    ok, why = runner._proven(fake_tab, data_ok)
+    assert ok and not why
+    assert [u for u, _ in data_ok["_peek_sources"]] == ["https://example.test/p/kettle", "https://example.test/p/toaster"]
+
+    # more / pick on peeked tables MUST be rejected rather than silently skipped
+    ok_more, why_more = runner._proven(fake_tab, {"table": {"names": ["Product", "Price"], "rows": [["Kettle", "$31.00"]], "more": "Next", "want": 0}})
+    assert not ok_more and "more and pick" in why_more
+
+    # Scalar peeked answer rejects substring-only evidence and non-verbatim >6 word answer
+    ok_sub, why_sub = runner._proven(fake_tab, {"answer": "$31.00", "evidence": "$31.00"})
+    assert not ok_sub and "whole line" in why_sub
+    ok_long, why_long = runner._proven(fake_tab, {"answer": "one two three four five six seven", "evidence": "Price: $31.00"})
+    assert not ok_long and "not in the evidence" in why_long
+    ok_exact, why_exact = runner._proven(fake_tab, {"answer": "$31.00", "evidence": "Price: $31.00"})
+    assert ok_exact and not why_exact
+    eng.close()
+
+
+def test_peek_resolves_long_urls_via_browser_and_clears_across_live_session_turns(tmp_path, shop, page):  # noqa: F811
+    """Peek resolves >100-char hrefs via live DOM e.href and clears stale peeked excerpts between session turns."""
+    long_slug = "x" * 130
+    page(f"/long/{long_slug}", "<h1>Long Product</h1><p>Code: LONG-99</p>")
+    page("/index", f"<h1>Index</h1><p><a href='/long/{long_slug}'>Long Item</a></p>")
+    page("/other", "<h1>Other</h1><p>Nothing here</p>")
+    url = f"{shop.url}/index"
+    turn = 0
+
+    def complete(**kw):
+        nonlocal turn
+        turn += 1
+        prompt = kw["messages"][0]["content"]
+        if turn == 1:
+            line = next(x for x in prompt.split("\n") if '"Long Item"' in x)
+            el_id = line[1:line.index("]")]
+            return {"json": {"note": "Peek long link", "then": {"steps": [{"verb": "peek", "el": -1, "value": el_id}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+        if turn == 2:
+            assert "Code: LONG-99" in prompt
+            return {"json": {"note": "Found", "then": {"answer": "LONG-99", "evidence": "Code: LONG-99", "params": []}}, "attempts": 1, "usd": 0.0}
+        # Turn 3 (follow-up task in LiveActionSession): stale peeked page MUST NOT leak into prompt!
+        assert "PEEKED PAGES" not in prompt and "Long Product" not in prompt
+        return {"json": {"note": "Done", "then": {"answer": "Index", "evidence": "Index", "params": []}}, "attempts": 1, "usd": 0.0}
+
+    eng = _eng(tmp_path, complete)
+    sess = eng.session(url)
+    try:
+        r1 = sess.act("What is the code of Long Item?", fallback=False)
+        assert r1.ok and r1.answer == "LONG-99"
+        assert long_slug in r1.evidence[0].url
+        r2 = sess.act("What is the heading of this page?", fallback=False)
+        assert r2.ok and r2.answer == "Index"
+        assert sess.tab.peeked == []
+    finally:
+        sess.close()
+        eng.close()
+
+
+def test_parallel_hard_stop_preserves_trace_and_acting_params_ignores_unused_keep(tmp_path, shop, page):  # noqa: F811
+    """Parallel approval/frozen stops preserve failing trace steps (no IndexError); unused keep before fixed goto is not an acting param."""
+    from compass.actions import Trace, acting_params
+    from compass.act_runner import ActionRunner
+    from atlas.compass.pageweb import NeedsApproval, Web
+
+    # acting_params negative test: unused keep (not referenced in answer cells) before fixed detail goto must NOT preserve {a}
+    unused_keep_skill = {
+        "start_url": "https://example.test/goods",
+        "params": ["a"],
+        "steps": [
+            {"verb": "click", "target": {"role": "link", "name": "{a}"}},
+            {"verb": "keep", "value": "note", "fact": {"kind": "pattern", "pre": "Price: ", "post": ""}},
+            {"verb": "goto", "value": "https://example.test/fixed-item-42", "one_thing": True},
+        ],
+        "answer": {"kind": "pattern", "pre": "Status: ", "post": ""},
+    }
+    assert "a" not in acting_params(unused_keep_skill)
+
+    # Parallel approval hard-stop preserves trace steps & global failed_at without IndexError
+    page("/p1", "<h1>P1</h1><p>Price: $10</p>")
+    page("/p2", "<h1>P2</h1><p>Price: $20</p>")
+    skill = {
+        "skill_id": "s1", "summary": "compare {a} and {b}", "start_url": f"{shop.url}/p1",
+        "steps": [
+            {"verb": "click", "target": {"role": "link", "name": "View"}},
+            {"verb": "keep", "value": "a", "fact": {"kind": "pattern", "pre": "Price: ", "post": ""}},
+            {"verb": "goto", "value": f"{shop.url}/p2", "after": {"url": "/p2"}},
+            {"verb": "click", "target": {"role": "link", "name": "Other"}},
+        ],
+        "answer": {"kind": "several", "names": ["x"], "cells": [[{"kept": 0}]]},
+    }
+    eng = _eng(tmp_path, lambda **kw: {"json": {}, "attempts": 1, "usd": 0.0})
+    runner = ActionRunner(eng)
+    legs = split_parallel_legs(skill, {"a": "P1", "b": "P2"})
+    assert legs is not None
+    web = Web(f"test {shop.url}", commit_approved=False, deadline=time.monotonic() + 30.0, fresh=True)
+    trace = Trace(mode="replay", site="127.0.0.1", start_url=f"{shop.url}/p1", planned_steps=4)
+
+    def boom_step(*args, **kwargs):
+        raise NeedsApproval("needs yes to buy")
+
+    try:
+        with patch("compass.act_runner.run_step", side_effect=boom_step):
+            res = runner._replay_parallel_legs(web, skill, {"a": "P1", "b": "P2"}, trace, legs,
+                                               by_position=False, exact=False, pick=None, begin="", headed=False)
+        assert res is not None
+        tab_out, ok_out, why_out, hard_stop = res
+        assert tab_out is None and not ok_out and why_out == "approval" and hard_stop
+        assert trace.steps and trace.steps[-1].get("error")  # never empty -> no IndexError in caller!
+        assert trace.failed_at in (0, 3)
+    finally:
+        web.close()
+        eng.close()

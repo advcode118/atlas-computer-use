@@ -19,7 +19,7 @@ import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
@@ -34,9 +34,11 @@ from compass.actions import (
     NO_TARGET,
     Gone,
     by_number,
+    check_after,
     counted_fact,
     cuts_a_word,
     drop_text,
+    _same_page,
     Tab,
     title_beside,
     typed_gaps,
@@ -424,12 +426,14 @@ _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(
 
 MAX_PEEK = 6  # max same-site links inspected in parallel by one ``peek`` step
 MAX_PARALLEL_LEGS = 4  # max independent read-only replay legs run concurrently
+PARALLEL_LEG_VERBS = frozenset({"click", "goto", "scroll", "hover", "wait", "keep"})
 
 
 def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") -> list[dict[str, Any]] | None:
     """Split a read-only multi-leg saved route (``keep`` followed by ``goto`` to an independent URL) into parallel legs.
 
-    Returns a list of leg dicts when safe and beneficial (2..MAX_PARALLEL_LEGS legs), or None to run sequentially.
+    Restricted to demonstrably independent pure navigation/read verbs (no stateful ``fill``/``choose``/``check`` inputs)
+    and URL-verifiable split ``goto`` transitions. Returns 2..MAX_PARALLEL_LEGS leg dicts, or None to run sequentially.
     """
     steps = skill.get("steps") or []
     if len(steps) < 3 or not only_reads(skill):
@@ -438,7 +442,7 @@ def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") ->
     if spec.get("kind") != "several" or (spec.get("list") or {}).get("more"):
         return None
     if any(
-        st.get("verb") in ("switch_tab", "close_tab", "upload", "drag", "back", "peek")
+        st.get("verb") not in PARALLEL_LEG_VERBS
         or st.get("commits")
         or st.get("sends")
         for st in steps
@@ -471,6 +475,10 @@ def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") ->
         })
         if not is_final:
             goto_step = steps[sp]
+            goto_after = goto_step.get("after") or {}
+            # A split goto opens in a fresh tab with no prior page text, so non-URL after checks cannot be verified.
+            if any(goto_after.get(k) for k in ("appear", "gone", "any")):
+                return None
             next_url = fill_in(str(goto_step.get("value") or ""), values)
             parsed = urlsplit(next_url)
             if (
@@ -989,6 +997,16 @@ class ActionRunner:
           - ``None`` when a non-final leg failed softly and the caller should fall back to normal sequential replay.
         """
         t_start = time.monotonic()
+        _MISSING = object()
+        saved_web_state = (web._sends_nothing, web._acted, getattr(web, "_step", _MISSING))
+
+        def _restore_web() -> None:
+            web._sends_nothing, web._acted = saved_web_state[0], saved_web_state[1]
+            if saved_web_state[2] is _MISSING:
+                if hasattr(web, "_step"):
+                    delattr(web, "_step")
+            else:
+                web._step = saved_web_state[2]
 
         def run_leg(leg: dict[str, Any]) -> dict[str, Any]:
             is_final = bool(leg["is_final"])
@@ -1010,17 +1028,15 @@ class ActionRunner:
             keep_tab = False
             try:
                 on_page = {(st.get("after") or {}).get("url") for st in leg["steps"]} <= {None, "", _path_key(leg["start_url"])}
-                if leg["index"] == 0:
-                    leg_tab = self._open(leg_web, leg["start_url"], brisk=not on_page)
-                else:
-                    leg_tab = Tab(leg_web, leg["start_url"], brisk=not on_page, download_dir=self.download_dir)
+                # Do not steal caller's self._ahead (which belongs to caller's web, not leg_web).
+                leg_tab = Tab(leg_web, leg["start_url"], brisk=not on_page, download_dir=self.download_dir)
                 leg_tab.brisk = True
                 leg_tab.said_numbers = re.findall(r"\d+(?:[.,]\d+)*", _GAP.sub(" ", _URL_IN_TEXT.sub(" ", skill.get("summary") or "")))
                 if skill.get("seen"):
                     leg_tab.load_pictures()
                 if leg["steps"] and leg["steps"][0]["verb"] != "goto":
                     leg_tab.ready()
-                # Check leg-0 begin heading/address guards and split goto own_page guard
+                # Check leg-0 begin heading/address guards
                 if leg["index"] == 0 and begin:
                     told = _low(" ".join(leg_tab.state()) + " " + re.sub(r"[-_/+]|%20", " ", leg_tab.url()))
                     here = [v for n, v in values.items() if n not in (skill.get("about") or [])]
@@ -1030,9 +1046,16 @@ class ActionRunner:
                             names_page(v, leg_tab.head()) or whole_in(v, path) for v in other) or skill.get("titled") and (headed or other) and not any(
                             is_title(v, leg_tab.head()) for v in values.values()):
                         return {"ok": False, "why": "off_route", "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
-                if leg.get("goto_step") and not exact and own_page({"start_url": leg["goto_step"].get("value")}) and not leg_tab.is_headed(
-                        [str(v) for n, v in values.items() if "{" + n in str(leg["goto_step"].get("value") or "")]):
-                    return {"ok": False, "why": "off_route", "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
+                # Validate split goto destination against recorded after-URL and own_page heading guards.
+                goto_step = leg.get("goto_step")
+                if goto_step:
+                    cur_u, cur_t = leg_tab.state()
+                    if (goto_step.get("after") or {}).get("url") and not check_after(
+                            goto_step, cur_u, cur_t, values, ids_follow=chosen_by_task(goto_step)):
+                        return {"ok": False, "why": "no_change", "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
+                    if not exact and own_page({"start_url": goto_step.get("value")}) and not leg_tab.is_headed(
+                            [str(v) for n, v in values.items() if "{" + n in str(goto_step.get("value") or "")]):
+                        return {"ok": False, "why": "off_route", "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
 
                 steps = leg["steps"]
                 offset = int(leg["offset"])
@@ -1112,9 +1135,18 @@ class ActionRunner:
                     i += 1
                 keep_tab = is_final
                 return {"ok": True, "why": "", "failed_at": None, "trace": leg_trace,
-                        "tab": leg_tab if is_final else None, "kept": list(leg_tab.kept), "picked": dict(leg_tab.picked)}
+                        "tab": leg_tab if is_final else None, "kept": list(leg_tab.kept), "picked": dict(leg_tab.picked),
+                        "end_url": self._url(leg_tab), "end_follow": follow, "end_landed": landed}
+            except NeedsApproval as exc:
+                leg_trace.confirm = getattr(exc, "about", None)
+                leg_trace.add(verb="goto", value=leg["start_url"], ok=False, check="approval", ms=0, url=leg["start_url"], error=str(exc)[:200])
+                return {"ok": False, "why": "approval", "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
+            except BrowserStuck as exc:
+                leg_trace.add(verb="goto", value=leg["start_url"], ok=False, check="frozen", ms=0, url=leg["start_url"], error=str(exc)[:200])
+                return {"ok": False, "why": "frozen", "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
             except Exception as exc:  # noqa: BLE001
                 why = "external" if is_external(exc) else "open_failed"
+                leg_trace.add(verb="goto", value=leg["start_url"], ok=False, check=why, ms=0, url=leg["start_url"], error=str(exc)[:200])
                 return {"ok": False, "why": why, "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
             finally:
                 if leg_tab is not None and not keep_tab:
@@ -1124,33 +1156,64 @@ class ActionRunner:
                     with contextlib.suppress(Exception):
                         leg_web.close()
 
-        with ThreadPoolExecutor(len(legs)) as leg_pool:
-            leg_outcomes = list(leg_pool.map(run_leg, legs))
+        leg_pool = ThreadPoolExecutor(len(legs))
+        futs = [leg_pool.submit(run_leg, leg) for leg in legs]
+        leg_outcomes: list[dict[str, Any]] = []
+        wait_limit = max(5.0, (getattr(web, "_deadline", None) or (time.monotonic() + 60.0)) - time.monotonic() + 5.0)
+        try:
+            for leg, fut in zip(legs, futs):
+                left = max(0.5, wait_limit - (time.monotonic() - t_start))
+                try:
+                    leg_outcomes.append(fut.result(timeout=left))
+                except Exception as exc:  # noqa: BLE001
+                    leg_outcomes.append({"ok": False, "why": "open_failed", "failed_at": 0, "trace": Trace(mode="replay"),
+                                         "tab": None, "kept": [], "picked": {}, "error": str(exc)[:200]})
+        finally:
+            leg_pool.shutdown(wait=False)
 
         final_outcome = leg_outcomes[-1]
         final_tab: Tab | None = final_outcome.get("tab")
 
-        # Hard stop in any leg (approval/external/frozen): never retry sequentially.
-        for outcome in leg_outcomes:
+        # Hard stop in any leg (approval/external/frozen): preserve failing leg's trace/index and never retry sequentially.
+        for leg, outcome in zip(legs, leg_outcomes):
             if not outcome["ok"] and outcome["why"] in ("approval", "external", "frozen"):
                 if final_tab is not None:
                     with contextlib.suppress(Exception):
                         final_tab.close()
                 if outcome["trace"].confirm:
                     trace.confirm = outcome["trace"].confirm
-                trace.failed_at = 0
+                for st_row in outcome["trace"].steps:
+                    trace.add(**{k: v for k, v in st_row.items() if k not in ("i", "at")})
+                if not trace.steps:
+                    trace.add(verb="goto", value=leg["start_url"], ok=False, check=outcome["why"], ms=0,
+                              url=leg["start_url"], error=outcome.get("error") or outcome["why"])
+                trace.failed_at = int(leg["offset"]) + int(outcome["failed_at"] or 0)
                 trace.failure = outcome["why"]
                 return None, False, outcome["why"], True
 
-        # If any non-final leg failed softly, close final_tab and fall back cleanly to sequential replay.
-        if any(not o["ok"] for o in leg_outcomes[:-1]):
+        # If any non-final leg failed softly, OR a split goto's recorded ``before`` page did not match the previous leg's end URL,
+        # close final_tab, restore caller's Web state, and fall back cleanly to sequential replay.
+        before_mismatch = False
+        for prev_outcome, leg in zip(leg_outcomes, legs[1:]):
+            goto_step = leg.get("goto_step") or {}
+            if prev_outcome["ok"] and goto_step.get("before"):
+                prev_url = str(prev_outcome.get("end_url") or "")
+                if not prev_url or not (
+                    _same_page(goto_step["before"], prev_outcome.get("end_landed"), prev_url)
+                    or _path_matches(goto_step["before"], prev_url, values, ids_follow=bool(prev_outcome.get("end_follow")))
+                ):
+                    before_mismatch = True
+                    break
+        if any(not o["ok"] for o in leg_outcomes[:-1]) or before_mismatch:
             if final_tab is not None:
                 with contextlib.suppress(Exception):
                     final_tab.close()
+            _restore_web()
             return None
 
-        # All non-final legs succeeded! Merge kept values, picks, and trace steps in exact leg order.
+        # All non-final legs succeeded! Merge kept values, global picks, and trace steps in exact leg order.
         combined_kept: list[dict[str, str]] = []
+        combined_picked: dict[int, tuple[str, dict]] = {}
         trace.open_s = round(time.monotonic() - t_start, 2)
         for leg, outcome in zip(legs, leg_outcomes):
             if leg.get("goto_step") is not None:
@@ -1158,11 +1221,11 @@ class ActionRunner:
             for st_row in outcome["trace"].steps:
                 trace.add(**{k: v for k, v in st_row.items() if k not in ("i", "at")})
             combined_kept.extend(outcome["kept"])
-            if final_tab is not None:
-                for local_idx, pick_item in outcome["picked"].items():
-                    final_tab.picked[int(leg["offset"]) + int(local_idx)] = pick_item
+            for local_idx, pick_item in outcome["picked"].items():
+                combined_picked[int(leg["offset"]) + int(local_idx)] = pick_item
         if final_tab is not None:
             final_tab.kept = combined_kept
+            final_tab.picked = combined_picked
 
         if not final_outcome["ok"]:
             trace.failed_at = int(legs[-1]["offset"]) + int(final_outcome["failed_at"] or 0)
@@ -1847,6 +1910,7 @@ class ActionRunner:
         self._task, tab.words, tab.brisk = task, task_words(task), False
         if not prefix:
             tab.kept = []
+        tab.peeked = []
         recorded: list[dict] = []
         history: list[str] = []
         so_far = lambda: "DONE SO FAR:\n" + "\n".join(history[-12:])  # noqa: E731
@@ -2434,10 +2498,13 @@ class ActionRunner:
             el = els.get(el_id)
             if el is None:
                 return fail(f"element [{el_id}] is not on the page")
-            href = str(el.get("href") or "").strip()
-            if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            # Query the browser-resolved e.href directly so long URLs (>100 chars), <base>, and iframe links resolve accurately.
+            try:
+                full_url = str(tab.link_href(el_id) or "").strip()
+            except Exception:  # noqa: BLE001
+                full_url = ""
+            if not full_url:
                 return fail(f"element [{el_id}] has no http link to peek")
-            full_url = urljoin(cur_url, href)
             parsed = urlsplit(full_url)
             if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
                 return fail(f"element [{el_id}] does not point to a valid http(s) page")
@@ -2454,7 +2521,7 @@ class ActionRunner:
                 targets.append((el_id, str(el.get("name") or ""), full_url))
 
         peek_web = Web(
-            self._task or cur_url,
+            f"{self._task} {cur_url}".strip(),
             commit_approved=False,
             deadline=getattr(tab.web, "_deadline", None),
             fresh=True,
@@ -2551,23 +2618,74 @@ class ActionRunner:
             table.update(rows=whole_list["rows"], names=whole_list["names"], columns=table["names"], list=spec, line=line)
         return why
 
+    def _match_table_rows(
+        self, tab: Tab, table: dict, evidence: str, live_text: str, live_url: str
+    ) -> tuple[list[list[str]], str, bool, list[tuple[str, str]]]:
+        """Verify table rows without ever crossing page boundaries between the live tab and peeked pages.
+
+        Returns ``(lines, why, from_peek, sources)`` where ``sources`` is a list of ``(url, snippet)`` pairs.
+        """
+        elsewhere = self._elsewhere_said(tab)
+        lines, why = several.lines_of(table, evidence, live_text, whole_at, elsewhere)
+        if not why or not tab.peeked:
+            return lines, why, False, []
+        if table.get("more") or table.get("pick"):
+            return [], "more and pick require a live list on the page, not peeked pages", True, []
+        sources: list[tuple[str, str]] = []
+        # For a 1-row ``worked`` comparison across pages (e.g. difference of two prices), each operand may come from its own page.
+        if table.get("how") and len(table.get("rows") or []) == 1:
+            row_lines: list[str] = []
+            candidates = [(live_url, live_text, elsewhere), *((p["url"], p["text"], None) for p in tab.peeked)]
+            for cell in table["rows"][0]:
+                if not cell:
+                    row_lines.append("")
+                    continue
+                matched = None
+                for src_url, src_text, extra in candidates:
+                    c_lines, c_why = several.lines_of({"rows": [[cell]]}, "", src_text, whole_at, extra)
+                    if not c_why and c_lines:
+                        matched = (src_url, c_lines[0][0])
+                        break
+                if matched is None:
+                    return [], f"the value {cell[:60]!r} is not on the page or any peeked page", True, []
+                row_lines.append(matched[1])
+                sources.append(matched)
+            return [row_lines], "", True, sources
+        # Normal tables: every non-empty cell of a row MUST coexist on ONE single page (never mix page A and page B).
+        candidates = [(live_url, live_text, elsewhere), *((p["url"], p["text"], None) for p in tab.peeked)]
+        matched_rows: list[list[str]] = []
+        for row in table.get("rows") or []:
+            row_match = None
+            for src_url, src_text, extra in candidates:
+                r_lines, r_why = several.lines_of({"names": table.get("names") or [], "rows": [row]}, "", src_text, whole_at, extra)
+                if not r_why and r_lines:
+                    row_match = (src_url, r_lines[0])
+                    break
+            if row_match is None:
+                return [], f"no single page shows the full row {row!r} together", True, []
+            matched_rows.append(row_match[1])
+            sources.append((row_match[0], " | ".join(dict.fromkeys(filter(None, row_match[1])))))
+        return matched_rows, "", True, sources
+
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
         tab.catch_up()
-        peek_text = "\n".join(p["text"] for p in tab.peeked) if tab.peeked else ""
         if data.get("table"):
-            live_text = tab.state()[1]
-            combined = f"{live_text}\n{peek_text}" if peek_text else live_text
-            text = _low(combined)
-            lost = [v for r in data["table"]["rows"] for v in r if v and _low(v) not in text]
+            live_url, live_text = tab.state()
+            all_texts = [live_text, *(p["text"] for p in tab.peeked)]
+            low_all = "\n".join(_low(t) for t in all_texts)
+            lost = [v for r in data["table"]["rows"] for v in r if v and _low(v) not in low_all]
             if cut := tab.recut(lost) if lost else {}:  # whole titles, known from the pictures
                 data["table"]["rows"] = [[cut.get(_low(v), v) for v in r] for r in data["table"]["rows"]]
-            lines, why = several.lines_of(data["table"], str(data.get("evidence") or ""), combined, whole_at, self._elsewhere_said(tab))
+            lines, why, from_peek, sources = self._match_table_rows(tab, data["table"], str(data.get("evidence") or ""), live_text, live_url)
             if (how := data["table"].get("how")) and not why:
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
                 except ValueError as exc:
                     return False, str(exc)
-            why = why or ("" if peek_text else self._to_the_end(tab, data["table"], lines))
+            if not why and not from_peek:
+                why = self._to_the_end(tab, data["table"], lines)
+            if not why and from_peek and sources:
+                data["_peek_sources"] = sources
             return not why, why
         if self._verdict(tab, str(data.get("answer") or "")):
             return True, ""
@@ -2583,14 +2701,19 @@ class ActionRunner:
         if _over_lines(answer, evidence, text) and tab.answer_el(answer):  # and one element says just that
             return True, ""
         source_text = text
+        from_peek = False
         if not _shown(evidence, text, loose=False):
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None)
             if hit_peek is None:
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]
+            from_peek = True
             data["_peek_url"] = hit_peek["url"]
         lines = [x for x in source_text.split("\n") if _low(x)]
-        if source_text is text and not any(_low(x) == _low(evidence) for x in lines):
+        if from_peek:
+            if not any(_low(x) == _low(evidence) for x in lines):
+                return False, f"{evidence[:80]!r} must quote a whole line from the peeked page"
+        elif not any(_low(x) == _low(evidence) for x in lines):
             start = {_low(x) for x in tab.start_text.split("\n")}
             holding = [x for x in lines if _low(evidence) in _low(x)]
             if holding and all(_low(x) in start for x in holding):
@@ -2598,7 +2721,7 @@ class ActionRunner:
                                "was done (instructions or examples prove nothing); quote the whole line that shows the result")
         if answer and _low(answer) not in _low(evidence) and (said := _as_said(answer, evidence)):
             answer = data["answer"] = said
-        if answer and not (_low(answer) in _low(evidence) or len(answer.split()) > 6):
+        if answer and not (_low(answer) in _low(evidence) or (not from_peek and len(answer.split()) > 6)):
             return False, "the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
@@ -2650,8 +2773,9 @@ class ActionRunner:
             known = {"table": table, "beside": {}, "answer_el": None, "list": table["list"]}
         elif table:
             rows = table["rows"]
-            peek_text = "\n".join(p["text"] for p in tab.peeked) if tab.peeked else ""
-            lines = several.lines_of(table, str(data.get("evidence") or ""), f"{text}\n{peek_text}" if peek_text else text, whole_at, self._elsewhere_said(tab))[0]
+            lines, _, from_peek, peek_sources = self._match_table_rows(tab, table, str(data.get("evidence") or ""), text, url)
+            if from_peek and peek_sources:
+                data["_peek_sources"] = peek_sources
             whole = tab.uncut([v for r in rows for v in r])
             shown = {**table, "rows": [[whole.get(v, v) for v in r] for r in rows]}
             tab.table, answer = several.as_data(shown), several.in_words(shown)
@@ -2661,11 +2785,11 @@ class ActionRunner:
                 known["cells"] = None if any(c is None for r in cells for c in r) else cells
                 evidence = " | ".join(dict.fromkeys(k["line"] for k in tab.kept))
             elif len(rows) > 1:
-                known["list"] = tab.learn_list(rows) if all(map(all, rows)) else None
+                known["list"] = None if from_peek else (tab.learn_list(rows) if all(map(all, rows)) else None)
                 evidence = " | ".join(lines[0]) if lines else ""
             else:
-                known["cells"] = [[self._cell(tab, v, x, where, [], text) for v, x in zip(rows[0], lines[0])]] if all(rows[0]) else None
-                evidence = " | ".join(dict.fromkeys(filter(None, lines[0])))
+                known["cells"] = None if from_peek else ([[self._cell(tab, v, x, where, [], text) for v, x in zip(rows[0], lines[0])]] if all(rows[0]) else None)
+                evidence = " | ".join(dict.fromkeys(filter(None, lines[0]))) if lines else ""
             if table.get("work"):
                 tab.table, answer = None, squash(str(data["answer"]))
         elif (all_of_it := tab.uncut([answer]).get(answer)):
@@ -2676,8 +2800,11 @@ class ActionRunner:
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
+        peek_sources = data.get("_peek_sources") or []
+        final_url = data.get("_peek_url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
-                "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": data.get("_peek_url") or url,
+                "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": final_url,
+                **({"peek_evidence": peek_sources} if peek_sources else {}),
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
 
     def _cell(self, tab: Tab, value: str, line: str, where: Callable[[str], dict], about: list[str], text: str) -> dict[str, Any] | None:
@@ -3247,6 +3374,14 @@ class ActionRunner:
 
     @staticmethod
     def _ev(out: dict) -> list[PageEvidence]:
+        if peek_ev := out.get("peek_evidence"):
+            now = time.time()
+            seen: dict[str, list[str]] = {}
+            for u, snip in peek_ev:
+                seen.setdefault(str(u or ""), []).append(str(snip or ""))
+            return [PageEvidence(url=u, title="", status=200, opened_with="peek",
+                                 snippet=" | ".join(dict.fromkeys(filter(None, snips)))[:240], captured_at=now)
+                    for u, snips in seen.items()]
         return [PageEvidence(url=out.get("final_url") or "", title="", status=200, opened_with="browser",
                              snippet=(out.get("evidence") or "")[:240], captured_at=time.time())]
 
@@ -3427,6 +3562,7 @@ class LiveActionSession:
         if self.turns:
             self.tab.start_url = cur_url or self.tab.start_url
             self.tab.start_text = cur_text
+        self.tab.peeked = []
         dl_before = len(self.tab.downloads)
         key = goal_key(f"{task} #{self.session_name}" if self.session_name else task, cur_url or self.start_url, effective_commit)
         is_private = bool(self.login is not None or self.expected_account)

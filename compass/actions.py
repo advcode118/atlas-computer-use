@@ -2730,6 +2730,20 @@ class Tab:
     def live_spec(self, idx: Any) -> dict | None:
         return self.on(lambda tab: self._in(tab, self._at(idx)).evaluate(SPEC_JS, str(idx)))
 
+    def link_href(self, idx: Any) -> str:
+        """Return the full browser-resolved ``href`` for an observed link element (honors ``<base>``, frames, long URLs)."""
+        def work(tab):
+            sel = self._at(idx)
+            fr = self._in(tab, sel)
+            return str(fr.evaluate(
+                "i => { const e = document.querySelector('[data-compass-i=\"' + i + '\"]');"
+                " if (!e) return '';"
+                " const a = e.tagName === 'A' ? e : e.closest('a[href]');"
+                " return a && a.getAttribute('href') ? (a.href || '') : ''; }",
+                str(idx),
+            ) or "")
+        return self.on(work)
+
     def answer_el(self, answer: str, asked: list[str] | None = None) -> dict | None:
         """``asked``: the task's words, to know the fact it asks for from the same words elsewhere on the page."""
         try:
@@ -3410,16 +3424,25 @@ def acting_params(skill: dict) -> set[str]:
     A parameter that only shows up in what the page says afterwards does not steer anything, so a route with one
     replays only the task it was learned on (an exact repeat), never one with another value.
     """
+    kept_indices = {
+        c["kept"]
+        for r in (skill.get("answer") or {}).get("cells") or []
+        for c in r
+        if isinstance(c, dict) and isinstance(c.get("kept"), int)
+    }
     used: set[str] = {*(skill.get("about") or []), *(skill.get("shown") or {})}  # the page the answer is read from has to say them
-    kept_used: set[str] = set()  # params that already steered a step whose value was recorded by ``keep``
+    kept_used: set[str] = set()  # params that already steered a step whose value was kept and used in the final answer
+    keep_idx = 0
     rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::\w+)?\}")
     tied = False
     for st in skill.get("steps") or []:
         if st.get("verb") == "keep":
-            kept_used |= used
+            if keep_idx in kept_indices:
+                kept_used |= used
+            keep_idx += 1
             continue
         if st.get("verb") == "goto" and used and st.get("one_thing") and "{" not in str(st.get("value") or ""):
-            used = set(skill.get("about") or []) | kept_used  # whatever the values chose since the last keep, this goes to one fixed page
+            used = set(skill.get("about") or []) | kept_used  # whatever the values chose since the last used keep, this goes to one fixed page
             tied = not kept_used
             continue
         t, t2 = st.get("target") or {}, st.get("target2") or {}
