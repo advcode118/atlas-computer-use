@@ -548,6 +548,13 @@ def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
     sold_out = _render_peeked(all_sold, task_words("check product availability"), live_avail)
     assert sold_out.count("Sold out") == 4 and "Footer 1" not in sold_out
 
+    # Single-page suffix also preserves the value line immediately after a bare protected heading ("Availability\nSold out")
+    single_live = "Nav A\nNav B\nNav C\nFilter: Availability\nSold out\nFooter A\nFooter B\nFooter C"
+    single_page = [{"el": "0", "name": "Widget", "url": "https://example.test/p/0", "title": "Widget",
+                    "text": "Nav A\nNav B\nNav C\nWidget\nAvailability\nSold out\nFooter A\nFooter B\nFooter C"}]
+    single_sold = _render_peeked(single_page, task_words("check product availability"), single_live)
+    assert "Sold out" in single_sold and "Footer A" not in single_sold
+
     # Oversized first line (> body_budget across 12 pages) preserves 3-letter task matches ("Fee: $19") as well as 4+ letter matches
     oversized = ("Summary detail " * 25) + "Fee: $19" + (" more" * 100)
     twelve_oversized = [
@@ -559,14 +566,15 @@ def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
     assert len(over_out) <= PEEK_PROMPT_CHARS
     assert "Fee: $19" in over_out
 
-    # Scored line with fact after char 600 preserves the fact intact (or match-centered) instead of truncating at 600
-    long_scored = "Widget\n" + ("Extended product specification prose " * 18) + "Price: $19" + "\n" + ("\n".join(f"Extra filler line {k} " + ("pad " * 20) for k in range(30)))
+    # Over-budget scored line (>2400 chars) starting with "Feedback" does NOT false-match 3-letter "fee" and centers on "Fee: $19"
+    huge_scored = "Widget\nFeedback summary: " + ("extended description prose " * 110) + "Fee: $19" + (" trailing notes" * 20)
+    assert len(huge_scored) > 2600
     scored_out = _render_peeked(
-        [{"el": "1", "name": "Widget", "url": "https://example.test/w", "title": "Widget", "text": long_scored}],
-        task_words("what is the price of Widget"),
+        [{"el": "1", "name": "Widget", "url": "https://example.test/w", "title": "Widget", "text": huge_scored}],
+        task_words("what is the fee for Widget"),
         "",
     )
-    assert "Price: $19" in scored_out
+    assert "Fee: $19" in scored_out
 
     # Tooltip-separated numeric spec value ("Days To Maturity" -> 445-char tooltip -> "×" -> "80 days") exceeds budget and beats shared boilerplate
     tooltip = "Average number of days from seeding date to harvest, within a specific crop group. " * 5

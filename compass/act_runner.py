@@ -443,7 +443,11 @@ _PEEK_TOKEN_RE = re.compile(r"[^\W_]{3,}")
 
 
 def _tok_matches_word(tok: str, w: str) -> bool:
-    return tok == w or (len(w) >= 3 and tok.startswith(w)) or (len(tok) >= 4 and w.startswith(tok))
+    if tok == w:
+        return True
+    if len(w) == 3:
+        return tok == f"{w}s"
+    return (len(w) >= 4 and tok.startswith(w)) or (len(tok) >= 4 and w.startswith(tok))
 
 
 def _line_matches_words(low_line: str, words: list[str]) -> bool:
@@ -521,6 +525,14 @@ def _strip_peek_chrome(
         tail_start = len(lines)
         while tail_start > head_end and _single_edge(tail_start - 1):
             tail_start -= 1
+        if (
+            tail_start < len(lines)
+            and tail_start > head_end
+            and len(norms[tail_start - 1]) <= 32
+            and not any(ch.isdigit() for ch in norms[tail_start - 1])
+            and _line_matches_words(_low(norms[tail_start - 1]), words)
+        ):
+            tail_start += 1
         if (len(lines) - tail_start) < 3:
             tail_start = len(lines)
 
