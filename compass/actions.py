@@ -2161,10 +2161,11 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
-                                           "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
-                                           "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
+                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const inFrames = d => !d || !d.body ? [] : d.body.tagName !== 'FRAMESET' ? [d.body] : [...d.querySelectorAll('frame')].flatMap(f => inFrames(f.contentDocument)); "
+                                           "const all = inFrames(document), r = all.flatMap(b => rootsIn(b)); return [location.href, "
+                                           "all.reduce((n, b) => n + b.innerText.length, 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
+                                           "all.reduce((n, b) => n + b.getElementsByTagName('*').length, 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
+                                           "performance.timeOrigin, all.some(b => [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0))]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
