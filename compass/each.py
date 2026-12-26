@@ -42,6 +42,37 @@ def tasks_for(task: str, start_url: str, things: Iterable[Any]) -> list[tuple[An
     return out
 
 
+def _has_saved_route(engine: "Compass", task: str, start_url: str) -> bool:
+    """True when ``(task, start_url)`` already matches a deterministic, read-only saved route (no model call)."""
+    from urllib.parse import urlsplit
+    from atlas.compass.pageweb import squash
+    from compass.act_runner import ActionRunner
+    from compass.actions import site_of
+    from compass.guards import only_reads
+    from compass.sessions import split_login
+    from compass.store import goal_key
+    from compass.verify import check_safe_request
+
+    try:
+        url, clean_task, basic = split_login((start_url or "").strip(), squash(task))
+        if basic:
+            return False
+        if not url:
+            found = re.findall(r"https?://[^\s\"'<>`]+", clean_task)
+            url = found[0].rstrip(".,)") if found else ""
+        parsed = urlsplit(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return False
+        if check_safe_request(clean_task, url, commit_approved=False):
+            return False
+        site = site_of(url)
+        key = goal_key(clean_task, url, False)
+        skill, _, how = ActionRunner(engine)._find_route(clean_task, url, site, key, None, 0.0, {}, allow_model=False)
+        return skill is not None and how in ("exact", "template", "alias") and only_reads(skill)
+    except Exception:  # noqa: BLE001 - malformed URLs or store lookups must fall through to per-item error handling
+        return False
+
+
 def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = "", *, at_once: int = 3, saved_only: bool = False,
         total_s: float = 1800.0, session: str = "", **how: Any) -> list["CompassResult"]:
     """See ``Compass.act_each``."""
@@ -69,10 +100,61 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
         res.metadata["thing"] = thing
         return res
 
-    out: list[CompassResult] = []
-    while not saved_only and len(out) < min(2, len(jobs)):  # until there is a route to go by; not every first thing can be found
-        out.append(one(jobs[len(out)]))
-        if out[-1].ok:
-            break
-    with ThreadPoolExecutor(at_once) as pool:
-        return out + list(pool.map(one, jobs[len(out):]))
+    if saved_only or at_once == 1 or len(jobs) <= 1:
+        if saved_only:
+            with ThreadPoolExecutor(at_once) as pool:
+                return list(pool.map(one, jobs))
+        return [one(j) for j in jobs]
+
+    covered = [i for i, (_, _, said, url) in enumerate(jobs) if _has_saved_route(engine, said, url)]
+    uncovered = [i for i in range(len(jobs)) if i not in set(covered)]
+    if not uncovered:
+        # Every item already matches a deterministic read-only saved route: skip the serial learning seed.
+        with ThreadPoolExecutor(at_once) as pool:
+            return list(pool.map(one, jobs))
+
+    results: dict[int, CompassResult] = {}
+    if not covered:
+        seeded = 0
+        for i in uncovered[:2]:  # until there is a route to go by; not every first thing can be found
+            results[i] = one(jobs[i])
+            seeded += 1
+            if results[i].ok:
+                break
+        with ThreadPoolExecutor(at_once) as pool:
+            for i, res in zip(uncovered[seeded:], pool.map(one, [jobs[i] for i in uncovered[seeded:]])):
+                results[i] = res
+        return [results[i] for i in range(len(jobs))]
+
+    # Mixed batch: reserve one semaphore slot for the serial seed BEFORE submitting covered jobs
+    # so saturated covered work can never starve seeding, while total concurrency stays <= at_once.
+    import threading
+    slots = threading.Semaphore(at_once)
+
+    def bounded_one(job: tuple[Any, dict[str, str], str, str]) -> CompassResult:
+        with slots:
+            return one(job)
+
+    slots.acquire()
+    released = False
+    try:
+        with ThreadPoolExecutor(at_once) as pool:
+            futs = {i: pool.submit(bounded_one, jobs[i]) for i in covered}
+            seeded = 0
+            try:
+                for i in uncovered[:2]:
+                    results[i] = one(jobs[i])
+                    seeded += 1
+                    if results[i].ok:
+                        break
+            finally:
+                slots.release()
+                released = True
+            for i in uncovered[seeded:]:
+                futs[i] = pool.submit(bounded_one, jobs[i])
+            for i, fut in futs.items():
+                results[i] = fut.result()
+    finally:
+        if not released:
+            slots.release()
+    return [results[i] for i in range(len(jobs))]

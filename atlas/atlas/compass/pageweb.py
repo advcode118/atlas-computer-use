@@ -245,7 +245,8 @@ class BrowserChoice:
 class BrowserThread:
     """One Chromium owned by one thread; other threads hand it work. A few are shared so pages open side by side."""
 
-    SHARED = 3
+    SHARED = 5
+    WARM_SHARED = 3
     _pool: list[BrowserThread] = []
     _pool_lock = threading.Lock()
 
@@ -282,7 +283,7 @@ class BrowserThread:
     @classmethod
     def warm_up(cls) -> None:
         """Start the shared browsers and warm contexts ahead of the first page that needs one."""
-        for browser in [cls.shared() for _ in range(cls.SHARED)]:
+        for browser in [cls.shared() for _ in range(cls.WARM_SHARED)]:
             browser.submit(lambda b, t=browser: t._ensure_warm_context(b)).add_done_callback(lambda _f, b=browser: b.done())
 
     def _on_context_page(self, page) -> None:
@@ -1220,6 +1221,10 @@ class BrowserSession:
                 if self._stuck:
                     self._thread.submit(shut)  # if it ever wakes up
                 else:
-                    self._run(shut)
+                    try:
+                        # Cleanup must never be skipped when the task deadline has already expired.
+                        self._thread.run(shut, timeout=5.0, limit=5.0)
+                    except Exception:  # noqa: BLE001
+                        self._thread.submit(shut)
             finally:
                 self._thread.done()
