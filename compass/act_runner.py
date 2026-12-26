@@ -315,7 +315,10 @@ def same_text(text: str) -> str:
 
 
 A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-A_PICK = re.compile(r"\b(?:most|least|best|worst|top|\w{3,}est|(?<!the )\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
+# Exclude ordinary words ending in -est locally: "lowest interest" is still a pick.
+A_PICK = re.compile(
+    r"\b(?:most|least|best|worst|top|(?!(?:interest|request|forest|harvest|digest|contest|invest|suggest)\b)\w{3,}est|"
+    r"(?<!the )\w+er\b[^.?]* than)\b", re.I)
 
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
