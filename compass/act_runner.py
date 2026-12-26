@@ -862,6 +862,7 @@ class ActionRunner:
         deadline = started + max_time_s
         meter = _Meter()
         url, task, basic = sessions.split_login((start_url or "").strip(), squash(task))
+        self._task = task
         if not url:
             found = re.findall(r"https?://[^\s\"'<>`]+", task)
             url = found[0].rstrip(".,)") if found else ""
@@ -975,10 +976,44 @@ class ActionRunner:
                                        captured_at=time.time())]
                     return result("verified", f"action_{how}_replay", answer=answer, trace=trace, evidence=ev, reused=True,
                                   skill_id=skill["skill_id"])
-                away = tab.refused() if tab is not None and why not in ("approval", "frozen") else ""
+                is_private = login is not None or bool(basic)
+                if why == "peek_resume" and tab is not None and not saved_only:
+                    prefix = [dict(tab.picked[i][1] if i in tab.picked else skill["steps"][i]) for i in range(len(skill["steps"]))]
+                    trace.mode = "peek_prefix"
+                    out = self._cold(
+                        tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
+                        hint="The saved navigation/filter prefix has already been applied on this page. Inspect or peek the current results directly and answer from fresh page text.",
+                        read_first=False,
+                    )
+                    if out["ok"]:
+                        self.eng.store.mark_action_skill(skill["skill_id"], True)
+                        if tab.picked and learn and login is None:
+                            self._keep_picks(skill, tab.picked)
+                        if how == "routed" and learn and login is None:
+                            self._also_said(skill, task, values)
+                        if how not in ("exact", "related") and learn:
+                            spans = spans_for(task, values)
+                            if spans is not None:
+                                self.eng.store.save_action_pointer(key, skill["skill_id"], spans)
+                        rec_after = out.get("recorded") or []
+                        has_peek = any(r.get("verb") == "peek" for r in rec_after)
+                        first_peek = next((idx for idx, r in enumerate(rec_after) if r.get("verb") == "peek"), 0)
+                        learned = False
+                        if learn and (not has_peek or first_peek > 0):
+                            t_learn = time.monotonic()
+                            learned = self._learn(task, url, site, key, out, base_values=values,
+                                                  replaces=skill["skill_id"], private=is_private)
+                            trace.record_phase("learn", time.monotonic() - t_learn)
+                        trace.outcome = "done"
+                        return result("verified", f"action_{how}_peek_prefix", answer=out["answer"], trace=trace,
+                                      evidence=self._ev(out), reused=True, learned=learned, skill_id=skill["skill_id"])
+                    self.eng.store.mark_action_skill(skill["skill_id"], False)
+                    return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline,
+                                               notes, result, learn)
+                away = tab.refused() if tab is not None and why not in ("approval", "frozen", "peek_resume") else ""
                 if away:  # nothing is wrong with the route: the site is not there, or not for this browser
                     trace.failure, trace.outcome = "external", "human_check"
-                elif why != "external" and (how != "related" or why != "answer_missing"):  # that question was never the route's own
+                elif why not in ("external", "peek_resume") and (how != "related" or why != "answer_missing"):  # that question was never the route's own
                     self.eng.store.mark_action_skill(skill["skill_id"], False)
                 notes["replay_failed"] = {"at": trace.failed_at, "why": why}
                 deadline += self._take_waited()
@@ -1022,7 +1057,8 @@ class ActionRunner:
                             how != "exact" and bool(_GAP.search(lost)) and self.eng.store.action_skill_works(skill["skill_id"]))
                         t_learn = time.monotonic()
                         learned = learn and self._learn(task, url, site, key, out, base_values=values,
-                                                        replaces="" if branch else skill["skill_id"])
+                                                        replaces="" if branch else skill["skill_id"],
+                                                        private=login is not None or bool(basic))
                         if learn:
                             trace.record_phase("learn", time.monotonic() - t_learn)
                         trace.outcome = "done"
@@ -1060,7 +1096,7 @@ class ActionRunner:
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 t_learn = time.monotonic()
-                learned = learn and self._learn(task, url, site, key, out)
+                learned = learn and self._learn(task, url, site, key, out, private=login is not None or bool(basic))
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
@@ -1098,13 +1134,14 @@ class ActionRunner:
         ptr = store.load_action_pointer(key)
         if ptr:
             skill = store.load_action_skill(ptr["skill_id"])
-            if skill:
+            if skill and (allow_model or not skill.get("peek_prefix")):
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
                 if set(values) >= set(skill.get("params") or []) and self._start_ok(skill, url, values):
                     return skill, values, "exact"
         # a route can take other values only if every value steers a step; else it is good for its own task alone
         # one without steps reads the start page, in the card or the line of the value ("the capital of {country}")
-        saved = [s for s in store.action_skills_for_site(site) if s.get("steps") or s.get("params")]
+        saved = [s for s in store.action_skills_for_site(site)
+                 if (s.get("steps") or s.get("params")) and (allow_model or not s.get("peek_prefix"))]
         skills = [s for s in saved if set(s.get("params") or []) <= acting_params(s)]
         low_task = _low(task)
         aligned = len(low_task) == len(task)
@@ -1123,7 +1160,7 @@ class ActionRunner:
                     continue
                 if self._start_ok(s, url, values):
                     return s, values, "template" if said == s["summary"] else "alias"
-        for s in likeliest([s for s in skills if s["steps"] and says_fixed(s, task)], task, 40) if aligned else []:
+        for s in likeliest([s for s in skills if s["steps"] and not s.get("peek_prefix") and says_fixed(s, task)], task, 40) if aligned else []:
             # the way is known, only the question at its end is new: a name on the page may answer it, else one look at the text
             m, names = other_question(s["summary"], low_task) or (None, [])
             values = {n: task[slice(*m.span(n))].strip() for n in s.get("params") or [] if n in m.re.groupindex} if m else {}
@@ -1807,6 +1844,9 @@ class ActionRunner:
             tab.brisk = False
             tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
+        if skill.get("peek_prefix"):
+            trace.failed_at = len(skill["steps"])
+            return tab, False, "peek_resume", None, "", skill
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
         if (spec.get("list") or {}).get("more"):
@@ -3447,9 +3487,21 @@ class ActionRunner:
     # ---- saving what worked -----------------------------------------------------------------------------------------------
 
     def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
-               replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
-        if any(r.get("verb") == "peek" for r in out.get("recorded") or []):
-            return False  # peek is a read-only parallel inspection step, not a replayed route step
+               replaces: str = "", fixed: dict[str, str] | None = None, private: bool = False) -> bool:
+        raw_recorded = out.get("recorded") or []
+        is_peek_prefix = any(r.get("verb") == "peek" for r in raw_recorded)
+        if is_peek_prefix:
+            first_peek = next(i for i, r in enumerate(raw_recorded) if r.get("verb") == "peek")
+            pre_rec = raw_recorded[:first_peek]
+            pre_saved = out.get("prefix") or []
+            if private or (not pre_rec and not pre_saved):
+                return False  # signed-in or zero-step peek runs have no reusable public prefix
+            if any(
+                r.get("commits") or r.get("sends") or r.get("verb") in ("keep", "click_at")
+                for r in (*pre_saved, *pre_rec)
+            ):
+                return False  # peek prefix recipes are strictly public read-only navigation/filter sequences
+            out = {**out, "recorded": pre_rec}
         if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):
             return False  # a code to get in is not saved, and without it the way does not start
         out = {**out, "answer": out.get("as_shown") or out["answer"]}
@@ -3556,8 +3608,8 @@ class ActionRunner:
                         target["name"] = self._other_form(target["name"], words, (out.get("recorded") or [])[at + 1:])
                     letter = lone_letter(target["name"], task) if row["verb"] == "click" and not fixed and "letter" not in params else ""
                     if letter:
-                        return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "letter": letter}},
-                                           base_values=base_values, replaces=replaces)
+                        return self._learn(task, url, site, key, {**out, "recorded": raw_recorded, "params": {**(out.get("params") or {}), "letter": letter}},
+                                           base_values=base_values, replaces=replaces, private=private)
                 before_it = steps[-1] if steps else {}
                 if row["verb"] == "click" and target.get("role") == "link" and _GAP.fullmatch(target["name"]) and "within" not in target and \
                         before_it.get("verb") in ("click", "hover") and not (before_it.get("after") or {}).get("url") and not DISMISS.search(
@@ -3654,9 +3706,35 @@ class ActionRunner:
             if row.get("commits"):
                 step["commits"] = row["commits"]
             steps.append(step)
-        if not steps and (base_values or out.get("prefix")):
+        if not steps and (is_peek_prefix or base_values or out.get("prefix")):
             return False
         steps = straight_there(steps, url)
+        if is_peek_prefix:
+            if not steps:
+                return False
+            answer_spec: dict[str, Any] = {"kind": "peek_resume"}
+            skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
+                                secret_params=secret)
+            skill["peek_prefix"] = True
+            skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
+            used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
+            skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
+            if alike := [[n for n in names if n not in secret] for names in alike]:
+                skill["alike"] = alike
+            if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
+                    s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):
+                return False
+            idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}
+            if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
+                return self._learn(task, url, site, key, {**out, "recorded": raw_recorded}, base_values=base_values,
+                                   replaces=replaces, fixed=idle, private=private)
+            if fixed:
+                skill["fixed"] = sorted(fixed.values())
+            self.eng.store.save_action_skill(skill, replaces=replaces)
+            spans = spans_for(task, params)
+            if spans is not None:
+                self.eng.store.save_action_pointer(key, skill["skill_id"], spans)
+            return True
         if out.get("table"):
             answer_spec = self._several(out, task, params)
         elif out.get("verdict"):
@@ -3667,7 +3745,7 @@ class ActionRunner:
             title = "" if fixed or under else title_beside(answer_spec, task, params)
             if title and "title" not in params:
                 return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},
-                                   base_values=base_values, replaces=replaces)
+                                   base_values=base_values, replaces=replaces, private=private)
         for st in steps if not answer_spec.get("card") else ():
             st.pop("entered", None)  # "Leeds" in the offers under a box is no result yet
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
@@ -3712,7 +3790,7 @@ class ActionRunner:
             skill["shown"] = shown
             idle = {n: v for n, v in idle.items() if n not in shown}
         if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
-            return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
+            return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle, private=private)
         if fixed:
             skill["fixed"] = sorted(fixed.values())
         self.eng.store.save_action_skill(skill, replaces=replaces)

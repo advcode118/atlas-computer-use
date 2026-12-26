@@ -477,11 +477,11 @@ class AgentActions:
             site, key = site_of(url), goal_key(clean_task, url, False)
             skill, _, how = self._route(clean_task, url, site, key, skill_id, norm_vals)
             if skill is not None and how != "related":
-                return how in ("exact", "template", "alias") and only_reads(skill)
+                return how in ("exact", "template", "alias") and only_reads(skill) and not skill.get("peek_prefix")
             if not skill_id and given:
                 skill, _, how, _, _, _ = self._by_values(clean_task, url, site, given)
                 if skill is not None and how == "template":
-                    return only_reads(skill)
+                    return only_reads(skill) and not skill.get("peek_prefix")
             return False
         except Exception:  # noqa: BLE001 - malformed URL or store error falls through to normal per-item handling
             return False
@@ -744,7 +744,7 @@ class AgentActions:
                     return afresh() if out["status"] == "approval_required" else out
             if how == "ahead" and login is not None:
                 skill = None  # in someone's account a page may change something by being opened
-            if not mutate_store and (skill is None or how not in ("exact", "template", "alias") or not only_reads(skill)):
+            if not mutate_store and (skill is None or how not in ("exact", "template", "alias") or not only_reads(skill) or skill.get("peek_prefix")):
                 # Binding re-check right before speculative replay: refuse if ranking shifted to a non-read-only or unvalidated route.
                 web.close()
                 return {"ok": False, "status": "error", "error": "speculative route is unavailable or not read-only"}
@@ -1031,7 +1031,7 @@ class AgentActions:
             trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
                 and x["summary"] == skill["summary"] and how not in ("related", "ahead")
-                and (mutate_store or only_reads(x))]
+                and (mutate_store or (only_reads(x) and not x.get("peek_prefix")))]
         begin = url if skill.get("read_at") or same_kind(skill.get("start_url") or "", url) else ""
         if not begin and how != "exact" and own_page(skill):
             begin = fill_in(skill["start_url"], values)  # the number in it may be another one's: the page has to say whose it is
@@ -1099,7 +1099,7 @@ class AgentActions:
                                skill_id=skill["skill_id"], record_run=mutate_store)
             self._shut(tab, web)
             return res
-        if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):
+        if mutate_store and how != "pieces" and how != "ahead" and why != "peek_resume" and (how != "related" or why != "answer_missing"):
             store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone
