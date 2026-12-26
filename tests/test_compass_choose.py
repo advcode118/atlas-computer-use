@@ -6,7 +6,7 @@ import pytest
 from compass.act_agent import AgentActions
 from compass.choose import amounts, choose, worked, worked_again
 from tests.test_compass_actions import Actor, _eng
-from tests.test_compass_long_lists import paged, said, things, words
+from tests.test_compass_long_lists import cards, paged, said, things, words
 from tests.test_compass_several import _go, page, shop  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -95,6 +95,22 @@ def test_the_lowest_balance_is_the_one_below_nothing(tmp_path, shop, page):  # n
                                 {"read": {"table": {**said(rows, want=1), "pick": [pick("lowest")]}}}]))
     r = _go(eng, shop, "/bank", "show all accounts and give the name and balance of the one with the lowest balance")
     assert r.answer == "name: Card\nprice: -$120", r.reason
+    eng.close()
+
+
+@pytest.mark.parametrize("scalar", [False, True])
+def test_what_the_model_picks_when_code_cannot_compare_holds_for_that_page_only(tmp_path, shop, page, scalar):  # noqa: F811
+    """"($30)" is not compared, so the model says who has over $100. Another time that may be somebody else."""
+    say = f"give the name {'' if scalar else 'and balance '}of each account with a balance over $100"
+    first = [("Checking", "$120"), ("Savings", "$80"), ("Card", "($30)")]
+    then = [("Checking", "$75"), ("Savings", "$130"), ("Card", "($30)")]
+    by_code = {"done": True, "table": {**said(first), "pick": [pick("more than", "100")]}}
+    by_eye = lambda r: {"done": True, "answer": r[0], "evidence": r[0]} if scalar else {"done": True, "table": said([r])}  # noqa: E731
+    eng = _eng(tmp_path, Actor([by_code, by_eye(first[0]), {"read": {k: v for k, v in by_eye(then[1]).items() if k != "done"}}, by_eye(then[1])]))
+    for rows, who in ((first, first[0]), (then, then[1])):
+        page("/l", f"<h1>Accounts</h1><ul>{cards(rows)}</ul>")
+        r = _go(eng, shop, "/l", say)
+        assert who[0] in str(r.answer) and r.model_calls, (r.answer, r.source, r.reason)
     eng.close()
 
 

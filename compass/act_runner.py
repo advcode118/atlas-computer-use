@@ -1073,6 +1073,7 @@ class ActionRunner:
                     tab.table, tab.strayed = several.as_data(table), False
                     return tab, True, "", several.in_words(table), line, skill
                 except ValueError as exc:
+                    tab.by_hand = True
                     trace.steps[-1].update(ok=False, check=str(exc))
             trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
             if tab.strayed:  # in the middle of the list: whoever carries on starts afresh
@@ -2140,9 +2141,10 @@ class ActionRunner:
             try:
                 line = self._chosen(whole_list, pick, table["want"])
             except ValueError as exc:
+                tab.by_hand = True
                 return str(exc)
             table.update(rows=whole_list["rows"], names=whole_list["names"], columns=table["names"], list=spec, line=line)
-            tab.strayed = False
+            tab.strayed, tab.by_hand = False, tab.by_hand and not pick
         return why
 
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
@@ -2261,6 +2263,8 @@ class ActionRunner:
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
+        if tab.by_hand:
+            known = {"verdict": True, "beside": {}, "answer_el": None}
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}

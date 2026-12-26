@@ -1635,6 +1635,7 @@ class Tab:
         self.table: Any = None  # the last answer when it was more than one value: a dict, or one for each thing of a list
         self.told_more = False  # whether the model was asked if the list goes on
         self.strayed = False  # a list was read on: the page is no longer where the steps led
+        self.by_hand = False  # code could not compare what a list shows: what the model then picks holds for this page only
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
