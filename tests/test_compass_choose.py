@@ -205,6 +205,28 @@ def test_a_pick_without_the_list_is_asked_for_again(tmp_path, shop, page):  # no
     eng.close()
 
 
+def test_a_limit_below_nothing_is_not_kept_for_the_same_words_without_the_minus(tmp_path, shop, page):  # noqa: F811
+    eng = _eng(tmp_path, actor := Actor([]))
+    acts = AgentActions(eng)
+    both, one = [("Checking", "$175"), ("Savings", "$125")], [("Checking", "$175"), ("Savings", "$25")]
+    say = "give the name and balance of each account with a balance over {}$100"
+    page("/l", f"<h1>Accounts</h1><ul>{cards(both)}</ul>")
+    s = acts.start(say.format("-"), f"{shop.url}/l", values={"limit": "100"})
+    assert acts.done(s["session_id"], "", "", table={**said(both), "pick": [pick("more than", "-$100")]})["ok"]
+    for rows, who in (([("Savings", "$15"), ("Card", "-$300")], 0), ([("Savings", "-$150"), ("Card", "$30")], 1)):  # the same limit again is read each time
+        page("/l", f"<h1>Accounts</h1><ul>{cards(rows)}</ul>")
+        actor.turns = [{"read": {"table": said([rows[who]])}}]
+        r = eng.act(say.format("-"), f"{shop.url}/l", fallback=False)
+        assert rows[who][0] in r.answer and r.model_calls, r.answer
+    page("/l", f"<h1>Accounts</h1><ul>{cards(one)}</ul>")
+    again = acts.start(say.format(""), f"{shop.url}/l", values={"limit": "100"})
+    assert not again.get("answer"), again
+    assert acts.done(again["session_id"], "", "", table={**said(one), "pick": [pick("more than", "$100")]})["ok"]
+    r = eng.act(say.format(""), f"{shop.url}/l", fallback=False)
+    assert "Checking" in r.answer and "Savings" not in r.answer and not r.model_calls
+    eng.close()
+
+
 def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     rows = things(1, 23)
     paged(page, "/l", rows[:10], rows[10:20], rows[20:])

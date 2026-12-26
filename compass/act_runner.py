@@ -2683,6 +2683,8 @@ class ActionRunner:
             bare = {n: v.strip(" $€£¥₹") for n, v in params.items()}  # the task's "£20" is a limit of 20
             if top > 1 and not several.says_how_many(task, top):
                 return spec
+            if any(choose.below_nothing(p["value"]) for p in table["pick"]):
+                return {**spec, "by_hand": True}
             return {**spec, "names": [templatize(c, params) for c in table["columns"]], "list": out["list"], "top": top,
                     "pick": [{**p, "by": templatize(p["by"], params), "value": typed_gaps(p["value"], params if p["value"] in params.values() else bare)} for p in table["pick"]]}
         if len(table["rows"]) == 1:

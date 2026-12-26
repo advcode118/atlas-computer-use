@@ -28,6 +28,11 @@ _MONEY = "$\u20ac\u00a3\u00a5\u20b9"
 _DASHES = "\u2010-\u2015\u207b\u2212\u2796\ufe58\ufe63\uff0d"  # with which pages write a minus
 
 
+def below_nothing(limit: str) -> bool:
+    """"-$100": the same words with "$100" are another question, though the value in them is the same."""
+    return bool(re.match(rf"\W*[-{_DASHES}]", limit))
+
+
 def _signed(text: str) -> str:
     """"-$120" as "$-120". A dash is a minus only at the very start; "$5 - $9" is a range. Any other by a number, or a number in
     brackets ("$ (120)"), may be a minus or not: an error."""
