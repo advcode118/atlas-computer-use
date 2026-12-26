@@ -590,15 +590,18 @@ class AgentActions:
                         except Exception as exc:  # noqa: BLE001 - preserve one result row per job
                             other_results.append(({**dict(job["thing"]), "error": f"{type(exc).__name__}: {exc}"[:200]}, None, None))
             if out.get("status") in ("verified", "likely"):
+                for _, _, rec in other_results:
+                    if rec is not None:
+                        site_rec, res_rec, trace_rec = rec
+                        try:
+                            self.runner._save_trace(trace_rec)
+                            self.eng._record(site_rec, res_rec)
+                        except Exception:  # noqa: BLE001 - best-effort telemetry must not break an accepted batch
+                            pass
                 with self._lock:
                     for _, s, _ in other_results:
                         if s is not None:
                             self._sessions[s.sid] = s
-                for _, _, rec in other_results:
-                    if rec is not None:
-                        site_rec, res_rec, trace_rec = rec
-                        self.runner._save_trace(trace_rec)
-                        self.eng._record(site_rec, res_rec)
                 registered = True
                 return out, [row for row, _, _ in other_results]
             return out, []
@@ -1027,7 +1030,8 @@ class AgentActions:
         if login is not None:
             trace.hide.extend(sessions.private_secrets(login))
         alts = [x for x in store.action_skills_for_site(site) if x["skill_id"] != skill["skill_id"]
-                and x["summary"] == skill["summary"] and how not in ("related", "ahead")]
+                and x["summary"] == skill["summary"] and how not in ("related", "ahead")
+                and (mutate_store or only_reads(x))]
         begin = url if skill.get("read_at") or same_kind(skill.get("start_url") or "", url) else ""
         if not begin and how != "exact" and own_page(skill):
             begin = fill_in(skill["start_url"], values)  # the number in it may be another one's: the page has to say whose it is

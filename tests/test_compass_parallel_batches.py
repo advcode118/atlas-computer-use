@@ -362,3 +362,62 @@ def test_discarded_mcp_speculation_leaves_store_stats_untouched(tmp_path, shop, 
     assert call("act_close", session_id=miss["session_id"])["closed"]
     store.close()
 
+
+def test_speculative_replay_filters_non_readonly_alternatives_and_isolates_record_errors(tmp_path):
+    """Speculative replay never offers non-read-only same-summary alternatives; recording failures never close registered sessions."""
+    eng = _eng(tmp_path, Actor([]))
+    agent = AgentActions(eng)
+    site = "example.test"
+    readonly_skill = {
+        "skill_id": "ro1", "site": site, "summary": "check {product}", "start_url": "https://example.test/goods",
+        "params": ["product"], "steps": [{"verb": "click", "target": {"role": "link", "name": "{product}"}}],
+        "answer": {"kind": "field", "label": "Price"}, "uses": 2, "failures": 0,
+    }
+    commit_alt = {
+        "skill_id": "rw1", "site": site, "summary": "check {product}", "start_url": "https://example.test/goods",
+        "params": ["product"], "steps": [{"verb": "click", "target": {"role": "button", "name": "Place order"}}],
+        "sends": True, "answer": {"kind": "field", "label": "Price"}, "uses": 1, "failures": 0,
+    }
+    eng.store.save_action_skill(readonly_skill)
+    eng.store.save_action_skill(commit_alt)
+
+    seen_alts: list[list[str]] = []
+
+    def fake_runner_replay(web, skill, values, trace, alts=None, **kw):
+        seen_alts.append([a["skill_id"] for a in (alts or [])])
+        return None, False, "off_route", None, "", skill
+
+    with patch.object(agent.runner, "_replay", fake_runner_replay), patch.object(agent, "_replayed", return_value={"ok": False, "status": "driving"}):
+        web = SimpleNamespace(login=None, held=None, close=lambda: None)
+        agent._replay("check Kettle", "https://example.test/goods", site, "k1", False, web, readonly_skill, {"product": "Kettle"}, "template", mutate_store=False)
+        agent._replay("check Kettle", "https://example.test/goods", site, "k1", False, web, readonly_skill, {"product": "Kettle"}, "template", mutate_store=True)
+
+    assert seen_alts[0] == []        # speculative replay excluded the non-read-only alternative
+    assert seen_alts[1] == ["rw1"]   # normal replay still receives same-summary alternatives
+
+    # If _record raises while accepting a parallel batch, accepted results still return and sibling sessions stay open & registered
+    closed: list[str] = []
+    sess = SimpleNamespace(sid="s_keep", tab=SimpleNamespace(close=lambda: closed.append("tab")), web=SimpleNamespace(close=lambda: closed.append("web")))
+    fake_trace = SimpleNamespace(mode="replay")
+    jobs = [
+        {"thing": {"product": "Toaster"}, "task": "t1", "url": "https://example.test", "values": {}},
+        {"thing": {"product": "Mixer"}, "task": "t2", "url": "https://example.test", "values": {}},
+    ]
+
+    def fake_one_other(job, look, began, session="", **kw):
+        if job["thing"]["product"] == "Toaster":
+            return {"product": "Toaster", "answer": "$24.00"}, None, (site, SimpleNamespace(), fake_trace)
+        return {"product": "Mixer", "session_id": "s_keep"}, sess, None
+
+    with patch.object(agent, "_start", return_value={"ok": True, "status": "verified", "answer": "$31.00"}), \
+         patch.object(agent, "_one_other", side_effect=fake_one_other), \
+         patch.object(agent.runner, "_save_trace"), \
+         patch.object(eng, "_record", side_effect=RuntimeError("db busy")):
+        out, rows = agent._start_parallel("t0", "https://example.test", {}, jobs, "", time.monotonic(), {})
+
+    assert out["status"] == "verified"
+    assert len(rows) == 2
+    assert closed == []
+    assert "s_keep" in agent._sessions
+    eng.close()
+
