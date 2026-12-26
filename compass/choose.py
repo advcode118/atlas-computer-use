@@ -28,10 +28,12 @@ _MONEY = "$\u20ac\u00a3\u00a5\u20b9"
 
 
 def _signed(text: str) -> str:
-    """"-$120" as "$-120", with the minus as a hyphen whatever dash the page writes. "Basic - $5" and "$5 - $9" have no minus."""
-    money = rf"(?:[A-Z]{{0,3}}[{_MONEY}]|[A-Z]{{3}}(?= ?\d))"
-    text = re.sub(rf"^([-+\u2010-\u2013\u2212]) (?={money})", r"\1", text.strip())
-    return re.sub(rf"(?<!\S)(?<!\d )([-+\u2010-\u2013\u2212])((?:{money} ?)?)(?=\d)", lambda m: m[2] + ("+" if m[1] == "+" else "-"), text)
+    """"-$120" as "$-120". A dash is a minus only at the very start; "$5 - $9" is a range. Any other before a number may be either: an error."""
+    dash, money = r"[-\u2010-\u2013\u2212]", r"(?:(?:[A-Z]{0,3}[^\w\s+\u2010-\u2013\u2212-]|[A-Z]{3}) ?)?"
+    text = re.sub(rf"^([+]|{dash})({money})(?=\d)", lambda m: m[2] + (m[1] if m[1] in "+\u2212" else "-"), text.strip())
+    if re.search(rf"(?:^|[^\d\s])\s*{dash}\s*{money}\d", re.sub(rf"^{money}[-+\u2212](?=\d)", "", text)):
+        raise ValueError(f"the dash in {text[:40]!r} may stand for a minus")
+    return text
 
 
 def _mark(numbers: list[str]) -> str:
@@ -192,7 +194,7 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
     if len(texts) < 2 or how != "total" and len(texts) != 2 or not all(texts):
         raise ValueError("a difference is of two values, a total of two or more")
     given = _NUM.findall(answer)
-    if len(given) != 1 or ":" in answer:
+    if len(given) != 1 or ":" in answer or _NUM.findall(_signed(answer)) != given:
         raise ValueError(f"`worked` {answer[:40]!r} is not one number; give it in the unit that the task asks for")
     try:
         out, unit, _, mark = _sum(how, texts)
