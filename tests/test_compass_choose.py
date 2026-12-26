@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import pytest
 
+from benchmarks.actions_v1.fixture import EXTRA_PAGES
 from compass.act_agent import AgentActions
-from compass.choose import amounts, choose, worked, worked_again
+from compass.choose import amounts, below_nothing, choose, worked, worked_again
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_long_lists import cards, paged, said, things, words
 from tests.test_compass_several import _go, page, shop  # noqa: F401
@@ -224,6 +225,41 @@ def test_a_limit_below_nothing_is_not_kept_for_the_same_words_without_the_minus(
     assert acts.done(again["session_id"], "", "", table={**said(one), "pick": [pick("more than", "$100")]})["ok"]
     r = eng.act(say.format(""), f"{shop.url}/l", fallback=False)
     assert "Checking" in r.answer and "Savings" not in r.answer and not r.model_calls
+    eng.close()
+
+
+def test_a_limit_with_its_minus_after_the_currency_is_below_nothing_too():
+    assert [x for x in ("-$100", "USD -100", "US$-100", "$\u2212100", "$100", "2026-12-26", "100") if below_nothing(x)] == ["-$100", "USD -100", "US$-100", "$\u2212100"]
+
+
+ALL_PAGES = "give the name and balance of the account with the highest balance on all pages"
+
+
+def test_a_page_that_sends_by_being_opened_is_not_opened_again(tmp_path, shop, page):  # noqa: F811
+    """The list could not be compared after its pages were turned; the way back to its start is one more order."""
+    def mount(card):
+        rows = [("Everyday", "$25"), ("Checking", "$1200"), ("Card", card), ("Travel", "$95"), ("Gift", "$60"), ("Wallet", "$10")]
+        paged(page, "/l", rows[:3], rows[3:])
+        page("/l-1", EXTRA_PAGES["/l-1"][1] + "<script>fetch('/order',{method:'POST'})</script>")
+        return rows
+    rows = mount("$50")
+    eng = _eng(tmp_path, Actor([{"done": True, "table": {**said(rows[:2], "Next", 1), "pick": [pick("highest")]}}, {"impossible": "stop"}]))
+    assert _go(eng, shop, "/l-1", ALL_PAGES).ok
+    mount("($50)")
+    before = len(shop.writes)
+    r = _go(eng, shop, "/l-1", ALL_PAGES)
+    assert len(shop.writes) - before == 1 and not r.answer
+    eng.close()
+
+
+def test_an_agent_that_says_the_same_again_is_not_believed(tmp_path, shop, page):  # noqa: F811
+    first = [("Everyday", "$25"), ("Gift", "$60")]
+    paged(page, "/l", first + [("Checking", "$1200"), ("Card", "($50)")], first + [("Travel", "$95"), ("Wallet", "$10")])
+    acts = AgentActions(eng := _eng(tmp_path, Actor([])))
+    sid = acts.start(ALL_PAGES, f"{shop.url}/l-1")["session_id"]
+    for _ in range(3):
+        r = acts.done(sid, "", "", table={**said(first, "here", 1), "pick": [pick("highest")]})
+        assert r["status"] == "driving" and "go back to its start" in r["error"], r
     eng.close()
 
 

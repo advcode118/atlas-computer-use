@@ -1076,7 +1076,7 @@ class ActionRunner:
                     tab.by_hand = True
                     trace.steps[-1].update(ok=False, check=str(exc))
             trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
-            if tab.strayed:  # in the middle of the list: whoever carries on starts afresh
+            if tab.strayed and not tab.by_hand:  # in the middle of the list: whoever carries on starts afresh, unless it cannot be compared anyway
                 tab.act("goto", "", begin or fill_in(skill["start_url"], values))
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
@@ -1797,11 +1797,12 @@ class ActionRunner:
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float, doubt: bool = False) -> dict[str, Any] | None:
         """``_look_once``, and once more if the page has changed since (it was still at work) and the model was not sure, or there is doubt."""
-        text = tab.state()[1]
-        got = self._look_once(tab, task, done, trace, meter, deadline)
-        if got and (not doubt or (got["table"] or {}).get("list")) or tab.strayed or tab.state()[1] == text:  # a list read to its end has turned the pages itself
-            return got
-        return self._look_once(tab, task, done, trace, meter, deadline)
+        for _ in range(2):
+            text = tab.state()[1]
+            got = self._look_once(tab, task, done, trace, meter, deadline)
+            if got and (not doubt or (got["table"] or {}).get("list")) or tab.strayed or tab.state()[1] == text:  # a list read to its end has turned the pages itself
+                return got
+        return None
 
     def _ask_to_read(self, task: str, done: str, page: tuple[str, str], words: list[str], meter, deadline: float) -> dict[str, Any]:
         url, text = page

@@ -30,7 +30,7 @@ _DASHES = "\u2010-\u2015\u207b\u2212\u2796\ufe58\ufe63\uff0d"  # with which page
 
 def below_nothing(limit: str) -> bool:
     """"-$100": the same words with "$100" are another question, though the value in them is the same."""
-    return bool(re.match(rf"\W*[-{_DASHES}]", limit))
+    return bool(re.search(rf"(?<!\d)[-{_DASHES}]", limit))
 
 
 def _signed(text: str) -> str:

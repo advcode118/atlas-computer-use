@@ -325,7 +325,7 @@ def test_a_value_that_stood_there_before_is_no_reason_to_take_the_other_one(tmp_
 
 
 @pytest.mark.parametrize("change, want", [("b.innerText = 'Fee: $5'", "$5"), ("t.innerText = 'It is 10:01'", "$3"), ("swap()", "$8"),
-                                          ("swap(); setTimeout(swap, 1300)", "$3")])
+                                          ("swap(); setTimeout(swap, 1300)", "$3"), ("setTimeout(swap, 1000); setTimeout(swap, 3200)", None)])
 def test_a_fee_that_changes_soon_after_it_is_shown(tmp_path, shop, page, change, want):  # noqa: F811
     """Two fees fit, so the page has to be read, but not before it is quiet: the evidence "Fee: $3" stands there afterwards as well."""
     page("/fees", f"""<h1>Fees</h1><button onclick="x.hidden=false;setTimeout(() => {{ {change} }}, 1000)">Current fees</button><p id=t>It is 10:00</p>
@@ -336,9 +336,9 @@ def test_a_fee_that_changes_soon_after_it_is_shown(tmp_path, shop, page, change,
         def __call__(self, **kw):
             if kw.get("tag") == "act_read":
                 fee = re.search(r"Boston\s+(Fee: (\$\d))", kw["messages"][-1]["content"])
-                self.turns.insert(0, {"read": {"answer": fee[2], "evidence": fee[1], "sleep": 1.5}})
+                self.turns.insert(0, {"read": {"answer": fee[2], "evidence": fee[1], "sleep": 1.5 if want else 2.5}})
             return super().__call__(**kw)
-    actor = Slow([{"steps": [("click", ("button", "Current fees"), "")], "expect": "Fee: {answer}", "answer": "$1", "last": True}])
+    actor = Slow([{"steps": [("click", ("button", "Current fees"), "")], "expect": "Fee: {answer}", "answer": "$1", "last": True}, {"impossible": "it goes on changing"}])
     eng = _eng(tmp_path, actor)
     r = eng.act(f"On {shop.url}/fees what is the current delivery fee for Boston?", f"{shop.url}/fees", fallback=False)
     assert r.answer == want, r.metadata
