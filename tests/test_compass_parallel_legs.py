@@ -473,6 +473,61 @@ def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
     # Stored proof texts are NEVER mutated
     assert [p["text"] for p in peeked] == originals
 
+    # Interior repeated factual lines MUST NEVER be stripped (only edge header/footer chrome)
+    plans = [
+        {
+            "el": "1",
+            "name": "Plan A",
+            "url": "https://example.test/plan-a",
+            "title": "Plan A",
+            "text": "Header Nav A\nHeader Nav B\nHeader Nav C\nPlan A\nMonthly fee\nNone\nInstallation\nOne-time charge\n$49\nFooter X\nFooter Y\nFooter Z",
+        },
+        {
+            "el": "2",
+            "name": "Plan B",
+            "url": "https://example.test/plan-b",
+            "title": "Plan B",
+            "text": "Header Nav A\nHeader Nav B\nHeader Nav C\nPlan B\nMonthly fee\nNone\nInstallation\nOne-time charge\n$79\nFooter X\nFooter Y\nFooter Z",
+        },
+    ]
+    live_plans = "Header Nav A\nHeader Nav B\nHeader Nav C\nPlan A\nPlan B\nFooter X\nFooter Y\nFooter Z"
+    plan_out = _render_peeked(plans, task_words("what is the monthly fee"), live_plans)
+    assert "Monthly fee\nNone\nInstallation\nOne-time charge\n$49" in plan_out
+    assert "Monthly fee\nNone\nInstallation\nOne-time charge\n$79" in plan_out
+    assert "Header Nav A" not in plan_out and "Footer X" not in plan_out
+
+    # Strict 10,000-char budget enforcement even with 12 pages having 1,000-char URLs and long lines
+    from compass.act_runner import PEEK_PROMPT_CHARS
+    long_pages = [
+        {
+            "el": str(i),
+            "name": f"Item {i}",
+            "url": f"https://example.test/item/{i}/" + ("q" * 1000),
+            "title": f"Item {i}",
+            "text": f"Item {i}\n" + ("\n".join(f"Paragraph {k} " + ("word " * 90) for k in range(15))) + f"\nPrice: ${10 + i}.00",
+        }
+        for i in range(12)
+    ]
+    bounded = _render_peeked(long_pages, task_words("find the lowest price among items"), "")
+    assert len(bounded) <= PEEK_PROMPT_CHARS
+    for i in range(12):
+        assert f"Price: ${10 + i}.00" in bounded
+
+    # Long 400-char first line ending with "Price: $19" is preserved intact even when a later line matches "Price policy"
+    long_first = ("Summary detail " * 25) + "Price: $19"
+    assert len(long_first) > 350
+    long_head_pages = [
+        {
+            "el": "1",
+            "name": "Widget",
+            "url": "https://example.test/widget",
+            "title": "Widget",
+            "text": long_first + "\n" + ("\n".join(f"Filler detail line {k} with extra text" for k in range(80))) + "\nPrice policy applies to orders.",
+        }
+    ]
+    head_out = _render_peeked(long_head_pages, task_words("what is the price of Widget"), "")
+    assert "Price: $19" in head_out
+
 
 def test_peek_many_boilerplate_pages_answers_in_two_turns(tmp_path, shop, page):  # noqa: F811
     """Peeking 8 boilerplate-heavy pages in one parallel burst surfaces the 8th page's fact without truncation or re-peeking."""
