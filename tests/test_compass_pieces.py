@@ -324,11 +324,13 @@ def test_a_value_that_stood_there_before_is_no_reason_to_take_the_other_one(tmp_
     eng.close()
 
 
-@pytest.mark.parametrize("change, want", [("b.innerText = 'Fee: $5'", "$5"), ("t.innerText = 'It is 10:01'", "$3"), ("one.innerText = 'Chicago'; two.innerText = 'Boston'", "$8")])
+@pytest.mark.parametrize("change, want", [("b.innerText = 'Fee: $5'", "$5"), ("t.innerText = 'It is 10:01'", "$3"), ("swap()", "$8"),
+                                          ("swap(); setTimeout(swap, 1300)", "$3")])
 def test_a_fee_that_changes_soon_after_it_is_shown(tmp_path, shop, page, change, want):  # noqa: F811
     """Two fees fit, so the page has to be read, but not before it is quiet: the evidence "Fee: $3" stands there afterwards as well."""
     page("/fees", f"""<h1>Fees</h1><button onclick="x.hidden=false;setTimeout(() => {{ {change} }}, 1000)">Current fees</button><p id=t>It is 10:00</p>
-        <div id=x hidden><p id=one>Boston</p><p id=b>Fee: $3</p><p id=two>Chicago</p><p>Fee: $8</p><p>Portland</p><p>Fee: $3</p></div>""")
+        <div id=x hidden><p id=one>Boston</p><p id=b>Fee: $3</p><p id=two>Chicago</p><p>Fee: $8</p><p>Portland</p><p>Fee: $3</p></div>
+        <script>swap = () => {{ [one.innerText, two.innerText] = [two.innerText, one.innerText] }}</script>""")
 
     class Slow(Actor):
         def __call__(self, **kw):

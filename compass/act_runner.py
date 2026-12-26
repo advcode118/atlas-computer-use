@@ -1749,18 +1749,17 @@ class ActionRunner:
                 else:
                     last_noop_sig = None
                     noop_streak = 0
+            fits, doubt = None, False  # doubt: two values fitted, though one may be gone by now. Wait until the page is quiet, then read it
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
-                doubt: list[str] = []  # two values fitted, though one may be gone by now: wait until the page is quiet, then read it
-
                 def comes(_u: str, t: str) -> bool:
+                    nonlocal fits, doubt
                     fits = expected_line(data["expect"], str(data.get("answer") or ""), before_text, t)  # noqa: B023
-                    if fits and not fits[0]:
-                        doubt.append(t)  # noqa: B023
-                    return bool(fits) and not doubt  # noqa: B023
+                    doubt = doubt or fits == ("", "")
+                    return bool(fits) and not doubt
+                got = None
                 if batch_ok:
                     tab.wait_until(comes, 4.0, quiet_s=1.2, still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()))  # a site that answers late costs less than another turn
-                now = tab.state()
-                got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, now[1]) if batch_ok and comes(*now) else None
+                    got = fits if comes(*tab.state()) else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
                 if got and self._proven(tab, {"evidence": got[1], "answer": got[0]})[0]:
@@ -1778,7 +1777,7 @@ class ActionRunner:
             elif batch_ok:
                 trace.turns[-1]["expect"] = "none given"
             if last and batch_ok and tab.wait_until(lambda u, t: (u, t) != (before_url, before_text), 2.0):  # noqa: B023
-                got = self._look(tab, task, so_far(), trace, meter, deadline)
+                got = self._look(tab, task, so_far(), trace, meter, deadline, doubt)
                 if got:
                     return self._finish(tab, task, {**data, **got}, recorded, prefix, values)
         else:
@@ -1795,12 +1794,12 @@ class ActionRunner:
         return bool((last.get("_after_raw") or last.get("after") or {}).get("url")) and "#" not in tab.state()[0] and not (
             tab.committed or any(s.get("commits") for s in steps))
 
-    def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
-        """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
-        for _ in range(2):
+    def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float, doubt: bool = False) -> dict[str, Any] | None:
+        """``_look_once``, and once more if the page has changed since (it was still at work) and the model was not sure, or there is doubt."""
+        for again in (False, True):
             text = tab.state()[1]
             got = self._look_once(tab, task, done, trace, meter, deadline)
-            if got or tab.strayed or tab.state()[1] == text:
+            if got and (again or not doubt) or tab.strayed or tab.state()[1] == text:
                 return got
         return None
 
