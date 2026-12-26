@@ -27,6 +27,13 @@ _BIG = {"k": 1e3, "m": 1e6, "mn": 1e6, "b": 1e9, "bn": 1e9}
 _MONEY = "$\u20ac\u00a3\u00a5\u20b9"
 
 
+def _signed(text: str) -> str:
+    """"-$120" as "$-120", with the minus as a hyphen whatever dash the page writes. "Basic - $5" and "$5 - $9" have no minus."""
+    money = rf"(?:[A-Z]{{0,3}}[{_MONEY}]|[A-Z]{{3}}(?= ?\d))"
+    text = re.sub(rf"^([-+\u2010-\u2013\u2212]) (?={money})", r"\1", text.strip())
+    return re.sub(rf"(?<!\S)(?<!\d )([-+\u2010-\u2013\u2212])((?:{money} ?)?)(?=\d)", lambda m: m[2] + ("+" if m[1] == "+" else "-"), text)
+
+
 def _mark(numbers: list[str]) -> str:
     """The decimal mark these numbers are written with; an error when they do not tell."""
     ends = {m[1] for n in numbers if (m := re.search(r"([.,])(\d+)$", n)) and (
@@ -57,6 +64,9 @@ def amounts(texts: list[str]) -> tuple[list[float | None], str, str]:
         except ValueError as exc:
             if "two dates" in str(exc):
                 raise
+    if any(re.fullmatch(r"\(.*\d.*\)|.*\d ?[-\u2010-\u2013\u2212]", t.strip()) and not re.fullmatch(r"\([\d.,]+\)", t.strip()) for t in texts) or len({t.strip()[:1] == "(" for t in texts if t.strip()}) > 1:
+        raise ValueError("brackets, or a dash behind a number, may stand for a minus")
+    texts = list(map(_signed, texts))
     free = {i for i, t in enumerate(texts) if t.strip().lower() == "free"}
     found = {i: _NUM.findall(t) for i, t in enumerate(texts) if t.strip() and i not in free}
     if not found:
@@ -91,6 +101,7 @@ def amounts(texts: list[str]) -> tuple[list[float | None], str, str]:
 def _limit(value: str, unit: str, mark: str) -> float:
     if unit == "date":
         return _day(value)
+    value = _signed(value)
     got = _NUM.findall(value)
     if len(got) != 1:
         raise ValueError(f"the limit {value!r} is not one number")
