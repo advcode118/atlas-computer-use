@@ -1072,9 +1072,12 @@ class ActionRunner:
                              evidence=self._ev(out), reused=bool(like), learned=learned)
                 if (on_learned_page and learned and not (like or login or basic or commit_approved or trace.steps or
                         tab.sent or tab.kept or tab.peeked or tab.downloads or tab.table or tab.dialogs)):
-                    with contextlib.suppress(Exception):  # the seed succeeded; unresolved siblings still run normally
+                    try:
                         if ptr := self.eng.store.load_action_pointer(key):
                             on_learned_page(tab, ptr["skill_id"])
+                    except Exception as exc:  # noqa: BLE001 - keep the seed and retry unresolved jobs without sharing
+                        notes["trace"]["shared_page_error"] = type(exc).__name__  # exception text may contain page data
+                        self._save_trace(notes["trace"])
                 return res
             return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
                                        result, learn)
@@ -1124,7 +1127,7 @@ class ActionRunner:
             self.eng.store.save_action_pointer(key, skill_id, spans)
         trace.outcome = "done"
         trace.record_phase("replay", time.monotonic() - began)
-        evidence = PageEvidence(url=tab.url(), title="", status=200, opened_with="replay", snippet=line[:240], captured_at=time.time())
+        evidence = PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=line[:240], captured_at=time.time())
         res = CompassResult(status="verified", source="action_template_replay", reused=True, skill_id=skill_id, answer=answer,
                             evidence=[evidence], elapsed_s=time.monotonic() - began,
                             metadata={"model": self.eng.model, "kind": "action", "route": how, "shared_page": True, "trace": trace.to_dict()})

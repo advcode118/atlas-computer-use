@@ -6,6 +6,7 @@ The scripted first turn reads the visible row. Each batch has an empty store.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -40,9 +41,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     output = parser.parse_args().output
-    output.mkdir(parents=True, exist_ok=False)
     config = {"revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
+              "driver_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               "model": "scripted", "at_once": 3, "unit": "batch", "warmup": "discarded one-item visit"}
+    output.mkdir(parents=True, exist_ok=False)
     (output / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     rates = {f"Area {i}": f"${i + 7}" for i in range(1, 31)}
     body = "<table><tr><th>District</th><th>Rate</th><th>Zone</th></tr>" + "".join(
@@ -72,6 +75,7 @@ def main() -> int:
                           if not (r.ok and r.evidence and r.metadata["thing"] == name and r.answer == rates[name])]
                 row = dict(id=f"{family}-{n}", n=n, correct=n - len(misses), misses=misses, grade="wrong" if misses else "correct",
                            calls=sum(r.model_calls for r in got), shared=sum(bool(r.metadata.get("shared_page")) for r in got),
+                           shared_errors=[e for r in got if (e := r.metadata.get("trace", {}).get("shared_page_error"))],
                            usd=0, s=round(elapsed, 4))
                 print(json.dumps(row), file=log, flush=True)
                 rows.append(row)

@@ -7,6 +7,7 @@ import pytest
 
 from compass import cli
 from compass.act_agent import same_for
+from compass.act_runner import ActionRunner
 from compass.each import tasks_for
 from tests.test_compass_actions import Actor, _eng, _mcp_call
 from tests.test_compass_replay_waits import site  # noqa: F401
@@ -42,6 +43,21 @@ def test_missing_sibling_runs_normally_without_losing_the_other_reads(tmp_path, 
         first, missing, last = eng.act_each("What is the fare for {city}?", ["Rome", "Lima", "Paris"], srv.url + "/")
         assert first.learned and not missing.ok and not missing.metadata.get("shared_page")
         assert last.answer == "$17" and last.metadata.get("shared_page")
+        assert srv.log.count(("GET", "/")) == 2
+
+
+def test_batch_error_is_traced_without_disclosing_page_data(tmp_path, site, monkeypatch):  # noqa: F811
+    def fail(*args):
+        raise RuntimeError("private page data")
+
+    monkeypatch.setattr(ActionRunner, "read_sibling", fail)
+    srv = site(lambda *_: "<h1>Fares</h1><p>Rome: $11</p><p>Paris: $17</p>")
+    actor = Actor([{"done": True, "answer": "$11", "evidence": "Rome: $11", "params": {"city": "Rome"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        first, second = eng.act_each("What is the fare for {city}?", ["Rome", "Paris"], srv.url + "/")
+        assert first.learned and second.answer == "$17" and not second.model_calls
+        assert first.metadata["trace"]["shared_page_error"] == "RuntimeError"
+        assert "private page data" not in str(first.to_dict())
         assert srv.log.count(("GET", "/")) == 2
 
 

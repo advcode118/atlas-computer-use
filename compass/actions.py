@@ -1706,6 +1706,8 @@ class Tab:
             with contextlib.suppress(Exception):
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
                 self.settle(most_s=6.0, quiet_ms=300)
+        # Later settles update _was, even for a reload at the same URL with identical text.
+        self._start_origin = self._was[3] if self._was else None
         try:
             self.start_text = self.state()[1]  # what the page said before any step: it proves nothing about them
         except Exception:  # noqa: BLE001
@@ -2193,12 +2195,14 @@ class Tab:
 
     def batch_ready(self) -> bool:
         """Only reuse an unchanged start document, not a redirect, popup or late update."""
+        busy = getattr(self.session, "_busy", None)
+        if busy is None or self._start_origin is None:
+            return False
         url, text = self.state()
-        busy = self.session._busy
         return (url == self.start_url and text == self.start_text and self.status() == 200 and not self.locked()
-                and self._was is not None and self._was[3] == self.on(lambda p: p.evaluate("performance.timeOrigin"))
+                and self._start_origin == self.on(lambda p: p.evaluate("performance.timeOrigin"))
                 and not (busy or busy.leaving() or self._pending or self.session.refresh or self.sent or self.downloads
-                         or self.dialogs or self.account or self.web.basic or self.web._state))
+                         or self.dialogs or self.account or getattr(self.web, "basic", None) or self.web._state))
 
     def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         busy = getattr(self.session, "_busy", None)
