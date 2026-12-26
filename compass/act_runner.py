@@ -439,11 +439,15 @@ PEEK_PROMPT_CHARS = 10000  # total prompt budget shared fairly across retained p
 MAX_PARALLEL_LEGS = 4  # max independent read-only replay legs run concurrently
 PARALLEL_LEG_VERBS = frozenset({"click", "goto", "scroll", "hover", "wait", "keep"})
 
-_PEEK_TOKEN_RE = re.compile(r"[^\W_]{4,}")
+_PEEK_TOKEN_RE = re.compile(r"[^\W_]{3,}")
+
+
+def _tok_matches_word(tok: str, w: str) -> bool:
+    return tok == w or (len(w) >= 3 and tok.startswith(w)) or (len(tok) >= 4 and w.startswith(tok))
 
 
 def _line_matches_words(low_line: str, words: list[str]) -> bool:
-    return bool(words) and any(tok.startswith(w) or w.startswith(tok) for tok in _PEEK_TOKEN_RE.findall(low_line) for w in words)
+    return bool(words) and any(_tok_matches_word(tok, w) for tok in _PEEK_TOKEN_RE.findall(low_line) for w in words)
 
 
 def _strip_peek_chrome(
@@ -484,12 +488,25 @@ def _strip_peek_chrome(
             n = norms[len(lines) - 1 - tail_count]
             if n in own_names or _line_matches_words(_low(n), words) or not all(xs[len(xs) - 1 - tail_count] == n for xs in all_lines_list):
                 break
+            if live_lines and n not in live_lines:
+                break
             if any(ch.isdigit() for ch in n) and n not in live_lines:
                 break
             tail_count += 1
-        if tail_count < 3:
-            tail_count = 0
+        # If the suffix stopped right at a shared short bare task-word label (e.g. "Availability" -> "Sold out" identical on all pages), preserve its value line.
         tail_start = len(lines) - tail_count
+        if (
+            tail_count > 0
+            and tail_start > head_end
+            and len(norms[tail_start - 1]) <= 32
+            and not any(ch.isdigit() for ch in norms[tail_start - 1])
+            and _line_matches_words(_low(norms[tail_start - 1]), words)
+            and all(len(xs) > tail_count and xs[len(xs) - 1 - tail_count] == norms[tail_start - 1] for xs in all_lines_list)
+        ):
+            tail_start += 1
+            tail_count -= 1
+        if tail_count < 3:
+            tail_start = len(lines)
     else:
         # Single peeked page: strip only leading/trailing >=3-line runs matching live_lines with no digits or task words.
         def _single_edge(idx: int) -> bool:
@@ -539,7 +556,7 @@ def _peek_excerpt(
             if words:
                 for m in _PEEK_TOKEN_RE.finditer(_low(first_slice)):
                     tok = m.group(0)
-                    if any(tok.startswith(w) or w.startswith(tok) for w in words):
+                    if any(_tok_matches_word(tok, w) for w in words):
                         target_cap = max(target_cap, min(limit, m.end() + 40))
             head_lines.append(lines[0][:target_cap])
             head_used = len(head_lines[0])
@@ -570,7 +587,7 @@ def _peek_excerpt(
             continue
         for tok in set(_PEEK_TOKEN_RE.findall(lx)):
             for w in words:
-                if tok.startswith(w) or w.startswith(tok):
+                if _tok_matches_word(tok, w):
                     said.setdefault(w, []).append(i)
 
     worth: dict[int, float] = {}
@@ -644,9 +661,29 @@ def _peek_excerpt(
     def _try_add(idx: int) -> bool:
         if idx < 0 or idx >= len(tail) or idx in picked or not norms[idx]:
             return False
-        ln = squash(tail[idx])[:600]
+        ln = norms[idx]
         if _rendered_len(idx, ln) <= limit:
             picked[idx] = ln
+            return True
+        # If a scored line exceeds remaining space, take a match-centered slice so facts past char 600 are preserved.
+        base_len = _rendered_len(idx, "")
+        avail_line = limit - base_len
+        if avail_line < 40 or idx not in scores:
+            return False
+        low_ln = _low(ln)
+        hit_pos = -1
+        if words:
+            for m in _PEEK_TOKEN_RE.finditer(low_ln):
+                if any(_tok_matches_word(m.group(0), w) for w in words):
+                    hit_pos = m.start()
+                    break
+        if hit_pos < 0:
+            dm = re.search(r"\d", ln)
+            hit_pos = dm.start() if dm else 0
+        start = max(0, min(len(ln) - avail_line, hit_pos - avail_line // 3))
+        piece = ln[start:start + avail_line]
+        if _rendered_len(idx, piece) <= limit:
+            picked[idx] = piece
             return True
         return False
 

@@ -539,20 +539,39 @@ def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
     assert avail_out.count("In stock") == 2 and avail_out.count("Sold out") == 2
     assert "Footer 1" not in avail_out
 
-    # Oversized first line (> body_budget across 12 pages) still preserves task-matched fact inside the line
-    oversized = ("Summary detail " * 25) + "Price: $19" + (" more" * 100)
+    # Identical factual suffix on ALL pages ("Availability\nSold out\nFooter 1..3") still preserves "Sold out"
+    all_sold = [
+        {"el": str(i), "name": f"Prod {i}", "url": f"https://example.test/p/{i}", "title": f"Prod {i}",
+         "text": f"Nav 1\nNav 2\nNav 3\nProd {i}\nAvailability\nSold out\nFooter 1\nFooter 2\nFooter 3"}
+        for i in range(4)
+    ]
+    sold_out = _render_peeked(all_sold, task_words("check product availability"), live_avail)
+    assert sold_out.count("Sold out") == 4 and "Footer 1" not in sold_out
+
+    # Oversized first line (> body_budget across 12 pages) preserves 3-letter task matches ("Fee: $19") as well as 4+ letter matches
+    oversized = ("Summary detail " * 25) + "Fee: $19" + (" more" * 100)
     twelve_oversized = [
         {"el": str(i), "name": f"W{i}", "url": f"https://example.test/w/{i}", "title": f"W{i}",
-         "text": (oversized if i == 0 else f"W{i}\nPrice: ${20 + i}") + "\nPrice policy applies."}
+         "text": (oversized if i == 0 else f"W{i}\nFee: ${20 + i}") + "\nFee policy applies."}
         for i in range(12)
     ]
-    over_out = _render_peeked(twelve_oversized, task_words("what is the lowest price"), "")
+    over_out = _render_peeked(twelve_oversized, task_words("what is the fee"), "")
     assert len(over_out) <= PEEK_PROMPT_CHARS
-    assert "Price: $19" in over_out
+    assert "Fee: $19" in over_out
 
-    # Tooltip-separated numeric spec value ("Days To Maturity" -> 445-char tooltip -> "×" -> "80 days") beats shared boilerplate
+    # Scored line with fact after char 600 preserves the fact intact (or match-centered) instead of truncating at 600
+    long_scored = "Widget\n" + ("Extended product specification prose " * 18) + "Price: $19" + "\n" + ("\n".join(f"Extra filler line {k} " + ("pad " * 20) for k in range(30)))
+    scored_out = _render_peeked(
+        [{"el": "1", "name": "Widget", "url": "https://example.test/w", "title": "Widget", "text": long_scored}],
+        task_words("what is the price of Widget"),
+        "",
+    )
+    assert "Price: $19" in scored_out
+
+    # Tooltip-separated numeric spec value ("Days To Maturity" -> 445-char tooltip -> "×" -> "80 days") exceeds budget and beats shared boilerplate
     tooltip = "Average number of days from seeding date to harvest, within a specific crop group. " * 5
     shared_guide = "Bush to short-vine habits generally require 6ft between-row spacing and lots of space for varieties."
+    extra_filler = "\n".join(f"Shared growing guidance paragraph {k} " + ("detail " * 15) for k in range(12))
     tooltip_pages = [
         {
             "el": str(i),
@@ -561,7 +580,7 @@ def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
             "title": f"Squash {i}",
             "text": (
                 f"Skip to main\nNew for 2027\nSign In\n0\nSquash {i}\nQuick Facts\nDays To Maturity\n"
-                f"{tooltip}\n×\n{90 - i * 2} days\n{shared_guide}\n"
+                f"{tooltip}\n×\n{90 - i * 2} days\n{shared_guide}\n{extra_filler}\n"
                 "Winter Squash Varieties Comparison Chart PDF\nFooter A\nFooter B\nFooter C"
             ),
         }
@@ -570,6 +589,7 @@ def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
     live_sq = "Skip to main\nNew for 2027\nSign In\n0\nFooter A\nFooter B\nFooter C"
     sq_out = _render_peeked(tooltip_pages, task_words("shortest days to maturity among squash varieties"), live_sq)
     assert len(sq_out) <= PEEK_PROMPT_CHARS
+    assert "…(further down)" in sq_out  # confirms scoring path ran (each page exceeded per_page budget)
     assert "New for 2027" not in sq_out and "Footer A" not in sq_out
     for i in range(9):
         assert f"{90 - i * 2} days" in sq_out
