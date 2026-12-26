@@ -2579,9 +2579,7 @@ class Tab:
             elif verb == "drag":
                 loc.drag_to(self._in(tab, sel2).locator(sel2).first, timeout=6000)
             elif verb == "wait":
-                sec = float(value or 1)
-                if sec > 0.02:
-                    tab.wait_for_timeout(min(5.0, max(0.2, sec)) * 1000)
+                tab.wait_for_timeout(min(5.0, max(0.2, float(value or 1))) * 1000)
             elif verb == "click_at":
                 raise PageError("click_at must run through lease-verified path")
             else:
@@ -2731,21 +2729,19 @@ class Tab:
                 if to.startswith("http") and to.partition("#")[0] != before.partition("#")[0]:
                     go(to)
                     return
-        doc_before = busy.doc_committed if busy is not None else 0.0
+        doc_before = busy.new_page if busy is not None else 0.0
         try:
             loc.click(timeout=1500)
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
             if "click action done" in msg:  # clicked; only the page it leads to is slow
-                # Exit as soon as URL changes OR a same-URL document actually commits (domcontentloaded; ignores 3xx/204).
-                wait_t0 = time.monotonic()
-                end_wait = wait_t0 + 4.5
-                while time.monotonic() < end_wait:
-                    if page.url != before or (busy is not None and busy.doc_committed > doc_before):
-                        break
-                    if busy is not None and not busy.leaving() and time.monotonic() - wait_t0 >= 0.5:
-                        break
-                    page.wait_for_timeout(50)
+                # A same-URL postback can finish without changing the address.
+                with contextlib.suppress(Exception):
+                    end_wait = time.monotonic() + 4.5
+                    while page.url == before and time.monotonic() < end_wait:
+                        if busy is not None and busy.new_page > doc_before:
+                            break
+                        page.wait_for_timeout(50)
                 return
             if "performing click" in msg:
                 raise  # it may have been clicked: never twice
@@ -3645,7 +3641,7 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False,
+             prev: dict | None = None, cleared: bool = False, waited: bool = False,
              on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
@@ -3729,10 +3725,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if not got2.get("ok"):
             return False, ("target_ambiguous" if got2.get("n", 0) > 1 else "target_missing"), info
         sel2 = got2["sel"]
-    if check and verb == "wait" and step.get("after"):
-        # Wait for what the wait was for. If that shows already it says nothing about what is still loading: take the time.
-        if check_after(step, *tab.state(), values, ids_follow):
-            tab.act(verb, "", step.get("value") or "")
+    if check and verb == "wait" and (waited or step.get("after")):
+        # Polling for the next target can spend the entire pause, but not waive its postcondition.
+        if not step.get("after") or check_after(step, *tab.state(), values, ids_follow):
+            if not waited:
+                tab.act(verb, "", step.get("value") or "")
             return True, "", info
         ok = tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S)
         return ok, "" if ok else "no_change", info

@@ -1418,19 +1418,16 @@ class ActionRunner:
                                 "tab": leg_tab if is_final else None, "kept": list(leg_tab.kept), "picked": dict(leg_tab.picked)}
                     try:
                         ready_ok, ready_spent = self._ready(leg_tab, steps, i, values) if step["verb"] == "wait" else (False, 0.0)
-                        if step["verb"] == "wait" and ready_ok:
+                        if ready_ok:
                             ok, why, info = True, "", {"how": "no need to wait"}
                         elif step.get("of") and not leg_tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
                             ok, why, info = False, "list_changed", {}
                         elif self._out_of_the_way(leg_tab, steps, i, values):
                             ok, why, info = True, "", {"how": "not in the way"}
                         else:
-                            if step["verb"] == "wait" and ready_spent > 0.0:
-                                wanted = min(5.0, float(re.sub(r"[^\d.]", "", str(step.get("value") or "")) or "1"))
-                                step = {**step, "value": f"{max(0.0, wanted - ready_spent):.2f}"}
                             do = functools.partial(run_step, leg_tab, values=values, check=True, branches=[],
                                                    ids_follow=follow, landed=landed, prev=steps[i - 1] if i else None,
-                                                   cleared=False)
+                                                   cleared=False, waited=ready_spent > 0)
                             ok, why, info = do(step)
                             if not ok and why in ("target_missing", "target_ambiguous") and who and is_final and pick and (
                                     it := pick(leg_tab, steps[i], values)):
@@ -1703,16 +1700,13 @@ class ActionRunner:
                 return tab, False, "answer_missing", None, "", skill
             try:
                 ready_ok, ready_spent = self._ready(tab, skill["steps"], i, values) if step["verb"] == "wait" else (False, 0.0)
-                if step["verb"] == "wait" and ready_ok:
+                if ready_ok:
                     ok, why, info = True, "", {"how": "no need to wait"}
                 elif step.get("of") and not tab.wait_until(lambda _u, t: same_text(t) == step["of"], 2.0):  # noqa: B023
                     ok, why, info = False, "list_changed", {}
                 elif self._out_of_the_way(tab, skill["steps"], i, values):
                     ok, why, info = True, "", {"how": "not in the way"}
                 else:
-                    if step["verb"] == "wait" and ready_spent > 0.0:
-                        wanted = min(5.0, float(re.sub(r"[^\d.]", "", str(step.get("value") or "")) or "1"))
-                        step = {**step, "value": f"{max(0.0, wanted - ready_spent):.2f}"}
                     pick_miss = None
                     miss_fired = False
                     pick_consumed = False
@@ -1728,7 +1722,7 @@ class ActionRunner:
                             pick_miss = _on_miss
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
-                                           cleared=bool(step.get("commits")))  # yes was said to these before the start
+                                           waited=ready_spent > 0, cleared=bool(step.get("commits")))  # yes was said to these before the start
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
@@ -2090,7 +2084,7 @@ class ActionRunner:
         spec["firm"] = {"name": [str(v) for n, v in values.items() if "{" + n in name]}
         most = re.sub(r"[^\d.]", "", str(steps[i].get("value") or "")) or "1"
         t0 = time.monotonic()
-        end = t0 + min(5.0, float(most))
+        end = t0 + min(5.0, max(0.2, float(most)))
         face, since = "", t0
         while time.monotonic() < end:
             if tab.resolve(spec).get("ok"):
@@ -2917,8 +2911,7 @@ class ActionRunner:
                         break
                 is_final_step = step_pos == len(capped) - 1
                 step_on_still = on_still if (is_final_step and on_still is not None and not (offers and verb == "fill")) else None
-                row = self._do(tab, verb, el, idx, value, trace, el2=el2, prefetched_live=prefetched_live,
-                               on_still=step_on_still)
+                row = self._do(tab, verb, el, idx, value, trace, el2=el2, prefetched_live=prefetched_live, on_still=step_on_still)
                 if verb in COVERABLE and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
                     # a cookie notice: close it here, not with one more look by the model
                     shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
@@ -4322,6 +4315,8 @@ class LiveActionSession:
             }
 
         target_url = (url or self.url or self.start_url).strip()
+        # The context can keep cookies even when reload or validation fails.
+        self.tab.session._private = True
         try:
             def _apply_and_reload(page):
                 ctx = page.context
@@ -4351,8 +4346,6 @@ class LiveActionSession:
                 sessions.save(self.base_site, self.session_name, filtered, account=want_acct)
         self.expected_account = want_acct
         self.tab.account = want_acct or self.session_name
-        if hasattr(self.tab.session, "_private"):
-            self.tab.session._private = True
         return {"ok": True, "status": "resumed", "url": self.url, "account": want_acct}
 
     def close(self) -> None:

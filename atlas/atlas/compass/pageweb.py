@@ -278,7 +278,6 @@ class BrowserThread:
         self._current_tab = None
         self._pump_lock = threading.Lock()
         self._pump_tabs: list[object] = []
-        self._pump_idx = 0
         self.warm_reuses = 0
         self._thread = threading.Thread(target=self._loop, daemon=True, name="atlas-pilot-browser")
         self._thread.start()
@@ -960,7 +959,6 @@ class _Busy(set):
         self.begun: dict[object, float] = {}
         self.next_page: dict[object, float] = {}  # asked for, and the site has not answered yet
         self.new_page = 0.0  # when the page now open came
-        self.doc_committed = 0.0  # when the current top-level document replaced the previous one (domcontentloaded)
         self.again: dict[tuple, int] = {}  # how often the page has asked just this since the last step
         self.answered: dict[object, float] = {}  # the site has begun to answer
 
@@ -1002,7 +1000,7 @@ class _Busy(set):
         """Is anything still loading for the current document (excluding requests from a replaced document)?"""
         now = time.monotonic()
         return any(
-            now - t < self.POLL_S and t >= self.doc_committed and (not site or registrable(urlsplit(r.url).hostname or "") == site)
+            now - t < self.POLL_S and t >= self.new_page and (not site or registrable(urlsplit(r.url).hostname or "") == site)
             for r, t in list(self.begun.items())
         )
 
@@ -1010,6 +1008,7 @@ class _Busy(set):
 def _loading(tab) -> _Busy:
     """The data requests a page is still waiting for, kept up to date while it is open."""
     busy = _Busy()
+    document_response = 0.0
 
     def begun(request):
         if request.resource_type in ("xhr", "fetch"):
@@ -1024,16 +1023,17 @@ def _loading(tab) -> _Busy:
     tab.on("request", begun)
 
     def answered(response):
+        nonlocal document_response
         request = response.request
-        if busy.next_page.pop(request, None) is not None and not 300 <= response.status < 400 and response.status != 204:
-            busy.new_page = time.monotonic()
+        if busy.next_page.pop(request, None) is not None and not 300 <= response.status < 400 and response.status not in (204, 205):
+            document_response = time.monotonic()
         if request in busy.begun:
             busy.answered[request] = time.monotonic()
 
     def doc_loaded():
-        now = time.monotonic()
-        busy.doc_committed = now
-        busy.new_page = max(busy.new_page, now)
+        # Only a replacement document retires old requests. Inline scripts can
+        # start fetching its data between the response and DOMContentLoaded.
+        busy.new_page = document_response
 
     tab.on("response", answered)
     tab.on("domcontentloaded", doc_loaded)

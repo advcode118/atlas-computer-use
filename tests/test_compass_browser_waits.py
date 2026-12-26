@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import time
 
+import pytest
+
 from atlas.compass.pageweb import Web, _Busy
 from compass.actions import Tab, Trace, run_step
 from compass.act_runner import ActionRunner
@@ -22,16 +24,13 @@ class _Req:
 
 
 def test_busy_loading_ignores_replaced_document_requests():
-    """_Busy.loading() excludes stale requests started before doc_committed (replaced document),
-    while still reporting active XHRs belonging to the current document (including after a 204/3xx)."""
+    """Only requests from the replaced document are stale."""
     busy = _Busy()
     old_req = _Req("https://shop.example/api/old")
     busy.add(old_req)
     time.sleep(0.02)
-    # Before domcontentloaded commits a replacement document, old_req is still active
     assert busy.loading()
-    # Simulate top-level document replacement committing -> advances doc_committed past old_req
-    busy.doc_committed = time.monotonic()
+    busy.new_page = time.monotonic()
     assert not busy.loading()
     assert not busy.loading("shop.example")
 
@@ -98,8 +97,7 @@ def test_ready_wait_carries_elapsed_time_without_double_sleeping(shop, page):  #
         t0 = time.monotonic()
         ready_ok, spent = ActionRunner._ready(tab, steps, 0, {})
         assert not ready_ok and spent >= 0.75
-        rem = max(0.0, 0.8 - spent)
-        ok, why, _info = run_step(tab, {**steps[0], "value": f"{rem:.2f}"}, {}, check=True)
+        ok, why, _info = run_step(tab, steps[0], {}, check=True, waited=spent > 0)
         total = time.monotonic() - t0
         assert ok and not why
         assert total < 1.35  # single ~0.8s wait, NOT doubled ~1.6s+!
@@ -182,6 +180,23 @@ def test_browser_thread_idle_pump_overlaps_chained_fetches_behind_inference_and_
             web_acct.close()
     finally:
         srv.shutdown()
+
+
+def test_failed_auth_reload_keeps_idle_pump_disabled(tmp_path, shop, page):  # noqa: F811
+    page("/public", "<h1>Catalog</h1>")
+    eng = _eng(tmp_path, lambda **kw: pytest.fail("no model needed"))
+    try:
+        with eng.session(f"{shop.url}/public") as session:
+            state = {"cookies": [{"name": "fixture", "value": "test", "domain": "127.0.0.1", "path": "/"}]}
+            result = session.resume_auth(reauth_fn=lambda *_: state, url="not a URL")
+            assert result["status"] == "error"
+            assert session.tab.on(lambda p: any(c["name"] == "fixture" for c in p.context.cookies()))
+            with session.tab.pump_while_thinking():
+                worker = session.tab.session._thread
+                with worker._pump_lock:
+                    assert session.tab.session._tab not in worker._pump_tabs
+    finally:
+        eng.close()
 
 
 def test_parallel_legs_does_not_skip_wait_before_keep(tmp_path, shop, page):  # noqa: F811
