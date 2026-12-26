@@ -1657,9 +1657,11 @@ class ActionRunner:
                                            max_out=4000, effort=self.effort, tag="act", deadline=deadline,
                                            most_s=TABLE_S if several.asked(task) else TURN_S,
                                            json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
-            except (BudgetExceeded, AuthenticationError):
+            except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
+                if isinstance(exc, AuthenticationError) and not tab.sent:  # else the result has to say that something was sent
+                    raise
                 trace.record_phase("model", time.monotonic() - t0)
                 trace.failure = "timeout" if isinstance(exc, TimeoutError) else "model_error"
                 trace.turn(turn=turn, error=str(exc)[:200])

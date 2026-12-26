@@ -17,6 +17,7 @@ Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
 
 - **Stale numbers no longer count as proof (#393).** A page that shows a number from before and replaces it a moment later no longer returns the old number as verified.
 - **Right person, right item, right row (#330, #377, #388, #403, #407, #411, #412, #416, #417, #419, #422).** Fixed repeat misreads when a search returns several people ("Last, First"), when a link holds an unrelated number, when a value stands on another item's card, when a number is still counting up, when a table's row count changes, when a unit is written out ("185 centimetres"), and when "the one with the most ..." runs on a list whose order changed.
+- **"-$120" is less than "$25" (#431).** In a list with amounts above and below zero, a minus before the currency sign was ignored, so "the lowest balance" could name the wrong account.
 - **Dropdown choices are not clicked twice (#430).** A clicked dropdown option counts as chosen and is not clicked a second time.
 
 ### Clean install, errors and browser reliability
@@ -51,13 +52,15 @@ Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
 
 - **Benchmark results (`benchmarks/`):**
   - Tasks (sets 19–21 and 23–27 combined, 477 paired tasks on 95 sites vs Browser Use 1.0.12): 451 of 477 right vs 474 of 477 (12 wrong, 14 no answer); repeats averaged 9.5s vs 19.7s (2.1 times faster) and $1.00 vs $2.95 per 100 (2.96 times cheaper). On hard multi-step tasks, repeats save little time today (hard set 1: 35 of 40 right vs 40, repeats 1.4 times faster; 21 hard tasks in set 27: 37.9s vs 32.8s).
-  - MCP agent tasks (sets 1 and 2, 120 paired tasks vs Playwright MCP): 117 vs 113 right at similar average time, but 1.7 and 1.4 times the cost because only 15 of 96 repeats used saved steps when reworded.
+  - MCP agent tasks (sets 1 to 4, 240 paired tasks vs Playwright MCP): 236 vs 227 right, but 1.4 to 1.7 times the cost, and 1.3 times the time in sets 3 and 4.
   - Lookups (`benchmarks/blind_v4`, 400 paired lookups on 20 sites vs Browser Use 1.0.12): 400 of 400 right for both; repeats averaged 2.9s vs 9.3s and $0.45 vs $1.03 per 100.
 - **Approvals are a safeguard, not a guarantee.** Commit-word matching is English only; an unlabelled button sending an uninformative request counts as an ordinary send. Check important bookings and orders yourself.
 - **Send paths not yet caught:** delayed timers outside the approval window, responses streaming longer than 1.5 s, polling pages, requests from pop-up windows, WebSockets opened by a worker, and a last request sent by a frame as a window closes.
 - **Unusual pre-filled controls:** a pre-filled value repeated in a result heading behind a question-like button ("Get room"), a button that only opens a page ("Hold room"), or a script-set link address can still carry the old value.
 - **Blocked first step:** after a first step fails because an overlay covers the button, what the page sends later may be treated as if the step had succeeded.
 - **Bot checks and sign-ins:** Compass stops rather than bypassing human checks, and saved sessions (`compass login`) cannot be reused on sites that keep login state only in `sessionStorage` or tie it to one browser.
+
+- **Lists of amounts:** "($120)" in brackets is compared as 120, and when a list over several pages cannot be compared, the answer may come from its last page. When the page has two lines that fit what the model expected, the wrong one may be taken.
 
 ## To do on the day
 

@@ -16,6 +16,8 @@ from compass.engine import Compass
 from compass.mcp_server import build_mcp
 from compass.spend import AuthenticationError, resolve_openai_key
 from compass.store import CompassStore
+from tests.test_compass_actions import Actor, _eng
+from tests.test_compass_several import page, shop  # noqa: F401
 
 
 def _clear_key_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -74,6 +76,23 @@ def test_act_surfaces_missing_api_key_instead_of_bare_model_error(monkeypatch: p
     assert not res.ok
     assert res.status == "error"
     assert res.reason and "OPENAI_API_KEY" in res.reason
+
+
+def test_a_key_refused_after_something_was_sent_still_says_so(tmp_path, shop, page) -> None:  # noqa: F811
+    class Refused(Actor):
+        def __call__(self, **kw):
+            if self.calls:
+                raise AuthenticationError("OpenAI HTTP 401: no such key")
+            return super().__call__(**kw)
+
+    page("/kit", "<button onclick=\"fetch('/order',{method:'POST'}).then(()=>o.textContent='Thanks')\">Add to basket</button><p id=o></p>")
+    eng = _eng(tmp_path, Refused([{"steps": [("click", ("button", "Add to basket"), "")]}]))
+    try:
+        r = eng.act(f"On {shop.url}/kit add it to the basket and tell me the total", f"{shop.url}/kit", commit_approved=True, fallback=False)
+    finally:
+        eng.close()
+    assert len(shop.writes) == 1 and r.answer is None
+    assert "after sending data" in r.reason and "401" in r.reason
 
 
 def test_watch_stops_immediately_on_error_without_sleeping(tmp_path: Path) -> None:
