@@ -449,35 +449,42 @@ class AgentActions:
     # ---- the tools ------------------------------------------------------------------------------------------------------
 
     def _has_readonly_route(self, task: str, start_url: str, values: dict[str, str] | None = None, skill_id: str = "") -> bool:
-        """True when ``(task, start_url)`` deterministically matches a saved read-only route (no guess/ahead, no sends)."""
-        url, clean_task, basic = sessions.split_login((start_url or "").strip(), squash(task))
-        if basic or skill_id == "new":
-            return False
-        if not url:
-            found = re.findall(r"https?://[^\s\"'<>`]+", clean_task)
-            url = found[0].rstrip(".,)") if found else ""
-        if not url and skill_id:
-            saved = self.eng.store.load_action_skill(skill_id) or {}
-            if own_page(saved):
+        """True when ``(task, start_url)`` deterministically matches a saved read-only route (no guess/ahead, no sends).
+
+        Mirrors ``_start`` precedence: if ``_route`` already selects a non-related skill that is not read-only,
+        do NOT fall through to ``_by_values``. Any parsing/store error returns False so per-item error handling stays intact.
+        """
+        try:
+            url, clean_task, basic = sessions.split_login((start_url or "").strip(), squash(task))
+            if basic or skill_id == "new":
                 return False
-            url = fill_in(saved.get("start_url") or "", {k: str(v) for k, v in (values or {}).items()})
-        parsed = urlsplit(url)
-        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            if not url:
+                found = re.findall(r"https?://[^\s\"'<>`]+", clean_task)
+                url = found[0].rstrip(".,)") if found else ""
+            if not url and skill_id:
+                saved = self.eng.store.load_action_skill(skill_id) or {}
+                if own_page(saved):
+                    return False
+                url = fill_in(saved.get("start_url") or "", {k: str(v) for k, v in (values or {}).items()})
+            parsed = urlsplit(url)
+            if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+                return False
+            if check_safe_request(clean_task, url, commit_approved=False):
+                return False
+            norm_vals = {gap_name(k): squash(str(v)) for k, v in (values or {}).items() if squash(str(v))}
+            given = {k: said for k, v in norm_vals.items() if (said := as_said(v, clean_task))}
+            norm_vals = {**norm_vals, **given}
+            site, key = site_of(url), goal_key(clean_task, url, False)
+            skill, _, how = self._route(clean_task, url, site, key, skill_id, norm_vals)
+            if skill is not None and how != "related":
+                return how in ("exact", "template", "alias") and only_reads(skill)
+            if not skill_id and given:
+                skill, _, how, _, _, _ = self._by_values(clean_task, url, site, given)
+                if skill is not None and how == "template":
+                    return only_reads(skill)
             return False
-        if check_safe_request(clean_task, url, commit_approved=False):
+        except Exception:  # noqa: BLE001 - malformed URL or store error falls through to normal per-item handling
             return False
-        norm_vals = {gap_name(k): squash(str(v)) for k, v in (values or {}).items() if squash(str(v))}
-        given = {k: said for k, v in norm_vals.items() if (said := as_said(v, clean_task))}
-        norm_vals = {**norm_vals, **given}
-        site, key = site_of(url), goal_key(clean_task, url, False)
-        skill, _, how = self._route(clean_task, url, site, key, skill_id, norm_vals)
-        if skill is not None and how in ("exact", "template", "alias") and only_reads(skill):
-            return True
-        if not skill_id and given:
-            skill, _, how, _, _, _ = self._by_values(clean_task, url, site, given)
-            if skill is not None and how == "template" and only_reads(skill):
-                return True
-        return False
 
     def start(self, task: str, start_url: str = "", *, values: dict[str, str] | None = None, others: list[Any] | None = None,
               look: str = "", **how: Any) -> dict[str, Any]:
@@ -504,7 +511,7 @@ class AgentActions:
             and not how.get("confirmed")
             and not how.get("approved")
             and self._has_readonly_route(task, start_url, values=values, skill_id=str(how.get("skill_id") or ""))
-            and any(self._has_readonly_route(j["task"], j["url"], values=j["values"]) for j in jobs)
+            and all(self._has_readonly_route(j["task"], j["url"], values=j["values"]) for j in jobs)
         )
         if can_parallel:
             out, other_rows = self._start_parallel(task, start_url, values, jobs, look, began, how)
@@ -526,30 +533,43 @@ class AgentActions:
             out["hint"] = (out.get("hint", "") + f" Do this one; act_done then does the {len(jobs)} other(s) the same way and gives you all the answers.").strip()
         return out
 
-    def _one_other(self, job: dict[str, Any], look: str, began: float, session: str = "", *, defer_session: bool = False) -> tuple[dict[str, Any], _Session | None]:
+    def _one_other(self, job: dict[str, Any], look: str, began: float, session: str = "", *,
+                   defer_session: bool = False, speculative: bool = False) -> tuple[dict[str, Any], _Session | None]:
         row = dict(job["thing"])
         if time.monotonic() - began > OTHERS_S:
             return {**row, "error": "no time left for this one: give it to act_start again"}, None
         mine = AgentActions(self.eng)
         how: dict[str, Any] = {"values": job["values"], "look": look, "session": session}
+        if speculative:
+            how["mutate_store"] = False
+        popped: _Session | None = None
+        handed_off = False
         try:
             got = mine._start(job["task"], job["url"], **how)
+            if got.get("status") in ("verified", "likely"):
+                line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
+                sure = {} if got["status"] == "verified" else {"likely": f"the answer to {got.get('answers')!r}"}
+                return {**row, "answer": got.get("answer"), **sure, **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
+                        **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}, None
+            if got.get("status") != "driving":
+                return {**row, "error": str(got.get("error") or got.get("status"))[:200]}, None
+            popped = mine._sessions.pop(got["session_id"])
+            item = {**row, "not_proven": told.matches(popped.obs, look)[:900] if look else "", "session_id": popped.sid}
+            if defer_session:
+                handed_off = True
+                return item, popped
+            with self._lock:
+                self._sessions[popped.sid] = popped
+            handed_off = True
+            return item, None
         except Exception as exc:  # noqa: BLE001 - one thing's trouble is not the others'
             return {**row, "error": f"{type(exc).__name__}: {exc}"[:200]}, None
-        if got.get("status") in ("verified", "likely"):
-            line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
-            sure = {} if got["status"] == "verified" else {"likely": f"the answer to {got.get('answers')!r}"}
-            return {**row, "answer": got.get("answer"), **sure, **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
-                    **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}, None
-        if got.get("status") != "driving":
-            return {**row, "error": str(got.get("error") or got.get("status"))[:200]}, None
-        s = mine._sessions.pop(got["session_id"])
-        item = {**row, "not_proven": told.matches(s.obs, look)[:900] if look else "", "session_id": s.sid}
-        if defer_session:
-            return item, s
-        with self._lock:
-            self._sessions[s.sid] = s
-        return item, None
+        finally:
+            if popped is not None and not handed_off:
+                self._shut(popped.tab, popped.web)
+            for leftover in list(mine._sessions.values()):
+                mine._sessions.pop(leftover.sid, None)
+                self._shut(leftover.tab, leftover.web)
 
     def _start_parallel(self, task: str, start_url: str, values: dict[str, str] | None, jobs: list[dict[str, Any]],
                         look: str, began: float, how: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -559,15 +579,15 @@ class AgentActions:
         try:
             with ThreadPoolExecutor(min(AT_ONCE, 1 + len(jobs))) as pool:
                 first_fut = pool.submit(self._start, task, start_url, values=values, look=look, **how)
-                other_futs = [pool.submit(self._one_other, job, look, began, "", defer_session=True) for job in jobs]
+                other_futs = [pool.submit(self._one_other, job, look, began, "", defer_session=True, speculative=True) for job in jobs]
                 try:
                     out = first_fut.result()
                 finally:
-                    for f in other_futs:
+                    for job, f in zip(jobs, other_futs):
                         try:
                             other_results.append(f.result())
-                        except Exception:  # noqa: BLE001
-                            pass
+                        except Exception as exc:  # noqa: BLE001 - preserve one result row per job
+                            other_results.append(({**dict(job["thing"]), "error": f"{type(exc).__name__}: {exc}"[:200]}, None))
             if out.get("status") in ("verified", "likely"):
                 with self._lock:
                     for _, s in other_results:
@@ -590,7 +610,8 @@ class AgentActions:
     def _start(self, task: str, start_url: str = "", *, allow_sends: bool = False, skill_id: str = "",
               values: dict[str, str] | None = None, session: str = "", confirmed: bool = False,
               pieces: list[dict[str, Any]] | None = None, continue_session: str = "",
-              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", picture: bool = False, look: str = "") -> dict[str, Any]:
+              ask: Callable[[dict[str, Any]], bool] | None = None, approved: str = "", picture: bool = False, look: str = "",
+              mutate_store: bool = True) -> dict[str, Any]:
         """Replay a saved route, continue an open stateful session, or open the page for the client to drive.
 
         ``values``: the words of the task that another task like it would change, by name. They lead to a saved route whatever
@@ -735,7 +756,7 @@ class AgentActions:
                         web.close()
                         return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
                                 "error": "the saved route for this task commits to something", "note": "nothing was opened"}
-                out = self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look)
+                out = self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look, mutate_store=mutate_store)
                 return afresh() if web.held else out
             offered = pieces_for(likeliest([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], task, 40), url, may_send=allow_sends)
             if pieces:
@@ -987,7 +1008,7 @@ class AgentActions:
         return None, {}, "", [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [], "steps": len(r["steps"]),
                                "here": same_kind(r["start_url"], url) or reads_like(r, url, given)} for _, r in near[:6]], guess, step_ahead
 
-    def _replay(self, task, url, site, key, allow_sends, web, skill, values, how, look: str = "") -> dict[str, Any]:
+    def _replay(self, task, url, site, key, allow_sends, web, skill, values, how, look: str = "", *, mutate_store: bool = True) -> dict[str, Any]:
         store = self.eng.store
         self.runner._task = task
         login = getattr(web, "login", None)
@@ -1011,7 +1032,7 @@ class AgentActions:
         if web.held:  # not the page it was: nothing is read from it
             self._shut(got[0], web)
             return held
-        out = self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look)
+        out = self._replayed(task, url, site, key, allow_sends, web, trace, values, how, got, look=look, mutate_store=mutate_store)
         if web.held and (s := self._get(out.get("session_id") or "")):
             self._end(s, "")
             return held
@@ -1032,7 +1053,7 @@ class AgentActions:
                                   exact=how == "exact", tab=s.tab, start=at + 1)
         return self._replayed(s.task, s.url, s.site, s.key, s.commit_approved, s.web, s.trace, s.values, how, got, s)
 
-    def _replayed(self, task, url, site, key, allow_sends, web, trace, values, how, got, s: _Session | None = None, look: str = "") -> dict[str, Any]:
+    def _replayed(self, task, url, site, key, allow_sends, web, trace, values, how, got, s: _Session | None = None, look: str = "", *, mutate_store: bool = True) -> dict[str, Any]:
         """The result of a replay, or the page where it stopped for the client to go on from (``s``: in the session it has)."""
         store = self.eng.store
         tab, ok, why, answer, line, skill = got
@@ -1041,14 +1062,15 @@ class AgentActions:
         elif how == "ahead" and tab is not None and (ok or why == "answer_missing"):
             return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look)
         elif ok:
-            store.mark_action_skill(skill["skill_id"], True)
+            if mutate_store:
+                store.mark_action_skill(skill["skill_id"], True)
             if skill.get("read_at"):  # read for this one page: nothing new is known of the route
                 how = "related"
-            if tab.picked and getattr(web, "login", None) is None:
+            if mutate_store and tab.picked and getattr(web, "login", None) is None:
                 self.runner._keep_picks(skill, tab.picked)
-            if how in ("routed", "template"):
+            if mutate_store and how in ("routed", "template"):
                 self.runner._also_said(skill, task, values)
-            if how not in ("exact", "related", "likely"):
+            if mutate_store and how not in ("exact", "related", "likely"):
                 spans = spans_for(task, values)
                 if spans is not None:
                     store.save_action_pointer(key, skill["skill_id"], spans)
@@ -1063,7 +1085,7 @@ class AgentActions:
                                skill_id=skill["skill_id"])
             self._shut(tab, web)
             return res
-        if how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):
+        if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):
             store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone

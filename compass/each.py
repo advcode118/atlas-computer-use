@@ -53,21 +53,24 @@ def _has_saved_route(engine: "Compass", task: str, start_url: str) -> bool:
     from compass.store import goal_key
     from compass.verify import check_safe_request
 
-    url, clean_task, basic = split_login((start_url or "").strip(), squash(task))
-    if basic:
+    try:
+        url, clean_task, basic = split_login((start_url or "").strip(), squash(task))
+        if basic:
+            return False
+        if not url:
+            found = re.findall(r"https?://[^\s\"'<>`]+", clean_task)
+            url = found[0].rstrip(".,)") if found else ""
+        parsed = urlsplit(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return False
+        if check_safe_request(clean_task, url, commit_approved=False):
+            return False
+        site = site_of(url)
+        key = goal_key(clean_task, url, False)
+        skill, _, how = ActionRunner(engine)._find_route(clean_task, url, site, key, None, 0.0, {}, allow_model=False)
+        return skill is not None and how in ("exact", "template", "alias") and only_reads(skill)
+    except Exception:  # noqa: BLE001 - malformed URLs or store lookups must fall through to per-item error handling
         return False
-    if not url:
-        found = re.findall(r"https?://[^\s\"'<>`]+", clean_task)
-        url = found[0].rstrip(".,)") if found else ""
-    parsed = urlsplit(url)
-    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
-        return False
-    if check_safe_request(clean_task, url, commit_approved=False):
-        return False
-    site = site_of(url)
-    key = goal_key(clean_task, url, False)
-    skill, _, how = ActionRunner(engine)._find_route(clean_task, url, site, key, None, 0.0, {}, allow_model=False)
-    return skill is not None and how in ("exact", "template", "alias") and only_reads(skill)
 
 
 def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = "", *, at_once: int = 3, saved_only: bool = False,
@@ -123,19 +126,25 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
                 results[i] = res
         return [results[i] for i in range(len(jobs))]
 
-    # Mixed batch: keep total concurrency <= at_once while running covered items alongside the serial seed.
-    with ThreadPoolExecutor(max(1, at_once - 1)) as covered_pool:
-        covered_futs = {i: covered_pool.submit(one, jobs[i]) for i in covered}
+    # Mixed batch: a semaphore bounds total concurrency to at_once while covered items run alongside
+    # the serial seed and remaining uncovered items start immediately once seeding finishes.
+    import threading
+    slots = threading.Semaphore(at_once)
+
+    def bounded_one(job: tuple[Any, dict[str, str], str, str]) -> CompassResult:
+        with slots:
+            return one(job)
+
+    with ThreadPoolExecutor(at_once) as pool:
+        futs = {i: pool.submit(bounded_one, jobs[i]) for i in covered}
         seeded = 0
         for i in uncovered[:2]:
-            results[i] = one(jobs[i])
+            results[i] = bounded_one(jobs[i])
             seeded += 1
             if results[i].ok:
                 break
-        for i, fut in covered_futs.items():
+        for i in uncovered[seeded:]:
+            futs[i] = pool.submit(bounded_one, jobs[i])
+        for i, fut in futs.items():
             results[i] = fut.result()
-    if uncovered[seeded:]:
-        with ThreadPoolExecutor(at_once) as rest_pool:
-            for i, res in zip(uncovered[seeded:], rest_pool.map(one, [jobs[i] for i in uncovered[seeded:]])):
-                results[i] = res
     return [results[i] for i in range(len(jobs))]

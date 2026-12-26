@@ -240,3 +240,86 @@ def test_browser_thread_pool_capacity_matches_batch_parallelism():
     assert BrowserThread.SHARED >= 5
     assert BrowserThread.WARM_SHARED == 3
     assert BrowserThread.WARM_SHARED <= BrowserThread.SHARED
+
+
+def test_preflight_malformed_url_does_not_abort_batch(tmp_path):
+    """Malformed port in one item's URL must fall through to per-item error handling instead of aborting the batch."""
+    eng = _eng(tmp_path, Actor([]))
+    assert each._has_saved_route(eng, "open Kettle", "https://example.test:99999/bad") is False
+    agent = AgentActions(eng)
+    assert agent._has_readonly_route("open Kettle", "https://example.test:99999/bad", values={"product": "Kettle"}) is False
+    eng.close()
+
+
+def test_mcp_speculation_requires_all_others_validated_and_closes_on_exception(tmp_path):
+    """If any sibling fails read-only preflight, speculation is skipped; if _one_other raises after popping, session is closed."""
+    eng = _eng(tmp_path, Actor([]))
+    agent = AgentActions(eng)
+    order: list[str] = []
+
+    def fake_preflight(self, task, start_url, values=None, skill_id=""):
+        return (values or {}).get("product") != "Toaster"  # Toaster is NOT covered
+
+    def fake_start(self, task, start_url="", **kw):
+        prod = (kw.get("values") or {}).get("product", "")
+        order.append(prod)
+        return {"ok": True, "status": "verified", "answer": PRICES[prod], "evidence": [{"snippet": f"Price: {PRICES[prod]}"}]}
+
+    with patch.object(AgentActions, "_has_readonly_route", fake_preflight), patch.object(AgentActions, "_start", fake_start):
+        out = agent.start(
+            SAY, "https://example.test/goods",
+            values={"product": "Kettle"},
+            others=[{"product": "Toaster"}, {"product": "Mixer"}],
+        )
+    assert order[0] == "Kettle"  # Kettle ran serially first because Toaster failed preflight
+    assert out["status"] == "verified" and len(out["others"]) == 2
+
+    # Verify _one_other closes popped session if told.matches raises
+    closed: list[str] = []
+
+    class BoomTab:
+        def close(self):
+            closed.append("tab")
+
+    class BoomWeb:
+        def close(self):
+            closed.append("web")
+
+    def fake_start_driving(self, task, start_url="", **kw):
+        s = SimpleNamespace(sid="s1", tab=BoomTab(), web=BoomWeb(), obs={"text": ""})
+        self._sessions["s1"] = s
+        return {"ok": True, "status": "driving", "session_id": "s1"}
+
+    with patch.object(AgentActions, "_start", fake_start_driving), patch("compass.act_agent.told.matches", side_effect=RuntimeError("boom")):
+        row, sess = agent._one_other({"thing": {"product": "Toaster"}, "task": "t", "url": "https://example.test", "values": {}}, "price", time.monotonic(), defer_session=True)
+    assert sess is None and "boom" in row["error"] and closed == ["tab", "web"]
+    eng.close()
+
+
+def test_mixed_each_batch_schedules_uncovered_tail_without_waiting_for_slow_covered(tmp_path):
+    """In a mixed batch (1 slow covered + 2 uncovered), once seed finishes, uncovered tail runs immediately alongside slow covered."""
+    eng = _eng(tmp_path, Actor([]))
+    covered_can_finish = threading.Event()
+    tail_started = threading.Event()
+
+    def fake_has(engine, task, url):
+        return "Kettle" in task
+
+    def fake_run(self, task, start_url, **kw):
+        thing = (kw.get("given") or {}).get("product", "")
+        if thing == "Kettle":
+            # Wait until Mixer (uncovered tail) starts! Would deadlock if Mixer waited for Kettle to finish.
+            assert tail_started.wait(timeout=3.0), "uncovered tail waited for slow covered item!"
+            covered_can_finish.set()
+        elif thing == "Mixer":
+            tail_started.set()
+            covered_can_finish.wait(timeout=3.0)
+        return CompassResult(status="verified", answer=PRICES[thing], source="action_cold")
+
+    with patch.object(each, "_has_saved_route", fake_has), patch.object(ActionRunner, "run", fake_run):
+        got = each.run(eng, SAY, ["Kettle", "Toaster", "Mixer"], "https://example.test/goods", at_once=2)
+
+    assert [r.metadata["thing"] for r in got] == ["Kettle", "Toaster", "Mixer"]
+    assert tail_started.is_set()
+    eng.close()
+
