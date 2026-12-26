@@ -1070,19 +1070,20 @@ class ActionRunner:
                 table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows}
                 try:
                     line = self._chosen(table, [{**p, "by": fill_in(p["by"], values), "value": fill_in(p["value"], values)} for p in spec.get("pick") or []], spec.get("top") or 0)
-                    tab.table = several.as_data(table)
+                    tab.table, tab.strayed = several.as_data(table), False
                     return tab, True, "", several.in_words(table), line, skill
                 except ValueError as exc:
+                    tab.by_hand = True
                     trace.steps[-1].update(ok=False, check=str(exc))
             trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
-            if tab.strayed:  # in the middle of the list: whoever carries on starts afresh
+            if tab.strayed and not tab.by_hand:  # in the middle of the list: whoever carries on starts afresh, unless it cannot be compared anyway
                 tab.act("goto", "", begin or fill_in(skill["start_url"], values))
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
-                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
+                 if not spec.get("by_hand") and (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
@@ -1749,11 +1750,17 @@ class ActionRunner:
                 else:
                     last_noop_sig = None
                     noop_streak = 0
+            fits, doubt = None, False  # doubt: two values fitted, though one may be gone by now. Wait until the page is quiet, then read it
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
-                comes = lambda _u, t: bool(expected_line(data["expect"], str(data.get("answer") or ""), before_text, t))  # noqa: E731, B023
+                def comes(_u: str, t: str) -> bool:
+                    nonlocal fits, doubt
+                    fits = expected_line(data["expect"], str(data.get("answer") or ""), before_text, t)  # noqa: B023
+                    doubt = doubt or fits == ("", "")
+                    return bool(fits) and not doubt
+                got = None
                 if batch_ok:
                     tab.wait_until(comes, 4.0, quiet_s=1.2, still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()))  # a site that answers late costs less than another turn
-                got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, tab.state()[1]) if batch_ok else None
+                    got = fits if comes(*tab.state()) else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
                 if got and self._proven(tab, {"evidence": got[1], "answer": got[0]})[0]:
@@ -1771,7 +1778,7 @@ class ActionRunner:
             elif batch_ok:
                 trace.turns[-1]["expect"] = "none given"
             if last and batch_ok and tab.wait_until(lambda u, t: (u, t) != (before_url, before_text), 2.0):  # noqa: B023
-                got = self._look(tab, task, so_far(), trace, meter, deadline)
+                got = self._look(tab, task, so_far(), trace, meter, deadline, doubt)
                 if got:
                     return self._finish(tab, task, {**data, **got}, recorded, prefix, values)
         else:
@@ -1788,12 +1795,12 @@ class ActionRunner:
         return bool((last.get("_after_raw") or last.get("after") or {}).get("url")) and "#" not in tab.state()[0] and not (
             tab.committed or any(s.get("commits") for s in steps))
 
-    def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
-        """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
+    def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float, doubt: bool = False) -> dict[str, Any] | None:
+        """``_look_once``, and once more if the page has changed since (it was still at work) and the model was not sure, or there is doubt."""
         for _ in range(2):
             text = tab.state()[1]
             got = self._look_once(tab, task, done, trace, meter, deadline)
-            if got or tab.strayed or tab.state()[1] == text:
+            if got and (not doubt or (got["table"] or {}).get("list")) or tab.strayed or tab.state()[1] == text:  # a list read to its end has turned the pages itself
                 return got
         return None
 
@@ -2135,8 +2142,10 @@ class ActionRunner:
             try:
                 line = self._chosen(whole_list, pick, table["want"])
             except ValueError as exc:
+                tab.by_hand = True
                 return str(exc)
             table.update(rows=whole_list["rows"], names=whole_list["names"], columns=table["names"], list=spec, line=line)
+            tab.strayed, tab.by_hand = False, tab.by_hand and not pick
         return why
 
     def _proven(self, tab: Tab, data: dict) -> tuple[bool, str]:
@@ -2255,6 +2264,8 @@ class ActionRunner:
         elif self._verdict(tab, answer):
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
+        if tab.by_hand:
+            known = {"by_hand": True, "beside": {}, "answer_el": None}
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
@@ -2279,6 +2290,10 @@ class ActionRunner:
         if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):
             return False  # a code to get in is not saved, and without it the way does not start
         out = {**out, "answer": out.get("as_shown") or out["answer"]}
+        # Where code once could not compare, the model reads the page for every later task that chooses or has a number in it, until code can.
+        if not (out.get("list") and out["table"].get("pick")) and (several.picks(task, {}) or re.search(r"\d", _URL_IN_TEXT.sub(" ", task))) and any(
+                s["answer"].get("by_hand") for s in self.eng.store.action_skills_for_site(site)):
+            out["by_hand"] = True
         params = dict(base_values or {})
         params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
         secret: set[str] = set()
@@ -2483,7 +2498,9 @@ class ActionRunner:
         if not steps and (base_values or out.get("prefix")):
             return False
         steps = straight_there(steps, url)
-        if out.get("table"):
+        if out.get("by_hand"):
+            answer_spec = {"kind": "several", "names": [], "by_hand": True}
+        elif out.get("table"):
             answer_spec = self._several(out, task, params)
         elif out.get("verdict"):
             answer_spec = {"kind": "several", "names": []}  # the steps and the notes are saved; the verdict is the model's
@@ -2667,6 +2684,8 @@ class ActionRunner:
             bare = {n: v.strip(" $€£¥₹") for n, v in params.items()}  # the task's "£20" is a limit of 20
             if top > 1 and not several.says_how_many(task, top):
                 return spec
+            if any(choose.below_nothing(p["value"]) for p in table["pick"]):
+                return {**spec, "by_hand": True}
             return {**spec, "names": [templatize(c, params) for c in table["columns"]], "list": out["list"], "top": top,
                     "pick": [{**p, "by": templatize(p["by"], params), "value": typed_gaps(p["value"], params if p["value"] in params.values() else bare)} for p in table["pick"]]}
         if len(table["rows"]) == 1:

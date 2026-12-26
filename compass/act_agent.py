@@ -712,7 +712,9 @@ class AgentActions:
         s.look = looks[-1] if looks else s.look
         steps = [*[x for x in set_already(s.obs, s.given, steps, s.recorded) if not any(
             r.get("verb") in ("fill", "choose") and (r.get("target") or {}).get("name") == s.obs["els"][x["el"]].get("name") for r in s.recorded)], *steps]
-        if not steps:
+        if steps:
+            s.tab.strayed = False
+        else:
             s.shown = ""  # asks for the whole page
         done_before = len(s.history)
         if getattr(s.web, "spoiled", False) and (gone := self._signed_out(s.tab, s.web, s.url, close_on_fail=False)):
@@ -777,16 +779,17 @@ class AgentActions:
             if s is not None:
                 self._end(s, "session_lost")
             return {"ok": False, "status": "session_lost", "error": "no live session (it closed or timed out); call act_start again"}
+        astray = "The page now shows a later part of the list; go back to its start"
+        if s.tab.strayed:  # nothing was done since that was said
+            return {**self._page(s, status="driving", ok=False), "error": f"not proven: {astray}"}
         self.runner._task, self.runner._named = s.task, {}
         data = several.tidy({"answer": answer, "evidence": evidence, "table": table,
                              "params": _with_passwords([{**p, "name": gap_name(p.get("name"))} for p in params or []]
                                                        or named_values(s.task, s.given, s.recorded), s.recorded, s.task)})
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
-            if s.tab.strayed:
-                s.tab.strayed, why = False, f"{why}. The page now shows a later part of the list; go back to its start"
             out = self._page(s, status="driving", ok=False)
-            out["error"] = f"not proven: {why}"
+            out["error"] = f"not proven: {why}" + (f". {astray}" if s.tab.strayed else "")
             return out
         out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
         branch = s.why in ("no_change", "answer_missing")

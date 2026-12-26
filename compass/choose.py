@@ -25,6 +25,23 @@ HELP = (
 _NUM = re.compile(r"(?<![\d.,])[-+\u2212]?(?:\d{1,3}(?:[ .,'\u2019]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?)")
 _BIG = {"k": 1e3, "m": 1e6, "mn": 1e6, "b": 1e9, "bn": 1e9}
 _MONEY = "$\u20ac\u00a3\u00a5\u20b9"
+_DASHES = "\u2010-\u2015\u207b\u2212\u2796\ufe58\ufe63\uff0d"  # with which pages write a minus
+
+
+def below_nothing(limit: str) -> bool:
+    """"-$100": the same words with "$100" are another question, though the value in them is the same."""
+    return bool(re.search(rf"(?<!\d)[-{_DASHES}]", limit))
+
+
+def _signed(text: str) -> str:
+    """"-$120" as "$-120". A dash is a minus only at the very start; "$5 - $9" is a range. Any other by a number, or a number in
+    brackets ("$ (120)"), may be a minus or not: an error."""
+    dash, money = rf"[-{_DASHES}]", rf"(?:(?:[A-Z]{{0,3}}[^\w\s+.,{_DASHES}-]|[A-Z]{{3}}) ?)?"
+    text = re.sub(rf"^([+]|{dash})({money})(?=\d)", lambda m: m[2] + (m[1] if m[1] in "+\u2212" else "-"), text.strip())
+    if (re.search(rf"(?:^|[^\d\s])\s*{dash}\s*{money}[.,]?\d|\d{dash}(?!\S)|\d[^\d.,]{{0,5}}{dash}$", re.sub(rf"^{money}[-+\u2212](?=\d)", "", text))
+            or re.search(r"\([^()]*\d|\b(?i:minus|negative)\b", text)):
+        raise ValueError(f"a dash or brackets in {text[:40]!r} may stand for a minus")
+    return text
 
 
 def _mark(numbers: list[str]) -> str:
@@ -57,6 +74,7 @@ def amounts(texts: list[str]) -> tuple[list[float | None], str, str]:
         except ValueError as exc:
             if "two dates" in str(exc):
                 raise
+    texts = list(map(_signed, texts))
     free = {i for i, t in enumerate(texts) if t.strip().lower() == "free"}
     found = {i: _NUM.findall(t) for i, t in enumerate(texts) if t.strip() and i not in free}
     if not found:
@@ -91,6 +109,7 @@ def amounts(texts: list[str]) -> tuple[list[float | None], str, str]:
 def _limit(value: str, unit: str, mark: str) -> float:
     if unit == "date":
         return _day(value)
+    value = _signed(value)
     got = _NUM.findall(value)
     if len(got) != 1:
         raise ValueError(f"the limit {value!r} is not one number")
@@ -181,7 +200,7 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
     if len(texts) < 2 or how != "total" and len(texts) != 2 or not all(texts):
         raise ValueError("a difference is of two values, a total of two or more")
     given = _NUM.findall(answer)
-    if len(given) != 1 or ":" in answer:
+    if len(given) != 1 or ":" in answer or _NUM.findall(_signed(answer)) != given:
         raise ValueError(f"`worked` {answer[:40]!r} is not one number; give it in the unit that the task asks for")
     try:
         out, unit, _, mark = _sum(how, texts)

@@ -1635,6 +1635,7 @@ class Tab:
         self.table: Any = None  # the last answer when it was more than one value: a dict, or one for each thing of a list
         self.told_more = False  # whether the model was asked if the list goes on
         self.strayed = False  # a list was read on: the page is no longer where the steps led
+        self.by_hand = False  # code could not compare what a list shows: what the model then picks holds for this page only
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
@@ -2915,7 +2916,7 @@ class Tab:
             else:
                 rows += got
             shown, page = got, page + 1
-        self.strayed = False
+        self.strayed = self.strayed and rows != shown  # until the caller is content with what was read
         spec.update(size=size, more=name or "here", under=first.get("under", False))
         return rows[:want] if want else rows, ""
 
@@ -4261,7 +4262,7 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
 
     The model wrote this before seeing the page, so it counts only when it is beyond doubt: some words beside the gap, a
     whole line (or the label on one line and the value on the next), not on the page before the steps, one reading only,
-    and a number where the example has a number.
+    and a number where the example has a number. ("", "") when the page has two such values: then it has to be read.
     """
     pre, gap, post = squash(expect).partition("{answer}")
     if not gap or "{answer}" in post or len(re.findall(r"[^\W\d_]", pre + post)) < 3:
@@ -4275,19 +4276,23 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
         return bool(re.search(r"\w", v)) and len(v) <= 120 and (not has_digit or bool(re.search(r"\d", v)))
     ctx = lambda t: r"\s*".join(re.escape(w) for w in t.split())  # noqa: E731
     rx = re.compile("^" + ctx(pre) + r"\s*(.+?)\s*" + ctx(post) + "$", re.I)
-    found = {}
+    found, every = {}, set()  # what is new, and all that fits: "Fee: $3" may have stood on the page before as well, and be meant
     for x in lines:
         m = rx.match(x)
-        if m and _low(x) not in old and fits(m.group(1)):
-            found[_low(m.group(1))] = (m.group(1), x)
-    if not found and not post.strip() and has_digit:
+        if m and fits(m.group(1)):
+            every.add(m.group(1))
+            if _low(x) not in old:
+                found[_low(m.group(1))] = (m.group(1), x)
+    if not post.strip() and has_digit:
         label = _low(pre).rstrip(": ")
         pairs = lambda xs: [(_low(a).rstrip(": "), b) for a, b in zip(xs, xs[1:])]  # noqa: E731
         seen = {(a, _low(b)) for a, b in pairs(old_lines)}
         for a, b in pairs(lines):
-            if a == label and (a, _low(b)) not in seen and re.fullmatch(r"[^\w\s]{0,2}\s?\d[\d.,]*\s?[^\w\s]?", b):
-                found[_low(b)] = (b, b)
-    return next(iter(found.values())) if len(found) == 1 else None
+            if a == label and re.fullmatch(r"[^\w\s]{0,2}\s?\d[\d.,]*\s?[^\w\s]?", b):
+                every.add(b)
+                if (a, _low(b)) not in seen:
+                    found.setdefault(_low(b), (b, b))
+    return None if not found else ("", "") if len(every) > 1 else next(iter(found.values()))
 
 
 def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str], steps: list[dict],

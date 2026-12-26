@@ -5,6 +5,8 @@ import json
 import re
 import time
 
+import pytest
+
 from compass import actions as pageweb
 from compass.act_agent import AgentActions
 from compass.pieces import join, pieces_for, pieces_of
@@ -303,6 +305,44 @@ def test_a_sum_is_not_repeated_where_its_values_may_mean_something_else(tmp_path
         page(f"/sum{i}", now)
         assert not eng.act(f"On {shop.url}/sum{i} {ask}", f"{shop.url}/sum{i}", fallback=False).ok
         eng.close()
+
+
+@pytest.mark.parametrize("fee, other, before", [("<p>Fee: {}</p>", "<p>Fee: $8</p>", True), ("<p>Fee:</p><p>{}</p>", "<p>Fee: $8</p>", True), ("<p>Fee:</p><p>{}</p>", "<p>Fee:</p><p>$8</p>", True),
+                                               ("<p>Fee: {}</p>", "<p>Fee:</p><p>$8</p><script>setTimeout(() => document.getElementById('std').remove(), 1300)</script>", False)])
+def test_a_value_that_stood_there_before_is_no_reason_to_take_the_other_one(tmp_path, shop, page, fee, other, before):  # noqa: F811
+    """The way there has another name, so the model clicks again. Its "Fee: {answer}" fits two fees now: one of them seen on the way, or gone a moment later."""
+    page("/w", "<h1>Boston</h1><a href=/w/std>Shipping options</a>")
+    page("/w/std", f"<h1>Boston</h1><h2>Standard delivery</h2>{fee.format('$3')}")
+    go = lambda n: {"steps": [("click", ("link", n), "")], "expect": "Fee: {answer}", "answer": "$3"}  # noqa: E731
+    eng = _eng(tmp_path, Actor([go("Shipping options"), go("Ways to ship"), {"done": True, "answer": "$3", "evidence": "Fee: $3" if ": {" in fee else "Fee:\n$3"}]))
+    ask = lambda: eng.act(f"On {shop.url}/w what is the standard delivery fee for Boston?", f"{shop.url}/w", fallback=False)  # noqa: E731
+    assert ask().answer == "$3"
+    page("/w", f"<h1>Boston</h1>{fee.format('$3') if before else ''}<a href=/w/ways>Ways to ship</a>")
+    page("/w/ways", f"<h1>Boston</h1><div id=std><h2>Standard delivery</h2>{fee.format('$3')}</div><h2>Express delivery</h2>{other}")
+    r = ask()
+    assert r.answer == "$3" or not before and r.answer is None, r.metadata
+    eng.close()
+
+
+@pytest.mark.parametrize("change, want", [("b.innerText = 'Fee: $5'", "$5"), ("t.innerText = 'It is 10:01'", "$3"), ("swap()", "$8"),
+                                          ("swap(); setTimeout(swap, 1300)", "$3"), ("setTimeout(swap, 1000); setTimeout(swap, 3200)", None)])
+def test_a_fee_that_changes_soon_after_it_is_shown(tmp_path, shop, page, change, want):  # noqa: F811
+    """Two fees fit, so the page has to be read, but not before it is quiet: the evidence "Fee: $3" stands there afterwards as well."""
+    page("/fees", f"""<h1>Fees</h1><button onclick="x.hidden=false;setTimeout(() => {{ {change} }}, 1000)">Current fees</button><p id=t>It is 10:00</p>
+        <div id=x hidden><p id=one>Boston</p><p id=b>Fee: $3</p><p id=two>Chicago</p><p>Fee: $8</p><p>Portland</p><p>Fee: $3</p></div>
+        <script>swap = () => {{ [one.innerText, two.innerText] = [two.innerText, one.innerText] }}</script>""")
+
+    class Slow(Actor):
+        def __call__(self, **kw):
+            if kw.get("tag") == "act_read":
+                fee = re.search(r"Boston\s+(Fee: (\$\d))", kw["messages"][-1]["content"])
+                self.turns.insert(0, {"read": {"answer": fee[2], "evidence": fee[1], "sleep": 1.5 if want else 2.5}})
+            return super().__call__(**kw)
+    actor = Slow([{"steps": [("click", ("button", "Current fees"), "")], "expect": "Fee: {answer}", "answer": "$1", "last": True}, {"impossible": "it goes on changing"}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/fees what is the current delivery fee for Boston?", f"{shop.url}/fees", fallback=False)
+    assert r.answer == want, r.metadata
+    eng.close()
 
 
 def test_an_order_is_not_sent_by_a_plan_nor_twice(tmp_path, shop, page):  # noqa: F811
