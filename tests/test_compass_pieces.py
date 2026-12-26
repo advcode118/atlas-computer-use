@@ -5,6 +5,8 @@ import json
 import re
 import time
 
+import pytest
+
 from compass import actions as pageweb
 from compass.act_agent import AgentActions
 from compass.pieces import join, pieces_for, pieces_of
@@ -303,6 +305,22 @@ def test_a_sum_is_not_repeated_where_its_values_may_mean_something_else(tmp_path
         page(f"/sum{i}", now)
         assert not eng.act(f"On {shop.url}/sum{i} {ask}", f"{shop.url}/sum{i}", fallback=False).ok
         eng.close()
+
+
+@pytest.mark.parametrize("fee", ["<p>Fee: {}</p>", "<p>Fee:</p><p>{}</p>"])
+def test_a_value_that_stood_there_before_is_no_reason_to_take_the_other_one(tmp_path, shop, page, fee):  # noqa: F811
+    """The way there has another name, so the model clicks again. Its "Fee: {answer}" fits two fees now, one of them seen on the way."""
+    page("/w", "<h1>Boston</h1><a href=/w/std>Shipping options</a>")
+    page("/w/std", f"<h1>Boston</h1><h2>Standard delivery</h2>{fee.format('$3')}")
+    go = lambda n: {"steps": [("click", ("link", n), "")], "expect": "Fee: {answer}", "answer": "$3"}  # noqa: E731
+    eng = _eng(tmp_path, Actor([go("Shipping options"), go("Ways to ship"), {"done": True, "answer": "$3", "evidence": "Fee: $3" if ": {" in fee else "Fee:\n$3"}]))
+    ask = lambda: eng.act(f"On {shop.url}/w what is the standard delivery fee for Boston?", f"{shop.url}/w", fallback=False)  # noqa: E731
+    assert ask().answer == "$3"
+    page("/w", f"<h1>Boston</h1>{fee.format('$3')}<a href=/w/ways>Ways to ship</a>")
+    page("/w/ways", f"<h1>Boston</h1><h2>Standard delivery</h2>{fee.format('$3')}<h2>Express delivery</h2><p>Fee: $8</p>")
+    r = ask()
+    assert r.answer == "$3", r.metadata
+    eng.close()
 
 
 def test_an_order_is_not_sent_by_a_plan_nor_twice(tmp_path, shop, page):  # noqa: F811
