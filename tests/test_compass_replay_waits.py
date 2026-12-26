@@ -12,7 +12,7 @@ import pytest
 from atlas.compass.pageweb import _NO_DATA, Web
 from compass.act_agent import AgentActions
 from compass.act_runner import site_of
-from compass.actions import _path_matches
+from compass.actions import Tab, _path_matches
 from compass.guards import only_reads
 from tests.test_compass_actions import Actor, _eng
 
@@ -66,6 +66,48 @@ def site():
 
 def _agent(tmp_path):
     return AgentActions(_eng(tmp_path, Actor([])))
+
+
+@pytest.mark.parametrize("active", [
+    "<script>setTimeout(update, 180); function update(){document.querySelector('p').textContent='Price: 31'}; document.currentScript.remove()</script>",
+    """<body onload="setTimeout(() => document.querySelector('p').textContent='Price: 31', 180)">""",
+])
+def test_plain_document_shortcut_never_carries_over_to_active_content(site, active):
+    def pages(path, q, cookie):
+        if path == "/":
+            return "<h1>Choose a product</h1><a href='/details'>Details</a>"
+        return f"{active}<h1>Product details</h1><p>Price: 10</p>"
+
+    srv = site(pages)
+    web = Web(srv.url)
+    try:
+        tab = Tab(web, srv.url)
+        assert tab.on(lambda page: page.evaluate("window.__compassPlain"))
+        tab.act("click", "a")
+        assert "Price: 31" in tab.state()[1]
+    finally:
+        web.close()
+
+
+def test_short_document_is_ready_but_a_pending_navigation_is_not(site, monkeypatch):
+    srv = site(lambda path, q, cookie: "<p>Price: 35</p>" if path == "/" else "<p>Price: 42</p>")
+    web = Web(srv.url)
+    try:
+        tab = Tab(web, srv.url)
+        start = time.monotonic()
+        tab.act("goto", "", srv.url + "/next")
+        assert tab.state()[1] == "Price: 42"
+        assert time.monotonic() - start < 1.5  # not the 2.5s blank-page timeout
+
+        # No fetch/XHR requests, but another document is still on the way.
+        busy = tab.session._busy
+        assert not busy
+        start = time.monotonic()
+        monkeypatch.setattr(busy, "leaving", lambda: time.monotonic() - start < 0.25)
+        tab.settle(most_s=0.1)
+        assert time.monotonic() - start >= 0.25
+    finally:
+        web.close()
 
 
 def _el(ag, out, name):

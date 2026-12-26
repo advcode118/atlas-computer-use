@@ -421,6 +421,38 @@ def test_a_step_that_was_not_done_is_not_ticked_off(tmp_path, shop, page):  # no
     eng.close()
 
 
+def test_a_pick_depends_on_the_word_not_just_its_ending():
+    from compass.act_runner import A_PICK
+
+    for word in ("Interest", "request", "forest", "harvest", "digest", "contest", "invest", "suggest"):
+        assert not A_PICK.search(word), word
+    for task in ("lowest interest", "request the NEWEST item", "driest forest", "higher interest than last year"):
+        assert A_PICK.search(task), task
+
+
+def test_interest_is_not_a_pick_when_the_form_changes(tmp_path, shop, page):  # noqa: F811
+    page("/loan", """<h1>Loan</h1><form action="/quote">
+        <input aria-label="Principal" name="principal" oninput="preview.textContent='Borrowing '+this.value">
+        <p id=preview></p><button>Calculate</button></form>""")
+    page("/quote", """<h1>Quote</h1><p id=cost></p>
+        <script>cost.textContent='Interest: $'+new URLSearchParams(location.search).get('principal')/10</script>""")
+    click = ("click", ("button", "Calculate"), "")
+    actor = Actor([{"steps": [("fill", ("textbox", "Principal"), "1200"), click], "params": {"principal": "1200"},
+                    "expect": "Interest: {answer}", "answer": "$1"},
+                   {"steps": [click], "expect": "Interest: {answer}", "answer": "$1"}])
+    eng = _eng(tmp_path, actor)
+    url = f"{shop.url}/loan"
+
+    def ask(amount):
+        return eng.act(f"On {url} what is the interest on a loan of {amount}?", url, fallback=False)
+
+    first = ask(1200)
+    assert first.learned and first.answer == "$120", first.metadata
+    r = ask(2600)
+    eng.close()
+    assert (r.answer, r.source, r.model_calls) == ("$260", "action_template_replay", 0), r.metadata
+
+
 def test_the_best_of_a_list_is_looked_for_again_once_the_list_says_something_else(tmp_path, shop, page):  # noqa: F811
     _foods(page)
     actor = Actor([*MOST, {"note": "SAVED: Brie", "steps": [("click", ("link", "Brie"), "")]}, {"read": {"answer": "4 g", "evidence": "Protein: 4 g"}}])
@@ -445,7 +477,9 @@ def test_a_pick_is_not_taken_over_where_the_list_has_changed(tmp_path, shop, pag
         for f, _ in foods:
             page(f"/w/{f.lower()}", f"<h1>{f}</h1><p>Protein: {len(f)} g</p>")
     click = lambda n, **k: {"steps": [("click", ("link", n), "")], **k}  # noqa: E731
-    for i, ask in enumerate(("how much protein has the food with the most iron?", "Which has more iron, Rye or Naan, and how much protein is in it?")):
+    for i, ask in enumerate(("how much protein has the food with the most iron?",
+                             "how much protein has the food with the highest iron content?",
+                             "Which has more iron, Rye or Naan, and how much protein is in it?")):
         world(1, ("Rye", 9), ("Naan", 2))
         (tmp_path / str(i)).mkdir()
         eng = _eng(tmp_path / str(i), Actor([click("List"), click("Rye", expect="Protein: {answer}", answer="1 g"), click("List", note="SAVED: list"), click("Naan", expect="Protein: {answer}", answer="1 g")]))

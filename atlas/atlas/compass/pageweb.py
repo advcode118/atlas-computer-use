@@ -1056,7 +1056,7 @@ def _snapshot(tab, asked: str, response=None) -> Page:
 class BrowserSession:
     """An open browser tab: fill, choose, click, press, wait, then ``page()`` for what it shows now."""
 
-    def __init__(self, web: Web, url: str, settle: bool = True, snapshot: bool = True):
+    def __init__(self, web: Web, url: str, settle: bool = True, snapshot: bool = True, *, init_script: str = ""):
         self._web = web
         self._thread = web._browser or BrowserThread.shared(web._choice)
         self._asked = url
@@ -1064,6 +1064,7 @@ class BrowserSession:
         self._stuck = False  # the page froze: nothing more is asked of it
         self._touched = False  # whether the program clicked or typed on the page now open
         self._status = 200
+        self.refresh = True  # no shortcut until the main response has ruled out a Refresh header
         self.locked = False
         self._refusals: list[str] = []  # sends refused in this tab and not yet reported
         web._sessions.append(self)
@@ -1073,6 +1074,8 @@ class BrowserSession:
             prev_tab = self._thread._current_tab
             self._thread._current_tab = self._tab
             try:
+                if init_script:
+                    self._tab.add_init_script(init_script)
                 self._busy = _loading(self._tab)
                 self._tab.on("response", self._arrived)
                 self._files: list = []  # downloads that the address itself started
@@ -1114,6 +1117,7 @@ class BrowserSession:
         try:
             if response.request.is_navigation_request() and response.frame == self._tab.main_frame and not 300 <= response.status < 400:
                 self._status = response.status
+                self.refresh = "refresh" in response.headers
                 self.locked = response.status == 401 and bool(response.headers.get("www-authenticate"))  # the browser's own sign-in box
         except Exception:  # noqa: BLE001 - the frame is gone
             pass

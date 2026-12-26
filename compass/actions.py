@@ -1612,6 +1612,31 @@ def _sign_lines(signs: list) -> list[str]:
     return [f"Picture {json.dumps(squash(at), ensure_ascii=False)}: {squash(says)}" for at, says in signs]
 
 
+# A script can remove itself long before the first look at the DOM. Remember
+# active content from document creation; never requalify the same document.
+_PLAIN_PAGE_JS = r"""(() => {
+  if (window !== top) return;
+  let plain = true;
+  const observer = new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches('script,iframe,frame,object,embed,svg,template,meta[http-equiv="refresh" i]') ||
+          [...node.attributes].some(a => /^on/i.test(a.name) || /^\s*javascript:/i.test(a.value.replace(/[\n\r\t]/g,'')))) {
+        plain = false;
+        observer.disconnect();
+        return;
+      }
+    }
+  });
+  observer.observe(document, {subtree: true, childList: true});
+  document.addEventListener('DOMContentLoaded', () => observer.disconnect(), {once: true});
+  Object.defineProperty(window, '__compassPlain', {
+    get: () => plain && document.readyState === 'complete' && !window.opener &&
+               !document.scripts.length && !document.getAnimations().length
+  });
+})();"""
+
+
 class Tab:
     """One action tab (and the tabs it opens). Every call runs on the browser's own thread.
 
@@ -1632,7 +1657,7 @@ class Tab:
         self._link, self._control = False, ""  # is what is clicked a link with the name of a commit ("Delete"), and its name
         if self.confirm is not None:
             web._stops = self.stops  # before the page opens: it may send something by itself
-        self.session = BrowserSession(web, url, settle=False, snapshot=False)
+        self.session = BrowserSession(web, url, settle=False, snapshot=False, init_script=_PLAIN_PAGE_JS)
         self.sent: list[str] = []
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
@@ -2180,15 +2205,20 @@ class Tab:
             speculated = False
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
-            while time.monotonic() < end or busy and busy.leaving():
+            while time.monotonic() < end or busy is not None and busy.leaving():
                 try:
                     now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
                                            "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
+                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
+                                           "window.__compassPlain === true]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
+                # Document requests aren't members of the fetch/XHR set.
+                leaving = busy is not None and busy.leaving()
+                plain = (now_sig and now_sig.pop() and busy is not None and not busy and not leaving
+                         and not self._pending and not self.session.refresh)
                 if now_sig is None or last is None or now_sig[:2] != last[:2]:
                     text_since = t
                 if now_sig != last:
@@ -2196,24 +2226,25 @@ class Tab:
                 still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
                 was = self._was  # another view of the same document, with most of the text gone: the new one is on its way
                 bare = was and now_sig and now_sig[3] == was[3] and now_sig[0].partition("#")[0] != was[0].partition("#")[0] and now_sig[1] < was[1] / 3
-                empty = now_sig and now_sig[1] < 20 and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))  # a few words and a link may be all
+                empty = now_sig and now_sig[1] < 20 and not (plain and now_sig[1]) and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))
                 if (now_sig is None or empty or bare and still < 1.2 and not brisk) and still < 2.5 and t - begun < 3.0:
                     pass  # as when the page is blank
-                elif busy and busy.leaving():
+                elif leaving:
                     pass  # the site has not answered yet
                 elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
                     if on_still is not None and not speculated and still >= STILL_S and not self._pending:
                         speculated = True
                         with contextlib.suppress(Exception):
                             on_still(self._observe_on(tab, mark=False))
-                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms):
+                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms) or (
+                        plain and (not was or was[3] != now_sig[3] or t > since)):
                     self._was = now_sig or self._was
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
                 elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
                     speculated = True
                     with contextlib.suppress(Exception):
                         on_still(self._observe_on(tab, mark=False))
-                tab.wait_for_timeout(50)
+                tab.wait_for_timeout(16 if plain else 50)
             return str(tab.url or "")
         cur_u = self.on(work)
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
@@ -3110,12 +3141,12 @@ class Tab:
             now = time.monotonic()
             if (url, len(text)) != last:
                 last, since = (url, len(text)), now
-            elif still and url and told != last and now - since >= STILL_S and not (busy and (busy.loading() or busy.leaving())):
+            elif still and url and told != last and now - since >= STILL_S and not (busy is not None and (busy.loading() or busy.leaving())):
                 told = last
                 still(url, text)
-            elif quiet_s and url and not (busy and (busy.loading() or busy.leaving())) and now - since >= quiet_s:
+            elif quiet_s and url and not (busy is not None and (busy.loading() or busy.leaving())) and now - since >= quiet_s:
                 return False
-            if now > end and not (busy and busy.leaving()):
+            if now > end and not (busy is not None and busy.leaving()):
                 return False
             self.on(lambda tab: tab.wait_for_timeout(100))
 
