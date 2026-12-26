@@ -1001,19 +1001,20 @@ class ActionRunner:
           - ``None`` when a non-final leg failed softly and the caller should fall back to normal sequential replay.
         """
         t_start = time.monotonic()
+        abandon_lock = threading.Lock()
+        abandoned = False
 
         def run_leg(leg: dict[str, Any]) -> dict[str, Any]:
             is_final = bool(leg["is_final"])
-            # Every leg gets its own isolated Web instance so no worker (even a timed-out one) can ever mutate caller's ``web``.
+            # Every leg runs read-only on its own isolated Web instance so no worker (even a timed-out one) can mutate caller's ``web``.
             leg_web = Web(
                 getattr(web, "_goal", "") or leg["start_url"],
-                commit_approved=bool(getattr(web, "_approved", False)) if is_final else False,
+                commit_approved=False,
                 deadline=getattr(web, "_deadline", None),
                 fresh=True,
                 choice=getattr(web, "_choice", None),
             )
             if is_final:
-                leg_web.confirm = getattr(web, "confirm", None)
                 leg_web.pictures = bool(getattr(web, "pictures", False))
             leg_trace = Trace(
                 mode="replay",
@@ -1148,6 +1149,9 @@ class ActionRunner:
                 leg_trace.add(verb="goto", value=leg["start_url"], ok=False, check=why, ms=0, url=leg["start_url"], error=str(exc)[:200])
                 return {"ok": False, "why": why, "failed_at": 0, "trace": leg_trace, "tab": None, "kept": [], "picked": {}}
             finally:
+                with abandon_lock:
+                    if abandoned:
+                        keep_tab = False
                 if leg_tab is not None and not keep_tab:
                     with contextlib.suppress(Exception):
                         leg_tab.close()
@@ -1165,6 +1169,8 @@ class ActionRunner:
                 try:
                     leg_outcomes.append(fut.result(timeout=left))
                 except Exception as exc:  # noqa: BLE001
+                    with abandon_lock:
+                        abandoned = True
                     leg_outcomes.append({"ok": False, "why": "open_failed", "failed_at": 0, "trace": Trace(mode="replay"),
                                          "tab": None, "kept": [], "picked": {}, "error": str(exc)[:200]})
         finally:
@@ -1226,6 +1232,17 @@ class ActionRunner:
             final_tab.picked = combined_picked
 
         if not final_outcome["ok"]:
+            if final_tab is not None:
+                # Re-attach caller's send/confirm policy only after the final leg has settled and been accepted for repair.
+                final_tab.web._approved = bool(getattr(web, "_approved", False))
+                orig_confirm = getattr(web, "confirm", None)
+                if orig_confirm is not None:
+                    def _sync_confirm(about: dict[str, Any], _orig=orig_confirm, _fw=final_tab.web) -> bool:
+                        ok_c = _orig(about)
+                        _fw._deadline = web._deadline
+                        return ok_c
+                    final_tab.confirm = final_tab.web.confirm = _sync_confirm
+                    final_tab.web._stops = final_tab.stops
             trace.failed_at = int(legs[-1]["offset"]) + int(final_outcome["failed_at"] or 0)
             trace.failure = final_outcome["why"]
             trace.sent = list(final_tab.sent) if final_tab is not None else []
