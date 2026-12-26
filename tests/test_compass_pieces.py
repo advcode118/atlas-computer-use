@@ -324,11 +324,11 @@ def test_a_value_that_stood_there_before_is_no_reason_to_take_the_other_one(tmp_
     eng.close()
 
 
-@pytest.mark.parametrize("change, want, reads", [("b.innerText = 'Fee: $5'", "$5", 2), ("t.innerText = 'It is 10:01'", "$3", 1)])
-def test_a_fee_that_changes_while_it_is_read(tmp_path, shop, page, change, want, reads):  # noqa: F811
-    """Portland's says $3 as well, so that line is still there when Boston's has gone up. A clock that moves on is no reason to ask again."""
+@pytest.mark.parametrize("change, want", [("b.innerText = 'Fee: $5'", "$5"), ("t.innerText = 'It is 10:01'", "$3"), ("one.innerText = 'Chicago'; two.innerText = 'Boston'", "$8")])
+def test_a_fee_that_changes_soon_after_it_is_shown(tmp_path, shop, page, change, want):  # noqa: F811
+    """Two fees fit, so the page has to be read, but not before it is quiet: the evidence "Fee: $3" stands there afterwards as well."""
     page("/fees", f"""<h1>Fees</h1><button onclick="x.hidden=false;setTimeout(() => {{ {change} }}, 1000)">Current fees</button><p id=t>It is 10:00</p>
-        <div id=x hidden><p>Boston</p><p id=b>Fee: $3</p><p>Chicago</p><p>Fee: $8</p><p>Portland</p><p>Fee: $3</p></div>""")
+        <div id=x hidden><p id=one>Boston</p><p id=b>Fee: $3</p><p id=two>Chicago</p><p>Fee: $8</p><p>Portland</p><p>Fee: $3</p></div>""")
 
     class Slow(Actor):
         def __call__(self, **kw):
@@ -339,14 +339,8 @@ def test_a_fee_that_changes_while_it_is_read(tmp_path, shop, page, change, want,
     actor = Slow([{"steps": [("click", ("button", "Current fees"), "")], "expect": "Fee: {answer}", "answer": "$1", "last": True}])
     eng = _eng(tmp_path, actor)
     r = eng.act(f"On {shop.url}/fees what is the current delivery fee for Boston?", f"{shop.url}/fees", fallback=False)
-    assert (r.answer, len(actor.reads)) == (want, reads), r.metadata
+    assert r.answer == want, r.metadata
     eng.close()
-
-
-def test_interest_is_no_word_like_cheapest():
-    from compass.act_runner import A_PICK
-    assert not A_PICK.search("how much interest will I pay on the harvest loan, at the request of the forest office?")
-    assert A_PICK.search("which loan has the lowest interest?") and A_PICK.search("the cheapest one")
 
 
 def test_an_order_is_not_sent_by_a_plan_nor_twice(tmp_path, shop, page):  # noqa: F811

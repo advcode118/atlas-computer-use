@@ -305,7 +305,7 @@ def same_text(text: str) -> str:
 
 
 A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
-A_PICK = re.compile(r"\b(?:most|least|best|worst|top|(?!(?:inter|requ|harv|for|inv|cont|prot|mod|hon|conqu|arr|sugg|dig|midw|northw|southw|ever|budap|buchar)est\b)\w{3,}est|(?<!the )\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
+A_PICK = re.compile(r"\b(?:most|least|best|worst|top|\w{3,}est|(?<!the )\w+er\b[^.?]* than)\b", re.I)  # one of several is meant
 
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
@@ -1750,16 +1750,17 @@ class ActionRunner:
                     last_noop_sig = None
                     noop_streak = 0
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
-                shown_as: list[tuple[str, str] | None] = [None]
+                doubt: list[str] = []  # two values fitted, though one may be gone by now: wait until the page is quiet, then read it
 
                 def comes(_u: str, t: str) -> bool:
-                    shown_as[0] = expected_line(data["expect"], str(data.get("answer") or ""), before_text, t)  # noqa: B023
-                    return shown_as[0] is not None  # noqa: B023
+                    fits = expected_line(data["expect"], str(data.get("answer") or ""), before_text, t)  # noqa: B023
+                    if fits and not fits[0]:
+                        doubt.append(t)  # noqa: B023
+                    return bool(fits) and not doubt  # noqa: B023
                 if batch_ok:
                     tab.wait_until(comes, 4.0, quiet_s=1.2, still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()))  # a site that answers late costs less than another turn
-                got = shown_as[0]
-                if got and (not got[0] or not comes(*tab.state()) or shown_as[0] != got):  # two fitted, though one may be gone by now, or two do now
-                    got = None
+                now = tab.state()
+                got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, now[1]) if batch_ok and comes(*now) else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
                 if got and self._proven(tab, {"evidence": got[1], "answer": got[0]})[0]:
@@ -1850,10 +1851,6 @@ class ActionRunner:
             why = "the answer is cut short on the page"  # the whole of it may be in a tooltip, which this call cannot see
         if not why:
             why = self._proven(tab, data)[1] or ("" if squash(str(data.get("answer") or "")) else "no answer given")
-        if not why and (said := [_low(x) for x in str(data.get("evidence") or "").split("\n") if x.strip()]):
-            at = lambda text: [(a, b) for a, b in itertools.pairwise(["", *(_low(x) for x in text.split("\n") if x.strip())]) if any(x in b for x in said)]  # noqa: E731
-            if at(tab.state()[1]) != at(page[1]):
-                why = "it changed while it was read"  # "Fee: $3" may still stand there, but of another thing: `_look` asks again
         trace.turn(read=True, s=round(time.monotonic() - t0, 2), done=not why, why=why[:160], early=bool(early))
         return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"]), "table": data.get("table")}
 

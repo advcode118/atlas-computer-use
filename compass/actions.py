@@ -4261,7 +4261,7 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
 
     The model wrote this before seeing the page, so it counts only when it is beyond doubt: some words beside the gap, a
     whole line (or the label on one line and the value on the next), not on the page before the steps, one reading only,
-    and a number where the example has a number. ("", "") when the page has two such values: no use in waiting, it has to be read.
+    and a number where the example has a number. ("", "") when the page has two such values: then it has to be read.
     """
     pre, gap, post = squash(expect).partition("{answer}")
     if not gap or "{answer}" in post or len(re.findall(r"[^\W\d_]", pre + post)) < 3:
