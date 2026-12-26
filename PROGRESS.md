@@ -53,6 +53,8 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
 - [x] **M12: Signed-in sessions, approvals, reusable pieces, much faster repeats (v1.2.0)** — `compass login` sessions, a question before anything final, new tasks that start from pieces of saved routes, shorter prompts, results read from text boxes. Sets 12 to 18 each missed at least one bar (`benchmarks/actions_v1/RESULTS.md`).
   - Main 1.2.0 test, pre-registered set 19 (90 pairs, 21 new kinds of task on 21 new sites): right **88/90** (2 wrong) vs Browser Use **90/90**. Mean `6.1s` vs `16.9s`, p90 `12.3s` vs `22.2s`, `$0.45` vs `$1.58`. First visits `10.1s` vs `17.0s`; repeats `4.4s` vs `16.8s` (**3.8x**) and 9.9x cheaper. All bars passed, with the accuracy and cost bars relaxed before set 18.
   - Both wrong answers: a place in a list read for another state although the label under it had changed. Fixed after the run, tested offline and with free scripted checks, not measured on a blind set.
+- [x] **M13: Safety release (v1.3.0)** — Compass itself asks before anything final, no leftover date or room is booked on a repeat, twelve wrong answers' causes fixed, lists, many things at once, watching a page, one way for tasks and lookups over MCP. Notes: `docs/RELEASE_1.3.0.md`.
+  - Sets 19 to 21 and 23 to 27 (477 pairs): right **451** (12 wrong) vs Browser Use **474** (0 wrong). The same everyday task again `5.4s` vs `19.6s` (**3.6x**, 89 tasks, split afterwards); all repeats `9.5s` vs `19.7s` (2.1x, target 3x missed). Hard set 1: 35/40 vs 40/40, repeats 1.4x.
 
 ## Log
 

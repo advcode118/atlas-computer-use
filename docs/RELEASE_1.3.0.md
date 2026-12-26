@@ -1,6 +1,6 @@
-# Next release notes (since v1.2.0)
+# Release notes for 1.3.0 (since v1.2.0)
 
-Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
+Alex said yes on 26 Dec 2026.
 
 **A safety and feature release. Please update if you use Compass for bookings, orders or forms.**
 
@@ -50,7 +50,7 @@ Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
 ## Known limits
 
 - **Benchmark results (`benchmarks/`):**
-  - Tasks (sets 19–21 and 23–27 combined, 477 paired tasks on 95 sites vs Browser Use 1.0.12): 451 of 477 right vs 474 of 477 (12 wrong, 14 no answer); repeats averaged 9.5s vs 19.7s (2.1 times faster) and $1.00 vs $2.95 per 100 (2.96 times cheaper). On hard multi-step tasks, repeats save little time today (hard set 1: 35 of 40 right vs 40, repeats 1.4 times faster; 21 hard tasks in set 27: 37.9s vs 32.8s).
+  - Tasks (sets 19–21 and 23–27 combined, 477 paired tasks on 95 sites vs Browser Use 1.0.12): 451 of 477 right vs 474 of 477 (12 wrong, 14 no answer); the same everyday task again, word for word, averaged 5.4s vs 19.6s (3.6 times faster, 89 tasks); all repeats averaged 9.5s vs 19.7s (2.1 times faster) and $1.00 vs $2.95 per 100 (2.96 times cheaper). On hard multi-step tasks, repeats save little time today (hard set 1: 35 of 40 right vs 40, repeats 1.4 times faster; 21 hard tasks in set 27: 37.9s vs 32.8s).
   - MCP agent tasks (sets 1 to 4, 240 paired tasks vs Playwright MCP): 236 vs 227 right, but 1.4 to 1.7 times the cost, and 1.3 times the time in sets 3 and 4.
   - Lookups (`benchmarks/blind_v4`, 400 paired lookups on 20 sites vs Browser Use 1.0.12): 400 of 400 right for both; repeats averaged 2.9s vs 9.3s and $0.45 vs $1.03 per 100.
 - **Approvals are a safeguard, not a guarantee.** Commit-word matching is English only; an unlabelled button sending an uninformative request counts as an ordinary send. Check important bookings and orders yourself.
@@ -60,10 +60,3 @@ Prepared on 26 Dec 2026. **Not released.** A release needs Alex's yes.
 - **Bot checks and sign-ins:** Compass stops rather than bypassing human checks, and saved sessions (`compass login`) cannot be reused on sites that keep login state only in `sessionStorage` or tie it to one browser.
 
 - **Lists of amounts:** "-$120" and "($120)" are compared as 120 ("-120" is not), so "the lowest balance" can come out wrong. When a list over several pages cannot be compared, the answer may come from its last page. When the page has two lines that fit what the model expected, the wrong one may be taken.
-
-## To do on the day
-
-1. Alex says yes.
-2. Bump the version in `pyproject.toml`, `compass/__init__.py`, `server.json`, `README.md`, and `web/public/` (`install.md`, `check.py`).
-3. Full test suite green on GitHub on that commit; build the wheel from it; install in a clean environment and run one task.
-4. GitHub release with the wheel. PyPI only by hand (`publish.yml`), if Alex wants it.

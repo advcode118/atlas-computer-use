@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
-#   "compass-browser @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl",
+#   "compass-browser @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl",
 # ]
 # ///
 """Check that Compass works on this computer. Run: uv run https://compass-browser.vercel.app/check.py
@@ -23,7 +23,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from playwright.sync_api import sync_playwright
 
-WHEEL = "https://github.com/advcode118/atlas-computer-use/releases/download/v1.2.0/compass_browser-1.2.0-py3-none-any.whl"
+WHEEL = "https://github.com/advcode118/atlas-computer-use/releases/download/v1.3.0/compass_browser-1.3.0-py3-none-any.whl"
 PAGE = "https://lib.rs/crates/serde"
 NEEDED = {"act_start", "act_step", "act_done", "act_close"}
 
