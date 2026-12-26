@@ -140,7 +140,7 @@ if TYPE_CHECKING:
 
 ACT_SYSTEM = """You operate a web browser to complete the user's task on a live site. Each turn you see the page as it is now: numbered elements and the visible text. Reply with JSON only.
 
-- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, double_click, right_click, fill (value = text to type; it replaces what is there; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), choose (value = the option's label, in a select or in anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). keep (el = -1; when the task needs values from several pages: notes one that this page shows before you leave it; value = "name = the value as the page shows it", such as "price of Blue Tee = $18.50"; put the values it goes by in `params`), peek (el = -1; read-only parallel check of 2 to 6 same-site links shown now when you must compare or inspect several item pages: value = comma-separated element numbers, e.g. "12,13,14"; their excerpts appear on the next turn without leaving this page). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
+- `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, double_click, right_click, fill (value = text to type; it replaces what is there; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), choose (value = the option's label, in a select or in anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). keep (el = -1; when the task needs values from several pages: notes one that this page shows before you leave it; value = "name = the value as the page shows it", such as "price of Blue Tee = $18.50"; put the values it goes by in `params`), peek (el = -1; read-only parallel check of 2 to 10 same-site links shown now when you must compare or inspect several item pages: value = comma-separated element numbers, e.g. "12,13,14"; their excerpts appear on the next turn without leaving this page). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
 - `then` is one of: intermediate `steps` only (`{"steps":[...]}` when more turns remain and there is no `expect`/`last`/`params` to record yet); closing `steps` with `expect`, `answer`, `last`, and `params`; the result (`answer`/`table`/`worked`), only when the PAGE TEXT shown now proves the task is complete; or `impossible`.
 - The result: `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; it is a line as well.
@@ -433,9 +433,83 @@ _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(
 
 
 MAX_SPEC_WASTE = 2  # cap discarded speculative act/pick calls per run
-MAX_PEEK = 6  # max same-site links inspected in parallel by one ``peek`` step
+MAX_PEEK = 10  # max same-site links inspected in parallel by one ``peek`` step
+PEEK_KEEP = 12  # max peeked pages retained and shown in prompt
+PEEK_PROMPT_CHARS = 10000  # total prompt budget shared fairly across retained peeked pages
 MAX_PARALLEL_LEGS = 4  # max independent read-only replay legs run concurrently
 PARALLEL_LEG_VERBS = frozenset({"click", "goto", "scroll", "hover", "wait", "keep"})
+
+_PEEK_TOKEN_RE = re.compile(r"[^\W_]{4,}")
+
+
+def _line_matches_words(low_line: str, words: list[str]) -> bool:
+    return bool(words) and any(tok.startswith(w) or w.startswith(tok) for tok in _PEEK_TOKEN_RE.findall(low_line) for w in words)
+
+
+def _strip_peek_chrome(text: str, words: list[str], live_lines: set[str], doc_freq: dict[str, int], total_peeked: int) -> str:
+    """Drop repeated same-site navigation/footer boilerplate for prompt display only (never mutates stored proof text)."""
+    lines = [ln for ln in text.split("\n") if squash(ln)]
+    if len(lines) < 4:
+        return text
+    norms = [squash(ln) for ln in lines]
+    protected = [any(ch.isdigit() for ch in norm) or _line_matches_words(_low(norm), words) for norm in norms]
+    drop = [False] * len(lines)
+    min_shared = max(2, (total_peeked + 1) // 2)
+    if total_peeked >= 2 and live_lines:
+        for i, norm in enumerate(norms):
+            if not protected[i] and norm in live_lines and doc_freq.get(norm, 0) >= 2:
+                drop[i] = True
+    i = 0
+    while i < len(lines):
+        def _is_rep(idx: int) -> bool:
+            return not protected[idx] and (
+                (total_peeked >= 2 and doc_freq.get(norms[idx], 0) >= min_shared)
+                or (total_peeked == 1 and norms[idx] in live_lines)
+            )
+        if not _is_rep(i):
+            i += 1
+            continue
+        j = i + 1
+        while j < len(lines) and _is_rep(j):
+            j += 1
+        if j - i >= 3:
+            for k in range(i, j):
+                drop[k] = True
+        i = j
+    kept = [ln for ln, d in zip(lines, drop) if not d]
+    return "\n".join(kept) if kept else text
+
+
+def _render_peeked(peeked: list[dict[str, Any]], words: list[str], live_text: str = "") -> str:
+    """Render all retained peeked pages with shared chrome stripped and fair per-page task-focused excerpts."""
+    shown = peeked[-PEEK_KEEP:]
+    if not shown:
+        return ""
+    live_lines = {squash(ln) for ln in live_text.split("\n") if squash(ln)}
+    doc_freq: dict[str, int] = {}
+    for pk in shown:
+        for norm in {squash(ln) for ln in pk["text"].split("\n") if squash(ln)}:
+            doc_freq[norm] = doc_freq.get(norm, 0) + 1
+    per_page = min(2400, max(600, PEEK_PROMPT_CHARS // len(shown)))
+    blocks: list[str] = ["PEEKED PAGES (read-only parallel excerpts):"]
+    for pk in shown:
+        head = f'[{pk["el"]}] {pk["name"] or pk["title"]} ({pk["url"]})'
+        body_budget = max(350, per_page - len(head) - 1)
+        cleaned = _strip_peek_chrome(pk["text"], words, live_lines, doc_freq, len(shown))
+        if len(cleaned) <= body_budget:
+            body = cleaned
+        else:
+            head_cap = min(320, body_budget // 3)
+            nl = cleaned.rfind("\n", 0, head_cap)
+            if nl > 0:
+                head_cap = nl
+            more_cap = max(180, body_budget - head_cap - 40)
+            body = excerpt(cleaned, words, head_cap, more=more_cap)
+            if "…(further down)" not in body:
+                cut = cleaned.rfind("\n", 0, body_budget)
+                body = cleaned[:cut] if cut > body_budget // 2 else cleaned[:body_budget]
+        blocks.append(f"{head}\n{body}")
+    return "\n\n".join(blocks)
 
 
 def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") -> list[dict[str, Any]] | None:
@@ -2171,17 +2245,7 @@ class ActionRunner:
                 msg.append(feedback)
                 feedback = ""
             if tab.peeked:
-                peek_blocks: list[str] = ["PEEKED PAGES (read-only parallel excerpts):"]
-                room = 6000
-                for pk in tab.peeked[-MAX_PEEK:]:
-                    if room <= 200:
-                        break
-                    body = excerpt(pk["text"], tab.words, min(900, room), more=min(600, room // 2))
-                    head = f'[{pk["el"]}] {pk["name"] or pk["title"]} ({pk["url"]})'
-                    block = f"{head}\n{body}"
-                    peek_blocks.append(block[:room])
-                    room -= len(block)
-                msg.append("\n\n".join(peek_blocks))
+                msg.append(_render_peeked(tab.peeked, tab.words, obs_text))
             msg.append(render_observation(obs))
             prompt_text = "\n\n".join(msg)
             vision_meta: dict[str, Any] | None = None
@@ -2306,6 +2370,7 @@ class ActionRunner:
                     *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
                     *([hint] if hint else []),
                     "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
+                    *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
                     render_observation(snap),
                 ]
                 pred_prompt = "\n\n".join(pred_msg)
@@ -2864,7 +2929,7 @@ class ActionRunner:
             tab.peeked = [x for x in tab.peeked if x["url"] != p.url]
             tab.peeked.append({"el": str(el_id), "name": name[:120], "url": p.url, "title": squash(p.title)[:120], "text": p.text})
             loaded += 1
-        tab.peeked = tab.peeked[-12:]
+        tab.peeked = tab.peeked[-PEEK_KEEP:]
         if not loaded:
             return fail("none of those links returned readable text")
         row.update(ok=True, ms=round((time.monotonic() - t0) * 1000), summary=f"peeked {loaded}/{len(targets)} page(s) in parallel")

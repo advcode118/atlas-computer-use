@@ -438,3 +438,71 @@ def test_parallel_hard_stop_preserves_trace_and_acting_params_ignores_unused_kee
     r_spa = eng2.act(f"On {spa_url} peek Item 1", spa_url, fallback=False)
     assert not r_spa.ok and spa_calls == 2
     eng2.close()
+
+
+def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
+    """Shared site nav chrome is stripped for display only; all 8+ peeked pages keep product titles, numbers, and task facts."""
+    from compass.act_runner import _render_peeked
+    from compass.actions import task_words
+
+    nav_lines = [f"Navigation Category Menu Item {chr(65 + (i % 26))} Section" for i in range(60)]
+    nav_block = "\n".join(nav_lines)
+    footer_block = "\n".join([f"Footer Policy Information Link {chr(65 + (i % 26))}" for i in range(25)])
+    live_text = nav_block + "\nCatalog\n" + "\n".join(f"Variety {chr(65 + i)}" for i in range(8)) + "\n" + footer_block
+    days_list = [95, 92, 85, 85, 90, 88, 84, 80]
+    peeked = [
+        {
+            "el": str(10 + i),
+            "name": f"Variety {chr(65 + i)}",
+            "url": f"https://example.test/v/{i}",
+            "title": f"Variety {chr(65 + i)}",
+            "text": f"{nav_block}\nVariety {chr(65 + i)}\nRich nutty flavor.\nDays to maturity: {d} days\n{footer_block}",
+        }
+        for i, d in enumerate(days_list)
+    ]
+    originals = [p["text"] for p in peeked]
+    rendered = _render_peeked(peeked, task_words("shortest days to maturity among varieties"), live_text)
+
+    # All 8 pages rendered (never drops pages 5..8), including shared 85-day lines and the final 80-day winner
+    for i, d in enumerate(days_list):
+        assert f"Variety {chr(65 + i)}" in rendered
+        assert f"Days to maturity: {d} days" in rendered
+    # Shared nav & footer chrome stripped from prompt display
+    assert "Navigation Category Menu Item A Section" not in rendered
+    assert "Footer Policy Information Link A" not in rendered
+    # Stored proof texts are NEVER mutated
+    assert [p["text"] for p in peeked] == originals
+
+
+def test_peek_many_boilerplate_pages_answers_in_two_turns(tmp_path, shop, page):  # noqa: F811
+    """Peeking 8 boilerplate-heavy pages in one parallel burst surfaces the 8th page's fact without truncation or re-peeking."""
+    nav_html = "<nav>" + "".join(f"<p>Catalog Navigation Department {chr(65 + (i % 26))} Link</p>" for i in range(45)) + "</nav>"
+    varieties = [("Alpha", 95), ("Beta", 92), ("Gamma", 85), ("Delta", 85), ("Epsilon", 90), ("Zeta", 88), ("Eta", 84), ("Theta", 80)]
+    links = []
+    for slug, (name, days) in enumerate(varieties):
+        page(f"/sq/{slug}", f"{nav_html}<main><h1>{name}</h1><p>Hybrid acorn squash.</p><p>Days to maturity: {days} days</p></main>")
+        links.append(f"<a href='/sq/{slug}'>{name}</a>")
+    page("/sq", f"{nav_html}<h1>Acorn Squash</h1>" + "".join(f"<p>{lk}</p>" for lk in links))
+    url = f"{shop.url}/sq"
+    turns = 0
+
+    def complete(**kw):
+        nonlocal turns
+        turns += 1
+        prompt = kw["messages"][0]["content"]
+        if turns == 1:
+            ids = []
+            for name, _ in varieties:
+                line = next(x for x in prompt.split("\n") if f'"{name}"' in x)
+                ids.append(line[1:line.index("]")])
+            return {"json": {"note": "Peek all 8 varieties", "then": {"steps": [{"verb": "peek", "el": -1, "value": ",".join(ids)}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+        # Turn 2: ALL 8 varieties including Theta (80 days) are cleanly visible without nav chrome truncation
+        for name, days in varieties:
+            assert name in prompt and f"Days to maturity: {days} days" in prompt
+        return {"json": {"note": "Theta is earliest", "then": {"answer": "80 days", "evidence": "Days to maturity: 80 days", "params": []}}, "attempts": 1, "usd": 0.0}
+
+    eng = _eng(tmp_path, complete)
+    res = eng.act("What is the shortest days to maturity among the Acorn Squash varieties?", url, fallback=False)
+    assert res.ok and res.answer == "80 days" and turns == 2
+    assert res.evidence and "/sq/7" in res.evidence[0].url
+    eng.close()
