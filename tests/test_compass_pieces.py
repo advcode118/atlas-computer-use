@@ -324,6 +324,31 @@ def test_a_value_that_stood_there_before_is_no_reason_to_take_the_other_one(tmp_
     eng.close()
 
 
+@pytest.mark.parametrize("change, want, reads", [("b.innerText = 'Fee: $5'", "$5", 2), ("t.innerText = 'It is 10:01'", "$3", 1)])
+def test_a_fee_that_changes_while_it_is_read(tmp_path, shop, page, change, want, reads):  # noqa: F811
+    """Portland's says $3 as well, so that line is still there when Boston's has gone up. A clock that moves on is no reason to ask again."""
+    page("/fees", f"""<h1>Fees</h1><button onclick="x.hidden=false;setTimeout(() => {{ {change} }}, 1000)">Current fees</button><p id=t>It is 10:00</p>
+        <div id=x hidden><p>Boston</p><p id=b>Fee: $3</p><p>Chicago</p><p>Fee: $8</p><p>Portland</p><p>Fee: $3</p></div>""")
+
+    class Slow(Actor):
+        def __call__(self, **kw):
+            if kw.get("tag") == "act_read":
+                fee = re.search(r"Boston\s+(Fee: (\$\d))", kw["messages"][-1]["content"])
+                self.turns.insert(0, {"read": {"answer": fee[2], "evidence": fee[1], "sleep": 1.5}})
+            return super().__call__(**kw)
+    actor = Slow([{"steps": [("click", ("button", "Current fees"), "")], "expect": "Fee: {answer}", "answer": "$1", "last": True}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/fees what is the current delivery fee for Boston?", f"{shop.url}/fees", fallback=False)
+    assert (r.answer, len(actor.reads)) == (want, reads), r.metadata
+    eng.close()
+
+
+def test_interest_is_no_word_like_cheapest():
+    from compass.act_runner import A_PICK
+    assert not A_PICK.search("how much interest will I pay on the harvest loan, at the request of the forest office?")
+    assert A_PICK.search("which loan has the lowest interest?") and A_PICK.search("the cheapest one")
+
+
 def test_an_order_is_not_sent_by_a_plan_nor_twice(tmp_path, shop, page):  # noqa: F811
     """The repaired step did more than the saved one: what the route would send next is the model's to decide."""
     script = "<script>function f(){fetch('/order',{method:'POST'}).then(()=>document.getElementById('o').textContent='Orders: 1')}</script><p id=o></p>"
