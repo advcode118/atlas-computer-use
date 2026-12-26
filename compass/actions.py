@@ -4275,23 +4275,23 @@ def expected_line(expect: str, example: str, before: str, after: str) -> tuple[s
         return bool(re.search(r"\w", v)) and len(v) <= 120 and (not has_digit or bool(re.search(r"\d", v)))
     ctx = lambda t: r"\s*".join(re.escape(w) for w in t.split())  # noqa: E731
     rx = re.compile("^" + ctx(pre) + r"\s*(.+?)\s*" + ctx(post) + "$", re.I)
-    found, new = {}, False  # "Fee: $3" may have stood on the page before as well, and be here beside "Fee: $8": which one is meant has to be read
+    found, every = {}, set()  # what is new, and all that fits: "Fee: $3" may have stood on the page before as well, and be meant
     for x in lines:
         m = rx.match(x)
         if m and fits(m.group(1)):
-            found[_low(m.group(1))] = (m.group(1), x)
-            new = new or _low(x) not in old
+            every.add(m.group(1))
+            if _low(x) not in old:
+                found[_low(m.group(1))] = (m.group(1), x)
     if not post.strip() and has_digit:
         label = _low(pre).rstrip(": ")
         pairs = lambda xs: [(_low(a).rstrip(": "), b) for a, b in zip(xs, xs[1:])]  # noqa: E731
         seen = {(a, _low(b)) for a, b in pairs(old_lines)}
         for a, b in pairs(lines):
             if a == label and re.fullmatch(r"[^\w\s]{0,2}\s?\d[\d.,]*\s?[^\w\s]?", b):
-                found.setdefault(_low(b), (b, b))
-                new = new or (a, _low(b)) not in seen
-    if len(found) > 1:
-        return "", ""
-    return next(iter(found.values())) if new else None
+                every.add(b)
+                if (a, _low(b)) not in seen:
+                    found.setdefault(_low(b), (b, b))
+    return None if not found else ("", "") if len(every) > 1 else next(iter(found.values()))
 
 
 def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str], steps: list[dict],
