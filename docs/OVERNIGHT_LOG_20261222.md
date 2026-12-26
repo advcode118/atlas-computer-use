@@ -433,3 +433,7 @@ By number of model calls: none 4.2 s (15 repeats), one 5.1 s (13), two 6.2 s (9)
 - **Not done: shorter waits between changed steps.** About 2 of 13 s could go, but nothing then checks that a filter was applied before the next step.
 - **What the reviews of it cost and found.** Four independent reviews found 33 ways to a wrong or doubled result, all in new rules but one, and all are fixed but two known limits (see #421). The stricter rules took most of the first speed gain back: with them hard set 1 gave 40 of 40 right and repeats of 16.8 s, against 15.7 s before.
 - **An old fault (#422).** "The cheese with the most calcium" was repeated by opening the same cheese, also when another one led the list by then. The page a pick was made from is now remembered, and on another page the model looks again.
+
+## 18. A changed route runs further per model turn (26 Dec)
+
+Written down before the run. Practice run on hard set 1 (seen tasks, so no claim), Compass only, on a quiet computer. To beat: the last run of the same tasks on the present `main` rules (`devh1c`): 24 of 24 repeats with other values or words right, 19.2 s and 4.84 model calls each. **Kept only if** none of those 24 answers is wrong, at least 23 are right, and they take at most 17.3 s and 3.9 calls on average. Otherwise it is dropped. One run, about $1.10. If kept, it still needs an independent review before it is merged.
