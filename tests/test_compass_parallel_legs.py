@@ -438,3 +438,200 @@ def test_parallel_hard_stop_preserves_trace_and_acting_params_ignores_unused_kee
     r_spa = eng2.act(f"On {spa_url} peek Item 1", spa_url, fallback=False)
     assert not r_spa.ok and spa_calls == 2
     eng2.close()
+
+
+def test_render_peeked_strips_shared_chrome_and_shows_all_retained_pages():
+    """Shared site nav chrome is stripped for display only; all 8+ peeked pages keep product titles, numbers, and task facts."""
+    from compass.act_runner import _render_peeked
+    from compass.actions import task_words
+
+    nav_lines = [f"Navigation Category Menu Item {chr(65 + (i % 26))} Section" for i in range(60)]
+    nav_block = "\n".join(nav_lines)
+    footer_block = "\n".join([f"Footer Policy Information Link {chr(65 + (i % 26))}" for i in range(25)])
+    live_text = nav_block + "\nCatalog\n" + "\n".join(f"Variety {chr(65 + i)}" for i in range(8)) + "\n" + footer_block
+    days_list = [95, 92, 85, 85, 90, 88, 84, 80]
+    peeked = [
+        {
+            "el": str(10 + i),
+            "name": f"Variety {chr(65 + i)}",
+            "url": f"https://example.test/v/{i}",
+            "title": f"Variety {chr(65 + i)}",
+            "text": f"{nav_block}\nVariety {chr(65 + i)}\nRich nutty flavor.\nDays to maturity: {d} days\n{footer_block}",
+        }
+        for i, d in enumerate(days_list)
+    ]
+    originals = [p["text"] for p in peeked]
+    rendered = _render_peeked(peeked, task_words("shortest days to maturity among varieties"), live_text)
+
+    # All 8 pages rendered (never drops pages 5..8), including shared 85-day lines and the final 80-day winner
+    for i, d in enumerate(days_list):
+        assert f"Variety {chr(65 + i)}" in rendered
+        assert f"Days to maturity: {d} days" in rendered
+    # Shared nav & footer chrome stripped from prompt display
+    assert "Navigation Category Menu Item A Section" not in rendered
+    assert "Footer Policy Information Link A" not in rendered
+    # Stored proof texts are NEVER mutated
+    assert [p["text"] for p in peeked] == originals
+
+    # Interior repeated factual lines MUST NEVER be stripped (only edge header/footer chrome)
+    plans = [
+        {
+            "el": "1",
+            "name": "Plan A",
+            "url": "https://example.test/plan-a",
+            "title": "Plan A",
+            "text": "Header Nav A\nHeader Nav B\nHeader Nav C\nPlan A\nMonthly fee\nNone\nInstallation\nOne-time charge\n$49\nFooter X\nFooter Y\nFooter Z",
+        },
+        {
+            "el": "2",
+            "name": "Plan B",
+            "url": "https://example.test/plan-b",
+            "title": "Plan B",
+            "text": "Header Nav A\nHeader Nav B\nHeader Nav C\nPlan B\nMonthly fee\nNone\nInstallation\nOne-time charge\n$79\nFooter X\nFooter Y\nFooter Z",
+        },
+    ]
+    live_plans = "Header Nav A\nHeader Nav B\nHeader Nav C\nPlan A\nPlan B\nFooter X\nFooter Y\nFooter Z"
+    plan_out = _render_peeked(plans, task_words("what is the monthly fee"), live_plans)
+    assert "Monthly fee\nNone\nInstallation\nOne-time charge\n$49" in plan_out
+    assert "Monthly fee\nNone\nInstallation\nOne-time charge\n$79" in plan_out
+    assert "Header Nav A" not in plan_out and "Footer X" not in plan_out
+
+    # Strict 10,000-char budget enforcement even with 12 pages having 1,000-char URLs and long lines
+    from compass.act_runner import PEEK_PROMPT_CHARS
+    long_pages = [
+        {
+            "el": str(i),
+            "name": f"Item {i}",
+            "url": f"https://example.test/item/{i}/" + ("q" * 1000),
+            "title": f"Item {i}",
+            "text": f"Item {i}\n" + ("\n".join(f"Paragraph {k} " + ("word " * 90) for k in range(15))) + f"\nPrice: ${10 + i}.00",
+        }
+        for i in range(12)
+    ]
+    bounded = _render_peeked(long_pages, task_words("find the lowest price among items"), "")
+    assert len(bounded) <= PEEK_PROMPT_CHARS
+    for i in range(12):
+        assert f"Price: ${10 + i}.00" in bounded
+
+    # Long 400-char first line ending with "Price: $19" is preserved intact even when a later line matches "Price policy"
+    long_first = ("Summary detail " * 25) + "Price: $19"
+    assert len(long_first) > 350
+    long_head_pages = [
+        {
+            "el": "1",
+            "name": "Widget",
+            "url": "https://example.test/widget",
+            "title": "Widget",
+            "text": long_first + "\n" + ("\n".join(f"Filler detail line {k} with extra text" for k in range(80))) + "\nPrice policy applies to orders.",
+        }
+    ]
+    head_out = _render_peeked(long_head_pages, task_words("what is the price of Widget"), "")
+    assert "Price: $19" in head_out
+
+    # Shared factual suffixes (Availability / In stock vs Sold out) MUST NOT be stripped even when present in live catalog filters
+    avail_pages = [
+        {"el": str(i), "name": f"Prod {i}", "url": f"https://example.test/p/{i}", "title": f"Prod {i}",
+         "text": f"Nav 1\nNav 2\nNav 3\nProd {i}\nAvailability\n{'In stock' if i < 2 else 'Sold out'}\nFooter 1\nFooter 2\nFooter 3"}
+        for i in range(4)
+    ]
+    live_avail = "Nav 1\nNav 2\nNav 3\nFilter: Availability\nIn stock\nSold out\nFooter 1\nFooter 2\nFooter 3"
+    avail_out = _render_peeked(avail_pages, task_words("check product availability and stock status"), live_avail)
+    assert avail_out.count("In stock") == 2 and avail_out.count("Sold out") == 2
+    assert "Footer 1" not in avail_out
+
+    # Identical factual suffix on ALL pages ("Availability\nSold out\nFooter 1..3") still preserves "Sold out"
+    all_sold = [
+        {"el": str(i), "name": f"Prod {i}", "url": f"https://example.test/p/{i}", "title": f"Prod {i}",
+         "text": f"Nav 1\nNav 2\nNav 3\nProd {i}\nAvailability\nSold out\nFooter 1\nFooter 2\nFooter 3"}
+        for i in range(4)
+    ]
+    sold_out = _render_peeked(all_sold, task_words("check product availability"), live_avail)
+    assert sold_out.count("Sold out") == 4 and "Footer 1" not in sold_out
+
+    # Single-page suffix also preserves the value line immediately after a bare protected heading ("Availability\nSold out")
+    single_live = "Nav A\nNav B\nNav C\nFilter: Availability\nSold out\nFooter A\nFooter B\nFooter C"
+    single_page = [{"el": "0", "name": "Widget", "url": "https://example.test/p/0", "title": "Widget",
+                    "text": "Nav A\nNav B\nNav C\nWidget\nAvailability\nSold out\nFooter A\nFooter B\nFooter C"}]
+    single_sold = _render_peeked(single_page, task_words("check product availability"), single_live)
+    assert "Sold out" in single_sold and "Footer A" not in single_sold
+
+    # Oversized first line (> body_budget across 12 pages) preserves 3-letter task matches ("Fee: $19") as well as 4+ letter matches
+    oversized = ("Summary detail " * 25) + "Fee: $19" + (" more" * 100)
+    twelve_oversized = [
+        {"el": str(i), "name": f"W{i}", "url": f"https://example.test/w/{i}", "title": f"W{i}",
+         "text": (oversized if i == 0 else f"W{i}\nFee: ${20 + i}") + "\nFee policy applies."}
+        for i in range(12)
+    ]
+    over_out = _render_peeked(twelve_oversized, task_words("what is the fee"), "")
+    assert len(over_out) <= PEEK_PROMPT_CHARS
+    assert "Fee: $19" in over_out
+
+    # Over-budget scored line (>2400 chars) starting with "Feedback" does NOT false-match 3-letter "fee" and centers on "Fee: $19"
+    huge_scored = "Widget\nFeedback summary: " + ("extended description prose " * 110) + "Fee: $19" + (" trailing notes" * 20)
+    assert len(huge_scored) > 2600
+    scored_out = _render_peeked(
+        [{"el": "1", "name": "Widget", "url": "https://example.test/w", "title": "Widget", "text": huge_scored}],
+        task_words("what is the fee for Widget"),
+        "",
+    )
+    assert "Fee: $19" in scored_out
+
+    # Tooltip-separated numeric spec value ("Days To Maturity" -> 445-char tooltip -> "×" -> "80 days") exceeds budget and beats shared boilerplate
+    tooltip = "Average number of days from seeding date to harvest, within a specific crop group. " * 5
+    shared_guide = "Bush to short-vine habits generally require 6ft between-row spacing and lots of space for varieties."
+    extra_filler = "\n".join(f"Shared growing guidance paragraph {k} " + ("detail " * 15) for k in range(12))
+    tooltip_pages = [
+        {
+            "el": str(i),
+            "name": f"Squash {i}",
+            "url": f"https://example.test/sq/{i}",
+            "title": f"Squash {i}",
+            "text": (
+                f"Skip to main\nNew for 2027\nSign In\n0\nSquash {i}\nQuick Facts\nDays To Maturity\n"
+                f"{tooltip}\n×\n{90 - i * 2} days\n{shared_guide}\n{extra_filler}\n"
+                "Winter Squash Varieties Comparison Chart PDF\nFooter A\nFooter B\nFooter C"
+            ),
+        }
+        for i in range(9)
+    ]
+    live_sq = "Skip to main\nNew for 2027\nSign In\n0\nFooter A\nFooter B\nFooter C"
+    sq_out = _render_peeked(tooltip_pages, task_words("shortest days to maturity among squash varieties"), live_sq)
+    assert len(sq_out) <= PEEK_PROMPT_CHARS
+    assert "…(further down)" in sq_out  # confirms scoring path ran (each page exceeded per_page budget)
+    assert "New for 2027" not in sq_out and "Footer A" not in sq_out
+    for i in range(9):
+        assert f"{90 - i * 2} days" in sq_out
+
+
+def test_peek_many_boilerplate_pages_answers_in_two_turns(tmp_path, shop, page):  # noqa: F811
+    """Peeking 8 boilerplate-heavy pages in one parallel burst surfaces the 8th page's fact without truncation or re-peeking."""
+    nav_html = "<nav>" + "".join(f"<p>Catalog Navigation Department {chr(65 + (i % 26))} Link</p>" for i in range(45)) + "</nav>"
+    varieties = [("Alpha", 95), ("Beta", 92), ("Gamma", 85), ("Delta", 85), ("Epsilon", 90), ("Zeta", 88), ("Eta", 84), ("Theta", 80)]
+    links = []
+    for slug, (name, days) in enumerate(varieties):
+        page(f"/sq/{slug}", f"{nav_html}<main><h1>{name}</h1><p>Hybrid acorn squash.</p><p>Days to maturity: {days} days</p></main>")
+        links.append(f"<a href='/sq/{slug}'>{name}</a>")
+    page("/sq", f"{nav_html}<h1>Acorn Squash</h1>" + "".join(f"<p>{lk}</p>" for lk in links))
+    url = f"{shop.url}/sq"
+    turns = 0
+
+    def complete(**kw):
+        nonlocal turns
+        turns += 1
+        prompt = kw["messages"][0]["content"]
+        if turns == 1:
+            ids = []
+            for name, _ in varieties:
+                line = next(x for x in prompt.split("\n") if f'"{name}"' in x)
+                ids.append(line[1:line.index("]")])
+            return {"json": {"note": "Peek all 8 varieties", "then": {"steps": [{"verb": "peek", "el": -1, "value": ",".join(ids)}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+        # Turn 2: ALL 8 varieties including Theta (80 days) are cleanly visible without nav chrome truncation
+        for name, days in varieties:
+            assert name in prompt and f"Days to maturity: {days} days" in prompt
+        return {"json": {"note": "Theta is earliest", "then": {"answer": "80 days", "evidence": "Days to maturity: 80 days", "params": []}}, "attempts": 1, "usd": 0.0}
+
+    eng = _eng(tmp_path, complete)
+    res = eng.act("What is the shortest days to maturity among the Acorn Squash varieties?", url, fallback=False)
+    assert res.ok and res.answer == "80 days" and turns == 2
+    assert res.evidence and "/sq/7" in res.evidence[0].url
+    eng.close()
