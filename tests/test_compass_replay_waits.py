@@ -89,6 +89,24 @@ def test_plain_document_shortcut_never_carries_over_to_active_content(site, acti
         web.close()
 
 
+def test_batch_rejects_identical_reload_and_missing_tracker(site, monkeypatch):
+    srv = site(lambda *_: "<h1>Regional fares</h1><p>Rome: $11</p>")
+    web = Web(srv.url, fresh=True)
+    web.basic = None
+    try:
+        tab = Tab(web, srv.url + "/")
+        assert tab.batch_ready()
+        with monkeypatch.context() as patch:
+            patch.setattr(tab.session, "_busy", None)
+            assert not tab.batch_ready()
+        tab.on(lambda page: page.reload(wait_until="domcontentloaded"))
+        tab.settle()
+        assert tab.state() == (tab.start_url, tab.start_text)
+        assert not tab.batch_ready()
+    finally:
+        web.close()
+
+
 def test_short_document_is_ready_but_a_pending_navigation_is_not(site, monkeypatch):
     srv = site(lambda path, q, cookie: "<p>Price: 35</p>" if path == "/" else "<p>Price: 42</p>")
     web = Web(srv.url)

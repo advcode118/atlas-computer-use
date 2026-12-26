@@ -85,7 +85,7 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
     if how:
         raise TypeError(f"act_each does not take {', '.join(sorted(how))}")
 
-    def one(job: tuple[Any, dict[str, str], str, str]) -> CompassResult:
+    def one(job: tuple[Any, dict[str, str], str, str], on_learned_page=None) -> CompassResult:
         thing, values, said, url = job
         left = end - time.monotonic()
         if left < 5:
@@ -94,7 +94,7 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
             try:
                 res = ActionRunner(engine, effort=effort).run(
                     said, url, commit_approved=False, fallback=False, learn=learn, max_time_s=min(each_s, left), fallback_runner=None,
-                    session=session, given=values, saved_only=saved_only)
+                    session=session, given=values, saved_only=saved_only, on_learned_page=on_learned_page)
             except Exception as exc:  # noqa: BLE001 - one thing's trouble is not the others'
                 res = CompassResult(status="error", answer=None, source="unsure", reason=f"{type(exc).__name__}: {exc}"[:300])
         res.metadata["thing"] = thing
@@ -115,14 +115,29 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
 
     results: dict[int, CompassResult] = {}
     if not covered:
+        def read_more(tab, skill_id):
+            # Still inside the serial seed: finish pure reads before its tab closes. No tab goes to a worker.
+            if not tab.batch_ready():
+                return
+            tab.settle()
+            for j in uncovered[seeded + 1:]:
+                if min(end - time.monotonic(), tab.web._left(each_s)) < 5 or not tab.batch_ready():
+                    break
+                thing, _, said, url = jobs[j]
+                res = ActionRunner(engine, effort=effort).read_sibling(tab, skill_id, said, url)
+                if res is not None:
+                    res.metadata["thing"] = thing
+                    results[j] = res
+
         seeded = 0
         for i in uncovered[:2]:  # until there is a route to go by; not every first thing can be found
-            results[i] = one(jobs[i])
+            results[i] = one(jobs[i], read_more if i + 1 < len(jobs) and jobs[i][3] == jobs[i + 1][3] else None)
             seeded += 1
             if results[i].ok:
                 break
+        remaining = [i for i in uncovered[seeded:] if i not in results]
         with ThreadPoolExecutor(at_once) as pool:
-            for i, res in zip(uncovered[seeded:], pool.map(one, [jobs[i] for i in uncovered[seeded:]])):
+            for i, res in zip(remaining, pool.map(one, [jobs[i] for i in remaining])):
                 results[i] = res
         return [results[i] for i in range(len(jobs))]
 
