@@ -4,6 +4,7 @@ Opens the list, finds the one option of that name (scrolling the list, or typing
 clicks it. Nothing else is clicked, and an option whose name would send, buy or delete something is not chosen this way."""
 from __future__ import annotations
 
+import contextlib
 import re
 import time
 from typing import Any, Callable
@@ -18,7 +19,6 @@ OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
     norm(e.innerText) && e.innerText.length <= 80 && !e.querySelector('a[href],input,button')); const set = new Set(hit); return hit.filter(e => ![...e.querySelectorAll('*')].some(x => set.has(x))); };
   if (how === 'before') { every('[data-compass-old]').forEach(e => e.removeAttribute('data-compass-old'));
     [...all, ...plain()].forEach(e => e.setAttribute('data-compass-old', '1')); return []; }
-  every('[data-compass-opt]').forEach(e => e.removeAttribute('data-compass-opt'));
   const inner = el.matches('[aria-controls],[aria-owns]') ? el : el.querySelector('[aria-controls],[aria-owns]') || el;
   const ids = ((inner.getAttribute('aria-controls') || '') + ' ' + (inner.getAttribute('aria-owns') || '')).split(/\s+/).filter(Boolean);
   const own = ids.map(id => el.getRootNode().getElementById(id) || document.getElementById(id)).filter(Boolean);
@@ -29,7 +29,7 @@ OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
   if (!opts.length) opts = plain().filter(e => !e.hasAttribute('data-compass-old') && (el.contains(e) || floats(e)));  // no roles: what came up by the click
   const box = scrolled(opts[0]), on = () => { const was = box.scrollTop; box.scrollTop = was + Math.max(40, box.clientHeight * 0.8); return box.scrollTop > was + 1; };
   if (how === 'down') return !!box && on();
-  if (how === 'top') { if (box) box.scrollTop = 0; return !!box; }
+  if (how === 'top') { if (!box || box.scrollTop <= 1) return false; box.scrollTop = 0; return true; }
   if (how.startsWith('find:')) return (async () => {  // read on from here until something like that name comes up: [all names read, whether there is more]
     const bare = t => norm(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/(\p{L}{3})s(?= |$)/gu, '$1').trim(), want = bare(how.slice(5)), read = [], late = performance.now() + 2500, nap = () => new Promise(r => setTimeout(r, 15));
     const role = opts[0] && opts[0].getAttribute('role'), rows = () => role ? [...box.querySelectorAll('[role="' + role + '"]')] : [...box.querySelectorAll('li,[data-value],[class*="option" i],[class*="item" i]')];
@@ -40,6 +40,7 @@ OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
       const end = performance.now() + 100; let is = now(); while (is.join('\n') === was && performance.now() < end) { await nap(); is = now(); }
       read.push(...is); if (there()) return [read, true]; }
     return [read, true]; })();
+  every('[data-compass-opt]').forEach(e => e.removeAttribute('data-compass-opt'));
   return opts.map((e, n) => { e.setAttribute('data-compass-opt', String(n));
     return [norm(e.innerText || e.textContent), [e.getAttribute('aria-label'), e.getAttribute('data-value'), e.getAttribute('title'), (e.innerText || '').trim().split('\n')[0]].filter(Boolean).map(norm),
       e.getAttribute('aria-disabled') === 'true' || e.hasAttribute('data-disabled')]; }); })(); }"""
@@ -49,6 +50,10 @@ TYPES_JS = """e => { const b = e.matches('input,textarea') ? e : e.querySelector
   return !!b && !b.readOnly && !b.disabled && !['button', 'submit', 'checkbox', 'radio', 'hidden'].includes(b.type) && b.getAttribute('inputmode') !== 'none'; }"""
 UNDER_JS = """e => { const r = e.getBoundingClientRect(), at = e.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   let box = e; for (let k = 0; box && k < 4; k++, box = box.parentElement) if (at && box.contains(at)) return k > 0 && !e.contains(at); return false; }"""  # its own shown value lies over it
+SCROLL_JS = """e => { const b = []; for (let p = e.parentElement || e.getRootNode().host; p; p = p.parentElement || p.getRootNode().host)
+  if (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1) b.push([p, p.scrollTop, p.scrollLeft]);
+  const x = scrollX, y = scrollY; e.scrollIntoView({block: 'nearest'});
+  return scrollX !== x || scrollY !== y || b.some(([p, t, l]) => p.scrollTop !== t || p.scrollLeft !== l); }"""
 
 
 def _called(opts: list, value: str) -> list[int]:
@@ -69,7 +74,8 @@ def _begins(text: str, value: str) -> bool:
     return bool(re.match(re.escape(_low(value)) + r"(?![^\W_])", _low(text)))
 
 
-def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], stakes: Callable[[Any], str], begins: list[str] | None = None) -> str:
+def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], stakes: Callable[[Any], str],
+                begins: list[str] | None = None, *, settled: bool = False) -> str:
     """Chooses ``value`` in the list that ``loc`` opens. Returns "" or why it could not. ``begins``: the only option that begins
     with it will do ("Epping Underground Station" for "Epping"), and its name is put in there."""
     if not _low(value):
@@ -107,12 +113,14 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
             had = box.input_value(timeout=1000)
             box.fill(value, timeout=3000)
             wait(300)
-        opts = shows(2500 if typed else 400)
-        look("top") and wait(80)
-        end = time.monotonic() + ((2.5 if opts else 0.3) if typed else 8)
-        more, same, since = True, [], time.monotonic()
-        while True:
+            opts = shows(2500)
+        if look("top"):
+            wait(80)
             opts = look()
+        end = time.monotonic() + ((2.5 if opts else 0.3) if typed else 8)
+        more, same, since, fresh = True, [], time.monotonic(), True
+        while True:
+            opts, fresh = opts if fresh else look(), False
             seen += [text for text, _, _ in opts if text not in seen and not _WAITS.fullmatch(text)]
             at = _called(opts, value)
             if at or time.monotonic() > end:
@@ -151,19 +159,25 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
         if stake := stakes(option):
             why = f"choosing that would {stake}: open the list and click it"
         else:
+            before = option.page.url
             for go in range(3):  # a list that draws only the rows in view draws them again when this one is moved into view
-                option.evaluate("e => e.scrollIntoView({block: 'nearest'})")
-                wait(40)
-                again = _called(look(), value)
-                if len(again) == 1:
-                    option = frame.locator(f'[data-compass-opt="{again[0]}"]').first
+                if (not option.count() or option.evaluate(SCROLL_JS)) or go:
+                    wait(40)
+                    again = _called(look(), value)
+                    if len(again) == 1:
+                        option = frame.locator(f'[data-compass-opt="{again[0]}"]').first
                 try:
                     option.click(timeout=1300 if go < 2 else 4000)
                     break
-                except Exception:  # noqa: BLE001
-                    if go == 2 or len(_called(look(), value)) != 1:
+                except Exception as exc:  # noqa: BLE001
+                    if "click action done" in str(exc):  # clicked; only the page it leads to is slow
+                        with contextlib.suppress(Exception):
+                            option.page.wait_for_url(lambda u: u != before, timeout=4500, wait_until="commit")
+                        break
+                    if "performing click" in str(exc) or go == 2 or len(_called(look(), value)) != 1:
                         raise
-            wait(120)
+            if not settled:
+                wait(120)
             return ""
     try:
         if box is not None:

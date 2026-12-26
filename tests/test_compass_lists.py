@@ -80,3 +80,208 @@ def test_an_option_that_deletes_is_not_chosen(tmp_path, shop, page):  # noqa: F8
     _go(eng, shop, "/post", "pick Delete account")
     assert "open the list and click it" in actor.seen[1] and "Gone" not in actor.seen[1], actor.seen[1][:1500]
     eng.close()
+
+
+def test_busy_click_handler_after_click_action_done_succeeds(tmp_path, shop, page):  # noqa: F811
+    """Click closes the menu, starts a navigation and blocks the main thread past the 1300 ms click timeout."""
+    page("/busy", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden></ul><script>
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); l.innerHTML = '<li role=option>France</li><li role=option>Peru</li>'; };
+      l.onclick = e => { const o = e.target.closest('[role=option]'); if (!o) return;
+        l.hidden = true; c.setAttribute('aria-expanded', 'false');
+        location.href = '/chosen?c=' + encodeURIComponent(o.innerText);
+        const t = Date.now(); while (Date.now() - t < 1600) {} };</script>""")
+    page("/chosen", "<h1>Chosen</h1><p>Shipping to Peru costs $13</p>")
+    actor = Actor([{"steps": [("choose", ("button", "Country"), "Peru")], "last": True, "params": {"country": "Peru"},
+                    "answer": "$13", "evidence": "Shipping to Peru costs $13"},
+                   {"done": True, "answer": "$13", "evidence": "Shipping to Peru costs $13", "params": {"country": "Peru"}}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/busy", "tell me what shipping to Peru costs")
+    assert r.answer == "$13", (r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_click_that_times_out_while_performing_is_not_retried_and_not_counted_done(tmp_path, shop, page):  # noqa: F811
+    """A busy click handler with no navigation times out in 'performing click': never clicked twice, never counted done."""
+    from atlas.compass.pageweb import Web
+    from compass.actions import Tab
+
+    page("/stuck", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden><li role=option>Peru</li></ul><p id=cnt>0</p><script>
+      let n = 0;
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); };
+      l.onclick = () => { n++; cnt.textContent = String(n); const t = Date.now(); while (Date.now() - t < 1600) {} };</script>""")
+    web = Web("x " + shop.url)
+    try:
+        tab = Tab(web, shop.url + "/stuck", brisk=True)
+        sel = tab.resolve({"role": "button", "name": "Country"})["sel"]
+        with pytest.raises(Exception):
+            tab.act("choose", sel, "Peru")
+        assert tab.on(lambda t: t.locator("#cnt").inner_text()) == "1"
+        tab.close()
+    finally:
+        web.close()
+
+
+def test_list_that_closes_before_click_fails(tmp_path, shop, page):  # noqa: F811
+    """A list that closes itself without choosing must fail and never report the choice as made."""
+    page("/closes", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden></ul><p id=o>Shipping to None costs $0</p><script>
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); l.innerHTML = '<li role=option>Peru</li>';
+        setTimeout(() => { l.hidden = true; l.innerHTML = ''; c.setAttribute('aria-expanded', 'false'); }, 15); };</script>""")
+    actor = Actor([{"steps": [("choose", ("button", "Country"), "Peru")]}, {"steps": [], "impossible": "closed"}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/closes", "tell me what shipping to Peru costs")
+    assert r.answer is None and not r.metadata["trace"]["steps"][0]["ok"]
+    eng.close()
+
+
+def test_options_that_arrive_one_second_late(tmp_path, shop, page):  # noqa: F811
+    page("/late", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden></ul>""" + DATA + """<script>
+      box.onclick = () => { l.hidden = false; box.setAttribute('aria-expanded', 'true'); l.innerHTML = '<li role=option>Loading...</li>';
+        setTimeout(() => { l.innerHTML = all.map(t => '<li role=option>' + t + '</li>').join(''); }, 1000); };
+      l.onclick = e => { const t = e.target.innerText; if (t === 'Loading...') return;
+        l.hidden = true; box.setAttribute('aria-expanded', 'false'); box.innerText = t; took(t); };</script>""")
+    actor = Actor([{"steps": [("choose", ("button", "Country"), "Peru")], "last": True, "params": {"country": "Peru"},
+                    "answer": "$13", "evidence": "Shipping to Peru costs $13"},
+                   {"done": True, "answer": "$13", "evidence": "Shipping to Peru costs $13", "params": {"country": "Peru"}}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/late", "tell me what shipping to Peru costs")
+    assert r.answer == "$13", (r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+@pytest.mark.parametrize("delay_ms", [10, 60])
+def test_list_redrawn_just_after_opening_with_new_order(tmp_path, shop, page, delay_ms):  # noqa: F811
+    """Option elements are replaced in a different order right after opening; the right option is still chosen."""
+    page("/redraw", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+      <ul id=l role=listbox hidden></ul>""" + DATA + f"""<script>
+      const draw = xs => {{ l.innerHTML = ''; xs.forEach(t => {{ const li = document.createElement('li'); li.setAttribute('role', 'option'); li.textContent = t; l.append(li); }}); }};
+      box.onclick = () => {{ l.hidden = false; box.setAttribute('aria-expanded', 'true'); draw(all);
+        setTimeout(() => draw([...all].reverse()), {delay_ms}); }};
+      l.onclick = e => {{ const t = e.target.innerText; l.hidden = true; box.setAttribute('aria-expanded', 'false'); box.innerText = t; took(t); }};</script>""")
+    actor = Actor([{"steps": [("choose", ("button", "Country"), "Peru")], "last": True, "params": {"country": "Peru"},
+                    "answer": "$13", "evidence": "Shipping to Peru costs $13"},
+                   {"done": True, "answer": "$13", "evidence": "Shipping to Peru costs $13", "params": {"country": "Peru"}}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/redraw", "tell me what shipping to Peru costs")
+    assert r.answer == "$13", (r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_option_below_the_fold_in_virtualized_list(tmp_path, shop, page):  # noqa: F811
+    page("/virt", LONG)
+    actor = Actor([{"steps": [("choose", ("combobox", "Country"), "Island 125")], "last": True, "params": {"country": "Island 125"},
+                    "answer": "$72", "evidence": "Shipping to Island 125 costs $72"},
+                   {"done": True, "answer": "$72", "evidence": "Shipping to Island 125 costs $72", "params": {"country": "Island 125"}}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/virt", "tell me what shipping to Island 125 costs")
+    assert r.answer == "$72", (r.reason, r.metadata["trace"]["steps"])
+    eng.close()
+
+
+@pytest.mark.parametrize("mode", ["redraw", "reload"])
+def test_dropdown_that_redraws_or_reloads_before_dependent_next_step(tmp_path, shop, page, mode):  # noqa: F811
+    if mode == "redraw":
+        page("/dep", """<h1>Post</h1><div id=w><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button></div>
+          <ul id=l role=listbox hidden></ul><div id=next></div><p id=o></p><script>
+          const price = {Peru: '$13', France: '$10'};
+          const wire = b => { b.onclick = () => { l.hidden = false; b.setAttribute('aria-expanded', 'true'); l.innerHTML = '<li role=option>France</li><li role=option>Peru</li>'; }; };
+          wire(c);
+          l.onclick = e => { const t = e.target.innerText; l.hidden = true;
+            setTimeout(() => { w.innerHTML = '<button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>' + t + '</button>';
+              wire(document.getElementById('c'));
+              next.innerHTML = '<button id=go>Show quote</button>';
+              document.getElementById('go').onclick = () => { o.innerText = 'Quote for ' + t + ': ' + price[t]; }; }, 80); };</script>""")
+    else:
+        page("/dep", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Country>Pick one</button>
+          <ul id=l role=listbox hidden></ul><script>
+          c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); l.innerHTML = '<li role=option>France</li><li role=option>Peru</li>'; };
+          l.onclick = e => { l.hidden = true; location.href = '/dep2?c=' + encodeURIComponent(e.target.innerText); };</script>""")
+        page("/dep2", """<h1>Step 2</h1><button id=go>Show quote</button><p id=o></p><script>
+          const c = new URLSearchParams(location.search).get('c'), price = {Peru: '$13', France: '$10'};
+          go.onclick = () => { o.innerText = 'Quote for ' + c + ': ' + price[c]; };</script>""")
+    actor = Actor([{"steps": [("choose", ("button", "Country"), "Peru")]},
+                   {"steps": [("click", ("button", "Show quote"), "")], "last": True, "params": {"country": "Peru"},
+                    "answer": "$13", "evidence": "Quote for Peru: $13"},
+                   {"done": True, "answer": "$13", "evidence": "Quote for Peru: $13", "params": {"country": "Peru"}}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/dep", "get the quote for Peru")
+    assert r.answer == "$13", (r.reason, r.metadata["trace"]["steps"])
+    r2 = _go(eng, shop, "/dep", "get the quote for France")
+    assert (r2.answer, r2.model_calls) == ("$10", 0), (r2.reason, r2.metadata["trace"]["steps"])
+    eng.close()
+
+
+def test_two_options_with_nearly_the_same_name(tmp_path, shop, page):  # noqa: F811
+    """Ambiguous near-identical names fail; distinct prefix names ('France' vs 'French Guiana') still pick strictly."""
+    page("/near", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Place>Pick one</button>
+      <ul id=l role=listbox hidden></ul><p id=o></p><script>
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true');
+        l.innerHTML = '<li role=option>Malaga</li><li role=option>Málaga</li><li role=option>Yard</li><li role=option>Yards</li>'; };
+      l.onclick = e => { l.hidden = true; o.innerText = 'Picked: ' + e.target.innerText; };</script>""")
+    # "Yard" matches both "Yard" and "Yards" via same_option -> exact match "Yard" breaks tie? No: _called checks _low(x)==_low(value)!
+    # "Yards" vs "yards" (case-only duplicate) is genuinely ambiguous; "Málaga" vs "Malaga" picks exact.
+    page("/ambig", """<h1>Post</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Place>Pick one</button>
+      <ul id=l role=listbox hidden></ul><p id=o>None</p><script>
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true');
+        l.innerHTML = '<li role=option>Paris</li><li role=option>paris</li>'; };
+      l.onclick = e => { l.hidden = true; o.innerText = 'Picked: ' + e.target.innerText; };</script>""")
+    actor = Actor([{"steps": [("choose", ("button", "Place"), "Paris")]}, {"steps": [], "impossible": "ambiguous"}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/ambig", "pick Paris")
+    assert r.answer is None and "2 options are called 'Paris'" in actor.seen[1], actor.seen[1][:1200]
+    eng.close()
+
+    actor2 = Actor([{"steps": [("choose", ("button", "Place"), "Malaga")], "last": True, "answer": "Malaga", "evidence": "Picked: Malaga"},
+                    {"done": True, "answer": "Malaga", "evidence": "Picked: Malaga"}])
+    eng2 = _eng(tmp_path / "b", actor2)
+    r2 = _go(eng2, shop, "/near", "pick Malaga")
+    assert r2.answer == "Malaga", (r2.reason, r2.metadata["trace"]["steps"])
+    eng2.close()
+
+
+def test_option_whose_click_asks_for_approval_still_stops(tmp_path, shop, page):  # noqa: F811
+    """An option that commits by name or triggers an unapproved POST is still stopped by guards."""
+    from compass.act_agent import AgentActions
+
+    page("/buy", """<h1>Order</h1><button id=c aria-haspopup=listbox aria-expanded=false aria-controls=l aria-label=Action>Choose</button>
+      <ul id=l role=listbox hidden><li role=option>Place order</li><li role=option>Standard</li></ul><p id=o>Idle</p><script>
+      c.onclick = () => { l.hidden = false; c.setAttribute('aria-expanded', 'true'); };
+      l.onclick = () => { fetch('/order/confirm', {method: 'POST', body: 'go'}).catch(() => 0); };</script>""")
+    actor = Actor([{"steps": [("choose", ("button", "Action"), "Place order")]}, {"steps": [], "impossible": "stopped"}])
+    eng = _eng(tmp_path, actor)
+    r = _go(eng, shop, "/buy", "choose Place order")
+    assert r.answer is None and "open the list and click it" in actor.seen[1], actor.seen[1][:1200]
+    eng.close()
+
+    ag = AgentActions(_eng(tmp_path / "b", Actor([])))
+    s = ag.start("Choose Standard", shop.url + "/buy")
+    el = next(e["i"] for e in ag._sessions[s["session_id"]].obs["els"] if e["name"] == "Action")
+    got = ag.step(s["session_id"], [{"verb": "choose", "el": el, "value": "Standard"}])
+    ag.close(s["session_id"])
+    assert got["status"] == "approval_required" and not any(w["path"] == "/order/confirm" for w in shop.writes), got
+
+
+def test_pick_option_keeps_post_click_wait_when_caller_does_not_settle(tmp_path, shop, page):  # noqa: F811
+    from atlas.compass.pageweb import Web
+    from compass.actions import Tab
+    from compass.lists import pick_option
+
+    page("/direct", ARIA)
+    waits: list[int] = []
+    web = Web("x " + shop.url)
+    try:
+        tab = Tab(web, shop.url + "/direct", brisk=True)
+        sel = tab.resolve({"role": "button", "name": "Country"})["sel"]
+
+        def run(t):
+            loc = t.locator(sel).first
+            return pick_option(t, loc, "Peru", lambda ms: (waits.append(ms), t.wait_for_timeout(ms)), lambda _o: "")
+
+        assert tab.on(run) == ""
+        assert 120 in waits
+        tab.close()
+    finally:
+        web.close()

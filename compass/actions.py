@@ -2451,7 +2451,7 @@ class Tab:
             elif verb == "choose" and self._of(loc, "e => e.tagName !== 'SELECT'"):
                 from compass.lists import pick_option
                 if why := pick_option(self._in(tab, sel), loc, str(value), tab.wait_for_timeout,
-                                      lambda option: commits("click", "", self._of(option, STAKES_JS)), self.begins):
+                                      lambda option: commits("click", "", self._of(option, STAKES_JS)), self.begins, settled=True):
                     raise PageError(why)
                 self.chose_in = sel
             elif verb == "choose":
