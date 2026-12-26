@@ -44,6 +44,7 @@ from compass.actions import (
     typed_gaps,
     acting_params,
     asked_for,
+    bad_transform,
     in_a_pair,
     inline_fact,
     labels_of,
@@ -141,7 +142,7 @@ ACT_SYSTEM = """You operate a web browser to complete the user's task on a live 
 
 - `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, double_click, right_click, fill (value = text to type; it replaces what is there; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), choose (value = the option's label, in a select or in anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). keep (el = -1; when the task needs values from several pages: notes one that this page shows before you leave it; value = "name = the value as the page shows it", such as "price of Blue Tee = $18.50"; put the values it goes by in `params`), peek (el = -1; read-only parallel check of 2 to 6 same-site links shown now when you must compare or inspect several item pages: value = comma-separated element numbers, e.g. "12,13,14"; their excerpts appear on the next turn without leaving this page). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
-- `then` is one of three: the next `steps`; the result, only when the PAGE TEXT shown now proves the task is complete; or `impossible`.
+- `then` is one of: intermediate `steps` only (`{"steps":[...]}` when more turns remain and there is no `expect`/`last`/`params` to record yet); closing `steps` with `expect`, `answer`, `last`, and `params`; the result (`answer`/`table`/`worked`), only when the PAGE TEXT shown now proves the task is complete; or `impossible`.
 - The result: `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; it is a line as well.
 """ + several.HELP + """ When a table is asked for, `expect` stays "".
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
@@ -162,12 +163,14 @@ def _obj(**fields: dict[str, Any]) -> dict[str, Any]:
 
 
 _TEXT, _TEXTS = {"type": "string"}, {"type": "array", "items": {"type": "string"}}
-# Every word of a reply takes time: a field that does not apply is not in it.
+_STEPS_SCHEMA = {"type": "array", "items": _obj(verb={"type": "string", "enum": [
+    "click", "fill", "choose", "check", "uncheck", "press", "goto", "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag",
+    "wait", "click_at", "double_click", "right_click", "keep", "peek"]}, el={"type": "integer"}, value=_TEXT)}
+# Every word of a reply takes time: intermediate steps omit empty expect/answer/last/params boilerplate.
+# Each anyOf branch starts with a distinct first key for OpenAI Structured Outputs strict-mode compatibility.
 ACT_SCHEMA = _obj(note=_TEXT, then={"anyOf": [
-    _obj(steps={"type": "array", "items": _obj(verb={"type": "string", "enum": [
-        "click", "fill", "choose", "check", "uncheck", "press", "goto", "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag",
-        "wait", "click_at", "double_click", "right_click", "keep", "peek"]}, el={"type": "integer"}, value=_TEXT)},
-        expect=_TEXT, answer=_TEXT, last={"type": "boolean"}, params=_TEXTS),
+    _obj(steps=_STEPS_SCHEMA),
+    _obj(expect=_TEXT, answer=_TEXT, last={"type": "boolean"}, params=_TEXTS, steps=_STEPS_SCHEMA),
     _obj(answer=_TEXT, evidence=_TEXT, params=_TEXTS),
     _obj(table=several.SCHEMA, evidence=_TEXT, params=_TEXTS),
     _obj(**several.WORKED, evidence=_TEXT, params=_TEXTS),
@@ -214,6 +217,11 @@ _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
 NO_PROGRESS_LIMIT = 3  # repeating the exact same failing or no-op step this many times stops early
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
+STILL_WAIT_S = 3.0  # bounded wait when a page is completely static with no loading/waking/ticking signals
+_WAKING_RE = re.compile(
+    r"\b(?:waking|starting|booting|loading|please wait|just a moment|initializing|preparing|spinning up|connecting|building|compiling)\b|\.{3}|\u2026",
+    re.I,
+)
 ALIASES, ALIAS_WORDS = 12, 8  # other wordings kept with a route, and the longest value they may match
 RELOAD_S = 8.0  # after this much of it, a page with an address of its own is opened once more, as a person would
 
@@ -615,7 +623,7 @@ class ActionRunner:
             like, skill = (skill, None) if how == "like" else (None, skill)
             if skill is not None:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
-                              planned_steps=len(skill["steps"]), private=login is not None)
+                              planned_steps=len(skill["steps"]), private=login is not None, began=t_route)
                 if login is not None:
                     trace.hide.extend(sessions.private_secrets(login))
                 trace.record_phase("route", route_s)
@@ -629,13 +637,16 @@ class ActionRunner:
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
                         and s["summary"] == skill["summary"] and how != "related"]
                 t_rep = time.monotonic()
+                pick_before = trace.phases.get("pick", 0.0)
+                read_before = trace.phases.get("read", 0.0)
                 tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
                                                                  by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
                                                                  exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
                                                                  pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
                                                                  early=functools.partial(self._read_early, task, meter, deadline) if not saved_only and (skill["steps"] or how == "exact") else None,  # only where it is looked at below
                                                                  account=(login.account or login.name) if login is not None else "")
-                trace.record_phase("replay", time.monotonic() - t_rep)
+                inner_s = (trace.phases.get("pick", 0.0) - pick_before) + (trace.phases.get("read", 0.0) - read_before)
+                trace.record_phase("replay", max(0.0, time.monotonic() - t_rep - inner_s))
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
                     if tab.picked and learn and login is None:
@@ -696,8 +707,11 @@ class ActionRunner:
                         lost = "".join((x.get("target") or {}).get("name", "") for x in skill["steps"][trace.failed_at or 0:][:1])
                         branch = why in ("no_change", "answer_missing") or why == "list_changed" and how != "exact" or how == "related" or (
                             how != "exact" and bool(_GAP.search(lost)) and self.eng.store.action_skill_works(skill["skill_id"]))
+                        t_learn = time.monotonic()
                         learned = learn and self._learn(task, url, site, key, out, base_values=values,
                                                         replaces="" if branch else skill["skill_id"])
+                        if learn:
+                            trace.record_phase("learn", time.monotonic() - t_learn)
                         trace.outcome = "done"
                         return result("verified", "action_repair", answer=out["answer"], trace=trace,
                                       evidence=self._ev(out), reused=True, learned=learned, skill_id=skill["skill_id"])
@@ -707,7 +721,7 @@ class ActionRunner:
             # 2. first visit
             if like:
                 notes["route"] = how
-            trace = Trace(mode="like" if like else "cold", planned_steps=len(like["plan"]) if like else 0, task_hash=key[:12], site=site, start_url=url, private=login is not None)
+            trace = Trace(mode="like" if like else "cold", planned_steps=len(like["plan"]) if like else 0, task_hash=key[:12], site=site, start_url=url, private=login is not None, began=t_route)
             if login is not None:
                 trace.hide.extend(sessions.private_secrets(login))
             trace.record_phase("route", route_s)
@@ -732,7 +746,10 @@ class ActionRunner:
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
+                t_learn = time.monotonic()
                 learned = learn and self._learn(task, url, site, key, out)
+                if learn:
+                    trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
                 return result("verified", "action_like" if like else "action_cold", answer=out["answer"], trace=trace, evidence=self._ev(out),
                               reused=bool(like), learned=learned)
@@ -789,7 +806,7 @@ class ActionRunner:
                 for name in s.get("params") or []:
                     a, b = m.span(name)
                     values[name] = (task[a:b] if aligned and 0 <= a < b else m.group(name)).strip()
-                if not all(values.values()):
+                if not all(values.values()) or bad_transform(s, fields.whole_days(task, values)):
                     continue
                 if self._start_ok(s, url, values):
                     return s, values, "template" if said == s["summary"] else "alias"
@@ -842,7 +859,7 @@ class ActionRunner:
         if not pick.get("params") and names_in(pick["summary"]) != names_in(task):
             notes["route_reject"] = "the route is for one thing only, and the task names another"
             return None, {}, ""
-        if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values):
+        if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
         return pick, values, "routed"
@@ -1648,8 +1665,10 @@ class ActionRunner:
             )
             el = next((e for _, e in near if e["i"] == (reply.get("json") or {}).get("el")), None)
         except Exception as exc:  # noqa: BLE001 - the longer way is still open
+            trace.record_phase("pick", time.monotonic() - t0)
             trace.turn(pick=True, error=str(exc)[:200], early=early is not None)
             return None
+        trace.record_phase("pick", time.monotonic() - t0)
         trace.turn(pick=True, s=round(time.monotonic() - t0, 2), of=len(near),
                    note=str((el or {}).get("name") or "none of them")[:120], early=early is not None)
         if el is None:
@@ -2086,16 +2105,43 @@ class ActionRunner:
                 trace.failure, trace.outcome = "external", "signed_out"
                 return {"ok": False, "why": sessions.locked(tab)}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
-                # two turns that only waited: wait for the page here, not with more model calls
+                # Two turns that only waited: wait here without more model calls.
+                # Only commit to the full 45s WAKE_S stall when the page shows active loading, navigation, waking text, or ticking updates.
+                t_wait = time.monotonic()
+                busy = getattr(tab.session, "_busy", None)
+                # Compare consecutive full tab.state() snapshots (not truncated obs text) so >200k-char static pages never look ticking.
+                raw_before = tab.state()[1]
+                waking = bool(
+                    tab.loading()
+                    or (busy is not None and busy.leaving())
+                    or _WAKING_RE.search(raw_before)
+                )
+
                 def moved(most_s: float) -> bool:
-                    return tab.wait_until(lambda u, t: _mask(t) != face,  # noqa: B023 - the page as the last turn was shown it
-                                          min(most_s, max(0.0, deadline - time.monotonic() - 30)))
-                if not moved(RELOAD_S):
-                    if not again and self._can_reopen(tab, [*(prefix or []), *recorded]):
-                        again = True
-                        with contextlib.suppress(PageError):
-                            tab.act("goto", "", tab.url())
-                    moved(WAKE_S - RELOAD_S)
+                    nonlocal waking
+                    def _changed(_u: str, t: str) -> bool:
+                        nonlocal waking
+                        if not waking and t != raw_before:
+                            waking = True  # ticking counter/progress indicator -> treat as actively waking
+                        return _mask(t) != face
+                    return tab.wait_until(_changed, min(most_s, max(0.0, deadline - time.monotonic() - 30)))
+
+                phase1_s = RELOAD_S if waking else STILL_WAIT_S
+                if not moved(phase1_s):
+                    if waking and phase1_s < RELOAD_S:
+                        # Became active during initial probe (e.g. counter ticked); finish full RELOAD_S window.
+                        if moved(RELOAD_S - phase1_s):
+                            phase1_s = RELOAD_S
+                    if _mask(tab.state()[1]) == face:
+                        if not again and self._can_reopen(tab, [*(prefix or []), *recorded]):
+                            again = True
+                            with contextlib.suppress(PageError):
+                                tab.act("goto", "", tab.url())
+                            if not waking:
+                                cur_t = tab.state()[1]
+                                waking = bool(tab.loading() or (busy is not None and busy.leaving()) or _WAKING_RE.search(cur_t))
+                        moved(WAKE_S - RELOAD_S if waking else STILL_WAIT_S)
+                trace.record_phase("wait", time.monotonic() - t_wait)
                 obs = tab.observe()
             obs_url = str(obs.get("url") or "")
             obs_text = str(obs.get("text") or "")
@@ -2464,8 +2510,10 @@ class ActionRunner:
         except BudgetExceeded:
             raise
         except Exception as exc:  # noqa: BLE001
+            trace.record_phase("read", time.monotonic() - t0)
             trace.turn(read=True, error=str(exc)[:200])
             return None
+        trace.record_phase("read", time.monotonic() - t0)
         result = (reply.get("json") or {}).get("result")
         data = several.tidy(result or {})
         data["answer"] = without_unit(str(data.get("answer") or ""), str(data.get("evidence") or ""))
