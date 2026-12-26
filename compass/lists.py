@@ -4,6 +4,7 @@ Opens the list, finds the one option of that name (scrolling the list, or typing
 clicks it. Nothing else is clicked, and an option whose name would send, buy or delete something is not chosen this way."""
 from __future__ import annotations
 
+import contextlib
 import re
 import time
 from typing import Any, Callable
@@ -151,6 +152,7 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
         if stake := stakes(option):
             why = f"choosing that would {stake}: open the list and click it"
         else:
+            before = option.page.url
             for go in range(3):  # a list that draws only the rows in view draws them again when this one is moved into view
                 option.evaluate("e => e.scrollIntoView({block: 'nearest'})")
                 wait(40)
@@ -160,9 +162,13 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
                 try:
                     option.click(timeout=1300 if go < 2 else 4000)
                     break
-                except Exception:  # noqa: BLE001
-                    if go == 2 or len(_called(look(), value)) != 1:
-                        raise
+                except Exception as exc:  # noqa: BLE001
+                    if "click action done" in str(exc):  # clicked; only the page it leads to is slow
+                        with contextlib.suppress(Exception):
+                            option.page.wait_for_url(lambda u: u != before, timeout=4500, wait_until="commit")
+                        break
+                    if "performing click" in str(exc) or go == 2 or len(_called(look(), value)) != 1:
+                        raise  # it may have been clicked: never twice
             wait(120)
             return ""
     try:
