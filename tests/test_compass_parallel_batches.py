@@ -248,6 +248,8 @@ def test_first_request_can_use_a_browser_still_starting(monkeypatch):
     monkeypatch.setattr(BrowserThread, "_loop", lambda self: stop.wait(5))
     try:
         BrowserThread.warm_up()
+        BrowserThread.warm_up()
+        assert len(BrowserThread._pool) == 1
         first = BrowserThread.shared()
         assert first is BrowserThread._pool[0] and first.load == 1
         second = BrowserThread.shared()
@@ -256,6 +258,18 @@ def test_first_request_can_use_a_browser_still_starting(monkeypatch):
         first._jobs.get_nowait()[1].set_result(None)
         assert first.load == second.load == 1
         assert len(BrowserThread._pool) == BrowserThread.WARM_SHARED
+    finally:
+        stop.set()
+
+
+def test_failed_warmup_does_not_launch_more_browsers(monkeypatch):
+    stop = threading.Event()
+    monkeypatch.setattr(BrowserThread, "_pool", [])
+    monkeypatch.setattr(BrowserThread, "_loop", lambda self: stop.wait(5))
+    try:
+        BrowserThread.warm_up()
+        BrowserThread._pool[0]._jobs.get_nowait()[1].set_exception(RuntimeError("browser unavailable"))
+        assert len(BrowserThread._pool) == 1
     finally:
         stop.set()
 

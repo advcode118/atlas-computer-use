@@ -928,6 +928,9 @@ class ActionRunner:
                     if not ptr:
                         return
                     skill_id = ptr["skill_id"]
+                    skill = self.eng.store.load_action_skill(skill_id)
+                    if not skill or not self._shareable(skill, url):
+                        return
                 on_learned_page(tab, skill_id)
             except Exception as exc:  # noqa: BLE001 - retry unresolved jobs without sharing
                 notes["trace"]["shared_page_error"] = type(exc).__name__  # exception text may contain page data

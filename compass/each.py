@@ -111,39 +111,52 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
     uncovered = [i for i in range(len(jobs)) if i not in set(covered)]
     results: dict[int, CompassResult] = {}
 
+    def can_share(tab):
+        try:
+            left = tab.web._left(each_s)
+        except TimeoutError:
+            return False
+        return min(end - time.monotonic(), left) >= 5 and tab.batch_ready()
+
     if not uncovered:
         # Start a full wave as before. A worker with a verified zero-step read can keep
         # its own live tab for queued siblings. Never hand a tab to another worker.
         pending = deque(covered)
+        fresh = deque()
 
-        def take():
+        def take(queue):
             try:
-                return pending.popleft()
+                return queue.popleft()
             except IndexError:
                 return None
 
         def more(tab, skill_id):
-            while pending and min(end - time.monotonic(), tab.web._left(each_s)) >= 5 and tab.batch_ready():
-                j = take()
+            while pending and can_share(tab):
+                j = take(pending)
                 if j is None:
                     break
                 try:
                     thing, _, said, url = jobs[j]
                     res = ActionRunner(engine, effort=effort).read_sibling(tab, skill_id, said, url, learn=learn)
                     if res is None:
-                        break
+                        continue
                     res.metadata["thing"] = thing
                     results[j] = res
                 finally:
                     if j not in results:
-                        pending.appendleft(j)
+                        fresh.append(j)  # a miss should never be offered to another shared tab
 
         def worker():
-            while (i := take()) is not None:
-                results[i] = one(jobs[i], more if pending else None)
+            while True:
+                i = take(fresh)
+                if i is None:
+                    i = take(pending)
+                if i is None:
+                    return
+                results[i] = one(jobs[i], more)
 
         with ThreadPoolExecutor(at_once) as pool:
-            if len(jobs) <= at_once or len({j[3] for j in jobs}) != 1:
+            if len(jobs) <= at_once or not jobs[0][3] or len({j[3] for j in jobs}) != 1:
                 return list(pool.map(one, jobs))
             workers = [pool.submit(worker) for _ in range(at_once)]
             for f in workers:
@@ -153,11 +166,11 @@ def run(engine: "Compass", task: str, things: Iterable[Any], start_url: str = ""
     if not covered:
         def read_more(tab, skill_id):
             # Still inside the serial seed: finish pure reads before its tab closes. No tab goes to a worker.
-            if not tab.batch_ready():
+            if not can_share(tab):
                 return
             tab.settle()
             for j in uncovered[seeded + 1:]:
-                if min(end - time.monotonic(), tab.web._left(each_s)) < 5 or not tab.batch_ready():
+                if not can_share(tab):
                     break
                 thing, _, said, url = jobs[j]
                 res = ActionRunner(engine, effort=effort).read_sibling(tab, skill_id, said, url)

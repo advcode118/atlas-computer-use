@@ -97,6 +97,9 @@ def test_batch_rejects_identical_reload_and_missing_tracker(site, monkeypatch):
         tab = Tab(web, srv.url + "/")
         assert tab.batch_ready()
         with monkeypatch.context() as patch:
+            patch.setattr(tab, "_opened_at", time.monotonic() - 16)
+            assert not tab.batch_ready()
+        with monkeypatch.context() as patch:
             patch.setattr(tab.session, "_busy", None)
             assert not tab.batch_ready()
         tab.on(lambda page: page.reload(wait_until="domcontentloaded"))

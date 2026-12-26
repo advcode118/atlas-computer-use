@@ -107,7 +107,10 @@ def test_warm_workers_read_queued_items_from_fresh_tabs(tmp_path, site):  # noqa
 
 
 def test_warm_worker_returns_claimed_item_on_callback_error(tmp_path, site, monkeypatch):  # noqa: F811
+    attempts = []
+
     def fail(*args, **kw):
+        attempts.append(args[3])
         raise RuntimeError("sibling failed")
 
     cities = ["Rome", "Paris", "Oslo", "Dublin", "Lima"]
@@ -119,6 +122,7 @@ def test_warm_worker_returns_claimed_item_on_callback_error(tmp_path, site, monk
         monkeypatch.setattr(ActionRunner, "read_sibling", fail)
         got = eng.act_each(task, cities, srv.url + "/", at_once=2)
         assert [r.answer for r in got] == ["$11", "$12", "$13", "$14", "$15"]
+        assert len(attempts) == len(set(attempts))
         assert any(r.metadata["trace"].get("shared_page_error") == "RuntimeError" for r in got)
         assert not any(r.model_calls for r in got)
 

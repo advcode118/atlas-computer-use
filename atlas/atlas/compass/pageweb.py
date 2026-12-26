@@ -273,6 +273,7 @@ class BrowserThread:
         self._warm_context = None
         self._warm_anchor = None
         self._warm_browser = None
+        self._warming: Future | None = None
         self._page_guards: dict[object, object] = {}
         self._tab_popups: dict[object, list[object]] = {}
         self._current_tab = None
@@ -283,22 +284,26 @@ class BrowserThread:
     @classmethod
     def warm_up(cls) -> None:
         """Give the first launch priority. A warm-up job isn't a reservation for a page."""
-        def fill(count: int) -> Future | None:
-            with cls._pool_lock:
-                cls._pool = [b for b in cls._pool if b._thread.is_alive()]
-                existing = sum(not b.choice.name and b.choice.headless for b in cls._pool)
-                last = None
-                for _ in range(existing, min(count, cls.SHARED)):
-                    browser = cls()
-                    cls._pool.append(browser)
-                    last = browser.submit(lambda b, t=browser: t._ensure_warm_context(b))
-                return last
+        with cls._pool_lock:
+            cls._pool = [b for b in cls._pool if b._thread.is_alive()]
+            existing = [b for b in cls._pool if not b.choice.name and b.choice.headless]
+            if existing and existing[0]._warming and not existing[0]._warming.done():
+                return
+            target = min(cls.WARM_SHARED, cls.SHARED)
+            if len(existing) >= target:
+                return
+            for _ in range(len(existing), target if existing else 1):
+                browser = cls()
+                cls._pool.append(browser)
+                browser._warming = browser.submit(lambda b, t=browser: t._ensure_warm_context(b))
 
-        first = fill(1)
-        if first is None:
-            fill(cls.WARM_SHARED)
-        else:
-            first.add_done_callback(lambda _: fill(cls.WARM_SHARED))
+        def finish(first):
+            if not first.cancelled() and first.exception() is None:
+                cls.warm_up()
+
+        if not existing:
+            # A completed future runs callbacks immediately, so register outside the lock.
+            browser._warming.add_done_callback(finish)
 
     def _on_context_page(self, page) -> None:
         if page in self._page_guards or page is self._warm_anchor:

@@ -60,6 +60,7 @@ PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
 REST_MS = 350  # a number that a script wrote is what it will be after this long: the last one before the end stands for up to 0.3 s
+BATCH_PAGE_S = 15.0  # the server may change without updating an already open document
 CALL_S = 15.0  # how long one look at a page, or one wait, may take before the page counts as frozen
 ACT_S = 30.0  # and one click, or one new address
 _CHALLENGE = re.compile(r"(?:verif(?:y|ies|ying)|confirm|prove|check|sure)(?: that)? you(?:'|\u2019| a)re (?:a )?(?:human|not a (?:ro)?bot)|are you a (?:person or a )?robot|captcha|human challenge requires|complete the verification|press (?:&|and) hold|"
@@ -1657,6 +1658,7 @@ class Tab:
         self._link, self._control = False, ""  # is what is clicked a link with the name of a commit ("Delete"), and its name
         if self.confirm is not None:
             web._stops = self.stops  # before the page opens: it may send something by itself
+        self._opened_at = time.monotonic()
         self.session = BrowserSession(web, url, settle=False, snapshot=False, init_script=_PLAIN_PAGE_JS)
         self.sent: list[str] = []
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
@@ -2201,6 +2203,7 @@ class Tab:
         url, text = page or self.state()
         return (url == self.start_url and text == self.start_text and self.status() == 200 and not self.locked()
                 and self._start_origin == self.on(lambda p: p.evaluate("performance.timeOrigin"))
+                and time.monotonic() - self._opened_at < BATCH_PAGE_S
                 and not (busy or busy.sent or busy.next_page or self._pending or self.session.refresh or self.sent or self.downloads
                          or self._coming or self._lost or self.dialogs or self.account or getattr(self.web, "basic", None) or self.web._state))
 
