@@ -915,10 +915,11 @@ class AgentActions:
             return out
         out = self.runner._finish(s.tab, s.task, data, s.recorded, s.prefix, s.values)
         branch = s.why in ("no_change", "answer_missing")
-        can_learn = (not s.prior_turns) and (s.why != "peek_resume" or any(r.get("verb") == "peek" for r in s.recorded))
+        is_peek_origin = s.why == "peek_resume" or bool(getattr(s, "peek_prefix", False))
+        can_learn = (not s.prior_turns) and (not is_peek_origin or any(r.get("verb") == "peek" for r in s.recorded))
         learned = can_learn and self.runner._learn(
             s.task, s.url, s.site, s.key, {**out, "seen": s.web.seen, "struck": s.tab.struck(str(out["answer"]))}, base_values=s.values,
-            replaces="" if (branch or not s.repairs) else s.repairs,
+            replaces="" if (branch or not s.repairs or is_peek_origin) else s.repairs,
             private=getattr(s.web, "login", None) is not None or bool(getattr(s.web, "basic", None)),
         )
         s.trace.outcome = "done"
@@ -1076,7 +1077,7 @@ class AgentActions:
         if how == "pieces":
             trace.mode = "pieces"
         elif how == "ahead" and tab is not None and (ok or why in ("answer_missing", "peek_resume")):
-            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look)
+            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look, why=why)
         elif ok:
             if mutate_store:
                 store.mark_action_skill(skill["skill_id"], True)
@@ -1129,7 +1130,8 @@ class AgentActions:
             prefix.append(acted)
         trace.mode = "peek_prefix" if why == "peek_resume" else "repair"
         s = s or self._open(task, url, site, key, allow_sends, web, tab, trace)
-        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") or why == "peek_resume" or (why == "list_changed" and how != "exact") else skill["skill_id"], why
+        s.peek_prefix = bool(skill.get("peek_prefix"))
+        s.prefix, s.values, s.repairs, s.why = prefix, dict(values), "" if how in ("related", "ahead") or why == "peek_resume" or s.peek_prefix or (why == "list_changed" and how != "exact") else skill["skill_id"], why
         stop_status = ("declined" if web.yes.declined else "approval_required") if trace.confirm else "driving"
         out = self._page(s, status=stop_status, ok=not trace.confirm)
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
@@ -1150,11 +1152,13 @@ class AgentActions:
             trace.confirm, trace.failure = None, ""
         return out
 
-    def _ahead_of(self, task, url, site, key, allow_sends, web, trace, values, tab, skill, answer, line, look) -> dict[str, Any]:
+    def _ahead_of(self, task, url, site, key, allow_sends, web, trace, values, tab, skill, answer, line, look, *, why: str = "") -> dict[str, Any]:
         """The saved steps were done with the values of a task in other words, or one that asks something else: the client reads the
         page they lead to. Nothing is said to be proven, and what the route had no use for is named."""
         trace.mode = "ahead"
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
+        s.peek_prefix = bool(skill.get("peek_prefix"))
+        s.why = why
         s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values), {**(skill.get("unused") or {}), **values}, look, True
         if look:
             tab.words = [*task_words(look), *tab.words]

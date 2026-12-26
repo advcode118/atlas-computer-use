@@ -759,14 +759,36 @@ def test_peek_prefix_learns_replays_exact_and_parameterized_and_enforces_guards(
     assert sess is not None and sess.repairs == "" and sess.why == "peek_resume"
     agent._end(sess, "")
 
-    # 11. External / model_error during _cold after peek_resume MUST NOT demote a working peek_prefix skill
-    before_fails = eng.store.load_action_skill(skills[0]["skill_id"]).get("failures", 0)
+    # 11. External / model_error during _cold after peek_resume MUST NOT demote a working peek_prefix skill (checked via DB column)
+    before_fails = next(x["failures"] for x in eng.store.all_action_skills() if x["skill_id"] == skills[0]["skill_id"])
     eng._complete = lambda **kw: (_ for _ in ()).throw(RuntimeError("transient model error"))
     try:
         r_err = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
         assert not r_err.ok
-        after_fails = eng.store.load_action_skill(skills[0]["skill_id"]).get("failures", 0)
+        after_fails = next(x["failures"] for x in eng.store.all_action_skills() if x["skill_id"] == skills[0]["skill_id"])
         assert after_fails == before_fails
+    finally:
+        eng._complete = orig_complete
+
+    # 12. Failed prefix entering ordinary repair (target_missing) MUST NOT replace the peek_prefix skill with a non-peek winner
+    page("/catalog", "<h1>Squash Catalog</h1>"
+         "<p><a href='/catalog/acorn'>Acorn Varieties</a></p>"
+         "<p><a href='/catalog/spaghetti'>Spaghetti</a></p>")
+    def repair_click_complete(**kw):
+        prompt = kw["messages"][0]["content"]
+        if "Honey Bear" in prompt and "Days to maturity:" in prompt:
+            return {"json": {"note": "Answer", "then": {"answer": "72 days", "evidence": "Days to maturity: 72 days", "params": []}}, "attempts": 1, "usd": 0.0}
+        target_lbl = "Acorn Varieties" if "Acorn Varieties" in prompt else "Honey Bear"
+        line = next(x for x in prompt.split("\n") if f'"{target_lbl}"' in x)
+        el_id = int(line[1:line.index("]")])
+        return {"json": {"note": f"Click {target_lbl}", "then": {"steps": [{"verb": "click", "el": el_id, "value": ""}], "expect": "", "answer": "", "last": False, "params": []}}, "attempts": 1, "usd": 0.0}
+
+    eng._complete = repair_click_complete
+    try:
+        r_rep = eng.act("What is the shortest days to maturity for Acorn squash?", url, fallback=False)
+        assert r_rep.ok and r_rep.answer == "72 days" and not r_rep.learned
+        skills_now = eng.store.action_skills_for_site(site_of(url))
+        assert len(skills_now) == 1 and skills_now[0].get("peek_prefix") is True
     finally:
         eng._complete = orig_complete
     eng.close()

@@ -1060,11 +1060,14 @@ class ActionRunner:
                         lost = "".join((x.get("target") or {}).get("name", "") for x in skill["steps"][trace.failed_at or 0:][:1])
                         branch = why in ("no_change", "answer_missing") or why == "list_changed" and how != "exact" or how == "related" or (
                             how != "exact" and bool(_GAP.search(lost)) and self.eng.store.action_skill_works(skill["skill_id"]))
-                        t_learn = time.monotonic()
-                        learned = learn and self._learn(task, url, site, key, out, base_values=values,
-                                                        replaces="" if branch else skill["skill_id"],
-                                                        private=login is not None or bool(basic))
-                        if learn:
+                        # Never overwrite a peek_prefix skill (or shadow its pointers) with a non-peek single-page winner.
+                        has_peek_repair = any(r.get("verb") == "peek" for r in out.get("recorded") or [])
+                        learned = False
+                        if learn and (not skill.get("peek_prefix") or has_peek_repair):
+                            t_learn = time.monotonic()
+                            learned = self._learn(task, url, site, key, out, base_values=values,
+                                                  replaces="" if branch else skill["skill_id"],
+                                                  private=login is not None or bool(basic))
                             trace.record_phase("learn", time.monotonic() - t_learn)
                         trace.outcome = "done"
                         return result("verified", "action_repair", answer=out["answer"], trace=trace,
