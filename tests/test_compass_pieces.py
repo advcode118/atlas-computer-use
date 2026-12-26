@@ -5,6 +5,8 @@ import json
 import re
 import time
 
+import pytest
+
 from compass import actions as pageweb
 from compass.act_agent import AgentActions
 from compass.pieces import join, pieces_for, pieces_of
@@ -183,6 +185,127 @@ def test_a_step_that_no_longer_fits_leaves_the_rest_to_the_model(tmp_path, shop,
     r = eng.act(f"In {shop.url}/foods find the best bread and tell me its protein", f"{shop.url}/foods", fallback=False)
     assert "(Breads): not found; nothing done" in actor.seen[-1] and len([s for s in r.metadata["trace"]["steps"] if s["ok"]]) == 1, r.metadata
     eng.close()
+
+
+def _repeat(tmp_path, shop, path, task, steps, texts, actions, calls, stop=None):  # noqa: F811
+    """Play one step per look, skipping whatever the runner has already done. The last call reads the live result."""
+    class Walker(Planner):
+        def __call__(self, **kw):
+            if kw["tag"] == "act":
+                msg = kw["messages"][-1]["content"]
+                i = msg.count(" -> ok")
+                self.turns = [{"impossible": "inspect this change"} if i == stop else {
+                    "note": "SAVED: matches" if "NOW: a saved route" in msg else "", "steps": [actions[i]], "last": i == len(actions) - 1}]
+            elif kw["tag"] == "act_read":
+                self.turns = [{"read": {"answer": "Oak", "evidence": "Result: Oak"}}]
+            return super().__call__(**kw)
+
+    actor = Walker([], lambda routes: {"steps": texts, "whole": True})
+    url = shop.url + path
+    eng = _eng(tmp_path, actor)
+    try:
+        eng.store.save_action_skill({"skill_id": "old", "site": pageweb.site_of(url), "start_url": url,
+                                     "summary": "Find the result for a different choice", "steps": steps})
+        r = eng.act(task, url, fallback=False)
+        trace = r.metadata["trace"]
+        if stop is None:
+            assert r.answer == "Oak" and len(actor.reads) == 1, (r.reason, trace["turns"], actor.seen[-1][:500] if actor.seen else "")
+        else:
+            assert not r.ok and not actor.reads and len(trace["steps"]) == stop and trace["turns"][-1]["impossible"], trace
+        assert r.model_calls == calls, (r.model_calls, [m.partition("DONE SO FAR:")[2].split("\n\n")[0][-55:] for m in actor.seen])
+    finally:
+        eng.close()
+
+
+def _link(name, before, after, **extra):
+    return {"verb": "click", "target": {"role": "link", "name": name}, "before": before, "after": {"url": after}, **extra}
+
+
+@pytest.mark.parametrize("change", ["", "same", "terminal", "duplicate", "wrong page", "send", "duplicate source", "unsafe address"])
+def test_one_look_picks_the_seat_for_both_links(tmp_path, shop, page, change):  # noqa: F811
+    seat = "Hampstead and Kilburn"
+    at = "/unexpected" if change == "wrong page" else "/result/42"
+    again = f"<a href=/other>{seat}</a>" if change.startswith("duplicate") else ""
+    page("/seats", f"<p><a href={at}>{seat}</a> Labour 42</p>" + (again if change == "duplicate source" else ""))
+    to = "/basket/add" if change == "unsafe address" else "/seat/32"
+    page(at, f"<a href={to}>{seat}</a> <a href=/old>Old Town</a>" + (again if change == "duplicate" else ""))
+    page("/seat/32", "<p>Result: Oak</p>" if change == "terminal" else "<a href=/votes>8 June 2017 - general election</a>")
+    page("/votes", "<p>Result: Oak</p>")
+    steps = [_link("Old Town", "/seats", "/result/11"), _link("Old Town", "/result/11", "/seat/21", sends=change == "send"),
+             _link("12 December 2019 - general election", "/seat/21", "/votes")]
+    date = "8 June 2017 - general election"
+    count = 2 if change == "terminal" else 3
+    _repeat(tmp_path, shop, "/seats", "Labour's narrowest seat: result on 8 June 2017?", steps[:count], ["?", "" if change == "same" else "?", date][:count],
+            [("click", ("link", n), "") for n in (seat, seat, date)][:count], 3, None if change in ("", "same", "terminal") else 1)
+
+
+@pytest.mark.parametrize("group,applied,calls", [("Fish and shellfish", True, 2), ("Fish & shellfish", True, 3), ("Fish & shellfish", False, 3)])
+def test_food_filters_resume_after_a_missing_label_only_if_it_took(tmp_path, shop, page, group, applied, calls):  # noqa: F811
+    page("/food", """<input type=search aria-label=Find><button onclick="g.hidden=false">Search</button>
+        <button id=g hidden onclick="box.hidden=false">Food groups</button>
+        <div id=box hidden><label><input type=checkbox onchange="state.textContent='Filtered'">Fish and shellfish</label></div><p id=state></p>
+        <button onclick="list.hidden=!list.hidden">Nutrients</button>
+        <div id=list hidden><label><input type=checkbox onchange="sort.hidden=false">Magnesium (Mg)</label></div>
+        <button hidden id=sort onclick="if(list.hidden && state.textContent && document.querySelector('input').value=='salmon') out.textContent='Result: Oak'">Magnesium (Mg)</button>
+        <p id=out></p>""".replace("Filtered", "Filtered" if applied else "Filter failed"))
+    actions = [("fill", ("textbox", "Find"), "salmon"), ("click", ("button", "Search"), ""), ("click", ("button", "Food groups"), ""),
+               ("check", ("checkbox", "Fish and shellfish"), ""), ("click", ("button", "Nutrients"), ""),
+               ("check", ("checkbox", "Magnesium (Mg)"), ""), ("click", ("button", "Nutrients"), ""), ("click", ("button", "Magnesium (Mg)"), "")]
+    steps = [{"verb": v, "target": {"role": role, "name": n}, "before": "/food"} for v, (role, n), _ in actions]
+    steps[0].update(value="{query}")
+    steps[3].update(target={"role": "checkbox", "name": "{group}"}, after={"appear": ["Filtered"]})
+    for i in (5, 7):
+        steps[i]["target"]["name"] = "Calcium (Ca)"
+    _repeat(tmp_path, shop, "/food", "Search salmon, Fish and shellfish, most magnesium?", steps,
+            ["salmon", "", "", group, "", "Magnesium", "", "Magnesium"], actions, calls, None if applied else 4)
+
+
+def test_award_year_repaired_once_then_the_other_filter_and_search(tmp_path, shop, page):  # noqa: F811
+    page("/awards", """<input aria-label=Nominee><button onclick="cat.hidden=false">Category</button>
+        <label id=cat hidden><input type=checkbox>Cinematography</label>
+        <button onclick="first.hidden=false">From</button><label hidden id=first><input type=radio>1935 (8th)</label>
+        <button onclick="last.hidden=false">Through</button><label hidden id=last><input type=radio>1960 (33rd)</label>
+        <button onclick="if(document.querySelectorAll(':checked').length==3) out.textContent='Result: Oak'">Search</button><p id=out></p>""")
+    actions = [("fill", ("textbox", "Nominee"), "Joseph Ruttenberg"), ("click", ("button", "Category"), ""),
+               ("check", ("checkbox", "Cinematography"), ""), ("click", ("button", "From"), ""), ("check", ("radio", "1935 (8th)"), ""),
+               ("click", ("button", "Through"), ""), ("check", ("radio", "1960 (33rd)"), ""), ("click", ("button", "Search"), "")]
+    steps = [{"verb": v, "target": {"role": role, "name": n}, "before": "/awards"} for v, (role, n), _ in actions]
+    steps[0]["value"], steps[2]["target"]["name"] = "{nominee}", "{category}"
+    for i, name in ((4, "{from} (23rd)"), (6, "{to} (48th)")):
+        steps[i]["target"].update(name=name, lead=name.split()[0])
+    _repeat(tmp_path, shop, "/awards", "Joseph Ruttenberg in Cinematography 1935 through 1960?", steps,
+            ["Joseph Ruttenberg", "", "Cinematography", "", "1935 (23rd)", "", "1960 ...", ""], actions, 3)
+
+
+@pytest.mark.parametrize("change", ["", "duplicate", "no selection", "missing option"])
+def test_a_filter_beside_a_choice_already_made(tmp_path, shop, page, change):  # noqa: F811
+    area = """<select aria-label=Area onchange="region.hidden=false"><option>World</option><option>Area</option></select>"""
+    page("/top", """<select aria-label=Event onchange="picked.textContent=this.value"><option>Run</option><option>Javelin throw</option></select>
+        <div><p id=picked></p>""".replace("this.value", "'Not set'" if change == "no selection" else "this.value")
+         + area * (1 + (change == "duplicate")) + """<select hidden id=region aria-label="Choose Region" onchange="out.textContent='Result: Oak'">
+        <option>Africa</option><option>Asia</option></select><p id=out></p></div>""")
+    steps = [{"verb": "choose", "target": {"role": "combobox", "name": n, **({"within": "{event}"} if i else {})}, "value": v, "before": "/top"}
+             for i, (n, v) in enumerate([("Event", "{event}"), ("Area", "Area"), ("Choose Region", "{region}")])]
+    actions = [("choose", ("combobox", s["target"]["name"]), v) for s, v in zip(steps, ["Javelin throw", "Area", "Asia"])]
+    repair = change == "missing option"
+    _repeat(tmp_path, shop, "/top", "Javelin throw, top result in Asia?", steps, ["Javelin throw", "Regions" if repair else "", "Asia"],
+            actions, 3 if repair else 2, 1 if change in ("duplicate", "no selection") else None)
+
+
+def test_the_second_walk_after_picking_a_stage_and_keeping_its_time(tmp_path, shop, page):  # noqa: F811
+    page("/walk", "<a href=/trail/3>Via Alpina Elm to Birch 14 km</a> <a href=/trail/4>Trans Swiss Trail</a>")
+    page("/trail/3", "<a href=/stage/3>Stage Three</a> 800 m")
+    page("/stage/3", "<p>Time: 2 hours</p>")
+    page("/trail/4", "<a href=/stage/4>Stage Four</a> 900 m")
+    page("/stage/4", "<p>Time: 6 hours</p><p>Result: Oak</p>")
+    steps = [_link("{trail} Ash to Pine 20 km", "/walk", "/trail/1"), _link("Stage One", "/trail/1", "/stage/1"),
+             {"verb": "keep", "value": "time"}, {"verb": "goto", "value": shop.url + "/walk", "before": "/stage/1", "after": {"url": "/walk"}},
+             _link("Jura Crest Trail", "/walk", "/trail/2"), _link("Stage Two", "/trail/2", "/stage/2")]
+    steps[0]["target"]["lead"] = "{trail}"
+    actions = [("click", ("link", "Via Alpina Elm to Birch 14 km"), ""), ("click", ("link", "Stage Three"), ""), ("keep", None, "time = 2 hours"),
+               ("goto", None, shop.url + "/walk"), ("click", ("link", "Trans Swiss Trail"), ""), ("click", ("link", "Stage Four"), "")]
+    _repeat(tmp_path, shop, "/walk", "Via Alpina and Trans Swiss Trail: where does the longer climb end?", steps,
+            ["Via Alpina ...", "?", "?", shop.url + "/walk", "Trans Swiss Trail", "?"], actions, 6)
 
 
 def test_what_a_plan_may_hold():

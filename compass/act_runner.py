@@ -193,6 +193,7 @@ The new task may be worded in any other way: only what has to be done and what i
 A route without `params` in the list is never a `route`.
 
 If no route does the whole task, `use` may be `like`: the route whose steps, or the first of them, lead furthest into the new task once some are changed. `steps`: one entry for each of its steps, in order, for as many as the new task needs. "" leaves a step as it is. Else the entry is the new text for what the step names or types, written as this site writes it ("Vitamin C (mg)" for "Zinc (mg)"); a step with a {gap} always needs one. "?" is for a thing that can only be told by looking at the page (the cheapest, one the task does not name), for a control `near` the name of another product, person or entry than this task's, and for a value to be noted. Stop before the first step that the new task does not need. `params`: every value copied verbatim from the new task that a similar task would change, each as "snake_case_name=value". `whole`: true only when these steps do everything the task asks, so that only the result is left to read. null if no route is like it.
+Keep planning past "?". If the next page links the same unnamed pick again, put "?" for that link too. Keep fixed menu choices and every step that opens or closes a filter. For a name shown as "{value} ..." give the new value followed by " ...", not guessed details.
 Write the JSON on one line, without spaces between its parts."""
 
 PICK_SYSTEM = """A saved browser route clicks the thing a task names. This time no name on the page matches it for certain. Say which of the numbered `choices` is that very thing.
@@ -358,6 +359,36 @@ def _planned(done: list[str], asked: list[tuple[dict, str]]) -> int:
     if done and set(done) == {"keep"}:
         return len(list(itertools.takewhile(lambda v: v == "keep", kinds[1])))
     return len(done) if kinds[0] == kinds[1][:len(done)] else 0
+
+
+def _landed(step: dict, row: dict) -> bool:
+    """After a repair or a carried pick, require the saved effect before resuming."""
+    then, now = step.get("after") or {}, row.get("after") or {}
+    if (step["verb"] != row["verb"] or (step.get("target") or {}).get("role") != (row.get("target") or {}).get("role")
+            or urlsplit(row["url_before"])[:2] != urlsplit(row["url_after"])[:2]):
+        return False
+    if then.get("url"):
+        return bool(now.get("url")) and (could_be(then["url"], now["url"]) or _path_matches(then["url"], now["url"], {}, ids_follow=True))
+    return row["url_before"] == row["url_after"] and all(not then.get(k) or set(then[k]).intersection(now.get(k, [])) for k in ("appear", "gone"))
+
+
+def _carry(plan: list[tuple[dict, str]], step: dict, row: dict, els: list[dict]) -> None:
+    """Only a whole link name can stand for a pick. Never put it into an address or revive the old pick."""
+    old, new = step.get("target") or {}, row.get("target") or {}
+    if step["verb"] != "click" or old.get("role") != "link" or not old.get("name"):
+        return
+    name = new.get("name") or ""
+    for i, (later, text) in enumerate(plan):
+        t = later.get("target") or {}
+        if later["verb"] != "click" or t.get("role") != "link" or t.get("name") != old["name"] or text not in ("?", ""):
+            continue
+        if (new.get("role") == "link" and not new.get("count") and _a_name(name) and _a_name(old["name"]) and not _GAP.search(name + old["name"])
+                and (step.get("after") or {}).get("url") and (later.get("after") or {}).get("url") and not step.get("look")
+                and not (later.get("look") or later.get("target2") or later.get("value_from_page") or t.get("within") or t.get("nth") is not None)
+                and sum(e["role"] == "link" and _low(e["name"]) == _low(name) for e in els) == 1 and _landed(step, row)):
+            plan[i] = ({**later, "follow": True}, name)
+        else:
+            plan[i] = (later, "?")
 
 
 def _forms_own(step: dict, before: dict) -> bool:
@@ -795,7 +826,9 @@ class ActionRunner:
         label = str(target.get("near") or "")
         beside = [str(target.get(k) or "") for k in ("near", "within")]
         own = ("near", "nth", "count") if label.endswith(":") and not _GAP.search(label) else ()
-        return {**step, "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame", "lead", *own) if k in target},
+        menu = step["verb"] == "choose" and target.get("role") == "combobox" and not (_GAP.search(label) or others(_words(label)))
+        return {**step, "menu_for": target.get("within") if menu else None,
+                "target": {k: target[k] for k in ("role", "name", "tag", "type", "plain", "frame", "lead", *own) if k in target},
                 "look": any(_GAP.search(x) or others(_words(x)) for x in beside) and not _forms_own(step, before)}
 
     @staticmethod
@@ -803,11 +836,15 @@ class ActionRunner:
         """Saved steps as ``texts`` change them, up to the first that may do more than look something up: that is not done on
         the word of a small planning call, nor after a step that somebody else did. ``whole``: that is all of them."""
         plan: list[tuple[dict, str]] = []
+        choices: dict[str, str] = {}
         for step, text in zip(steps, map(str, texts)):
             target, verb = step.get("target") or {}, step["verb"]
-            if verb == "keep" or step.get("look") or step.get("old") and not text:
+            # A filter can stand beside a value already selected on this page. Keep that constraint.
+            if (within := choices.get(step.get("menu_for"))) and _a_name(target.get("name")) and (text or step.get("value") == target["name"]):
+                step = {**step, "target": {**target, "within": within}}
+            elif verb == "keep" or step.get("look") or step.get("old") and not text:
                 text = "?"
-            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page", "of") if step.get(k)}
+            step = {k: step[k] for k in ("verb", "target", "value", "after", "before", "sends", "asks", "commits", "target2", "value_from_page", "of", "look") if step.get(k)}
             if verb == "goto" and text != "?":
                 was, to = step["value"], text or step["value"]
                 if (step.get("before") or "").partition("?")[0] == _path_key(step["value"]).partition("?")[0]:  # the same page in another order: whatever page that is now
@@ -823,15 +860,27 @@ class ActionRunner:
                         {"steps": [{**step, "target": {**target, "name": name}, "sends": step.get("sends") and not step.get("asks")}]}):
                     break
             plan.append((step, text))
+            if verb != "choose" or text == "?":
+                choices.clear()
+            elif _GAP.fullmatch(step.get("value", "")) and text:
+                choices[step["value"]] = text
         whole = len(plan) == len(texts)
         while plan and plan[-1][1] == "?":  # nothing follows: that is an ordinary turn
+            last = plan[-1][0].get("target") or {}
+            if last.get("role") == "link" and last.get("name") and any(t == "?" and (s.get("target") or {}).get("name") == last["name"] for s, t in plan[:-1]):
+                break  # a previous pick may supply this name
             plan.pop()
             whole = False
         return {"plan": plan, "whole": whole} if plan else None
 
     def _go_on(self, tab: Tab, plan: list[tuple[dict, str]], trace: Trace, recorded: list[dict], history: list[str]) -> tuple[bool, dict | None]:
-        """Do the planned steps up to the next one that needs a look, as if the model had just given them. What does not
-        work out ends the plan. Returns (all done, a result to stop with)."""
+        """Do the planned steps up to the next one that needs a look. Returns (all done, a result to stop with)."""
+        def ask(step: dict) -> None:
+            if plan and urlsplit(trace.start_url)[:2] == urlsplit(tab.url())[:2] and could_be(step.get("before", ""), _path_key(tab.url())):
+                plan.insert(0, ({**step, "retry": True}, "?"))
+            else:
+                plan.clear()
+
         while plan and plan[0][1] != "?":
             step, text = plan.pop(0)
             verb, el = step["verb"], None
@@ -842,7 +891,7 @@ class ActionRunner:
                 el = self._spot(tab, step, "" if verb in ("fill", "choose") else text, 9000 + len(recorded))
                 if el is None:
                     history.append(f"- {_describe(step)}" + (f" ({text})" if text and verb not in ("fill", "choose") else "") + ": not found; nothing done")
-                    plan.clear()
+                    ask(step)
                     return False, None
             value = text if text and (verb in ("fill", "choose") or el is None) else str(step.get("value") or "")
             if step.get("moved") and urlsplit(tab.url()).path == urlsplit(step["value"]).path:  # no step before this one led to the other page
@@ -851,6 +900,7 @@ class ActionRunner:
             if value.startswith("?") and verb == "goto":
                 value = tab.url().partition("#")[0].partition("?")[0] + value
             web = tab.session._web
+            start = len(recorded)
             allowed, web._approved, tab.confirm = (web._approved, tab.confirm), False, None  # a yes was for the task: a planned step sends nothing and asks nobody
             try:
                 ok, stop = self._run_batch(tab, {"url": tab.url(), "els": [el] if el else []}, [{"verb": verb, "el": el["i"] if el else -1, "value": value}],
@@ -860,8 +910,11 @@ class ActionRunner:
             if stop and stop.get("approval"):  # the page may try again by itself: this run goes no further, or it is sent twice
                 trace.failure, trace.outcome, trace.confirm = "planned_send", "", None
                 stop = {"ok": False, "why": "a saved step wanted to send something this time"}
+            if not ok and not stop and len(recorded) == start and verb == "choose":
+                ask(step)
+                return False, None
             then, now = ({"url", "appear", "gone"} & set((s.get("after") or {}) if s else ()) for s in (step, (recorded or [None])[-1]))
-            if stop or not ok or then and (not now or "url" in then - now):  # it did not do what it did for the saved task
+            if stop or not ok or then and (not now or "url" in then - now) or step.get("follow") and not _landed(step, recorded[-1]):
                 plan.clear()
                 return False, stop
         return not plan, None
@@ -872,11 +925,23 @@ class ActionRunner:
         spec = {k: v for k, v in step["target"].items() if not _GAP.search(json.dumps(v))}
         if text:
             spec = {"role": spec.get("role"), "name": text, "near": "", "cands": [], "tag": "", "plain": spec.get("plain"), "frame": spec.get("frame")}
+        if step.get("follow"):
+            hit = tab.resolve(spec)
+            to = hit.get("to")
+            if not (hit.get("how") == "name" and hit["n"] == 1 and to and urlsplit(to)[:2] == urlsplit(tab.url())[:2]
+                    and _path_matches(step.get("before", ""), tab.url(), {}, ids_follow=True)
+                    and _path_matches(step["after"]["url"], to, {}, ids_follow=True)
+                    and only_reads({"steps": [{**step, "target": {**spec, "href": to}}]})):
+                return None
+        if step.get("look") and spec.get("within"):
+            hit = tab.probe({**spec, "within": "", "near": ""})
+            if hit["how"] != "name" or len(hit["idx"]) != 1:
+                return None
         end = time.monotonic() + 2.0
         while True:
             if (tab.refind if text else tab.renumber)(spec, no) and (el := tab.live_spec(no)):
                 return {"i": no, **el, **{k: spec[k] for k in ("frame", "plain") if spec.get(k)}}
-            if text:  # "Magnesium" for "Magnesium (Mg)", or the other way about; "Kettle" is not "Kettle Pro"
+            if text and not step.get("follow"):  # "Magnesium" for "Magnesium (Mg)", or the other way about; "Kettle" is not "Kettle Pro"
                 bare = lambda x: _low(re.sub(r"\s*\([^()]*\)$", "", x))  # noqa: E731
                 lead = _low(text.removesuffix("...")) + " " if text.endswith(" ...") and step["target"].get("lead") else None  # "1940 ..." as in "1940 (13th)"
                 rest = lambda n, a: set(re.findall(r"[^\W\d_]{3,}", _low(n)[len(a):]))  # noqa: E731 - "(13th)", not "Qualifiers for juniors"
@@ -1712,6 +1777,12 @@ class ActionRunner:
                 plan.clear()  # it went another way
             elif plan:
                 del plan[:n]
+                matches = list(zip(asked[:n], recorded[rec_before:]))
+                if any(step.get("retry") and not _landed(step, row) for (step, _), row in matches):
+                    plan.clear()
+                    continue
+                for (step, _), row in matches:
+                    _carry(plan, step, row, obs["els"])
                 if out := go_on():
                     return out
                 continue
