@@ -273,18 +273,87 @@ class BrowserThread:
         self._warm_context = None
         self._warm_anchor = None
         self._warm_browser = None
+        self._spare_fresh: list[tuple[object, object]] = []
+        self._spare_browser = None
+        self._refill_pending = False
         self._page_guards: dict[object, object] = {}
         self._tab_popups: dict[object, list[object]] = {}
         self._current_tab = None
         self.warm_reuses = 0
+        self.fresh_spare_hits = 0
         self._thread = threading.Thread(target=self._loop, daemon=True, name="atlas-pilot-browser")
         self._thread.start()
 
     @classmethod
     def warm_up(cls) -> None:
-        """Start the shared browsers and warm contexts ahead of the first page that needs one."""
-        for browser in [cls.shared() for _ in range(cls.WARM_SHARED)]:
-            browser.submit(lambda b, t=browser: t._ensure_warm_context(b)).add_done_callback(lambda _f, b=browser: b.done())
+        """Give the first launch priority without consuming load reservations; also prewarm one disposable blank context."""
+        def _warm_one(b, t: BrowserThread) -> None:
+            t._ensure_warm_context(b)
+            t._prepare_fresh(b)
+
+        def fill(count: int) -> Future | None:
+            with cls._pool_lock:
+                cls._pool = [b for b in cls._pool if b._thread.is_alive()]
+                existing = sum(not b.choice.name and b.choice.headless for b in cls._pool)
+                last = None
+                for _ in range(existing, min(count, cls.SHARED)):
+                    browser = cls()
+                    cls._pool.append(browser)
+                    last = browser.submit(lambda b, t=browser: _warm_one(b, t))
+                return last
+
+        first = fill(1)
+        if first is None:
+            fill(cls.WARM_SHARED)
+        else:
+            first.add_done_callback(lambda _: fill(cls.WARM_SHARED))
+
+    def _clear_spares(self) -> None:
+        spares, self._spare_fresh, self._spare_browser = self._spare_fresh, [], None
+        for ctx, page in spares:
+            with contextlib.suppress(Exception):
+                page.close()
+            with contextlib.suppress(Exception):
+                ctx.close()
+
+    def _prepare_fresh(self, browser) -> None:
+        """Precreate at most one never-visited, single-use isolated context/page for anonymous headless fresh runs."""
+        if browser is None or not browser.is_connected() or not self.choice.headless:
+            return
+        if self._spare_browser is not browser:
+            self._clear_spares()
+            self._spare_browser = browser
+        if len(self._spare_fresh) >= 1:
+            return
+        try:
+            ctx = browser.new_context(
+                user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **self.choice.window(),
+            )
+            ctx.route_web_socket("**/*", lambda ws: None)
+            ctx.add_init_script(_NO_UNLOAD_SEND_JS)
+            page = ctx.new_page()
+            self._spare_fresh.append((ctx, page))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _take_fresh(self, browser):
+        """Claim a never-visited disposable (context, page) if one is ready on this browser; never reused."""
+        if self._spare_browser is not browser or not browser.is_connected():
+            self._clear_spares()
+            return None
+        while self._spare_fresh:
+            ctx, page = self._spare_fresh.pop()
+            try:
+                if not page.is_closed() and page.url == "about:blank":
+                    self.fresh_spare_hits += 1
+                    return ctx, page
+            except Exception:  # noqa: BLE001
+                pass
+            with contextlib.suppress(Exception):
+                page.close()
+            with contextlib.suppress(Exception):
+                ctx.close()
+        return None
 
     def _on_context_page(self, page) -> None:
         if page in self._page_guards or page is self._warm_anchor:
@@ -368,6 +437,7 @@ class BrowserThread:
                 if browser is None or not browser.is_connected():
                     self._warm_context = None
                     self._warm_anchor = None
+                    self._clear_spares()
                     try:
                         browser = self.choice.start(pw)
                     except PageError:
@@ -382,8 +452,20 @@ class BrowserThread:
             again = None
 
     def done(self) -> None:
+        refill = False
         with self._pool_lock:
             self.load = max(0, self.load - 1)
+            if self.load == 0 and self.choice.headless and not self._spare_fresh and not self._refill_pending and self._thread.is_alive():
+                self._refill_pending = True
+                refill = True
+        if refill:
+            def _refill(b) -> None:
+                try:
+                    self._prepare_fresh(b)
+                finally:
+                    with self._pool_lock:
+                        self._refill_pending = False
+            self.submit(_refill)
 
     def run(self, fn, timeout: float = 60.0, limit: float | None = None):
         """Do ``fn`` on the browser's thread. ``limit``: how long it may take once begun (waiting in line not counted);
@@ -825,15 +907,28 @@ def _watch_redirects(page, web: Web) -> None:
 def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):
     """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
     if web._approved or getattr(web, "_fresh", False):
-        context = browser.new_context(
-            user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
-            storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
+        spare = (
+            thread._take_fresh(browser)
+            if not web._approved
+            and not getattr(web, "_state", None)
+            and not getattr(web, "basic", None)
+            and web._choice.headless
+            and web._choice.window() == thread.choice.window()
+            else None
         )
-        context.route("**/*", _guard_for(web, refused))
-        if not web._approved:
-            context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
-            context.add_init_script(_NO_UNLOAD_SEND_JS)
-        tab = context.new_page()
+        if spare is not None:
+            context, tab = spare
+            context.route("**/*", _guard_for(web, refused))
+        else:
+            context = browser.new_context(
+                user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **web._choice.window(),
+                storage_state=getattr(web, "_state", None), http_credentials=getattr(web, "basic", None),
+            )
+            context.route("**/*", _guard_for(web, refused))
+            if not web._approved:
+                context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
+                context.add_init_script(_NO_UNLOAD_SEND_JS)
+            tab = context.new_page()
         if web.held is not None:
             _watch_redirects(tab, web)
             context.on("page", lambda popup: _watch_redirects(popup, web))
