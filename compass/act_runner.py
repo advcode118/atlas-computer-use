@@ -1067,9 +1067,24 @@ class ActionRunner:
                 trace.failure, trace.outcome = "known_stuck", "skipped"
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason="Compass got stuck on a task like this here")
+            initial = None
+            caller_ctx = contextvars.copy_context()
+
+            def plan_first(page: Tab, snap: dict) -> None:
+                nonlocal initial
+                if (page.status() != 200 or page.locked() or turned_away(snap, page.status()) or page.session.refresh
+                        or page.dialogs or page.downloads or page.sent or deadline - time.monotonic() < 10
+                        or site_of(snap.get("url") or "") != site):
+                    return
+                message = "\n\n".join([*self._task_header(task, url), render_observation(snap)])
+                initial = self._plan_early(message, snap, task, meter, deadline, caller_ctx)
+
             try:
                 t_open = time.monotonic()
-                tab = self._open(web, url)
+                if not (self._ahead or like or login or basic or commit_approved or self.enable_vision or self.picture) and self.max_turns:
+                    tab = Tab(web, url, download_dir=self.download_dir, opening=plan_first, words=task_words(task))
+                else:
+                    tab = self._open(web, url)
                 if login is not None:
                     tab.account = login.account or login.name
                 trace.open_s = trace.at()
@@ -1082,7 +1097,7 @@ class ActionRunner:
                                               reason=f"could not open the start page: {not_opened(exc)}")
             if gone := ended():
                 return gone
-            out = self._cold(tab, task, url, trace, meter, deadline, like=like)
+            out = self._cold(tab, task, url, trace, meter, deadline, like=like, pending_spec=initial)
             if out["ok"]:
                 t_learn = time.monotonic()
                 learned = learn and self._learn(task, url, site, key, out)
@@ -2448,8 +2463,47 @@ class ActionRunner:
 
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
 
+    @staticmethod
+    def _task_header(task: str, url: str) -> list[str]:
+        return [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
+
+    def _plan_early(self, prompt: str, snap: dict, task: str, meter, deadline: float,
+                    caller_ctx: contextvars.Context) -> tuple[str, tuple, Future]:
+        """Plan only. The caller must match the settled prompt and element identities before using the reply."""
+        from compass.engine import _Meter
+
+        future: Future = Future()
+        metered = [False]
+        signature = self._el_sig(snap)
+
+        def ask() -> None:
+            local = _Meter()
+            try:
+                try:
+                    reply = self.eng._call_llm(
+                        local, system=ACT_SYSTEM, messages=[{"role": "user", "content": prompt}],
+                        max_out=4000, effort=self.effort, tag="act", deadline=deadline,
+                        most_s=TABLE_S if several.asked(task) else TURN_S,
+                        json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True,
+                    )
+                finally:
+                    with meter.lock:
+                        if not metered[0]:
+                            metered[0] = True
+                            meter.calls += local.calls
+                            meter.usd += local.usd
+                            meter.model_s += local.model_s
+                future.set_result(reply)
+            except Exception as exc:  # noqa: BLE001
+                future.set_exception(exc)
+
+        self._spec_act.append((len(prompt), future, metered))
+        threading.Thread(target=caller_ctx.run, args=(ask,), daemon=False).start()
+        return prompt, signature, future
+
     def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
+              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None,
+              pending_spec: tuple[str, tuple, Future] | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
         if not prefix:
             tab.kept = []
@@ -2480,7 +2534,6 @@ class ActionRunner:
         again = False  # a page that never finished loading was opened once more
         last_noop_sig: tuple[Any, ...] | None = None
         noop_streak = 0
-        pending_spec: tuple[str, tuple, Future] | None = None
         for turn in range(self.max_turns):
             spec_cand, pending_spec = pending_spec, None
             deadline += self._take_waited()
@@ -2570,7 +2623,7 @@ class ActionRunner:
                     self._spec_waste += 1
                 trace.failure = "stuck"
                 break
-            msg = [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
+            msg = self._task_header(task, url)
             if hint:
                 msg.append(hint)
             if history:
@@ -2688,8 +2741,6 @@ class ActionRunner:
             caller_ctx = contextvars.copy_context() if can_spec else None
 
             def _spec_start(snap: dict[str, Any], pred_row: dict[str, Any] | None, url_before: str) -> None:
-                from compass.engine import _Meter
-
                 if spec_box or self._spec_waste >= MAX_SPEC_WASTE:
                     return
                 if turned_away(snap, tab.status()) or tab.locked() or deadline - time.monotonic() < 10:
@@ -2704,47 +2755,13 @@ class ActionRunner:
                     )
                     pred_hist = [*history, pred_line]
                 pred_msg = [
-                    f"TASK: {task}",
-                    f"START: {url}",
-                    *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
+                    *self._task_header(task, url),
                     *([hint] if hint else []),
                     "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
                     *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
                     render_observation(snap),
                 ]
-                pred_prompt = "\n\n".join(pred_msg)
-                pred_sig = self._el_sig(snap)
-                fut: Future = Future()
-                metered = [False]
-
-                def ask() -> None:
-                    local_meter = _Meter()
-                    try:
-                        res = self.eng._call_llm(
-                            local_meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": pred_prompt}],
-                            max_out=4000, effort=self.effort, tag="act", deadline=deadline,
-                            most_s=TABLE_S if several.asked(task) else TURN_S,
-                            json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True,
-                        )
-                        with meter.lock:
-                            if not metered[0]:
-                                metered[0] = True
-                                meter.calls += local_meter.calls
-                                meter.usd += local_meter.usd
-                                meter.model_s += local_meter.model_s
-                        fut.set_result(res)
-                    except Exception as exc:  # noqa: BLE001
-                        with meter.lock:
-                            if not metered[0]:
-                                metered[0] = True
-                                meter.calls += local_meter.calls
-                                meter.usd += local_meter.usd
-                                meter.model_s += local_meter.model_s
-                        fut.set_exception(exc)
-
-                self._spec_act.append((len(pred_prompt), fut, metered))
-                spec_box.append((pred_prompt, pred_sig, fut))
-                threading.Thread(target=caller_ctx.run, args=(ask,), daemon=False).start()
+                spec_box.append(self._plan_early("\n\n".join(pred_msg), snap, task, meter, deadline, caller_ctx))
 
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history,
                                              on_still=_spec_start if can_spec else None)

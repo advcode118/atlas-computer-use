@@ -60,6 +60,25 @@ def test_images_are_only_loaded_for_a_picture():
     assert [asked(p, k) for p in (False, True) for k in ("image", "font", "media")] == ["no", "no", "no", "yes", "yes", "no"]
 
 
+def test_visitor_counters_are_not_application_scripts():
+    def allowed(url, page="https://example.com/", kind="script", **options):
+        web, did = Web(page, **options), []
+        web._allowed = lambda *_a, **_k: None
+        request = SimpleNamespace(resource_type=kind, url=url, method="GET", is_navigation_request=lambda: kind == "document",
+                                  headers={}, frame=SimpleNamespace(url=page, parent_frame=None))
+        _guard_for(web)(SimpleNamespace(request=request, abort=lambda: did.append(False), continue_=lambda **_k: did.append(True)))
+        return did[0]
+
+    tag = "https://www.googletagmanager.com/gtag/js?id=G-123"
+    assert not allowed(tag)
+    assert not allowed("https://region1.google-analytics.com/g/collect", kind="fetch")
+    assert allowed(tag, kind="document") and allowed(tag, commit_approved=True)
+    assert allowed(tag, page="https://www.googletagmanager.com/")
+    assert allowed("https://www.googletagmanager.com/gtm.js?id=GTM-123")
+    assert allowed("https://cdn.example.org/js/a.google-analytics.com/app.js")
+    assert allowed("https://notgoogle-analytics.com/app.js")
+
+
 def test_a_client_gets_one_too(tmp_path, shop):
     from compass.act_agent import AgentActions
     say, url = f"On {shop.url}/tall tell me the total", f"{shop.url}/tall"
