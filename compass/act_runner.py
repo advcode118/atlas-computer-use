@@ -19,7 +19,7 @@ import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
@@ -133,7 +133,7 @@ from compass.spend import AuthenticationError, BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
-from compass.guards import only_reads
+from compass.guards import DOES_FOR_YOU, OPENED_ACTS, _COMMIT, _DOES, only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -823,6 +823,94 @@ def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") ->
             leg_url = next_url
             prev_start = sp + 1
     return legs if len(legs) >= 2 else None
+
+
+_EXPLICIT_NAV_QUOTED = re.compile(
+    r"""^\s*(?:(?:please\s+|on\s+\S+,\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
+    r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
+    r"""["'`\u201c\u201d\u2018\u2019]([^"'`\u201c\u201d\u2018\u2019\n]{1,60})["'`\u201c\u201d\u2018\u2019]"""
+    r"""(?:\s+(?:link|page|tab|section|docs?|documentation|menu\s+item))?"""
+    r"""(?=\s*(?:[,.;!?]|\band\b|\bto\b|\bthen\b|$))""",
+    re.I,
+)
+_EXPLICIT_NAV_PLAIN = re.compile(
+    r"""^\s*(?:(?:please\s+|on\s+\S+,\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
+    r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
+    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)"""
+    r"""(?:\s+(?:link|page|section|tab|docs?|documentation))?"""
+    r"""(?=\s*(?:,\s*(?:then\s+)?|\s+and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b|\s+to\s+(?:find|see|check|read|get|view)\b|$))""",
+    re.I,
+)
+_EXPLICIT_NAV_BAD_TARGET = frozenset({"it", "this", "that", "link", "page", "first", "next", "previous", "result", "results", "the", "a", "an", "home", "here"})
+_EXPLICIT_NAV_FILE_HREF = re.compile(r"\.(?:pdf|csv|xlsx?|zip|tar|gz|tgz|docx?|pptx?|exe|dmg|pkg|msi|bin|iso|json|xml|txt)(?:$|[?#])", re.I)
+_EXPLICIT_NAV_UNSAFE_PATH = re.compile(r"/(?:add|buy|cart|checkout|logout|sign[-_]?out|delete|remove|cancel)(?:/|$)", re.I)
+
+
+def _explicit_nav_target(task: str) -> str:
+    """Extract an unambiguous explicitly named navigation target from the opening clause of ``task``, or ``""``."""
+    clean = squash(re.sub(r"https?://\S+", " ", task or ""))
+    if not clean:
+        return ""
+    m = _EXPLICIT_NAV_QUOTED.match(clean) or _EXPLICIT_NAV_PLAIN.match(clean)
+    if not m:
+        return ""
+    target = squash(m.group(1)).strip(" ,.;:!?")
+    target = re.sub(r"\s+(?:link|page|section|tab)$", "", target, flags=re.I).strip()
+    low = _low(target)
+    if not low or low in _EXPLICIT_NAV_BAD_TARGET or len(low) > 60:
+        return ""
+    if re.search(r"\b(?:and|or|then)\b", low):
+        return ""
+    return target
+
+
+def _match_explicit_nav_link(task: str, obs: dict[str, Any], start_url: str) -> dict[str, Any] | None:
+    """Resolve an explicit navigation target to a unique, visible, same-site, read-only link on ``obs``."""
+    target = _explicit_nav_target(task)
+    if not target:
+        return None
+    els = obs.get("els") or []
+    if obs.get("alerts") or any(e.get("in_dialog") for e in els):
+        return None
+    obs_url = str(obs.get("url") or start_url or "")
+    target_low = _low(target)
+    start_site = site_of(start_url or obs_url)
+    obs_site = site_of(obs_url)
+    if not start_site or (obs_site and obs_site != start_site):
+        return None
+    obs_path = _path_key(obs_url)
+    # Any non-link control with the exact same name makes the target ambiguous.
+    if any(e.get("role") != "link" and _low(e.get("name")) == target_low for e in els):
+        return None
+    matches: list[tuple[dict[str, Any], str]] = []
+    for e in els:
+        if e.get("role") != "link" or _low(e.get("name")) != target_low:
+            continue
+        if e.get("disabled") or e.get("in_dialog") or e.get("frame"):
+            return None
+        raw_href = str(e.get("href") or "").strip()
+        if not raw_href or raw_href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            return None
+        full_href = urljoin(obs_url, raw_href)
+        parsed = urlsplit(full_href)
+        if parsed.scheme not in ("http", "https") or site_of(full_href) != start_site:
+            return None
+        if _path_key(full_href) == obs_path:
+            return None
+        if _EXPLICIT_NAV_FILE_HREF.search(full_href) or _EXPLICIT_NAV_UNSAFE_PATH.search(parsed.path):
+            return None
+        if OPENED_ACTS.search(parsed.path) or commits_request("GET", full_href, True):
+            return None
+        name = str(e.get("name") or "")
+        if _COMMIT.match(name) or DOES_FOR_YOU.match(name) or _DOES.search(name):
+            return None
+        matches.append((e, full_href.partition("#")[0]))
+    if not matches:
+        return None
+    # Unique destination URL only; never guess between links to different pages.
+    if len({u for _, u in matches}) != 1:
+        return None
+    return matches[0][0]
 
 
 class ActionRunner:
@@ -2384,6 +2472,7 @@ class ActionRunner:
         last_noop_sig: tuple[Any, ...] | None = None
         noop_streak = 0
         pending_spec: tuple[str, tuple, Future] | None = None
+        fast_nav_tried = False
         for turn in range(self.max_turns):
             spec_cand, pending_spec = pending_spec, None
             deadline += self._take_waited()
@@ -2420,6 +2509,60 @@ class ActionRunner:
                     self._spec_waste += 1
                 trace.failure, trace.outcome = "external", "signed_out"
                 return {"ok": False, "why": sessions.locked(tab)}
+            if (
+                not fast_nav_tried
+                and turn == 0
+                and not prefix
+                and not plan
+                and not like
+                and not recorded
+                and not read_first
+                and not feedback
+                and not self.enable_vision
+                and spec_cand is None
+                and not tab.dialogs
+                and not tab.downloads
+                and not tab.sent
+                and tab.status() == 200
+                and not getattr(tab.session, "refresh", False)
+                and not getattr(tab.web, "_approved", False)
+                and not getattr(tab.web, "_state", None)
+                and not getattr(tab.web, "basic", None)
+                and not tab.account
+            ):
+                fast_nav_tried = True
+                nav_el = _match_explicit_nav_link(task, obs, url)
+                if nav_el is not None:
+                    batch_ok, stop = self._run_batch(
+                        tab,
+                        obs,
+                        [{"verb": "click", "el": nav_el["i"], "value": ""}],
+                        trace,
+                        recorded,
+                        history,
+                    )
+                    trace.turn(turn=0, fast_nav=True, steps=1, note=f"explicit nav -> {nav_el.get('name', '')}"[:120], ok=batch_ok)
+                    if stop:
+                        return stop
+                    if batch_ok:
+                        # Re-observe the destination page before Turn 0's LLM call so full max_turns remains available.
+                        try:
+                            t_obs2 = time.monotonic()
+                            obs = tab.observe()
+                            trace.record_phase("observe", time.monotonic() - t_obs2)
+                        except Exception as exc:  # noqa: BLE001
+                            if not tab.is_alive():
+                                trace.failure = "session_lost"
+                            else:
+                                trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
+                            break
+                        if why := turned_away(obs, tab.status()):
+                            trace.failure = "external"
+                            trace.outcome = "human_check"
+                            return {"ok": False, "why": why}
+                        if tab.locked():
+                            trace.failure, trace.outcome = "external", "signed_out"
+                            return {"ok": False, "why": sessions.locked(tab)}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # Two turns that only waited: wait here without more model calls.
                 # Only commit to the full 45s WAKE_S stall when the page shows active loading, navigation, waking text, or ticking updates.
