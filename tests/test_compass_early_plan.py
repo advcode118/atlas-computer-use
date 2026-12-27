@@ -76,7 +76,7 @@ def test_an_early_value_that_is_gone_is_never_an_answer(tmp_path, shop, page):  
 
 def test_a_click_goes_to_the_same_link_when_the_numbers_have_moved(tmp_path, shop, page):  # noqa: F811
     page("/list", KEEP + f"<div id=x></div><a href='/one'>Kettle</a> <a href='/two'>Toaster</a>{FILLER}"
-         "<script>setTimeout(() => x.innerHTML = '<a href=/ad>Our newest</a> <a href=/ad2>Careers</a>', 200)</script>")
+         "<script>setTimeout(() => x.innerHTML = '<a href=/ad aria-label=Newest style=display:inline-block;width:9px;height:9px></a> <a href=/ad2 aria-label=Careers style=display:inline-block;width:9px;height:9px></a>', 200)</script>")
     page("/one", "<p>Colour: red</p>")
     page("/two", "<p>Colour: blue</p>")
     page("/ad", "<p>Colour: wrong</p>")
@@ -115,15 +115,29 @@ def obs(lines, *els, **kw):
 
 def test_what_counts_as_drift():
     many = [f"line {n}" for n in range(100)]
-    ask = lambda early, now, task="the price of the kettle": drifted(early, now, task, ["price", "kettle"])  # noqa: E731
-    assert not ask(obs(many, "a"), obs([*many, "12 online"], "a", "b"))
-    assert ask(obs(many), obs(many[:60]))
-    assert ask(obs(many), obs([many[1], many[0], *many[2:]])) and ask(obs(many, "a", "b"), obs(many, "b", "a"))
+    ask = lambda early, now: drifted(early, now, ["price", "kettle"])  # noqa: E731
+    assert not ask(obs(many, "a"), obs(many, "a", "b"))
+    assert ask(obs(many), obs([*many, "12 online"])) and ask(obs(many), obs([many[1], many[0], *many[2:]]))
+    assert ask(obs(["Plus: 20", "Pro: 20", "20", "20"]), obs(["Plus: 20", "Pro: 20", "20"]))  # a line that is there twice
+    assert ask(obs(many, "a", "b"), obs(many, "b", "a")) and ask(obs(many), obs(many, "Price list"))
     assert ask(obs(many), obs(many, alerts=["Sold out"])) and ask(obs(many), {**obs(many), "url": "https://x.org/b"})
     assert ask(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]})
-    assert ask(obs(many), obs([*many, "Price: free"])) and ask(obs(many), obs(many, "Price list"))
-    for task in ("the department of the first result", "the cheapest kettle", "who is 2nd?"):  # another one may have come before it
-        assert ask(obs(many, "a", "b"), obs(many, "c", "a", "b"), task)
+
+
+def test_a_click_is_chosen_again_when_another_thing_fits_by_then(tmp_path, shop, page):  # noqa: F811
+    page("/kettles", KEEP + FILLER + "<h1>Kettles</h1><article><a href='/alto'>Alto</a><p id=a>$40</p></article><article><a href='/nova'>Nova</a><p id=b>$60</p></article>"
+         "<script>setTimeout(() => { a.innerText = '$65'; b.innerText = '$35' }, 200)</script>")
+    page("/alto", "<p>Colour: red</p>")
+    page("/nova", "<p>Colour: blue</p>")
+
+    def say(t):
+        for x in ("red", "blue"):
+            if f"Colour: {x}" in t:
+                return result(x, f"Colour: {x}")
+        return {"steps": [{"verb": "click", "el": number(t, "Alto" if "$40" in t else "Nova"), "value": ""}]}
+    e = eng(tmp_path, Model(say))
+    assert e.act("What colour is the kettle under $50?", f"{shop.url}/kettles", fallback=False).answer == "blue"
+    e.close()
 
 
 @pytest.mark.parametrize("was,late,task", [
@@ -147,7 +161,7 @@ def test_what_is_carried_over():
     assert carried_over(step(0), near(("Search", "Choose version")), near(("Menu", ""), ("Search", "3.11")))["json"]["then"]["steps"][0]["el"] == 1
     assert carried_over(step(0), near(("Buy", "Mug"), ("Buy", "Pot")), near(("Buy", "Pot"), ("Buy", "Cup"))) is None
     done = {"json": {"then": result("1", "1")}}
-    assert carried_over(done, a, b) is done and carried_over(done, obs(["1"]), obs(["1", "12 online"])) is None
+    assert carried_over(done, a, b) is done
 
 
 def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  # noqa: F811
@@ -247,3 +261,28 @@ def test_a_saved_table_is_read_by_its_own_column_and_name(tmp_path, shop, page, 
     r = ask("Beta")
     assert (r.answer == "20" and r.model_calls == 0) if not after else r.status != "verified", (r.status, r.answer)
     e.close()
+
+
+def test_two_tables_of_one_name_in_two_parts_of_a_page(tmp_path, shop, page):  # noqa: F811
+    part = lambda name, *rows: f"<h2>{name}</h2><table><caption>Settings</caption><tr><th>Setting</th><th>Default</th><th>Owner</th></tr>" + "".join(  # noqa: E731
+        "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
+    page("/both", part("Production", ("Alpha", 10, "A"), ("beta", 20, "D")) + part("Staging", ("Alpha", 10, "A"), ("Beta", 99, "B")))
+    model = Model(lambda t: {"answer": "10", "evidence": next(x for x in t.split("\n") if "Alpha" in x and "10" in x), "params": ["setting=Alpha"]}
+                  if "setting Alpha" in t else {"impossible": "not here"}, 0)
+    e = eng(tmp_path, model)
+    got = [e.act(f"In the Production table, what is the Default for setting {x}?", f"{shop.url}/both", fallback=False).answer for x in ("Alpha", "Beta")]
+    assert got == ["10", "20"]
+    e.close()
+
+
+def test_a_page_whose_name_ends_in_page(tmp_path, shop, page):  # noqa: F811
+    page("/home", f"<h1>Shop</h1><a href='/status'>Status</a> <a href='/status-page'>Status Page</a>{FILLER}")
+    page("/status", "<p>Last updated: May 10</p>")
+    page("/status-page", "<p>Last updated: May 15</p>")
+    say = lambda t: result("May 15", "Last updated: May 15") if "May 15" in t else result("May 10", "Last updated: May 10") if "May 10" in t else {  # noqa: E731
+        "steps": [{"verb": "click", "el": number(t, "Status Page"), "value": ""}]}
+    for n, task in enumerate(("Open the Status Page link. When was it last updated?", "Open Status Page and tell me when it was last updated")):
+        (tmp_path / str(n)).mkdir()
+        e = eng(tmp_path / str(n), Model(say, 0))
+        assert e.act(task, f"{shop.url}/home", fallback=False).answer == "May 15"
+        e.close()

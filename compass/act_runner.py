@@ -320,8 +320,6 @@ A_PICK = re.compile(
     r"\b(?:most|least|best|worst|top|(?!(?:interest|request|forest|harvest|digest|contest|invest|suggest)\b)\w{3,}est|"
     r"(?<!the )\w+er\b[^.?]* than)\b", re.I)
 
-A_PLACE = re.compile(r"\b(?:first|second|third|last|next|previous|top|bottom|newest|latest|oldest|\d+(?:st|nd|rd|th))\b", re.I)
-
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
@@ -881,7 +879,6 @@ def _explicit_nav_target(task: str) -> str:
         if "rest" in plain.groupdict() and not _EXPLICIT_NAV_REST_OK.match(plain.group("rest") or ""):
             return ""
         target = squash(plain.group(1)).strip(" ,.;:!?")
-        target = re.sub(r"\s+(?:link|page|section|tab)$", "", target, flags=re.I).strip()
     low = _low(target)
     if not low or low in _EXPLICIT_NAV_BAD_TARGET or len(low) > 60:
         return ""
@@ -944,6 +941,8 @@ def _match_explicit_nav_link(
     # Any non-link control with the exact same name makes the target ambiguous.
     if any(e.get("role") != "link" and _low(e.get("name")) == target_low for e in els):
         return None
+    if any(re.fullmatch(re.escape(target_low) + r" (?:link|page|section|tab)", _low(e.get("name"))) for e in els):
+        return None  # "Status" and "Status Page": which one is meant?
     cands = [e for e in els if e.get("role") == "link" and _low(e.get("name")) == target_low]
     if not cands:
         return None
@@ -994,33 +993,25 @@ def _identity(e: dict[str, Any]) -> tuple:
     return tuple(e.get(k) or "" for k in ("role", "name", "href", "near", "value", "checked", "disabled", "in_dialog", "frame", "invalid"))
 
 
-def _shown_of(o: dict[str, Any]) -> tuple[list[str], list[tuple]]:
-    """The different lines and controls of a page, in order."""
-    return list(dict.fromkeys(_low(x) for x in str(o.get("text") or "").split("\n") if x.strip())), list(dict.fromkeys(_identity(e) for e in o.get("els") or []))
-
-
-def drifted(early: dict[str, Any], now: dict[str, Any], task: str, words: list[str]) -> bool:
+def drifted(early: dict[str, Any], now: dict[str, Any], words: list[str]) -> bool:
     """Has the page changed, since a question was asked about it, in a way that could change the reply? It has when it is at another
-    address, says something new to the user, has or lost a dialog, is a third different, shows what stood there in another order,
-    or when any line or control that came, went or changed has a word of the task. For the first or the cheapest one: when anything changed."""
+    address, says anything else than it did, has or lost a dialog, or has other controls: many, in another order, or one with a word
+    of the task. What is left may differ: a box that was drawn, a control that says nothing of the task."""
     if any((early.get(k) or []) != (now.get(k) or []) for k in ("url", "alerts", "tabs", "downloads")):
         return True
-    pick = A_PLACE.search(task) or A_PICK.search(task)
+    said = [[squash(x) for x in str(o.get("text") or "").split("\n") if x.strip()] for o in (early, now)]
+    if said[0] != said[1]:
+        return True
+    was, are = (list(dict.fromkeys(_identity(e) for e in o.get("els") or [])) for o in (early, now))
+    other = set(was) ^ set(are)
     about = re.compile(r"(?<![^\W_])(?:" + "|".join(map(re.escape, words)) + ")") if words else None
-    for was, are in zip(_shown_of(early), _shown_of(now), strict=True):
-        old, new = set(was), set(are)
-        other = old ^ new
-        if pick and other or len(other) > max(8, len(are) // 3) or [x for x in was if x in new] != [x for x in are if x in old]:
-            return True
-        if any(isinstance(x, tuple) and x[7] or about and about.search(x if isinstance(x, str) else _low(f"{x[1]} {x[4]}")) for x in other):
-            return True
-    return False
+    return len(other) > max(8, len(are) // 3) or [x for x in was if x not in other] != [x for x in are if x not in other] or any(
+        x[7] or about and about.search(_low(f"{x[1]} {x[4]}")) for x in other)
 
 
 def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any]) -> dict[str, Any] | None:
     """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when it uses an
-    element that is not there just the same, says that the page cannot do it, which may no longer hold, or is a result and the
-    page now says anything else than it did.
+    element that is not there just the same, or says that the page cannot do it, which may no longer hold.
     A result is held against the live page after this, like any other."""
     data = reply.get("json") or {}
     then = data.get("then") or data
@@ -1043,8 +1034,7 @@ def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, An
             st = {**st, "el": are[was.index(i)]}
         steps.append(st)
     if not steps:
-        lines, lines_now = (set(_shown_of(o)[0]) for o in (early, now))
-        return reply if lines == lines_now else None  # "40 USD" may still stand there next to "Now 25 USD"
+        return reply
     return {**reply, "json": {**data, "then": {**then, "steps": steps}} if "then" in data else {**data, "steps": steps}}
 
 
@@ -2872,7 +2862,7 @@ class ActionRunner:
             if spec_cand is not None:
                 spec_prompt, spec_obs, cand_fut = spec_cand
                 same = spec_prompt == prompt_text and self._el_sig(spec_obs) == self._el_sig(obs)
-                if vision_meta is None and (same or not drifted(spec_obs, obs, task, tab.words)):
+                if vision_meta is None and (same or not drifted(spec_obs, obs, tab.words)):
                     spec_future = cand_fut
                     used_spec = True
                 else:

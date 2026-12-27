@@ -771,17 +771,15 @@ _CELLS = r"""
   const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
   const tableSig = (t, grid, heads) => {
     const cap = t.querySelector(':scope > caption');
-    let label = cap ? plain(cap.innerText) : plain(t.getAttribute('aria-label') || '');
-    if (!label) {
-      let cur = t;
-      for (let hops = 0; cur && cur !== document.body && hops < 4; hops++, cur = cur.parentElement) {
-        for (let p = cur.previousElementSibling; p; p = p.previousElementSibling) {
-          if (p.matches('h1,h2,h3,h4,h5,h6,[role=heading]') && vis(p)) { label = plain(p.innerText).slice(0, 80); break; }
-          if (p.matches('table,[role=table],[role=grid]')) break;
-        }
-        if (label) break;
+    const own = cap ? plain(cap.innerText) : plain(t.getAttribute('aria-label') || '');
+    let over = '';  // the heading of its part of the page: two parts may each have a table "Settings"
+    for (let cur = t, hops = 0; cur && cur !== document.body && hops < 4 && !over; hops++, cur = cur.parentElement) {
+      for (let p = cur.previousElementSibling; p; p = p.previousElementSibling) {
+        if (p.matches('h1,h2,h3,h4,h5,h6,[role=heading]') && vis(p)) { over = plain(p.innerText).slice(0, 80); break; }
+        if (p.matches('table,[role=table],[role=grid]') && !own) break;
       }
     }
+    const label = [over, own].filter(Boolean).join(' / ');
     const hdrs = grid.filter((_, i) => heads[i]).flat().filter(Boolean).map(e => plain(e.innerText)).filter(Boolean);
     return (label || '') + '|' + [...new Set(hdrs)].slice(0, 12).join(',');
   };
@@ -803,7 +801,7 @@ _CELLS = r"""
           // the cells of its row that say just ``v``, each with the column it stands in: by its heading, or by its number if it has none
           const saying = v => row.flatMap((e, j) => !e || e === c || row.indexOf(e) !== j || !has(new Set([plain(e.innerText)]), v) ? [] :
             [[grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[j]).filter(Boolean).map(h => plain(h.innerText)).filter(Boolean).join('/') || '#' + j, e]]);
-          out.push([c, left, over, sig, rowCells, saying]); }); }); }
+          out.push([c, left, over, sig, rowCells, saying, t]); }); }); }
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
@@ -817,7 +815,8 @@ CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const want 
     for (const r of names) for (const [by] of saying(values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
   }
   return out; }"""
-READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ let at = cells().filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
+READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ const all = cells(); let at = all.filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
+  if (sig && new Set(all.filter(x => x[3] === sig).map(x => x[6])).size > 1) return null;  // two tables that nothing tells apart
   if (by) {
     at = at.flatMap(([c, , , , , saying]) => saying(row).filter(([k]) => k === by).map(([, e]) => [c, norm(e.innerText) === norm(row)]));
     if (at.some(([, just]) => just)) at = at.filter(([, just]) => just);  // "word" and "WORD"
@@ -2937,7 +2936,7 @@ class Tab:
                     seen.add(key)
                     good.append((r, h, tsig, by))
             if len(good) > 1 and len({(g[0], _low(g[1])) for g in good}) == 1:  # the same row in two tables: the one that the task names
-                good = [g for g in good if (label := plain(g[2].partition("|")[0])) and f" {label} " in asks] if len({g[2] for g in good}) > 1 else good
+                good = [g for g in good if any(f" {plain(x)} " in asks for x in g[2].partition("|")[0].split(" / ") if plain(x))] if len({g[2] for g in good}) > 1 else good
                 if len(good) > 1:  # the name stands in two columns: the one that the task names
                     good = [g for g in good if plain(g[3]) and f" {plain(g[3])} " in asks]
             if len(good) == 1:
