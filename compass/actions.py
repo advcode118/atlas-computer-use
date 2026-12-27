@@ -764,7 +764,7 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
       if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;
 }"""
-# A cell known by what heads its row and its column: [cell, row's words, column's words, tableSig, rowIndex] for every table, spans counted.
+# A cell known by what heads its row and its column: [cell, row's words, column's words, the table's signature, whether it was read whole, who else in the row says a value, table, row, its heads] for every table, spans counted.
 _CELLS = r"""
   const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
   const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
@@ -783,8 +783,9 @@ _CELLS = r"""
     return (label || '') + '|' + [...new Set(hdrs)].slice(0, 12).join(',');
   };
   const cells = () => { const out = [];
-    for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) {
-      const rows = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 400), grid = rows.map(() => []);
+    const tables = every('table,[role=table],[role=grid]').filter(vis);
+    for (const t of tables.slice(0, 40)) {
+      const all = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t), rows = all.slice(0, 400), whole = all.length <= 400 && tables.length <= 40, grid = rows.map(() => []);
       rows.forEach((r, y) => { let x = 0; for (const c of r.querySelectorAll('td,th,[role=cell],[role=gridcell],[role=columnheader],[role=rowheader]')) {
         if (c.closest('tr,[role=row]') !== r) continue; while (grid[y][x]) x++;
         const w = Math.min(c.colSpan || 1, 60), h = Math.min(c.rowSpan || 1, rows.length - y);
@@ -793,39 +794,55 @@ _CELLS = r"""
       const heads = rows.map((r, y) => y === 0 || !!r.closest('thead') || grid[y].length > 1 && grid[y].every(head));
       const sig = tableSig(t, grid, heads);
       grid.forEach((row, y) => { if (heads[y]) return;
-        const rowCells = [...new Set(row.slice(1).filter(c => c && c !== row[0] && vis(c)))];
         row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
           const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
           const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
           // the cells of its row that say just ``v``, each with the column it stands in: by its heading, or by its number if it has none
           const saying = v => row.flatMap((e, j) => !e || e === c || !vis(e) || row.indexOf(e) !== j || !has(new Set([plain(e.innerText)]), v) ? [] :
             [[grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[j]).filter(Boolean).map(h => plain(h.innerText)).filter(Boolean).join('/') || '#' + j, e]]);
-          out.push([c, left, over, sig, rowCells, saying, t, row]); }); }); }
+          out.push([c, left, over, sig, whole, saying, t, row, heads]); }); }); }
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
   for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && has(left, values[r]) && has(over, values[c])) return {row: r, col: c};
   return null; }"""
-CROSS_FIXED_JS = "([answer, values, task]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer), all = cells();
-  const words = x => ' ' + (norm(x).toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).join(' ') + ' ';
-  const at = all.filter(([c]) => plain(c.innerText) === want && vis(c)), names = Object.keys(values), out = [];
-  for (const [cell, left, over, sig, rowCells, saying, t, row] of at) {
-    const dupInRow = rowCells.filter(x => x !== cell && plain(x.innerText) === want).length > 0;
-    if (dupInRow) continue;
-    for (const r of names) for (const [by, key] of saying(values[r])) {
-      // "In Production, ... Alpha": the task goes by another cell of the row as well, which a saved row and column would forget
-      const rest = words(task).split(words(values[r])).join('  ');
-      if (row.some(e => e && e !== cell && e !== key && words(e.innerText).trim() && rest.includes(words(e.innerText)))) continue;
-      if (new Set(all.filter(x => x[6] === t && x[5](values[r]).some(([k]) => k === by)).map(x => x[7])).size > 1) continue;  // several rows of that name, even if they say the same today
-      for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
+CROSS_FIXED_JS = "([answer, values, task, common]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer), all = cells(), names = Object.keys(values), out = [];
+  const list = x => norm(x).toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [], words = x => ' ' + list(x).join(' ') + ' ', dull = new Set(common);
+  const labels = sig => sig.split('|')[0].split(' / ').filter(x => list(x).length);
+  for (const r of names) {
+    const rest = words(task).split(words(values[r])).join('  '), asked = new Set(list(rest).filter(w => w.length > 2 && !dull.has(w)));
+    const has_it = all.filter(x => x[5](values[r]).length), tables = new Set(has_it.map(x => x[6]));
+    const named = new Set(all.filter(x => labels(x[3]).some(l => rest.includes(words(l)))).map(x => x[6]));
+    for (const [cell, , over, sig, whole, saying, t, row] of has_it) {
+      if (plain(cell.innerText) !== want || !vis(cell) || !whole) continue;
+      if (named.size ? !named.has(t) : tables.size > 1) continue;  // it is asked of another table, or of one of several and nobody knows which
+      if (row.some(e => e && e !== cell && plain(e.innerText) === want)) continue;  // two cells of the row say it: which column is meant?
+      for (const [by, key] of saying(values[r])) {
+        // "In Portland, ... Kettle", in the row "Portland Downtown | Kettle": the task goes by another cell as well, which a saved row and column would forget
+        const heads = new Set(all.filter(x => x[6] === t).flatMap(x => [...x[2]]).flatMap(list));
+        if (row.some(e => { if (!e || e === cell || e === key) return false; const w = list(e.innerText); return w.length <= 8 && w.some(x => asked.has(x) && !heads.has(x)) || w.length && rest.includes(words(e.innerText)); })) continue;
+        if (new Set(all.filter(x => x[6] === t && x[5](values[r]).some(([k]) => k === by)).map(x => x[7])).size > 1) continue;  // several rows of that name, even if they say the same today
+        for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
+      }
     }
   }
   return out; }"""
 READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ const all = cells(); let at = all.filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
   if (sig && new Set(all.filter(x => x[3] === sig).map(x => x[6])).size > 1) return null;  // two tables that nothing tells apart
-  if (by) at = at.filter(([, , , , , saying]) => saying(row).some(([k]) => k === by));  // "word" and "WORD" are two rows: the model has to tell them apart
+  if (by) at = at.filter(([, , , , whole, saying]) => whole && saying(row).some(([k]) => k === by));
+  if (by && new Set(at.map(x => x[7])).size > 1) return null;  // two rows of that name ("word" and "WORD"): the model has to tell them apart
   const got = new Set(at.map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
+# The rows that have a cell the task names, with the heading and the head row of their own table: [heading, heads, row], the longest names first.
+NAMED_ROWS_JS = "task => {" + _PRELUDE + _CELLS + """ const list = x => norm(x).toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [], words = x => ' ' + list(x).join(' ') + ' ', asks = words(task), out = [];
+  const seen = new Set();
+  for (const [c, , , sig, , , t, row, heads] of cells()) { if (seen.has(row)) continue; seen.add(row);
+    const said = Math.max(0, ...row.filter(e => e && /\\p{L}/u.test(e.textContent) && norm(e.textContent).length > 1 && asks.includes(words(e.textContent)) && vis(e)).map(e => norm(e.textContent).length));
+    if (!said) continue;
+    const trs = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t), me = c.closest('tr,[role=row]'), at = trs.indexOf(me);
+    const head = trs.slice(0, at).filter((_, i) => heads[i]).pop();
+    if (head) out.push([said, sig.split('|')[0], norm([...head.children].map(e => e.innerText).join(' | ')).slice(0, 300), norm(me.innerText).slice(0, 600)]); }
+  return out.sort((a, b) => b[0] - a[0]).slice(0, 6).map(x => x.slice(1)); }"""
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
 _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+|(?<=[\p{L}\p{N}])\+/gu) || [];  // the "S24+" is no "S24"
@@ -1090,8 +1107,6 @@ def task_words(task: str) -> list[str]:
     return [w for w in dict.fromkeys(words) if w not in _PLAIN][:20]
 
 
-READABLE_S = 0.04  # the text of a page just opened was the same at two looks in a row
-VIEW_S = 0.1  # another view of the same document: the address changes a moment before the text does
 def _path_key(url: str) -> str:
     """Address without scheme, host, fragment; the query is kept (it is often the state)."""
     p = urlsplit(url or "")
@@ -1712,9 +1727,7 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False,
-                 opening: Callable[[Tab, dict[str, Any]], None] | None = None, words: list[str] | None = None):
-        """``opening``: is shown the page once, as soon as it can be read."""
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False):
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
@@ -1759,7 +1772,8 @@ class Tab:
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
-        self.words: list[str] = list(words or [])  # what the task is about: on a crowded page the controls it names are listed
+        self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
+        self.asks = ""  # the task itself: the rows of a long table that it names are shown
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
         self._visual_leases: list[VisualLease] = []  # live leases for canvas/svg regions from last observe()
@@ -1771,7 +1785,7 @@ class Tab:
             ctx = self.session._own_context or self.session._tab.context
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
-        self.settle(most_s=6.0, quiet_ms=300, on_still=(lambda snap: opening(self, snap)) if opening else None)
+        self.settle(most_s=6.0, quiet_ms=300)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
             with contextlib.suppress(Exception):
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
@@ -2092,6 +2106,9 @@ class Tab:
         about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
         obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
         obs["words"] = self.words
+        if self.asks and len(obs["text"]) > TEXT_CHARS:
+            with contextlib.suppress(Exception):
+                obs["named"] = tab.evaluate(NAMED_ROWS_JS, self.asks)
         if self.dialogs:
             obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
         if self.downloads or self._coming or self._lost:
@@ -2273,7 +2290,6 @@ class Tab:
             last, since, text_since = None, time.monotonic(), time.monotonic()
             begun = since
             speculated = False
-            origin = self._was[3] if self._was else None
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy is not None and busy.leaving():
@@ -2295,10 +2311,6 @@ class Tab:
                 if now_sig != last:
                     last, since = now_sig, t
                 still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
-                # a page just opened can mostly be read long before it is at rest, and nothing is done with what is thought of it until it is
-                ask_s = STILL_S
-                if now_sig and now_sig[1] >= 200 and busy is not None and not busy.loading(site):
-                    ask_s = READABLE_S if now_sig[3] != origin else VIEW_S if self._was and _path_key(now_sig[0]) != _path_key(self._was[0]) else STILL_S
                 was = self._was  # another view of the same document, with most of the text gone: the new one is on its way
                 bare = was and now_sig and now_sig[3] == was[3] and now_sig[0].partition("#")[0] != was[0].partition("#")[0] and now_sig[1] < was[1] / 3
                 empty = now_sig and now_sig[1] < 20 and not (plain and now_sig[1]) and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))
@@ -2307,7 +2319,7 @@ class Tab:
                 elif leaving:
                     pass  # the site has not answered yet
                 elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
-                    if on_still is not None and not speculated and still >= ask_s and not self._pending:
+                    if on_still is not None and not speculated and still >= STILL_S and not self._pending:
                         speculated = True
                         with contextlib.suppress(Exception):
                             on_still(self._observe_on(tab, mark=False))
@@ -2316,7 +2328,7 @@ class Tab:
                     self._was = now_sig or self._was
                     self._plain_settled_origin = float(now_sig[3]) if (plain and now_sig) else None
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
-                elif on_still is not None and not speculated and still >= ask_s and not self._pending:
+                elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
                     speculated = True
                     with contextlib.suppress(Exception):
                         on_still(self._observe_on(tab, mark=False))
@@ -2919,7 +2931,7 @@ class Tab:
                 return got
             if not values or not task:
                 return None
-            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values, task])) or []
+            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values, task, sorted(_PLAIN)])) or []
             param_vals = {_low(v) for v in values.values() if v}
             good: list[tuple[str, str, str, str]] = []
             seen: set[tuple[str, str, str, str]] = set()
@@ -3390,36 +3402,7 @@ def _rows_of_days(els: list[dict]) -> dict[int, int]:
     return rows
 
 
-def named_rows(text: str, shown: str, task: str, most: int = 1200) -> list[str]:
-    """Rows of the tables on a long page that have a cell which the task names, each table's under its head row: those not ``shown`` yet."""
-    lines, asks, shown = text.split("\n"), squash(_low(task)), squash(shown)
-    found: list[tuple[int, int]] = []
-    for i, x in enumerate(lines):
-        if "\t" in x and squash(x) not in shown:
-            cells = [y for y in (squash(_low(z)) for z in x.split("\t")) if len(y) > 1 and re.search(r"[^\W\d_]", y)]
-            if said := [len(y) for y in cells if re.search(r"(?<![\w-])" + re.escape(y) + r"(?![\w-])", asks)]:
-                found.append((-max(said), i))
-    tabs = [x.count("\t") for x in lines]
-
-    def row(k: int, wide: int) -> str:  # a cell of several lines: the rest of its row comes after them
-        end = k + 1
-        while sum(tabs[k:end]) < wide and end < min(len(lines), k + 8):
-            end += 1
-        return squash(" ".join(lines[k:end]))[:600]
-    out: dict[int, str] = {}
-    for _, i in sorted(found)[:6]:
-        wide = max(tabs[max(0, i - 40):i + 40])
-        top = i
-        while (up := next((k for k in range(top - 1, max(-1, top - 8), -1) if tabs[k]), None)) is not None:
-            top = up
-        for k in (top, i):
-            if k not in out and sum(map(len, out.values())) < most:
-                out[k] = row(k, wide if k == i else 0)
-    return [out[k] for k in sorted(out)]
-
-
-def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS,
-                       task: str = "") -> str:
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
     neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
     Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
@@ -3513,8 +3496,12 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         suffix = "\n…(truncated for prompt budget)"
         text_body = text_body[:max(0, remaining - len(suffix))] + suffix
     out.append(text_body)
-    if task and len(text) > max_text and (rows := named_rows(text, text_body, task)):
-        out.append("ROWS FURTHER DOWN THAT THE TASK NAMES, each table's under its head row:\n" + "\n".join(rows))
+    shown, room = squash(text_body), max_total - sum(len(x) + 1 for x in out) - 100
+    for label, head, row in obs.get("named") or []:  # what a table far down says of the thing that the task names
+        said = f'ROW OF THE TABLE {says(label)} (columns: {head}):\n{row}'
+        if row not in shown and len(said) < room:
+            out.append(said)
+            room -= len(said) + 1
     return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
 
 

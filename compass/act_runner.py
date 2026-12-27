@@ -1045,19 +1045,9 @@ class ActionRunner:
                 trace.failure, trace.outcome = "known_stuck", "skipped"
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason="Compass got stuck on a task like this here")
-            early_box: list[tuple[str, dict, Future]] = []
-            ctx = contextvars.copy_context()
-
-            def opening(page: Tab, snap: dict[str, Any]) -> None:
-                if page.status() == 200 and not (page.session.refresh or page.locked() or turned_away(snap, 200) or page.dialogs or page.downloads):
-                    early_box.append(self._ask_ahead([*self._head(task, url), render_observation(snap, task=task)], snap, task, meter, deadline, ctx))
-
             try:
                 t_open = time.monotonic()
-                if self._ahead or like or login or basic or self.enable_vision or self.picture or not self.max_turns:
-                    tab = self._open(web, url)
-                else:
-                    tab = Tab(web, url, download_dir=self.download_dir, opening=opening, words=task_words(task))
+                tab = self._open(web, url)
                 if login is not None:
                     tab.account = login.account or login.name
                 trace.open_s = trace.at()
@@ -1070,7 +1060,7 @@ class ActionRunner:
                                               reason=f"could not open the start page: {not_opened(exc)}")
             if gone := ended():
                 return gone
-            out = self._cold(tab, task, url, trace, meter, deadline, like=like, asked_ahead=early_box[0] if early_box else None)
+            out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 t_learn = time.monotonic()
                 learned = learn and self._learn(task, url, site, key, out)
@@ -1797,7 +1787,7 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
                 return tab, False, "off_route", None, "", skill
             follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
-                step["after"]["url"], tab.url(), values)
+                step["after"]["url"], tab.state()[0], values)
             if info.get("branch") is not None:
                 skill = twins[info["branch"]]  # carry on along the branch the page took
                 trace.steps[-1]["branch"] = skill["skill_id"]
@@ -1807,8 +1797,7 @@ class ActionRunner:
             trace.sent = list(tab.sent)
             return tab, True, "", None, "", skill
         reacted = True
-        cur_path = _path_key(tab.url())
-        if not (skill.get("answer") or {}).get("fresh") and cur_path == _path_key(tab.start_url) and any(
+        if not (skill.get("answer") or {}).get("fresh") and _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(
                 s["verb"] in ("fill", "choose") for s in skill["steps"]):
             # The answer may already have stood on the start page (a list that gets filtered, perhaps a moment after the
             # typing): it counts only once the page has answered what was typed, and has come to rest.
@@ -1818,7 +1807,7 @@ class ActionRunner:
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
         trace.sent = list(tab.sent)
         if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
-            if not (not skill["steps"] and tab.is_plain_unchanged()):
+            if skill["steps"] or not tab.is_plain_unchanged():
                 tab.brisk = False
                 tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
@@ -1841,7 +1830,7 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
-        typed = _path_key(tab.url()) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
+        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
@@ -2269,11 +2258,11 @@ class ActionRunner:
             table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows_}
             tab.table = several.as_data(table)
             return several.in_words(table), line, "table"
-        if cross := spec.get("cross"):  # "18 to 20" over the column (or fixed column header), "April 2025" before the row
+        if cross := spec.get("cross"):  # "18 to 20" over the column, "April 2025" before the row; or a column that every such task names
             row = str(values.get(cross["row"]) or "")
-            col = str(cross["col_fixed"]) if "col_fixed" in cross else str(values.get(cross["col"]) or "")
-            tsig = _low(fill_in(str(cross.get("table") or ""), values))
-            got = tab.read_cross(row, col, tsig, str(cross.get("by") or "")) if row and col else None
+            col = str(cross.get("col_fixed") or values.get(cross.get("col")) or "")
+            table = _low(fill_in(str(cross.get("table") or ""), values))
+            got = tab.read_cross(row, col, table, str(cross.get("by") or "")) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
         answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
@@ -2366,49 +2355,9 @@ class ActionRunner:
 
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
 
-    @staticmethod
-    def _head(task: str, url: str) -> list[str]:
-        return [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
-
-    def _ask_ahead(self, msg: list[str], snap: dict[str, Any], task: str, meter, deadline: float, ctx: contextvars.Context) -> tuple[str, dict, Future]:
-        """Ask for the next steps while the page still comes to rest. ``_cold`` uses the reply only if it holds for the page at rest."""
-        from compass.engine import _Meter
-
-        prompt = "\n\n".join(msg)
-        fut: Future = Future()
-        metered = [False]
-
-        def ask() -> None:
-            local_meter = _Meter()
-
-            def count() -> None:
-                with meter.lock:
-                    if not metered[0]:
-                        metered[0] = True
-                        meter.calls += local_meter.calls
-                        meter.usd += local_meter.usd
-                        meter.model_s += local_meter.model_s
-            try:
-                res = self.eng._call_llm(
-                    local_meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": prompt}],
-                    max_out=4000, effort=self.effort, tag="act", deadline=deadline,
-                    most_s=TABLE_S if several.asked(task) else TURN_S,
-                    json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True,
-                )
-                count()
-                fut.set_result(res)
-            except Exception as exc:  # noqa: BLE001
-                count()
-                fut.set_exception(exc)
-
-        self._spec_act.append((len(prompt), fut, metered))
-        threading.Thread(target=ctx.run, args=(ask,), daemon=False).start()
-        return prompt, snap, fut
-
     def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None,
-              asked_ahead: tuple[str, dict, Future] | None = None) -> dict[str, Any]:
-        self._task, tab.words, tab.brisk = task, task_words(task), False
+              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
+        self._task, tab.words, tab.asks, tab.brisk = task, task_words(task), task, False
         if not prefix:
             tab.kept = []
         tab.peeked = []
@@ -2438,25 +2387,7 @@ class ActionRunner:
         again = False  # a page that never finished loading was opened once more
         last_noop_sig: tuple[Any, ...] | None = None
         noop_streak = 0
-        pending_spec = asked_ahead
-
-        def plan_ahead(box: list, ctx: contextvars.Context, snap: dict[str, Any], pred_row: dict[str, Any] | None, url_before: str) -> None:
-            if box or self._spec_waste >= MAX_SPEC_WASTE:
-                return
-            if turned_away(snap, tab.status()) or tab.locked() or deadline - time.monotonic() < 10:
-                return
-            if pred_row is None:
-                pred_hist = list(history)  # already appended to history (e.g. post-fill settle)
-            else:
-                snap_url = str(snap.get("url") or "")
-                pred_hist = [*history, f"- {_describe(pred_row)} -> ok" + (f"; now at {snap_url}" if snap_url and snap_url != url_before else "")]
-            box.append(self._ask_ahead([
-                *self._head(task, url),
-                *([hint] if hint else []),
-                "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
-                *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
-                render_observation(snap, task=task),
-            ], snap, task, meter, deadline, ctx))
+        pending_spec: tuple[str, tuple, Future] | None = None
         for turn in range(self.max_turns):
             spec_cand, pending_spec = pending_spec, None
             deadline += self._take_waited()
@@ -2546,7 +2477,7 @@ class ActionRunner:
                     self._spec_waste += 1
                 trace.failure = "stuck"
                 break
-            msg = self._head(task, url)
+            msg = [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
             if hint:
                 msg.append(hint)
             if history:
@@ -2561,7 +2492,7 @@ class ActionRunner:
                 feedback = ""
             if tab.peeked:
                 msg.append(_render_peeked(tab.peeked, tab.words, obs_text))
-            msg.append(render_observation(obs, task=task))
+            msg.append(render_observation(obs))
             prompt_text = "\n\n".join(msg)
             vision_meta: dict[str, Any] | None = None
             user_content: Any = prompt_text
@@ -2577,16 +2508,17 @@ class ActionRunner:
             used_spec = False
             spec_future: Future | None = None
             if spec_cand is not None:
-                spec_prompt, spec_obs, cand_fut = spec_cand
-                if vision_meta is None and spec_prompt == prompt_text and self._el_sig(spec_obs) == self._el_sig(obs):
+                spec_prompt, spec_sig, cand_fut = spec_cand
+                if vision_meta is None and spec_prompt == prompt_text and spec_sig == self._el_sig(obs):
                     spec_future = cand_fut
                     used_spec = True
                 else:
                     self._spec_waste += 1
             t0 = time.monotonic()
             try:
-                reply = spec_future.result() if spec_future is not None else None
-                if reply is None:
+                if spec_future is not None:
+                    reply = spec_future.result()
+                else:
                     reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
                                                max_out=4000, effort=self.effort, tag="act", deadline=deadline,
                                                most_s=TABLE_S if several.asked(task) else TURN_S,
@@ -2646,7 +2578,7 @@ class ActionRunner:
             )
             rec_before = len(recorded)
             self._named = {**(values or {}), **_params_from(data, task)}
-            spec_box: list[tuple[str, dict, Future]] = []
+            spec_box: list[tuple[str, tuple, Future]] = []
             can_spec = (
                 not self.enable_vision
                 and not plan
@@ -2662,8 +2594,67 @@ class ActionRunner:
             # Capture runner thread's contextvars before entering Playwright's daemon thread.
             caller_ctx = contextvars.copy_context() if can_spec else None
 
+            def _spec_start(snap: dict[str, Any], pred_row: dict[str, Any] | None, url_before: str) -> None:
+                from compass.engine import _Meter
+
+                if spec_box or self._spec_waste >= MAX_SPEC_WASTE:
+                    return
+                if turned_away(snap, tab.status()) or tab.locked() or deadline - time.monotonic() < 10:
+                    return
+                if pred_row is None:
+                    pred_hist = list(history)  # already appended to history (e.g. post-fill settle)
+                else:
+                    snap_url = str(snap.get("url") or "")
+                    pred_line = (
+                        f"- {_describe(pred_row)} -> ok"
+                        + (f"; now at {snap_url}" if snap_url and snap_url != url_before else "")
+                    )
+                    pred_hist = [*history, pred_line]
+                pred_msg = [
+                    f"TASK: {task}",
+                    f"START: {url}",
+                    *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
+                    *([hint] if hint else []),
+                    "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
+                    *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
+                    render_observation(snap),
+                ]
+                pred_prompt = "\n\n".join(pred_msg)
+                pred_sig = self._el_sig(snap)
+                fut: Future = Future()
+                metered = [False]
+
+                def ask() -> None:
+                    local_meter = _Meter()
+                    try:
+                        res = self.eng._call_llm(
+                            local_meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": pred_prompt}],
+                            max_out=4000, effort=self.effort, tag="act", deadline=deadline,
+                            most_s=TABLE_S if several.asked(task) else TURN_S,
+                            json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True,
+                        )
+                        with meter.lock:
+                            if not metered[0]:
+                                metered[0] = True
+                                meter.calls += local_meter.calls
+                                meter.usd += local_meter.usd
+                                meter.model_s += local_meter.model_s
+                        fut.set_result(res)
+                    except Exception as exc:  # noqa: BLE001
+                        with meter.lock:
+                            if not metered[0]:
+                                metered[0] = True
+                                meter.calls += local_meter.calls
+                                meter.usd += local_meter.usd
+                                meter.model_s += local_meter.model_s
+                        fut.set_exception(exc)
+
+                self._spec_act.append((len(pred_prompt), fut, metered))
+                spec_box.append((pred_prompt, pred_sig, fut))
+                threading.Thread(target=caller_ctx.run, args=(ask,), daemon=False).start()
+
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history,
-                                             on_still=functools.partial(plan_ahead, spec_box, caller_ctx) if can_spec else None)
+                                             on_still=_spec_start if can_spec else None)
             if spec_box:
                 if batch_ok and not stop:
                     pending_spec = spec_box[0]
@@ -3818,8 +3809,7 @@ class ActionRunner:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
             if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
-        if got.get("cross") and not under and got["cross"].get("row") in params and (
-                bool(got["cross"].get("col_fixed")) or got["cross"].get("col") in params):
+        if got.get("cross") and not under and {got["cross"][k] for k in ("row", "col") if k in got["cross"]} <= set(params):
             answer_spec["cross"] = got["cross"]
             return answer_spec, under
         own_card = answer_spec.get("card") or answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))

@@ -1,4 +1,4 @@
-"""The next steps are asked for while a page still comes to rest, and used only when they hold for the page at rest."""
+"""Rows of a table: shown when the task names them, and read again without a question; and what may not be taken for granted meanwhile."""
 from __future__ import annotations
 
 import re
@@ -6,7 +6,8 @@ import time
 
 import pytest
 
-from compass.actions import render_observation
+from atlas.compass.pageweb import Web
+from compass.actions import Tab, render_observation
 from compass.engine import Compass
 from tests.test_compass_actions import shop  # noqa: F401
 from tests.test_compass_several import page  # noqa: F401
@@ -43,26 +44,6 @@ def result(answer, evidence):
 
 def turns(r):
     return r.metadata["trace"]["turns"]
-
-
-def test_the_first_question_overlaps_the_quiet_window(tmp_path, shop, page):  # noqa: F811
-    page("/kettle", KEEP + f"<h1>Kettle</h1><p>Weight: 3 kg</p>{FILLER}<script>setTimeout(() => document.body.append(document.createElement('hr')), 250)</script>")
-    model = Model(lambda t: result("3 kg", "Weight: 3 kg"))
-    e = eng(tmp_path, model)
-    r = e.act("How heavy is the kettle?", f"{shop.url}/kettle", fallback=False)
-    assert r.answer == "3 kg" and r.model_calls == 1 and turns(r)[0].get("spec_hit")  # the page went on drawing, but says the same
-    assert r.metadata["trace"]["phases"]["model"] < 0.5
-    e.close()
-
-
-@pytest.mark.parametrize("late", ["Weight: 4 kg", "Weight with lid: 4 kg"])
-def test_a_page_that_goes_on_to_say_something_about_the_task_is_asked_about_again(tmp_path, shop, page, late):  # noqa: F811
-    page("/kettle", KEEP + f"<h1>Kettle</h1><p>Weight: 3 kg</p>{FILLER}<p id=x></p><script>setTimeout(() => x.innerText = '{late}', 200)</script>")
-    model = Model(lambda t: result("4 kg", late) if late in t else result("3 kg", "Weight: 3 kg"))
-    e = eng(tmp_path, model)
-    r = e.act("What is the weight of the kettle?", f"{shop.url}/kettle", fallback=False)
-    assert r.answer == "4 kg" and len(model.asked) == 2 and r.model_calls == 2  # the early question is counted as well
-    e.close()
 
 
 def test_an_early_value_that_is_gone_is_never_an_answer(tmp_path, shop, page):  # noqa: F811
@@ -289,12 +270,62 @@ def test_a_repeat_scrolls_where_the_first_visit_did(tmp_path, shop, page):  # no
     e.close()
 
 
-def test_the_rows_that_the_task_names_are_added_to_what_is_shown_anyway():
-    noise = "\n".join(f"The jitter variable of section {n} is described at length in the text of another chapter of this book." for n in range(120))
-    table = "Variable\tDescription\tDefault\nflash\tflash status word\t0\njitter\tfilter jitter\n\nof the clock.\n\t12\noffset\tfilter offset\t3"
-    text = "Intro\n" * 900 + noise + "\n" + table + "\n" + noise
-    task = "In the Peer Variables table, what is the default of jitter?"
-    obs = {"url": "https://x.org/", "title": "", "els": [], "text": text, "words": ["jitter"]}
-    plain, said = render_observation(obs), render_observation(obs, task=task)
-    assert said.startswith(plain) and said[len(plain):].split("\n")[2:] == ["Variable Description Default", "jitter filter jitter of the clock. 12"]
-    assert render_observation({**obs, "text": table}, task=task) == render_observation({**obs, "text": table})
+PRICES = "<table><tr><th>{}</th></tr>{}</table>"
+
+
+def table(heads, *rows):
+    return PRICES.format("</th><th>".join(heads.split(",")), "".join("<tr><td>" + "</td><td>".join(x.split(",")) + "</td></tr>" for x in rows))
+
+
+def ask_each(e, url, task, right):
+    """The first is learned, and each after it has to be right, whoever reads it."""
+    for name, value in right.items():
+        r = e.act(task.format(name), url, fallback=False)
+        assert r.answer == value, (name, r.status, r.answer, r.model_calls)
+    e.close()
+
+
+def reads(right, where=""):
+    def say(t):
+        name = next(n for n in right if f"product {n}?" in t)
+        lines = t.partition("PAGE TEXT")[2].split("\n")
+        lines = lines[next((n for n, x in enumerate(lines) if x.strip() == where), 0):]
+        return {**result(right[name], next(x for x in lines if name in x and right[name] in x)), "params": [f"product={name}"]}
+    return Model(say, 0)
+
+
+@pytest.mark.parametrize("flip", [False, True])
+@pytest.mark.parametrize("head", ["Price", "CAD price"])
+def test_a_saved_row_is_never_of_another_table_than_the_one_named(tmp_path, shop, page, flip, head):  # noqa: F811
+    parts = ["<h2>Canada</h2>" + table(f"Product,{head},List Price", "Kettle,$30,$30", "Toaster,$45,$55"),
+             "<h2>United States</h2>" + table("Product,Price,List Price", "Kettle,$30,$50", "Toaster,$99,$110")]
+    page("/two", "".join(parts[::-1] if flip else parts))
+    right = {"Kettle": "$30", "Toaster": "$45"}
+    ask_each(eng(tmp_path, reads(right, "Canada")), f"{shop.url}/two", "In Canada, what is the price of product {}?", right)
+
+
+@pytest.mark.parametrize("rows", [
+    ("Portland Downtown,Kettle,$30", "Portland Downtown,Toaster (new),$45", "Seattle,Toaster,$99"),
+    ("Portland Downtown,Kettle,$30", "Portland Downtown,Toaster - 2 slice,$45", "Seattle,Toaster,$99"),
+    ("Portland Downtown,Kettle,$30", "Seattle,Toaster,$99", *(f"Bend,Widget {n},$10" for n in range(404)), "Portland Downtown,Toaster,$45")])
+def test_a_place_that_the_task_names_in_part_is_not_forgotten(tmp_path, shop, page, rows):  # noqa: F811
+    page("/stores", "<h2>Inventory</h2>" + table("Store,Product,Price", *rows))
+    right = {"Kettle": "$30", "Toaster": "$45"}
+
+    def say(t):
+        name = next(n for n in right if f"product {n}?" in t)
+        return {**result(right[name], next(x.replace("\t", " ") for x in rows_said if name in x and "Portland" in x)), "params": [f"product={name}"]}
+    rows_said = [x.replace(",", "\t") for x in rows]
+    ask_each(eng(tmp_path, Model(say, 0)), f"{shop.url}/stores", "In Portland, what is the price of product {}?", right)
+
+
+def test_a_row_further_down_is_shown_under_the_heads_of_its_own_table(tmp_path, shop, page):  # noqa: F811
+    page("/rates", "".join(f"<p>Paragraph {n}: Daily currency exchange information applicable to all retail and corporate customers.</p>" for n in range(62))
+         + "<h2>Transfers</h2>" + table("Currency,Buy,Sell", "CAD,0.67,0.73") + "<h2>Banknotes</h2>" + table("Currency,Sell,Buy", "EUR,<p>1.12</p><p>net</p>,1.05"))
+    web = Web(f"{shop.url}/rates", fresh=True)
+    tab = Tab(web, f"{shop.url}/rates")
+    plain = render_observation(tab.observe())
+    tab.asks = "What is the buying rate for EUR?"
+    said = render_observation(tab.observe())
+    assert said.startswith(plain) and said[len(plain):].strip().split("\n") == ['ROW OF THE TABLE "banknotes" (columns: Currency | Sell | Buy):', "EUR 1.12 net 1.05"], said[len(plain):]
+    web.close()
