@@ -51,12 +51,11 @@ STILL_S = 0.25  # a page that has not changed for this long is worth a question 
 ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click", "keep", "peek")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
-MORE_CHARS = 8000  # what is read takes no time (455 calls: 0.5 s for 100 tokens written, nothing for those read), one more look takes 2 s. Of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
-MAX_OBSERVATION_CHARS = 28_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
+MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
+MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
 DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
 MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
-BRIEF_CHARS = 2500  # with less room than this the lines have to be short ones
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
@@ -799,7 +798,7 @@ _CELLS = r"""
           const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
           const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
           // the cells of its row that say just ``v``, each with the column it stands in: by its heading, or by its number if it has none
-          const saying = v => row.flatMap((e, j) => !e || e === c || row.indexOf(e) !== j || !has(new Set([plain(e.innerText)]), v) ? [] :
+          const saying = v => row.flatMap((e, j) => !e || e === c || !vis(e) || row.indexOf(e) !== j || !has(new Set([plain(e.innerText)]), v) ? [] :
             [[grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[j]).filter(Boolean).map(h => plain(h.innerText)).filter(Boolean).join('/') || '#' + j, e]]);
           out.push([c, left, over, sig, rowCells, saying, t, row]); }); }); }
     return out; };
@@ -817,19 +816,14 @@ CROSS_FIXED_JS = "([answer, values, task]) => {" + _PRELUDE + _CELLS + """ const
       // "In Production, ... Alpha": the task goes by another cell of the row as well, which a saved row and column would forget
       const rest = words(task).split(words(values[r])).join('  ');
       if (row.some(e => e && e !== cell && e !== key && words(e.innerText).trim() && rest.includes(words(e.innerText)))) continue;
-      let its = all.filter(x => x[6] === t).flatMap(x => x[5](values[r]).filter(([k]) => k === by).map(([, e]) => [x[7], norm(e.innerText) === norm(values[r])]));
-      if (its.some(([, just]) => just)) its = its.filter(([, just]) => just);
-      if (new Set(its.map(([x]) => x)).size > 1) continue;  // several rows of that name, even if they say the same today
+      if (new Set(all.filter(x => x[6] === t && x[5](values[r]).some(([k]) => k === by)).map(x => x[7])).size > 1) continue;  // several rows of that name, even if they say the same today
       for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
     }
   }
   return out; }"""
 READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ const all = cells(); let at = all.filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
   if (sig && new Set(all.filter(x => x[3] === sig).map(x => x[6])).size > 1) return null;  // two tables that nothing tells apart
-  if (by) {
-    at = at.flatMap(([c, , , , , saying]) => saying(row).filter(([k]) => k === by).map(([, e]) => [c, norm(e.innerText) === norm(row)]));
-    if (at.some(([, just]) => just)) at = at.filter(([, just]) => just);  // "word" and "WORD"
-  }
+  if (by) at = at.filter(([, , , , , saying]) => saying(row).some(([k]) => k === by));  // "word" and "WORD" are two rows: the model has to tell them apart
   const got = new Set(at.map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
@@ -1063,8 +1057,6 @@ _PLAIN = frozenset("the and for with from that this its tell what which into pag
                    "called exactly named name one all are you out how many much has have after under first list number".split())
 
 
-# Left-anchored so long uninterrupted alphanumeric strings scan in strictly O(N) linear time.
-_IDENT_RE = re.compile(r"(?<![a-z0-9-])--?[a-z0-9][a-z0-9._-]*|(?<![a-z0-9])[a-z0-9]+(?:[._-][a-z0-9]+)+")
 _COL_STOP = frozenset({"the", "of", "in", "for", "and", "or", "by", "to", "a", "an", "per"})
 
 
@@ -1093,12 +1085,9 @@ def _strict_col_asked(header: str, task: str, values: dict[str, str]) -> bool:
 
 
 def task_words(task: str) -> list[str]:
-    """The words and exact identifiers that say what a task is about, without its addresses and the words every task has."""
-    clean = _low(re.sub(r"https?://\S+", " ", task))
-    idents = [m.group(0).strip(".,;:!?)(") for m in _IDENT_RE.finditer(clean)]
-    idents = [w for w in idents if len(w) >= 2 and re.search(r"[a-z0-9]", w) and w not in _PLAIN]
-    words = re.findall(r"[^\W_]{3,}", clean)
-    return [w for w in dict.fromkeys([*idents, *words]) if w not in _PLAIN][:24]
+    """The words that say what a task is about, without its addresses and the words every task has."""
+    words = re.findall(r"[^\W_]{3,}", _low(re.sub(r"https?://\S+", " ", task)))
+    return [w for w in dict.fromkeys(words) if w not in _PLAIN][:20]
 
 
 READABLE_S = 0.04  # the text of a page just opened was the same at two looks in a row
@@ -2289,10 +2278,10 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy is not None and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : [], "
-                                           "tl = (b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0); return [location.href, tl, "
+                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                                           "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, tl < 20 && !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
+                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
                                            "window.__compassPlain === true]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
@@ -2963,26 +2952,6 @@ class Tab:
         """``by``: the column that says which row it is; without it, the cell that heads the row."""
         return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig, by]))
 
-    def table_vis_sig(self) -> list[tuple[bool, bool, bool]]:
-        """Visibility signature of all tables on the page (used to verify scroll did not switch table opacity/display)."""
-        try:
-            return [
-                (bool(a), bool(b), bool(c))
-                for a, b, c in (
-                    self.on(
-                        lambda tab: tab.evaluate(
-                            """() => [...document.querySelectorAll('table,[role=table],[role=grid]')].slice(0, 40).map(t => {
-                              const s = getComputedStyle(t);
-                              return [s.display !== 'none' && s.visibility !== 'hidden', parseFloat(s.opacity) > 0, t.getClientRects().length > 0];
-                            })"""
-                        )
-                    )
-                    or []
-                )
-            ]
-        except Exception:  # noqa: BLE001
-            return []
-
     def stands(self, sel: str, verb: str, value: str) -> bool:
         """Is what the step would set already so: the tab that is open, the radio button or the option that is chosen?"""
         try:
@@ -3336,149 +3305,37 @@ class Tab:
 _TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
 
 
-def _match_pos(line_low: str, words: list[str]) -> int:
-    """Earliest character offset of any exact identifier (checked first) or whole-word match in ``line_low``, or -1."""
-    # Tier 1: exact compound identifiers (e.g. --item-250, item_095) always outrank generic words like "item".
-    best = -1
-    for w in words:
-        if not w or not _IDENT_RE.fullmatch(w):
-            continue
-        m = re.search(rf"(?<![\w.-]){re.escape(w)}(?![\w.-])", line_low)
-        if m and (best < 0 or m.start() < best):
-            best = m.start()
-    if best >= 0:
-        return best
-    # Tier 2: exact/plural whole plain words.
-    for w in words:
-        if not w or _IDENT_RE.fullmatch(w):
-            continue
-        rx = rf"(?<![^\W_]){re.escape(w)}s?(?![^\W_])" if len(w) == 3 else rf"(?<![^\W_]){re.escape(w)}(?![^\W_])"
-        m = re.search(rx, line_low)
-        if m and (best < 0 or m.start() < best):
-            best = m.start()
-    if best >= 0:
-        return best
-    for w in words:
-        if len(w) >= 4:
-            p = line_low.find(w)
-            if p >= 0 and (best < 0 or p < best):
-                best = p
-    return best
-
-
-def _find_header_above(lines: list[str], low: list[str], idx: int) -> int | None:
-    """Top header row of a contiguous tabular block, or nearest preceding short section heading above ``idx``."""
-    is_tabular = ("\t" in lines[idx] or " | " in lines[idx])
-    if is_tabular:
-        # Walk all the way to the FIRST contiguous tabular row (never mistake a preceding data row for the header).
-        top_tab = idx
-        for j in range(idx - 1, max(-1, idx - 401), -1):
-            raw = lines[j].strip()
-            if not raw:
-                break
-            if "\t" in raw or " | " in raw:
-                top_tab = j
-            else:
-                if top_tab == idx and len(raw) <= 80 and not raw.endswith("."):
-                    return j
-                break
-        if top_tab < idx:
-            raw = lines[top_tab].strip()
-            if len(raw) <= 160 and not re.search(r"\d{3,}", raw):
-                cols = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(" | ")) if c.strip()]
-                if len(cols) >= 2 and all(len(c) <= 40 and not re.fullmatch(r"[\d$£€.,%-]+", c) for c in cols):
-                    return top_tab
-        return None
-    for j in range(idx - 1, max(-1, idx - 36), -1):
-        raw = lines[j].strip()
-        if not raw:
-            continue
-        if len(raw) <= 80 and (j == 0 or not lines[j - 1].strip()) and not raw.endswith("."):
-            return j
-    return None
-
-
 def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
-    """The first ``most`` characters, then from further down the whole lines that speak of the task (exact identifiers
-    and rarer words first) with surrounding context/headers, and what a scroll brought on the screen."""
+    """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
+    the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
+    characters of menu come first."""
     if len(text) <= most:
         return text
-    # Include the complete line crossing ``most`` if ``most`` landed mid-line so facts past the cutoff aren't discarded.
-    if text[most - 1:most] != "\n" and text[most:most + 1] != "\n":
-        line_start = text.rfind("\n", 0, most) + 1
-        lines = text[line_start:].split("\n")
-    else:
-        lines = text[most:].split("\n")
-        if lines and not lines[0]:
-            lines = lines[1:]
+    lines = text[most:].split("\n")[1:]
     low = [_low(x) for x in lines]
     keep: dict[int, str] = {}
 
-    def add(i: int, room: int, *, focus: bool = False) -> int:
+    def add(i: int, room: int) -> int:
         if 0 <= i < len(lines) and i not in keep and low[i]:
-            s = squash(lines[i])
-            if len(s) <= 600:
-                piece = s
-            elif focus and len(s) <= max(600, room):
-                piece = s
-            elif focus:
-                pos = _match_pos(s.casefold(), words)
-                cap = min(600, max(240, room))
-                if pos > cap // 2:
-                    start = max(0, pos - cap // 3)
-                    piece = ("…" if start else "") + s[start:start + cap] + ("…" if start + cap < len(s) else "")
-                else:
-                    piece = s[:cap]
-            else:
-                piece = s[:600]
-            keep[i] = piece
-            return room - len(piece)
+            keep[i] = squash(lines[i])[:600]
+            return room - len(keep[i])
         return room
-
-    ident_words = [w for w in words if _IDENT_RE.fullmatch(w)]
-    plain_words = [w for w in words if not _IDENT_RE.fullmatch(w) and len(w) >= 3]
-    ident_rx = {w: re.compile(rf"(?<![\w.-]){re.escape(w)}(?![\w.-])") for w in ident_words}
-    said: dict[str, dict[int, float]] = {}
+    said: dict[str, list[int]] = {}
     for i, x in enumerate(low):
-        if not x:
-            continue
-        if ident_words:
-            line_idents = {m.group(0).strip(".,;:!?)(") for m in _IDENT_RE.finditer(x)}
-            for w in ident_words:
-                if w in line_idents or (w in x and ident_rx[w].search(x)):
-                    said.setdefault(w, {})[i] = 3.0
-        if plain_words:
-            toks = set(re.findall(r"[^\W_]{3,}", x))
-            if toks:
-                for w in plain_words:
-                    if len(w) == 3:
-                        if w in toks or (w + "s") in toks:
-                            said.setdefault(w, {})[i] = 1.5
-                    elif w in toks:
-                        said.setdefault(w, {})[i] = 1.5
-                    elif any(t.startswith(w) or w.startswith(t) for t in toks):
-                        said.setdefault(w, {})[i] = 1.0
+        for tok in set(re.findall(r"[^\W_]{4,}", x)):
+            for w in words:
+                if tok.startswith(w) or w.startswith(tok):
+                    said.setdefault(w, []).append(i)
     worth: dict[int, float] = {}
     for hits in said.values():
-        inv = 1.0 / len(hits)
-        for i, mult in hits.items():
-            worth[i] = worth.get(i, 0.0) + mult * inv
-    asked = set(words)
-    for i, x in enumerate(lines):  # the row of a table that is headed by what the task names
-        if "\t" in x and (row := re.findall(r"[^\W_]+", low[i].partition("\t")[0])) and (
-                low[i].partition("\t")[0].strip() in asked or all(w in asked or w in _PLAIN for w in row) and any(w in asked for w in row)):
-            worth[i] = worth.get(i, 0.0) + 3.0
-    brief = more < BRIEF_CHARS
+        for i in set(hits):
+            worth[i] = worth.get(i, 0.0) + 1 / len(set(hits))
+    brief = more < MORE_CHARS
     if brief:  # an essay about loans says every word of the task: a short line that says one is worth more
         worth = {i: v / max(1.0, len(low[i]) / 150) for i, v in worth.items()}
     room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
-    at: list[int] = []
-    if seen:
-        for x in seen:
-            hits_idx = [n for n, y in enumerate(low) if x in y]
-            if len(hits_idx) == 1:
-                at.append(hits_idx[0])
+    at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
     if at:  # from the first to the last line known to be on the screen
         part = more // 2
         for i in range(min(at), max(at) + 1):
@@ -3489,13 +3346,9 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     for i in sorted(worth, key=lambda n: (-worth[n], n)):
         if brief and keep and len(low[i]) > 300 and not _TELLS.search(lines[i]):
             continue
-        if room > 0 and not brief:
-            hdr = _find_header_above(lines, low, i)
-            if hdr is not None and hdr not in keep:
-                room = add(hdr, room)
         for k in (i, i + 1, i - 1, i + 2):
             if room > 0 and not (brief and k != i and 0 <= k < len(low) and len(low[k]) > 300):
-                room = add(k, room, focus=(k == i))
+                room = add(k, room)
     out, last = [text[:most]], -1
     for i in sorted(keep):
         if i != last + 1 or last < 0:
@@ -3537,7 +3390,36 @@ def _rows_of_days(els: list[dict]) -> dict[int, int]:
     return rows
 
 
-def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS) -> str:
+def named_rows(text: str, shown: str, task: str, most: int = 1200) -> list[str]:
+    """Rows of the tables on a long page that have a cell which the task names, each table's under its head row: those not ``shown`` yet."""
+    lines, asks, shown = text.split("\n"), squash(_low(task)), squash(shown)
+    found: list[tuple[int, int]] = []
+    for i, x in enumerate(lines):
+        if "\t" in x and squash(x) not in shown:
+            cells = [y for y in (squash(_low(z)) for z in x.split("\t")) if len(y) > 1 and re.search(r"[^\W\d_]", y)]
+            if said := [len(y) for y in cells if re.search(r"(?<![\w-])" + re.escape(y) + r"(?![\w-])", asks)]:
+                found.append((-max(said), i))
+    tabs = [x.count("\t") for x in lines]
+
+    def row(k: int, wide: int) -> str:  # a cell of several lines: the rest of its row comes after them
+        end = k + 1
+        while sum(tabs[k:end]) < wide and end < min(len(lines), k + 8):
+            end += 1
+        return squash(" ".join(lines[k:end]))[:600]
+    out: dict[int, str] = {}
+    for _, i in sorted(found)[:6]:
+        wide = max(tabs[max(0, i - 40):i + 40])
+        top = i
+        while (up := next((k for k in range(top - 1, max(-1, top - 8), -1) if tabs[k]), None)) is not None:
+            top = up
+        for k in (top, i):
+            if k not in out and sum(map(len, out.values())) < most:
+                out[k] = row(k, wide if k == i else 0)
+    return [out[k] for k in sorted(out)]
+
+
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS,
+                       task: str = "") -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
     neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
     Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
@@ -3631,6 +3513,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         suffix = "\n…(truncated for prompt budget)"
         text_body = text_body[:max(0, remaining - len(suffix))] + suffix
     out.append(text_body)
+    if task and len(text) > max_text and (rows := named_rows(text, text_body, task)):
+        out.append("ROWS FURTHER DOWN THAT THE TASK NAMES, each table's under its head row:\n" + "\n".join(rows))
     return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
 
 

@@ -1,14 +1,13 @@
-"""Tests for structural excerpt retrieval, safe observation compaction, 1-param table replay, and trailing scroll pruning."""
+"""A saved row and fixed column of a table, read again for another row."""
 from __future__ import annotations
 
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
 from atlas.compass.pageweb import Web
-from compass.actions import MORE_CHARS, Tab, acting_params, excerpt, task_words
+from compass.actions import Tab, acting_params
 from tests.test_compass_actions import Actor, _eng
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -31,55 +30,6 @@ def _serve(html_map: dict[str, str]):
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_port}"
-
-
-def test_task_words_and_excerpt_retrieve_exact_identifiers_and_real_top_header():
-    # Header words ("Country", "Capital", "Currency") are intentionally absent from task_words
-    # so only _find_header_above (with full more=MORE_CHARS) can retrieve the top header row,
-    # and must NOT mistake preceding data row "France | Paris | Euro" for the header.
-    words = task_words("Find Germany on this table")
-    filler = "\n".join(f"Paragraph {i}: introductory background notes." for i in range(80))
-    table = (
-        "Country\tCapital\tCurrency\n"
-        "France\tParis\tEuro\n"
-        "Spain\tMadrid\tEuro\n"
-        "Italy\tRome\tEuro\n"
-        "Germany\tBerlin\tEuro\n"
-    )
-    page = filler + "\n\n" + table
-    out = excerpt(page, words, most=1000, more=MORE_CHARS)
-    assert "Germany Berlin Euro" in out
-    assert "Country Capital Currency" in out
-
-    id_words = task_words("What is the default value for --flag-095 and item_095?")
-    assert "--flag-095" in id_words
-    assert "item_095" in id_words
-
-
-def test_excerpt_identifier_focus_crossing_line_and_linear_time():
-    # 1. Exact identifier focus beats earlier ordinary word "item" on a single long line.
-    words = task_words("What is the setting for --item-250?")
-    long_line = " ".join(f"--item-{i:03d}=val_{i:03d}" for i in range(1, 301))
-    filler = "\n".join(f"Filler line {i} unrelated." for i in range(60))
-    out = excerpt(filler + "\n" + long_line, words, most=800, more=900)
-    assert "--item-250=val_250" in out
-
-    # 2. Line crossing the `most` boundary keeps facts past the cutoff.
-    cross_line = ("Intro text " * 25) + "MARKER_999=42"
-    out_cross = excerpt(cross_line + "\nTail line", task_words("Find MARKER_999"), most=120, more=800)
-    assert "MARKER_999=42" in out_cross
-
-    # 3. Three-char exact/plural matching avoids anchoring on "feedback".
-    fee_words = task_words("What is the fee for Widget?")
-    fee_line = ("Feedback " * 80) + "Fee: $19.50 " + ("extra " * 120)
-    out_fee = excerpt(filler + "\n" + fee_line, fee_words, most=800, more=900)
-    assert "Fee: $19.50" in out_fee
-
-    # 4. Linear O(N) scanning on a 100k-char uninterrupted alphanumeric line.
-    blob = "a" * 100_000
-    t0 = time.monotonic()
-    excerpt(filler + "\n" + blob + "\n--item-250=found", words, most=800, more=900)
-    assert time.monotonic() - t0 < 0.5
 
 
 def test_one_param_table_replay_learns_replays_and_preserves_table_identity(tmp_path):
@@ -164,49 +114,4 @@ def test_one_param_table_cross_rejects_coincidental_column_and_duplicate_row_val
         tab.close()
     finally:
         web.close()
-        srv.shutdown()
-
-
-def test_trailing_scroll_pruned_only_when_dom_text_and_table_visibility_unchanged(tmp_path):
-    static_html = (
-        "<!doctype html><html><body><h1>Static Manual</h1>"
-        + "".join(f"<p>Line {i}: details about item_{i:02d}.</p>" for i in range(60))
-        + "<p>Answer code: ZQ-991</p></body></html>"
-    )
-    opacity_switch_html = """<!doctype html><html><body style="height:2600px">
-    <h1>Opacity Switch</h1>
-    <table id="t1" style="opacity:1"><thead><tr><th>Key</th><th>Val</th></tr></thead><tbody><tr><td>Alpha</td><td>10</td></tr></tbody></table>
-    <table id="t2" style="opacity:0"><thead><tr><th>Key</th><th>Val</th></tr></thead><tbody><tr><td>Alpha</td><td>20</td></tr></tbody></table>
-    <script>
-      window.addEventListener('scroll', () => {
-        if (window.scrollY > 50) {
-          document.getElementById('t1').style.opacity = '0';
-          document.getElementById('t2').style.opacity = '1';
-        }
-      });
-    </script></body></html>"""
-    srv, url = _serve({"/static": static_html, "/opacity": opacity_switch_html})
-    try:
-        actor1 = Actor([
-            {"steps": [("scroll", None, "down")]},
-            {"done": True, "answer": "ZQ-991", "evidence": "Answer code: ZQ-991", "params": {}},
-        ])
-        eng1 = _eng(tmp_path / "static", actor1)
-        r1 = eng1.act("What is the answer code?", url + "/static", fallback=False)
-        assert r1.ok and r1.answer == "ZQ-991" and r1.learned
-        assert eng1.store.all_action_skills()[0]["steps"] == []
-        eng1.close()
-
-        # CSS opacity switch keeps innerText identical, so ONLY table_vis_sig catches it and preserves the scroll!
-        actor2 = Actor([
-            {"steps": [("scroll", None, "down")]},
-            {"done": True, "answer": "20", "evidence": "Alpha 20", "params": {"key": "Alpha"}},
-        ])
-        eng2 = _eng(tmp_path / "opacity", actor2)
-        r2 = eng2.act("What is the Val for Alpha?", url + "/opacity", fallback=False)
-        assert r2.ok and r2.answer == "20" and r2.learned
-        s2 = eng2.store.all_action_skills()[0]
-        assert len(s2["steps"]) == 1 and s2["steps"][0]["verb"] == "scroll"
-        eng2.close()
-    finally:
         srv.shutdown()

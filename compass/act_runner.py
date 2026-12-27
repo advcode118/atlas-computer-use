@@ -28,7 +28,6 @@ from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
 from compass.actions import (
-    _PLAIN,
     AMOUNT,
     ALL_VERBS,
     DISMISS,
@@ -134,7 +133,7 @@ from compass.spend import AuthenticationError, BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
-from compass.guards import DOES_FOR_YOU, OPENED_ACTS, _COMMIT, _DOES, only_reads
+from compass.guards import only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -826,189 +825,6 @@ def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") ->
     return legs if len(legs) >= 2 else None
 
 
-_EXPLICIT_NAV_QUOTED = re.compile(
-    r"""^\s*(?:(?:please\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
-    r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
-    r"""["'`\u201c\u201d\u2018\u2019]([^"'`\u201c\u201d\u2018\u2019\n]{1,60})["'`\u201c\u201d\u2018\u2019]"""
-    r"""(?:\s+(?:link|page|tab|section|menu\s+item))?"""
-    r"""(?P<rest>.*)$""",
-    re.I,
-)
-_EXPLICIT_NAV_PLAIN = re.compile(
-    r"""^\s*(?:(?:please\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
-    r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
-    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)"""
-    r"""(?:\s+(?:link|page|section|tab))?"""
-    r"""(?P<rest>(?:(?:,\s+)?\s+and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b|\s+to\s+(?:find|see|check|read|get|view)\b).*|\s*)$""",
-    re.I,
-)
-# "Open the About page. Who ...?": the noun and the full stop close the name, so what follows is the question.
-_EXPLICIT_NAV_SENTENCE = re.compile(
-    r"""^\s*(?:please\s+)?(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
-    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)\s*[.;:]\s+(?P<asks>\S.*)$""",
-    re.I,
-)
-# Each sentence of it only asks or reports, and none of them has something to be done on the way ("Before you do, select Canada.").
-_ONLY_ASKS = re.compile(
-    r"""^(?:please\s+)?(?:what|which|who|whose|whom|when|where|why|how|is|are|was|were|does|do|did|has|have|tell|report|give|read|find|state|name|list|answer|reply|return|according|on\s+(?:it|that|this))\b""",
-    re.I,
-)
-_TO_BE_DONE = re.compile(
-    r"""\b(?:select|choos|chose|pick|click|press|tap|type|typing|enter|fill|set\b|setting\s+(?:it|the)|switch|chang|toggl|turn|enabl|disabl|check(?:ing|ed)?\s+the|untick|tick|log|sign|submit|filter|sort|search|expand|open|go\b|going|visit|navigat|before\s+(?:you|that|this|doing)|beforehand)""",
-    re.I,
-)
-_EXPLICIT_NAV_REST_OK = re.compile(
-    r"""^\s*(?:(?:,\s*)?and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b.*|to\s+(?:find|see|check|read|get|view)\b.*|[.!?]?\s*)$""",
-    re.I,
-)
-_EXPLICIT_NAV_PREREQ = re.compile(
-    r"""\b(?:only\s+if|unless|but\s+only|after\s+(?:selecting|choosing|filling|entering|typing|clicking|logging|signing|setting|enabling|disabling|changing|switching)|before\s+(?:opening|clicking|visiting|going|navigating)|provided\s+that|assuming)\b""",
-    re.I,
-)
-_EXPLICIT_NAV_BAD_TARGET = frozenset({"it", "this", "that", "link", "page", "first", "next", "previous", "result", "results", "the", "a", "an", "home", "here"})
-_EXPLICIT_NAV_FILE_HREF = re.compile(r"\.(?:pdf|csv|xlsx?|zip|tar|gz|tgz|docx?|pptx?|exe|dmg|pkg|msi|bin|iso|json|xml|txt)(?:$|[?#])", re.I)
-_EXPLICIT_NAV_UNSAFE_PATH = re.compile(r"/(?:add|buy|cart|checkout|logout|sign[-_]?out|delete|remove|cancel)(?:/|$)", re.I)
-
-
-def _explicit_nav_target(task: str) -> str:
-    """Extract an unambiguous explicitly named navigation target from an unconditional opening clause of ``task``, or ``""``."""
-    clean = squash(re.sub(r"https?://\S+", " ", task or ""))
-    if not clean or _EXPLICIT_NAV_PREREQ.search(clean):
-        return ""
-    quoted = _EXPLICIT_NAV_QUOTED.match(clean)
-    if quoted:
-        rest = quoted.group("rest") or ""
-        if not _EXPLICIT_NAV_REST_OK.match(rest):
-            return ""
-        # Preserve quoted link labels verbatim (never strip trailing words like "Page").
-        target, asks = squash(quoted.group(1)), rest
-    else:
-        plain = _EXPLICIT_NAV_SENTENCE.match(clean) or _EXPLICIT_NAV_PLAIN.match(clean)
-        if not plain:
-            return ""
-        if "rest" in plain.groupdict() and not _EXPLICIT_NAV_REST_OK.match(plain.group("rest") or ""):
-            return ""
-        asks = plain.groupdict().get("asks") or plain.groupdict().get("rest") or ""
-        target = squash(plain.group(1)).strip(" ,.;:!?")
-    asks = re.sub(r"^[\s,.;:!?]*(?:and\s+(?:then\s+)?|to\s+)\w+", "tell", asks).strip(" ,.;:!?")  # "and report ...": the patterns let only such words stand there
-    if _TO_BE_DONE.search(asks) or not all(_ONLY_ASKS.match(x) for x in re.split(r"(?<=[.;:?!])\s+", asks) if x):
-        return ""
-    low = _low(target)
-    if not low or low in _EXPLICIT_NAV_BAD_TARGET or len(low) > 60:
-        return ""
-    if not quoted and re.search(r"\b(?:and|or|then)\b", low):
-        return ""
-    return target
-
-
-def _live_link_info(tab: Tab, indices: list[int]) -> dict[int, dict[str, Any]]:
-    """Fetch authoritative browser-resolved href, raw href attr, download flag, and data-method for observed link indices."""
-    try:
-        raw = tab.on(
-            lambda page: page.evaluate(
-                """idxs => {
-                  const out = {};
-                  for (const i of idxs) {
-                    const e = document.querySelector('[data-compass-i="' + i + '"]');
-                    if (!e) continue;
-                    const a = e.tagName === 'A' ? e : e.closest('a[href]');
-                    if (!a) continue;
-                    out[String(i)] = {
-                      href: a.href || '',
-                      attr: a.getAttribute('href') || '',
-                      download: a.hasAttribute('download'),
-                      method: (a.dataset && a.dataset.method) || '',
-                    };
-                  }
-                  return out;
-                }""",
-                [int(i) for i in indices],
-            )
-        )
-        return {int(k): v for k, v in (raw or {}).items() if isinstance(v, dict)}
-    except Exception:  # noqa: BLE001
-        return {}
-
-
-def _match_explicit_nav_link(
-    task: str,
-    obs: dict[str, Any],
-    start_url: str,
-    *,
-    link_info_fn: Callable[[list[int]], dict[int, dict[str, Any]]] | None = None,
-) -> dict[str, Any] | None:
-    """Resolve an explicit navigation target to a unique, visible, same-site, read-only link on ``obs``
-    using authoritative browser-resolved destinations (never relying on truncated ``obs`` hrefs)."""
-    target = _explicit_nav_target(task)
-    if not target:
-        return None
-    els = obs.get("els") or []
-    if obs.get("alerts") or any(e.get("in_dialog") for e in els):
-        return None
-    obs_url = str(obs.get("url") or start_url or "")
-    target_low = _low(target)
-    start_site = site_of(start_url or obs_url)
-    obs_site = site_of(obs_url)
-    if not start_site or (obs_site and obs_site != start_site):
-        return None
-    obs_path = _path_key(obs_url)
-    # Any non-link control with the exact same name makes the target ambiguous.
-    if any(e.get("role") != "link" and _low(e.get("name")) == target_low for e in els):
-        return None
-    if any(re.fullmatch(re.escape(target_low) + r" (?:link|page|section|tab)", _low(e.get("name"))) for e in els):
-        return None  # "Status" and "Status Page": which one is meant?
-    # What else the task speaks of may be something to do here first: a button "Canada", an option of a list, a link of just that name.
-    said = lambda x: set(re.findall(r"[^\W_]+", _low(x))) - _PLAIN  # noqa: E731
-    rest = said(re.sub(r"(?<!\w)" + re.escape(target_low) + r"(?!\w)", " ", _low(task), count=1))
-    for e in els:
-        name = said(e.get("name"))
-        if _low(e.get("name")) != target_low and name and name <= rest:
-            return None
-        if e.get("role") != "link" and rest & said(" ".join(str(x) for x in (e.get("name"), e.get("value"), *(e.get("options") or [])) if x)):
-            return None
-    cands = [e for e in els if e.get("role") == "link" and _low(e.get("name")) == target_low]
-    if not cands:
-        return None
-    if any(e.get("disabled") or e.get("in_dialog") or e.get("frame") for e in cands):
-        return None
-    if link_info_fn is None:
-        return None  # authoritative browser-resolved destination is required
-    live_map = link_info_fn([int(e["i"]) for e in cands])
-    matches: list[tuple[dict[str, Any], str]] = []
-    for e in cands:
-        info = live_map.get(int(e["i"]))
-        if not info:
-            return None
-        if info.get("download") or re.fullmatch(r"post|put|patch|delete", str(info.get("method") or "").strip(), re.I):
-            return None
-        raw_attr = str(info.get("attr") or "").strip()
-        if not raw_attr or raw_attr.startswith(("#", "javascript:", "mailto:", "tel:")):
-            return None
-        full_href = str(info.get("href") or "").strip()
-        if not full_href:
-            return None
-        parsed = urlsplit(full_href)
-        if parsed.scheme not in ("http", "https") or site_of(full_href) != start_site:
-            return None
-        if _path_key(full_href) == obs_path:
-            return None
-        if _EXPLICIT_NAV_FILE_HREF.search(full_href) or _EXPLICIT_NAV_UNSAFE_PATH.search(parsed.path):
-            return None
-        if OPENED_ACTS.search(parsed.path) or commits_request("GET", full_href, True):
-            return None
-        name = str(e.get("name") or "")
-        if _COMMIT.match(name) or DOES_FOR_YOU.match(name) or _DOES.search(name):
-            return None
-        # Preserve fragments verbatim so distinct SPA routes (/app#/v1 vs /app#/v2) never collapse.
-        matches.append((e, full_href))
-    if not matches:
-        return None
-    # Unique destination URL only; never guess between links to different pages or hash routes.
-    if len({u for _, u in matches}) != 1:
-        return None
-    return matches[0][0]
-
-
 class ActionRunner:
     def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12,
                  trace_dir: str | os.PathLike | None = None, enable_vision: bool = False,
@@ -1233,11 +1049,8 @@ class ActionRunner:
             ctx = contextvars.copy_context()
 
             def opening(page: Tab, snap: dict[str, Any]) -> None:
-                named = _low(_explicit_nav_target(task))
-                if named and any(e.get("role") == "link" and _low(e.get("name")) == named for e in snap.get("els") or []):
-                    return  # that link is followed without a question
                 if page.status() == 200 and not (page.session.refresh or page.locked() or turned_away(snap, 200) or page.dialogs or page.downloads):
-                    early_box.append(self._ask_ahead([*self._head(task, url), render_observation(snap)], snap, task, meter, deadline, ctx))
+                    early_box.append(self._ask_ahead([*self._head(task, url), render_observation(snap, task=task)], snap, task, meter, deadline, ctx))
 
             try:
                 t_open = time.monotonic()
@@ -2642,9 +2455,8 @@ class ActionRunner:
                 *([hint] if hint else []),
                 "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
                 *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
-                render_observation(snap),
+                render_observation(snap, task=task),
             ], snap, task, meter, deadline, ctx))
-        fast_nav_tried = False
         for turn in range(self.max_turns):
             spec_cand, pending_spec = pending_spec, None
             deadline += self._take_waited()
@@ -2681,68 +2493,6 @@ class ActionRunner:
                     self._spec_waste += 1
                 trace.failure, trace.outcome = "external", "signed_out"
                 return {"ok": False, "why": sessions.locked(tab)}
-            if (
-                not fast_nav_tried
-                and turn == 0
-                and not prefix
-                and not plan
-                and not like
-                and not recorded
-                and not read_first
-                and not feedback
-                and not self.enable_vision
-                and spec_cand is None
-                and not tab.dialogs
-                and not tab.downloads
-                and tab.status() == 200
-                and not getattr(tab.session, "refresh", False)
-                and not getattr(tab.web, "_approved", False)
-                and not getattr(tab.web, "_state", None)
-                and not getattr(tab.web, "basic", None)
-                and not tab.account
-            ):
-                fast_nav_tried = True
-                nav_el = _match_explicit_nav_link(
-                    task,
-                    obs,
-                    url,
-                    link_info_fn=lambda idxs: _live_link_info(tab, idxs),
-                )
-                if nav_el is not None:
-                    nav_box: list[tuple[str, dict, Future]] = []
-                    batch_ok, stop = self._run_batch(
-                        tab,
-                        obs,
-                        [{"verb": "click", "el": nav_el["i"], "value": ""}],
-                        trace,
-                        recorded,
-                        history,
-                        on_still=functools.partial(plan_ahead, nav_box, contextvars.copy_context()),
-                    )
-                    if nav_box and batch_ok and not stop:
-                        spec_cand = nav_box[0]
-                    trace.turn(turn=0, fast_nav=True, steps=1, note=f"explicit nav -> {nav_el.get('name', '')}"[:120], ok=batch_ok)
-                    if stop:
-                        return stop
-                    # Always re-observe after an attempted fast navigation (even if batch_ok is False, e.g. overlay/drift)
-                    # so Turn 0's LLM never sees a stale observation.
-                    try:
-                        t_obs2 = time.monotonic()
-                        obs = tab.observe()
-                        trace.record_phase("observe", time.monotonic() - t_obs2)
-                    except Exception as exc:  # noqa: BLE001
-                        if not tab.is_alive():
-                            trace.failure = "session_lost"
-                        else:
-                            trace.failure = "frozen" if isinstance(exc, BrowserStuck) else "external" if is_external(exc) else "observe_error"
-                        break
-                    if why := turned_away(obs, tab.status()):
-                        trace.failure = "external"
-                        trace.outcome = "human_check"
-                        return {"ok": False, "why": why}
-                    if tab.locked():
-                        trace.failure, trace.outcome = "external", "signed_out"
-                        return {"ok": False, "why": sessions.locked(tab)}
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # Two turns that only waited: wait here without more model calls.
                 # Only commit to the full 45s WAKE_S stall when the page shows active loading, navigation, waking text, or ticking updates.
@@ -2811,7 +2561,7 @@ class ActionRunner:
                 feedback = ""
             if tab.peeked:
                 msg.append(_render_peeked(tab.peeked, tab.words, obs_text))
-            msg.append(render_observation(obs))
+            msg.append(render_observation(obs, task=task))
             prompt_text = "\n\n".join(msg)
             vision_meta: dict[str, Any] | None = None
             user_content: Any = prompt_text
@@ -3290,8 +3040,6 @@ class ActionRunner:
             if verb == "upload" and (not value or value not in self._task):
                 raise PageError("a file to upload must be named in the task, word for word")
             before_url, before_text = tab.state()
-            is_viewport_scroll = verb == "scroll" and el is None and _low(value) in ("", "down", "up")
-            pre_vis_tables = tab.table_vis_sig() if is_viewport_scroll else None
             sel = f'[data-compass-i="{idx}"]' if el is not None else ""
             if el is not None:
                 still = tab.count(sel)
@@ -3332,8 +3080,7 @@ class ActionRunner:
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
-                       commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""),
-                       **({"_text_before": before_text, "_vis_unchanged": pre_vis_tables == tab.table_vis_sig()} if is_viewport_scroll else {}))
+                       commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
@@ -3758,32 +3505,7 @@ class ActionRunner:
             if (s.get("target") or {}).get("type") == "password":
                 secret.update(re.findall(r"\{(\w+)(?::\w+)?\}", str(s.get("value") or "")))
             steps.append(s)
-        raw_recorded = list(out.get("recorded") or [])
-        # Drop trailing untargeted pure-viewport scrolls ONLY when the complete live DOM text, table visibility,
-        # and URL were byte-for-byte unchanged across all of them (no lazy-load, CSS opacity switch, sends, commits, or pagination).
-        if raw_recorded and not ((out.get("table") or {}).get("list") or (out.get("table") or {}).get("more")):
-            cut = len(raw_recorded)
-            while cut > 0:
-                r = raw_recorded[cut - 1]
-                if (
-                    r.get("verb") == "scroll"
-                    and not r.get("target")
-                    and _low(r.get("value")) in ("", "down", "up")
-                    and not r.get("sends")
-                    and not r.get("commits")
-                    and not r.get("after")
-                    and r.get("_text_before") is not None
-                    and r.get("_vis_unchanged") is True
-                    and _path_key(r.get("url_before") or "") == _path_key(r.get("url_after") or "")
-                ):
-                    cut -= 1
-                else:
-                    break
-            if cut < len(raw_recorded) and (cut > 0 or bool(out.get("prefix")) or not base_values):
-                pre_text = raw_recorded[cut]["_text_before"]
-                if same_text(pre_text) == same_text(out.get("final_text") or ""):
-                    raw_recorded = raw_recorded[:cut]
-        out = {**out, "recorded": in_boxes(with_days(raw_recorded, params), params)}
+        out = {**out, "recorded": in_boxes(with_days(out.get("recorded") or [], params), params)}
         for at, row in enumerate(out.get("recorded") or []):
             if row.get("verb") == "click_at":
                 return False  # raw coordinate clicks require a fresh visual lease and cannot be replayed blindly

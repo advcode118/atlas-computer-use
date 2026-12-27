@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from compass.act_runner import _explicit_nav_target
+from compass.actions import render_observation
 from compass.engine import Compass
 from tests.test_compass_actions import shop  # noqa: F401
 from tests.test_compass_several import page  # noqa: F401
@@ -87,33 +87,6 @@ def test_a_click_goes_to_the_same_link_when_the_numbers_have_moved(tmp_path, sho
     e.close()
 
 
-def test_opening_a_named_page_takes_no_question_and_the_next_one_overlaps(tmp_path, shop, page):  # noqa: F811
-    page("/home", KEEP + f"<a href='/about'>About</a> <a href='/news'>News</a>{FILLER}")
-    page("/about", KEEP + f"<h1>About</h1><p>Founded: 1987</p>{FILLER}")
-    model = Model(lambda t: result("1987", "Founded: 1987"))
-    e = eng(tmp_path, model)
-    r = e.act("Open the About page. When was it founded? Return the year only.", f"{shop.url}/home", fallback=False)
-    assert r.answer == "1987" and len(model.asked) == 1 and any(t.get("spec_hit") for t in turns(r)) and any(t.get("fast_nav") for t in turns(r))
-    again = e.act("Open the About page. When was it founded? Return the year only.", f"{shop.url}/home", fallback=False)
-    assert again.answer == "1987" and again.model_calls == 0
-    e.close()
-
-
-@pytest.mark.parametrize("task,name", [
-    ("Open the About page. Who runs it?", "About"), ("Open the Vision page (under About). From which editor?", ""),
-    ("Go to the Node.js page. Which version?", "Node.js"), ("Open the About page only if it is new. Who runs it?", ""),
-    ("Search the docs for layouts and open the Layouts page. What is it?", ""), ("Open the first result page. What is it?", "first result"),
-    ("Open the Pricing page (if signed in). What is the Pro price?", ""), ("Open the Pricing page (in case it exists). What is the Pro price?", ""),
-    ("Open Python docs and report the version", "Python docs"), ("On this page, who is the architect?", ""), ("Open the cheapest kettle. What does it cost?", ""),
-    ("Open the Pricing page. Before you do, select Canada. What is the Pro price?", ""), ("Open the Pricing page. Select Canada first. What is the Pro price?", ""),
-    ("Open the Pricing page. What is the Pro price? Pick Canada beforehand.", ""), ("Open the Pricing page. What is the Pro price with Canada selected?", ""),
-    ("Open the Pricing page and report the Pro price with Canada selected.", ""), ("Open Pricing and report the Pro price. Select Canada first.", ""),
-    ('Open "Pricing" and tell me the Pro price. Before you do, select Canada.', ""), ("Open Pricing and check the Pro price", "Pricing"),
-    ("Open the FAQ page. According to it, which port is used? Answer with the number.", "FAQ")])
-def test_which_page_is_named(task, name):
-    assert _explicit_nav_target(task) == name
-
-
 def test_a_click_is_chosen_again_when_another_thing_fits_by_then(tmp_path, shop, page):  # noqa: F811
     page("/kettles", KEEP + FILLER + "<h1>Kettles</h1><article><a href='/alto'>Alto</a><p id=a>$40</p></article><article><a href='/nova'>Nova</a><p id=b>$60</p></article>"
          "<script>setTimeout(() => { a.innerText = '$65'; b.innerText = '$35' }, 200)</script>")
@@ -160,13 +133,6 @@ def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  
     e.close()
 
 
-def test_the_row_that_the_task_names_is_shown_from_far_down_a_long_page():
-    from compass.actions import excerpt, task_words
-    noise = "\n".join(f"The jitter variable of section {n} is described at length in the text of another chapter of this book." for n in range(120))
-    text = "Intro\n" * 900 + noise + "\nPeer Variables\nVariable\tDescription\nflash\tflash status word\njitter\tfilter jitter\n" + noise
-    assert "jitter\tfilter jitter".replace("\t", " ") in excerpt(text, task_words("In the Peer Variables table, what is the description of jitter?"), 5000).replace("\t", " ")
-
-
 def test_two_rows_that_differ_in_case_and_two_tables_with_the_same_row(tmp_path, shop, page):  # noqa: F811
     table = lambda name, *rows: f"<h2>{name}</h2><table><tr><th>Key</th><th>Meaning</th><th>Command</th></tr>" + "".join(  # noqa: E731
         "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
@@ -183,19 +149,6 @@ def test_two_rows_that_differ_in_case_and_two_tables_with_the_same_row(tmp_path,
         got = [r.answer for names in (("End", "Next word"), ("Next WORD",)) for r in e.act_each(
             "In the Normal keys table, which command has the meaning {what}?", names, f"{shop.url}/keys")]
         assert got == list(right.values())
-    assert len(model.asked) == 1
-    e.close()
-
-
-def test_a_link_that_changes_where_it_leads_is_followed_once_the_page_is_at_rest(tmp_path, shop, page):  # noqa: F811
-    page("/home", f"<h1>Shop</h1><a id=docs href='/old'>Documentation</a>{FILLER}<script>setTimeout(() => docs.href = '/new', 235)</script>")
-    page("/old", f"{FILLER}<p>Version: 1.0</p>")
-    page("/new", f"{FILLER}<p>Version: 2.0</p>")
-    model = Model(lambda t: result("2.0" if "Version: 2.0" in t else "1.0", "Version: 2.0" if "Version: 2.0" in t else "Version: 1.0"), 0)
-    e = eng(tmp_path, model)
-    for _ in range(2):
-        assert e.act("Open the Documentation page. What is the version?", f"{shop.url}/home", fallback=False).answer == "2.0"
-    assert len(model.asked) == 1
     e.close()
 
 
@@ -251,19 +204,6 @@ def test_two_tables_of_one_name_in_two_parts_of_a_page(tmp_path, shop, page):  #
     e.close()
 
 
-def test_a_page_whose_name_ends_in_page(tmp_path, shop, page):  # noqa: F811
-    page("/home", f"<h1>Shop</h1><a href='/status'>Status</a> <a href='/status-page'>Status Page</a>{FILLER}")
-    page("/status", "<p>Last updated: May 10</p>")
-    page("/status-page", "<p>Last updated: May 15</p>")
-    say = lambda t: result("May 15", "Last updated: May 15") if "May 15" in t else result("May 10", "Last updated: May 10") if "May 10" in t else {  # noqa: E731
-        "steps": [{"verb": "click", "el": number(t, "Status Page"), "value": ""}]}
-    for n, task in enumerate(("Open the Status Page link. When was it last updated?", "Open Status Page and tell me when it was last updated")):
-        (tmp_path / str(n)).mkdir()
-        e = eng(tmp_path / str(n), Model(say, 0))
-        assert e.act(task, f"{shop.url}/home", fallback=False).answer == "May 15"
-        e.close()
-
-
 @pytest.mark.parametrize("task,body,late,first,then", [
     ("What is the cost of the selected shipping method?", "<h2>Shipping</h2><p><label><input type=radio name=ship checked>Standard: $5</label></p><p><label><input type=radio name=ship id=b>Express: $15</label></p>", "b.checked = true", "$5", "$15"),
     ("Which size is available?", "<p>Sizes: Small, Large</p><button id=s>Small</button><button id=l disabled>Large</button>", "s.disabled = true; l.disabled = false", "Small", "Large")])
@@ -280,39 +220,21 @@ def test_an_early_answer_is_not_used_when_only_a_control_is_other_by_then(tmp_pa
 
 
 @pytest.mark.parametrize("learn", ["Alpha", "Gamma"])
-def test_a_row_that_the_task_knows_by_two_cells_is_not_saved_by_one(tmp_path, shop, page, learn):  # noqa: F811
+@pytest.mark.parametrize("live", ["Production", "Production (US)", "Prod"])
+def test_a_row_that_the_task_knows_by_two_cells_is_not_saved_by_one(tmp_path, shop, page, learn, live):  # noqa: F811
     rows = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in (
-        ("Production", "Alpha", "10", "A"), ("Production", "beta", "20", "D"), ("Production", "Gamma", "30", "E"), ("Staging", "Alpha", "10", "A"), ("Staging", "Beta", "99", "B")))
+        (live, "Alpha", "10", "A"), (live, "beta", "20", "D"), (live, "Gamma", "30", "E"), ("Staging", "Alpha", "10", "A"), ("Staging", "Beta", "99", "B")))
     page("/env", f"<h1>Settings</h1><table><tr><th>Environment</th><th>Setting</th><th>Default</th><th>Owner</th></tr>{rows}</table>")
     said = {"Alpha": "10", "Beta": "20", "Gamma": "30"}
 
     def say(t):
         name = next(n for n in said if f"setting {n}?" in t)
-        line = next(x for x in t.split("\n") if "Production" in x and name.lower() in x.lower() and said[name] in x)
+        line = next(x for x in t.split("\n") if "Prod" in x and name.lower() in x.lower() and said[name] in x)
         return {**result(said[name], line), "params": [f"setting={name}"]}
     e = eng(tmp_path, Model(say))
     for name in (learn, "Beta"):
         r = e.act(f"In Production, what is the Default for setting {name}?", f"{shop.url}/env", fallback=False)
         assert r.answer == said[name], (r.status, r.answer)
-    e.close()
-
-
-@pytest.mark.parametrize("country,opens", [('<button onclick="dest.href=\'/ca\'">Canada</button>', "$15"), ('<select onchange="dest.href=\'/ca\'"><option>USA<option>Canada</select>', "$15"),
-                                           ("<button>Menu</button>", "$10")])
-def test_a_named_page_waits_for_the_model_when_the_task_speaks_of_another_control(tmp_path, shop, page, country, opens):  # noqa: F811
-    page("/start", f"<h1>Country</h1>{country}<p>Choose where you are.</p><a id=dest href='/us'>Pricing</a>")
-    page("/us", "<h1>Pricing</h1><p>Pro price: $10</p>")
-    page("/ca", "<h1>Pricing</h1><p>Pro price: $15</p>")
-
-    def say(t):
-        for x in ("$10", "$15"):
-            if f"Pro price: {x}" in t:
-                return result(x, f"Pro price: {x}")
-        first = {"verb": "click", "el": number(t, "Canada"), "value": ""} if "<button" in country else {"verb": "choose", "el": next(int(x.split("]")[0][1:]) for x in t.split("\n") if x.startswith("[") and "options=" in x), "value": "Canada"}
-        return {"steps": [first, {"verb": "click", "el": number(t, "Pricing"), "value": ""}]}
-    e = eng(tmp_path, Model(say))
-    r = e.act("Open the Pricing page and report the Pro price in Canada.", f"{shop.url}/start", fallback=False)
-    assert r.answer == opens and any(t.get("fast_nav") for t in turns(r)) == (opens == "$10"), (r.status, r.answer)
     e.close()
 
 
@@ -339,3 +261,40 @@ def test_what_the_head_and_foot_of_a_page_say_is_shown(tmp_path, shop, page, tas
     e = eng(tmp_path, Model(lambda t: result(answer, line) if line in t.partition("PAGE TEXT")[2] else {"impossible": "not said"}))
     assert e.act(task, f"{shop.url}/post", fallback=False).answer == answer
     e.close()
+
+
+@pytest.mark.parametrize("how", ["hidden", "style='display:none'", "style='opacity:0'"])
+def test_a_cell_that_nobody_sees_names_no_row(tmp_path, shop, page, how):  # noqa: F811
+    page("/stock", "<h2>Inventory</h2><table><tr><th>SKU</th><th>Product</th><th>Price</th></tr><tr><td>101</td><td>Kettle</td><td>$30</td></tr>"
+         f"<tr><td>102</td><td>toaster</td><td>$45</td></tr><tr><td>103</td><td {how}>Toaster</td><td>$99</td></tr></table>")
+    right = {"Kettle": "$30", "Toaster": "$45"}
+
+    def say(t):
+        name = next(n for n in right if f"product {n}?" in t)
+        return {**result(right[name], next(x for x in t.split("\n") if name.lower() in x.lower() and right[name] in x)), "params": [f"product={name}"]}
+    e = eng(tmp_path, Model(say))
+    assert [e.act(f"What is the Price of product {n}?", f"{shop.url}/stock", fallback=False).answer for n in right] == list(right.values())
+    e.close()
+
+
+def test_a_repeat_scrolls_where_the_first_visit_did(tmp_path, shop, page):  # noqa: F811
+    show = lambda day: page("/eta", f"<div style='height:1900px'>Shipping options</div><p id=eta>Estimated delivery: Friday</p><script>addEventListener('scroll', () => eta.innerText = 'Estimated delivery: {day}')</script>")  # noqa: E731
+    show("Friday")
+    asked = []
+    e = eng(tmp_path, Model(lambda t: asked.append(1) or ({"steps": [{"verb": "scroll", "el": -1, "value": "down"}]} if len(asked) == 1 else result("Friday", "Estimated delivery: Friday")), 0))
+    ask = lambda: e.act("What is the estimated delivery day?", f"{shop.url}/eta", fallback=False)  # noqa: E731
+    assert ask().answer == "Friday"
+    show("Monday")
+    assert ask().answer != "Friday"
+    e.close()
+
+
+def test_the_rows_that_the_task_names_are_added_to_what_is_shown_anyway():
+    noise = "\n".join(f"The jitter variable of section {n} is described at length in the text of another chapter of this book." for n in range(120))
+    table = "Variable\tDescription\tDefault\nflash\tflash status word\t0\njitter\tfilter jitter\n\nof the clock.\n\t12\noffset\tfilter offset\t3"
+    text = "Intro\n" * 900 + noise + "\n" + table + "\n" + noise
+    task = "In the Peer Variables table, what is the default of jitter?"
+    obs = {"url": "https://x.org/", "title": "", "els": [], "text": text, "words": ["jitter"]}
+    plain, said = render_observation(obs), render_observation(obs, task=task)
+    assert said.startswith(plain) and said[len(plain):].split("\n")[2:] == ["Variable Description Default", "jitter filter jitter of the clock. 12"]
+    assert render_observation({**obs, "text": table}, task=task) == render_observation({**obs, "text": table})
