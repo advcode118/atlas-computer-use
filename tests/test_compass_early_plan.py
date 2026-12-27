@@ -1,0 +1,162 @@
+"""The next steps are asked for while a page still comes to rest, and used only when they hold for the page at rest."""
+from __future__ import annotations
+
+import json
+import re
+import time
+
+import pytest
+
+from compass.act_runner import _explicit_nav_target, carried_over, drifted, first_link
+from compass.engine import Compass
+from tests.test_compass_actions import shop  # noqa: F401
+from tests.test_compass_several import page  # noqa: F401
+
+FILLER = "<p>Plenty of other words about nothing much stand here.</p>" * 8
+KEEP = "<script>setTimeout(() => 0, 1)</script>"  # a page with a script is watched until it is at rest
+
+
+class Model:
+    """Answers by what the prompt shows, after ``wait`` seconds."""
+
+    def __init__(self, say, wait=0.6):
+        self.say, self.wait, self.asked = say, wait, []
+
+    def __call__(self, **kw):
+        text = kw["messages"][0]["content"]
+        self.asked.append((time.monotonic(), text))
+        then = self.say(text)
+        time.sleep(self.wait)
+        return {"text": "", "json": {"note": "", "then": then}, "usd": 0.001, "attempts": 1}
+
+
+def number(text, name):
+    return int(re.search(rf'\[(\d+)\][^\n]*"{re.escape(name)}"', text)[1])
+
+
+def eng(tmp_path, model):
+    return Compass(db_path=tmp_path / "compass.sqlite", complete=model, api_key="test-key", headless=True)
+
+
+def result(answer, evidence):
+    return {"answer": answer, "evidence": evidence, "params": []}
+
+
+def turns(r):
+    return r.metadata["trace"]["turns"]
+
+
+def test_the_first_question_overlaps_the_quiet_window(tmp_path, shop, page):  # noqa: F811
+    page("/kettle", KEEP + f"<h1>Kettle</h1><p>Weight: 3 kg</p>{FILLER}<script>setTimeout(() => x.innerText = 'Seen today by some', 250)</script><p id=x>.</p>")
+    model = Model(lambda t: result("3 kg", "Weight: 3 kg"))
+    e = eng(tmp_path, model)
+    r = e.act("How heavy is the kettle?", f"{shop.url}/kettle", fallback=False)
+    assert r.answer == "3 kg" and r.model_calls == 1 and turns(r)[0].get("spec_hit")  # a line that has nothing to do with the task changed
+    assert r.metadata["trace"]["phases"]["model"] < 0.5
+    e.close()
+
+
+@pytest.mark.parametrize("late", ["Weight: 4 kg", "Weight with lid: 4 kg"])
+def test_a_page_that_goes_on_to_say_something_about_the_task_is_asked_about_again(tmp_path, shop, page, late):  # noqa: F811
+    page("/kettle", KEEP + f"<h1>Kettle</h1><p>Weight: 3 kg</p>{FILLER}<p id=x></p><script>setTimeout(() => x.innerText = '{late}', 200)</script>")
+    model = Model(lambda t: result("4 kg", late) if late in t else result("3 kg", "Weight: 3 kg"))
+    e = eng(tmp_path, model)
+    r = e.act("What is the weight of the kettle?", f"{shop.url}/kettle", fallback=False)
+    assert r.answer == "4 kg" and len(model.asked) == 2 and r.model_calls == 2  # the early question is counted as well
+    e.close()
+
+
+def test_an_early_value_that_is_gone_is_never_an_answer(tmp_path, shop, page):  # noqa: F811
+    page("/kettle", KEEP + f"<h1>Kettle</h1><p id=x>3 kg</p>{FILLER}<script>setTimeout(() => x.innerText = '4 kg', 200)</script>")
+    model = Model(lambda t: result("4 kg", "4 kg") if "4 kg" in t else result("3 kg", "3 kg"))
+    e = eng(tmp_path, model)
+    r = e.act("How heavy is it?", f"{shop.url}/kettle", fallback=False)
+    assert r.answer == "4 kg"
+    e.close()
+
+
+def test_a_click_goes_to_the_same_link_when_the_numbers_have_moved(tmp_path, shop, page):  # noqa: F811
+    page("/list", KEEP + f"<div id=x></div><a href='/one'>Kettle</a> <a href='/two'>Toaster</a>{FILLER}"
+         "<script>setTimeout(() => x.innerHTML = '<a href=/ad>Our newest</a> <a href=/ad2>Careers</a>', 200)</script>")
+    page("/one", "<p>Colour: red</p>")
+    page("/two", "<p>Colour: blue</p>")
+    page("/ad", "<p>Colour: wrong</p>")
+    model = Model(lambda t: result("blue", "Colour: blue") if "Colour: blue" in t else {"steps": [{"verb": "click", "el": number(t, "Toaster"), "value": ""}]})
+    e = eng(tmp_path, model)
+    r = e.act("Which colour has the toaster?", f"{shop.url}/list", fallback=False)
+    assert r.answer == "blue" and turns(r)[0].get("spec_hit") and len(model.asked) == 2
+    e.close()
+
+
+def test_opening_a_named_page_takes_no_question_and_the_next_one_overlaps(tmp_path, shop, page):  # noqa: F811
+    page("/home", KEEP + f"<a href='/about'>About</a> <a href='/news'>News</a>{FILLER}")
+    page("/about", KEEP + f"<h1>About</h1><p>Founded: 1987</p>{FILLER}")
+    model = Model(lambda t: result("1987", "Founded: 1987"))
+    e = eng(tmp_path, model)
+    r = e.act("Open the About page. When was it founded? Return the year only.", f"{shop.url}/home", fallback=False)
+    assert r.answer == "1987" and len(model.asked) == 1 and any(t.get("spec_hit") for t in turns(r)) and any(t.get("fast_nav") for t in turns(r))
+    again = e.act("Open the About page. When was it founded? Return the year only.", f"{shop.url}/home", fallback=False)
+    assert again.answer == "1987" and again.model_calls == 0
+    e.close()
+
+
+def test_a_saved_link_is_followed_before_the_start_page_is_at_rest_but_only_to_where_it_led(tmp_path, shop, page):  # noqa: F811
+    busy = "<p id=n></p><script>let i = 0; const t = setInterval(() => { n.innerText = 'x'.repeat(++i); if (i > 40) clearInterval(t) }, 50)</script>"
+    page("/home", busy + f"<a href='/about'>About</a>{FILLER}")
+    page("/about", "<p>Founded: 1987</p>")
+    page("/other", "<p>Founded: 1999</p>")
+    e = eng(tmp_path, Model(lambda t: result("1987", "Founded: 1987"), 0))
+    task = "Open the About page. When was it founded?"
+    assert e.act(task, f"{shop.url}/home", fallback=False).learned
+    r = e.act(task, f"{shop.url}/home", fallback=False)
+    assert r.answer == "1987" and r.model_calls == 0 and r.elapsed_s < 1.9  # the page goes on for two seconds
+    page("/home", busy + f"<a href='/other'>About</a>{FILLER}")  # now it leads elsewhere: watched as ever
+    r = e.act(task, f"{shop.url}/home", fallback=False)
+    assert r.answer != "1987"
+    e.close()
+
+
+@pytest.mark.parametrize("task,name", [
+    ("Open the About page. Who runs it?", "About"), ("Open the Vision page (under About). From which editor?", "Vision"),
+    ("Go to the Node.js page. Which version?", "Node.js"), ("Open the About page only if it is new. Who runs it?", ""),
+    ("Search the docs for layouts and open the Layouts page. What is it?", ""), ("Open the first result page. What is it?", "first result"),
+    ("On this page, who is the architect?", ""), ("Open the cheapest kettle. What does it cost?", "")])
+def test_which_page_is_named(task, name):
+    assert _explicit_nav_target(task) == name
+
+
+def obs(lines, *els, **kw):
+    return {"url": "https://x.org/a", "text": "\n".join(lines), "els": [{"i": n, "role": "link", "name": x, "href": "/" + x} for n, x in enumerate(els)], **kw}
+
+
+def test_what_counts_as_drift():
+    many = [f"line {n}" for n in range(100)]
+    assert not drifted(obs(many, "a"), obs([*many, "12 online"], "a", "b"), ["price"])
+    assert drifted(obs(many), obs([*many, "Price: 4"]), ["price"])
+    assert drifted(obs(many), obs(many, "Price list"), ["price"])
+    assert drifted(obs(many), obs(many[:80]), ["price"])
+    assert drifted(obs(many), obs(many, alerts=["Sold out"]), ["price"])
+    assert drifted(obs(many), {**obs(many), "url": "https://x.org/b"}, ["price"])
+    assert drifted(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]}, ["price"])
+
+
+def test_what_is_carried_over():
+    a, b = obs([], "x", "y", "z"), obs([], "new", "x", "z", "y")
+    step = lambda i, verb="click": {"json": {"note": "", "then": {"steps": [{"verb": verb, "el": i, "value": ""}]}}}  # noqa: E731
+    assert carried_over(step(1), a, b)["json"]["then"]["steps"][0]["el"] == 3
+    assert carried_over(step(1), a, obs([], "x", "z")) is None and carried_over(step(1), a, obs([], "y", "y")) is None
+    assert carried_over(step(0, "wait"), a, b) is None and carried_over(step(9), a, b) is None
+    assert carried_over({"json": {"then": {"impossible": "no such page"}}}, a, b) is None
+    done = {"json": {"then": result("1", "1")}}
+    assert carried_over(done, a, b) is done and json.dumps(step(1))
+
+
+def test_which_saved_link_is_followed_at_once():
+    link = {"verb": "click", "target": {"role": "link", "name": "About"}, "after": {"url": "/about"}}
+    route = lambda **kw: {"start_url": "https://x.org/", "steps": [{**link, **kw}]}  # noqa: E731
+    assert first_link(route(), {}) == ("About", "/about")
+    assert first_link(route(after={"url": "/c/{city}"}, target={"role": "link", "name": "{city}"}), {"city": "rome"}) == ("rome", "/c/rome")
+    for kw in ({"verb": "fill"}, {"after": {}}, {"after": {"url": ""}}, {"commits": "x"}, {"sends": ["POST"]}, {"target": {"role": "button", "name": "About"}},
+               {"after": {"url": "/c/{id}"}}):
+        assert first_link(route(**kw), {}) is None
+    assert first_link({"start_url": "https://x.org/", "steps": []}, {}) is None

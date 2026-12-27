@@ -51,11 +51,12 @@ STILL_S = 0.25  # a page that has not changed for this long is worth a question 
 ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "upload", "drag", "wait", "click_at", "double_click", "right_click", "keep", "peek")
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
-MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
-MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
+MORE_CHARS = 8000  # what is read takes no time (455 calls: 0.5 s for 100 tokens written, nothing for those read), one more look takes 2 s. Of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
+MAX_OBSERVATION_CHARS = 28_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
 DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
 MAX_DOWNLOAD_PREVIEW_CHARS = 1_200
+BRIEF_CHARS = 2500  # with less room than this the lines have to be short ones
 PAGE_CHARS = 200_000
 STEP_POST_WAIT_S = 6.0
 STEP_PRE_WAIT_S = 3.0
@@ -1084,6 +1085,14 @@ def task_words(task: str) -> list[str]:
     return [w for w in dict.fromkeys([*idents, *words]) if w not in _PLAIN][:24]
 
 
+READABLE_S = 0.04  # the text of a page just opened was the same at two looks in a row
+VIEW_S = 0.1  # another view of the same document: the address changes a moment before the text does
+LINK_THERE_JS = "([name, to]) => {" + _PRELUDE + """ const key = u => u.pathname.replace(/\\/+$/, '') + u.search;
+  const alike = every('a[href]').filter(a => vis(a) && low(a.innerText || a.getAttribute('aria-label')) === low(name));
+  return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !u.hash && !a.hasAttribute('download')
+    && (!a.target || a.target === '_self'); } catch { return false } }); }"""
+
+
 def _path_key(url: str) -> str:
     """Address without scheme, host, fragment; the query is kept (it is often the state)."""
     p = urlsplit(url or "")
@@ -1704,7 +1713,11 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False):
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False,
+                 opening: Callable[[Tab, dict[str, Any]], None] | None = None, words: list[str] | None = None,
+                 link: tuple[str, str] | None = None):
+        """``opening``: is shown the page once, as soon as it can be read. ``link``: the name of the link to follow and where it
+        leads, when nothing else on the page matters."""
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
@@ -1749,7 +1762,7 @@ class Tab:
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
-        self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
+        self.words: list[str] = list(words or [])  # what the task is about: on a crowded page the controls it names are listed
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
         self._visual_leases: list[VisualLease] = []  # live leases for canvas/svg regions from last observe()
@@ -1761,7 +1774,7 @@ class Tab:
             ctx = self.session._own_context or self.session._tab.context
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
-        self.settle(most_s=6.0, quiet_ms=300)
+        self.settle(most_s=6.0, quiet_ms=300, on_still=(lambda snap: opening(self, snap)) if opening else None, link=link)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
             with contextlib.suppress(Exception):
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
@@ -2251,10 +2264,13 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         return bool(busy and busy.loading(""))
 
-    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
+    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None,
+               link: tuple[str, str] | None = None) -> None:
         busy = getattr(self.session, "_busy", None)
+        there = 0
 
         def work(tab):
+            nonlocal there
             try:
                 tab.wait_for_load_state("domcontentloaded", timeout=int(most_s * 1000))
             except Exception:  # noqa: BLE001
@@ -2263,9 +2279,16 @@ class Tab:
             last, since, text_since = None, time.monotonic(), time.monotonic()
             begun = since
             speculated = False
+            origin = self._was[3] if self._was else None
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy is not None and busy.leaving():
+                if link is not None and busy is not None and not busy.leaving() and not busy.loading(site):
+                    with contextlib.suppress(Exception):
+                        there = there + 1 if tab.evaluate(LINK_THERE_JS, list(link)) else 0
+                    if there >= 2:  # it stands there, twice in a row, and leads just where it did: the rest of the page may go on loading
+                        self._ready_at = _path_key(tab.url)
+                        return str(tab.url or "")
                 try:
                     now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : [], "
                                            "tl = (b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0); return [location.href, tl, "
@@ -2284,6 +2307,10 @@ class Tab:
                 if now_sig != last:
                     last, since = now_sig, t
                 still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
+                # a page just opened can mostly be read long before it is at rest, and nothing is done with what is thought of it until it is
+                ask_s = STILL_S
+                if now_sig and now_sig[1] >= 200 and busy is not None and not busy.loading(site):
+                    ask_s = READABLE_S if now_sig[3] != origin else VIEW_S if self._was and _path_key(now_sig[0]) != _path_key(self._was[0]) else STILL_S
                 was = self._was  # another view of the same document, with most of the text gone: the new one is on its way
                 bare = was and now_sig and now_sig[3] == was[3] and now_sig[0].partition("#")[0] != was[0].partition("#")[0] and now_sig[1] < was[1] / 3
                 empty = now_sig and now_sig[1] < 20 and not (plain and now_sig[1]) and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))
@@ -2292,7 +2319,7 @@ class Tab:
                 elif leaving:
                     pass  # the site has not answered yet
                 elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
-                    if on_still is not None and not speculated and still >= STILL_S and not self._pending:
+                    if on_still is not None and not speculated and still >= ask_s and not self._pending:
                         speculated = True
                         with contextlib.suppress(Exception):
                             on_still(self._observe_on(tab, mark=False))
@@ -2301,7 +2328,7 @@ class Tab:
                     self._was = now_sig or self._was
                     self._plain_settled_origin = float(now_sig[3]) if (plain and now_sig) else None
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
-                elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
+                elif on_still is not None and not speculated and still >= ask_s and not self._pending:
                     speculated = True
                     with contextlib.suppress(Exception):
                         on_still(self._observe_on(tab, mark=False))
@@ -3443,7 +3470,12 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
         inv = 1.0 / len(hits)
         for i, mult in hits.items():
             worth[i] = worth.get(i, 0.0) + mult * inv
-    brief = more < MORE_CHARS
+    asked = set(words)
+    for i, x in enumerate(lines):  # the row of a table that is headed by what the task names
+        if "\t" in x and (row := re.findall(r"[^\W_]+", low[i].partition("\t")[0])) and (
+                low[i].partition("\t")[0].strip() in asked or all(w in asked or w in _PLAIN for w in row) and any(w in asked for w in row)):
+            worth[i] = worth.get(i, 0.0) + 3.0
+    brief = more < BRIEF_CHARS
     if brief:  # an essay about loans says every word of the task: a short line that says one is worth more
         worth = {i: v / max(1.0, len(low[i]) / 150) for i, v in worth.items()}
     room = more

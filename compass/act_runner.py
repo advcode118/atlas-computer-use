@@ -841,6 +841,12 @@ _EXPLICIT_NAV_PLAIN = re.compile(
     r"""(?P<rest>(?:(?:,\s+)?\s+and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b|\s+to\s+(?:find|see|check|read|get|view)\b).*|\s*)$""",
     re.I,
 )
+# "Open the About page (under Company). Who ...?": the noun and the full stop close the name, so what follows is the question.
+_EXPLICIT_NAV_SENTENCE = re.compile(
+    r"""^\s*(?:please\s+)?(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
+    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)(?:\s*\([^()]{1,40}\))?\s*[.;:]\s+\S""",
+    re.I,
+)
 _EXPLICIT_NAV_REST_OK = re.compile(
     r"""^\s*(?:(?:,\s*)?and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b.*|to\s+(?:find|see|check|read|get|view)\b.*|[.!?]?\s*)$""",
     re.I,
@@ -867,11 +873,10 @@ def _explicit_nav_target(task: str) -> str:
         # Preserve quoted link labels verbatim (never strip trailing words like "Page").
         target = squash(quoted.group(1))
     else:
-        plain = _EXPLICIT_NAV_PLAIN.match(clean)
+        plain = _EXPLICIT_NAV_SENTENCE.match(clean) or _EXPLICIT_NAV_PLAIN.match(clean)
         if not plain:
             return ""
-        rest = plain.group("rest") or ""
-        if not _EXPLICIT_NAV_REST_OK.match(rest):
+        if "rest" in plain.groupdict() and not _EXPLICIT_NAV_REST_OK.match(plain.group("rest") or ""):
             return ""
         target = squash(plain.group(1)).strip(" ,.;:!?")
         target = re.sub(r"\s+(?:link|page|section|tab)$", "", target, flags=re.I).strip()
@@ -978,6 +983,67 @@ def _match_explicit_nav_link(
     if len({u for _, u in matches}) != 1:
         return None
     return matches[0][0]
+
+
+_CARRIES = frozenset({"click", "double_click", "fill", "choose", "check", "uncheck", "press"})
+
+
+def _identity(e: dict[str, Any]) -> tuple:
+    return tuple(e.get(k) or "" for k in ("role", "name", "href", "near", "value", "checked", "disabled", "in_dialog", "frame", "invalid"))
+
+
+def drifted(early: dict[str, Any], now: dict[str, Any], words: list[str]) -> bool:
+    """Has the page changed, since a question was asked about it, in a way that could change the reply? It has when it is another
+    page, says something new to the user, is a tenth different, or when any line or control that came, went or changed has a word of the task."""
+    if any((early.get(k) or []) != (now.get(k) or []) for k in ("url", "alerts", "tabs", "downloads")):
+        return True
+    lines = [{_low(x) for x in str(o.get("text") or "").split("\n") if x.strip()} for o in (early, now)]
+    els = [{_identity(e) for e in o.get("els") or []} for o in (early, now)]
+    lines_changed, els_changed = lines[0] ^ lines[1], els[0] ^ els[1]
+    if len(lines_changed) > max(8, len(lines[1]) // 10) or len(els_changed) > max(8, len(els[1]) // 10) or any(e[7] for e in els_changed):
+        return True
+    said = [*lines_changed, *(_low(f"{e[1]} {e[3]} {e[4]}") for e in els_changed)]
+    about = re.compile(r"(?<![^\W_])(?:" + "|".join(map(re.escape, words)) + ")") if words else None
+    return about is not None and any(about.search(x) for x in said)
+
+
+def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any]) -> dict[str, Any] | None:
+    """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when it uses
+    an element that is not there just the same, or says that the page is not ready or cannot do it, which may no longer hold.
+    A result needs nothing here: it is held against the live page like any other."""
+    data = reply.get("json") or {}
+    then = data.get("then") or data
+    if then.get("impossible"):
+        return None
+    steps = []
+    for st in then.get("steps") or []:
+        i = st.get("el")
+        if st.get("verb") not in _CARRIES:
+            return None
+        if isinstance(i, int) and i >= 0:
+            el = next((e for e in early.get("els") or [] if e.get("i") == i), None)
+            if el is None:
+                return None
+            was, are = ([e["i"] for e in o.get("els") or [] if _identity(e) == _identity(el)] for o in (early, now))
+            if len(was) != len(are):
+                return None
+            st = {**st, "el": are[was.index(i)]}
+        steps.append(st)
+    if not steps:
+        return reply
+    return {**reply, "json": {**data, "then": {**then, "steps": steps}} if "then" in data else {**data, "steps": steps}}
+
+
+def first_link(skill: dict, values: dict[str, str]) -> tuple[str, str] | None:
+    """The name of the link that a saved route begins with, and the address it is known to lead to."""
+    step = (skill.get("steps") or [{}])[0]
+    target, to = step.get("target") or {}, fill_in(str((step.get("after") or {}).get("url") or ""), values)
+    name = fill_in(str(target.get("name") or ""), values)
+    if step.get("verb") != "click" or target.get("role") != "link" or target.get("frame") or step.get("commits") or step.get("sends") or skill.get("seen"):
+        return None
+    if not name or not to or "{" in name + to or to == _path_key(fill_in(skill["start_url"], values)):
+        return None
+    return name, to
 
 
 class ActionRunner:
@@ -1200,9 +1266,22 @@ class ActionRunner:
                 trace.failure, trace.outcome = "known_stuck", "skipped"
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                               reason="Compass got stuck on a task like this here")
+            early_box: list[tuple[str, dict, Future]] = []
+            ctx = contextvars.copy_context()
+
+            def opening(page: Tab, snap: dict[str, Any]) -> None:
+                named = _low(_explicit_nav_target(task))
+                if named and any(e.get("role") == "link" and _low(e.get("name")) == named for e in snap.get("els") or []):
+                    return  # that link is followed without a question
+                if page.status() == 200 and not (page.session.refresh or page.locked() or turned_away(snap, 200) or page.dialogs or page.downloads):
+                    early_box.append(self._ask_ahead([*self._head(task, url), render_observation(snap, compact=True)], snap, task, meter, deadline, ctx))
+
             try:
                 t_open = time.monotonic()
-                tab = self._open(web, url)
+                if self._ahead or like or login or basic or self.enable_vision or self.picture or not self.max_turns:
+                    tab = self._open(web, url)
+                else:
+                    tab = Tab(web, url, download_dir=self.download_dir, opening=opening, words=task_words(task))
                 if login is not None:
                     tab.account = login.account or login.name
                 trace.open_s = trace.at()
@@ -1215,7 +1294,7 @@ class ActionRunner:
                                               reason=f"could not open the start page: {not_opened(exc)}")
             if gone := ended():
                 return gone
-            out = self._cold(tab, task, url, trace, meter, deadline, like=like)
+            out = self._cold(tab, task, url, trace, meter, deadline, like=like, asked_ahead=early_box[0] if early_box else None)
             if out["ok"]:
                 t_learn = time.monotonic()
                 learned = learn and self._learn(task, url, site, key, out)
@@ -1347,7 +1426,7 @@ class ActionRunner:
         if said != skill["summary"] and said not in old:
             self.eng.store.save_action_skill({**skill, "aliases": [said, *old][:ALIASES]})
 
-    def _open(self, web: Web, url: str, brisk: bool = False) -> Tab:
+    def _open(self, web: Web, url: str, brisk: bool = False, link: tuple[str, str] | None = None) -> Tab:
         """The start page: the one opened while the model looked for a route, if there is one."""
         ahead, self._ahead = self._ahead, None
         if ahead is not None:
@@ -1356,7 +1435,7 @@ class ActionRunner:
                 tab.brisk = brisk
                 return tab
             tab.close()
-        return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
+        return Tab(web, url, brisk=brisk, download_dir=self.download_dir, link=link)
 
     @staticmethod
     def _by_name(step: dict, before: dict, names: set[str], words: set[str], now: set[str]) -> dict:
@@ -1794,7 +1873,8 @@ class ActionRunner:
                 t0 = time.monotonic()
                 on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
                 if tab is None:
-                    tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
+                    tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page,
+                                     link=None if begin or alts or account else first_link(skill, values))
                     tab.brisk = True
                     if account:
                         tab.account = account
@@ -2515,8 +2595,48 @@ class ActionRunner:
 
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
 
+    @staticmethod
+    def _head(task: str, url: str) -> list[str]:
+        return [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
+
+    def _ask_ahead(self, msg: list[str], snap: dict[str, Any], task: str, meter, deadline: float, ctx: contextvars.Context) -> tuple[str, dict, Future]:
+        """Ask for the next steps while the page still comes to rest. ``_cold`` uses the reply only if it holds for the page at rest."""
+        from compass.engine import _Meter
+
+        prompt = "\n\n".join(msg)
+        fut: Future = Future()
+        metered = [False]
+
+        def ask() -> None:
+            local_meter = _Meter()
+
+            def count() -> None:
+                with meter.lock:
+                    if not metered[0]:
+                        metered[0] = True
+                        meter.calls += local_meter.calls
+                        meter.usd += local_meter.usd
+                        meter.model_s += local_meter.model_s
+            try:
+                res = self.eng._call_llm(
+                    local_meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": prompt}],
+                    max_out=4000, effort=self.effort, tag="act", deadline=deadline,
+                    most_s=TABLE_S if several.asked(task) else TURN_S,
+                    json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True,
+                )
+                count()
+                fut.set_result(res)
+            except Exception as exc:  # noqa: BLE001
+                count()
+                fut.set_exception(exc)
+
+        self._spec_act.append((len(prompt), fut, metered))
+        threading.Thread(target=ctx.run, args=(ask,), daemon=False).start()
+        return prompt, snap, fut
+
     def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
+              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None,
+              asked_ahead: tuple[str, dict, Future] | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
         if not prefix:
             tab.kept = []
@@ -2547,7 +2667,25 @@ class ActionRunner:
         again = False  # a page that never finished loading was opened once more
         last_noop_sig: tuple[Any, ...] | None = None
         noop_streak = 0
-        pending_spec: tuple[str, tuple, Future] | None = None
+        pending_spec = asked_ahead
+
+        def plan_ahead(box: list, ctx: contextvars.Context, snap: dict[str, Any], pred_row: dict[str, Any] | None, url_before: str) -> None:
+            if box or self._spec_waste >= MAX_SPEC_WASTE:
+                return
+            if turned_away(snap, tab.status()) or tab.locked() or deadline - time.monotonic() < 10:
+                return
+            if pred_row is None:
+                pred_hist = list(history)  # already appended to history (e.g. post-fill settle)
+            else:
+                snap_url = str(snap.get("url") or "")
+                pred_hist = [*history, f"- {_describe(pred_row)} -> ok" + (f"; now at {snap_url}" if snap_url and snap_url != url_before else "")]
+            box.append(self._ask_ahead([
+                *self._head(task, url),
+                *([hint] if hint else []),
+                "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
+                *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
+                render_observation(snap, compact=True),
+            ], snap, task, meter, deadline, ctx))
         fast_nav_tried = False
         for turn in range(self.max_turns):
             spec_cand, pending_spec = pending_spec, None
@@ -2598,7 +2736,6 @@ class ActionRunner:
                 and spec_cand is None
                 and not tab.dialogs
                 and not tab.downloads
-                and not tab.sent
                 and tab.status() == 200
                 and not getattr(tab.session, "refresh", False)
                 and not getattr(tab.web, "_approved", False)
@@ -2614,6 +2751,7 @@ class ActionRunner:
                     link_info_fn=lambda idxs: _live_link_info(tab, idxs),
                 )
                 if nav_el is not None:
+                    nav_box: list[tuple[str, dict, Future]] = []
                     batch_ok, stop = self._run_batch(
                         tab,
                         obs,
@@ -2621,7 +2759,10 @@ class ActionRunner:
                         trace,
                         recorded,
                         history,
+                        on_still=functools.partial(plan_ahead, nav_box, contextvars.copy_context()),
                     )
+                    if nav_box and batch_ok and not stop:
+                        spec_cand = nav_box[0]
                     trace.turn(turn=0, fast_nav=True, steps=1, note=f"explicit nav -> {nav_el.get('name', '')}"[:120], ok=batch_ok)
                     if stop:
                         return stop
@@ -2697,7 +2838,7 @@ class ActionRunner:
                     self._spec_waste += 1
                 trace.failure = "stuck"
                 break
-            msg = [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
+            msg = self._head(task, url)
             if hint:
                 msg.append(hint)
             if history:
@@ -2728,17 +2869,20 @@ class ActionRunner:
             used_spec = False
             spec_future: Future | None = None
             if spec_cand is not None:
-                spec_prompt, spec_sig, cand_fut = spec_cand
-                if vision_meta is None and spec_prompt == prompt_text and spec_sig == self._el_sig(obs):
+                spec_prompt, spec_obs, cand_fut = spec_cand
+                same = spec_prompt == prompt_text and self._el_sig(spec_obs) == self._el_sig(obs)
+                if vision_meta is None and (same or not drifted(spec_obs, obs, tab.words)):
                     spec_future = cand_fut
                     used_spec = True
                 else:
                     self._spec_waste += 1
             t0 = time.monotonic()
             try:
-                if spec_future is not None:
-                    reply = spec_future.result()
-                else:
+                reply = spec_future.result() if spec_future is not None else None
+                if reply is not None and not same and (reply := carried_over(reply, spec_obs, obs)) is None:
+                    self._spec_waste += 1
+                    used_spec = False
+                if reply is None:
                     reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
                                                max_out=4000, effort=self.effort, tag="act", deadline=deadline,
                                                most_s=TABLE_S if several.asked(task) else TURN_S,
@@ -2798,7 +2942,7 @@ class ActionRunner:
             )
             rec_before = len(recorded)
             self._named = {**(values or {}), **_params_from(data, task)}
-            spec_box: list[tuple[str, tuple, Future]] = []
+            spec_box: list[tuple[str, dict, Future]] = []
             can_spec = (
                 not self.enable_vision
                 and not plan
@@ -2814,67 +2958,8 @@ class ActionRunner:
             # Capture runner thread's contextvars before entering Playwright's daemon thread.
             caller_ctx = contextvars.copy_context() if can_spec else None
 
-            def _spec_start(snap: dict[str, Any], pred_row: dict[str, Any] | None, url_before: str) -> None:
-                from compass.engine import _Meter
-
-                if spec_box or self._spec_waste >= MAX_SPEC_WASTE:
-                    return
-                if turned_away(snap, tab.status()) or tab.locked() or deadline - time.monotonic() < 10:
-                    return
-                if pred_row is None:
-                    pred_hist = list(history)  # already appended to history (e.g. post-fill settle)
-                else:
-                    snap_url = str(snap.get("url") or "")
-                    pred_line = (
-                        f"- {_describe(pred_row)} -> ok"
-                        + (f"; now at {snap_url}" if snap_url and snap_url != url_before else "")
-                    )
-                    pred_hist = [*history, pred_line]
-                pred_msg = [
-                    f"TASK: {task}",
-                    f"START: {url}",
-                    *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
-                    *([hint] if hint else []),
-                    "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
-                    *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
-                    render_observation(snap, compact=True),
-                ]
-                pred_prompt = "\n\n".join(pred_msg)
-                pred_sig = self._el_sig(snap)
-                fut: Future = Future()
-                metered = [False]
-
-                def ask() -> None:
-                    local_meter = _Meter()
-                    try:
-                        res = self.eng._call_llm(
-                            local_meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": pred_prompt}],
-                            max_out=4000, effort=self.effort, tag="act", deadline=deadline,
-                            most_s=TABLE_S if several.asked(task) else TURN_S,
-                            json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True,
-                        )
-                        with meter.lock:
-                            if not metered[0]:
-                                metered[0] = True
-                                meter.calls += local_meter.calls
-                                meter.usd += local_meter.usd
-                                meter.model_s += local_meter.model_s
-                        fut.set_result(res)
-                    except Exception as exc:  # noqa: BLE001
-                        with meter.lock:
-                            if not metered[0]:
-                                metered[0] = True
-                                meter.calls += local_meter.calls
-                                meter.usd += local_meter.usd
-                                meter.model_s += local_meter.model_s
-                        fut.set_exception(exc)
-
-                self._spec_act.append((len(pred_prompt), fut, metered))
-                spec_box.append((pred_prompt, pred_sig, fut))
-                threading.Thread(target=caller_ctx.run, args=(ask,), daemon=False).start()
-
             batch_ok, stop = self._run_batch(tab, obs, batch_steps, trace, recorded, history,
-                                             on_still=_spec_start if can_spec else None)
+                                             on_still=functools.partial(plan_ahead, spec_box, caller_ctx) if can_spec else None)
             if spec_box:
                 if batch_ok and not stop:
                     pending_spec = spec_box[0]
