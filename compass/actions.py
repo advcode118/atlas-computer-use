@@ -1094,6 +1094,7 @@ READABLE_S = 0.04  # the text of a page just opened was the same at two looks in
 VIEW_S = 0.1  # another view of the same document: the address changes a moment before the text does
 LINK_THERE_JS = "([name, to]) => {" + _PRELUDE + """ const key = u => u.pathname.replace(/\\/+$/, '') + u.search;
   const alike = every('a[href]').filter(a => vis(a) && low(a.innerText || a.getAttribute('aria-label')) === low(name));
+  if (!to && alike.length) { to = key(new URL(alike[0].href, location.href)); if (to === key(location)) return false; }
   return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !u.hash && !a.hasAttribute('download')
     && (!a.target || a.target === '_self'); } catch { return false } }); }"""
 
@@ -1726,6 +1727,7 @@ class Tab:
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
+        self.hasty = False  # the page is not at rest yet: only the link that was looked for is known to be there
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self._plain_settled_origin: float | None = None  # performance.timeOrigin when settle() proved a plain static document
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
@@ -2273,6 +2275,7 @@ class Tab:
                link: tuple[str, str] | None = None) -> None:
         busy = getattr(self.session, "_busy", None)
         there = 0
+        self.hasty = False
 
         def work(tab):
             nonlocal there
@@ -2292,7 +2295,7 @@ class Tab:
                     with contextlib.suppress(Exception):
                         there = there + 1 if tab.evaluate(LINK_THERE_JS, list(link)) else 0
                     if there >= 2:  # it stands there, twice in a row, and leads just where it did: the rest of the page may go on loading
-                        self._ready_at = _path_key(tab.url)
+                        self._ready_at, self.hasty = _path_key(tab.url), True
                         return str(tab.url or "")
                 try:
                     now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : [], "

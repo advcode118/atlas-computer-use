@@ -131,24 +131,35 @@ def obs(lines, *els, **kw):
 
 def test_what_counts_as_drift():
     many = [f"line {n}" for n in range(100)]
-    assert not drifted(obs(many, "a"), obs([*many, "12 online"], "a", "b"), ["price"])
-    assert drifted(obs(many), obs([*many, "Price: 4"]), ["price"])
-    assert drifted(obs(many), obs(many, "Price list"), ["price"])
-    assert drifted(obs(many), obs(many[:80]), ["price"])
-    assert drifted(obs(many), obs(many, alerts=["Sold out"]), ["price"])
-    assert drifted(obs(many), {**obs(many), "url": "https://x.org/b"}, ["price"])
-    assert drifted(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]}, ["price"])
+    assert not drifted(obs(many, "a"), obs([*many, "12 online"], "a", "b"))
+    assert drifted(obs(many), obs(many[:60]))
+    assert drifted(obs(many), obs(many, alerts=["Sold out"]))
+    assert drifted(obs(many), {**obs(many), "url": "https://x.org/b"})
+    assert drifted(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]})
+
+
+def test_a_reply_is_dropped_when_something_new_fits_the_task_as_well():
+    words, said = ["price", "kettle"], ["Price of the kettle: 5"]
+    done = {"json": {"then": result("5", said[0])}}
+    assert carried_over(done, obs(said), obs([*said, "Price of a mug: 4"], "All prices"), words) is done
+    assert carried_over(done, obs(said), obs(["Price of the kettle: 6"]), words) is None
+    assert carried_over(done, obs(said), obs([*said, "Kettle, sale price: 3"]), words) is None
+    assert carried_over(done, obs(said), obs(said, "Kettle price"), words) is None
+    assert carried_over({"json": {"then": result("5", "5")}}, obs(said), obs([*said, "Price of a mug: 4"]), words) is None
+    step = {"json": {"then": {"steps": [{"verb": "click", "el": 0, "value": ""}]}}}
+    assert carried_over(step, obs([], "Kettle"), obs([], "Kettle", "Mug"), words)
+    assert carried_over(step, obs([], "Kettle"), obs([], "Kettle", "Kettle XL"), words) is None
 
 
 def test_what_is_carried_over():
     a, b = obs([], "x", "y", "z"), obs([], "new", "x", "z", "y")
     step = lambda i, verb="click": {"json": {"note": "", "then": {"steps": [{"verb": verb, "el": i, "value": ""}]}}}  # noqa: E731
-    assert carried_over(step(1), a, b)["json"]["then"]["steps"][0]["el"] == 3
-    assert carried_over(step(1), a, obs([], "x", "z")) is None and carried_over(step(1), a, obs([], "y", "y")) is None
-    assert carried_over(step(0, "wait"), a, b) is None and carried_over(step(9), a, b) is None
-    assert carried_over({"json": {"then": {"impossible": "no such page"}}}, a, b) is None
+    assert carried_over(step(1), a, b, [])["json"]["then"]["steps"][0]["el"] == 3
+    assert carried_over(step(1), a, obs([], "x", "z"), []) is None and carried_over(step(1), a, obs([], "y", "y"), []) is None
+    assert carried_over(step(0, "wait"), a, b, []) is None and carried_over(step(9), a, b, []) is None
+    assert carried_over({"json": {"then": {"impossible": "no such page"}}}, a, b, []) is None
     done = {"json": {"then": result("1", "1")}}
-    assert carried_over(done, a, b) is done and json.dumps(step(1))
+    assert carried_over(done, a, b, []) is done and json.dumps(step(1))
 
 
 def test_which_saved_link_is_followed_at_once():
@@ -206,4 +217,22 @@ def test_two_rows_that_differ_in_case_and_two_tables_with_the_same_row(tmp_path,
             "In the Normal keys table, which command has the meaning {what}?", names, f"{shop.url}/keys")]
         assert got == list(right.values())
     assert len(model.asked) == 1
+    e.close()
+
+
+@pytest.mark.parametrize("rival", [False, True])
+def test_a_named_link_is_followed_before_the_page_is_at_rest(tmp_path, shop, page, rival):  # noqa: F811
+    late = "<script>let n = 0; setInterval(() => { if (n++ < 12) document.body.append(document.createElement('hr')) }, 100)</script>"
+    more = "<button>Prices</button><a href='/prices'>All prices</a>" if rival else ""
+    page("/home", f"<h1>Shop</h1><a href='/prices'>Prices</a>{more}{FILLER}{late}<script>setTimeout(() => document.body.append('At rest'), 700)</script>")
+    page("/prices", "<h1>Prices</h1><p>The kettle costs 31 euros.</p>")
+    model = Model(lambda t: result("31", "The kettle costs 31 euros.") if "costs 31" in t else {"steps": [{"verb": "click", "el": number(t, "All prices"), "value": ""}]}, 0)
+    e = eng(tmp_path, model)
+    r = e.act("Open the Prices page. What does the kettle or pot cost?", f"{shop.url}/home", fallback=False)
+    assert r.answer == "31" and r.status == "verified"
+    assert len(model.asked) == (2 if rival else 1)
+    again = e.act("Open the Prices page. What does the kettle or pot cost?", f"{shop.url}/home", fallback=False)
+    assert again.answer == "31" and again.model_calls == 0
+    if rival:  # the name fits two things: the model picks, and it sees the page at rest
+        assert "At rest" in model.asked[0][1]
     e.close()

@@ -992,30 +992,36 @@ def _identity(e: dict[str, Any]) -> tuple:
     return tuple(e.get(k) or "" for k in ("role", "name", "href", "near", "value", "checked", "disabled", "in_dialog", "frame", "invalid"))
 
 
-def drifted(early: dict[str, Any], now: dict[str, Any], words: list[str]) -> bool:
-    """Has the page changed, since a question was asked about it, in a way that could change the reply? It has when it is another
-    page, says something new to the user, is a tenth different, or when any line or control that came, went or changed has a word of the task."""
-    if any((early.get(k) or []) != (now.get(k) or []) for k in ("url", "alerts", "tabs", "downloads")):
-        return True
+def _said(e: tuple) -> str:
+    return f"{e[1]} {e[3]} {e[4]}"
+
+
+def _changes(early: dict[str, Any], now: dict[str, Any]) -> tuple[set[str], set[tuple]]:
     lines = [{_low(x) for x in str(o.get("text") or "").split("\n") if x.strip()} for o in (early, now)]
     els = [{_identity(e) for e in o.get("els") or []} for o in (early, now)]
-    lines_changed, els_changed = lines[0] ^ lines[1], els[0] ^ els[1]
-    if len(lines_changed) > max(8, len(lines[1]) // 10) or len(els_changed) > max(8, len(els[1]) // 10) or any(e[7] for e in els_changed):
+    return lines[0] ^ lines[1], els[0] ^ els[1]
+
+
+def drifted(early: dict[str, Any], now: dict[str, Any]) -> bool:
+    """Is it no longer the page that the question was asked about: another address, something new said to the user, a dialog that came
+    or went, or a third of it different?"""
+    if any((early.get(k) or []) != (now.get(k) or []) for k in ("url", "alerts", "tabs", "downloads")):
         return True
-    said = [*lines_changed, *(_low(f"{e[1]} {e[3]} {e[4]}") for e in els_changed)]
-    about = re.compile(r"(?<![^\W_])(?:" + "|".join(map(re.escape, words)) + ")") if words else None
-    return about is not None and any(about.search(x) for x in said)
+    lines, els = _changes(early, now)
+    size = len({_low(x) for x in str(now.get("text") or "").split("\n") if x.strip()}), len(now.get("els") or [])
+    return len(lines) > max(8, size[0] // 3) or len(els) > max(8, size[1] // 3) or any(e[7] for e in els)
 
 
-def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any]) -> dict[str, Any] | None:
-    """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when it uses
-    an element that is not there just the same, or says that the page is not ready or cannot do it, which may no longer hold.
-    A result needs nothing here: it is held against the live page like any other."""
+def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any], words: list[str]) -> dict[str, Any] | None:
+    """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when a line or
+    control that has come, gone or changed since has as many words of the task as what the reply goes by, when it uses an element
+    that is not there just the same, or when it says that the page cannot do it, which may no longer hold.
+    A result is held against the live page after this, like any other."""
     data = reply.get("json") or {}
     then = data.get("then") or data
     if then.get("impossible"):
         return None
-    steps = []
+    steps, by = [], [str(then.get("evidence") or "")] if "evidence" in then else []
     for st in then.get("steps") or []:
         i = st.get("el")
         if st.get("verb") not in _CARRIES:
@@ -1028,7 +1034,14 @@ def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, An
             if len(was) != len(are):
                 return None
             st = {**st, "el": are[was.index(i)]}
+            by.append(_said(_identity(el)))
         steps.append(st)
+    rx = [re.compile(r"(?<![^\W_])" + re.escape(w)) for w in words]
+    fits = lambda x: sum(bool(r.search(_low(x))) for r in rx)  # noqa: E731
+    least = max(1, min(map(fits, by), default=0))
+    lines, els = _changes(early, now)
+    if any(fits(x) >= least for x in [*lines, *map(_said, els)]):
+        return None
     if not steps:
         return reply
     return {**reply, "json": {**data, "then": {**then, "steps": steps}} if "then" in data else {**data, "steps": steps}}
@@ -1281,7 +1294,8 @@ class ActionRunner:
                 if self._ahead or like or login or basic or self.enable_vision or self.picture or not self.max_turns:
                     tab = self._open(web, url)
                 else:
-                    tab = Tab(web, url, download_dir=self.download_dir, opening=opening, words=task_words(task))
+                    tab = Tab(web, url, download_dir=self.download_dir, opening=opening, words=task_words(task),
+                              link=(named, "") if (named := _explicit_nav_target(task)) else None)
                 if login is not None:
                     tab.account = login.account or login.name
                 trace.open_s = trace.at()
@@ -2785,6 +2799,9 @@ class ActionRunner:
                     if tab.locked():
                         trace.failure, trace.outcome = "external", "signed_out"
                         return {"ok": False, "why": sessions.locked(tab)}
+            if tab.hasty:  # the link was not followed after all
+                tab.settle()
+                obs = tab.observe()
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # Two turns that only waited: wait here without more model calls.
                 # Only commit to the full 45s WAKE_S stall when the page shows active loading, navigation, waking text, or ticking updates.
@@ -2871,7 +2888,7 @@ class ActionRunner:
             if spec_cand is not None:
                 spec_prompt, spec_obs, cand_fut = spec_cand
                 same = spec_prompt == prompt_text and self._el_sig(spec_obs) == self._el_sig(obs)
-                if vision_meta is None and (same or not drifted(spec_obs, obs, tab.words)):
+                if vision_meta is None and (same or not drifted(spec_obs, obs)):
                     spec_future = cand_fut
                     used_spec = True
                 else:
@@ -2879,7 +2896,7 @@ class ActionRunner:
             t0 = time.monotonic()
             try:
                 reply = spec_future.result() if spec_future is not None else None
-                if reply is not None and not same and (reply := carried_over(reply, spec_obs, obs)) is None:
+                if reply is not None and not same and (reply := carried_over(reply, spec_obs, obs, tab.words)) is None:
                     self._spec_waste += 1
                     used_spec = False
                 if reply is None:
@@ -3335,6 +3352,7 @@ class ActionRunner:
         try:
             if verb == "upload" and (not value or value not in self._task):
                 raise PageError("a file to upload must be named in the task, word for word")
+            hasty = tab.hasty  # what it says may not be all yet
             before_url, before_text = tab.state()
             is_viewport_scroll = verb == "scroll" and el is None and _low(value) in ("", "down", "up")
             pre_vis_tables = tab.table_vis_sig() if is_viewport_scroll else None
@@ -3377,7 +3395,7 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
+                       _text_after=after_text, _from="" if hasty else same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""),
                        **({"_text_before": before_text, "_vis_unchanged": pre_vis_tables == tab.table_vis_sig()} if is_viewport_scroll else {}))
         except NeedsApproval as exc:
