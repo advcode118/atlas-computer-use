@@ -422,6 +422,39 @@ def _over_lines(answer: str, evidence: str, text: str) -> bool:
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
+class SharedPage:
+    """The start page of a list, open for the next thing whose answer stands on it too. One thing is read at a time."""
+
+    KEEP_S = 20.0  # then it is opened again: what it says may have changed
+
+    def __init__(self) -> None:
+        self.tab: Tab | None = None
+        self._url, self.since = "", 0.0
+
+    def keep(self, tab: Tab, url: str, trace: Trace, opened: float) -> None:
+        """Only a public page that nobody has done anything on: it is as it came."""
+        if tab.start_url == url and tab.url() == url and not (tab.sent or tab.strayed or tab.kept or tab.dialogs or tab.downloads or tab.attachments) and all(
+                x.get("verb") == "read" for x in trace.steps):
+            self.tab, self._url, self.since = tab, url, opened
+
+    def take(self, url: str, skill: dict) -> Tab | None:
+        """The page, if it is the one this route reads without doing anything. It has to be kept again after that."""
+        if self.tab is None:
+            return None
+        if self._url != url or skill["steps"] or skill.get("seen") or time.monotonic() - self.since > self.KEEP_S:
+            self.close()
+            return None
+        tab, self.tab = self.tab, None
+        tab.table, tab.picked, tab.told_more = None, {}, False
+        return tab
+
+    def close(self) -> None:
+        tab, self.tab = self.tab, None
+        if tab is not None:
+            tab.close()
+            tab.web.close()
+
+
 class ActionRunner:
     def __init__(self, engine: "Compass", *, effort: str = "low", max_turns: int = 12,
                  trace_dir: str | os.PathLike | None = None, enable_vision: bool = False,
@@ -445,9 +478,10 @@ class ActionRunner:
 
     def run(self, task: str, start_url: str, *, commit_approved: bool, fallback: bool, learn: bool, max_time_s: float,
             fallback_runner: Callable[..., FallbackOutcome] | None, session: str = "",
-            confirm: Callable[[dict], bool] | None = None, given: dict[str, str] | None = None, saved_only: bool = False) -> "CompassResult":
+            confirm: Callable[[dict], bool] | None = None, given: dict[str, str] | None = None, saved_only: bool = False,
+            page: SharedPage | None = None) -> "CompassResult":
         """``given``: values of the task that are known to change from one task to the next. ``saved_only``: go by a saved route
-        or not at all; no model is called."""
+        or not at all; no model is called. ``page``: where the start page is left for the next task that only reads it, and taken from."""
         from compass.engine import CompassResult, _Meter
 
         self._given = dict(given or {})
@@ -461,7 +495,9 @@ class ActionRunner:
             url = found[0].rstrip(".,)") if found else ""
         site = site_of(url)
         notes: dict[str, Any] = {"model": self.eng.model, "kind": "action"}
+        login = None
         tab: Tab | None = None
+        opened = started  # when the page that is read was asked for
 
         def result(status: str, source: str, *, answer: Any = None, reason: str = "", trace: Trace | None = None,
                    evidence: list | None = None, reused: bool = False, learned: bool = False, skill_id: str | None = None):
@@ -477,6 +513,8 @@ class ActionRunner:
                 evidence = [replace(e, url=hide_in_addresses(e.url, trace.hide)) for e in evidence or []]
                 notes["trace"] = trace.to_dict()
                 self._save_trace(notes["trace"])
+                if status == "verified" and tab is not None and page is not None and login is None and not basic:
+                    page.keep(tab, url, trace, opened)
             res = CompassResult(status=status, answer=answer, source=source, reused=reused, learned=learned, skill_id=skill_id,
                                 reason=reason or None, evidence=evidence or [], elapsed_s=time.monotonic() - started,
                                 model_calls=meter.calls, usd=meter.usd, metadata=notes)
@@ -493,7 +531,6 @@ class ActionRunner:
         if blocked:
             return result("approval_required", "approval_required", reason=blocked)
 
-        login = None
         if session:
             try:
                 login = sessions.load(site, session)
@@ -544,12 +581,27 @@ class ActionRunner:
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
                         and s["summary"] == skill["summary"] and how != "related"]
                 t_rep = time.monotonic()
-                tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
-                                                                 by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
-                                                                 exact=how == "exact", begin=url if (by_id := ":id}" in skill["start_url"]) else "", headed=by_id,
-                                                                 pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
-                                                                 early=functools.partial(self._read_early, task, meter, deadline) if not saved_only and (skill["steps"] or how == "exact") else None,  # only where it is looked at below
-                                                                 account=(login.account or login.name) if login is not None else "")
+                by_id = ":id}" in skill["start_url"]
+                go = functools.partial(self._replay, values=values, alts=alts, by_position=how not in ("routed", "alias") or same_place_asked(skill, task, values),
+                                       exact=how == "exact", begin=url if by_id else "", headed=by_id)
+                ok = False
+                shared = page.take(url, skill) if page is not None and login is None else None
+                if shared is not None:
+                    tab, shared.web._deadline = shared, deadline
+                    with contextlib.suppress(Exception):  # it froze, or went away
+                        _, ok, why, answer, line, read_by = go(shared.web, skill, trace=trace, tab=shared, at_rest=True)
+                    if ok:
+                        skill, opened = read_by, page.since
+                    else:  # any doubt: this one gets a page of its own, as if there had been no other
+                        shared.close()
+                        shared.web.close()
+                        tab, trace.steps, trace.failed_at, trace.failure = None, [], None, ""
+                if not ok:
+                    tab, ok, why, answer, line, skill = go(
+                        web, skill, trace=trace,
+                        pick=None if saved_only else functools.partial(self._which, task=task, trace=trace, meter=meter, deadline=deadline),
+                        early=functools.partial(self._read_early, task, meter, deadline) if not saved_only and (skill["steps"] or how == "exact") else None,  # only where it is looked at below
+                        account=(login.account or login.name) if login is not None else "")
                 trace.record_phase("replay", time.monotonic() - t_rep)
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
@@ -662,12 +714,19 @@ class ActionRunner:
                 with contextlib.suppress(Exception):
                     self._ahead.result().close()
             pool.shutdown(wait=False)
+            if page is not None and page.tab is not None and page.tab is tab:
+                kept, tab = tab, None  # it stays open for the next thing
+            else:
+                kept = None
             if tab is not None:
                 if login is not None and not notes.get("signed_out") and not notes.get("wrong_account"):
                     sessions.refresh(login, tab)
                 tab.close()
+                if tab.web is not web:
+                    tab.web.close()
             try:
-                web.close()
+                if kept is None or kept.web is not web:
+                    web.close()
             except Exception:  # noqa: BLE001
                 pass
 
@@ -902,10 +961,11 @@ class ActionRunner:
 
     def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
                 by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False,
-                early: Callable[[Tab, str, str, str], None] | None = None):
+                at_rest: bool = False, early: Callable[[Tab, str, str, str], None] | None = None):
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
         ``begin``: the page of the thing the task names, where the client knows its address: it has to say the values,
         and with ``headed`` (the address has the site's own number for the thing in it) in its heading.
+        ``at_rest``: the page has been read already: what is not on it now is not waited for.
         ``early``: asks the model to read the page while the answer is still waited for."""
         alts = list(alts or [])
         if tab is not None:
@@ -1064,7 +1124,8 @@ class ActionRunner:
         trace.sent = list(tab.sent)
         if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
             tab.brisk = False
-            tab.settle()  # a result that appears within the page may come from anywhere
+            if not (at_rest and tab.as_it_was()):
+                tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
@@ -1088,7 +1149,7 @@ class ActionRunner:
         typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
-        end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
+        end = time.monotonic() + (0 if by_model or at_rest or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
