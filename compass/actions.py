@@ -789,25 +789,24 @@ CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells(
 READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # The rows that have a cell the task names, with the heading and the head row of their own table: [heading, heads, row], the longest names first.
+# None at all when any of them stands where that is not plain: a row shown alone must never speak for another one.
 NAMED_ROWS_JS = "task => {" + _PRELUDE + r""" const words = x => ' ' + (norm(x).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ') + ' ', asks = words(task), out = [];
-  const over = t => { const cap = t.querySelector(':scope > caption'), own = cap ? norm(cap.innerText) : t.getAttribute('aria-label') || '';  // the heading of its part of the page, and its own name
-    for (let cur = t, hops = 0; cur && cur !== document.body && hops < 4; hops++, cur = cur.parentElement)
-      for (let p = cur.previousElementSibling; p; p = p.previousElementSibling) {
-        if (p.matches('h1,h2,h3,h4,h5,h6,[role=heading]') && vis(p)) return [norm(p.innerText).slice(0, 80), own].filter(Boolean).join(' / ');
-        if (p.matches('table,[role=table],[role=grid]') && !own) break; }
-    return own; };
-  for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) { let head = null;
-    const trs = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 2000);
-    for (const [y, tr] of trs.entries()) { const cells = [...tr.children];
-      if (y === 0 || tr.closest('thead') || cells.length > 1 && cells.every(e => e.matches('th,[role=columnheader],[role=rowheader]'))) { head = tr; continue; }
-      const said = Math.max(0, ...cells.filter(e => /\p{L}/u.test(e.textContent) && norm(e.textContent).length > 1 && asks.includes(words(e.textContent)) && vis(e)).map(e => norm(e.textContent).length));
-      if (!said || !vis(tr)) continue;
-      // only where each value stands under its own head, none is missing, and the text of the page has just these
-      const heads = [...head.children], top = heads.filter(vis), mine = cells.filter(vis);
-      if (!top.length || top.length !== mine.length || cells.length !== heads.length || top.some((e, i) => heads.indexOf(e) !== cells.indexOf(mine[i]))) continue;
-      if ([...top, ...mine].some(e => e.colSpan > 1 || e.rowSpan > 1 || !norm(e.innerText)) || norm(mine.map(e => e.innerText).join(' ')) !== norm(tr.innerText)) continue;
-      out.push([said, over(t), norm(top.map(e => e.innerText).join(' | ')).slice(0, 300), norm(tr.innerText).slice(0, 600)]); } }
-  return out.sort((a, b) => b[0] - a[0]).slice(0, 6).map(x => x.slice(1)); }"""
+  const T = 'table,[role=table],[role=grid]', H = 'h1,h2,h3,h4,h5,h6,[role=heading]', marks = every(H + ',' + T).filter(vis);
+  const named = cells => Math.max(0, ...cells.filter(e => /\p{L}/u.test(e.innerText) && norm(e.innerText).length > 1 && asks.includes(words(e.innerText))).map(e => norm(e.innerText).length));
+  // Whose table it is and what its columns are must be plain: its heading comes right before it, with no other table between; its first row is its
+  // only head; every other row has the same cells, none merged or hidden, and none looks like one more head.
+  const plainTable = (t, above, rows) => { const [head, ...rest] = rows, heads = head ? [...head.children] : [], said = heads.map(e => words(e.innerText));
+    if (!above || !above.matches(H) || t.querySelector(T) || t.parentElement.closest(T) || heads.length < 2 || rows.length > 2000) return false;
+    const whole = r => r.children.length === heads.length && [...r.children].every(e => vis(e) && (e.colSpan ?? 1) === 1 && (e.rowSpan ?? 1) === 1 && !e.hasAttribute('aria-colspan') && !e.hasAttribute('aria-rowspan'));
+    const second = r => { const c = [...r.children]; return !!r.closest('thead') || c.slice(1).some(e => e.matches('th,[role=columnheader]')) || c.every(e => +getComputedStyle(e).fontWeight >= 600) || c.some(e => said.includes(words(e.innerText))); };
+    return heads.every(e => e.matches('th,[role=columnheader]') && norm(e.innerText)) && whole(head) && rest.every(r => whole(r) && !second(r)); };
+  for (const [n, t] of marks.entries()) { if (!t.matches(T)) continue;
+    const above = marks[n - 1], rows = [...t.querySelectorAll('tr,[role=row]')].filter(vis), sure = plainTable(t, above, rows);
+    for (const r of rows.slice(rows[0] && [...rows[0].children].every(e => e.matches('th,[role=columnheader]')) ? 1 : 0)) { const cells = [...r.children], long = named(cells), text = norm(r.innerText); if (!long) continue;
+      if (!sure || cells.some(e => !norm(e.innerText)) || norm(cells.map(e => e.innerText).join(' ')) !== text) return [];  // it is also where nothing is sure: which one is meant is for the whole page to say
+      const cap = t.querySelector(':scope > caption'), name = [norm(above.innerText).slice(0, 80), cap ? norm(cap.innerText) : t.getAttribute('aria-label') || ''].filter(Boolean).join(' / ');
+      out.push([long, name, norm([...rows[0].children].map(e => e.innerText).join(' | ')).slice(0, 300), text.slice(0, 600)]); } }
+  return out.length > 6 ? [] : out.sort((a, b) => b[0] - a[0]).map(x => x.slice(1)); }"""
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
 _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, "").replace(/\u00f8/g, "o").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss").replace(/\u00e6/g, "ae").match(/[\p{L}\p{N}]+|(?<=[\p{L}\p{N}])\+/gu) || [];  // the "S24+" is no "S24"
@@ -1670,7 +1669,6 @@ class Tab:
         self.start_url = url
         self._ready_at: str | None = None
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
-        self._plain_settled_origin: float | None = None  # performance.timeOrigin when settle() proved a plain static document
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -2264,33 +2262,16 @@ class Tab:
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms) or (
                         plain and (not was or was[3] != now_sig[3] or t > since)):
                     self._was = now_sig or self._was
-                    self._plain_settled_origin = float(now_sig[3]) if (plain and now_sig) else None
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
                 elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
                     speculated = True
                     with contextlib.suppress(Exception):
                         on_still(self._observe_on(tab, mark=False))
                 tab.wait_for_timeout(16 if plain else 50)
-            self._plain_settled_origin = None
             return str(tab.url or "")
         cur_u = self.on(work)
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
             self.nav_log.append(cur_u)
-
-    def is_plain_unchanged(self) -> bool:
-        """Whether the current document is the exact same proven-plain document already settled, with zero intervening activity."""
-        orig = self._plain_settled_origin
-        busy = getattr(self.session, "_busy", None)
-        if orig is None or self._pending or self.downloads or self.dialogs or self.session.refresh:
-            return False
-        if busy is None or busy or busy.leaving():
-            return False
-        try:
-            return bool(self.on(lambda tab: tab.evaluate(
-                "o => window.__compassPlain === true && performance.timeOrigin === o", orig
-            )))
-        except Exception:  # noqa: BLE001
-            return False
 
     def catch_up(self, most_s: float = 8.0) -> None:
         """Let the data come in that the page still waits for, before what it shows is taken as proof: the price of the last visit

@@ -1807,9 +1807,8 @@ class ActionRunner:
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
         trace.sent = list(tab.sent)
         if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
-            if skill["steps"] or not tab.is_plain_unchanged():
-                tab.brisk = False
-                tab.settle()  # a result that appears within the page may come from anywhere
+            tab.brisk = False
+            tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself

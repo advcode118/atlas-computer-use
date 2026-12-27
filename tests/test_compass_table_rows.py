@@ -290,7 +290,7 @@ def test_a_place_of_two_letters_is_not_forgotten(tmp_path, shop, page, last, pla
                                          ("<th>Currency</th><th style='opacity:0'>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td style='opacity:0'>1.08</td><td>1.05</td><td>1.12</td>"),
                                          ("<th>Currency</th><th>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td></td><td>1.05</td><td>1.12</td>"),
                                          ("<th>Currency</th><th colspan=2>Mid</th><th>Buy</th>", "<td>EUR</td><td>1</td><td>1.05</td><td>1.12</td>")])
-def test_a_row_is_shown_only_when_each_value_stands_under_its_head(tmp_path, shop, page, heads, cells):  # noqa: F811
+def test_no_row_is_shown_when_a_column_is_hidden_merged_or_empty(tmp_path, shop, page, heads, cells):  # noqa: F811
     page("/fx", "".join(f"<p>Paragraph {n}: Daily currency exchange information applicable to all retail and corporate customers.</p>" for n in range(62))
          + f"<h2>Banknotes</h2><table><tr>{heads}</tr><tr>{cells}</tr></table>")
     web = Web(f"{shop.url}/fx", fresh=True)
@@ -298,7 +298,7 @@ def test_a_row_is_shown_only_when_each_value_stands_under_its_head(tmp_path, sho
     tab.asks = "What is the buying rate for EUR?"
     said = render_observation(tab.observe())
     web.close()
-    assert ("Currency | Buy | Sell):\nEUR 1.05 1.12" in said) if cells.startswith("<td>EUR</td><td hidden") else "ROW OF THE TABLE" not in said
+    assert "ROW OF THE TABLE" not in said
 
 
 @pytest.mark.parametrize("heads,rows,kind,right", [
@@ -326,3 +326,30 @@ def test_a_row_further_down_is_shown_under_the_heads_of_its_own_table(tmp_path, 
     said = render_observation(tab.observe())
     assert said.startswith(plain) and said[len(plain):].strip().split("\n") == ['ROW OF THE TABLE "Banknotes" (columns: Currency | Sell | Buy):', "EUR 1.12 net 1.05"], said[len(plain):]
     web.close()
+
+
+_US = "<table aria-label='Rates'><tr><th>Currency</th><th>Buy</th><th>Notes</th></tr><tr><td>EUR</td><td>1.05</td><td></td></tr></table>"
+_UK = "<table aria-label='Rates'><tr><th>Currency</th><th>Buy</th><th>Notes</th></tr><tr><td>EUR</td><td>0.82</td><td>Cash</td></tr></table>"
+_HEAD, _CAD, _EUR = "<tr><th>Currency</th><th>Buy</th><th>Sell</th></tr>", "<tr><td>CAD</td><td>0.67</td><td>0.73</td></tr>", "<tr><td>EUR</td><td>1.12</td><td>1.05</td></tr>"
+
+
+@pytest.mark.parametrize("html,shown", [
+    (f"<h2>UK</h2>{_UK}", "UK / Rates"),
+    (f"<div><header><h2>UK</h2></header></div><div>{_UK}</div>", "UK / Rates"),  # the heading that a reader sees over it, wherever it is in the page's code
+    (f"<h2>US</h2>{_US}<header><h2>UK</h2></header>{_UK}", None),  # the US row has an empty cell: the UK one alone would speak for it
+    (f"<h2>US</h2><div>{_US}</div><p><b>UK</b></p><div>{_UK}</div>", None),  # no heading of its own
+    (f"<h2>Exchange</h2><table>{_HEAD}{_CAD}{_EUR}</table>", "Exchange"),
+    (f"<h2>Exchange</h2><table>{_HEAD}{_CAD}<tr><td>Currency</td><th>Sell</th><th>Buy</th></tr>{_EUR}</table>", None),  # a second head
+    (f"<h2>Exchange</h2><table>{_HEAD}{_CAD}<tr><td>Currency</td><td>Sell</td><td>Buy</td></tr>{_EUR}</table>", None),
+    (f"<h2>Exchange</h2><table>{_HEAD}{_CAD}<tr><td><b>Notes</b></td><td>We sell</td><td>We buy</td></tr>{_EUR}</table>".replace("<td>We", "<td style='font-weight:700'>We").replace("<td><b>", "<td style='font-weight:700'><b>"), None),
+    (f"<h2>Exchange</h2><table>{_HEAD}{_CAD}<tr><td colspan=3>Banknotes</td></tr>{_EUR}</table>", None),
+    (f"<h2>Exchange</h2><table>{_HEAD}{_CAD}</table><h2>Old</h2><table><tr><td>EUR</td><td>1</td></tr></table>", None),
+])
+def test_a_row_is_shown_only_when_its_table_and_its_columns_are_plain(tmp_path, shop, page, html, shown):  # noqa: F811
+    page("/fx", "".join(f"<p>Paragraph {n}: Daily currency exchange information applicable to all retail and corporate customers.</p>" for n in range(62)) + html)
+    web = Web(f"{shop.url}/fx", fresh=True)
+    tab = Tab(web, f"{shop.url}/fx")
+    tab.asks = "What is the buying rate for EUR?"
+    said = render_observation(tab.observe())
+    web.close()
+    assert f'ROW OF THE TABLE "{shown}"' in said and said.count("ROW OF THE TABLE") == 1 if shown else "ROW OF THE TABLE" not in said
