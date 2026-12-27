@@ -801,18 +801,27 @@ _CELLS = r"""
           // the cells of its row that say just ``v``, each with the column it stands in: by its heading, or by its number if it has none
           const saying = v => row.flatMap((e, j) => !e || e === c || row.indexOf(e) !== j || !has(new Set([plain(e.innerText)]), v) ? [] :
             [[grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[j]).filter(Boolean).map(h => plain(h.innerText)).filter(Boolean).join('/') || '#' + j, e]]);
-          out.push([c, left, over, sig, rowCells, saying, t]); }); }); }
+          out.push([c, left, over, sig, rowCells, saying, t, row]); }); }); }
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
   for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && has(left, values[r]) && has(over, values[c])) return {row: r, col: c};
   return null; }"""
-CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer);
-  const at = cells().filter(([c]) => plain(c.innerText) === want && vis(c)), names = Object.keys(values), out = [];
-  for (const [cell, left, over, sig, rowCells, saying] of at) {
+CROSS_FIXED_JS = "([answer, values, task]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer), all = cells();
+  const words = x => ' ' + (norm(x).toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).join(' ') + ' ';
+  const at = all.filter(([c]) => plain(c.innerText) === want && vis(c)), names = Object.keys(values), out = [];
+  for (const [cell, left, over, sig, rowCells, saying, t, row] of at) {
     const dupInRow = rowCells.filter(x => x !== cell && plain(x.innerText) === want).length > 0;
     if (dupInRow) continue;
-    for (const r of names) for (const [by] of saying(values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
+    for (const r of names) for (const [by, key] of saying(values[r])) {
+      // "In Production, ... Alpha": the task goes by another cell of the row as well, which a saved row and column would forget
+      const rest = words(task).split(words(values[r])).join('  ');
+      if (row.some(e => e && e !== cell && e !== key && words(e.innerText).trim() && rest.includes(words(e.innerText)))) continue;
+      let its = all.filter(x => x[6] === t).flatMap(x => x[5](values[r]).filter(([k]) => k === by).map(([, e]) => [x[7], norm(e.innerText) === norm(values[r])]));
+      if (its.some(([, just]) => just)) its = its.filter(([, just]) => just);
+      if (new Set(its.map(([x]) => x)).size > 1) continue;  // several rows of that name, even if they say the same today
+      for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
+    }
   }
   return out; }"""
 READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ const all = cells(); let at = all.filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
@@ -2921,7 +2930,7 @@ class Tab:
                 return got
             if not values or not task:
                 return None
-            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values])) or []
+            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values, task])) or []
             param_vals = {_low(v) for v in values.values() if v}
             good: list[tuple[str, str, str, str]] = []
             seen: set[tuple[str, str, str, str]] = set()

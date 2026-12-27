@@ -844,7 +844,16 @@ _EXPLICIT_NAV_PLAIN = re.compile(
 # "Open the About page. Who ...?": the noun and the full stop close the name, so what follows is the question.
 _EXPLICIT_NAV_SENTENCE = re.compile(
     r"""^\s*(?:please\s+)?(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
-    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)\s*[.;:]\s+\S""",
+    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)\s*[.;:]\s+(?P<asks>\S.*)$""",
+    re.I,
+)
+# Each sentence of it only asks or reports, and none of them has something to be done on the way ("Before you do, select Canada.").
+_ONLY_ASKS = re.compile(
+    r"""^(?:please\s+)?(?:what|which|who|whose|whom|when|where|why|how|is|are|was|were|does|do|did|has|have|tell|report|give|read|find|state|name|list|answer|reply|return|according|on\s+(?:it|that|this))\b""",
+    re.I,
+)
+_TO_BE_DONE = re.compile(
+    r"""\b(?:select|choos|chose|pick|click|press|tap|type|typing|enter|fill|set\b|setting\s+(?:it|the)|switch|chang|toggl|turn|enabl|disabl|check(?:ing|ed)?\s+the|untick|tick|log|sign|submit|filter|sort|search|expand|open|go\b|going|visit|navigat|before\s+(?:you|that|this|doing)|beforehand)""",
     re.I,
 )
 _EXPLICIT_NAV_REST_OK = re.compile(
@@ -877,6 +886,9 @@ def _explicit_nav_target(task: str) -> str:
         if not plain:
             return ""
         if "rest" in plain.groupdict() and not _EXPLICIT_NAV_REST_OK.match(plain.group("rest") or ""):
+            return ""
+        asks = plain.groupdict().get("asks") or ""
+        if _TO_BE_DONE.search(asks) or not all(_ONLY_ASKS.match(x) for x in re.split(r"(?<=[.;:?!])\s+", asks) if x):
             return ""
         target = squash(plain.group(1)).strip(" ,.;:!?")
     low = _low(target)
@@ -984,58 +996,6 @@ def _match_explicit_nav_link(
     if len({u for _, u in matches}) != 1:
         return None
     return matches[0][0]
-
-
-_CARRIES = frozenset({"click", "double_click", "fill", "choose", "check", "uncheck", "press"})
-
-
-def _identity(e: dict[str, Any]) -> tuple:
-    return tuple(e.get(k) or "" for k in ("role", "name", "href", "near", "value", "checked", "disabled", "in_dialog", "frame", "invalid"))
-
-
-def drifted(early: dict[str, Any], now: dict[str, Any], words: list[str]) -> bool:
-    """Has the page changed, since a question was asked about it, in a way that could change the reply? It has when it is at another
-    address, says anything else than it did, has or lost a dialog, or has other controls: many, in another order, or one with a word
-    of the task. What is left may differ: a box that was drawn, a control that says nothing of the task."""
-    if any((early.get(k) or []) != (now.get(k) or []) for k in ("url", "alerts", "tabs", "downloads")):
-        return True
-    said = [[squash(x) for x in str(o.get("text") or "").split("\n") if x.strip()] for o in (early, now)]
-    if said[0] != said[1]:
-        return True
-    was, are = (list(dict.fromkeys(_identity(e) for e in o.get("els") or [])) for o in (early, now))
-    other = set(was) ^ set(are)
-    about = re.compile(r"(?<![^\W_])(?:" + "|".join(map(re.escape, words)) + ")") if words else None
-    return len(other) > max(8, len(are) // 3) or [x for x in was if x not in other] != [x for x in are if x not in other] or any(
-        x[7] or about and about.search(_low(f"{x[1]} {x[4]}")) for x in other)
-
-
-def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any]) -> dict[str, Any] | None:
-    """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when it uses an
-    element that is not there just the same, or says that the page cannot do it, which may no longer hold.
-    A result is held against the live page after this, like any other."""
-    data = reply.get("json") or {}
-    then = data.get("then") or data
-    if then.get("impossible"):
-        return None
-    steps = []
-    for st in then.get("steps") or []:
-        i = st.get("el")
-        if st.get("verb") not in _CARRIES:
-            return None
-        if isinstance(i, int) and i >= 0:
-            el = next((e for e in early.get("els") or [] if e.get("i") == i), None)
-            if el is None:
-                return None
-            was, are = ([e["i"] for e in o.get("els") or [] if _identity(e) == _identity(el)] for o in (early, now))
-            if len(was) != len(are):  # the only one of its name is known without what stands beside it
-                was, are = ([e["i"] for e in o.get("els") or [] if _identity({**e, "near": ""}) == _identity({**el, "near": ""})] for o in (early, now))
-                if len(was) != 1 or len(are) != 1:
-                    return None
-            st = {**st, "el": are[was.index(i)]}
-        steps.append(st)
-    if not steps:
-        return reply
-    return {**reply, "json": {**data, "then": {**then, "steps": steps}} if "then" in data else {**data, "steps": steps}}
 
 
 class ActionRunner:
@@ -2861,8 +2821,7 @@ class ActionRunner:
             spec_future: Future | None = None
             if spec_cand is not None:
                 spec_prompt, spec_obs, cand_fut = spec_cand
-                same = spec_prompt == prompt_text and self._el_sig(spec_obs) == self._el_sig(obs)
-                if vision_meta is None and (same or not drifted(spec_obs, obs, tab.words)):
+                if vision_meta is None and spec_prompt == prompt_text and self._el_sig(spec_obs) == self._el_sig(obs):
                     spec_future = cand_fut
                     used_spec = True
                 else:
@@ -2870,9 +2829,6 @@ class ActionRunner:
             t0 = time.monotonic()
             try:
                 reply = spec_future.result() if spec_future is not None else None
-                if reply is not None and not same and (reply := carried_over(reply, spec_obs, obs)) is None:
-                    self._spec_waste += 1
-                    used_spec = False
                 if reply is None:
                     reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
                                                max_out=4000, effort=self.effort, tag="act", deadline=deadline,

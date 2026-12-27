@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from compass.act_runner import _explicit_nav_target, carried_over, drifted
+from compass.act_runner import _explicit_nav_target
 from compass.engine import Compass
 from tests.test_compass_actions import shop  # noqa: F401
 from tests.test_compass_several import page  # noqa: F401
@@ -83,7 +83,7 @@ def test_a_click_goes_to_the_same_link_when_the_numbers_have_moved(tmp_path, sho
     model = Model(lambda t: result("blue", "Colour: blue") if "Colour: blue" in t else {"steps": [{"verb": "click", "el": number(t, "Toaster"), "value": ""}]})
     e = eng(tmp_path, model)
     r = e.act("Which colour has the toaster?", f"{shop.url}/list", fallback=False)
-    assert r.answer == "blue" and turns(r)[0].get("spec_hit") and len(model.asked) == 2
+    assert r.answer == "blue" and not turns(r)[0].get("spec_hit")
     e.close()
 
 
@@ -104,24 +104,12 @@ def test_opening_a_named_page_takes_no_question_and_the_next_one_overlaps(tmp_pa
     ("Go to the Node.js page. Which version?", "Node.js"), ("Open the About page only if it is new. Who runs it?", ""),
     ("Search the docs for layouts and open the Layouts page. What is it?", ""), ("Open the first result page. What is it?", "first result"),
     ("Open the Pricing page (if signed in). What is the Pro price?", ""), ("Open the Pricing page (in case it exists). What is the Pro price?", ""),
-    ("Open Python docs and report the version", "Python docs"), ("On this page, who is the architect?", ""), ("Open the cheapest kettle. What does it cost?", "")])
+    ("Open Python docs and report the version", "Python docs"), ("On this page, who is the architect?", ""), ("Open the cheapest kettle. What does it cost?", ""),
+    ("Open the Pricing page. Before you do, select Canada. What is the Pro price?", ""), ("Open the Pricing page. Select Canada first. What is the Pro price?", ""),
+    ("Open the Pricing page. What is the Pro price? Pick Canada beforehand.", ""), ("Open the Pricing page. What is the Pro price with Canada selected?", ""),
+    ("Open the FAQ page. According to it, which port is used? Answer with the number.", "FAQ")])
 def test_which_page_is_named(task, name):
     assert _explicit_nav_target(task) == name
-
-
-def obs(lines, *els, **kw):
-    return {"url": "https://x.org/a", "text": "\n".join(lines), "els": [{"i": n, "role": "link", "name": x, "href": "/" + x} for n, x in enumerate(els)], **kw}
-
-
-def test_what_counts_as_drift():
-    many = [f"line {n}" for n in range(100)]
-    ask = lambda early, now: drifted(early, now, ["price", "kettle"])  # noqa: E731
-    assert not ask(obs(many, "a"), obs(many, "a", "b"))
-    assert ask(obs(many), obs([*many, "12 online"])) and ask(obs(many), obs([many[1], many[0], *many[2:]]))
-    assert ask(obs(["Plus: 20", "Pro: 20", "20", "20"]), obs(["Plus: 20", "Pro: 20", "20"]))  # a line that is there twice
-    assert ask(obs(many, "a", "b"), obs(many, "b", "a")) and ask(obs(many), obs(many, "Price list"))
-    assert ask(obs(many), obs(many, alerts=["Sold out"])) and ask(obs(many), {**obs(many), "url": "https://x.org/b"})
-    assert ask(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]})
 
 
 def test_a_click_is_chosen_again_when_another_thing_fits_by_then(tmp_path, shop, page):  # noqa: F811
@@ -148,20 +136,6 @@ def test_an_early_answer_is_not_used_when_the_page_says_anything_else_by_then(tm
     e = eng(tmp_path, Model(lambda t: result(late, late) if late in t else result(was.split(": ")[1], was)))
     assert e.act(task, f"{shop.url}/kettle", fallback=False).answer == late
     e.close()
-
-
-def test_what_is_carried_over():
-    a, b = obs([], "x", "y", "z"), obs([], "new", "x", "z", "y")
-    step = lambda i, verb="click": {"json": {"note": "", "then": {"steps": [{"verb": verb, "el": i, "value": ""}]}}}  # noqa: E731
-    assert carried_over(step(1), a, b)["json"]["then"]["steps"][0]["el"] == 3
-    assert carried_over(step(1), a, obs([], "x", "z")) is None and carried_over(step(1), a, obs([], "y", "y")) is None
-    assert carried_over(step(0, "wait"), a, b) is None and carried_over(step(9), a, b) is None
-    assert carried_over({"json": {"then": {"impossible": "no such page"}}}, a, b) is None
-    near = lambda *xs: {**obs([]), "els": [{"i": n, "role": "button", "name": name, "near": by} for n, (name, by) in enumerate(xs)]}  # noqa: E731
-    assert carried_over(step(0), near(("Search", "Choose version")), near(("Menu", ""), ("Search", "3.11")))["json"]["then"]["steps"][0]["el"] == 1
-    assert carried_over(step(0), near(("Buy", "Mug"), ("Buy", "Pot")), near(("Buy", "Pot"), ("Buy", "Cup"))) is None
-    done = {"json": {"then": result("1", "1")}}
-    assert carried_over(done, a, b) is done
 
 
 def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  # noqa: F811
@@ -286,3 +260,36 @@ def test_a_page_whose_name_ends_in_page(tmp_path, shop, page):  # noqa: F811
         e = eng(tmp_path / str(n), Model(say, 0))
         assert e.act(task, f"{shop.url}/home", fallback=False).answer == "May 15"
         e.close()
+
+
+@pytest.mark.parametrize("task,body,late,first,then", [
+    ("What is the cost of the selected shipping method?", "<h2>Shipping</h2><p><label><input type=radio name=ship checked>Standard: $5</label></p><p><label><input type=radio name=ship id=b>Express: $15</label></p>", "b.checked = true", "$5", "$15"),
+    ("Which size is available?", "<p>Sizes: Small, Large</p><button id=s>Small</button><button id=l disabled>Large</button>", "s.disabled = true; l.disabled = false", "Small", "Large")])
+def test_an_early_answer_is_not_used_when_only_a_control_is_other_by_then(tmp_path, shop, page, task, body, late, first, then):  # noqa: F811
+    page("/buy", KEEP + FILLER + body + f"<script>setTimeout(() => {{ {late} }}, 200)</script>")
+
+    def say(t):  # goes by what is checked, or can be clicked
+        line = next(x for x in t.split("\n") if x.lstrip().startswith("[") and ("Standard" in x or "Small" in x))
+        now = first if ("unchecked" not in line if first == "$5" else "disabled" not in line) else then
+        return result(now, {"$5": "Standard: $5", "$15": "Express: $15"}.get(now, "Sizes: Small, Large"))
+    e = eng(tmp_path, Model(say))
+    assert e.act(task, f"{shop.url}/buy", fallback=False).answer == then
+    e.close()
+
+
+@pytest.mark.parametrize("learn", ["Alpha", "Gamma"])
+def test_a_row_that_the_task_knows_by_two_cells_is_not_saved_by_one(tmp_path, shop, page, learn):  # noqa: F811
+    rows = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in (
+        ("Production", "Alpha", "10", "A"), ("Production", "beta", "20", "D"), ("Production", "Gamma", "30", "E"), ("Staging", "Alpha", "10", "A"), ("Staging", "Beta", "99", "B")))
+    page("/env", f"<h1>Settings</h1><table><tr><th>Environment</th><th>Setting</th><th>Default</th><th>Owner</th></tr>{rows}</table>")
+    said = {"Alpha": "10", "Beta": "20", "Gamma": "30"}
+
+    def say(t):
+        name = next(n for n in said if f"setting {n}?" in t)
+        line = next(x for x in t.split("\n") if "Production" in x and name.lower() in x.lower() and said[name] in x)
+        return {**result(said[name], line), "params": [f"setting={name}"]}
+    e = eng(tmp_path, Model(say))
+    for name in (learn, "Beta"):
+        r = e.act(f"In Production, what is the Default for setting {name}?", f"{shop.url}/env", fallback=False)
+        assert r.answer == said[name], (r.status, r.answer)
+    e.close()
