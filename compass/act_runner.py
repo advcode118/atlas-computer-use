@@ -28,6 +28,7 @@ from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
 from compass.actions import (
+    _PLAIN,
     AMOUNT,
     ALL_VERBS,
     DISMISS,
@@ -880,17 +881,18 @@ def _explicit_nav_target(task: str) -> str:
         if not _EXPLICIT_NAV_REST_OK.match(rest):
             return ""
         # Preserve quoted link labels verbatim (never strip trailing words like "Page").
-        target = squash(quoted.group(1))
+        target, asks = squash(quoted.group(1)), rest
     else:
         plain = _EXPLICIT_NAV_SENTENCE.match(clean) or _EXPLICIT_NAV_PLAIN.match(clean)
         if not plain:
             return ""
         if "rest" in plain.groupdict() and not _EXPLICIT_NAV_REST_OK.match(plain.group("rest") or ""):
             return ""
-        asks = plain.groupdict().get("asks") or ""
-        if _TO_BE_DONE.search(asks) or not all(_ONLY_ASKS.match(x) for x in re.split(r"(?<=[.;:?!])\s+", asks) if x):
-            return ""
+        asks = plain.groupdict().get("asks") or plain.groupdict().get("rest") or ""
         target = squash(plain.group(1)).strip(" ,.;:!?")
+    asks = re.sub(r"^[\s,.;:!?]*(?:and\s+(?:then\s+)?|to\s+)\w+", "tell", asks).strip(" ,.;:!?")  # "and report ...": the patterns let only such words stand there
+    if _TO_BE_DONE.search(asks) or not all(_ONLY_ASKS.match(x) for x in re.split(r"(?<=[.;:?!])\s+", asks) if x):
+        return ""
     low = _low(target)
     if not low or low in _EXPLICIT_NAV_BAD_TARGET or len(low) > 60:
         return ""
@@ -955,6 +957,15 @@ def _match_explicit_nav_link(
         return None
     if any(re.fullmatch(re.escape(target_low) + r" (?:link|page|section|tab)", _low(e.get("name"))) for e in els):
         return None  # "Status" and "Status Page": which one is meant?
+    # What else the task speaks of may be something to do here first: a button "Canada", an option of a list, a link of just that name.
+    said = lambda x: set(re.findall(r"[^\W_]+", _low(x))) - _PLAIN  # noqa: E731
+    rest = said(re.sub(r"(?<!\w)" + re.escape(target_low) + r"(?!\w)", " ", _low(task), count=1))
+    for e in els:
+        name = said(e.get("name"))
+        if _low(e.get("name")) != target_low and name and name <= rest:
+            return None
+        if e.get("role") != "link" and rest & said(" ".join(str(x) for x in (e.get("name"), e.get("value"), *(e.get("options") or [])) if x)):
+            return None
     cands = [e for e in els if e.get("role") == "link" and _low(e.get("name")) == target_low]
     if not cands:
         return None
@@ -1226,7 +1237,7 @@ class ActionRunner:
                 if named and any(e.get("role") == "link" and _low(e.get("name")) == named for e in snap.get("els") or []):
                     return  # that link is followed without a question
                 if page.status() == 200 and not (page.session.refresh or page.locked() or turned_away(snap, 200) or page.dialogs or page.downloads):
-                    early_box.append(self._ask_ahead([*self._head(task, url), render_observation(snap, compact=True)], snap, task, meter, deadline, ctx))
+                    early_box.append(self._ask_ahead([*self._head(task, url), render_observation(snap)], snap, task, meter, deadline, ctx))
 
             try:
                 t_open = time.monotonic()
@@ -1983,21 +1994,17 @@ class ActionRunner:
             trace.sent = list(tab.sent)
             return tab, True, "", None, "", skill
         reacted = True
-        settled_non_brisk = False
         cur_path = _path_key(tab.url())
         if not (skill.get("answer") or {}).get("fresh") and cur_path == _path_key(tab.start_url) and any(
                 s["verb"] in ("fill", "choose") for s in skill["steps"]):
             # The answer may already have stood on the start page (a list that gets filtered, perhaps a moment after the
             # typing): it counts only once the page has answered what was typed, and has come to rest.
             reacted = tab.wait_until(lambda _u, t: t != tab.start_text, 3.0)
-            tab.brisk = False  # all saved steps have finished; run ONE non-brisk 600ms settle instead of two back-to-back
             tab.settle(quiet_ms=600)
-            settled_non_brisk = True
         if before_last not in (None, shows(tab.start_text)):  # it answered the boxes before: what it shows may still be their answer
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
-            settled_non_brisk = False  # preserve a final settle barrier after the delayed update
         trace.sent = list(tab.sent)
-        if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")) and not settled_non_brisk:
+        if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
             if not (not skill["steps"] and tab.is_plain_unchanged()):
                 tab.brisk = False
                 tab.settle()  # a result that appears within the page may come from anywhere
@@ -2635,7 +2642,7 @@ class ActionRunner:
                 *([hint] if hint else []),
                 "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
                 *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
-                render_observation(snap, compact=True),
+                render_observation(snap),
             ], snap, task, meter, deadline, ctx))
         fast_nav_tried = False
         for turn in range(self.max_turns):
@@ -2804,7 +2811,7 @@ class ActionRunner:
                 feedback = ""
             if tab.peeked:
                 msg.append(_render_peeked(tab.peeked, tab.words, obs_text))
-            msg.append(render_observation(obs, compact=True))
+            msg.append(render_observation(obs))
             prompt_text = "\n\n".join(msg)
             vision_meta: dict[str, Any] | None = None
             user_content: Any = prompt_text

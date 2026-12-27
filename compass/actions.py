@@ -476,7 +476,7 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
   const text = pageText();
   const hasDialog = every('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]').some(vis);
   const chromeEls = hasDialog ? [] : [...document.querySelectorAll('header,nav,footer,[role=banner],[role=navigation],[role=contentinfo]')].filter(
-    e => vis(e) && !closestDeep(e, 'main,article,section,aside,form,dialog,[role=main],[role=dialog],[role=alertdialog],[aria-modal=true],[role=alert],[role=status],[aria-live]') && !e.querySelector('main,[role=main],[role=alert],[role=status],[aria-live]')
+    e => vis(e) && !closestDeep(e, 'main,article,section,aside,form,dialog,[role=main],[role=dialog],[role=alertdialog],[aria-modal=true],[role=alert]') && !e.querySelector('main,[role=main],[role=alert]')
   );
   const chrome_text = chromeEls.map(e => (e.innerText || '').trim()).filter(Boolean).join('\n');
   const screen = [];  // what a scroll brought into view
@@ -3334,22 +3334,6 @@ class Tab:
 
 
 _TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
-_COMPACT_NEAR_INFO = re.compile(r"[\d$\u00a3\u20ac\u00a5@:]")
-_COMPACT_KEEP_CHROME = re.compile(
-    r"\b(?:error|fail(?:ed|ure)?|warn(?:ing)?|invalid|declined|denied|expired|overdue|alert|notice|"
-    r"free|total|subtotal|shipping|tax|discount|refund|non-?refundable|out of stock|sold out|unavailable|"
-    r"confirm|approved|pending|cancelled|canceled|cart|basket|bag|item|signed in|logged in|welcome back)\b",
-    re.I,
-)
-_COMPACT_FILE_HREF = re.compile(r"\.(?:pdf|csv|xlsx?|zip|json|xml|docx?|txt)(?:$|[?#])", re.I)
-_COMPACT_NAV_KEEP = re.compile(
-    r"^(?:next(?:\s+page)?|prev(?:ious)?(?:\s+page)?|back|continue|more|load more|show more|view all|see all|page\s+\d+|[1-9]\d?|[<>\u00ab\u00bb\u2190\u2192\u2039\u203a])$",
-    re.I,
-)
-_COMPACT_ACT_BTN = re.compile(
-    r"\b(?:order|buy|pay|checkout|remove|delete|cancel|unsubscribe|confirm|submit|send|post|apply)\b",
-    re.I,
-)
 
 
 def _match_pos(line_low: str, words: list[str]) -> int:
@@ -3553,83 +3537,13 @@ def _rows_of_days(els: list[dict]) -> dict[int, int]:
     return rows
 
 
-def _compact_page_text(raw_text: str, chrome_text: str, els: list[dict[str, Any]], words: list[str]) -> str:
-    """Drop pure leading/trailing header/nav/footer boilerplate lines and repeated link-menu runs from the rendered
-    prompt view (never mutating ``obs["text"]`` and never deleting identical lines inside main content)."""
-    lines = raw_text.split("\n")
-    if chrome_text and len(raw_text) > len(chrome_text) + 40:
-        in_chrome = {_low(x) for x in chrome_text.split("\n") if _low(x)}
-
-        def _is_droppable_chrome(ln: str) -> bool:
-            low_ln = _low(ln)
-            if not low_ln:
-                return True
-            if low_ln not in in_chrome:
-                return False
-            if (
-                ln.startswith(("Box ", "Picture ", "Dialog: "))
-                or bool(_COMPACT_NEAR_INFO.search(ln))
-                or bool(_COMPACT_KEEP_CHROME.search(ln))
-                or any(w in low_ln for w in words)
-            ):
-                return False
-            return True
-
-        # Strip only contiguous header/nav prefix and footer suffix lines that belong to chrome_text,
-        # so identical lines inside <main> are NEVER removed.
-        lo, hi = 0, len(lines)
-        while lo < hi and _is_droppable_chrome(lines[lo]):
-            lo += 1
-        while hi > lo and _is_droppable_chrome(lines[hi - 1]):
-            hi -= 1
-        lines = lines[lo:hi]
-    names = {_low(e.get("name")) for e in els if e.get("role") in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
-    if not names:
-        cleaned = "\n".join(lines).strip()
-        return cleaned if cleaned else raw_text
-    out: list[str] = []
-    run: list[str] = []
-
-    def end_run() -> None:
-        if sum(bool(_low(x)) for x in run) < 5 or any(
-            x.startswith(("Box ", "Picture ", "Dialog: "))
-            or bool(re.search(r"[$\u00a3\u20ac\u00a5@:]", x))
-            or bool(_COMPACT_KEEP_CHROME.search(x))
-            or any(w in _low(x) for w in words)
-            for x in run
-        ):
-            out.extend(run)
-        run.clear()
-
-    for line in lines:
-        low_ln = _low(line)
-        if not low_ln or low_ln in names:
-            run.append(line)
-        else:
-            end_run()
-            out.append(line)
-    end_run()
-    cleaned = re.sub(r"\n\s*\n\s*", "\n", "\n".join(out)).strip()
-    return cleaned if cleaned else raw_text
-
-
-def render_observation(
-    obs: dict[str, Any],
-    *,
-    max_text: int = TEXT_CHARS,
-    max_total: int = MAX_OBSERVATION_CHARS,
-    more: int = MORE_CHARS,
-    compact: bool = False,
-) -> str:
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
     neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
     Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
     says = lambda x: json.dumps(x, ensure_ascii=False)  # noqa: E731
-    els = obs.get("els") or []
-    raw_words = obs.get("words") or []
-    words = [w for w in raw_words if len(w) > 2 or _IDENT_RE.fullmatch(w)]
+    els, words = obs.get("els") or [], [w for w in obs.get("words") or [] if len(w) > 2]
     alike = Counter((e["role"], _low(e.get("name"))) for e in els)
-    beside = Counter(e.get("near") for e in els) if compact else Counter()
     here = re.match(r"https?://[^/?#]+", str(obs.get("url", "")))
     head = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
     if obs.get("tabs"):
@@ -3648,85 +3562,32 @@ def render_observation(
                 for v in obs["visuals"][:4]
             )
         )
-    raw_text = obs.get("text") or ""
-    text = _compact_page_text(raw_text, str(obs.get("chrome_text") or ""), els, words) if compact else raw_text
-    text_body = excerpt(text, raw_words, max_text, obs.get("screen") or [], more) + (
-        "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(raw_text) else "")
+    text = obs.get("text") or ""
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more) + (
+        "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
     head_len = sum(len(x) + 1 for x in head) + 40
-    if compact:
-        min_text_room = min(len(text_body), max(200, (max_total - head_len) // 2))
-        el_budget = max(200, max_total - head_len - min_text_room - 60)
-    else:
-        min_text_room = min(len(text_body), max(1000, max_total // 2))
-        el_budget = max(2000, max_total - head_len - min_text_room)
-    days = _rows_of_days(els)
-
-    def _about_el(e: dict[str, Any]) -> bool:
-        said = _low(f"{e.get('name') or ''} {e.get('value') or ''} {(e.get('near') or '') if e.get('role') != 'link' else ''}")
-        return any(w in said for w in words)
-
-    def _format_el(idx_pos: int, e: dict[str, Any]) -> tuple[str, int]:
+    min_text_room = min(len(text_body), max(1000, max_total // 2))
+    el_budget = max(2000, max_total - head_len - min_text_room)
+    el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
+    used_el = len(el_lines[0]) + 1
+    omitted = 0
+    days, told = _rows_of_days(els), 0
+    for idx_pos, e in enumerate(els):
+        if idx_pos < told:
+            continue
         name, near, href = e.get("name") or "", e.get("near") or "", e.get("href") or ""
-        raw_href = href
         if here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", href):
             href = href[here.end():]
-        role = e["role"]
-        name_low = _low(name)
-        letters = len(re.findall(r"[^\W\d_]", name))
-        unique = alike[(role, name_low)] == 1
-        about = _about_el(e) if compact else False
-        if compact:
-            href_low = _low(raw_href)
-            keep_href = (
-                about
-                or not unique
-                or letters <= 2
-                or href_low.startswith(("http", "mailto:", "tel:")) and not (here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", raw_href))
-                or "?" in href
-                or bool(_COMPACT_FILE_HREF.search(href))
-                or any(w in _low(href) for w in words)
-            )
-            if role == "link" and not keep_href:
-                href = ""
-            elif unique and re.match(r"#|javascript:", href):
-                href = ""
-            elif not unique and len(href) > 120:
-                # Keep both prefix and distinguishing tail suffix for duplicate controls.
-                href = href[:55] + "\u2026" + href[-55:]
-            elif unique and len(href) > 70 and not about:
-                href = href[:60] + "\u2026"
-            near_low = _low(near)
-            near_about = any(w in near_low for w in words)
-            drop_near = (
-                not near
-                or near_low in name_low
-                or (beside[e.get("near")] > 3 and unique and role in ("link", "button", "tab", "menuitem") and not near_about)
-                or (role == "link" and unique and len(name.strip()) >= 3 and not near_about)
-                or (
-                    role in ("button", "tab", "menuitem")
-                    and unique
-                    and len(name.strip()) >= 8
-                    and not near_about
-                    and not _COMPACT_NEAR_INFO.search(near)
-                    and not _COMPACT_ACT_BTN.search(name_low)
-                )
-            )
-            if drop_near:
-                near = ""
-            elif len(near) > 80 and not near_about:
-                near = near[:80]
-        elif role == "link" and letters > 2 and unique:
+        if e["role"] == "link" and len(re.findall(r"[^\W\d_]", name)) > 2 and alike[(e["role"], _low(name))] == 1:
             if not any(w in _low(near) for w in words):
                 near = ""
             if _plain(name) == _plain(href.rstrip("/").rpartition("/")[2]):
                 href = ""
-        bits = [f"[{e['i']}] {role}", says(name)]
-        skip_to = idx_pos + 1
+        bits = [f"[{e['i']}] {e['role']}", says(name)]
         if row := days.get(idx_pos):
-            skip_to = idx_pos + row
-            last = els[idx_pos + row - 1]
+            told, last = idx_pos + row, els[idx_pos + row - 1]
             some = els[idx_pos + row // 2]
-            bits = [f"[{e['i']}]-[{last['i']}] {role}s", f"{says(name)}, one by one up to {says(last.get('name') or '')} (so [{some['i']}] is {says(some.get('name') or '')})"]
+            bits = [f"[{e['i']}]-[{last['i']}] {e['role']}s", f"{says(name)}, one by one up to {says(last.get('name') or '')} (so [{some['i']}] is {says(some.get('name') or '')})"]
             near = ""
         if e.get("type") and e["type"] not in ("text", "submit", "button"):
             bits.append(f"type={e['type']}")
@@ -3736,20 +3597,14 @@ def render_observation(
             bits.append(f"(one box for the whole {e['parts']}: fill it with all of it)")
         if e.get("list"):
             bits.append("(opens a list: choose from it)")
-        if near and _low(near) != name_low:
+        if near and _low(near) != _low(name):
             bits.append(f"near {says(near)}")
         if "value" in e and e["value"] != "":
             bits.append(f"value={says(e['value'])}")
         if "checked" in e:
             bits.append("checked" if e["checked"] else "unchecked")
         if e.get("options"):
-            opts = e["options"]
-            if compact and len(opts) > 12 and words:
-                matched = [x for x in opts if any(w in _low(x) for w in words)]
-                shown_opts = list(dict.fromkeys([*matched, *opts]))[:12]
-            else:
-                shown_opts = opts[:12]
-            bits.append("options=" + says(shown_opts) + (f" ({e['many']} in all)" if e.get("many", 0) > len(shown_opts) else ""))
+            bits.append("options=" + says(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > len(e["options"][:12]) else ""))
         if href:
             bits.append(f"href={href}")
         if e.get("disabled"):
@@ -3762,67 +3617,21 @@ def render_observation(
             bits.append("in dialog")
         if e.get("frame"):
             bits.append(f"in frame {says(e['frame'])}")
-        return " ".join(bits)[:2000], skip_to
-
-    el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
-    used_el = len(el_lines[0]) + 1
-    omitted = 0
-    if not compact:
-        told = 0
-        for idx_pos, e in enumerate(els):
-            if idx_pos < told:
-                continue
-            line, told = _format_el(idx_pos, e)
-            if used_el + len(line) + 1 > el_budget and idx_pos > 0:
-                omitted = len(els) - idx_pos
-                break
-            el_lines.append(line)
-            used_el += len(line) + 1
-    else:
-        formatted: list[tuple[int, dict[str, Any], str]] = []
-        told = 0
-        for idx_pos, e in enumerate(els):
-            if idx_pos < told:
-                continue
-            line, told = _format_el(idx_pos, e)
-            formatted.append((idx_pos, e, line))
-        # Prioritize dialogs -> task-relevant -> main-page controls & pagination -> remaining chrome links,
-        # while always emitting kept controls in original page order with exact [i] indices.
-        ranked = sorted(
-            range(len(formatted)),
-            key=lambda k: (
-                not formatted[k][1].get("in_dialog"),
-                not _about_el(formatted[k][1]),
-                bool(formatted[k][1].get("chrome"))
-                and formatted[k][1].get("role") in ("link", "button", "img")
-                and not _COMPACT_NAV_KEEP.match(_low(formatted[k][1].get("name"))),
-                k,
-            ),
-        )
-        chosen: set[int] = set()
-        for k in ranked:
-            line = formatted[k][2]
-            if used_el + len(line) + 1 > el_budget and chosen:
-                continue
-            chosen.add(k)
-            used_el += len(line) + 1
-        omitted = len(formatted) - len(chosen)
-        for k in sorted(chosen):
-            el_lines.append(formatted[k][2])
+        line = " ".join(bits)[:2000]
+        if used_el + len(line) + 1 > el_budget and idx_pos > 0:
+            omitted = len(els) - idx_pos
+            break
+        el_lines.append(line)
+        used_el += len(line) + 1
     if omitted:
         el_lines.append(f"…({omitted} more element(s) omitted for prompt budget)")
     out = [*head, *el_lines, "PAGE TEXT:"]
-    prefix_len = sum(len(x) + 1 for x in out)
-    remaining = max(0, max_total - prefix_len) if compact else max(500, max_total - prefix_len)
+    remaining = max(500, max_total - sum(len(x) + 1 for x in out))
     if len(text_body) > remaining:
         suffix = "\n…(truncated for prompt budget)"
-        if remaining >= len(suffix):
-            text_body = text_body[:remaining - len(suffix)] + suffix
-        else:
-            text_body = text_body[:remaining]
+        text_body = text_body[:max(0, remaining - len(suffix))] + suffix
     out.append(text_body)
-    rendered = "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
-    return rendered[:max_total] if compact and len(rendered) > max_total else rendered
+    return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
 
 
 # ---- recording and checking one step ---------------------------------------------------------------------------------

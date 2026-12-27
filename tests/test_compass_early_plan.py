@@ -107,6 +107,8 @@ def test_opening_a_named_page_takes_no_question_and_the_next_one_overlaps(tmp_pa
     ("Open Python docs and report the version", "Python docs"), ("On this page, who is the architect?", ""), ("Open the cheapest kettle. What does it cost?", ""),
     ("Open the Pricing page. Before you do, select Canada. What is the Pro price?", ""), ("Open the Pricing page. Select Canada first. What is the Pro price?", ""),
     ("Open the Pricing page. What is the Pro price? Pick Canada beforehand.", ""), ("Open the Pricing page. What is the Pro price with Canada selected?", ""),
+    ("Open the Pricing page and report the Pro price with Canada selected.", ""), ("Open Pricing and report the Pro price. Select Canada first.", ""),
+    ('Open "Pricing" and tell me the Pro price. Before you do, select Canada.', ""), ("Open Pricing and check the Pro price", "Pricing"),
     ("Open the FAQ page. According to it, which port is used? Answer with the number.", "FAQ")])
 def test_which_page_is_named(task, name):
     assert _explicit_nav_target(task) == name
@@ -292,4 +294,48 @@ def test_a_row_that_the_task_knows_by_two_cells_is_not_saved_by_one(tmp_path, sh
     for name in (learn, "Beta"):
         r = e.act(f"In Production, what is the Default for setting {name}?", f"{shop.url}/env", fallback=False)
         assert r.answer == said[name], (r.status, r.answer)
+    e.close()
+
+
+@pytest.mark.parametrize("country,opens", [('<button onclick="dest.href=\'/ca\'">Canada</button>', "$15"), ('<select onchange="dest.href=\'/ca\'"><option>USA<option>Canada</select>', "$15"),
+                                           ("<button>Menu</button>", "$10")])
+def test_a_named_page_waits_for_the_model_when_the_task_speaks_of_another_control(tmp_path, shop, page, country, opens):  # noqa: F811
+    page("/start", f"<h1>Country</h1>{country}<p>Choose where you are.</p><a id=dest href='/us'>Pricing</a>")
+    page("/us", "<h1>Pricing</h1><p>Pro price: $10</p>")
+    page("/ca", "<h1>Pricing</h1><p>Pro price: $15</p>")
+
+    def say(t):
+        for x in ("$10", "$15"):
+            if f"Pro price: {x}" in t:
+                return result(x, f"Pro price: {x}")
+        first = {"verb": "click", "el": number(t, "Canada"), "value": ""} if "<button" in country else {"verb": "choose", "el": next(int(x.split("]")[0][1:]) for x in t.split("\n") if x.startswith("[") and "options=" in x), "value": "Canada"}
+        return {"steps": [first, {"verb": "click", "el": number(t, "Pricing"), "value": ""}]}
+    e = eng(tmp_path, Model(say))
+    r = e.act("Open the Pricing page and report the Pro price in Canada.", f"{shop.url}/start", fallback=False)
+    assert r.answer == opens and any(t.get("fast_nav") for t in turns(r)) == (opens == "$10"), (r.status, r.answer)
+    e.close()
+
+
+def test_a_repeat_waits_for_what_a_choice_changes_last(tmp_path, shop, page):  # noqa: F811
+    show = lambda day, ms: page("/ship", '<h2>Shipping calculator</h2><select aria-label="Destination" onchange="area.innerText=`Shipping to ${this.value}`; '  # noqa: E731
+                                f'setTimeout(() => eta.innerText=`Estimated delivery: {day}`, {ms})"><option>United States</option><option>Canada</option></select>'
+                                "<p id=area>Shipping to United States</p><p id=eta>Estimated delivery: Friday</p>")
+    show("Friday", 0)
+    e = eng(tmp_path, Model(lambda t: result("Friday", "Estimated delivery: Friday") if "Shipping to Canada" in t else
+                            {"steps": [{"verb": "choose", "el": number(t, "Destination"), "value": "Canada"}]}))
+    ask = lambda: e.act("Select Canada and tell me the estimated delivery day.", f"{shop.url}/ship", fallback=False)  # noqa: E731
+    assert ask().answer == "Friday"
+    show("Monday", 920)
+    r = ask()
+    assert r.answer == "Monday" and r.model_calls == 0, (r.status, r.answer, r.model_calls)
+    e.close()
+
+
+@pytest.mark.parametrize("task,answer,line,body", [
+    ("Who wrote this article?", "Maya Chen", "By Maya Chen", "<header><h1>Tracing the Tides</h1><p>By Maya Chen</p></header><main><p>{}</p></main>"),
+    ("Which static site generator does this blog use?", "Hugo", "Built with Hugo", "<main><p>{}</p></main><footer>Built with Hugo</footer>")])
+def test_what_the_head_and_foot_of_a_page_say_is_shown(tmp_path, shop, page, task, answer, line, body):  # noqa: F811
+    page("/post", body.format("The shoreline shifts with each passing season, changing which communities can use these paths."))
+    e = eng(tmp_path, Model(lambda t: result(answer, line) if line in t.partition("PAGE TEXT")[2] else {"impossible": "not said"}))
+    assert e.act(task, f"{shop.url}/post", fallback=False).answer == answer
     e.close()

@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from atlas.compass.pageweb import Web
-from compass.actions import MORE_CHARS, Tab, acting_params, excerpt, render_observation, task_words
+from compass.actions import MORE_CHARS, Tab, acting_params, excerpt, task_words
 from tests.test_compass_actions import Actor, _eng
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -80,91 +80,6 @@ def test_excerpt_identifier_focus_crossing_line_and_linear_time():
     t0 = time.monotonic()
     excerpt(filler + "\n" + blob + "\n--item-250=found", words, most=800, more=900)
     assert time.monotonic() - t0 < 0.5
-
-
-def test_render_observation_compact_strips_edge_chrome_keeps_body_dups_and_disambiguators():
-    nav_links = [f"Section Link {i}" for i in range(40)]
-    chrome_text = "\n".join([*nav_links, "Privacy Policy", "Terms of Service", "Cart: 2 items ($42.00)", "Error: banner"])
-    # "Privacy Policy" also appears inside main content — positional edge stripping must keep the main-body copy!
-    body_text = chrome_text + "\nMain Heading\nProduct Alpha\nPrivacy Policy\nPrice: $19.00\nFooter Terms"
-    long_a = "/docs/" + ("segment/" * 12) + "billing-guide"
-    long_b = "/docs/" + ("segment/" * 12) + "shipping-guide"
-    els = [
-        {"i": i, "role": "link", "name": name, "href": f"/sec/{i}", "near": "Header Nav", "chrome": True}
-        for i, name in enumerate(nav_links)
-    ] + [
-        {"i": 40, "role": "button", "name": "Submit Order", "near": "Total $19.00", "chrome": False},
-        {"i": 41, "role": "textbox", "name": "Coupon", "value": "", "chrome": False},
-        {"i": 42, "role": "button", "name": "Close Modal", "in_dialog": True, "chrome": False},
-        {"i": 43, "role": "link", "name": "Jump", "href": "#billing", "chrome": False},
-        {"i": 44, "role": "link", "name": "Jump", "href": "#shipping", "chrome": False},
-        {"i": 45, "role": "link", "name": "Guide", "href": long_a, "chrome": False},
-        {"i": 46, "role": "link", "name": "Guide", "href": long_b, "chrome": False},
-    ]
-    obs = {
-        "url": "https://example.com/shop",
-        "title": "Shop",
-        "els": els,
-        "text": body_text,
-        "chrome_text": chrome_text,
-        "words": task_words("What is the price of Product Alpha?"),
-    }
-    raw_before = obs["text"]
-    full = render_observation(obs, compact=False)
-    compact = render_observation(obs, compact=True)
-    assert obs["text"] == raw_before
-    assert len(compact) < len(full) * 0.7
-    # Main-body copy of "Privacy Policy" survives even though it appeared in chrome_text!
-    assert "Privacy Policy" in compact
-    assert "Cart: 2 items ($42.00)" in compact
-    assert "Error: banner" in compact
-    assert "Price: $19.00" in compact
-    # Duplicate controls keep their #fragment and long distinguishing URL suffixes!
-    assert "href=#billing" in compact and "href=#shipping" in compact
-    assert "billing-guide" in compact and "shipping-guide" in compact
-    assert '[40] button "Submit Order"' in compact
-    assert '[42] button "Close Modal"' in compact
-
-
-def test_header_role_status_preserved_by_observe_chrome_exclusion():
-    html = """<!doctype html><html><body>
-    <header><nav><a href="/a">A</a> <a href="/b">B</a></nav><span role="status">Offline</span></header>
-    <main><h1>Dashboard</h1><p>Welcome to the service dashboard with details.</p></main>
-    </body></html>"""
-    srv, url = _serve({"/": html})
-    web = Web(url + "/", fresh=True)
-    try:
-        tab = Tab(web, url + "/")
-        tab.words = task_words("What is the service status?")
-        obs = tab.observe()
-        compact = render_observation(obs, compact=True)
-        assert "Offline" in compact
-        tab.close()
-    finally:
-        web.close()
-        srv.shutdown()
-
-
-def test_render_observation_compact_enforces_hard_max_total_budget():
-    els = [
-        {"i": i, "role": "link", "name": f"Nav Item {i}", "href": f"/nav/{i}", "chrome": True}
-        for i in range(80)
-    ] + [
-        {"i": 80, "role": "textbox", "name": "Search query", "chrome": False},
-        {"i": 81, "role": "button", "name": "Confirm", "in_dialog": True, "chrome": False},
-    ]
-    obs = {
-        "url": "https://example.com/",
-        "title": "Docs",
-        "els": els,
-        "text": "Welcome\n" + ("Body sentence here.\n" * 100),
-        "words": task_words("Search for alpha"),
-    }
-    compact = render_observation(obs, compact=True, max_total=1500)
-    assert len(compact) <= 1500
-    assert '[80] textbox "Search query"' in compact
-    assert '[81] button "Confirm"' in compact
-    assert compact.index("[80]") < compact.index("[81]")
 
 
 def test_one_param_table_replay_learns_replays_and_preserves_table_identity(tmp_path):
