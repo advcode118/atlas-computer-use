@@ -1,13 +1,12 @@
 """The next steps are asked for while a page still comes to rest, and used only when they hold for the page at rest."""
 from __future__ import annotations
 
-import json
 import re
 import time
 
 import pytest
 
-from compass.act_runner import _explicit_nav_target, carried_over, drifted, first_link
+from compass.act_runner import _explicit_nav_target, carried_over, drifted
 from compass.engine import Compass
 from tests.test_compass_actions import shop  # noqa: F401
 from tests.test_compass_several import page  # noqa: F401
@@ -47,11 +46,11 @@ def turns(r):
 
 
 def test_the_first_question_overlaps_the_quiet_window(tmp_path, shop, page):  # noqa: F811
-    page("/kettle", KEEP + f"<h1>Kettle</h1><p>Weight: 3 kg</p>{FILLER}<script>setTimeout(() => x.innerText = 'Seen today by some', 250)</script><p id=x>.</p>")
+    page("/kettle", KEEP + f"<h1>Kettle</h1><p>Weight: 3 kg</p>{FILLER}<script>setTimeout(() => document.body.append(document.createElement('hr')), 250)</script>")
     model = Model(lambda t: result("3 kg", "Weight: 3 kg"))
     e = eng(tmp_path, model)
     r = e.act("How heavy is the kettle?", f"{shop.url}/kettle", fallback=False)
-    assert r.answer == "3 kg" and r.model_calls == 1 and turns(r)[0].get("spec_hit")  # a line that has nothing to do with the task changed
+    assert r.answer == "3 kg" and r.model_calls == 1 and turns(r)[0].get("spec_hit")  # the page went on drawing, but says the same
     assert r.metadata["trace"]["phases"]["model"] < 0.5
     e.close()
 
@@ -100,24 +99,8 @@ def test_opening_a_named_page_takes_no_question_and_the_next_one_overlaps(tmp_pa
     e.close()
 
 
-def test_a_saved_link_is_followed_before_the_start_page_is_at_rest_but_only_to_where_it_led(tmp_path, shop, page):  # noqa: F811
-    busy = "<p id=n></p><script>let i = 0; const t = setInterval(() => { n.innerText = 'x'.repeat(++i); if (i > 40) clearInterval(t) }, 50)</script>"
-    page("/home", busy + f"<a href='/about'>About</a>{FILLER}")
-    page("/about", "<p>Founded: 1987</p>")
-    page("/other", "<p>Founded: 1999</p>")
-    e = eng(tmp_path, Model(lambda t: result("1987", "Founded: 1987"), 0))
-    task = "Open the About page. When was it founded?"
-    assert e.act(task, f"{shop.url}/home", fallback=False).learned
-    r = e.act(task, f"{shop.url}/home", fallback=False)
-    assert r.answer == "1987" and r.model_calls == 0 and r.elapsed_s < 1.9  # the page goes on for two seconds
-    page("/home", busy + f"<a href='/other'>About</a>{FILLER}")  # now it leads elsewhere: watched as ever
-    r = e.act(task, f"{shop.url}/home", fallback=False)
-    assert r.answer != "1987"
-    e.close()
-
-
 @pytest.mark.parametrize("task,name", [
-    ("Open the About page. Who runs it?", "About"), ("Open the Vision page (under About). From which editor?", "Vision"),
+    ("Open the About page. Who runs it?", "About"), ("Open the Vision page (under About). From which editor?", ""),
     ("Go to the Node.js page. Which version?", "Node.js"), ("Open the About page only if it is new. Who runs it?", ""),
     ("Search the docs for layouts and open the Layouts page. What is it?", ""), ("Open the first result page. What is it?", "first result"),
     ("Open the Pricing page (if signed in). What is the Pro price?", ""), ("Open the Pricing page (in case it exists). What is the Pro price?", ""),
@@ -143,11 +126,14 @@ def test_what_counts_as_drift():
         assert ask(obs(many, "a", "b"), obs(many, "c", "a", "b"), task)
 
 
-def test_an_amount_is_not_carried_over_when_another_has_come():
-    said = ["Price of the kettle: $5"]
-    done = {"json": {"then": result("5", said[0])}}
-    assert carried_over(done, obs(said), obs([*said, "12 online"])) is done
-    assert carried_over(done, obs(said), obs([*said, "Now $3"])) is None
+@pytest.mark.parametrize("was,late,task", [
+    ("Kettle price: 40 USD", "Now 25 USD", "What is the current price of the kettle?"), ("Kettle price: $40", "Now free", "What is the current price of the kettle?"),
+    ("Weight: 3 kg", "Updated: 4 kg", "What is the weight?"), ("Stock: in stock", "Sold out", "Is it in stock?")])
+def test_an_early_answer_is_not_used_when_the_page_says_anything_else_by_then(tmp_path, shop, page, was, late, task):  # noqa: F811
+    page("/kettle", KEEP + f"<h1>Kettle</h1><p>{was}</p>{FILLER}<p id=x></p><script>setTimeout(() => x.innerText = '{late}', 200)</script>")
+    e = eng(tmp_path, Model(lambda t: result(late, late) if late in t else result(was.split(": ")[1], was)))
+    assert e.act(task, f"{shop.url}/kettle", fallback=False).answer == late
+    e.close()
 
 
 def test_what_is_carried_over():
@@ -161,18 +147,7 @@ def test_what_is_carried_over():
     assert carried_over(step(0), near(("Search", "Choose version")), near(("Menu", ""), ("Search", "3.11")))["json"]["then"]["steps"][0]["el"] == 1
     assert carried_over(step(0), near(("Buy", "Mug"), ("Buy", "Pot")), near(("Buy", "Pot"), ("Buy", "Cup"))) is None
     done = {"json": {"then": result("1", "1")}}
-    assert carried_over(done, a, b) is done and json.dumps(step(1))
-
-
-def test_which_saved_link_is_followed_at_once():
-    link = {"verb": "click", "target": {"role": "link", "name": "About"}, "after": {"url": "/about"}}
-    route = lambda **kw: {"start_url": "https://x.org/", "steps": [{**link, **kw}]}  # noqa: E731
-    assert first_link(route(), {}) == ("About", "/about")
-    assert first_link(route(after={"url": "/c/{city}"}, target={"role": "link", "name": "{city}"}), {"city": "rome"}) == ("rome", "/c/rome")
-    for kw in ({"verb": "fill"}, {"after": {}}, {"after": {"url": ""}}, {"commits": "x"}, {"sends": ["POST"]}, {"target": {"role": "button", "name": "About"}},
-               {"after": {"url": "/c/{id}"}}):
-        assert first_link(route(**kw), {}) is None
-    assert first_link({"start_url": "https://x.org/", "steps": []}, {}) is None
+    assert carried_over(done, a, b) is done and carried_over(done, obs(["1"]), obs(["1", "12 online"])) is None
 
 
 def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  # noqa: F811

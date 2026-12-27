@@ -843,10 +843,10 @@ _EXPLICIT_NAV_PLAIN = re.compile(
     r"""(?P<rest>(?:(?:,\s+)?\s+and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b|\s+to\s+(?:find|see|check|read|get|view)\b).*|\s*)$""",
     re.I,
 )
-# "Open the About page (under Company). Who ...?": the noun and the full stop close the name, so what follows is the question.
+# "Open the About page. Who ...?": the noun and the full stop close the name, so what follows is the question.
 _EXPLICIT_NAV_SENTENCE = re.compile(
     r"""^\s*(?:please\s+)?(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
-    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)(?:\s*\((?:under|in\s+the|from\s+the)\s+(?![^()]*\b(?:if|when|once|case|event)\b)[^()]{1,40}\))?\s*[.;:]\s+\S""",
+    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)\s*[.;:]\s+\S""",
     re.I,
 )
 _EXPLICIT_NAV_REST_OK = re.compile(
@@ -1019,8 +1019,8 @@ def drifted(early: dict[str, Any], now: dict[str, Any], task: str, words: list[s
 
 def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any]) -> dict[str, Any] | None:
     """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when it uses an
-    element that is not there just the same, says that the page cannot do it, which may no longer hold, or gives an amount
-    ("$40") where another has come since ("Now $25").
+    element that is not there just the same, says that the page cannot do it, which may no longer hold, or is a result and the
+    page now says anything else than it did.
     A result is held against the live page after this, like any other."""
     data = reply.get("json") or {}
     then = data.get("then") or data
@@ -1043,22 +1043,9 @@ def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, An
             st = {**st, "el": are[was.index(i)]}
         steps.append(st)
     if not steps:
-        unit = set(re.findall(r"[^\w\s.,:;!?'\"()\[\]/|+\-]", str(then.get("evidence") or "")))
         lines, lines_now = (set(_shown_of(o)[0]) for o in (early, now))
-        return None if any(re.search(r"\d", x) and unit & set(x) for x in lines ^ lines_now) else reply
+        return reply if lines == lines_now else None  # "40 USD" may still stand there next to "Now 25 USD"
     return {**reply, "json": {**data, "then": {**then, "steps": steps}} if "then" in data else {**data, "steps": steps}}
-
-
-def first_link(skill: dict, values: dict[str, str]) -> tuple[str, str] | None:
-    """The name of the link that a saved route begins with, and the address it is known to lead to."""
-    step = (skill.get("steps") or [{}])[0]
-    target, to = step.get("target") or {}, fill_in(str((step.get("after") or {}).get("url") or ""), values)
-    name = fill_in(str(target.get("name") or ""), values)
-    if step.get("verb") != "click" or target.get("role") != "link" or target.get("frame") or step.get("commits") or step.get("sends") or skill.get("seen"):
-        return None
-    if not name or not to or "{" in name + to or to == _path_key(fill_in(skill["start_url"], values)):
-        return None
-    return name, to
 
 
 class ActionRunner:
@@ -1441,7 +1428,7 @@ class ActionRunner:
         if said != skill["summary"] and said not in old:
             self.eng.store.save_action_skill({**skill, "aliases": [said, *old][:ALIASES]})
 
-    def _open(self, web: Web, url: str, brisk: bool = False, link: tuple[str, str] | None = None) -> Tab:
+    def _open(self, web: Web, url: str, brisk: bool = False) -> Tab:
         """The start page: the one opened while the model looked for a route, if there is one."""
         ahead, self._ahead = self._ahead, None
         if ahead is not None:
@@ -1450,7 +1437,7 @@ class ActionRunner:
                 tab.brisk = brisk
                 return tab
             tab.close()
-        return Tab(web, url, brisk=brisk, download_dir=self.download_dir, link=link)
+        return Tab(web, url, brisk=brisk, download_dir=self.download_dir)
 
     @staticmethod
     def _by_name(step: dict, before: dict, names: set[str], words: set[str], now: set[str]) -> dict:
@@ -1888,8 +1875,7 @@ class ActionRunner:
                 t0 = time.monotonic()
                 on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
                 if tab is None:
-                    tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page,
-                                     link=None if begin or alts or account else first_link(skill, values))
+                    tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
                     tab.brisk = True
                     if account:
                         tab.account = account

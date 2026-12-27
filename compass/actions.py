@@ -1095,12 +1095,6 @@ def task_words(task: str) -> list[str]:
 
 READABLE_S = 0.04  # the text of a page just opened was the same at two looks in a row
 VIEW_S = 0.1  # another view of the same document: the address changes a moment before the text does
-LINK_THERE_JS = "([name, to]) => {" + _PRELUDE + """ const key = u => u.pathname.replace(/\\/+$/, '') + u.search;
-  const alike = every('a[href]').filter(a => vis(a) && low(a.innerText || a.getAttribute('aria-label')) === low(name));
-  return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !u.hash && !a.hasAttribute('download')
-    && (!a.target || a.target === '_self'); } catch { return false } }); }"""
-
-
 def _path_key(url: str) -> str:
     """Address without scheme, host, fragment; the query is kept (it is often the state)."""
     p = urlsplit(url or "")
@@ -1722,10 +1716,8 @@ class Tab:
     """
 
     def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False,
-                 opening: Callable[[Tab, dict[str, Any]], None] | None = None, words: list[str] | None = None,
-                 link: tuple[str, str] | None = None):
-        """``opening``: is shown the page once, as soon as it can be read. ``link``: the name of the link to follow and where it
-        leads, when nothing else on the page matters."""
+                 opening: Callable[[Tab, dict[str, Any]], None] | None = None, words: list[str] | None = None):
+        """``opening``: is shown the page once, as soon as it can be read."""
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
@@ -1782,7 +1774,7 @@ class Tab:
             ctx = self.session._own_context or self.session._tab.context
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
-        self.settle(most_s=6.0, quiet_ms=300, on_still=(lambda snap: opening(self, snap)) if opening else None, link=link)
+        self.settle(most_s=6.0, quiet_ms=300, on_still=(lambda snap: opening(self, snap)) if opening else None)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
             with contextlib.suppress(Exception):
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
@@ -2272,13 +2264,10 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         return bool(busy and busy.loading(""))
 
-    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None,
-               link: tuple[str, str] | None = None) -> None:
+    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         busy = getattr(self.session, "_busy", None)
-        there = 0
 
         def work(tab):
-            nonlocal there
             try:
                 tab.wait_for_load_state("domcontentloaded", timeout=int(most_s * 1000))
             except Exception:  # noqa: BLE001
@@ -2291,13 +2280,6 @@ class Tab:
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy is not None and busy.leaving():
-                # what the site still loads may set what the next page needs (a session, a region)
-                if link is not None and busy is not None and not busy.leaving() and not busy.loading(site):
-                    with contextlib.suppress(Exception):
-                        there = there + 1 if tab.evaluate(LINK_THERE_JS, list(link)) else 0
-                    if there >= 2:  # it stands there, twice in a row, and leads just where it did: the rest of the page may go on loading
-                        self._ready_at, self._was = _path_key(tab.url), last or self._was
-                        return str(tab.url or "")
                 try:
                     now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : [], "
                                            "tl = (b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0); return [location.href, tl, "
