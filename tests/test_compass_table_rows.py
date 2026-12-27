@@ -1,4 +1,4 @@
-"""Rows of a table: shown when the task names them, and read again without a question; and what may not be taken for granted meanwhile."""
+"""Rows of a table far down a page are shown when the task names them; and what may not be taken for granted to save time."""
 from __future__ import annotations
 
 import re
@@ -94,26 +94,6 @@ def test_an_early_answer_is_not_used_when_the_page_says_anything_else_by_then(tm
     e.close()
 
 
-def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  # noqa: F811
-    rows = "".join(f"<tr><td><img src=data:, width=16 height=16></td><td><a href='/{n}'>{n}</a></td><td>2024</td><td>{size}</td><td>{about}</td></tr>"
-                   for n, size, about in (("CHANGES", "711K", ""), ("LICENSE", "16K", ""), ("app.tar.xz", "5.3M", "Source Code"), ("NEWS", "16K", "The LICENSE")))
-    page("/files", f"<h1>Files</h1><table><tr><th></th><th>Name</th><th>Date</th><th>Size</th><th>Description</th></tr>{rows}</table>")
-    sizes = {"CHANGES": "711K", "LICENSE": "16K", "app.tar.xz": "5.3M", "NEWS": "16K"}
-
-    def say(t):
-        name = next(n for n in sizes if n in t.split("\n")[0])
-        return {"answer": sizes[name], "evidence": next(x for x in t.split("\n") if name in x and sizes[name] in x and "\t" in x), "params": ["file=" + name]}
-    model = Model(say, 0)
-    e = eng(tmp_path, model)
-    for _ in range(2):
-        got = e.act_each("What size is listed for {file}?", list(sizes), f"{shop.url}/files")
-        assert [r.answer for r in got] == list(sizes.values())
-    assert len(model.asked) == 1
-    page("/files", f"<table><tr><th>Name</th><th>Size</th></tr>{rows.replace('CHANGES', 'LICENSE')}</table>")  # two rows of that name
-    assert e.act_each("What size is listed for {file}?", ["LICENSE"], f"{shop.url}/files")[0].model_calls > 0
-    e.close()
-
-
 def test_two_rows_that_differ_in_case_and_two_tables_with_the_same_row(tmp_path, shop, page):  # noqa: F811
     table = lambda name, *rows: f"<h2>{name}</h2><table><tr><th>Key</th><th>Meaning</th><th>Command</th></tr>" + "".join(  # noqa: E731
         "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
@@ -149,38 +129,6 @@ def test_who_is_first_is_read_after_the_list_was_put_in_order(tmp_path, shop, pa
 
 
 SETTINGS = "<h2>{}</h2><table><tr><th>Setting</th><th>Default</th><th>Owner</th></tr>{}</table>"
-
-
-@pytest.mark.parametrize("before,after", [
-    # the name stands in another column too, there in the very same letters
-    (("Production", ("Alpha", 10, "A"), ("beta", 20, "B"), ("Gamma", 99, "Beta")), None),
-    # another table has taken the place of the one that the task names
-    (("Production", ("Alpha", 10, "A")), ("Staging", ("Alpha", 10, "A"), ("Beta", 99, "B")))])
-def test_a_saved_table_is_read_by_its_own_column_and_name(tmp_path, shop, page, before, after):  # noqa: F811
-    show = lambda name, *rows: page("/defaults", SETTINGS.format(name, "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)))  # noqa: E731
-    show(*before)
-    model = Model(lambda t: {"answer": "10", "evidence": next(x for x in t.split("\n") if "Alpha" in x and "10" in x), "params": ["setting=Alpha"]}
-                  if "setting Alpha" in t else {"impossible": "not here"}, 0)
-    e = eng(tmp_path, model)
-    ask = lambda x: e.act(f"In the Production table, what is the Default for setting {x}?", f"{shop.url}/defaults", fallback=False)  # noqa: E731
-    assert ask("Alpha").answer == "10"
-    if after:
-        show(*after)
-    r = ask("Beta")
-    assert (r.answer == "20" and r.model_calls == 0) if not after else r.status != "verified", (r.status, r.answer)
-    e.close()
-
-
-def test_two_tables_of_one_name_in_two_parts_of_a_page(tmp_path, shop, page):  # noqa: F811
-    part = lambda name, *rows: f"<h2>{name}</h2><table><caption>Settings</caption><tr><th>Setting</th><th>Default</th><th>Owner</th></tr>" + "".join(  # noqa: E731
-        "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
-    page("/both", part("Production", ("Alpha", 10, "A"), ("beta", 20, "D")) + part("Staging", ("Alpha", 10, "A"), ("Beta", 99, "B")))
-    model = Model(lambda t: {"answer": "10", "evidence": next(x for x in t.split("\n") if "Alpha" in x and "10" in x), "params": ["setting=Alpha"]}
-                  if "setting Alpha" in t else {"impossible": "not here"}, 0)
-    e = eng(tmp_path, model)
-    got = [e.act(f"In the Production table, what is the Default for setting {x}?", f"{shop.url}/both", fallback=False).answer for x in ("Alpha", "Beta")]
-    assert got == ["10", "20"]
-    e.close()
 
 
 @pytest.mark.parametrize("task,body,late,first,then", [
@@ -376,5 +324,5 @@ def test_a_row_further_down_is_shown_under_the_heads_of_its_own_table(tmp_path, 
     plain = render_observation(tab.observe())
     tab.asks = "What is the buying rate for EUR?"
     said = render_observation(tab.observe())
-    assert said.startswith(plain) and said[len(plain):].strip().split("\n") == ['ROW OF THE TABLE "banknotes" (columns: Currency | Sell | Buy):', "EUR 1.12 net 1.05"], said[len(plain):]
+    assert said.startswith(plain) and said[len(plain):].strip().split("\n") == ['ROW OF THE TABLE "Banknotes" (columns: Currency | Sell | Buy):', "EUR 1.12 net 1.05"], said[len(plain):]
     web.close()

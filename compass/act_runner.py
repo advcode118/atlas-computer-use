@@ -2207,8 +2207,7 @@ class ActionRunner:
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
         if not whose and got[2] == "card" and spec.get("card") and (pre or post):
             line |= set(re.findall(r"\{(\w+)\}", str(spec["card"][0] or "")))  # read_card matched a line equal to this exact name
-        cross_params = {spec["cross"][k] for k in ("row", "col") if k in (spec.get("cross") or {})}
-        every, values = values, {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in cross_params and not (
+        every, values = values, {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]
         if got[1].startswith('Box "') and len(boxes) == 1 and _path_key(tab.url()) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
@@ -2258,11 +2257,9 @@ class ActionRunner:
             table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows_}
             tab.table = several.as_data(table)
             return several.in_words(table), line, "table"
-        if cross := spec.get("cross"):  # "18 to 20" over the column, "April 2025" before the row; or a column that every such task names
-            row = str(values.get(cross["row"]) or "")
-            col = str(cross.get("col_fixed") or values.get(cross.get("col")) or "")
-            table = _low(fill_in(str(cross.get("table") or ""), values))
-            got = tab.read_cross(row, col, table, str(cross.get("by") or "")) if row and col else None
+        if cross := spec.get("cross"):  # "18 to 20" over the column, "April 2025" before the row
+            row, col = (str(values.get(cross[k]) or "") for k in ("row", "col"))
+            got = tab.read_cross(row, col) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
         answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
@@ -3377,7 +3374,7 @@ class ActionRunner:
         names = {n: v for n, v in params.items() if _a_name(v)}
         whose = {**(names and tab.whose(el, names) or {}), **{n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}}
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el, "cross": tab.cross(answer, params, task), "whose": whose}
+                "answer_el": el, "cross": tab.cross(answer, params), "whose": whose}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -3809,7 +3806,7 @@ class ActionRunner:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
             if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
-        if got.get("cross") and not under and {got["cross"][k] for k in ("row", "col") if k in got["cross"]} <= set(params):
+        if got.get("cross") and not under and set(got["cross"].values()) <= set(params):
             answer_spec["cross"] = got["cross"]
             return answer_spec, under
         own_card = answer_spec.get("card") or answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))

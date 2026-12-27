@@ -764,93 +764,49 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
       if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;
 }"""
-# A cell known by what heads its row and its column: [cell, row's words, column's words, the table's signature, whether it was read whole, who else in the row says a value, table, row, its heads] for every table, spans counted.
+# A cell known by what heads its row and its column: [cell, row's words, column's words] for every table, spans counted.
 _CELLS = r"""
   const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
   const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
-  const tableSig = (t, grid, heads) => {
-    const cap = t.querySelector(':scope > caption');
-    const own = cap ? plain(cap.innerText) : plain(t.getAttribute('aria-label') || '');
-    let over = '';  // the heading of its part of the page: two parts may each have a table "Settings"
-    for (let cur = t, hops = 0; cur && cur !== document.body && hops < 4 && !over; hops++, cur = cur.parentElement) {
-      for (let p = cur.previousElementSibling; p; p = p.previousElementSibling) {
-        if (p.matches('h1,h2,h3,h4,h5,h6,[role=heading]') && vis(p)) { over = plain(p.innerText).slice(0, 80); break; }
-        if (p.matches('table,[role=table],[role=grid]') && !own) break;
-      }
-    }
-    const label = [over, own].filter(Boolean).join(' / ');
-    const hdrs = grid.filter((_, i) => heads[i]).flat().filter(Boolean).map(e => plain(e.innerText)).filter(Boolean);
-    return (label || '') + '|' + [...new Set(hdrs)].slice(0, 12).join(',');
-  };
   const cells = () => { const out = [];
-    const tables = every('table,[role=table],[role=grid]').filter(vis);
-    for (const t of tables.slice(0, 40)) {
-      const all = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t), rows = all.slice(0, 400), whole = all.length <= 400 && tables.length <= 40, grid = rows.map(() => []);
+    for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) {
+      const rows = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 400), grid = rows.map(() => []);
       rows.forEach((r, y) => { let x = 0; for (const c of r.querySelectorAll('td,th,[role=cell],[role=gridcell],[role=columnheader],[role=rowheader]')) {
         if (c.closest('tr,[role=row]') !== r) continue; while (grid[y][x]) x++;
         const w = Math.min(c.colSpan || 1, 60), h = Math.min(c.rowSpan || 1, rows.length - y);
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) grid[y + j][x + i] = c; x += w; } });
       const head = c => c && c.matches('th,[role=columnheader],[role=rowheader]');
       const heads = rows.map((r, y) => y === 0 || !!r.closest('thead') || grid[y].length > 1 && grid[y].every(head));
-      const sig = tableSig(t, grid, heads);
-      grid.forEach((row, y) => { if (heads[y]) return;
-        row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
-          const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
-          const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
-          // the cells of its row that say just ``v``, each with the column it stands in: by its heading, or by its number if it has none
-          const saying = v => row.flatMap((e, j) => !e || e === c || !vis(e) || row.indexOf(e) !== j || !has(new Set([plain(e.innerText)]), v) ? [] :
-            [[grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[j]).filter(Boolean).map(h => plain(h.innerText)).filter(Boolean).join('/') || '#' + j, e]]);
-          out.push([c, left, over, sig, whole, saying, t, row, heads]); }); }); }
+      grid.forEach((row, y) => { if (heads[y]) return; row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
+        const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
+        const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
+        out.push([c, left, over]); }); }); }
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
   for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && has(left, values[r]) && has(over, values[c])) return {row: r, col: c};
   return null; }"""
-CROSS_FIXED_JS = "([answer, values, task, common]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer), all = cells(), names = Object.keys(values), out = [];
-  const list = x => norm(x).toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [], words = x => ' ' + list(x).join(' ') + ' ', dull = new Set(common);
-  const tables = new Map(all.map(x => [x[6], x[3].split('|')[0].split(' / ').filter(l => list(l).length)]));
-  for (const r of names) {
-    const rest = words(task).split(words(values[r])).join('  '), raw = new Set(norm(task).match(/(?<![\\p{L}\\p{N}])\\p{Lu}{2}(?![\\p{L}\\p{N}])/gu));
-    const asked = new Set(list(rest).filter(w => !dull.has(w) || raw.has(w.toUpperCase())));  // "in OR" is Oregon
-    const score = new Map([...tables].map(([t, ls]) => [t, ls.filter(l => rest.includes(words(l))).length]));
-    const has_it = all.filter(x => x[5](values[r]).length), holds = new Set(has_it.map(x => x[6]));
-    for (const [cell, , over, sig, whole, saying, t, row] of has_it) {
-      if (plain(cell.innerText) !== want || !vis(cell) || !whole) continue;
-      if ([...tables.keys()].some(o => o !== t && (score.get(o) > score.get(t) || holds.has(o) && score.get(o) === score.get(t)))) continue;  // it is asked of another table, or of one of several and nobody knows which
-      if (row.some(e => e && e !== cell && plain(e.innerText) === want)) continue;  // two cells of the row say it: which column is meant?
-      const first = row.find(e => e && plain(e.innerText)), named = saying(values[r]);
-      if (named.length > 1) continue;  // "New York | New York": the state or the city?
-      const others = new Set(all.filter(x => x[6] === t && x[1].size).flatMap(x => [...x[2]]).filter(h => list(h).length));
-      for (const [by, key] of named) {
-        if ([...others].some(h => !over.has(h) && !by.split('/').includes(h) && rest.includes(words(h)))) continue;  // "the city of New York", found under State
-        if (key !== first) continue;  // "Portland | Kettle": the row is one of its place's
-        const heads = new Set([...over, by].flatMap(list));  // "Kettle | Portland Downtown", asked in Portland: a saved row and column would forget the place
-        if (row.some(e => e && e !== cell && e !== key && (w => w.length && (w.length <= 8 && w.some(x => asked.has(x) && !heads.has(x)) || rest.includes(words(e.innerText))))(list(e.innerText)))) continue;
-        if (new Set(all.filter(x => x[6] === t && x[5](values[r]).some(([k]) => k === by)).map(x => x[7])).size > 1) continue;  // several rows of that name, even if they say the same today
-        for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
-      }
-    }
-  }
-  return out; }"""
-READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ const all = cells(); let at = all.filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
-  if (sig && new Set(all.filter(x => x[3] === sig).map(x => x[6])).size > 1) return null;  // two tables that nothing tells apart
-  if (by) at = at.filter(([, , , , whole, saying]) => whole && saying(row).some(([k]) => k === by));
-  if (by && new Set(at.map(x => x[7])).size > 1) return null;  // two rows of that name ("word" and "WORD"): the model has to tell them apart
-  const got = new Set(at.map(([c]) => norm(c.innerText)));
+READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # The rows that have a cell the task names, with the heading and the head row of their own table: [heading, heads, row], the longest names first.
-NAMED_ROWS_JS = "task => {" + _PRELUDE + _CELLS + """ const list = x => norm(x).toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [], words = x => ' ' + list(x).join(' ') + ' ', asks = words(task), out = [];
-  const seen = new Set();
-  for (const [c, , , sig, , , t, row, heads] of cells()) { if (seen.has(row)) continue; seen.add(row);
-    const said = Math.max(0, ...row.filter(e => e && /\\p{L}/u.test(e.textContent) && norm(e.textContent).length > 1 && asks.includes(words(e.textContent)) && vis(e)).map(e => norm(e.textContent).length));
-    if (!said) continue;
-    const trs = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t), me = c.closest('tr,[role=row]'), at = trs.indexOf(me);
-    const head = trs.slice(0, at).filter((_, i) => heads[i]).pop(), shown = e => [...(e ? e.children : [])].filter(vis), top = shown(head), mine = shown(me);
-    // only where each value stands under its own head, and none is missing
-    if (!top.length || top.length !== mine.length || row.length !== head.children.length || [...top, ...mine].some(e => e.colSpan > 1 || e.rowSpan > 1 || !norm(e.innerText))) continue;
-    if (top.some((e, i) => [...head.children].indexOf(e) !== [...me.children].indexOf(mine[i]))) continue;
-    if (norm(mine.map(e => e.innerText).join(' ')) !== norm(me.innerText)) continue;  // a cell that nobody sees, and that the text of the page has
-    out.push([said, sig.split('|')[0], norm(top.map(e => e.innerText).join(' | ')).slice(0, 300), norm(me.innerText).slice(0, 600)]); }
+NAMED_ROWS_JS = "task => {" + _PRELUDE + r""" const words = x => ' ' + (norm(x).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ') + ' ', asks = words(task), out = [];
+  const over = t => { const cap = t.querySelector(':scope > caption'), own = cap ? norm(cap.innerText) : t.getAttribute('aria-label') || '';  // the heading of its part of the page, and its own name
+    for (let cur = t, hops = 0; cur && cur !== document.body && hops < 4; hops++, cur = cur.parentElement)
+      for (let p = cur.previousElementSibling; p; p = p.previousElementSibling) {
+        if (p.matches('h1,h2,h3,h4,h5,h6,[role=heading]') && vis(p)) return [norm(p.innerText).slice(0, 80), own].filter(Boolean).join(' / ');
+        if (p.matches('table,[role=table],[role=grid]') && !own) break; }
+    return own; };
+  for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) { let head = null;
+    const trs = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 2000);
+    for (const [y, tr] of trs.entries()) { const cells = [...tr.children];
+      if (y === 0 || tr.closest('thead') || cells.length > 1 && cells.every(e => e.matches('th,[role=columnheader],[role=rowheader]'))) { head = tr; continue; }
+      const said = Math.max(0, ...cells.filter(e => /\p{L}/u.test(e.textContent) && norm(e.textContent).length > 1 && asks.includes(words(e.textContent)) && vis(e)).map(e => norm(e.textContent).length));
+      if (!said || !vis(tr)) continue;
+      // only where each value stands under its own head, none is missing, and the text of the page has just these
+      const heads = [...head.children], top = heads.filter(vis), mine = cells.filter(vis);
+      if (!top.length || top.length !== mine.length || cells.length !== heads.length || top.some((e, i) => heads.indexOf(e) !== cells.indexOf(mine[i]))) continue;
+      if ([...top, ...mine].some(e => e.colSpan > 1 || e.rowSpan > 1 || !norm(e.innerText)) || norm(mine.map(e => e.innerText).join(' ')) !== norm(tr.innerText)) continue;
+      out.push([said, over(t), norm(top.map(e => e.innerText).join(' | ')).slice(0, 300), norm(tr.innerText).slice(0, 600)]); } }
   return out.sort((a, b) => b[0] - a[0]).slice(0, 6).map(x => x.slice(1)); }"""
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
@@ -1081,34 +1037,6 @@ DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip
 
 _PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
                    "called exactly named name one all are you out how many much has have after under first list number".split())
-
-
-_SMALL = "a i an as at be by do if in is it me my no of on or so to up us we".split()
-_COL_STOP = frozenset({"the", "of", "in", "for", "and", "or", "by", "to", "a", "an", "per"})
-
-
-def _strict_col_asked(header: str, task: str, values: dict[str, str]) -> bool:
-    """Strict fixed-column match: every significant token of ``header`` must appear in ``task`` (outside parameter values),
-    preventing a generic word like 'date' in 'Order Date' from matching 'delivery date'."""
-    h_low = _low(header)
-    if not h_low or not re.search(r"[^\W\d_]", h_low):
-        return False
-    clean_task = _low(re.sub(r"https?://\S+", " ", task))
-    for v in values.values():
-        if v:
-            clean_task = re.sub(re.escape(_low(v)), " ", clean_task)
-    if re.search(rf"(?<![^\W_]){re.escape(h_low)}s?(?![^\W_])", clean_task):
-        return True
-    h_toks = [w for w in re.findall(r"[^\W_]{2,}", h_low) if w not in _COL_STOP]
-    if not h_toks:
-        return False
-    t_toks = set(re.findall(r"[^\W_]{2,}", clean_task))
-    return all(
-        w in t_toks
-        or (w + "s") in t_toks
-        or (w.endswith("s") and len(w) > 3 and w[:-1] in t_toks)
-        for w in h_toks
-    )
 
 
 def task_words(task: str) -> list[str]:
@@ -2932,47 +2860,16 @@ class Tab:
         except Exception:  # noqa: BLE001
             return []
 
-    def cross(self, answer: str, values: dict[str, str], task: str = "") -> dict | None:
-        """The row/column table coordinates of ``answer``, when no other visible table disagrees.
-        Supports both two-parameter (variable row + variable column) and one-parameter (variable row + task-named fixed column)."""
+    def cross(self, answer: str, values: dict[str, str]) -> dict | None:
+        """The two values that name the answer's row and its column in a table, when no other table says something else."""
         try:
             got = self.on(lambda tab: tab.evaluate(CROSS_JS, [answer, values])) if len(values) > 1 else None
-            if got and _low(self.read_cross(values[got["row"]], values[got["col"]])) == _low(answer):
-                return got
-            if not values or not task:
-                return None
-            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values, task, [*_PLAIN, *_SMALL]])) or []
-            param_vals = {_low(v) for v in values.values() if v}
-            good: list[tuple[str, str, str, str]] = []
-            seen: set[tuple[str, str, str, str]] = set()
-            plain = lambda x: " ".join(re.findall(r"[^\W_]+", _low(x)))  # noqa: E731
-            asks = f" {plain(task)} "
-            for item in cands:
-                r, h, tsig, by = str(item[0]), str(item[1]), str(item[2] or ""), str(item[3])
-                key = (r, _low(h), tsig, by)
-                if key in seen or r not in values or not h or key[1] in param_vals:
-                    continue
-                if _strict_col_asked(h, task, values):
-                    seen.add(key)
-                    good.append((r, h, tsig, by))
-            if len(good) > 1 and len({(g[0], _low(g[1])) for g in good}) == 1:  # the same row in two tables: the one that the task names
-                good = [g for g in good if any(f" {plain(x)} " in asks for x in g[2].partition("|")[0].split(" / ") if plain(x))] if len({g[2] for g in good}) > 1 else good
-                if len(good) > 1:  # the name stands in two columns: the one that the task names
-                    good = [g for g in good if plain(g[3]) and f" {plain(g[3])} " in asks]
-            if len(good) == 1:
-                r, h, tsig, by = good[0]
-                if _low(self.read_cross(values[r], h, tsig, by)) == _low(answer):
-                    label, bar, heads = tsig.partition("|")
-                    for name, v in values.items():  # a table under the name of what was asked about: another one's stands under its own
-                        label = re.sub(r"(?<!\w)" + re.escape(_low(v)) + r"(?!\w)", "{" + name + "}", label) if v and "{" not in label else label
-                    return {"row": r, "col_fixed": h, "table": label + bar + heads, "by": by}
-            return None
+            return got if got and _low(self.read_cross(values[got["row"]], values[got["col"]])) == _low(answer) else None
         except Exception:  # noqa: BLE001
             return None
 
-    def read_cross(self, row: str, col: str, table_sig: str = "", by: str = "") -> str | None:
-        """``by``: the column that says which row it is; without it, the cell that heads the row."""
-        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig, by]))
+    def read_cross(self, row: str, col: str) -> str | None:
+        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col]))
 
     def stands(self, sel: str, verb: str, value: str) -> bool:
         """Is what the step would set already so: the tab that is open, the radio button or the option that is chosen?"""
@@ -3697,7 +3594,7 @@ def acting_params(skill: dict) -> set[str]:
         (st.get("target") or {}).get("role") == "link" or not (st.get("sends") or st.get("commits")) and i and _GO.match(
             str((st.get("target") or {}).get("name") or "")) and steps[i - 1].get("verb") in ("fill", "choose") and rx.search(
                 str(steps[i - 1].get("value") or ""))) for i, st in enumerate(steps) if st in loose)
-    named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | ({x["cross"][k] for k in ("row", "col") if k in (x.get("cross") or {})} if opened else set()) | (
+    named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | set((x.get("cross") or {}).values() if opened else ()) | (
         set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "") + rx.findall((x.get("section") or ["", ""])[1])) if not loose and x.get("kind") == "pattern" else set())
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own
