@@ -1,0 +1,379 @@
+"""Offline tests for overall Compass speedups and table-column verification safety."""
+from __future__ import annotations
+
+import http.server
+import socketserver
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+from atlas.compass.pageweb import Web, _Busy
+from compass.act_runner import ActionRunner, _explicit_nav_targets, _match_explicit_nav_link
+from compass.actions import Tab, run_step
+from compass.engine import Compass
+from compass.lists import pick_option
+
+
+class _Site:
+    def __init__(self, routes: dict[str, str]):
+        self.routes = routes
+        site = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = site.routes.get(self.path, "<h1>404</h1>").encode("utf-8")
+                self.send_response(200 if self.path in site.routes else 404)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        self.srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+class _Req:
+    def __init__(self, url: str, page_url: str = "https://shop.example/item", method: str = "GET"):
+        self.url = url
+        self.method = method
+        self.post_data_buffer = None
+        self.frame = SimpleNamespace(url=page_url)
+
+
+def _fake_req(url: str, page_url: str = "https://shop.example/item", method: str = "GET"):
+    return _Req(url, page_url, method)
+
+
+def test_busy_loading_filters_stale_polling_answered_and_third_party_analytics():
+    busy = _Busy()
+    old_req = _fake_req("https://shop.example/api/old")
+    busy.add(old_req)
+    busy.begun[old_req] = time.monotonic() - 0.5
+    busy.new_page = time.monotonic()
+    # Stale request from replaced document must not stall settle().
+    assert not busy.loading()
+
+    # Third-party request stays within the site-less advert window, but is excluded when scoped to site.
+    ga_req = _fake_req("https://www.google-analytics.com/g/collect?v=2")
+    busy.add(ga_req)
+    assert busy.loading()
+    assert not busy.loading("shop.example")
+
+    # Polling request (>= 3 identical requests) must not stall settle().
+    poll_req = _fake_req("https://shop.example/api/heartbeat")
+    for _ in range(3):
+        busy.add(poll_req)
+    assert not busy.loading("shop.example")
+
+    # Active same-site data request MUST still report loading().
+    live_req = _fake_req("https://shop.example/api/prices")
+    busy.add(live_req)
+    assert busy.loading()
+    assert busy.loading("shop.example")
+
+    # Streaming response that started answering > BODY_S ago stops stalling.
+    busy.answered[live_req] = time.monotonic() - (_Busy.BODY_S + 0.1)
+    assert not busy.loading("shop.example")
+
+
+def test_frameset_settle_does_not_hit_empty_page_stall():
+    site = _Site({
+        "/": '<frameset cols="30%,70%"><frame name="NAV" src="/nav"><frame name="MAIN" src="/main"></frameset>',
+        "/nav": "<html><body><p>Navigation Menu Index</p></body></html>",
+        "/main": '<html><body><h1>Art Search</h1><form><input name="title" placeholder="Title"><button>Search</button></form></body></html>',
+    })
+    web = Web(f"frameset test {site.url}", fresh=True)
+    try:
+        t0 = time.monotonic()
+        tab = Tab(web, site.url + "/")
+        elapsed = time.monotonic() - t0
+        try:
+            # Before frame-aware settle, every frameset open spun >= 2.5s on the empty-body branch.
+            assert elapsed < 2.2, f"frameset Tab open took {elapsed:.2f}s (expected <2.2s)"
+            t1 = time.monotonic()
+            tab.settle(most_s=4.0, quiet_ms=200)
+            settle_s = time.monotonic() - t1
+            assert settle_s < 1.0, f"frameset settle took {settle_s:.2f}s (expected <1.0s)"
+        finally:
+            tab.close()
+    finally:
+        web.close()
+        site.close()
+
+
+def test_target_blank_click_adopts_without_double_settle():
+    site = _Site({
+        "/": '<html><body><h1>Start Page Content</h1><a href="/dest" target="_blank">Open Details</a></body></html>',
+        "/dest": "<html><body><h1>Destination Details</h1><p>Final value: 4299</p></body></html>",
+    })
+    web = Web(f"popup test {site.url}", fresh=True)
+    try:
+        tab = Tab(web, site.url + "/")
+        try:
+            obs = tab.observe()
+            link = next(e for e in obs["els"] if e["name"] == "Open Details")
+            settle_calls = []
+            orig_settle = tab.settle
+
+            def tracked_settle(*a, **k):
+                settle_calls.append(tab.url())
+                return orig_settle(*a, **k)
+
+            tab.settle = tracked_settle  # type: ignore[method-assign]
+            tab.act("click", f'[data-compass-i="{link["i"]}"]', "")
+            assert "/dest" in tab.url()
+            assert len(settle_calls) == 1, f"expected 1 settle on adopted tab, got {len(settle_calls)}: {settle_calls}"
+        finally:
+            tab.close()
+    finally:
+        web.close()
+        site.close()
+
+
+def test_custom_combobox_scoped_fast_path():
+    site = _Site({
+        "/": """<html><body><h1>Filter</h1>
+        <button id="season" role="combobox" aria-expanded="false" aria-controls="season-list"
+          onclick="const l=document.getElementById('season-list'); l.style.display='block'; this.setAttribute('aria-expanded','true');">Season</button>
+        <ul id="season-list" role="listbox" style="display:none">
+          <li role="option" onclick="document.getElementById('out').textContent='Picked 2024'">2024</li>
+          <li role="option" onclick="document.getElementById('out').textContent='Picked 2025'">2025</li>
+          <li role="option" onclick="document.getElementById('out').textContent='Picked 2026'">2026</li>
+        </ul>
+        <div id="out">none</div></body></html>""",
+    })
+    web = Web(f"combobox test {site.url}", fresh=True)
+    try:
+        tab = Tab(web, site.url + "/")
+        try:
+            t0 = time.monotonic()
+            why = tab.on(lambda p: pick_option(p, p.locator("#season"), "2025", p.wait_for_timeout, lambda _o: ""))
+            took = time.monotonic() - t0
+            assert why == ""
+            assert "Picked 2025" in tab.state()[1]
+            assert took < 1.2, f"custom combobox fast path took {took:.2f}s"
+        finally:
+            tab.close()
+    finally:
+        web.close()
+        site.close()
+
+
+def test_explicit_nav_targets_and_matching_safety():
+    # Preserves meaningful words like "Docs" verbatim rather than stripping them.
+    assert _explicit_nav_targets("Open API Docs and tell me the rate limit")[0] == "API Docs"
+    assert _explicit_nav_targets('Click "Pricing Page" and report the Pro price') == ["Pricing Page"]
+    # Rejects vague targets, prerequisites, and conjunctions.
+    assert _explicit_nav_targets("Open the first result and read the price") == []
+    assert _explicit_nav_targets("Open Pricing after logging in and read the price") == []
+    assert _explicit_nav_targets("Open Pricing and Docs and compare them") == []
+
+    obs = {
+        "url": "https://example.org/",
+        "els": [
+            {"i": 1, "role": "link", "name": "API Docs", "disabled": False},
+            {"i": 2, "role": "link", "name": "Delete Account", "disabled": False},
+            {"i": 3, "role": "link", "name": "Download CSV", "disabled": False},
+            {"i": 4, "role": "link", "name": "Pricing", "disabled": False},
+        ],
+        "alerts": [],
+    }
+    infos = {
+        1: {"href": "https://example.org/docs/api", "attr": "/docs/api", "download": False, "method": ""},
+        2: {"href": "https://example.org/delete", "attr": "/delete", "download": False, "method": ""},
+        3: {"href": "https://example.org/export.csv", "attr": "/export.csv", "download": False, "method": ""},
+        4: {"href": "https://example.org/pricing", "attr": "/pricing", "download": False, "method": ""},
+    }
+    hit = _match_explicit_nav_link("Open API Docs and tell me the rate limit", obs, "https://example.org/", link_info_fn=lambda _: infos)
+    assert hit is not None and hit["i"] == 1
+    assert _match_explicit_nav_link("Open Delete Account and confirm", obs, "https://example.org/", link_info_fn=lambda _: infos) is None
+    assert _match_explicit_nav_link("Open Download CSV and read row 1", obs, "https://example.org/", link_info_fn=lambda _: infos) is None
+
+
+def test_explicit_nav_fast_path_skips_turn0_llm_even_when_commit_approved(tmp_path: Path):
+    site = _Site({
+        "/": '<html><body><h1>Example Home</h1><nav><a href="/pricing">Pricing</a></nav></body></html>',
+        "/pricing": "<html><body><h1>Pricing</h1><p>Pro plan: $49/month</p></body></html>",
+    })
+    calls: list[str] = []
+
+    def fake_complete(**kwargs):
+        calls.append(kwargs.get("tag", ""))
+        return {"json": {"note": "read price", "then": {"answer": "$49/month", "evidence": "Pro plan: $49/month", "params": []}}}
+
+    eng = Compass(db_path=tmp_path / "c.sqlite", complete=fake_complete, model="fake")
+    try:
+        res = eng.act("Open Pricing and tell me the Pro plan price", site.url + "/", commit_approved=True, fallback=False)
+        assert res.ok and res.answer == "$49/month"
+        assert calls == ["act"], f"expected only 1 LLM call (Turn 1 read), got {calls}"
+        turns = res.metadata["trace"]["turns"]
+        assert turns[0].get("fast_nav") is True
+    finally:
+        eng.close()
+        site.close()
+
+
+def test_swapped_columns_and_similar_table_do_not_return_wrong_verified_answer():
+    # Page v1: Item | Old Price | Price -> Widget has Old Price $50, Price $31
+    html_v1 = """<html><body><h1>Catalog</h1>
+    <table><thead><tr><th>Item</th><th>Old Price</th><th>Price</th></tr></thead>
+    <tbody><tr><td>Widget</td><td>$50</td><td>$31</td></tr></tbody></table></body></html>"""
+    # Page v2: Columns swapped -> Item | Price | Old Price -> td:nth-child(3) is now Old Price ($50)!
+    html_v2_swapped = """<html><body><h1>Catalog</h1>
+    <table><thead><tr><th>Item</th><th>Price</th><th>Old Price</th></tr></thead>
+    <tbody><tr><td>Widget</td><td>$31</td><td>$50</td></tr></tbody></table></body></html>"""
+    # Page v3: Similar table inserted above with different column header -> td:nth-child(3) is Shipping ($5)
+    html_v3_inserted = """<html><body><h1>Catalog</h1>
+    <table><thead><tr><th>Item</th><th>Weight</th><th>Shipping</th></tr></thead>
+    <tbody><tr><td>Widget</td><td>2kg</td><td>$5</td></tr></tbody></table>
+    <table><thead><tr><th>Item</th><th>Old Price</th><th>Price</th></tr></thead>
+    <tbody><tr><td>Widget</td><td>$50</td><td>$31</td></tr></tbody></table></body></html>"""
+
+    site = _Site({"/v1": html_v1, "/v2": html_v2_swapped, "/v3": html_v3_inserted})
+    web = Web(f"table column test {site.url}", fresh=True)
+    try:
+        tab = Tab(web, site.url + "/v1")
+        try:
+            el_spec = tab.answer_el("$31", ["price", "widget"])
+            beside_spec = tab.beside("$31", "Widget")
+            assert el_spec is not None and el_spec.get("col") == "price"
+            assert beside_spec is not None and beside_spec.get("col") == "price"
+            assert tab.read_el(el_spec) == "$31"
+            assert tab.read_beside("Widget", beside_spec) == "$31"
+
+            # Swapped columns: BOTH read_el and read_beside MUST refuse to return "$50" (Old Price).
+            tab.act("goto", "", site.url + "/v2")
+            assert tab.read_el(el_spec) is None
+            assert tab.read_beside("Widget", beside_spec) is None
+
+            # Similar table added above: read_beside skips the Shipping column and reads only Price ($31);
+            # read_el must NOT return "$5" from the inserted table!
+            tab.act("goto", "", site.url + "/v3")
+            assert tab.read_el(el_spec) != "$5"
+            assert tab.read_beside("Widget", beside_spec) == "$31"
+        finally:
+            tab.close()
+    finally:
+        web.close()
+        site.close()
+
+
+def test_swapped_numeric_year_columns_do_not_return_wrong_verified_answer():
+    html_v1 = """<html><body><h1>Revenue</h1>
+    <table><thead><tr><th>Region</th><th>2025</th><th>2026</th></tr></thead>
+    <tbody><tr><td>EMEA</td><td>$12M</td><td>$19M</td></tr></tbody></table></body></html>"""
+    html_v2 = """<html><body><h1>Revenue</h1>
+    <table><thead><tr><th>Region</th><th>2026</th><th>2025</th></tr></thead>
+    <tbody><tr><td>EMEA</td><td>$19M</td><td>$12M</td></tr></tbody></table></body></html>"""
+    site = _Site({"/y1": html_v1, "/y2": html_v2})
+    web = Web(f"numeric col test {site.url}", fresh=True)
+    try:
+        tab = Tab(web, site.url + "/y1")
+        try:
+            el_spec = tab.answer_el("$19M", ["2026", "emea"])
+            beside_spec = tab.beside("$19M", "EMEA")
+            assert el_spec is not None and el_spec.get("col") == "2026"
+            assert beside_spec is not None and beside_spec.get("col") == "2026"
+            assert tab.read_el(el_spec) == "$19M"
+            assert tab.read_beside("EMEA", beside_spec) == "$19M"
+            tab.act("goto", "", site.url + "/y2")
+            assert tab.read_el(el_spec) is None
+            assert tab.read_beside("EMEA", beside_spec) is None
+        finally:
+            tab.close()
+    finally:
+        web.close()
+        site.close()
+
+
+def test_learned_replay_refuses_swapped_numeric_year_column(tmp_path: Path):
+    """End-to-end learned replay must not return the 2025 cell when 2025/2026 columns swap."""
+    html_v1 = """<html><body><h1>Revenue</h1>
+    <table><thead><tr><th>Region</th><th>2025</th><th>2026</th></tr></thead>
+    <tbody><tr><td>EMEA</td><td>$12M</td><td>$19M</td></tr></tbody></table></body></html>"""
+    html_v2 = """<html><body><h1>Revenue</h1>
+    <table><thead><tr><th>Region</th><th>2026</th><th>2025</th></tr></thead>
+    <tbody><tr><td>EMEA</td><td>$19M</td><td>$12M</td></tr></tbody></table></body></html>"""
+    state = {"html": html_v1}
+
+    class MutableSite(_Site):
+        pass
+
+    site = MutableSite({})
+    orig_routes = site.routes
+    orig_routes["/rev"] = html_v1
+    calls = [0]
+
+    def fake_complete(**kwargs):
+        calls[0] += 1
+        prompt = str((kwargs.get("messages") or [{}])[0].get("content") or "")
+        ev_line = next((ln for ln in prompt.splitlines() if "EMEA" in ln and "$19M" in ln), "EMEA $12M $19M")
+        return {"json": {"note": "read 2026", "then": {
+            "answer": "$19M", "evidence": ev_line,
+            "params": ["year=2026"],
+        }}}
+
+    eng = Compass(db_path=tmp_path / "c.sqlite", complete=fake_complete, model="fake")
+    try:
+        r1 = eng.act("Tell me the 2026 revenue for EMEA", site.url + "/rev", commit_approved=True, fallback=False)
+        assert r1.ok and r1.answer == "$19M" and r1.learned
+        assert calls[0] == 1
+
+        # Swap 2025 and 2026 columns on the live page: saved replay MUST NOT return "$12M" as verified!
+        state["html"] = html_v2
+        orig_routes["/rev"] = html_v2
+        r2 = ActionRunner(eng).run(
+            "Tell me the 2026 revenue for EMEA", site.url + "/rev",
+            commit_approved=True, fallback=False, learn=False, max_time_s=30,
+            fallback_runner=None, saved_only=True,
+        )
+        assert r2.answer != "$12M", "swapped numeric column must not return the wrong year's cell"
+    finally:
+        eng.close()
+        site.close()
+
+
+def test_ready_wait_no_double_sleep():
+    sleeps: list[float] = []
+
+    class FakeTab:
+        def resolve(self, _spec):
+            return {"ok": False}
+
+        def on(self, fn):
+            class _P:
+                def wait_for_timeout(self, ms):
+                    sleeps.append(ms)
+                    time.sleep(ms / 1000.0)
+            return fn(_P())
+
+        def state(self):
+            return ("https://example.org/", "waiting")
+
+        def act(self, verb, sel, value, sel2="", **_kw):
+            sleeps.append(-float(value or 0))
+
+        def wait_until(self, pred, most_s, **_kw):
+            return pred(*self.state())
+
+    tab = FakeTab()
+    steps = [
+        {"verb": "wait", "value": "0.3"},
+        {"verb": "click", "target": {"role": "button", "name": "{item}"}},
+    ]
+    ready_ok, spent = ActionRunner._ready(tab, steps, 0, {"item": "Widget"})
+    assert ready_ok is False
+    assert spent >= 0.25
+    # Passing waited=True ensures run_step does not sleep the wait duration a second time.
+    ok, why, _ = run_step(tab, steps[0], {"item": "Widget"}, check=True, waited=True)
+    assert ok and not why
+    assert not any(s < 0 for s in sleeps), "run_step must not call tab.act('wait') again when waited=True"

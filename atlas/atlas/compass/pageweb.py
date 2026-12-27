@@ -957,10 +957,16 @@ class _Busy(set):
         self.answered.pop(request, None)
 
     def loading(self, site: str = "") -> bool:
-        """Is anything still loading, or anything from ``site``?"""
+        """Is anything still loading for the current document (excluding stale-doc, polling, and answered streaming bodies)?"""
         now = time.monotonic()
-        return any(now - t < self.POLL_S and (not site or registrable(urlsplit(r.url).hostname or "") == site)
-                   for r, t in list(self.begun.items()))
+        return any(
+            now - t < self.POLL_S
+            and t >= self.new_page
+            and now - self.answered.get(r, now) < self.BODY_S
+            and self.again.get(self._what(r), 0) < 3
+            and (not site or registrable(urlsplit(r.url).hostname or "") == site)
+            for r, t in list(self.begun.items())
+        )
 
 
 def _loading(tab) -> _Busy:
@@ -981,8 +987,8 @@ def _loading(tab) -> _Busy:
 
     def answered(response):
         request = response.request
-        if busy.next_page.pop(request, None) is not None:
-            busy.new_page = time.monotonic()
+        if busy.next_page.pop(request, None) is not None and not 300 <= response.status < 400 and response.status not in (204, 205):
+            busy.new_page = max(busy.new_page, time.monotonic())
         if request in busy.begun:
             busy.answered[request] = time.monotonic()
     tab.on("response", answered)

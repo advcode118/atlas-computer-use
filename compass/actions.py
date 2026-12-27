@@ -561,6 +561,36 @@ SPEC_JS = "(i) => {" + _PRELUDE + r"""
   const e = every('[data-compass-i="' + i + '"]')[0]; return e ? specOf(e) : null;
 }"""
 
+# One round-trip version of live_spec + probe + first_named + block_lines (with within probes) for _spec().
+SPEC_BUNDLE_JS = "([i, plain]) => {" + _PRELUDE + r"""
+  const el = every('[data-compass-i="' + i + '"]')[0];
+  if (!el) return null;
+  const spec = specOf(el);
+  const full = Object.assign({}, spec, plain ? { plain: true } : {});
+  const [hit, how] = findAll(full);
+  const idx = hit.map(e => e.getAttribute('data-compass-i'));
+  let firstNamed = false;
+  if (spec.name) {
+    const nn = listed().filter(vis).filter(e => same(Object.assign({}, full, {near: ''}), e, false));
+    if (nn.length >= 2 && !oneAddress(leads(nn))) {
+      const to = e => (e.closest('a') || {}).href || '';
+      firstNamed = nn[0] === el || (!!to(el) && to(nn[0]) === to(el));
+    }
+  }
+  const bare = Object.assign({}, spec, {near: ''});
+  const alone = listed().filter(vis).filter(x => same(bare, x, false)).length < 2;
+  const lines = new Set(); let p = above(el);
+  for (let k = 0; p && p !== document.body && k < 8; k++, p = above(p)) {
+    const t = p.shadowRoot ? textDeep(p) : p.innerText || '';
+    if (t.length > 1500 || (alone && t.split('\n').filter(norm).length > 12)) break;
+    for (const l of t.split('\n')) {
+      const x = norm(l);
+      if (x.length > 2 && x.length <= 80 && !isChoice(p, low(x))) lines.add(x);
+    }
+  }
+  return { spec, idx, how, first_named: firstNamed, block_lines: [...lines].slice(0, 40) };
+}"""
+
 # What a table or a list of facts calls a value: "Rarity" in <dt>Rarity</dt><dd>Exotic</dd>, or in a row of two cells.
 _LABEL = r"""
   const word = t => low(t).replace(/\s*:$/, '');
@@ -570,6 +600,7 @@ _LABEL = r"""
     return null; };
   // The same made of plain blocks: two side by side, the first a short name. Only for a name the task asks for.
   const blockOf = e => { for (let k = 0; e && e !== document.body && k < 5; k++, e = e.parentElement) {
+      if (/^T(ABLE|HEAD|BODY|FOOT|R|D|H)$/.test(e.tagName) || (e.parentElement && e.parentElement.tagName === 'TABLE')) continue;
       const c = e.parentElement ? [...e.parentElement.children] : []; if (c.length !== 2 || c[1] !== e) continue;
       const t = word(c[0].innerText); if (t) return t.length <= 40 && /\p{L}{3}/u.test(t) && !/\d/.test(t) ? [c[0], e] : null; }
     return null; };
@@ -632,8 +663,8 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
     const tr = el.closest && el.closest('tr'); const sec = tr && tr.parentElement;
     if (sec && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
       const trs = [...sec.children].filter(x => x.tagName === 'TR' && x.getClientRects().length);
-      if (trs.length >= 2) out.rows = trs.length; }
-    const over = headOf(el); if (over && over.length <= 60 && !/\d/.test(over)) out.col = over; }
+      if (trs.length >= 2) out.rows = trs.length; } }
+  const over = headOf(el); if (over && over.length <= 60) out.col = over;
   if (seen.length && !hostOf(el) && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
@@ -657,6 +688,57 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 # Does this stand under another name than ``col`` in every table that has it?
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+
+# One round-trip post-read verification bundle for _replay(): head + struck + under_another + on_other_card + written_ago.
+VERIFY_ANSWER_JS = "([answer, col, cardParts, things, checkStruck, checkCard, checkRested]) => {" + _PRELUDE + _LABEL + r"""
+  const of = (tag) => [...document.querySelectorAll(tag)].map(e => e.innerText.trim()).filter(Boolean);
+  const head = [document.title, ...(of('h1').length ? of('h1').slice(0, 4) : of('h2').slice(0, 1))].join('\n');
+  let struck = false;
+  if (checkStruck) {
+    const want = low(answer); let cnt = 0;
+    if (want && document.body) {
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let ok = true;
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!low(n.data).includes(want) || !n.parentElement.getClientRects().length) continue;
+        let e = n.parentElement, off = false;
+        for (let k = 0; e && k < 5 && !off; k++, e = e.parentElement) off = getComputedStyle(e).textDecorationLine.includes('line-through');
+        if (!off) { ok = false; break; }
+        cnt++;
+      }
+      struck = ok && cnt > 0;
+    }
+  }
+  let underAnother = false;
+  if (col) {
+    const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(answer) && vis(e)).map(headOf).filter(Boolean);
+    underAnother = over.length > 0 && !over.includes(low(col));
+  }
+  let otherCard = false;
+  if (checkCard && cardParts.length && things.length && document.body) {
+    const has = e => cardParts.every(p => low(e.innerText).includes(low(p))), ofT = t => things.some(v => holds(t, v));
+    if (has(document.body) && [...document.querySelectorAll('h1')].some(h => ofT(h.innerText))) {
+      const down = e => { const k = [...e.children].filter(has); return k.length ? k.flatMap(down) : [e]; };
+      const card = e => { const past = []; for (let p = e; p && p !== document.body && p.tagName !== 'MAIN' && !p.querySelector('h1'); p = p.parentElement) {
+          const h = [...p.querySelectorAll('h2,h3,h4,h5,h6')].filter(x => x.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !past.some(b => b.contains(x))).pop(); if (!h) continue;
+          let c = h; while (c.parentElement !== p) c = c.parentElement;
+          if (low(c.innerText).length > low(h.innerText).length + 40 || /^T(R|ABLE|BODY|HEAD)$/.test(c.tagName) && low(c.innerText) !== low(h.innerText)) { past.push(c); continue; }
+          const a = h.closest('a[href]') || [...h.querySelectorAll('a[href]')].find(x => low(x.innerText).length * 2 >= low(h.innerText).length);
+          return !!a && a.href.split('#')[0] !== location.href.split('#')[0] && !ofT(h.innerText); }
+        return false; };
+      otherCard = down(document.body).every(card);
+    }
+  }
+  let writtenAgo = null;
+  if (checkRested) {
+    const it = answer.toLowerCase().replace(/\s+/g, '');
+    const wholeW = t => { for (let i = t.indexOf(it); i >= 0; i = t.indexOf(it, i + 1))
+      if (!(/^\d/.test(it) && /[\d.,]/.test(t[i - 1] || '')) && !(/\d$/.test(it) && /^[.,]?\d/.test(t.slice(i + it.length)))) return true; return false; };
+    const at = (window.__compassWrote || []).find(w => wholeW(w[1]));
+    writtenAgo = at ? performance.now() - at[0] : null;
+  }
+  return { head, struck, under_another: underAnother, on_other_card: otherCard, written_ago: writtenAgo };
+}"""
 # Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
 # own heading is about one of ``things``? A card is a block under a heading that links elsewhere, without the page's own heading in it. A heading
 # in a block of its own with more text, or in a cell of a table's row beside others, says nothing about what comes after that block.
@@ -686,6 +768,7 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
   // a hidden element still has innerText: never read it
   const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
     if (spec.label) { const pair = factOf(e, spec.block); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
+    if (spec.col && headOf(e) !== low(spec.col)) return null;  // columns were swapped or a similar table was inserted above
     if (spec.lead ? leadOf(e) !== low(spec.lead) : spec.alone && inText(e) > 1) return null;
     if (spec.rows) { const tr = e.closest && e.closest('tr'); const sec = tr && tr.parentElement;
       if (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows) return null; }
@@ -742,6 +825,7 @@ _BESIDE = _LABEL + r"""
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
+      if (b.col && f.length === 1 && headOf(f[0]) !== low(b.col)) continue;  // column swapped or different table header
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
     return got.size === 1 ? [...got][0] : null; };
 """
@@ -756,7 +840,9 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
         if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
         parts.unshift(x); }
-      const b = { up: k, rel: parts.join(' > ') }; if (t) { b.name = nameWith(t, value);
+      const b = { up: k, rel: parts.join(' > ') };
+      const colHead = headOf(here[0]); if (colHead && colHead.length <= 60) b.col = colHead;
+      if (t) { b.name = nameWith(t, value);
         // which of the row's cells: the only one that looks so (the winner in bold), else the one under a heading that is asked for
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
@@ -1645,12 +1731,14 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False):
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False,
+                 on_still: Callable[[dict[str, Any]], None] | None = None, words: list[str] | None = None):
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
+        self._last_offers = False
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
         self._waits, self._since = False, 0.0  # does the step only wait, and when was the last one that did more
@@ -1689,7 +1777,7 @@ class Tab:
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
-        self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
+        self.words: list[str] = list(words) if words else []  # what the task is about: on a crowded page the controls it names are listed
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
         self._visual_leases: list[VisualLease] = []  # live leases for canvas/svg regions from last observe()
@@ -1701,7 +1789,7 @@ class Tab:
             ctx = self.session._own_context or self.session._tab.context
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
-        self.settle(most_s=6.0, quiet_ms=300)
+        self.settle(most_s=6.0, quiet_ms=300, on_still=on_still)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
             with contextlib.suppress(Exception):
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
@@ -2191,8 +2279,17 @@ class Tab:
         busy = getattr(self.session, "_busy", None)
         return bool(busy and busy.loading(""))
 
-    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
+    def settle(self, most_s: float = 4.0, quiet_ms: int = 250, on_still: Callable[[dict[str, Any]], None] | None = None,
+               *, brisk: bool | None = None) -> None:
         busy = getattr(self.session, "_busy", None)
+        _SIG_JS = ("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                   "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
+                   "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
+                   "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
+                   "window.__compassPlain === true]; }")
+        _FRAME_SIG_JS = ("() => { const b = document.body; if (!b) return [0, 0, false]; return ["
+                         "b.innerText ? b.innerText.length : 0, b.getElementsByTagName('*').length, "
+                         "[...b.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea')].some(e => e.getClientRects().length > 0)]; }")
 
         def work(tab):
             try:
@@ -2204,21 +2301,27 @@ class Tab:
             begun = since
             speculated = False
             site = registrable(urlsplit(tab.url).hostname or "")
-            brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
+            use_brisk = self.brisk if brisk is None else brisk
             while time.monotonic() < end or busy is not None and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
-                                           "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
-                                           "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
-                                           "window.__compassPlain === true]; }")
+                    now_sig = tab.evaluate(_SIG_JS)
+                    if now_sig and now_sig[1] < 20 and not now_sig[4]:
+                        # Framesets and iframe-hosted pages keep their visible text and controls in child frames.
+                        for f in self._frames(tab):
+                            try:
+                                flen, fdom, fctl = f.evaluate(_FRAME_SIG_JS)
+                                now_sig[1] += flen
+                                now_sig[2] += fdom
+                                now_sig[4] = now_sig[4] or bool(fctl)
+                            except Exception:  # noqa: BLE001
+                                continue
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
                 # Document requests aren't members of the fetch/XHR set.
                 leaving = busy is not None and busy.leaving()
-                plain = (now_sig and now_sig.pop() and busy is not None and not busy and not leaving
-                         and not self._pending and not self.session.refresh)
+                plain = bool(now_sig and now_sig.pop() and busy is not None and not busy and not leaving
+                             and not self._pending and not self.session.refresh)
                 if now_sig is None or last is None or now_sig[:2] != last[:2]:
                     text_since = t
                 if now_sig != last:
@@ -2226,24 +2329,25 @@ class Tab:
                 still = t - text_since  # what can be read; adverts keep drawing boxes around it for ever
                 was = self._was  # another view of the same document, with most of the text gone: the new one is on its way
                 bare = was and now_sig and now_sig[3] == was[3] and now_sig[0].partition("#")[0] != was[0].partition("#")[0] and now_sig[1] < was[1] / 3
-                empty = now_sig and now_sig[1] < 20 and not (plain and now_sig[1]) and not self.downloads and not (now_sig[4] and (brisk or still > 0.8))
-                if (now_sig is None or empty or bare and still < 1.2 and not brisk) and still < 2.5 and t - begun < 3.0:
+                empty = now_sig and now_sig[1] < 20 and not (plain and now_sig[1]) and not self.downloads and not (now_sig[4] and (use_brisk or still > 0.8))
+                if (now_sig is None or empty or bare and still < 1.2 and not use_brisk) and still < 2.5 and t - begun < 3.0:
                     pass  # as when the page is blank
                 elif leaving:
                     pass  # the site has not answered yet
-                elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
+                elif busy and still < (0.3 if use_brisk else 2.5) and busy.loading("" if still < 1.5 else site):
                     if on_still is not None and not speculated and still >= STILL_S and not self._pending:
                         speculated = True
                         with contextlib.suppress(Exception):
                             on_still(self._observe_on(tab, mark=False))
-                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms) or (
-                        plain and (not was or was[3] != now_sig[3] or t > since)):
-                    self._was = now_sig or self._was
-                    return str(now_sig[0]) if now_sig else str(tab.url or "")
-                elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
-                    speculated = True
-                    with contextlib.suppress(Exception):
-                        on_still(self._observe_on(tab, mark=False))
+                else:
+                    if (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if use_brisk else 700, quiet_ms) or (
+                            plain and (not was or was[3] != now_sig[3] or t > since)):
+                        self._was = now_sig or self._was
+                        return str(now_sig[0]) if now_sig else str(tab.url or "")
+                    if on_still is not None and not speculated and still >= STILL_S and not self._pending:
+                        speculated = True
+                        with contextlib.suppress(Exception):
+                            on_still(self._observe_on(tab, mark=False))
                 tab.wait_for_timeout(16 if plain else 50)
             return str(tab.url or "")
         cur_u = self.on(work)
@@ -2420,7 +2524,7 @@ class Tab:
         return "" if web._approved else what
 
     def act(self, verb: str, sel: str, value: str = "", sel2: str = "", *, cleared: bool = False, calendar: str = "",
-            on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
+            on_still: Callable[[dict[str, Any]], None] | None = None, mid_batch: bool = False) -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
         self._ask(verb, sel, value, cleared)
@@ -2428,6 +2532,7 @@ class Tab:
             self._since = time.monotonic()
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
+        self._last_offers = False
         if verb == "fill":
             self._entered.add(_low(value))
             self._typed = str(value or "")
@@ -2452,80 +2557,89 @@ class Tab:
             with contextlib.suppress(Exception):
                 (self._in(tab, sel) if sel else tab).evaluate(WATCH_JS)
             if verb == "click":
-                new_tab, file = self._of(loc, LEADS_JS)
+                (new_tab, file), covered = self._of(loc, f"e => [({LEADS_JS})(e), ({COVERED_JS})(e)]")
                 if new_tab:
                     opens.append(True)
                 if file:
                     comes.append((len(self.downloads), tab.url))
-                if self._of(loc, COVERED_JS):
+                if covered:
                     loc.evaluate_handle(ITS_LABEL).as_element().click(timeout=3000)
                 else:
-                    self._click(loc, open_link)
+                    self._click(loc, open_link, busy=getattr(s, "_busy", None))
             elif verb == "double_click":
                 loc.dblclick(timeout=6000)
             elif verb == "right_click":
                 loc.click(button="right", timeout=6000)
-            elif verb == "fill" and self._of(loc, SLIDER_JS):
-                self._slide(loc, str(value))
-            elif verb == "fill" and (days := _days(value)) and (calendar or self._of(loc, NO_TYPING_JS)):
-                from compass.calendars import pick_day
-                self.day_in = sel
-                if why := pick_day(self._in(tab, sel), loc, days[0], tab.wait_for_timeout, calendar != "open"):
-                    raise PageError(why)
-                if days[1:] and (why := pick_day(self._in(tab, sel), loc, days[1], tab.wait_for_timeout, False)):
-                    raise PageError(f"it took {days[0].isoformat()}, but not {days[1].isoformat()} as the second day: " + why.replace("opens", "is open"))
-            elif verb == "fill" and (parts := self._of(loc, PARTS_JS)):
-                self._fill_parts(self._in(tab, sel), parts, str(value))
-                self.chose_in = sel
-            elif verb == "fill" and (code := re.sub(r"[\s-]", "", str(value))) and self._of(loc, ROW_JS, len(code)):
-                self._fill_row(loc, code)
-                self.chose_in = sel
             elif verb == "fill":
-                try:
-                    raw_val = str(value)
-                    if len(raw_val) > 1 and raw_val[0] in "$£€¥" and re.fullmatch(r"\d[\d.,]*", raw_val[1:].strip()):
-                        lbl = self._of(loc, "e => (e.getAttribute('aria-label') || (e.labels && e.labels[0] ? e.labels[0].innerText : '') || '').trim()") or ""
-                        if lbl == raw_val[0]:
-                            raw_val = raw_val[1:].strip()
-                    nonlocal offers
-                    input_type, offers = self._of(loc, FIELD_JS)
-                    typed = as_field(input_type, raw_val)
-                except ValueError as exc:
-                    raise PageError(str(exc)) from None
-                keys = contextlib.suppress(Exception)  # fill types no keys: pages that wait for one would not notice
-                with keys:
-                    loc.dispatch_event("keydown", timeout=1000)
-                try:
-                    loc.fill(typed, timeout=6000)
-                except Exception as exc:
-                    if "Element is not an <input>" not in str(exc):
-                        raise
-                    raise PageError("nothing can be typed into it: choose from it, or click it and look for a box") from None
-                with keys:
-                    loc.dispatch_event("keyup", timeout=1000)
-                if typed and len(typed) < 80 and loc.count() and self._of(loc, REFUSED_JS, typed):  # a mask that goes by the keys
-                    loc.click(timeout=2000)
-                    loc.press("ControlOrMeta+a", timeout=1000)
-                    loc.press("Delete", timeout=1000)
-                    loc.page.keyboard.type(typed, delay=15)
-            elif verb == "choose" and self._of(loc, "e => e.tagName !== 'SELECT'"):
-                from compass.lists import pick_option
-                if why := pick_option(self._in(tab, sel), loc, str(value), tab.wait_for_timeout,
-                                      lambda option: commits("click", "", self._of(option, STAKES_JS)), self.begins):
-                    raise PageError(why)
-                self.chose_in = sel
+                days = _days(value)
+                code = re.sub(r"[\s-]", "", str(value))
+                meta = self._of(loc, (
+                    f"(e, n) => ({{slider: ({SLIDER_JS})(e), no_typing: ({NO_TYPING_JS})(e), "
+                    f"parts: ({PARTS_JS})(e), row: n ? ({ROW_JS})(e, n) : false, field: ({FIELD_JS})(e), "
+                    "lbl: (e.getAttribute('aria-label') || (e.labels && e.labels[0] ? e.labels[0].innerText : '') || '').trim()})"
+                ), len(code))
+                if meta["slider"]:
+                    self._slide(loc, str(value))
+                elif days and (calendar or meta["no_typing"]):
+                    from compass.calendars import pick_day
+                    self.day_in = sel
+                    if why := pick_day(self._in(tab, sel), loc, days[0], tab.wait_for_timeout, calendar != "open"):
+                        raise PageError(why)
+                    if days[1:] and (why := pick_day(self._in(tab, sel), loc, days[1], tab.wait_for_timeout, False)):
+                        raise PageError(f"it took {days[0].isoformat()}, but not {days[1].isoformat()} as the second day: " + why.replace("opens", "is open"))
+                elif meta["parts"]:
+                    self._fill_parts(self._in(tab, sel), meta["parts"], str(value))
+                    self.chose_in = sel
+                elif code and meta["row"]:
+                    self._fill_row(loc, code)
+                    self.chose_in = sel
+                else:
+                    try:
+                        raw_val = str(value)
+                        if len(raw_val) > 1 and raw_val[0] in "$£€¥" and re.fullmatch(r"\d[\d.,]*", raw_val[1:].strip()):
+                            if meta["lbl"] == raw_val[0]:
+                                raw_val = raw_val[1:].strip()
+                        nonlocal offers
+                        input_type, offers = meta["field"]
+                        typed = as_field(input_type, raw_val)
+                    except ValueError as exc:
+                        raise PageError(str(exc)) from None
+                    keys = contextlib.suppress(Exception)  # fill types no keys: pages that wait for one would not notice
+                    with keys:
+                        loc.dispatch_event("keydown", timeout=1000)
+                    try:
+                        loc.fill(typed, timeout=6000)
+                    except Exception as exc:
+                        if "Element is not an <input>" not in str(exc):
+                            raise
+                        raise PageError("nothing can be typed into it: choose from it, or click it and look for a box") from None
+                    with keys:
+                        loc.dispatch_event("keyup", timeout=1000)
+                    if typed and len(typed) < 80 and loc.count() and self._of(loc, REFUSED_JS, typed):  # a mask that goes by the keys
+                        loc.click(timeout=2000)
+                        loc.press("ControlOrMeta+a", timeout=1000)
+                        loc.press("Delete", timeout=1000)
+                        loc.page.keyboard.type(typed, delay=15)
             elif verb == "choose":
-                kept, texts = self._of(loc, CHOICES_JS)
-                months = lists_months([text for text, _ in texts])
-                code = is_code(value, [text for text, _ in texts])
-                same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value), lambda x, own: _low(own) == _low(value),
-                                             lambda x, own: not code and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
-                if len(same) == 1:
-                    loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
-                elif kept or len(texts) > 1 and not (getattr(self.session, "_busy", None) and self.session._busy.loading()):
-                    raise PageError(f"no single option is called {str(value)[:60]!r}")
-                else:  # options may still be on their way
-                    loc.select_option(str(value), timeout=3000)
+                choice_meta = self._of(loc, f"e => e.tagName !== 'SELECT' ? null : ({CHOICES_JS})(e)")
+                if choice_meta is None:
+                    from compass.lists import pick_option
+                    if why := pick_option(self._in(tab, sel), loc, str(value), tab.wait_for_timeout,
+                                          lambda option: commits("click", "", self._of(option, STAKES_JS)), self.begins):
+                        raise PageError(why)
+                    self.chose_in = sel
+                else:
+                    kept, texts = choice_meta
+                    months = lists_months([text for text, _ in texts])
+                    code = is_code(value, [text for text, _ in texts])
+                    same = next((at for fits in (lambda x, own: x == str(value), lambda x, own: _low(x) == _low(value), lambda x, own: own == str(value), lambda x, own: _low(own) == _low(value),
+                                                 lambda x, own: not code and same_option(x, value, months)) if (at := [n for n, o in enumerate(texts) if fits(*o)])), [])
+                    if len(same) == 1:
+                        loc.select_option(index=[*kept, same[0]] if kept else same[0], timeout=3000)
+                    elif kept or len(texts) > 1 and not (getattr(self.session, "_busy", None) and self.session._busy.loading()):
+                        raise PageError(f"no single option is called {str(value)[:60]!r}")
+                    else:  # options may still be on their way
+                        loc.select_option(str(value), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
                 if self._of(loc, COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
@@ -2632,19 +2746,34 @@ class Tab:
                     raise PageError(f"covered by {over!r}: close that first") from None
                 raise
             end_offers = time.monotonic() + 0.4
-            self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
-                        on_still=on_still if not (opens or comes or self._pending) else None)
+            self._last_offers = bool(offers)
+            busy_now = getattr(s, "_busy", None)
+            # If the click opens a new tab, wait for and adopt the new tab FIRST so we don't settle the old tab and then settle the new tab again.
+            if opens or self._pending:
+                end_pop = time.monotonic() + 3.0
+                while opens and not self._pending and time.monotonic() < end_pop:
+                    self.on(lambda tab: tab.wait_for_timeout(50))
+                if self._adopt():
+                    self.settle(on_still=on_still if not comes else None)
+                else:
+                    self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
+                                on_still=on_still if not comes else None)
+            else:
+                if (mid_batch and verb in ("fill", "choose", "check", "uncheck")
+                        and not comes and not offers and not (busy_now is not None and busy_now.leaving())):
+                    self.settle(most_s=0.35, quiet_ms=50, brisk=True)
+                else:
+                    self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
+                                on_still=on_still if not comes else None)
             if offers and time.monotonic() < end_offers:
                 with contextlib.suppress(Exception):
                     self.on(lambda tab: self._in(tab, sel).evaluate(OFFERS_JS, (end_offers - time.monotonic()) * 1000))
         end = time.monotonic() + 3.0
-        while opens and not self._pending and time.monotonic() < end:  # a link to a new tab: the tab may take a moment
-            self.on(lambda tab: tab.wait_for_timeout(100))
         while comes and len(self.downloads) == comes[0][0] and not self._pending and time.monotonic() < end and self.url() == comes[0][1]:
             self.on(lambda tab: tab.wait_for_timeout(50))  # so may a file
         if self._coming:
             self.arrived()
-        if self._adopt():  # the step opened a tab: carry on there
+        if self._adopt():  # a late popup tab opened during settle: carry on there
             self.settle()
         why, what = "", ""
         try:
@@ -2738,7 +2867,7 @@ class Tab:
             raise PageError(f"the box now shows {' '.join(shown for _, shown in got)!r}")
 
     @staticmethod
-    def _click(loc: Any, go: Callable[[str], None] | None = None) -> None:
+    def _click(loc: Any, go: Callable[[str], None] | None = None, busy: Any = None) -> None:
         """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
         page = loc.page
         before = page.url
@@ -2753,13 +2882,21 @@ class Tab:
                 if to.startswith("http") and to.partition("#")[0] != before.partition("#")[0]:
                     go(to)
                     return
+        doc_before = busy.new_page if busy is not None else 0.0
         try:
             loc.click(timeout=1500)
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
-            if "click action done" in msg:  # clicked; only the page it leads to is slow
+            if "click action done" in msg:  # clicked; only the page it leads to is slow or reloading the same URL
                 with contextlib.suppress(Exception):
-                    page.wait_for_url(lambda u: u != before, timeout=4500, wait_until="commit")
+                    t_wait = time.monotonic()
+                    end_wait = t_wait + 4.5
+                    while page.url == before and time.monotonic() < end_wait:
+                        if busy is not None and busy.new_page > doc_before:
+                            break
+                        if busy is not None and time.monotonic() - t_wait >= 0.5 and not busy.leaving():
+                            break
+                        page.wait_for_timeout(50)
                 return
             if "performing click" in msg:
                 raise  # it may have been clicked: never twice
@@ -2789,6 +2926,22 @@ class Tab:
 
     def live_spec(self, idx: Any) -> dict | None:
         return self.on(lambda tab: self._in(tab, self._at(idx)).evaluate(SPEC_JS, str(idx)))
+
+    def spec_bundle(self, idx: Any, *, plain: bool = False) -> dict[str, Any] | None:
+        """One-RPC bundle of live_spec + probe + first_named + block_lines for ``_spec()``."""
+        return self.on(lambda tab: self._in(tab, self._at(idx)).evaluate(SPEC_BUNDLE_JS, [str(idx), bool(plain)]))
+
+    def verify_answer(self, answer: str, *, col: str = "", card_parts: list[str] | None = None,
+                      things: list[str] | None = None, check_struck: bool = True,
+                      check_card: bool = True, check_rested: bool = True) -> dict[str, Any] | None:
+        """One-RPC post-read verification bundle (head, struck, under_another, on_other_card, written_ago)."""
+        try:
+            return self.on(lambda tab: tab.evaluate(VERIFY_ANSWER_JS, [
+                answer, col, card_parts or [], things or [],
+                bool(check_struck), bool(check_card), bool(check_rested),
+            ]))
+        except Exception:  # noqa: BLE001
+            return None
 
     def link_href(self, idx: Any) -> str:
         """Return the full browser-resolved ``href`` for an observed link element (honors ``<base>``, frames, long URLs)."""
@@ -3212,7 +3365,17 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
         worth = {i: v / max(1.0, len(low[i]) / 150) for i, v in worth.items()}
     room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
-    at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
+    at: list[int] = []
+    for x in seen:
+        hit = -1
+        for n, y in enumerate(low):
+            if x in y:
+                if hit >= 0:
+                    hit = -2
+                    break
+                hit = n
+        if hit >= 0:
+            at.append(hit)
     if at:  # from the first to the last line known to be on the screen
         part = more // 2
         for i in range(min(at), max(at) + 1):
@@ -3659,7 +3822,7 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
-             prev: dict | None = None, cleared: bool = False,
+             prev: dict | None = None, cleared: bool = False, waited: bool = False, mid_batch: bool = False,
              on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
@@ -3743,10 +3906,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if not got2.get("ok"):
             return False, ("target_ambiguous" if got2.get("n", 0) > 1 else "target_missing"), info
         sel2 = got2["sel"]
-    if check and verb == "wait" and step.get("after"):
-        # Wait for what the wait was for. If that shows already it says nothing about what is still loading: take the time.
-        if check_after(step, *tab.state(), values, ids_follow):
-            tab.act(verb, "", step.get("value") or "")
+    if check and verb == "wait" and (waited or step.get("after")):
+        # Polling for the next target can spend the entire pause, but never waive its postcondition.
+        if not step.get("after") or check_after(step, *tab.state(), values, ids_follow):
+            if not waited:
+                tab.act(verb, "", step.get("value") or "")
             return True, "", info
         ok = tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S)
         return ok, "" if ok else "no_change", info
@@ -3756,13 +3920,16 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
+    act_kw: dict[str, Any] = {"cleared": cleared, "calendar": step.get("calendar") or ""}
+    if mid_batch:
+        act_kw["mid_batch"] = True
     try:
-        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
+        tab.act(verb, sel, value, sel2, **act_kw)
     except Gone:  # drawn again since it was found (suggestions came in under the search box): find it once more
         got = tab.resolve(spec) if sel else {}
         if not got.get("ok"):
             return False, "target_missing", info
-        tab.act(verb, got["sel"], value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
+        tab.act(verb, got["sel"], value, sel2, **act_kw)
     except PageError as exc:  # a cookie notice that was not there when the route was saved
         shut = verb in COVERABLE and sel and not spec.get("frame") and str(exc).startswith("covered by") and tab.way_out(sel, NOTICE_EL)
         if not shut:
@@ -3770,7 +3937,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         tab.act("click", f'[data-compass-i="{NOTICE_EL}"]', "")
         info["closed"] = shut.get("name")
         before_url, before_text = tab.state() if check and step.get("after") else ("", "")
-        tab.act(verb, sel, value, sel2, cleared=cleared, calendar=step.get("calendar") or "")
+        tab.act(verb, sel, value, sel2, **act_kw)
     if not check:
         return True, "", info
     if verb == "fill":

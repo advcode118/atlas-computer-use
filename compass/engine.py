@@ -920,6 +920,8 @@ class Compass:
         self._learners: list[threading.Thread] = []
 
     def _default_complete(self, **kwargs: Any) -> dict[str, Any]:
+        if kwargs.get("cache_system_only") and not kwargs.get("prompt_cache_key"):
+            kwargs = {**kwargs, "prompt_cache_key": f"compass:{kwargs.get('tag', 'compass')}:{kwargs.get('schema_name', 'response')}"}
         return responses_call(api_key=self.api_key, ledger=self.ledger, **kwargs)
 
     def _call_llm(

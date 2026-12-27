@@ -14,20 +14,30 @@ from compass.fields import lists_months
 
 # (el, mark) -> the options that show: [name, other names, off]. ``mark`` first notes the ones that stand on the page anyway.
 OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
-  const all = every('[role=option],[role=menuitemradio],[role=treeitem]').filter(vis);
-  const plain = () => { const hit = every('li,[data-value],[class*="option" i],[class*="item" i]').filter(e => vis(e) && !['A', 'SELECT', 'OPTION'].includes(e.tagName) &&
-    norm(e.innerText) && e.innerText.length <= 80 && !e.querySelector('a[href],input,button')); const set = new Set(hit); return hit.filter(e => ![...e.querySelectorAll('*')].some(x => set.has(x))); };
-  if (how === 'before') { every('[data-compass-old]').forEach(e => e.removeAttribute('data-compass-old'));
-    [...all, ...plain()].forEach(e => e.setAttribute('data-compass-old', '1')); return []; }
-  every('[data-compass-opt]').forEach(e => e.removeAttribute('data-compass-opt'));
   const inner = el.matches('[aria-controls],[aria-owns]') ? el : el.querySelector('[aria-controls],[aria-owns]') || el;
   const ids = ((inner.getAttribute('aria-controls') || '') + ' ' + (inner.getAttribute('aria-owns') || '')).split(/\s+/).filter(Boolean);
   const own = ids.map(id => el.getRootNode().getElementById(id) || document.getElementById(id)).filter(Boolean);
-  const scrolled = o => { for (let b = o; b; b = above(b)) if (b.scrollHeight > b.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(b).overflowY)) return b; return null; };
-  let opts = all.filter(e => own.some(o => o.contains(e))); if (!opts.length) opts = all.filter(e => !e.hasAttribute('data-compass-old'));
-  if (!opts.length) { const box = el.closest('[role=combobox],[role=listbox]') || el; opts = all.filter(e => box.contains(e)); }
+  const plain = () => { const hit = every('li,[data-value],[class*="option" i],[class*="item" i]').filter(e => vis(e) && !['A', 'SELECT', 'OPTION'].includes(e.tagName) &&
+    norm(e.innerText) && e.innerText.length <= 80 && !e.querySelector('a[href],input,button')); const set = new Set(hit); return hit.filter(e => ![...e.querySelectorAll('*')].some(x => set.has(x))); };
+  if (how === 'before') {
+    const all = every('[role=option],[role=menuitemradio],[role=treeitem]').filter(vis);
+    every('[data-compass-old]').forEach(e => e.removeAttribute('data-compass-old'));
+    [...all, ...plain()].forEach(e => e.setAttribute('data-compass-old', '1'));
+    return [];
+  }
+  every('[data-compass-opt]').forEach(e => e.removeAttribute('data-compass-opt'));
+  let opts = [];
+  if (own.length) {
+    for (const o of own) opts.push(...[...o.querySelectorAll('[role=option],[role=menuitemradio],[role=treeitem]')].filter(vis));
+  }
+  if (!opts.length) {
+    const all = every('[role=option],[role=menuitemradio],[role=treeitem]').filter(vis);
+    opts = all.filter(e => !e.hasAttribute('data-compass-old'));
+    if (!opts.length) { const box = el.closest('[role=combobox],[role=listbox]') || el; opts = all.filter(e => box.contains(e)); }
+  }
   const floats = e => { for (let b = e; b && b !== document.body; b = above(b)) if (/absolute|fixed/.test(getComputedStyle(b).position)) return true; return false; };
   if (!opts.length) opts = plain().filter(e => !e.hasAttribute('data-compass-old') && (el.contains(e) || floats(e)));  // no roles: what came up by the click
+  const scrolled = o => { for (let b = o; b; b = above(b)) if (b.scrollHeight > b.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(b).overflowY)) return b; return null; };
   const box = scrolled(opts[0]), on = () => { const was = box.scrollTop; box.scrollTop = was + Math.max(40, box.clientHeight * 0.8); return box.scrollTop > was + 1; };
   if (how === 'down') return !!box && on();
   if (how === 'top') { if (box) box.scrollTop = 0; return !!box; }
@@ -97,43 +107,58 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
     opts = shows(500 if types else 1500)  # a box to type in often lists nothing before something is typed
     if not opts and not types:
         return NO_LIST
-    seen: list[str] = []
-    at: list[int] = []
+    seen: list[str] = [text for text, _, _ in opts if not _WAITS.fullmatch(text)]
+    at: list[int] = _called(opts, value) if opts else []
     box, had = None, ""
-    for typed in (False, True) if opts or not types else (True,):
-        if typed:
-            if at or not types:
+    if not at:
+        for typed in (False, True) if opts or not types else (True,):
+            if typed:
+                if at or not types:
+                    break
+                box = loc if loc.evaluate("e => e.matches('input,textarea')") else loc.locator("input:not([type=hidden])").first
+                had = box.input_value(timeout=1000)
+                box.fill(value, timeout=3000)
+                # Poll adaptively for filtered options instead of sleeping blindly.
+                end_type = time.monotonic() + 0.35
+                while time.monotonic() < end_type:
+                    wait(40)
+                    cand = look()
+                    if cand and not all(_WAITS.fullmatch(x[0]) for x in cand) and _called(cand, value):
+                        opts = cand
+                        break
+                else:
+                    opts = shows(2200)
+                at = _called(opts, value) if opts else []
+                if at:
+                    seen += [text for text, _, _ in opts if text not in seen and not _WAITS.fullmatch(text)]
+                    break
+            else:
+                opts = shows(400)
+            look("top") and wait(80)
+            end = time.monotonic() + ((2.5 if opts else 0.3) if typed else 8)
+            more, same, since = True, [], time.monotonic()
+            while True:
+                opts = look()
+                seen += [text for text, _, _ in opts if text not in seen and not _WAITS.fullmatch(text)]
+                at = _called(opts, value)
+                if at or time.monotonic() > end:
+                    break
+                if types and not typed:
+                    break  # the name typed into it finds it sooner than the whole list read
+                if typed:  # what it looks up may still be on its way
+                    if (now := [text for text, _, _ in opts if _begins(text, value)]) != same:
+                        same, since = now, time.monotonic()
+                    elif now and begins is not None and time.monotonic() - since > 0.8:
+                        break  # it has answered, with longer names
+                    look("down")
+                    wait(100)
+                    continue
+                if not more:
+                    break
+                names, more = look("find:" + value)
+                seen += [text for text in dict.fromkeys(names) if text not in seen]
+            if at:
                 break
-            box = loc if loc.evaluate("e => e.matches('input,textarea')") else loc.locator("input:not([type=hidden])").first
-            had = box.input_value(timeout=1000)
-            box.fill(value, timeout=3000)
-            wait(300)
-        opts = shows(2500 if typed else 400)
-        look("top") and wait(80)
-        end = time.monotonic() + ((2.5 if opts else 0.3) if typed else 8)
-        more, same, since = True, [], time.monotonic()
-        while True:
-            opts = look()
-            seen += [text for text, _, _ in opts if text not in seen and not _WAITS.fullmatch(text)]
-            at = _called(opts, value)
-            if at or time.monotonic() > end:
-                break
-            if types and not typed:
-                break  # the name typed into it finds it sooner than the whole list read
-            if typed:  # what it looks up may still be on its way
-                if (now := [text for text, _, _ in opts if _begins(text, value)]) != same:
-                    same, since = now, time.monotonic()
-                elif now and begins is not None and time.monotonic() - since > 0.8:
-                    break  # it has answered, with longer names
-                look("down")
-                wait(100)
-                continue
-            if not more:
-                break
-            names, more = look("find:" + value)
-            seen += [text for text in dict.fromkeys(names) if text not in seen]
-        if at:
-            break
     if not at and begins is not None and len(part := {_low(x) for x in seen if _begins(x, value)}) == 1:
         at = [n for n, (text, _, _) in enumerate(opts) if _low(text) in part]
         if len(at) == 1:
@@ -154,11 +179,17 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
         else:
             before = option.page.url
             for go in range(3):  # a list that draws only the rows in view draws them again when this one is moved into view
-                option.evaluate("e => e.scrollIntoView({block: 'nearest'})")
-                wait(40)
-                again = _called(look(), value)
-                if len(again) == 1:
-                    option = frame.locator(f'[data-compass-opt="{again[0]}"]').first
+                moved = bool(option.evaluate("""e => {
+                    const r = e.getBoundingClientRect();
+                    const inView = r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+                    if (!inView) { e.scrollIntoView({block: 'nearest'}); return true; }
+                    return false;
+                }"""))
+                if moved:
+                    wait(40)
+                    again = _called(look(), value)
+                    if len(again) == 1:
+                        option = frame.locator(f'[data-compass-opt="{again[0]}"]').first
                 try:
                     option.click(timeout=1300 if go < 2 else 4000)
                     break
@@ -169,7 +200,7 @@ def pick_option(frame: Any, loc: Any, value: str, wait: Callable[[int], None], s
                         break
                     if "performing click" in str(exc) or go == 2 or len(_called(look(), value)) != 1:
                         raise  # it may have been clicked: never twice
-            wait(120)
+            wait(60)
             return ""
     try:
         if box is not None:
