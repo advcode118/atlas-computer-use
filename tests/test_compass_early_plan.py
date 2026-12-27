@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from compass.act_runner import _explicit_nav_target, carried_over, drifted, known_link
+from compass.act_runner import _explicit_nav_target, carried_over, drifted, first_link
 from compass.engine import Compass
 from tests.test_compass_actions import shop  # noqa: F401
 from tests.test_compass_several import page  # noqa: F401
@@ -132,50 +132,47 @@ def obs(lines, *els, **kw):
 
 def test_what_counts_as_drift():
     many = [f"line {n}" for n in range(100)]
-    assert not drifted(obs(many, "a"), obs([*many, "12 online"], "a", "b"))
-    assert drifted(obs(many), obs(many[:60]))
-    assert drifted(obs(many), obs([many[1], many[0], *many[2:]])) and drifted(obs(many, "a", "b"), obs(many, "b", "a"))
-    assert drifted(obs(many), obs(many, alerts=["Sold out"]))
-    assert drifted(obs(many), {**obs(many), "url": "https://x.org/b"})
-    assert drifted(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]})
+    ask = lambda early, now, task="the price of the kettle": drifted(early, now, task, ["price", "kettle"])  # noqa: E731
+    assert not ask(obs(many, "a"), obs([*many, "12 online"], "a", "b"))
+    assert ask(obs(many), obs(many[:60]))
+    assert ask(obs(many), obs([many[1], many[0], *many[2:]])) and ask(obs(many, "a", "b"), obs(many, "b", "a"))
+    assert ask(obs(many), obs(many, alerts=["Sold out"])) and ask(obs(many), {**obs(many), "url": "https://x.org/b"})
+    assert ask(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]})
+    assert ask(obs(many), obs([*many, "Price: free"])) and ask(obs(many), obs(many, "Price list"))
+    for task in ("the department of the first result", "the cheapest kettle", "who is 2nd?"):  # another one may have come before it
+        assert ask(obs(many, "a", "b"), obs(many, "c", "a", "b"), task)
 
 
-def test_a_reply_is_dropped_when_something_new_may_be_the_answer():
-    words, said = ["price", "kettle"], ["Price of the kettle: 5"]
+def test_an_amount_is_not_carried_over_when_another_has_come():
+    said = ["Price of the kettle: $5"]
     done = {"json": {"then": result("5", said[0])}}
-    assert carried_over(done, obs(said), obs([*said, "Why the price matters"], "All prices"), words) is done
-    assert carried_over(done, obs(said), obs(["Price of the kettle: 6"]), words) is None
-    assert carried_over(done, obs(said), obs([*said, "Sale price now: 3"]), words) is None
-    assert carried_over(done, obs(said), obs([*said, "This kettle has no price"]), words) is None
-    assert carried_over({"json": {"then": result("low", "Price of the kettle: low")}}, obs(said), obs([*said, "Why the price matters"]), words) is None
-    step = {"json": {"then": {"steps": [{"verb": "click", "el": 0, "value": ""}]}}}
-    assert carried_over(step, obs([], "Kettle"), obs([], "Kettle", "Mug"), words)
-    assert carried_over(step, obs([], "Kettle"), obs([], "Kettle", "Kettle XL"), words) is None
+    assert carried_over(done, obs(said), obs([*said, "12 online"])) is done
+    assert carried_over(done, obs(said), obs([*said, "Now $3"])) is None
 
 
 def test_what_is_carried_over():
     a, b = obs([], "x", "y", "z"), obs([], "new", "x", "z", "y")
     step = lambda i, verb="click": {"json": {"note": "", "then": {"steps": [{"verb": verb, "el": i, "value": ""}]}}}  # noqa: E731
-    assert carried_over(step(1), a, b, [])["json"]["then"]["steps"][0]["el"] == 3
-    assert carried_over(step(1), a, obs([], "x", "z"), []) is None and carried_over(step(1), a, obs([], "y", "y"), []) is None
-    assert carried_over(step(0, "wait"), a, b, []) is None and carried_over(step(9), a, b, []) is None
-    assert carried_over({"json": {"then": {"impossible": "no such page"}}}, a, b, []) is None
+    assert carried_over(step(1), a, b)["json"]["then"]["steps"][0]["el"] == 3
+    assert carried_over(step(1), a, obs([], "x", "z")) is None and carried_over(step(1), a, obs([], "y", "y")) is None
+    assert carried_over(step(0, "wait"), a, b) is None and carried_over(step(9), a, b) is None
+    assert carried_over({"json": {"then": {"impossible": "no such page"}}}, a, b) is None
     near = lambda *xs: {**obs([]), "els": [{"i": n, "role": "button", "name": name, "near": by} for n, (name, by) in enumerate(xs)]}  # noqa: E731
-    assert carried_over(step(0), near(("Search", "Choose version")), near(("Menu", ""), ("Search", "3.11")), [])["json"]["then"]["steps"][0]["el"] == 1
-    assert carried_over(step(0), near(("Buy", "Mug"), ("Buy", "Pot")), near(("Buy", "Pot"), ("Buy", "Cup")), []) is None
+    assert carried_over(step(0), near(("Search", "Choose version")), near(("Menu", ""), ("Search", "3.11")))["json"]["then"]["steps"][0]["el"] == 1
+    assert carried_over(step(0), near(("Buy", "Mug"), ("Buy", "Pot")), near(("Buy", "Pot"), ("Buy", "Cup"))) is None
     done = {"json": {"then": result("1", "1")}}
-    assert carried_over(done, a, b, []) is done and json.dumps(step(1))
+    assert carried_over(done, a, b) is done and json.dumps(step(1))
 
 
 def test_which_saved_link_is_followed_at_once():
     link = {"verb": "click", "target": {"role": "link", "name": "About"}, "after": {"url": "/about"}}
     route = lambda **kw: {"start_url": "https://x.org/", "steps": [{**link, **kw}]}  # noqa: E731
-    assert known_link(route(), {}) == ("About", "/about")
-    assert known_link(route(after={"url": "/c/{city}"}, target={"role": "link", "name": "{city}"}), {"city": "rome"}) == ("rome", "/c/rome")
+    assert first_link(route(), {}) == ("About", "/about")
+    assert first_link(route(after={"url": "/c/{city}"}, target={"role": "link", "name": "{city}"}), {"city": "rome"}) == ("rome", "/c/rome")
     for kw in ({"verb": "fill"}, {"after": {}}, {"after": {"url": ""}}, {"commits": "x"}, {"sends": ["POST"]}, {"target": {"role": "button", "name": "About"}},
                {"after": {"url": "/c/{id}"}}):
-        assert known_link(route(**kw), {}) is None
-    assert known_link({"start_url": "https://x.org/", "steps": []}, {}) is None
+        assert first_link(route(**kw), {}) is None
+    assert first_link({"start_url": "https://x.org/", "steps": []}, {}) is None
 
 
 def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  # noqa: F811
@@ -258,6 +255,8 @@ SETTINGS = "<h2>{}</h2><table><tr><th>Setting</th><th>Default</th><th>Owner</th>
 @pytest.mark.parametrize("before,after", [
     # the name stands in another column too, there in the very same letters
     (("Production", ("Alpha", 10, "A"), ("beta", 20, "B"), ("Gamma", 99, "Beta")), None),
+    # the name stands in two columns: the one that the task names counts
+    (("Production", ("Alpha", 10, "Alpha"), ("Gamma", 99, "Beta"), ("Beta", 20, "B")), None),
     # another table has taken the place of the one that the task names
     (("Production", ("Alpha", 10, "A")), ("Staging", ("Alpha", 10, "A"), ("Beta", 99, "B")))])
 def test_a_saved_table_is_read_by_its_own_column_and_name(tmp_path, shop, page, before, after):  # noqa: F811
@@ -273,32 +272,3 @@ def test_a_saved_table_is_read_by_its_own_column_and_name(tmp_path, shop, page, 
     r = ask("Beta")
     assert (r.answer == "20" and r.model_calls == 0) if not after else r.status != "verified", (r.status, r.answer)
     e.close()
-
-
-def test_a_saved_link_in_a_list_that_still_grows_is_followed_at_once(tmp_path, shop, page):  # noqa: F811
-    page("/look", f"<h1>Search</h1><form action='/found'><input name=q aria-label=Word><button>Go</button></form>{FILLER}")
-    slow = "<script>let n = 0; const t = setInterval(() => { const p = document.createElement('p'); p.innerText = 'Another result ' + n; document.body.append(p); if (n++ > 18) clearInterval(t) }, 100)</script>"
-    page("/found", f"<h1>Results</h1>{FILLER}<p><a href='/kettle-page'>Kettle</a></p>{slow}")
-    page("/kettle-page", "<h1>Kettle</h1><p>Weight: 3 kg</p>")
-
-    def say(t):
-        if "Weight: 3 kg" in t:
-            return result("3 kg", "Weight: 3 kg")
-        if "Results" in t:
-            return {"steps": [{"verb": "click", "el": number(t, "Kettle"), "value": ""}]}
-        return {"steps": [{"verb": "fill", "el": number(t, "Word"), "value": "kettle"}, {"verb": "click", "el": int(re.search(r'\[(\d+)\] button "Go"', t)[1]), "value": ""}]}
-    e = eng(tmp_path, Model(say, 0))
-    task = "Search for kettle and open its page. What is its weight?"
-    assert e.act(task, f"{shop.url}/look", fallback=False).answer == "3 kg"
-    t0 = time.monotonic()
-    again = e.act(task, f"{shop.url}/look", fallback=False)
-    assert again.answer == "3 kg" and again.model_calls == 0 and time.monotonic() - t0 < 2.0
-    e.close()
-
-
-def test_a_later_link_is_known_for_the_same_values_or_by_its_address():
-    go = {"verb": "press", "after": {"url": "/s?q={q}"}}
-    link = lambda to, **kw: {"start_url": "https://x.org/", "steps": [go, {"verb": "click", "target": {"role": "link", "name": "Spec"}, "after": {"url": to}, "before": "/s?q={q}", **kw}]}  # noqa: E731
-    assert known_link(link("/a/spec"), {"q": "a"}, 1) == ("Spec", "/a/spec") and known_link(link("/a/spec"), {"q": "b"}, 1, False) is None
-    assert known_link(link("/{q}/spec"), {"q": "b"}, 1, False) == ("Spec", "/b/spec") and known_link(link("/a/spec", of="x"), {"q": "a"}, 1) is None
-    assert known_link(link("/a/spec"), {"q": "a"}, 2) is None

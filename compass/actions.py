@@ -814,7 +814,7 @@ CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const want 
   for (const [cell, left, over, sig, rowCells, saying] of at) {
     const dupInRow = rowCells.filter(x => x !== cell && plain(x.innerText) === want).length > 0;
     if (dupInRow) continue;
-    for (const r of names) for (const [by] of saying(values[r]).slice(0, 1)) for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
+    for (const r of names) for (const [by] of saying(values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
   }
   return out; }"""
 READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ let at = cells().filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
@@ -1097,7 +1097,7 @@ READABLE_S = 0.04  # the text of a page just opened was the same at two looks in
 VIEW_S = 0.1  # another view of the same document: the address changes a moment before the text does
 LINK_THERE_JS = "([name, to]) => {" + _PRELUDE + """ const key = u => u.pathname.replace(/\\/+$/, '') + u.search;
   const alike = every('a[href]').filter(a => vis(a) && low(a.innerText || a.getAttribute('aria-label')) === low(name));
-  return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !a.hasAttribute('download')
+  return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !u.hash && !a.hasAttribute('download')
     && (!a.target || a.target === '_self'); } catch { return false } }); }"""
 
 
@@ -1729,7 +1729,6 @@ class Tab:
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
-        self.next_link: tuple[str, str] | None = None  # what the saved route follows once the step at hand has opened its page
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self._plain_settled_origin: float | None = None  # performance.timeOrigin when settle() proved a plain static document
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
@@ -2292,7 +2291,8 @@ class Tab:
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy is not None and busy.leaving():
-                if link is not None and busy is not None and not busy.leaving() and (not self._was or _path_key(tab.url) != _path_key(self._was[0])):
+                # what the site still loads may set what the next page needs (a session, a region)
+                if link is not None and busy is not None and not busy.leaving() and not busy.loading(site):
                     with contextlib.suppress(Exception):
                         there = there + 1 if tab.evaluate(LINK_THERE_JS, list(link)) else 0
                     if there >= 2:  # it stands there, twice in a row, and leads just where it did: the rest of the page may go on loading
@@ -2746,7 +2746,7 @@ class Tab:
                 raise
             end_offers = time.monotonic() + 0.4
             self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
-                        on_still=on_still if not (opens or comes or self._pending) else None, link=self.next_link)
+                        on_still=on_still if not (opens or comes or self._pending) else None)
             if offers and time.monotonic() < end_offers:
                 with contextlib.suppress(Exception):
                     self.on(lambda tab: self._in(tab, sel).evaluate(OFFERS_JS, (end_offers - time.monotonic()) * 1000))
@@ -2943,19 +2943,21 @@ class Tab:
             cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values])) or []
             param_vals = {_low(v) for v in values.values() if v}
             good: list[tuple[str, str, str, str]] = []
-            seen: set[tuple[str, str, str]] = set()
+            seen: set[tuple[str, str, str, str]] = set()
+            plain = lambda x: " ".join(re.findall(r"[^\W_]+", _low(x)))  # noqa: E731
+            asks = f" {plain(task)} "
             for item in cands:
-                r, h, tsig = str(item[0]), str(item[1]), str(item[2] or "")
-                key = (r, _low(h), tsig)
+                r, h, tsig, by = str(item[0]), str(item[1]), str(item[2] or ""), str(item[3])
+                key = (r, _low(h), tsig, by)
                 if key in seen or r not in values or not h or key[1] in param_vals:
                     continue
                 if _strict_col_asked(h, task, values):
                     seen.add(key)
-                    good.append((r, h, tsig, str(item[3])))
+                    good.append((r, h, tsig, by))
             if len(good) > 1 and len({(g[0], _low(g[1])) for g in good}) == 1:  # the same row in two tables: the one that the task names
-                plain = lambda x: " ".join(re.findall(r"[^\W_]+", _low(x)))  # noqa: E731
-                asks = f" {plain(task)} "
-                good = [g for g in good if (label := plain(g[2].partition("|")[0])) and f" {label} " in asks]
+                good = [g for g in good if (label := plain(g[2].partition("|")[0])) and f" {label} " in asks] if len({g[2] for g in good}) > 1 else good
+                if len(good) > 1:  # the name stands in two columns: the one that the task names
+                    good = [g for g in good if plain(g[3]) and f" {plain(g[3])} " in asks]
             if len(good) == 1:
                 r, h, tsig, by = good[0]
                 if _low(self.read_cross(values[r], h, tsig, by)) == _low(answer):

@@ -320,6 +320,8 @@ A_PICK = re.compile(
     r"\b(?:most|least|best|worst|top|(?!(?:interest|request|forest|harvest|digest|contest|invest|suggest)\b)\w{3,}est|"
     r"(?<!the )\w+er\b[^.?]* than)\b", re.I)
 
+A_PLACE = re.compile(r"\b(?:first|second|third|last|next|previous|top|bottom|newest|latest|oldest|\d+(?:st|nd|rd|th))\b", re.I)
+
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
     """Was "the cheapest" learned as, say, the second one of a list that nothing put in order? Elsewhere it is another one. The first
@@ -997,25 +999,28 @@ def _shown_of(o: dict[str, Any]) -> tuple[list[str], list[tuple]]:
     return list(dict.fromkeys(_low(x) for x in str(o.get("text") or "").split("\n") if x.strip())), list(dict.fromkeys(_identity(e) for e in o.get("els") or []))
 
 
-def drifted(early: dict[str, Any], now: dict[str, Any]) -> bool:
-    """Is it no longer the page that the question was asked about: another address, something new said to the user, a dialog that came
-    or went, a third of it different, or what stood there in another order (who is first now)?"""
+def drifted(early: dict[str, Any], now: dict[str, Any], task: str, words: list[str]) -> bool:
+    """Has the page changed, since a question was asked about it, in a way that could change the reply? It has when it is at another
+    address, says something new to the user, has or lost a dialog, is a third different, shows what stood there in another order,
+    or when any line or control that came, went or changed has a word of the task. For the first or the cheapest one: when anything changed."""
     if any((early.get(k) or []) != (now.get(k) or []) for k in ("url", "alerts", "tabs", "downloads")):
         return True
-    for was, are in zip(_shown_of(early), _shown_of(now)):
+    pick = A_PLACE.search(task) or A_PICK.search(task)
+    about = re.compile(r"(?<![^\W_])(?:" + "|".join(map(re.escape, words)) + ")") if words else None
+    for was, are in zip(_shown_of(early), _shown_of(now), strict=True):
         old, new = set(was), set(are)
-        if len(old ^ new) > max(8, len(are) // 3) or [x for x in was if x in new] != [x for x in are if x in old]:
+        other = old ^ new
+        if pick and other or len(other) > max(8, len(are) // 3) or [x for x in was if x in new] != [x for x in are if x in old]:
             return True
-        if any(isinstance(x, tuple) and x[7] for x in old ^ new):
+        if any(isinstance(x, tuple) and x[7] or about and about.search(x if isinstance(x, str) else _low(f"{x[1]} {x[4]}")) for x in other):
             return True
     return False
 
 
-def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any], words: list[str]) -> dict[str, Any] | None:
-    """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when a line or
-    control that has come, gone or changed since has a word of the task, when it uses an element that is not there just the same,
-    or when it says that the page cannot do it, which may no longer hold. Where the answer is a number, a line without one that
-    has fewer of the task's words than the evidence is no other answer.
+def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any]) -> dict[str, Any] | None:
+    """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when it uses an
+    element that is not there just the same, says that the page cannot do it, which may no longer hold, or gives an amount
+    ("$40") where another has come since ("Now $25").
     A result is held against the live page after this, like any other."""
     data = reply.get("json") or {}
     then = data.get("then") or data
@@ -1037,32 +1042,21 @@ def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, An
                     return None
             st = {**st, "el": are[was.index(i)]}
         steps.append(st)
-    rx = [re.compile(r"(?<![^\W_])" + re.escape(w)) for w in words]
-    fits = lambda x: sum(bool(r.search(_low(x))) for r in rx)  # noqa: E731
-    (lines, els), (lines_now, els_now) = _shown_of(early), _shown_of(now)
-    says = lambda e: f"{e[1]} {e[4]}"  # noqa: E731 - what stands beside a control is a line as well
-    changed = [*set(lines) ^ set(lines_now), *{says(e) for e in els} ^ {says(e) for e in els_now}]
-    number = not steps and re.search(r"\d", str(then.get("answer") or ""))
-    least = fits(str(then.get("evidence") or "")) if number else 0
-    if any(fits(x) and (not number or re.search(r"\d", x) or fits(x) >= least) for x in changed):
-        return None
     if not steps:
-        return reply
+        unit = set(re.findall(r"[^\w\s.,:;!?'\"()\[\]/|+\-]", str(then.get("evidence") or "")))
+        lines, lines_now = (set(_shown_of(o)[0]) for o in (early, now))
+        return None if any(re.search(r"\d", x) and unit & set(x) for x in lines ^ lines_now) else reply
     return {**reply, "json": {**data, "then": {**then, "steps": steps}} if "then" in data else {**data, "steps": steps}}
 
 
-def known_link(skill: dict, values: dict[str, str], at: int = 0, exact: bool = True) -> tuple[str, str] | None:
-    """The name of the link that step ``at`` of a saved route follows, and the address it is known to lead to. Beyond the first
-    page only for the same values or an address with one of them: a list may still show what it did for others."""
-    steps = skill.get("steps") or []
-    step = steps[at] if at < len(steps) else {}
-    if at and (not (steps[at - 1].get("after") or {}).get("url") or step.get("of") or not exact and "{" not in str((step.get("after") or {}).get("url") or "")):
-        return None
+def first_link(skill: dict, values: dict[str, str]) -> tuple[str, str] | None:
+    """The name of the link that a saved route begins with, and the address it is known to lead to."""
+    step = (skill.get("steps") or [{}])[0]
     target, to = step.get("target") or {}, fill_in(str((step.get("after") or {}).get("url") or ""), values)
     name = fill_in(str(target.get("name") or ""), values)
-    if step.get("verb") != "click" or target.get("role") != "link" or target.get("frame") or step.get("commits") or step.get("sends") and not step.get("asks") or skill.get("seen"):
+    if step.get("verb") != "click" or target.get("role") != "link" or target.get("frame") or step.get("commits") or step.get("sends") or skill.get("seen"):
         return None
-    if not name or not to or "{" in name + to or to == _path_key(fill_in(step.get("before") or skill["start_url"], values)):
+    if not name or not to or "{" in name + to or to == _path_key(fill_in(skill["start_url"], values)):
         return None
     return name, to
 
@@ -1895,7 +1889,7 @@ class ActionRunner:
                 on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
                 if tab is None:
                     tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page,
-                                     link=None if begin or alts or account else known_link(skill, values))
+                                     link=None if begin or alts or account else first_link(skill, values))
                     tab.brisk = True
                     if account:
                         tab.account = account
@@ -1980,7 +1974,6 @@ class ActionRunner:
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
-                    tab.next_link = None if twins or alts else known_link(skill, values, i + 1, exact)
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
@@ -1993,7 +1986,6 @@ class ActionRunner:
                                 if ok:
                                     tab.picked[i] = (who, step)
                     finally:
-                        tab.next_link = None
                         if miss_fired and not pick_consumed:
                             self._spec_waste += 1
                 landed = info.pop("landed", None) or landed
@@ -2894,7 +2886,7 @@ class ActionRunner:
             if spec_cand is not None:
                 spec_prompt, spec_obs, cand_fut = spec_cand
                 same = spec_prompt == prompt_text and self._el_sig(spec_obs) == self._el_sig(obs)
-                if vision_meta is None and (same or not drifted(spec_obs, obs)):
+                if vision_meta is None and (same or not drifted(spec_obs, obs, task, tab.words)):
                     spec_future = cand_fut
                     used_spec = True
                 else:
@@ -2902,7 +2894,7 @@ class ActionRunner:
             t0 = time.monotonic()
             try:
                 reply = spec_future.result() if spec_future is not None else None
-                if reply is not None and not same and (reply := carried_over(reply, spec_obs, obs, tab.words)) is None:
+                if reply is not None and not same and (reply := carried_over(reply, spec_obs, obs)) is None:
                     self._spec_waste += 1
                     used_spec = False
                 if reply is None:
