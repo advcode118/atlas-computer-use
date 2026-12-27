@@ -3047,10 +3047,11 @@ class ActionRunner:
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
                 comes = lambda _u, t: bool(expected_line(data["expect"], str(data.get("answer") or ""), before_text, t))  # noqa: E731, B023
                 if batch_ok:
-                    already_changed = tab.state() != (before_url, before_text) and not tab.busy()
+                    cur_u, cur_t = tab.state()
+                    already_changed = (cur_u, cur_t) != (before_url, before_text) and not tab.loading() and not _WAKING_RE.search(cur_t)
                     tab.wait_until(
                         comes, 4.0,
-                        quiet_s=0.35 if already_changed else 1.2,
+                        quiet_s=0.45 if already_changed else 1.2,
                         still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()),
                         still_after=0.0 if already_changed else 0.25,
                     )  # a site that answers late costs less than another turn

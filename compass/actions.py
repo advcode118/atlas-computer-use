@@ -270,7 +270,7 @@ const plainAll = name => { const n = low(name); if (!n) return [];
     if (['SCRIPT', 'STYLE'].includes(e.tagName)) return false;
     if (e.childElementCount === 0) {
       const tc = e.textContent || '';
-      if (!tc || tc.length > n.length * 2 + 40 || low(tc) !== n) return false;
+      if (!tc || low(tc) !== n) return false;
     }
     return vis(e) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n;
   });

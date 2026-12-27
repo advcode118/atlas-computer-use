@@ -417,3 +417,44 @@ def test_answer_el_single_pass_try_quoted():
     finally:
         web.close()
         site.close()
+
+
+def test_gap_expect_already_changed_and_delayed_spa(tmp_path: Path):
+    """Covers both immediate page update with `{answer}` expect and delayed SPA loading state."""
+    site = _Site({
+        "/calc": """<html><body><h1>Calc</h1>
+        <form onsubmit="event.preventDefault(); document.getElementById('out').textContent='Total interest: $2,723';">
+        <input id="amt" aria-label="Amount"><button type="submit">Compute</button></form>
+        <p id="out"></p></body></html>""",
+        "/spa": """<html><body><h1>SPA</h1>
+        <button onclick="document.getElementById('out').textContent='Loading...'; setTimeout(() => { document.getElementById('out').textContent='Result: 99'; }, 600);">Go</button>
+        <p id="out"></p></body></html>""",
+    })
+    calls = [0]
+
+    def fake_complete(**kwargs):
+        calls[0] += 1
+        tag = kwargs.get("tag", "")
+        if tag == "act_read":
+            return {"json": {"result": {"answer": "$2,723", "evidence": "Total interest: $2,723"}}}
+        prompt = str((kwargs.get("messages") or [{}])[0].get("content") or "")
+        if "/calc" in prompt:
+            return {"json": {"note": "calc", "then": {
+                "expect": "Interest paid: {answer}", "answer": "$1,000", "last": True, "params": ["amount=18500"],
+                "steps": [{"verb": "fill", "el": 0, "value": "18500"}, {"verb": "click", "el": 1, "value": ""}],
+            }}}
+        return {"json": {"note": "spa", "then": {
+            "expect": "Result: {answer}", "answer": "0", "last": True, "params": [],
+            "steps": [{"verb": "click", "el": 0, "value": ""}],
+        }}}
+
+    eng = Compass(db_path=tmp_path / "c.sqlite", complete=fake_complete, model="fake")
+    try:
+        r1 = eng.act("Calculate interest for 18500", site.url + "/calc", commit_approved=True, fallback=False)
+        assert r1.ok and r1.answer == "$2,723", (r1.status, r1.reason)
+
+        r2 = eng.act("Click Go and tell me the result", site.url + "/spa", commit_approved=True, fallback=False)
+        assert r2.ok and r2.answer == "99", (r2.status, r2.reason)
+    finally:
+        eng.close()
+        site.close()

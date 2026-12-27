@@ -22,13 +22,8 @@ OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
   if (how === 'before') {
     every('[data-compass-old]').forEach(e => e.removeAttribute('data-compass-old'));
     const isRole = e => ['option', 'menuitemradio', 'treeitem'].includes((e.getAttribute('role') || '').toLowerCase());
-    const shown = e => {
-      if (!e.getClientRects().length) return false;
-      const s = getComputedStyle(e);
-      return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) !== 0;
-    };
     every('[role=option],[role=menuitemradio],[role=treeitem],li,[data-value],[class*="option" i],[class*="item" i]').forEach(e => {
-      if ((isRole(e) || !['A', 'SELECT', 'OPTION'].includes(e.tagName)) && shown(e)) e.setAttribute('data-compass-old', '1');
+      if ((isRole(e) || !['A', 'SELECT', 'OPTION'].includes(e.tagName)) && vis(e)) e.setAttribute('data-compass-old', '1');
     });
     return [];
   }
