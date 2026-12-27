@@ -2206,7 +2206,8 @@ class ActionRunner:
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
         if not whose and got[2] == "card" and spec.get("card") and (pre or post):
             line |= set(re.findall(r"\{(\w+)\}", str(spec["card"][0] or "")))  # read_card matched a line equal to this exact name
-        every, values = values, {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
+        cross_params = {spec["cross"][k] for k in ("row", "col") if k in (spec.get("cross") or {})}
+        every, values = values, {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in cross_params and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]
         if got[1].startswith('Box "') and len(boxes) == 1 and _path_key(tab.url()) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
@@ -2259,7 +2260,8 @@ class ActionRunner:
         if cross := spec.get("cross"):  # "18 to 20" over the column (or fixed column header), "April 2025" before the row
             row = str(values.get(cross["row"]) or "")
             col = str(cross["col_fixed"]) if "col_fixed" in cross else str(values.get(cross["col"]) or "")
-            got = tab.read_cross(row, col) if row and col else None
+            tsig = str(cross.get("table") or "")
+            got = tab.read_cross(row, col, tsig) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
         answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
@@ -3028,6 +3030,8 @@ class ActionRunner:
             if verb == "upload" and (not value or value not in self._task):
                 raise PageError("a file to upload must be named in the task, word for word")
             before_url, before_text = tab.state()
+            is_viewport_scroll = verb == "scroll" and el is None and _low(value) in ("", "down", "up")
+            pre_vis_tables = tab.table_vis_sig() if is_viewport_scroll else None
             sel = f'[data-compass-i="{idx}"]' if el is not None else ""
             if el is not None:
                 still = tab.count(sel)
@@ -3069,7 +3073,7 @@ class ActionRunner:
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""),
-                       **({"_text_before": before_text} if verb == "scroll" else {}))
+                       **({"_text_before": before_text, "_vis_unchanged": pre_vis_tables == tab.table_vis_sig()} if is_viewport_scroll else {}))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
@@ -3495,18 +3499,21 @@ class ActionRunner:
                 secret.update(re.findall(r"\{(\w+)(?::\w+)?\}", str(s.get("value") or "")))
             steps.append(s)
         raw_recorded = list(out.get("recorded") or [])
-        # Drop trailing pure-viewport scrolls ONLY when the complete live DOM text and URL were byte-for-byte
-        # unchanged across all of them (no lazy-load, virtualization, sends, commits, or paginated list).
+        # Drop trailing untargeted pure-viewport scrolls ONLY when the complete live DOM text, table visibility,
+        # and URL were byte-for-byte unchanged across all of them (no lazy-load, CSS opacity switch, sends, commits, or pagination).
         if raw_recorded and not ((out.get("table") or {}).get("list") or (out.get("table") or {}).get("more")):
             cut = len(raw_recorded)
             while cut > 0:
                 r = raw_recorded[cut - 1]
                 if (
                     r.get("verb") == "scroll"
+                    and not r.get("target")
+                    and _low(r.get("value")) in ("", "down", "up")
                     and not r.get("sends")
                     and not r.get("commits")
                     and not r.get("after")
                     and r.get("_text_before") is not None
+                    and r.get("_vis_unchanged") is True
                     and _path_key(r.get("url_before") or "") == _path_key(r.get("url_after") or "")
                 ):
                     cut -= 1

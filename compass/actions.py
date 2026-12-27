@@ -475,7 +475,7 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
   const text = pageText();
   const hasDialog = every('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]').some(vis);
   const chromeEls = hasDialog ? [] : [...document.querySelectorAll('header,nav,footer,[role=banner],[role=navigation],[role=contentinfo]')].filter(
-    e => vis(e) && !closestDeep(e, 'main,article,section,aside,form,dialog,[role=main],[role=dialog],[role=alertdialog],[aria-modal=true],[role=alert]') && !e.querySelector('main,[role=main],[role=alert]')
+    e => vis(e) && !closestDeep(e, 'main,article,section,aside,form,dialog,[role=main],[role=dialog],[role=alertdialog],[aria-modal=true],[role=alert],[role=status],[aria-live]') && !e.querySelector('main,[role=main],[role=alert],[role=status],[aria-live]')
   );
   const chrome_text = chromeEls.map(e => (e.innerText || '').trim()).filter(Boolean).join('\n');
   const screen = [];  // what a scroll brought into view
@@ -764,10 +764,26 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
       if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;
 }"""
-# A cell known by what heads its row and its column: [cell, row's words, column's words] for every table, spans counted.
+# A cell known by what heads its row and its column: [cell, row's words, column's words, tableSig, rowIndex] for every table, spans counted.
 _CELLS = r"""
   const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
   const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
+  const tableSig = (t, grid, heads) => {
+    const cap = t.querySelector(':scope > caption');
+    let label = cap ? plain(cap.innerText) : plain(t.getAttribute('aria-label') || '');
+    if (!label) {
+      let cur = t;
+      for (let hops = 0; cur && cur !== document.body && hops < 4; hops++, cur = cur.parentElement) {
+        for (let p = cur.previousElementSibling; p; p = p.previousElementSibling) {
+          if (p.matches('h1,h2,h3,h4,h5,h6,[role=heading]') && vis(p)) { label = plain(p.innerText).slice(0, 80); break; }
+          if (p.matches('table,[role=table],[role=grid]')) break;
+        }
+        if (label) break;
+      }
+    }
+    const hdrs = grid.filter((_, i) => heads[i]).flat().filter(Boolean).map(e => plain(e.innerText)).filter(Boolean);
+    return (label || '') + '|' + [...new Set(hdrs)].slice(0, 12).join(',');
+  };
   const cells = () => { const out = [];
     for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) {
       const rows = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 400), grid = rows.map(() => []);
@@ -777,19 +793,27 @@ _CELLS = r"""
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) grid[y + j][x + i] = c; x += w; } });
       const head = c => c && c.matches('th,[role=columnheader],[role=rowheader]');
       const heads = rows.map((r, y) => y === 0 || !!r.closest('thead') || grid[y].length > 1 && grid[y].every(head));
-      grid.forEach((row, y) => { if (heads[y]) return; row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
-        const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
-        const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
-        out.push([c, left, over]); }); }); }
+      const sig = tableSig(t, grid, heads);
+      grid.forEach((row, y) => { if (heads[y]) return;
+        const rowCells = [...new Set(row.slice(1).filter(c => c && c !== row[0] && vis(c)))];
+        row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
+          const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
+          const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
+          out.push([c, left, over, sig, rowCells]); }); }); }
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
   for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && has(left, values[r]) && has(over, values[c])) return {row: r, col: c};
   return null; }"""
-CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer) && vis(c)), names = Object.keys(values), out = [];
-  for (const [, left, over] of at) for (const r of names) if (has(left, values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h]);
+CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer);
+  const all = cells(), tables = new Set(all.map(x => x[3])), at = all.filter(([c]) => plain(c.innerText) === want && vis(c)), names = Object.keys(values), out = [];
+  for (const [cell, left, over, sig, rowCells] of at) {
+    const dupInRow = rowCells.filter(x => x !== cell && plain(x.innerText) === want).length > 0;
+    if (dupInRow) continue;
+    for (const r of names) if (has(left, values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, tables.size > 1 ? sig : '']);
+  }
   return out; }"""
-READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
+READ_CROSS_JS = "([row, col, sig]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
@@ -1022,7 +1046,33 @@ _PLAIN = frozenset("the and for with from that this its tell what which into pag
                    "called exactly named name one all are you out how many much has have after under first list number".split())
 
 
-_IDENT_RE = re.compile(r"--?[a-z0-9][\w.-]*|[a-z0-9]+(?:[._-][a-z0-9]+)+")
+# Left-anchored so long uninterrupted alphanumeric strings scan in strictly O(N) linear time.
+_IDENT_RE = re.compile(r"(?<![a-z0-9-])--?[a-z0-9][a-z0-9._-]*|(?<![a-z0-9])[a-z0-9]+(?:[._-][a-z0-9]+)+")
+_COL_STOP = frozenset({"the", "of", "in", "for", "and", "or", "by", "to", "a", "an", "per"})
+
+
+def _strict_col_asked(header: str, task: str, values: dict[str, str]) -> bool:
+    """Strict fixed-column match: every significant token of ``header`` must appear in ``task`` (outside parameter values),
+    preventing a generic word like 'date' in 'Order Date' from matching 'delivery date'."""
+    h_low = _low(header)
+    if not h_low or not re.search(r"[^\W\d_]", h_low):
+        return False
+    clean_task = _low(re.sub(r"https?://\S+", " ", task))
+    for v in values.values():
+        if v:
+            clean_task = re.sub(re.escape(_low(v)), " ", clean_task)
+    if re.search(rf"(?<![^\W_]){re.escape(h_low)}s?(?![^\W_])", clean_task):
+        return True
+    h_toks = [w for w in re.findall(r"[^\W_]{2,}", h_low) if w not in _COL_STOP]
+    if not h_toks:
+        return False
+    t_toks = set(re.findall(r"[^\W_]{2,}", clean_task))
+    return all(
+        w in t_toks
+        or (w + "s") in t_toks
+        or (w.endswith("s") and len(w) > 3 and w[:-1] in t_toks)
+        for w in h_toks
+    )
 
 
 def task_words(task: str) -> list[str]:
@@ -2838,25 +2888,46 @@ class Tab:
                 return None
             cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values])) or []
             param_vals = {_low(v) for v in values.values() if v}
-            good: list[tuple[str, str]] = []
-            seen: set[tuple[str, str]] = set()
-            for r, h in cands:
-                key = (str(r), _low(h))
-                if key in seen or r not in values or not h or key[1] in param_vals or not re.search(r"[^\W\d_]", h):
+            good: list[tuple[str, str, str]] = []
+            seen: set[tuple[str, str, str]] = set()
+            for item in cands:
+                r, h, tsig = str(item[0]), str(item[1]), str(item[2] or "")
+                key = (r, _low(h), tsig)
+                if key in seen or r not in values or not h or key[1] in param_vals:
                     continue
-                if asked_for(h, task, values):
+                if _strict_col_asked(h, task, values):
                     seen.add(key)
-                    good.append((str(r), str(h)))
-            if len(good) == 1 and len({h for _, h in good}) == 1:
-                r, h = good[0]
-                if _low(self.read_cross(values[r], h)) == _low(answer):
-                    return {"row": r, "col_fixed": h}
+                    good.append((r, h, tsig))
+            if len(good) == 1:
+                r, h, tsig = good[0]
+                if _low(self.read_cross(values[r], h, tsig)) == _low(answer):
+                    return {"row": r, "col_fixed": h, **({"table": tsig} if tsig else {})}
             return None
         except Exception:  # noqa: BLE001
             return None
 
-    def read_cross(self, row: str, col: str) -> str | None:
-        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col]))
+    def read_cross(self, row: str, col: str, table_sig: str = "") -> str | None:
+        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig]))
+
+    def table_vis_sig(self) -> list[tuple[bool, bool, bool]]:
+        """Visibility signature of all tables on the page (used to verify scroll did not switch table opacity/display)."""
+        try:
+            return [
+                (bool(a), bool(b), bool(c))
+                for a, b, c in (
+                    self.on(
+                        lambda tab: tab.evaluate(
+                            """() => [...document.querySelectorAll('table,[role=table],[role=grid]')].slice(0, 40).map(t => {
+                              const s = getComputedStyle(t);
+                              return [s.display !== 'none' && s.visibility !== 'hidden', parseFloat(s.opacity) > 0, t.getClientRects().length > 0];
+                            })"""
+                        )
+                    )
+                    or []
+                )
+            ]
+        except Exception:  # noqa: BLE001
+            return []
 
     def stands(self, sel: str, verb: str, value: str) -> bool:
         """Is what the step would set already so: the tab that is open, the radio button or the option that is chosen?"""
@@ -3228,20 +3299,25 @@ _COMPACT_ACT_BTN = re.compile(
 
 
 def _match_pos(line_low: str, words: list[str]) -> int:
-    """Earliest character offset of any exact identifier or whole-word match in ``line_low``, or -1."""
+    """Earliest character offset of any exact identifier (checked first) or whole-word match in ``line_low``, or -1."""
+    # Tier 1: exact compound identifiers (e.g. --item-250, item_095) always outrank generic words like "item".
     best = -1
     for w in words:
-        if not w:
+        if not w or not _IDENT_RE.fullmatch(w):
             continue
-        if _IDENT_RE.fullmatch(w):
-            m = re.search(rf"(?<![\w.-]){re.escape(w)}(?![\w.-])", line_low)
-        elif len(w) == 3:
-            m = re.search(rf"(?<![^\W_]){re.escape(w)}s?(?![^\W_])", line_low)
-        else:
-            m = re.search(rf"(?<![^\W_]){re.escape(w)}(?![^\W_])", line_low)
-        p = m.start() if m else -1
-        if p >= 0 and (best < 0 or p < best):
-            best = p
+        m = re.search(rf"(?<![\w.-]){re.escape(w)}(?![\w.-])", line_low)
+        if m and (best < 0 or m.start() < best):
+            best = m.start()
+    if best >= 0:
+        return best
+    # Tier 2: exact/plural whole plain words.
+    for w in words:
+        if not w or _IDENT_RE.fullmatch(w):
+            continue
+        rx = rf"(?<![^\W_]){re.escape(w)}s?(?![^\W_])" if len(w) == 3 else rf"(?<![^\W_]){re.escape(w)}(?![^\W_])"
+        m = re.search(rx, line_low)
+        if m and (best < 0 or m.start() < best):
+            best = m.start()
     if best >= 0:
         return best
     for w in words:
@@ -3253,22 +3329,27 @@ def _match_pos(line_low: str, words: list[str]) -> int:
 
 
 def _find_header_above(lines: list[str], low: list[str], idx: int) -> int | None:
-    """Nearest preceding table header row or short section heading above ``idx``."""
+    """Top header row of a contiguous tabular block, or nearest preceding short section heading above ``idx``."""
     is_tabular = ("\t" in lines[idx] or " | " in lines[idx])
     if is_tabular:
-        # Walk up contiguous tabular rows (up to 400 rows) to find the table's header row.
+        # Walk all the way to the FIRST contiguous tabular row (never mistake a preceding data row for the header).
+        top_tab = idx
         for j in range(idx - 1, max(-1, idx - 401), -1):
             raw = lines[j].strip()
             if not raw:
                 break
-            if "\t" not in raw and " | " not in raw:
-                if len(raw) <= 80 and not raw.endswith("."):
+            if "\t" in raw or " | " in raw:
+                top_tab = j
+            else:
+                if top_tab == idx and len(raw) <= 80 and not raw.endswith("."):
                     return j
                 break
+        if top_tab < idx:
+            raw = lines[top_tab].strip()
             if len(raw) <= 160 and not re.search(r"\d{3,}", raw):
                 cols = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(" | ")) if c.strip()]
                 if len(cols) >= 2 and all(len(c) <= 40 and not re.fullmatch(r"[\d$£€.,%-]+", c) for c in cols):
-                    return j
+                    return top_tab
         return None
     for j in range(idx - 1, max(-1, idx - 36), -1):
         raw = lines[j].strip()
@@ -3284,7 +3365,14 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     and rarer words first) with surrounding context/headers, and what a scroll brought on the screen."""
     if len(text) <= most:
         return text
-    lines = text[most:].split("\n")[1:]
+    # Include the complete line crossing ``most`` if ``most`` landed mid-line so facts past the cutoff aren't discarded.
+    if text[most - 1:most] != "\n" and text[most:most + 1] != "\n":
+        line_start = text.rfind("\n", 0, most) + 1
+        lines = text[line_start:].split("\n")
+    else:
+        lines = text[most:].split("\n")
+        if lines and not lines[0]:
+            lines = lines[1:]
     low = [_low(x) for x in lines]
     keep: dict[int, str] = {}
 
@@ -3407,22 +3495,39 @@ def _rows_of_days(els: list[dict]) -> dict[int, int]:
 
 
 def _compact_page_text(raw_text: str, chrome_text: str, els: list[dict[str, Any]], words: list[str]) -> str:
-    """Drop pure header/nav/footer boilerplate lines and repeated link-menu runs from the rendered prompt view
-    (never mutating ``obs["text"]`` or verification proof)."""
-    text = raw_text
+    """Drop pure leading/trailing header/nav/footer boilerplate lines and repeated link-menu runs from the rendered
+    prompt view (never mutating ``obs["text"]`` and never deleting identical lines inside main content)."""
+    lines = raw_text.split("\n")
     if chrome_text and len(raw_text) > len(chrome_text) + 40:
         in_chrome = {_low(x) for x in chrome_text.split("\n") if _low(x)}
-        text = "\n".join(
-            ln for ln in raw_text.split("\n")
-            if (low_ln := _low(ln)) not in in_chrome
-            or ln.startswith(("Box ", "Picture ", "Dialog: "))
-            or bool(_COMPACT_NEAR_INFO.search(ln))
-            or bool(_COMPACT_KEEP_CHROME.search(ln))
-            or any(w in low_ln for w in words)
-        )
+
+        def _is_droppable_chrome(ln: str) -> bool:
+            low_ln = _low(ln)
+            if not low_ln:
+                return True
+            if low_ln not in in_chrome:
+                return False
+            if (
+                ln.startswith(("Box ", "Picture ", "Dialog: "))
+                or bool(_COMPACT_NEAR_INFO.search(ln))
+                or bool(_COMPACT_KEEP_CHROME.search(ln))
+                or any(w in low_ln for w in words)
+            ):
+                return False
+            return True
+
+        # Strip only contiguous header/nav prefix and footer suffix lines that belong to chrome_text,
+        # so identical lines inside <main> are NEVER removed.
+        lo, hi = 0, len(lines)
+        while lo < hi and _is_droppable_chrome(lines[lo]):
+            lo += 1
+        while hi > lo and _is_droppable_chrome(lines[hi - 1]):
+            hi -= 1
+        lines = lines[lo:hi]
     names = {_low(e.get("name")) for e in els if e.get("role") in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
     if not names:
-        return text
+        cleaned = "\n".join(lines).strip()
+        return cleaned if cleaned else raw_text
     out: list[str] = []
     run: list[str] = []
 
@@ -3437,7 +3542,7 @@ def _compact_page_text(raw_text: str, chrome_text: str, els: list[dict[str, Any]
             out.extend(run)
         run.clear()
 
-    for line in text.split("\n"):
+    for line in lines:
         low_ln = _low(line)
         if not low_ln or low_ln in names:
             run.append(line)
@@ -3489,8 +3594,12 @@ def render_observation(
     text_body = excerpt(text, raw_words, max_text, obs.get("screen") or [], more) + (
         "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(raw_text) else "")
     head_len = sum(len(x) + 1 for x in head) + 40
-    min_text_room = min(len(text_body), max(1000, max_total // 2))
-    el_budget = max(2000, max_total - head_len - min_text_room)
+    if compact:
+        min_text_room = min(len(text_body), max(200, (max_total - head_len) // 2))
+        el_budget = max(200, max_total - head_len - min_text_room - 60)
+    else:
+        min_text_room = min(len(text_body), max(1000, max_total // 2))
+        el_budget = max(2000, max_total - head_len - min_text_room)
     days = _rows_of_days(els)
 
     def _about_el(e: dict[str, Any]) -> bool:
@@ -3520,9 +3629,12 @@ def render_observation(
             )
             if role == "link" and not keep_href:
                 href = ""
-            elif re.match(r"#|javascript:", href):
+            elif unique and re.match(r"#|javascript:", href):
                 href = ""
-            elif len(href) > 70 and not about:
+            elif not unique and len(href) > 120:
+                # Keep both prefix and distinguishing tail suffix for duplicate controls.
+                href = href[:55] + "\u2026" + href[-55:]
+            elif unique and len(href) > 70 and not about:
                 href = href[:60] + "\u2026"
             near_low = _low(near)
             near_about = any(w in near_low for w in words)
@@ -3641,12 +3753,17 @@ def render_observation(
     if omitted:
         el_lines.append(f"…({omitted} more element(s) omitted for prompt budget)")
     out = [*head, *el_lines, "PAGE TEXT:"]
-    remaining = max(500, max_total - sum(len(x) + 1 for x in out))
+    prefix_len = sum(len(x) + 1 for x in out)
+    remaining = max(0, max_total - prefix_len) if compact else max(500, max_total - prefix_len)
     if len(text_body) > remaining:
         suffix = "\n…(truncated for prompt budget)"
-        text_body = text_body[:max(0, remaining - len(suffix))] + suffix
+        if remaining >= len(suffix):
+            text_body = text_body[:remaining - len(suffix)] + suffix
+        else:
+            text_body = text_body[:remaining]
     out.append(text_body)
-    return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
+    rendered = "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
+    return rendered[:max_total] if compact and len(rendered) > max_total else rendered
 
 
 # ---- recording and checking one step ---------------------------------------------------------------------------------
