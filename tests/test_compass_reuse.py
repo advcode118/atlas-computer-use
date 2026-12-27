@@ -310,10 +310,10 @@ def test_the_page_opens_while_the_route_is_looked_for(tmp_path, shop, page):
 def test_a_blank_page_between_two_views_is_not_shown_to_the_model(tmp_path, shop, page):
     page("/app", """<div id=r><a href="/app?p=1" onclick="event.preventDefault(); history.pushState({}, '', '/app?p=1'); r.innerHTML = '';
         setTimeout(() => { r.innerHTML = '<p>Stock level: 42 pieces in the shop</p>' }, 900)">Kettle</a> """ + "<p>Many other things</p>" * 20 + "</div>")
-    actor = Actor([{"steps": [("click", ("link", "Kettle"), "")]}, {"done": True, "answer": "42", "evidence": "Stock level: 42 pieces in the shop"}])
+    actor = Actor([{"done": True, "answer": "42", "evidence": "Stock level: 42 pieces in the shop"}])  # the link that is named is followed first
     eng = _eng(tmp_path, actor)
     r = eng.act("open the Kettle and tell me the stock level", f"{shop.url}/app", fallback=False)
-    assert r.answer == "42" and actor.calls == 2 and "Stock level" in actor.seen[1]
+    assert r.answer == "42" and actor.calls == 1 and "Stock level" in actor.seen[0]
     eng.close()
 
 

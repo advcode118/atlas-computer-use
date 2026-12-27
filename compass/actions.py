@@ -769,6 +769,8 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
 _CELLS = r"""
   const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
   const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
+  // the row is headed by the name, or another of its cells says just that and nothing else (after an icon, a key, a number)
+  const rowOf = (c, left, rowCells, v) => has(left, v) || rowCells.some(x => x !== c && !x.contains(c) && has(new Set([plain(x.innerText)]), v));
   const tableSig = (t, grid, heads) => {
     const cap = t.querySelector(':scope > caption');
     let label = cap ? plain(cap.innerText) : plain(t.getAttribute('aria-label') || '');
@@ -811,10 +813,13 @@ CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const want 
   for (const [cell, left, over, sig, rowCells] of at) {
     const dupInRow = rowCells.filter(x => x !== cell && plain(x.innerText) === want).length > 0;
     if (dupInRow) continue;
-    for (const r of names) if (has(left, values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, tables.size > 1 ? sig : '']);
+    for (const r of names) if (rowOf(cell, left, rowCells, values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, tables.size > 1 ? sig : '']);
   }
   return out; }"""
-READ_CROSS_JS = "([row, col, sig]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
+READ_CROSS_JS = "([row, col, sig, fixed]) => {" + _PRELUDE + _CELLS + """ let at = cells().filter(([c, left, over, tsig, rowCells]) => (!sig || tsig === sig)
+    && (fixed ? rowOf(c, left, rowCells, row) : has(left, row)) && has(over, col) && vis(c));
+  if (fixed && at.length > 1) { const just = at.filter(([c]) => [...c.parentElement.children].some(x => x !== c && norm(x.innerText) === norm(row))); if (just.length) at = just; }  // "word" and "WORD"
+  const got = new Set(at.map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
@@ -2943,16 +2948,20 @@ class Tab:
                 if _strict_col_asked(h, task, values):
                     seen.add(key)
                     good.append((r, h, tsig))
+            if len(good) > 1 and len({(r, _low(h)) for r, h, _ in good}) == 1:  # the same row in two tables: the one that the task names
+                plain = lambda x: " ".join(re.findall(r"[^\W_]+", _low(x)))  # noqa: E731
+                asks = f" {plain(task)} "
+                good = [g for g in good if (label := plain(g[2].partition("|")[0])) and f" {label} " in asks]
             if len(good) == 1:
                 r, h, tsig = good[0]
-                if _low(self.read_cross(values[r], h, tsig)) == _low(answer):
+                if _low(self.read_cross(values[r], h, tsig, True)) == _low(answer):
                     return {"row": r, "col_fixed": h, **({"table": tsig} if tsig else {})}
             return None
         except Exception:  # noqa: BLE001
             return None
 
-    def read_cross(self, row: str, col: str, table_sig: str = "") -> str | None:
-        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig]))
+    def read_cross(self, row: str, col: str, table_sig: str = "", fixed: bool = False) -> str | None:
+        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig, fixed]))
 
     def table_vis_sig(self) -> list[tuple[bool, bool, bool]]:
         """Visibility signature of all tables on the page (used to verify scroll did not switch table opacity/display)."""

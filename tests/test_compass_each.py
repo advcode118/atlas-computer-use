@@ -45,7 +45,7 @@ def test_one_that_is_not_there_does_not_stop_the_others(tmp_path, shop, goods): 
 
 
 def test_nothing_is_sent_for_a_whole_list(tmp_path, shop, goods):  # noqa: F811
-    eng = _eng(tmp_path, Actor([{"steps": [("click", ("link", "Kettle"), "")], "last": True}, {"steps": [("click", ("button", "Buy now"), "")]}] * 3))
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Buy now"), "")]}] * 6))
     got = eng.act_each("open {product} and get one", ["Kettle", "Toaster"], f"{shop.url}/goods")
     assert not any(r.ok for r in got) and all(r.status == "approval_required" for r in got), [(r.status, r.reason) for r in got]
     with pytest.raises(TypeError):

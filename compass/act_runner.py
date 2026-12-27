@@ -2502,7 +2502,7 @@ class ActionRunner:
             row = str(values.get(cross["row"]) or "")
             col = str(cross["col_fixed"]) if "col_fixed" in cross else str(values.get(cross["col"]) or "")
             tsig = str(cross.get("table") or "")
-            got = tab.read_cross(row, col, tsig) if row and col else None
+            got = tab.read_cross(row, col, tsig, "col_fixed" in cross) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
         answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)

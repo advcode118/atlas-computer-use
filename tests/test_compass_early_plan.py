@@ -160,3 +160,50 @@ def test_which_saved_link_is_followed_at_once():
                {"after": {"url": "/c/{id}"}}):
         assert first_link(route(**kw), {}) is None
     assert first_link({"start_url": "https://x.org/", "steps": []}, {}) is None
+
+
+def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  # noqa: F811
+    rows = "".join(f"<tr><td>[img]</td><td><a href='/{n}'>{n}</a></td><td>2024</td><td>{size}</td><td>{about}</td></tr>"
+                   for n, size, about in (("CHANGES", "711K", ""), ("LICENSE", "16K", ""), ("app.tar.xz", "5.3M", "Source Code"), ("NEWS", "16K", "The LICENSE")))
+    page("/files", f"<h1>Files</h1><table><tr><th></th><th>Name</th><th>Date</th><th>Size</th><th>Description</th></tr>{rows}</table>")
+    sizes = {"CHANGES": "711K", "LICENSE": "16K", "app.tar.xz": "5.3M", "NEWS": "16K"}
+
+    def say(t):
+        name = next(n for n in sizes if n in t.split("\n")[0])
+        return {"answer": sizes[name], "evidence": next(x for x in t.split("\n") if name in x and sizes[name] in x and "\t" in x), "params": ["file=" + name]}
+    model = Model(say, 0)
+    e = eng(tmp_path, model)
+    for _ in range(2):
+        got = e.act_each("What size is listed for {file}?", list(sizes), f"{shop.url}/files")
+        assert [r.answer for r in got] == list(sizes.values())
+    assert len(model.asked) == 1
+    page("/files", f"<table><tr><th>Name</th><th>Size</th></tr>{rows.replace('CHANGES', 'LICENSE')}</table>")  # two rows of that name
+    assert e.act_each("What size is listed for {file}?", ["LICENSE"], f"{shop.url}/files")[0].model_calls > 0
+    e.close()
+
+
+def test_the_row_that_the_task_names_is_shown_from_far_down_a_long_page():
+    from compass.actions import excerpt, task_words
+    noise = "\n".join(f"The jitter variable of section {n} is described at length in the text of another chapter of this book." for n in range(120))
+    text = "Intro\n" * 900 + noise + "\nPeer Variables\nVariable\tDescription\nflash\tflash status word\njitter\tfilter jitter\n" + noise
+    assert "jitter\tfilter jitter".replace("\t", " ") in excerpt(text, task_words("In the Peer Variables table, what is the description of jitter?"), 5000).replace("\t", " ")
+
+
+def test_two_rows_that_differ_in_case_and_two_tables_with_the_same_row(tmp_path, shop, page):  # noqa: F811
+    table = lambda name, *rows: f"<h2>{name}</h2><table><tr><th>Key</th><th>Meaning</th><th>Command</th></tr>" + "".join(  # noqa: E731
+        "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
+    page("/keys", table("Normal keys", ("w", "Next word", "go_word"), ("W", "Next WORD", "go_long"), ("e", "End", "go_end"))
+         + table("Select keys", ("w", "Next word", "extend_word"), ("e", "End", "go_end")))
+    right = {"End": "go_end", "Next word": "go_word", "Next WORD": "go_long"}
+
+    def say(t):
+        name = next(n for n in right if n in t.split("\n")[0])
+        return {"answer": right[name], "evidence": next(x for x in t.split("\n") if f"\t{name}\t{right[name]}" in x), "params": ["what=" + name]}
+    model = Model(say, 0)
+    e = eng(tmp_path, model)
+    for _ in range(2):
+        got = [r.answer for names in (("End", "Next word"), ("Next WORD",)) for r in e.act_each(
+            "In the Normal keys table, which command has the meaning {what}?", names, f"{shop.url}/keys")]
+        assert got == list(right.values())
+    assert len(model.asked) == 1
+    e.close()
