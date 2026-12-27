@@ -808,19 +808,21 @@ CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells(
   return null; }"""
 CROSS_FIXED_JS = "([answer, values, task, common]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer), all = cells(), names = Object.keys(values), out = [];
   const list = x => norm(x).toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [], words = x => ' ' + list(x).join(' ') + ' ', dull = new Set(common);
-  const labels = sig => sig.split('|')[0].split(' / ').filter(x => list(x).length);
+  const tables = new Map(all.map(x => [x[6], x[3].split('|')[0].split(' / ').filter(l => list(l).length)]));
   for (const r of names) {
-    const rest = words(task).split(words(values[r])).join('  '), asked = new Set(list(rest).filter(w => w.length > 2 && !dull.has(w)));
-    const has_it = all.filter(x => x[5](values[r]).length), tables = new Set(has_it.map(x => x[6]));
-    const named = new Set(all.filter(x => labels(x[3]).some(l => rest.includes(words(l)))).map(x => x[6]));
+    const rest = words(task).split(words(values[r])).join('  '), raw = new Set(norm(task).match(/(?<![\\p{L}\\p{N}])\\p{Lu}{2}(?![\\p{L}\\p{N}])/gu));
+    const asked = new Set(list(rest).filter(w => !dull.has(w) || raw.has(w.toUpperCase())));  // "in OR" is Oregon
+    const score = new Map([...tables].map(([t, ls]) => [t, ls.filter(l => rest.includes(words(l))).length]));
+    const has_it = all.filter(x => x[5](values[r]).length), holds = new Set(has_it.map(x => x[6]));
     for (const [cell, , over, sig, whole, saying, t, row] of has_it) {
       if (plain(cell.innerText) !== want || !vis(cell) || !whole) continue;
-      if (named.size ? !named.has(t) : tables.size > 1) continue;  // it is asked of another table, or of one of several and nobody knows which
+      if ([...tables.keys()].some(o => o !== t && (score.get(o) > score.get(t) || holds.has(o) && score.get(o) === score.get(t)))) continue;  // it is asked of another table, or of one of several and nobody knows which
       if (row.some(e => e && e !== cell && plain(e.innerText) === want)) continue;  // two cells of the row say it: which column is meant?
+      const first = row.find(e => e && plain(e.innerText));
       for (const [by, key] of saying(values[r])) {
-        // "In Portland, ... Kettle", in the row "Portland Downtown | Kettle": the task goes by another cell as well, which a saved row and column would forget
-        const heads = new Set(all.filter(x => x[6] === t).flatMap(x => [...x[2]]).flatMap(list));
-        if (row.some(e => { if (!e || e === cell || e === key) return false; const w = list(e.innerText); return w.length <= 8 && w.some(x => asked.has(x) && !heads.has(x)) || w.length && rest.includes(words(e.innerText)); })) continue;
+        if (key !== first) continue;  // "Portland | Kettle": the row is one of its place's
+        const heads = new Set([...over, by].flatMap(list));  // "Kettle | Portland Downtown", asked in Portland: a saved row and column would forget the place
+        if (row.some(e => e && e !== cell && e !== key && (w => w.length && (w.length <= 8 && w.some(x => asked.has(x) && !heads.has(x)) || rest.includes(words(e.innerText))))(list(e.innerText)))) continue;
         if (new Set(all.filter(x => x[6] === t && x[5](values[r]).some(([k]) => k === by)).map(x => x[7])).size > 1) continue;  // several rows of that name, even if they say the same today
         for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
       }
@@ -840,8 +842,11 @@ NAMED_ROWS_JS = "task => {" + _PRELUDE + _CELLS + """ const list = x => norm(x).
     const said = Math.max(0, ...row.filter(e => e && /\\p{L}/u.test(e.textContent) && norm(e.textContent).length > 1 && asks.includes(words(e.textContent)) && vis(e)).map(e => norm(e.textContent).length));
     if (!said) continue;
     const trs = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t), me = c.closest('tr,[role=row]'), at = trs.indexOf(me);
-    const head = trs.slice(0, at).filter((_, i) => heads[i]).pop();
-    if (head) out.push([said, sig.split('|')[0], norm([...head.children].map(e => e.innerText).join(' | ')).slice(0, 300), norm(me.innerText).slice(0, 600)]); }
+    const head = trs.slice(0, at).filter((_, i) => heads[i]).pop(), shown = e => [...(e ? e.children : [])].filter(vis), top = shown(head), mine = shown(me);
+    // only where each value stands under its own head, and none is missing
+    if (!top.length || top.length !== mine.length || row.length !== head.children.length || [...top, ...mine].some(e => e.colSpan > 1 || e.rowSpan > 1 || !norm(e.innerText))) continue;
+    if (top.some((e, i) => [...head.children].indexOf(e) !== [...me.children].indexOf(mine[i]))) continue;
+    out.push([said, sig.split('|')[0], norm(top.map(e => e.innerText).join(' | ')).slice(0, 300), norm(me.innerText).slice(0, 600)]); }
   return out.sort((a, b) => b[0] - a[0]).slice(0, 6).map(x => x.slice(1)); }"""
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
@@ -1074,6 +1079,7 @@ _PLAIN = frozenset("the and for with from that this its tell what which into pag
                    "called exactly named name one all are you out how many much has have after under first list number".split())
 
 
+_SMALL = "a i an as at be by do if in is it me my no of on or so to up us we".split()
 _COL_STOP = frozenset({"the", "of", "in", "for", "and", "or", "by", "to", "a", "an", "per"})
 
 
@@ -2931,7 +2937,7 @@ class Tab:
                 return got
             if not values or not task:
                 return None
-            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values, task, sorted(_PLAIN)])) or []
+            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values, task, [*_PLAIN, *_SMALL]])) or []
             param_vals = {_low(v) for v in values.values() if v}
             good: list[tuple[str, str, str, str]] = []
             seen: set[tuple[str, str, str, str]] = set()

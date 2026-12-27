@@ -95,7 +95,7 @@ def test_an_early_answer_is_not_used_when_the_page_says_anything_else_by_then(tm
 
 
 def test_a_row_is_known_by_a_cell_that_is_not_its_first(tmp_path, shop, page):  # noqa: F811
-    rows = "".join(f"<tr><td>[img]</td><td><a href='/{n}'>{n}</a></td><td>2024</td><td>{size}</td><td>{about}</td></tr>"
+    rows = "".join(f"<tr><td><img src=data:, width=16 height=16></td><td><a href='/{n}'>{n}</a></td><td>2024</td><td>{size}</td><td>{about}</td></tr>"
                    for n, size, about in (("CHANGES", "711K", ""), ("LICENSE", "16K", ""), ("app.tar.xz", "5.3M", "Source Code"), ("NEWS", "16K", "The LICENSE")))
     page("/files", f"<h1>Files</h1><table><tr><th></th><th>Name</th><th>Date</th><th>Size</th><th>Description</th></tr>{rows}</table>")
     sizes = {"CHANGES": "711K", "LICENSE": "16K", "app.tar.xz": "5.3M", "NEWS": "16K"}
@@ -317,6 +317,41 @@ def test_a_place_that_the_task_names_in_part_is_not_forgotten(tmp_path, shop, pa
         return {**result(right[name], next(x.replace("\t", " ") for x in rows_said if name in x and "Portland" in x)), "params": [f"product={name}"]}
     rows_said = [x.replace(",", "\t") for x in rows]
     ask_each(eng(tmp_path, Model(say, 0)), f"{shop.url}/stores", "In Portland, what is the price of product {}?", right)
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_a_caption_that_two_tables_share_names_neither(tmp_path, shop, page, flip):  # noqa: F811
+    said = lambda *rows: table("Product,Price,List Price", *rows).replace("<table>", "<table><caption>Retail prices</caption>")  # noqa: E731
+    parts = ["<h2>Canada</h2>" + said("Kettle,$30,$30", "Toaster,$45,$55"), "<h2>United States</h2>" + said("Kettle,$30,$50", "Toaster,$99,$110")]
+    page("/shared", "".join(parts[::-1] if flip else parts))
+    right = {"Kettle": "$30", "Toaster": "$45"}
+    ask_each(eng(tmp_path, reads(right, "Canada")), f"{shop.url}/shared", "In the Canada retail prices table, what is the price of product {}?", right)
+
+
+@pytest.mark.parametrize("last", [False, True])
+@pytest.mark.parametrize("place,here,other,more", [("NY", "NY Downtown", "CA Downtown", "Department"), ("the UK", "UK London", "US Chicago", "Department"),
+                                                   ("Retail", "Retail South", "Wholesale", "Retail category"), ("OR", "OR Bend", "ME Bath", "Department")])
+def test_a_place_of_two_letters_is_not_forgotten(tmp_path, shop, page, last, place, here, other, more):  # noqa: F811
+    rows = [(here, "Kettle", "$30"), (here, "Toaster (new)", "$45"), (other, "Toaster", "$99")]
+    page("/places", "<h2>Inventory</h2>" + (table(f"Product,Price,Store,{more}", *(f"{b},{c},{a},x" for a, b, c in rows)) if last
+                                            else table(f"Store,Product,Price,{more}", *(f"{a},{b},{c},x" for a, b, c in rows))))
+    right = {"Kettle": "$30", "Toaster": "$45"}
+    ask_each(eng(tmp_path, reads(right)), f"{shop.url}/places", "In " + place + ", what is the price of product {}?", right)
+
+
+@pytest.mark.parametrize("heads,cells", [("<th>Currency</th><th hidden>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td hidden>1.08</td><td>1.05</td><td>1.12</td>"),
+                                         ("<th>Currency</th><th hidden>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td>1.08</td><td hidden>1.05</td><td>1.12</td>"),
+                                         ("<th>Currency</th><th>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td></td><td>1.05</td><td>1.12</td>"),
+                                         ("<th>Currency</th><th colspan=2>Mid</th><th>Buy</th>", "<td>EUR</td><td>1</td><td>1.05</td><td>1.12</td>")])
+def test_a_row_is_shown_only_when_each_value_stands_under_its_head(tmp_path, shop, page, heads, cells):  # noqa: F811
+    page("/fx", "".join(f"<p>Paragraph {n}: Daily currency exchange information applicable to all retail and corporate customers.</p>" for n in range(62))
+         + f"<h2>Banknotes</h2><table><tr>{heads}</tr><tr>{cells}</tr></table>")
+    web = Web(f"{shop.url}/fx", fresh=True)
+    tab = Tab(web, f"{shop.url}/fx")
+    tab.asks = "What is the buying rate for EUR?"
+    said = render_observation(tab.observe())
+    web.close()
+    assert ("Currency | Buy | Sell):\nEUR 1.05 1.12" in said) if cells.startswith("<td>EUR</td><td hidden") else "ROW OF THE TABLE" not in said
 
 
 def test_a_row_further_down_is_shown_under_the_heads_of_its_own_table(tmp_path, shop, page):  # noqa: F811

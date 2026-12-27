@@ -325,6 +325,7 @@ class BrowserThread:
             self._spare_browser = browser
         if len(self._spare_fresh) >= 1:
             return
+        ctx = None
         try:
             ctx = browser.new_context(
                 user_agent=_browser_ua(browser), viewport={"width": 1280, "height": 1600}, **self.choice.window(),
@@ -334,7 +335,9 @@ class BrowserThread:
             page = ctx.new_page()
             self._spare_fresh.append((ctx, page))
         except Exception:  # noqa: BLE001
-            pass
+            if ctx is not None:  # half made: it is of no use, and would stay open
+                with contextlib.suppress(Exception):
+                    ctx.close()
 
     def _take_fresh(self, browser):
         """Claim a never-visited disposable (context, page) if one is ready on this browser; never reused."""
