@@ -105,11 +105,6 @@ _ADVERTS = re.compile(r"(?:^|\.)(?:doubleclick\.net|googlesyndication\.com|adnxs
                       r"|rubiconproject\.com|pubmatic\.com|openx\.net|casalemedia\.com|adsrvr\.org|3lift\.com|bidswitch\.net"
                       r"|smartadserver\.com|taboola\.com|outbrain\.com|sharethrough\.com|connatix\.com|indexww\.com)$", re.I)
 
-# Avoid loading third-party visitor counters in anonymous reads. Tag manager
-# containers can run application code, so match the analytics library only.
-_COUNTERS = re.compile(r"^(?:[^/]+\.)?(?:(?:google-analytics\.com|analytics\.google\.com|clarity\.ms|hotjar\.com|"
-                       r"scorecardresearch\.com|quantserve\.com)/|googletagmanager\.com/gtag/js$)", re.I)
-
 
 def public_addresses(host: str, port: int = 443, private_ok: bool = False) -> list[str]:
     """IPv4 addresses of ``host``, all public unless ``private_ok``; anything else is refused."""
@@ -712,12 +707,7 @@ def _guard_for(web: Web, refused: list | None = None):
                     web.unseen.add(request.url)
                 return route.abort()
             web.unseen.discard(request.url)
-        at = urlsplit(request.url)
-        if _ADVERTS.search(at.hostname or "") and _other_site(request):
-            return route.abort()
-        if (kind in ("script", "fetch", "xhr") and request.method == "GET" and not web._approved
-                and not (web.pictures or web._state or getattr(web, "basic", None)) and at.hostname not in web._named
-                and _COUNTERS.search((at.hostname or "") + at.path) and _other_site(request)):
+        if _ADVERTS.search(urlsplit(request.url).hostname or "") and _other_site(request):
             return route.abort()
         if request.url.startswith(("http:", "https:")):
             try:

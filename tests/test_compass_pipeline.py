@@ -81,54 +81,6 @@ def test_observe_readonly_never_mutates_dom_marks_or_leases(tmp_path, shop, page
         web.close()
 
 
-def test_opening_plan_is_rechecked_and_both_calls_are_metered(tmp_path, shop, page):  # noqa: F811
-    page("/quote", "<h1>Today's book price</h1><p id=p>Price: $31</p><script>void 0</script>")
-    url = f"{shop.url}/quote"
-    observed = []
-    original = Tab._observe_on
-
-    def change_after_snapshot(tab, browser, *, mark=True):
-        snap = original(tab, browser, mark=mark)
-        if not mark:
-            browser.evaluate("document.getElementById('p').innerText = 'Price: $99'")
-        return snap
-
-    def complete(**kw):
-        price = "$99" if "Price: $99" in kw["messages"][0]["content"] else "$31"
-        observed.append(price)
-        return {"json": {"then": {"answer": price, "evidence": f"Price: {price}", "params": []}}, "usd": 0.01}
-
-    eng = _eng(tmp_path, complete)
-    try:
-        with patch.object(Tab, "_observe_on", change_after_snapshot):
-            result = eng.act("What is today's book price?", url, fallback=False)
-        assert result.ok and result.answer == "$99" and "$99" in result.evidence[0].snippet
-        assert sorted(observed) == ["$31", "$99"] and result.model_calls == 2 and result.usd == 0.02
-        assert not result.metadata["trace"]["turns"][0].get("spec_hit")
-        observed.clear()
-        result = eng.act("What is today's book price?", url, fallback=False)
-        assert result.ok and result.answer == "$31" and not observed
-    finally:
-        eng.close()
-
-
-def test_opening_plan_matches_only_on_a_public_read(tmp_path, shop, page):  # noqa: F811
-    page("/price", "<h1>Today's book price</h1><p>Price: $31</p><script>void 0</script>")
-    url = f"{shop.url}/price"
-
-    def complete(**kw):
-        return {"json": {"then": {"answer": "$31", "evidence": "Price: $31", "params": []}}}
-
-    eng = _eng(tmp_path, complete)
-    try:
-        for approved in (False, True):
-            result = eng.act("What is today's book price?", url, fallback=False, learn=False, commit_approved=approved)
-            assert result.ok and result.model_calls == 1
-            assert bool(result.metadata["trace"]["turns"][0].get("spec_hit")) == (not approved)
-    finally:
-        eng.close()
-
-
 def test_pipelined_next_turn_overlaps_settle_wait_and_hits_on_unchanged_page(tmp_path, shop, page):  # noqa: F811
     """When a page is readable at 0.25s while a slow background XHR keeps settle() waiting ~1.2s, turn 2's LLM call
     overlaps with settle() and reuses the speculative reply (spec_hit=True)."""

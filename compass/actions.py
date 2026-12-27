@@ -22,7 +22,6 @@ stored, and are blanked in traces.
 from __future__ import annotations
 
 import contextlib
-import functools
 import hashlib
 import json
 import re
@@ -1658,8 +1657,7 @@ class Tab:
     Elements inside visible child frames are listed and acted on like the rest, each spec naming its frame.
     """
 
-    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False,
-                 opening: Callable[[Tab, dict[str, Any]], None] | None = None, words: list[str] | None = None):
+    def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False):
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
@@ -1704,7 +1702,7 @@ class Tab:
         self.chose_in = ""  # the control whose own list an option was last picked from
         self.day_in = ""  # the control whose calendar a day was last picked in
         self._pending: list[Any] = []  # tabs opened by the page, not yet moved to
-        self.words: list[str] = words or []  # on a crowded page the controls the task names are listed
+        self.words: list[str] = []  # what the task is about: on a crowded page the controls it names are listed
         self._idx_frame: dict[int, Any] = {}  # element number -> its frame, from the last look
         self._marks: dict[str, Any] = {}  # mark -> the frame of the element resolve marked with it
         self._visual_leases: list[VisualLease] = []  # live leases for canvas/svg regions from last observe()
@@ -1716,7 +1714,7 @@ class Tab:
             ctx = self.session._own_context or self.session._tab.context
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
-        self.settle(most_s=6.0, quiet_ms=300, on_still=functools.partial(opening, self) if opening else None)
+        self.settle(most_s=6.0, quiet_ms=300)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
             with contextlib.suppress(Exception):
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
@@ -2266,21 +2264,19 @@ class Tab:
                     pass  # as when the page is blank
                 elif leaving:
                     pass  # the site has not answered yet
-                else:
-                    loading = busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site)
-                    if not loading and ((t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms) or (
-                            plain and (not was or was[3] != now_sig[3] or t > since))):
-                        self._was = now_sig or self._was
-                        return str(now_sig[0]) if now_sig else str(tab.url or "")
-                    if on_still is not None and not speculated and not self._pending:
-                        # Before the first step, overlap the quiet window only after
-                        # same-site data arrives. Do not shorten the window itself.
-                        ready = still >= STILL_S if was else (
-                            still >= 0.08 and now_sig and now_sig[1] and busy is not None and not busy.loading(site))
-                        if ready:
-                            speculated = True
-                            with contextlib.suppress(Exception):
-                                on_still(self._observe_on(tab, mark=False))
+                elif busy and still < (0.3 if brisk else 2.5) and busy.loading("" if still < 1.5 else site):
+                    if on_still is not None and not speculated and still >= STILL_S and not self._pending:
+                        speculated = True
+                        with contextlib.suppress(Exception):
+                            on_still(self._observe_on(tab, mark=False))
+                elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms) or (
+                        plain and (not was or was[3] != now_sig[3] or t > since)):
+                    self._was = now_sig or self._was
+                    return str(now_sig[0]) if now_sig else str(tab.url or "")
+                elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
+                    speculated = True
+                    with contextlib.suppress(Exception):
+                        on_still(self._observe_on(tab, mark=False))
                 tab.wait_for_timeout(16 if plain else 50)
             return str(tab.url or "")
         cur_u = self.on(work)
