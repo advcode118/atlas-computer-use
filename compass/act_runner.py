@@ -2259,9 +2259,12 @@ class ActionRunner:
         where the one for Emil Sutovsky had found him alone, and "Results for Nigel Short" may head a list with only Nadia."""
         # Exact pointers for different names can share the same route. The recorded cell
         # belongs to the seed, not necessarily this name, even if it hasn't moved.
-        if exact and (way := spec.get("beside")) and spec.get("row") and way["param"] not in acting_params({**skill, "answer": {}}):
+        way = spec.get("beside") or {}
+        if exact and way and (spec.get("row") or way.get("caseSensitive")) and way["param"] not in acting_params({**skill, "answer": {}}):
             exact = False
         got = ActionRunner._read_in(tab, spec, skill, text, values, by_position, exact, before, old)
+        if got[0] and way.get("caseSensitive") and got[0] != tab.read_beside(str(values.get(way["param"]) or ""), fill_in(way, values)):
+            return None, "", ""  # a case-insensitive pattern must not override an absent or ambiguous exact spelling
         if spec.get("over") and got[2] in ("line", "position") and not (
                 _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
             return None, "", ""  # not under the words of the task that it stood under
@@ -2372,6 +2375,8 @@ class ActionRunner:
                 return got, said, "card"
         if spec.get("newest"):  # an older one by the same name further down is no answer
             return (*top, "line") if (top := on_top(spec, text, values)) and (exact or by_position) else (None, "", "")
+        if (spec.get("beside") or {}).get("caseSensitive") and not skill.get("steps"):
+            answer = None  # the line matcher folds case; let the row lookup below choose the cell
         if spec.get("kind") == "pattern" and answer is not None:
             way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
             # the value steers no step, it only names the card the answer is in: each card has such a line

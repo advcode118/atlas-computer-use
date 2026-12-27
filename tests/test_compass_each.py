@@ -87,6 +87,33 @@ def test_named_cell_keeps_the_full_line_as_proof_when_the_seed_is_elsewhere(tmp_
         assert "Elm Express" in other.evidence[0].snippet
 
 
+def test_row_labels_distinguished_by_case_never_bind_to_a_sibling_position(tmp_path, site):  # noqa: F811
+    stock = [("West Tray", "west_tray"), ("West TRAY", "bulk_west"), ("East Tray", "single_east"), ("East TRAY", "bulk_east")]
+
+    def products(*_):
+        return "<table><thead><tr><th>ID</th><th>Package</th><th>SKU</th></tr></thead><tbody>" + "".join(
+            f"<tr><td>{i}</td><td>{name}</td><td><code>{sku}</code></td></tr>"
+            for i, (name, sku) in enumerate(stock)) + "</tbody></table>"
+
+    url = site(products).url + "/"
+    task = "What SKU is listed for {package}?"
+    actor = Actor([{"done": True, "answer": "west_tray", "evidence": "0 West Tray west_tray",
+                    "params": {"package": "West Tray"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        # Each batch deduplicates its inputs case-insensitively.
+        got = eng.act_each(task, ["West Tray", "East Tray"], url)
+        got += eng.act_each(task, ["West TRAY", "East TRAY"], url, saved_only=True)
+        assert [r.answer for r in got] == ["west_tray", "single_east", "bulk_west", "bulk_east"]
+        assert sum(r.model_calls for r in got) == 1
+        stock.reverse()
+        stock.remove(("West Tray", "west_tray"))
+        stock.append(("East TRAY", "discontinued"))
+        missing, ambiguous = eng.act_each(task, ["West Tray", "East TRAY"], url, saved_only=True)
+        moved, = eng.act_each(task, ["East Tray"], url, saved_only=True)
+        assert not missing.ok and not ambiguous.ok
+        assert moved.answer == "single_east" and "East Tray" in moved.evidence[0].snippet
+
+
 def test_same_value_in_other_rows_does_not_disqualify_a_named_cell(tmp_path, site):  # noqa: F811
     stock = [("Red Widget", "17"), ("Blue Widget", "29"), ("Green Widget", "29")]
 

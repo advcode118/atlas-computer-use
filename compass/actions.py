@@ -750,8 +750,11 @@ _BESIDE = _LABEL + r"""
     const as = [...new Set(alsoCalled(v).flatMap(x => plainAll(x)))]; return as.length ? as : lastFirst(v).flatMap(x => plainAll(x)); };
   const nameWith = (t, v) => { const i = low(t).indexOf(low(v)); return low(t).slice(0, i) + '{}' + low(t).slice(i + low(v).length); };
   const up = (e, k) => { while (e && k-- > 0) e = e.parentElement; return e; };
-  const read = (v, b) => { const got = new Set(); for (const l of labels(v, b.name)) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
+  const read = (v, b) => { const got = new Set(); let named = labels(v, b.name);
+    if (b.caseSensitive) { named = named.filter(l => norm(l.innerText) === norm(v)); if (named.length !== 1) return null; }
+    for (const l of named) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
+      if (b.caseSensitive && (A.tagName !== 'TR' || f.length !== 1 || f[0].closest('tr') !== A || !vis(f[0]))) return null;
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
@@ -761,7 +764,8 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
   const ans = plainAll(answer); const exact = labels(value);
   const part = exact.length || norm(value).length < 2 ? [] : written(t => low(t) !== low(value) && holds(t, value) && !holds(t, answer)).filter(([t]) => /\p{L}{3}/u.test(low(t).replace(low(value), '')));
   for (const [t, l] of [...exact.map(e => ['', e]), ...part]) { let A = l, k = 0;
-    while (A && A !== document.body && k < 8) { A = A.parentElement; k++; if (!A || (A.innerText || '').length > 1500) break;
+    // Never climb out of a named data row and learn another row's absolute position.
+    while (A && A !== document.body && A.tagName !== 'TR' && k < 8) { A = A.parentElement; k++; if (!A || (A.innerText || '').length > 1500) break;
       const here = ans.filter(x => A.contains(x)); if (!here.length) continue; if (here.length > 1) break;
       const parts = []; for (let e = here[0]; e !== A; e = e.parentElement) { let x = e.tagName.toLowerCase();
         const cls = [...e.classList].filter(c => !/\d|^(active|selected|hover|focus|open|show)$/i.test(c)).slice(0, 2);
@@ -773,6 +777,10 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
           const top = row && [...row.closest('table').rows].find(x => x.children.length === row.children.length); b.head = top && top !== row ? norm(top.children[n].innerText).slice(0, 60) : ''; } }
+      if (!t && A.tagName === 'TR' && exact.some(x => low(x.innerText) === low(value) && norm(x.innerText) !== norm(value))) {
+        if (norm(l.innerText) !== norm(value)) break;
+        b.caseSensitive = true;
+      }
       if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;
 }"""
@@ -827,7 +835,10 @@ _WHOSE = r""" const wordsIn = x => low(x).normalize("NFD").replace(/\p{M}/gu, ""
 """
 WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, all_ = Object.values(values), e = get(el.sel) || el.short && get(el.short); if (!e) return out;
   for (const [n, v] of Object.entries(values)) { if (!wordsIn(v).length) continue;
+    // A code like red_box shares the words of "Red Box". Prefer the actual label in a separate cell.
+    const row = e.closest('tr'), label = row && saysAll(e, v) && [...row.cells].find(c => !c.contains(e) && vis(c) && norm(c.innerText) === norm(v));
     for (let A = e, k = 0; A && A !== document.body && k <= 8 && (A.innerText || '').length <= 1500; A = A.parentElement, k++) { if (!saysAll(A, v)) continue;
+      if (label && !A.contains(label)) continue;
       const all = spots(A, v), own = all.filter(x => !echo(x) && (exactOrder(x, v) || together(x, v))); if (!own.length) { out[n] = null; continue; }
       if (k > 4 && titled(v, true)) { out[n] = null; break; }
       const best = own.some(x => only(x, v)) ? own.filter(x => only(x, v)) : own, x = best.filter(x => isBefore(x, e)).pop() || best[0];  // the film "Whiplash", not its maker "Whiplash LLC"
