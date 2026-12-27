@@ -2375,14 +2375,20 @@ class ActionRunner:
                 return got, said, "card"
         if spec.get("newest"):  # an older one by the same name further down is no answer
             return (*top, "line") if (top := on_top(spec, text, values)) and (exact or by_position) else (None, "", "")
-        if (spec.get("beside") or {}).get("caseSensitive") and not skill.get("steps"):
-            answer = None  # the line matcher folds case; let the row lookup below choose the cell
+        named_cell = None
+        if answer is not None and (way := spec.get("beside")) and way.get("caseSensitive") and not skill.get("steps"):
+            # Keep the full line as proof when it agrees, but not a case-folded sibling or an adjacent cell.
+            named_cell = tab.read_beside(str(values.get(way["param"]) or ""), fill_in(way, values))
+            if not named_cell:
+                return None, "", ""
+            if answer != named_cell:
+                answer = None
         if spec.get("kind") == "pattern" and answer is not None:
             way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
             # the value steers no step, it only names the card the answer is in: each card has such a line
             only = bool(way) and way["param"] not in acting | gaps(spec.get("pre"), spec.get("post"))
             if not alike and (exact or not (only or spec.get("row"))):
-                own = _low(tab.read_beside(str(values.get(way["param"]) or ""), way)) if way and not exact else ""
+                own = _low(named_cell or tab.read_beside(str(values.get(way["param"]) or ""), way)) if way and not exact else ""
                 if own and own not in _low(line) and _low(answer) not in own:
                     return None, "", ""  # the card of what the task names says something else than this line does
                 # Both the line and the named cell agree. Other rows can legitimately
@@ -2416,7 +2422,7 @@ class ActionRunner:
                 return None, "", ""
         way = fill_in(spec.get("beside"), values) if spec.get("beside") else None
         if way and not rows - {way["param"]}:  # in the card or row of what the task names
-            value = in_place(fresh(tab.read_beside(str(values.get(way["param"]) or ""), way)), row=True)
+            value = in_place(fresh(named_cell or tab.read_beside(str(values.get(way["param"]) or ""), way)), row=True)
             if value:
                 return value, value, "beside"
             if way["param"] not in acting:
@@ -3905,6 +3911,13 @@ class ActionRunner:
                         key=lambda x: x[1]["up"] + x[1]["rel"].count(" > "), default=None)
         if near_name:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
+            # A flattened evidence line can include the next cell when a previously empty column fills in.
+            way = answer_spec["beside"]
+            if column := way.get("column"):
+                if not out.get("recorded") and not under and not got.get("cross") and names_it(column, task, params):
+                    way["caseSensitive"] = True
+                else:
+                    way.pop("column")
             if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
         if got.get("cross") and not under and set(got["cross"].values()) <= set(params):

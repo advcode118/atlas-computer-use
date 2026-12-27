@@ -755,6 +755,7 @@ _BESIDE = _LABEL + r"""
     for (const l of named) { const A = up(l, b.up); if (!A || A === document.documentElement) continue;
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
       if (b.caseSensitive && (A.tagName !== 'TR' || f.length !== 1 || f[0].closest('tr') !== A || !vis(f[0]))) return null;
+      if (b.column && (f.length !== 1 || headOf(f[0]) !== b.column || norm(f[0].closest('td').innerText) !== norm(f[0].innerText))) return null;
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
@@ -777,9 +778,10 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
           const top = row && [...row.closest('table').rows].find(x => x.children.length === row.children.length); b.head = top && top !== row ? norm(top.children[n].innerText).slice(0, 60) : ''; } }
-      if (!t && A.tagName === 'TR' && exact.some(x => low(x.innerText) === low(value) && norm(x.innerText) !== norm(value))) {
-        if (norm(l.innerText) !== norm(value)) break;
-        b.caseSensitive = true;
+      if (!t && A.tagName === 'TR' && norm(l.innerText) === norm(value)) {
+        const column = headOf(here[0]);
+        if (column && column.length <= 60 && !/\d/.test(column) && norm(here[0].closest('td').innerText) === norm(answer)) b.column = column;
+        if (exact.some(x => low(x.innerText) === low(value) && norm(x.innerText) !== norm(value))) b.caseSensitive = true;
       }
       if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;

@@ -87,6 +87,27 @@ def test_named_cell_keeps_the_full_line_as_proof_when_the_seed_is_elsewhere(tmp_
         assert "Elm Express" in other.evidence[0].snippet
 
 
+def test_named_column_does_not_absorb_a_new_note_or_follow_a_moved_header(tmp_path, site):  # noqa: F811
+    headers = ["Product", "Region", "Weight", "Note"]
+
+    def products(*_):
+        return "<table><tr>" + "".join(f"<th>{h}</th>" for h in headers) + "</tr>" + (
+            "<tr><td>Oak</td><td>North</td><td>10 kg</td><td></td></tr>"
+            "<tr><td>Maple</td><td>North</td><td>14 kg</td><td>Free delivery</td></tr></table>")
+
+    url = site(products).url + "/"
+    task = "What weight is listed for {product}?"
+    actor = Actor([{"done": True, "answer": "10 kg", "evidence": "Oak North 10 kg", "params": {"product": "Oak"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        first, second = eng.act_each(task, ["Oak", "Maple"], url)
+        assert first.learned and second.answer == "14 kg" and not second.model_calls
+        again, = eng.act_each(task, ["Maple"], url, saved_only=True)
+        assert again.answer == "14 kg" and "Maple" in again.evidence[0].snippet
+        headers[2:] = ["Note", "Weight"]
+        moved, = eng.act_each(task, ["Maple"], url, saved_only=True)
+        assert not moved.ok
+
+
 def test_row_labels_distinguished_by_case_never_bind_to_a_sibling_position(tmp_path, site):  # noqa: F811
     stock = [("West Tray", "west_tray"), ("West TRAY", "bulk_west"), ("East Tray", "single_east"), ("East TRAY", "bulk_east")]
 
