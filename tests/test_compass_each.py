@@ -70,6 +70,23 @@ def test_exact_repeats_still_follow_the_named_row(tmp_path, site):  # noqa: F811
         assert not missing.ok and other.answer == "94" and not (missing.model_calls or other.model_calls)
 
 
+def test_named_cell_keeps_the_full_line_as_proof_when_the_seed_is_elsewhere(tmp_path, site):  # noqa: F811
+    def schedule(*_):
+        return "<table><thead><tr><th>Service</th><th>Platform</th><th>Arrival</th></tr></thead><tbody>" + "".join(
+            f"<tr><td><a href='#'>{route}</a></td><td>West Hall</td><td>{time}</td></tr>"
+            for route, time in [("Pine Local", "10:45"), ("Pine Express", "10:45"), ("Elm Local", "14:15"),
+                                ("Elm Express", "14:15")]) + "</tbody></table>"
+
+    url = site(schedule).url + "/"
+    task = "What time does {service} arrive?"
+    actor = Actor([{"done": True, "answer": "10:45", "evidence": "Pine Express West Hall 10:45",
+                    "params": {"service": "Pine Express"}}])
+    with closing(_eng(tmp_path, actor)) as eng:
+        seed, other = eng.act_each(task, ["Pine Express", "Elm Express"], url)
+        assert seed.learned and other.answer == "14:15" and not other.model_calls
+        assert "Elm Express" in other.evidence[0].snippet
+
+
 def test_same_value_in_other_rows_does_not_disqualify_a_named_cell(tmp_path, site):  # noqa: F811
     stock = [("Red Widget", "17"), ("Blue Widget", "29"), ("Green Widget", "29")]
 

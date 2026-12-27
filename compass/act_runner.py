@@ -2276,7 +2276,9 @@ class ActionRunner:
         # the line says whose it is in the same words as when it was learned, and nothing else
         pre, post = str(spec.get("pre") or ""), str(spec.get("post") or "")
         line = set()
-        if got[2] == "line":
+        # A named cell can corroborate a full pattern line. Keep that line's
+        # ownership proof: the seed selector may point to a different row.
+        if got[2] == "line" or (got[2] == "beside" and got[1] != got[0]):
             if re.search(r"\}(?: \w+[^{}]*|:) $", pre) and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0])):
                 line |= set(re.findall(r"\{(\w+)\}", pre))
             if re.search(r"^ \w+[^{}]*\{", post) and _low(got[1]) == _low(fill_in(pre, values) + got[0] + fill_in(post, values)):
