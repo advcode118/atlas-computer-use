@@ -475,7 +475,7 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
   const text = pageText();
   const hasDialog = every('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]').some(vis);
   const chromeEls = hasDialog ? [] : [...document.querySelectorAll('header,nav,footer,[role=banner],[role=navigation],[role=contentinfo]')].filter(
-    e => vis(e) && !closestDeep(e, 'main,article,section,aside,form,dialog,[role=main],[role=dialog],[role=alertdialog],[aria-modal=true],[role=alert]') && !e.querySelector('main,[role=main],[role=alert]')
+    e => vis(e) && !closestDeep(e, 'main,article,section,aside,form,dialog,[role=main],[role=dialog],[role=alertdialog],[aria-modal=true],[role=alert],[role=status],[aria-live]') && !e.querySelector('main,[role=main],[role=alert],[role=status],[aria-live]')
   );
   const chrome_text = chromeEls.map(e => (e.innerText || '').trim()).filter(Boolean).join('\n');
   const screen = [];  // what a scroll brought into view
@@ -764,10 +764,26 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
       if (low(read(value, b)) === low(answer)) return b; break; } }
   return null;
 }"""
-# A cell known by what heads its row and its column: [cell, row's words, column's words] for every table, spans counted.
+# A cell known by what heads its row and its column: [cell, row's words, column's words, tableSig, rowIndex] for every table, spans counted.
 _CELLS = r"""
   const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
   const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
+  const tableSig = (t, grid, heads) => {
+    const cap = t.querySelector(':scope > caption');
+    let label = cap ? plain(cap.innerText) : plain(t.getAttribute('aria-label') || '');
+    if (!label) {
+      let cur = t;
+      for (let hops = 0; cur && cur !== document.body && hops < 4; hops++, cur = cur.parentElement) {
+        for (let p = cur.previousElementSibling; p; p = p.previousElementSibling) {
+          if (p.matches('h1,h2,h3,h4,h5,h6,[role=heading]') && vis(p)) { label = plain(p.innerText).slice(0, 80); break; }
+          if (p.matches('table,[role=table],[role=grid]')) break;
+        }
+        if (label) break;
+      }
+    }
+    const hdrs = grid.filter((_, i) => heads[i]).flat().filter(Boolean).map(e => plain(e.innerText)).filter(Boolean);
+    return (label || '') + '|' + [...new Set(hdrs)].slice(0, 12).join(',');
+  };
   const cells = () => { const out = [];
     for (const t of every('table,[role=table],[role=grid]').filter(vis).slice(0, 40)) {
       const rows = [...t.querySelectorAll('tr,[role=row]')].filter(r => r.closest('table,[role=table],[role=grid]') === t).slice(0, 400), grid = rows.map(() => []);
@@ -777,16 +793,27 @@ _CELLS = r"""
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) grid[y + j][x + i] = c; x += w; } });
       const head = c => c && c.matches('th,[role=columnheader],[role=rowheader]');
       const heads = rows.map((r, y) => y === 0 || !!r.closest('thead') || grid[y].length > 1 && grid[y].every(head));
-      grid.forEach((row, y) => { if (heads[y]) return; row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
-        const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
-        const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
-        out.push([c, left, over]); }); }); }
+      const sig = tableSig(t, grid, heads);
+      grid.forEach((row, y) => { if (heads[y]) return;
+        const rowCells = [...new Set(row.slice(1).filter(c => c && c !== row[0] && vis(c)))];
+        row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
+          const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
+          const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
+          out.push([c, left, over, sig, rowCells]); }); }); }
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
   for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && has(left, values[r]) && has(over, values[c])) return {row: r, col: c};
   return null; }"""
-READ_CROSS_JS = "([row, col]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over]) => has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
+CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer);
+  const all = cells(), tables = new Set(all.map(x => x[3])), at = all.filter(([c]) => plain(c.innerText) === want && vis(c)), names = Object.keys(values), out = [];
+  for (const [cell, left, over, sig, rowCells] of at) {
+    const dupInRow = rowCells.filter(x => x !== cell && plain(x.innerText) === want).length > 0;
+    if (dupInRow) continue;
+    for (const r of names) if (has(left, values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, tables.size > 1 ? sig : '']);
+  }
+  return out; }"""
+READ_CROSS_JS = "([row, col, sig]) => {" + _PRELUDE + _CELLS + """ const got = new Set(cells().filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(left, row) && has(over, col) && vis(c)).map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
 # in there says it. "Results for Nigel Short" only repeats the search: it says nothing about what stands under it.
@@ -1019,10 +1046,42 @@ _PLAIN = frozenset("the and for with from that this its tell what which into pag
                    "called exactly named name one all are you out how many much has have after under first list number".split())
 
 
+# Left-anchored so long uninterrupted alphanumeric strings scan in strictly O(N) linear time.
+_IDENT_RE = re.compile(r"(?<![a-z0-9-])--?[a-z0-9][a-z0-9._-]*|(?<![a-z0-9])[a-z0-9]+(?:[._-][a-z0-9]+)+")
+_COL_STOP = frozenset({"the", "of", "in", "for", "and", "or", "by", "to", "a", "an", "per"})
+
+
+def _strict_col_asked(header: str, task: str, values: dict[str, str]) -> bool:
+    """Strict fixed-column match: every significant token of ``header`` must appear in ``task`` (outside parameter values),
+    preventing a generic word like 'date' in 'Order Date' from matching 'delivery date'."""
+    h_low = _low(header)
+    if not h_low or not re.search(r"[^\W\d_]", h_low):
+        return False
+    clean_task = _low(re.sub(r"https?://\S+", " ", task))
+    for v in values.values():
+        if v:
+            clean_task = re.sub(re.escape(_low(v)), " ", clean_task)
+    if re.search(rf"(?<![^\W_]){re.escape(h_low)}s?(?![^\W_])", clean_task):
+        return True
+    h_toks = [w for w in re.findall(r"[^\W_]{2,}", h_low) if w not in _COL_STOP]
+    if not h_toks:
+        return False
+    t_toks = set(re.findall(r"[^\W_]{2,}", clean_task))
+    return all(
+        w in t_toks
+        or (w + "s") in t_toks
+        or (w.endswith("s") and len(w) > 3 and w[:-1] in t_toks)
+        for w in h_toks
+    )
+
+
 def task_words(task: str) -> list[str]:
-    """The words that say what a task is about, without its addresses and the words every task has."""
-    words = re.findall(r"[^\W_]{3,}", _low(re.sub(r"https?://\S+", " ", task)))
-    return [w for w in dict.fromkeys(words) if w not in _PLAIN][:20]
+    """The words and exact identifiers that say what a task is about, without its addresses and the words every task has."""
+    clean = _low(re.sub(r"https?://\S+", " ", task))
+    idents = [m.group(0).strip(".,;:!?)(") for m in _IDENT_RE.finditer(clean)]
+    idents = [w for w in idents if len(w) >= 2 and re.search(r"[a-z0-9]", w) and w not in _PLAIN]
+    words = re.findall(r"[^\W_]{3,}", clean)
+    return [w for w in dict.fromkeys([*idents, *words]) if w not in _PLAIN][:24]
 
 
 def _path_key(url: str) -> str:
@@ -2818,16 +2877,57 @@ class Tab:
         except Exception:  # noqa: BLE001
             return []
 
-    def cross(self, answer: str, values: dict[str, str]) -> dict | None:
-        """The two values that name the answer's row and its column in a table, when no other table says something else."""
+    def cross(self, answer: str, values: dict[str, str], task: str = "") -> dict | None:
+        """The row/column table coordinates of ``answer``, when no other visible table disagrees.
+        Supports both two-parameter (variable row + variable column) and one-parameter (variable row + task-named fixed column)."""
         try:
             got = self.on(lambda tab: tab.evaluate(CROSS_JS, [answer, values])) if len(values) > 1 else None
-            return got if got and _low(self.read_cross(values[got["row"]], values[got["col"]])) == _low(answer) else None
+            if got and _low(self.read_cross(values[got["row"]], values[got["col"]])) == _low(answer):
+                return got
+            if not values or not task:
+                return None
+            cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values])) or []
+            param_vals = {_low(v) for v in values.values() if v}
+            good: list[tuple[str, str, str]] = []
+            seen: set[tuple[str, str, str]] = set()
+            for item in cands:
+                r, h, tsig = str(item[0]), str(item[1]), str(item[2] or "")
+                key = (r, _low(h), tsig)
+                if key in seen or r not in values or not h or key[1] in param_vals:
+                    continue
+                if _strict_col_asked(h, task, values):
+                    seen.add(key)
+                    good.append((r, h, tsig))
+            if len(good) == 1:
+                r, h, tsig = good[0]
+                if _low(self.read_cross(values[r], h, tsig)) == _low(answer):
+                    return {"row": r, "col_fixed": h, **({"table": tsig} if tsig else {})}
+            return None
         except Exception:  # noqa: BLE001
             return None
 
-    def read_cross(self, row: str, col: str) -> str | None:
-        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col]))
+    def read_cross(self, row: str, col: str, table_sig: str = "") -> str | None:
+        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig]))
+
+    def table_vis_sig(self) -> list[tuple[bool, bool, bool]]:
+        """Visibility signature of all tables on the page (used to verify scroll did not switch table opacity/display)."""
+        try:
+            return [
+                (bool(a), bool(b), bool(c))
+                for a, b, c in (
+                    self.on(
+                        lambda tab: tab.evaluate(
+                            """() => [...document.querySelectorAll('table,[role=table],[role=grid]')].slice(0, 40).map(t => {
+                              const s = getComputedStyle(t);
+                              return [s.display !== 'none' && s.visibility !== 'hidden', parseFloat(s.opacity) > 0, t.getClientRects().length > 0];
+                            })"""
+                        )
+                    )
+                    or []
+                )
+            ]
+        except Exception:  # noqa: BLE001
+            return []
 
     def stands(self, sel: str, verb: str, value: str) -> bool:
         """Is what the step would set already so: the tab that is open, the radio button or the option that is chosen?"""
@@ -3180,39 +3280,162 @@ class Tab:
 
 
 _TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
+_COMPACT_NEAR_INFO = re.compile(r"[\d$\u00a3\u20ac\u00a5@:]")
+_COMPACT_KEEP_CHROME = re.compile(
+    r"\b(?:error|fail(?:ed|ure)?|warn(?:ing)?|invalid|declined|denied|expired|overdue|alert|notice|"
+    r"free|total|subtotal|shipping|tax|discount|refund|non-?refundable|out of stock|sold out|unavailable|"
+    r"confirm|approved|pending|cancelled|canceled|cart|basket|bag|item|signed in|logged in|welcome back)\b",
+    re.I,
+)
+_COMPACT_FILE_HREF = re.compile(r"\.(?:pdf|csv|xlsx?|zip|json|xml|docx?|txt)(?:$|[?#])", re.I)
+_COMPACT_NAV_KEEP = re.compile(
+    r"^(?:next(?:\s+page)?|prev(?:ious)?(?:\s+page)?|back|continue|more|load more|show more|view all|see all|page\s+\d+|[1-9]\d?|[<>\u00ab\u00bb\u2190\u2192\u2039\u203a])$",
+    re.I,
+)
+_COMPACT_ACT_BTN = re.compile(
+    r"\b(?:order|buy|pay|checkout|remove|delete|cancel|unsubscribe|confirm|submit|send|post|apply)\b",
+    re.I,
+)
+
+
+def _match_pos(line_low: str, words: list[str]) -> int:
+    """Earliest character offset of any exact identifier (checked first) or whole-word match in ``line_low``, or -1."""
+    # Tier 1: exact compound identifiers (e.g. --item-250, item_095) always outrank generic words like "item".
+    best = -1
+    for w in words:
+        if not w or not _IDENT_RE.fullmatch(w):
+            continue
+        m = re.search(rf"(?<![\w.-]){re.escape(w)}(?![\w.-])", line_low)
+        if m and (best < 0 or m.start() < best):
+            best = m.start()
+    if best >= 0:
+        return best
+    # Tier 2: exact/plural whole plain words.
+    for w in words:
+        if not w or _IDENT_RE.fullmatch(w):
+            continue
+        rx = rf"(?<![^\W_]){re.escape(w)}s?(?![^\W_])" if len(w) == 3 else rf"(?<![^\W_]){re.escape(w)}(?![^\W_])"
+        m = re.search(rx, line_low)
+        if m and (best < 0 or m.start() < best):
+            best = m.start()
+    if best >= 0:
+        return best
+    for w in words:
+        if len(w) >= 4:
+            p = line_low.find(w)
+            if p >= 0 and (best < 0 or p < best):
+                best = p
+    return best
+
+
+def _find_header_above(lines: list[str], low: list[str], idx: int) -> int | None:
+    """Top header row of a contiguous tabular block, or nearest preceding short section heading above ``idx``."""
+    is_tabular = ("\t" in lines[idx] or " | " in lines[idx])
+    if is_tabular:
+        # Walk all the way to the FIRST contiguous tabular row (never mistake a preceding data row for the header).
+        top_tab = idx
+        for j in range(idx - 1, max(-1, idx - 401), -1):
+            raw = lines[j].strip()
+            if not raw:
+                break
+            if "\t" in raw or " | " in raw:
+                top_tab = j
+            else:
+                if top_tab == idx and len(raw) <= 80 and not raw.endswith("."):
+                    return j
+                break
+        if top_tab < idx:
+            raw = lines[top_tab].strip()
+            if len(raw) <= 160 and not re.search(r"\d{3,}", raw):
+                cols = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(" | ")) if c.strip()]
+                if len(cols) >= 2 and all(len(c) <= 40 and not re.fullmatch(r"[\d$£€.,%-]+", c) for c in cols):
+                    return top_tab
+        return None
+    for j in range(idx - 1, max(-1, idx - 36), -1):
+        raw = lines[j].strip()
+        if not raw:
+            continue
+        if len(raw) <= 80 and (j == 0 or not lines[j - 1].strip()) and not raw.endswith("."):
+            return j
+    return None
 
 
 def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
-    """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
-    the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
-    characters of menu come first."""
+    """The first ``most`` characters, then from further down the whole lines that speak of the task (exact identifiers
+    and rarer words first) with surrounding context/headers, and what a scroll brought on the screen."""
     if len(text) <= most:
         return text
-    lines = text[most:].split("\n")[1:]
+    # Include the complete line crossing ``most`` if ``most`` landed mid-line so facts past the cutoff aren't discarded.
+    if text[most - 1:most] != "\n" and text[most:most + 1] != "\n":
+        line_start = text.rfind("\n", 0, most) + 1
+        lines = text[line_start:].split("\n")
+    else:
+        lines = text[most:].split("\n")
+        if lines and not lines[0]:
+            lines = lines[1:]
     low = [_low(x) for x in lines]
     keep: dict[int, str] = {}
 
-    def add(i: int, room: int) -> int:
+    def add(i: int, room: int, *, focus: bool = False) -> int:
         if 0 <= i < len(lines) and i not in keep and low[i]:
-            keep[i] = squash(lines[i])[:600]
-            return room - len(keep[i])
+            s = squash(lines[i])
+            if len(s) <= 600:
+                piece = s
+            elif focus and len(s) <= max(600, room):
+                piece = s
+            elif focus:
+                pos = _match_pos(s.casefold(), words)
+                cap = min(600, max(240, room))
+                if pos > cap // 2:
+                    start = max(0, pos - cap // 3)
+                    piece = ("…" if start else "") + s[start:start + cap] + ("…" if start + cap < len(s) else "")
+                else:
+                    piece = s[:cap]
+            else:
+                piece = s[:600]
+            keep[i] = piece
+            return room - len(piece)
         return room
-    said: dict[str, list[int]] = {}
+
+    ident_words = [w for w in words if _IDENT_RE.fullmatch(w)]
+    plain_words = [w for w in words if not _IDENT_RE.fullmatch(w) and len(w) >= 3]
+    ident_rx = {w: re.compile(rf"(?<![\w.-]){re.escape(w)}(?![\w.-])") for w in ident_words}
+    said: dict[str, dict[int, float]] = {}
     for i, x in enumerate(low):
-        for tok in set(re.findall(r"[^\W_]{4,}", x)):
-            for w in words:
-                if tok.startswith(w) or w.startswith(tok):
-                    said.setdefault(w, []).append(i)
+        if not x:
+            continue
+        if ident_words:
+            line_idents = {m.group(0).strip(".,;:!?)(") for m in _IDENT_RE.finditer(x)}
+            for w in ident_words:
+                if w in line_idents or (w in x and ident_rx[w].search(x)):
+                    said.setdefault(w, {})[i] = 3.0
+        if plain_words:
+            toks = set(re.findall(r"[^\W_]{3,}", x))
+            if toks:
+                for w in plain_words:
+                    if len(w) == 3:
+                        if w in toks or (w + "s") in toks:
+                            said.setdefault(w, {})[i] = 1.5
+                    elif w in toks:
+                        said.setdefault(w, {})[i] = 1.5
+                    elif any(t.startswith(w) or w.startswith(t) for t in toks):
+                        said.setdefault(w, {})[i] = 1.0
     worth: dict[int, float] = {}
     for hits in said.values():
-        for i in set(hits):
-            worth[i] = worth.get(i, 0.0) + 1 / len(set(hits))
+        inv = 1.0 / len(hits)
+        for i, mult in hits.items():
+            worth[i] = worth.get(i, 0.0) + mult * inv
     brief = more < MORE_CHARS
     if brief:  # an essay about loans says every word of the task: a short line that says one is worth more
         worth = {i: v / max(1.0, len(low[i]) / 150) for i, v in worth.items()}
     room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
-    at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
+    at: list[int] = []
+    if seen:
+        for x in seen:
+            hits_idx = [n for n, y in enumerate(low) if x in y]
+            if len(hits_idx) == 1:
+                at.append(hits_idx[0])
     if at:  # from the first to the last line known to be on the screen
         part = more // 2
         for i in range(min(at), max(at) + 1):
@@ -3223,9 +3446,13 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     for i in sorted(worth, key=lambda n: (-worth[n], n)):
         if brief and keep and len(low[i]) > 300 and not _TELLS.search(lines[i]):
             continue
+        if room > 0 and not brief:
+            hdr = _find_header_above(lines, low, i)
+            if hdr is not None and hdr not in keep:
+                room = add(hdr, room)
         for k in (i, i + 1, i - 1, i + 2):
             if room > 0 and not (brief and k != i and 0 <= k < len(low) and len(low[k]) > 300):
-                room = add(k, room)
+                room = add(k, room, focus=(k == i))
     out, last = [text[:most]], -1
     for i in sorted(keep):
         if i != last + 1 or last < 0:
@@ -3267,13 +3494,83 @@ def _rows_of_days(els: list[dict]) -> dict[int, int]:
     return rows
 
 
-def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_total: int = MAX_OBSERVATION_CHARS, more: int = MORE_CHARS) -> str:
+def _compact_page_text(raw_text: str, chrome_text: str, els: list[dict[str, Any]], words: list[str]) -> str:
+    """Drop pure leading/trailing header/nav/footer boilerplate lines and repeated link-menu runs from the rendered
+    prompt view (never mutating ``obs["text"]`` and never deleting identical lines inside main content)."""
+    lines = raw_text.split("\n")
+    if chrome_text and len(raw_text) > len(chrome_text) + 40:
+        in_chrome = {_low(x) for x in chrome_text.split("\n") if _low(x)}
+
+        def _is_droppable_chrome(ln: str) -> bool:
+            low_ln = _low(ln)
+            if not low_ln:
+                return True
+            if low_ln not in in_chrome:
+                return False
+            if (
+                ln.startswith(("Box ", "Picture ", "Dialog: "))
+                or bool(_COMPACT_NEAR_INFO.search(ln))
+                or bool(_COMPACT_KEEP_CHROME.search(ln))
+                or any(w in low_ln for w in words)
+            ):
+                return False
+            return True
+
+        # Strip only contiguous header/nav prefix and footer suffix lines that belong to chrome_text,
+        # so identical lines inside <main> are NEVER removed.
+        lo, hi = 0, len(lines)
+        while lo < hi and _is_droppable_chrome(lines[lo]):
+            lo += 1
+        while hi > lo and _is_droppable_chrome(lines[hi - 1]):
+            hi -= 1
+        lines = lines[lo:hi]
+    names = {_low(e.get("name")) for e in els if e.get("role") in ("link", "radio", "checkbox", "button", "tab", "menuitem")} - {""}
+    if not names:
+        cleaned = "\n".join(lines).strip()
+        return cleaned if cleaned else raw_text
+    out: list[str] = []
+    run: list[str] = []
+
+    def end_run() -> None:
+        if sum(bool(_low(x)) for x in run) < 5 or any(
+            x.startswith(("Box ", "Picture ", "Dialog: "))
+            or bool(re.search(r"[$\u00a3\u20ac\u00a5@:]", x))
+            or bool(_COMPACT_KEEP_CHROME.search(x))
+            or any(w in _low(x) for w in words)
+            for x in run
+        ):
+            out.extend(run)
+        run.clear()
+
+    for line in lines:
+        low_ln = _low(line)
+        if not low_ln or low_ln in names:
+            run.append(line)
+        else:
+            end_run()
+            out.append(line)
+    end_run()
+    cleaned = re.sub(r"\n\s*\n\s*", "\n", "\n".join(out)).strip()
+    return cleaned if cleaned else raw_text
+
+
+def render_observation(
+    obs: dict[str, Any],
+    *,
+    max_text: int = TEXT_CHARS,
+    max_total: int = MAX_OBSERVATION_CHARS,
+    more: int = MORE_CHARS,
+    compact: bool = False,
+) -> str:
     """The page as the model sees it. What it says twice is said once: a link that is the only one of its name needs no
     neighbour to tell it apart (unless that one speaks of the task), nor an address that only spells its name again.
     Enforces a hard ``max_total`` character budget so pathological pages cannot blow up prompt tokens."""
     says = lambda x: json.dumps(x, ensure_ascii=False)  # noqa: E731
-    els, words = obs.get("els") or [], [w for w in obs.get("words") or [] if len(w) > 2]
+    els = obs.get("els") or []
+    raw_words = obs.get("words") or []
+    words = [w for w in raw_words if len(w) > 2 or _IDENT_RE.fullmatch(w)]
     alike = Counter((e["role"], _low(e.get("name"))) for e in els)
+    beside = Counter(e.get("near") for e in els) if compact else Counter()
     here = re.match(r"https?://[^/?#]+", str(obs.get("url", "")))
     head = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
     if obs.get("tabs"):
@@ -3292,32 +3589,85 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
                 for v in obs["visuals"][:4]
             )
         )
-    text = obs.get("text") or ""
-    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more) + (
-        "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
+    raw_text = obs.get("text") or ""
+    text = _compact_page_text(raw_text, str(obs.get("chrome_text") or ""), els, words) if compact else raw_text
+    text_body = excerpt(text, raw_words, max_text, obs.get("screen") or [], more) + (
+        "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(raw_text) else "")
     head_len = sum(len(x) + 1 for x in head) + 40
-    min_text_room = min(len(text_body), max(1000, max_total // 2))
-    el_budget = max(2000, max_total - head_len - min_text_room)
-    el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
-    used_el = len(el_lines[0]) + 1
-    omitted = 0
-    days, told = _rows_of_days(els), 0
-    for idx_pos, e in enumerate(els):
-        if idx_pos < told:
-            continue
+    if compact:
+        min_text_room = min(len(text_body), max(200, (max_total - head_len) // 2))
+        el_budget = max(200, max_total - head_len - min_text_room - 60)
+    else:
+        min_text_room = min(len(text_body), max(1000, max_total // 2))
+        el_budget = max(2000, max_total - head_len - min_text_room)
+    days = _rows_of_days(els)
+
+    def _about_el(e: dict[str, Any]) -> bool:
+        said = _low(f"{e.get('name') or ''} {e.get('value') or ''} {(e.get('near') or '') if e.get('role') != 'link' else ''}")
+        return any(w in said for w in words)
+
+    def _format_el(idx_pos: int, e: dict[str, Any]) -> tuple[str, int]:
         name, near, href = e.get("name") or "", e.get("near") or "", e.get("href") or ""
+        raw_href = href
         if here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", href):
             href = href[here.end():]
-        if e["role"] == "link" and len(re.findall(r"[^\W\d_]", name)) > 2 and alike[(e["role"], _low(name))] == 1:
+        role = e["role"]
+        name_low = _low(name)
+        letters = len(re.findall(r"[^\W\d_]", name))
+        unique = alike[(role, name_low)] == 1
+        about = _about_el(e) if compact else False
+        if compact:
+            href_low = _low(raw_href)
+            keep_href = (
+                about
+                or not unique
+                or letters <= 2
+                or href_low.startswith(("http", "mailto:", "tel:")) and not (here and not e.get("frame") and re.match(re.escape(here.group(0)) + r"(?=[/?#])", raw_href))
+                or "?" in href
+                or bool(_COMPACT_FILE_HREF.search(href))
+                or any(w in _low(href) for w in words)
+            )
+            if role == "link" and not keep_href:
+                href = ""
+            elif unique and re.match(r"#|javascript:", href):
+                href = ""
+            elif not unique and len(href) > 120:
+                # Keep both prefix and distinguishing tail suffix for duplicate controls.
+                href = href[:55] + "\u2026" + href[-55:]
+            elif unique and len(href) > 70 and not about:
+                href = href[:60] + "\u2026"
+            near_low = _low(near)
+            near_about = any(w in near_low for w in words)
+            drop_near = (
+                not near
+                or near_low in name_low
+                or (beside[e.get("near")] > 3 and unique and role in ("link", "button", "tab", "menuitem") and not near_about)
+                or (role == "link" and unique and len(name.strip()) >= 3 and not near_about)
+                or (
+                    role in ("button", "tab", "menuitem")
+                    and unique
+                    and len(name.strip()) >= 8
+                    and not near_about
+                    and not _COMPACT_NEAR_INFO.search(near)
+                    and not _COMPACT_ACT_BTN.search(name_low)
+                )
+            )
+            if drop_near:
+                near = ""
+            elif len(near) > 80 and not near_about:
+                near = near[:80]
+        elif role == "link" and letters > 2 and unique:
             if not any(w in _low(near) for w in words):
                 near = ""
             if _plain(name) == _plain(href.rstrip("/").rpartition("/")[2]):
                 href = ""
-        bits = [f"[{e['i']}] {e['role']}", says(name)]
+        bits = [f"[{e['i']}] {role}", says(name)]
+        skip_to = idx_pos + 1
         if row := days.get(idx_pos):
-            told, last = idx_pos + row, els[idx_pos + row - 1]
+            skip_to = idx_pos + row
+            last = els[idx_pos + row - 1]
             some = els[idx_pos + row // 2]
-            bits = [f"[{e['i']}]-[{last['i']}] {e['role']}s", f"{says(name)}, one by one up to {says(last.get('name') or '')} (so [{some['i']}] is {says(some.get('name') or '')})"]
+            bits = [f"[{e['i']}]-[{last['i']}] {role}s", f"{says(name)}, one by one up to {says(last.get('name') or '')} (so [{some['i']}] is {says(some.get('name') or '')})"]
             near = ""
         if e.get("type") and e["type"] not in ("text", "submit", "button"):
             bits.append(f"type={e['type']}")
@@ -3327,14 +3677,20 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             bits.append(f"(one box for the whole {e['parts']}: fill it with all of it)")
         if e.get("list"):
             bits.append("(opens a list: choose from it)")
-        if near and _low(near) != _low(name):
+        if near and _low(near) != name_low:
             bits.append(f"near {says(near)}")
         if "value" in e and e["value"] != "":
             bits.append(f"value={says(e['value'])}")
         if "checked" in e:
             bits.append("checked" if e["checked"] else "unchecked")
         if e.get("options"):
-            bits.append("options=" + says(e["options"][:12]) + (f" ({e['many']} in all)" if e.get("many", 0) > len(e["options"][:12]) else ""))
+            opts = e["options"]
+            if compact and len(opts) > 12 and words:
+                matched = [x for x in opts if any(w in _low(x) for w in words)]
+                shown_opts = list(dict.fromkeys([*matched, *opts]))[:12]
+            else:
+                shown_opts = opts[:12]
+            bits.append("options=" + says(shown_opts) + (f" ({e['many']} in all)" if e.get("many", 0) > len(shown_opts) else ""))
         if href:
             bits.append(f"href={href}")
         if e.get("disabled"):
@@ -3347,21 +3703,67 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             bits.append("in dialog")
         if e.get("frame"):
             bits.append(f"in frame {says(e['frame'])}")
-        line = " ".join(bits)[:2000]
-        if used_el + len(line) + 1 > el_budget and idx_pos > 0:
-            omitted = len(els) - idx_pos
-            break
-        el_lines.append(line)
-        used_el += len(line) + 1
+        return " ".join(bits)[:2000], skip_to
+
+    el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
+    used_el = len(el_lines[0]) + 1
+    omitted = 0
+    if not compact:
+        told = 0
+        for idx_pos, e in enumerate(els):
+            if idx_pos < told:
+                continue
+            line, told = _format_el(idx_pos, e)
+            if used_el + len(line) + 1 > el_budget and idx_pos > 0:
+                omitted = len(els) - idx_pos
+                break
+            el_lines.append(line)
+            used_el += len(line) + 1
+    else:
+        formatted: list[tuple[int, dict[str, Any], str]] = []
+        told = 0
+        for idx_pos, e in enumerate(els):
+            if idx_pos < told:
+                continue
+            line, told = _format_el(idx_pos, e)
+            formatted.append((idx_pos, e, line))
+        # Prioritize dialogs -> task-relevant -> main-page controls & pagination -> remaining chrome links,
+        # while always emitting kept controls in original page order with exact [i] indices.
+        ranked = sorted(
+            range(len(formatted)),
+            key=lambda k: (
+                not formatted[k][1].get("in_dialog"),
+                not _about_el(formatted[k][1]),
+                bool(formatted[k][1].get("chrome"))
+                and formatted[k][1].get("role") in ("link", "button", "img")
+                and not _COMPACT_NAV_KEEP.match(_low(formatted[k][1].get("name"))),
+                k,
+            ),
+        )
+        chosen: set[int] = set()
+        for k in ranked:
+            line = formatted[k][2]
+            if used_el + len(line) + 1 > el_budget and chosen:
+                continue
+            chosen.add(k)
+            used_el += len(line) + 1
+        omitted = len(formatted) - len(chosen)
+        for k in sorted(chosen):
+            el_lines.append(formatted[k][2])
     if omitted:
         el_lines.append(f"…({omitted} more element(s) omitted for prompt budget)")
     out = [*head, *el_lines, "PAGE TEXT:"]
-    remaining = max(500, max_total - sum(len(x) + 1 for x in out))
+    prefix_len = sum(len(x) + 1 for x in out)
+    remaining = max(0, max_total - prefix_len) if compact else max(500, max_total - prefix_len)
     if len(text_body) > remaining:
         suffix = "\n…(truncated for prompt budget)"
-        text_body = text_body[:max(0, remaining - len(suffix))] + suffix
+        if remaining >= len(suffix):
+            text_body = text_body[:remaining - len(suffix)] + suffix
+        else:
+            text_body = text_body[:remaining]
     out.append(text_body)
-    return "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
+    rendered = "\n".join(out).encode("utf-8", "replace").decode("utf-8")  # a name cut in the middle of an emoji
+    return rendered[:max_total] if compact and len(rendered) > max_total else rendered
 
 
 # ---- recording and checking one step ---------------------------------------------------------------------------------
@@ -3546,7 +3948,7 @@ def acting_params(skill: dict) -> set[str]:
         (st.get("target") or {}).get("role") == "link" or not (st.get("sends") or st.get("commits")) and i and _GO.match(
             str((st.get("target") or {}).get("name") or "")) and steps[i - 1].get("verb") in ("fill", "choose") and rx.search(
                 str(steps[i - 1].get("value") or ""))) for i, st in enumerate(steps) if st in loose)
-    named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | set((x.get("cross") or {}).values() if opened else ()) | (
+    named = [{x["beside"]["param"] for _ in [0] if x.get("beside") and opened} | ({x["cross"][k] for k in ("row", "col") if k in (x.get("cross") or {})} if opened else set()) | (
         set(rx.findall(x.get("pre") or "") + rx.findall(x.get("post") or "") + rx.findall((x.get("section") or ["", ""])[1])) if not loose and x.get("kind") == "pattern" else set())
         for x in ([c["fact"] for r in ans.get("cells") or [] for c in r if "fact" in c] or [ans])]
     used.update(set.intersection(*named))  # of several facts, each has to be that value's own
