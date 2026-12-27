@@ -154,8 +154,6 @@ SETTINGS = "<h2>{}</h2><table><tr><th>Setting</th><th>Default</th><th>Owner</th>
 @pytest.mark.parametrize("before,after", [
     # the name stands in another column too, there in the very same letters
     (("Production", ("Alpha", 10, "A"), ("beta", 20, "B"), ("Gamma", 99, "Beta")), None),
-    # the name stands in two columns: the one that the task names counts
-    (("Production", ("Alpha", 10, "Alpha"), ("Gamma", 99, "Beta"), ("Beta", 20, "B")), None),
     # another table has taken the place of the one that the task names
     (("Production", ("Alpha", 10, "A")), ("Staging", ("Alpha", 10, "A"), ("Beta", 99, "B")))])
 def test_a_saved_table_is_read_by_its_own_column_and_name(tmp_path, shop, page, before, after):  # noqa: F811
@@ -341,6 +339,7 @@ def test_a_place_of_two_letters_is_not_forgotten(tmp_path, shop, page, last, pla
 
 @pytest.mark.parametrize("heads,cells", [("<th>Currency</th><th hidden>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td hidden>1.08</td><td>1.05</td><td>1.12</td>"),
                                          ("<th>Currency</th><th hidden>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td>1.08</td><td hidden>1.05</td><td>1.12</td>"),
+                                         ("<th>Currency</th><th style='opacity:0'>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td style='opacity:0'>1.08</td><td>1.05</td><td>1.12</td>"),
                                          ("<th>Currency</th><th>Mid</th><th>Buy</th><th>Sell</th>", "<td>EUR</td><td></td><td>1.05</td><td>1.12</td>"),
                                          ("<th>Currency</th><th colspan=2>Mid</th><th>Buy</th>", "<td>EUR</td><td>1</td><td>1.05</td><td>1.12</td>")])
 def test_a_row_is_shown_only_when_each_value_stands_under_its_head(tmp_path, shop, page, heads, cells):  # noqa: F811
@@ -352,6 +351,21 @@ def test_a_row_is_shown_only_when_each_value_stands_under_its_head(tmp_path, sho
     said = render_observation(tab.observe())
     web.close()
     assert ("Currency | Buy | Sell):\nEUR 1.05 1.12" in said) if cells.startswith("<td>EUR</td><td hidden") else "ROW OF THE TABLE" not in said
+
+
+@pytest.mark.parametrize("heads,rows,kind,right", [
+    ("Owner,Setting,Default", ("Alpha,Alpha,10", "Beta,Gamma,99", "B,Beta,20"), "setting", {"Alpha": "10", "Beta": "20"}),
+    ("State,City,Population", ("New York,New York,8258035", "Washington,Seattle,755078", "District of Columbia,Washington,678972"), "city", {"New York": "8258035", "Washington": "678972"}),
+    ("State,City,Population", ("New York,New York City,8258035", "Washington,Seattle,755078", "District of Columbia,Washington,678972"), "city", {"New York": "8258035", "Washington": "678972"}),
+    ("Brand,Product,Price", ("Sprite,Sprite,$2", "Pepsi,Pepsi Max,$3", "PepsiCo,Pepsi,$1.50"), "product", {"Sprite": "$2", "Pepsi": "$1.50"})])
+def test_a_name_that_two_columns_could_mean_is_not_saved(tmp_path, shop, page, heads, rows, kind, right):  # noqa: F811
+    page("/names", "<h2>Overview</h2>" + table(heads, *rows))
+    what = heads.split(",")[-1]
+
+    def say(t):
+        name = next(n for n in right if f"{kind} {n}?" in t)
+        return {**result(right[name], next(x.replace(",", " ") for x in rows if name in x and right[name] in x)), "params": [f"{kind}={name}"]}
+    ask_each(eng(tmp_path, Model(say, 0)), f"{shop.url}/names", f"What is the {what} of {kind} {{}}?", right)
 
 
 def test_a_row_further_down_is_shown_under_the_heads_of_its_own_table(tmp_path, shop, page):  # noqa: F811

@@ -818,8 +818,11 @@ CROSS_FIXED_JS = "([answer, values, task, common]) => {" + _PRELUDE + _CELLS + "
       if (plain(cell.innerText) !== want || !vis(cell) || !whole) continue;
       if ([...tables.keys()].some(o => o !== t && (score.get(o) > score.get(t) || holds.has(o) && score.get(o) === score.get(t)))) continue;  // it is asked of another table, or of one of several and nobody knows which
       if (row.some(e => e && e !== cell && plain(e.innerText) === want)) continue;  // two cells of the row say it: which column is meant?
-      const first = row.find(e => e && plain(e.innerText));
-      for (const [by, key] of saying(values[r])) {
+      const first = row.find(e => e && plain(e.innerText)), named = saying(values[r]);
+      if (named.length > 1) continue;  // "New York | New York": the state or the city?
+      const others = new Set(all.filter(x => x[6] === t && x[1].size).flatMap(x => [...x[2]]).filter(h => list(h).length));
+      for (const [by, key] of named) {
+        if ([...others].some(h => !over.has(h) && !by.split('/').includes(h) && rest.includes(words(h)))) continue;  // "the city of New York", found under State
         if (key !== first) continue;  // "Portland | Kettle": the row is one of its place's
         const heads = new Set([...over, by].flatMap(list));  // "Kettle | Portland Downtown", asked in Portland: a saved row and column would forget the place
         if (row.some(e => e && e !== cell && e !== key && (w => w.length && (w.length <= 8 && w.some(x => asked.has(x) && !heads.has(x)) || rest.includes(words(e.innerText))))(list(e.innerText)))) continue;
@@ -846,6 +849,7 @@ NAMED_ROWS_JS = "task => {" + _PRELUDE + _CELLS + """ const list = x => norm(x).
     // only where each value stands under its own head, and none is missing
     if (!top.length || top.length !== mine.length || row.length !== head.children.length || [...top, ...mine].some(e => e.colSpan > 1 || e.rowSpan > 1 || !norm(e.innerText))) continue;
     if (top.some((e, i) => [...head.children].indexOf(e) !== [...me.children].indexOf(mine[i]))) continue;
+    if (norm(mine.map(e => e.innerText).join(' ')) !== norm(me.innerText)) continue;  // a cell that nobody sees, and that the text of the page has
     out.push([said, sig.split('|')[0], norm(top.map(e => e.innerText).join(' | ')).slice(0, 300), norm(me.innerText).slice(0, 600)]); }
   return out.sort((a, b) => b[0] - a[0]).slice(0, 6).map(x => x.slice(1)); }"""
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
