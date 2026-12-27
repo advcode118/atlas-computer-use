@@ -836,13 +836,13 @@ _EXPLICIT_NAV_QUOTED = re.compile(
 )
 _EXPLICIT_NAV_PLAIN = re.compile(
     r"""^\s*(?:(?:please\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
-    r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
-    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)"""
-    r"""(?P<rest>(?:(?:,\s+)?\s+and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b|\s+to\s+(?:find|see|check|read|get|view)\b).*|\s*)$""",
+    r"""(?:(?:click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)|"""
+    r"""open\s+(?:the\s+)?([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?\s+(?:link|page|section|tab|docs|documentation)))"""
+    r"""(?P<rest>(?:(?:,\s+)?\s+and\s+(?:then\s+)?(?:tell|find|report|check|read|see|what|list|return|give|look|copy|extract|verify|show)\b|\s+to\s+(?:find|see|check|read|view)\b).*|\s*)$""",
     re.I,
 )
 _EXPLICIT_NAV_REST_OK = re.compile(
-    r"""^\s*(?:(?:,\s*)?and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b.*|to\s+(?:find|see|check|read|get|view)\b.*|[.!?]?\s*)$""",
+    r"""^\s*(?:(?:,\s*)?and\s+(?:then\s+)?(?:tell|find|report|check|read|see|what|list|return|give|look|copy|extract|verify|show)\b.*|to\s+(?:find|see|check|read|view)\b.*|[.!?]?\s*)$""",
     re.I,
 )
 _EXPLICIT_NAV_PREREQ = re.compile(
@@ -872,7 +872,7 @@ def _explicit_nav_targets(task: str) -> list[str]:
     plain = _EXPLICIT_NAV_PLAIN.match(clean)
     if not plain or not _EXPLICIT_NAV_REST_OK.match(plain.group("rest") or ""):
         return []
-    raw = squash(plain.group(1)).strip(" ,.;:!?")
+    raw = squash(plain.group(1) or plain.group(2) or "").strip(" ,.;:!?")
     if not raw or len(raw) > 60 or re.search(r"\b(?:and|or|then)\b", _low(raw)) or _EXPLICIT_NAV_VAGUE.search(raw):
         return []
     out: list[str] = []
@@ -1024,7 +1024,6 @@ class ActionRunner:
         deadline = started + max_time_s
         meter = _Meter()
         url, task, basic = sessions.split_login((start_url or "").strip(), squash(task))
-        self._task = task
         if not url:
             found = re.findall(r"https?://[^\s\"'<>`]+", task)
             url = found[0].rstrip(".,)") if found else ""

@@ -176,6 +176,8 @@ def test_explicit_nav_targets_and_matching_safety():
     assert _explicit_nav_targets("Open the first result and read the price") == []
     assert _explicit_nav_targets("Open Pricing after logging in and read the price") == []
     assert _explicit_nav_targets("Open Pricing and Docs and compare them") == []
+    assert _explicit_nav_targets("open Kettle and get one") == []
+    assert _explicit_nav_targets("open the Kettle and tell me the stock level") == []
 
     obs = {
         "url": "https://example.org/",
@@ -212,7 +214,7 @@ def test_explicit_nav_fast_path_skips_turn0_llm_even_when_commit_approved(tmp_pa
 
     eng = Compass(db_path=tmp_path / "c.sqlite", complete=fake_complete, model="fake")
     try:
-        res = eng.act("Open Pricing and tell me the Pro plan price", site.url + "/", commit_approved=True, fallback=False)
+        res = eng.act("Go to Pricing and tell me the Pro plan price", site.url + "/", commit_approved=True, fallback=False)
         assert res.ok and res.answer == "$49/month"
         assert calls == ["act"], f"expected only 1 LLM call (Turn 1 read), got {calls}"
         turns = res.metadata["trace"]["turns"]
