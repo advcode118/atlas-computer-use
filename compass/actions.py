@@ -1097,7 +1097,7 @@ READABLE_S = 0.04  # the text of a page just opened was the same at two looks in
 VIEW_S = 0.1  # another view of the same document: the address changes a moment before the text does
 LINK_THERE_JS = "([name, to]) => {" + _PRELUDE + """ const key = u => u.pathname.replace(/\\/+$/, '') + u.search;
   const alike = every('a[href]').filter(a => vis(a) && low(a.innerText || a.getAttribute('aria-label')) === low(name));
-  return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !u.hash && !a.hasAttribute('download')
+  return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !a.hasAttribute('download')
     && (!a.target || a.target === '_self'); } catch { return false } }); }"""
 
 
@@ -1729,6 +1729,7 @@ class Tab:
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
+        self.next_link: tuple[str, str] | None = None  # what the saved route follows once the step at hand has opened its page
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self._plain_settled_origin: float | None = None  # performance.timeOrigin when settle() proved a plain static document
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
@@ -2291,7 +2292,7 @@ class Tab:
             site = registrable(urlsplit(tab.url).hostname or "")
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy is not None and busy.leaving():
-                if link is not None and busy is not None and not busy.leaving() and not busy.loading(site):
+                if link is not None and busy is not None and not busy.leaving() and (not self._was or _path_key(tab.url) != _path_key(self._was[0])):
                     with contextlib.suppress(Exception):
                         there = there + 1 if tab.evaluate(LINK_THERE_JS, list(link)) else 0
                     if there >= 2:  # it stands there, twice in a row, and leads just where it did: the rest of the page may go on loading
@@ -2745,7 +2746,7 @@ class Tab:
                 raise
             end_offers = time.monotonic() + 0.4
             self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
-                        on_still=on_still if not (opens or comes or self._pending) else None)
+                        on_still=on_still if not (opens or comes or self._pending) else None, link=self.next_link)
             if offers and time.monotonic() < end_offers:
                 with contextlib.suppress(Exception):
                     self.on(lambda tab: self._in(tab, sel).evaluate(OFFERS_JS, (end_offers - time.monotonic()) * 1000))

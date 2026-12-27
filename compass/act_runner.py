@@ -1031,14 +1031,16 @@ def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, An
             if el is None:
                 return None
             was, are = ([e["i"] for e in o.get("els") or [] if _identity(e) == _identity(el)] for o in (early, now))
-            if len(was) != len(are):
-                return None
+            if len(was) != len(are):  # the only one of its name is known without what stands beside it
+                was, are = ([e["i"] for e in o.get("els") or [] if _identity({**e, "near": ""}) == _identity({**el, "near": ""})] for o in (early, now))
+                if len(was) != 1 or len(are) != 1:
+                    return None
             st = {**st, "el": are[was.index(i)]}
         steps.append(st)
     rx = [re.compile(r"(?<![^\W_])" + re.escape(w)) for w in words]
     fits = lambda x: sum(bool(r.search(_low(x))) for r in rx)  # noqa: E731
     (lines, els), (lines_now, els_now) = _shown_of(early), _shown_of(now)
-    says = (lambda e: f"{e[1]} {e[3]} {e[4]}") if steps else lambda e: f"{e[1]} {e[4]}"  # what stands beside a control is a line as well
+    says = lambda e: f"{e[1]} {e[4]}"  # noqa: E731 - what stands beside a control is a line as well
     changed = [*set(lines) ^ set(lines_now), *{says(e) for e in els} ^ {says(e) for e in els_now}]
     number = not steps and re.search(r"\d", str(then.get("answer") or ""))
     least = fits(str(then.get("evidence") or "")) if number else 0
@@ -1049,14 +1051,18 @@ def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, An
     return {**reply, "json": {**data, "then": {**then, "steps": steps}} if "then" in data else {**data, "steps": steps}}
 
 
-def first_link(skill: dict, values: dict[str, str]) -> tuple[str, str] | None:
-    """The name of the link that a saved route begins with, and the address it is known to lead to."""
-    step = (skill.get("steps") or [{}])[0]
+def known_link(skill: dict, values: dict[str, str], at: int = 0, exact: bool = True) -> tuple[str, str] | None:
+    """The name of the link that step ``at`` of a saved route follows, and the address it is known to lead to. Beyond the first
+    page only for the same values or an address with one of them: a list may still show what it did for others."""
+    steps = skill.get("steps") or []
+    step = steps[at] if at < len(steps) else {}
+    if at and (not (steps[at - 1].get("after") or {}).get("url") or step.get("of") or not exact and "{" not in str((step.get("after") or {}).get("url") or "")):
+        return None
     target, to = step.get("target") or {}, fill_in(str((step.get("after") or {}).get("url") or ""), values)
     name = fill_in(str(target.get("name") or ""), values)
-    if step.get("verb") != "click" or target.get("role") != "link" or target.get("frame") or step.get("commits") or step.get("sends") or skill.get("seen"):
+    if step.get("verb") != "click" or target.get("role") != "link" or target.get("frame") or step.get("commits") or step.get("sends") and not step.get("asks") or skill.get("seen"):
         return None
-    if not name or not to or "{" in name + to or to == _path_key(fill_in(skill["start_url"], values)):
+    if not name or not to or "{" in name + to or to == _path_key(fill_in(step.get("before") or skill["start_url"], values)):
         return None
     return name, to
 
@@ -1889,7 +1895,7 @@ class ActionRunner:
                 on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
                 if tab is None:
                     tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page,
-                                     link=None if begin or alts or account else first_link(skill, values))
+                                     link=None if begin or alts or account else known_link(skill, values))
                     tab.brisk = True
                     if account:
                         tab.account = account
@@ -1974,6 +1980,7 @@ class ActionRunner:
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
+                    tab.next_link = None if twins or alts else known_link(skill, values, i + 1, exact)
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
@@ -1986,6 +1993,7 @@ class ActionRunner:
                                 if ok:
                                     tab.picked[i] = (who, step)
                     finally:
+                        tab.next_link = None
                         if miss_fired and not pick_consumed:
                             self._spec_waste += 1
                 landed = info.pop("landed", None) or landed
