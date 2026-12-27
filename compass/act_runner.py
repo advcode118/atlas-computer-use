@@ -829,7 +829,7 @@ _EXPLICIT_NAV_QUOTED = re.compile(
     r"""^\s*(?:(?:please\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
     r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
     r"""["'`\u201c\u201d\u2018\u2019]([^"'`\u201c\u201d\u2018\u2019\n]{1,60})["'`\u201c\u201d\u2018\u2019]"""
-    r"""(?:\s+(?:link|page|tab|section|docs?|documentation|menu\s+item))?"""
+    r"""(?:\s+(?:link|page|tab|section|menu\s+item))?"""
     r"""(?P<rest>.*)$""",
     re.I,
 )
@@ -837,14 +837,14 @@ _EXPLICIT_NAV_PLAIN = re.compile(
     r"""^\s*(?:(?:please\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
     r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
     r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)"""
-    r"""(?:\s+(?:link|page|section|tab|docs?|documentation))?"""
+    r"""(?:\s+(?:link|page|section|tab))?"""
     r"""(?P<rest>(?:(?:,\s+)?\s+and\s+(?:then\s+)?(?:tell|find|report|check|get|read|see|what|list|return|give|look|copy|extract|verify|show)\b|\s+to\s+(?:find|see|check|read|get|view)\b).*|\s*)$""",
     re.I,
 )
 # "Open the About page (under Company). Who ...?": the noun and the full stop close the name, so what follows is the question.
 _EXPLICIT_NAV_SENTENCE = re.compile(
     r"""^\s*(?:please\s+)?(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
-    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)(?:\s*\([^()]{1,40}\))?\s*[.;:]\s+\S""",
+    r"""([A-Za-z0-9][A-Za-z0-9 /+._-]{0,48}?)\s+(?:link|page|section|tab)(?:\s*\((?:under|in\s+the|from\s+the)\s+(?![^()]*\b(?:if|when|once|case|event)\b)[^()]{1,40}\))?\s*[.;:]\s+\S""",
     re.I,
 )
 _EXPLICIT_NAV_REST_OK = re.compile(
@@ -992,36 +992,36 @@ def _identity(e: dict[str, Any]) -> tuple:
     return tuple(e.get(k) or "" for k in ("role", "name", "href", "near", "value", "checked", "disabled", "in_dialog", "frame", "invalid"))
 
 
-def _said(e: tuple) -> str:
-    return f"{e[1]} {e[3]} {e[4]}"
-
-
-def _changes(early: dict[str, Any], now: dict[str, Any]) -> tuple[set[str], set[tuple]]:
-    lines = [{_low(x) for x in str(o.get("text") or "").split("\n") if x.strip()} for o in (early, now)]
-    els = [{_identity(e) for e in o.get("els") or []} for o in (early, now)]
-    return lines[0] ^ lines[1], els[0] ^ els[1]
+def _shown_of(o: dict[str, Any]) -> tuple[list[str], list[tuple]]:
+    """The different lines and controls of a page, in order."""
+    return list(dict.fromkeys(_low(x) for x in str(o.get("text") or "").split("\n") if x.strip())), list(dict.fromkeys(_identity(e) for e in o.get("els") or []))
 
 
 def drifted(early: dict[str, Any], now: dict[str, Any]) -> bool:
     """Is it no longer the page that the question was asked about: another address, something new said to the user, a dialog that came
-    or went, or a third of it different?"""
+    or went, a third of it different, or what stood there in another order (who is first now)?"""
     if any((early.get(k) or []) != (now.get(k) or []) for k in ("url", "alerts", "tabs", "downloads")):
         return True
-    lines, els = _changes(early, now)
-    size = len({_low(x) for x in str(now.get("text") or "").split("\n") if x.strip()}), len(now.get("els") or [])
-    return len(lines) > max(8, size[0] // 3) or len(els) > max(8, size[1] // 3) or any(e[7] for e in els)
+    for was, are in zip(_shown_of(early), _shown_of(now)):
+        old, new = set(was), set(are)
+        if len(old ^ new) > max(8, len(are) // 3) or [x for x in was if x in new] != [x for x in are if x in old]:
+            return True
+        if any(isinstance(x, tuple) and x[7] for x in old ^ new):
+            return True
+    return False
 
 
 def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, Any], words: list[str]) -> dict[str, Any] | None:
     """The reply to a question about the page as it was a moment ago, with its element numbers as they are now. None when a line or
-    control that has come, gone or changed since has as many words of the task as what the reply goes by, when it uses an element
-    that is not there just the same, or when it says that the page cannot do it, which may no longer hold.
+    control that has come, gone or changed since has a word of the task, when it uses an element that is not there just the same,
+    or when it says that the page cannot do it, which may no longer hold. Where the answer is a number, a line without one that
+    has fewer of the task's words than the evidence is no other answer.
     A result is held against the live page after this, like any other."""
     data = reply.get("json") or {}
     then = data.get("then") or data
     if then.get("impossible"):
         return None
-    steps, by = [], [str(then.get("evidence") or "")] if "evidence" in then else []
+    steps = []
     for st in then.get("steps") or []:
         i = st.get("el")
         if st.get("verb") not in _CARRIES:
@@ -1034,13 +1034,15 @@ def carried_over(reply: dict[str, Any], early: dict[str, Any], now: dict[str, An
             if len(was) != len(are):
                 return None
             st = {**st, "el": are[was.index(i)]}
-            by.append(_said(_identity(el)))
         steps.append(st)
     rx = [re.compile(r"(?<![^\W_])" + re.escape(w)) for w in words]
     fits = lambda x: sum(bool(r.search(_low(x))) for r in rx)  # noqa: E731
-    least = max(1, min(map(fits, by), default=0))
-    lines, els = _changes(early, now)
-    if any(fits(x) >= least for x in [*lines, *map(_said, els)]):
+    (lines, els), (lines_now, els_now) = _shown_of(early), _shown_of(now)
+    says = (lambda e: f"{e[1]} {e[3]} {e[4]}") if steps else lambda e: f"{e[1]} {e[4]}"  # what stands beside a control is a line as well
+    changed = [*set(lines) ^ set(lines_now), *{says(e) for e in els} ^ {says(e) for e in els_now}]
+    number = not steps and re.search(r"\d", str(then.get("answer") or ""))
+    least = fits(str(then.get("evidence") or "")) if number else 0
+    if any(fits(x) and (not number or re.search(r"\d", x) or fits(x) >= least) for x in changed):
         return None
     if not steps:
         return reply
@@ -1294,8 +1296,7 @@ class ActionRunner:
                 if self._ahead or like or login or basic or self.enable_vision or self.picture or not self.max_turns:
                     tab = self._open(web, url)
                 else:
-                    tab = Tab(web, url, download_dir=self.download_dir, opening=opening, words=task_words(task),
-                              link=(named, "") if (named := _explicit_nav_target(task)) else None)
+                    tab = Tab(web, url, download_dir=self.download_dir, opening=opening, words=task_words(task))
                 if login is not None:
                     tab.account = login.account or login.name
                 trace.open_s = trace.at()
@@ -2516,7 +2517,7 @@ class ActionRunner:
             row = str(values.get(cross["row"]) or "")
             col = str(cross["col_fixed"]) if "col_fixed" in cross else str(values.get(cross["col"]) or "")
             tsig = str(cross.get("table") or "")
-            got = tab.read_cross(row, col, tsig, "col_fixed" in cross) if row and col else None
+            got = tab.read_cross(row, col, tsig, str(cross.get("by") or "")) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
         answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
@@ -2799,9 +2800,6 @@ class ActionRunner:
                     if tab.locked():
                         trace.failure, trace.outcome = "external", "signed_out"
                         return {"ok": False, "why": sessions.locked(tab)}
-            if tab.hasty:  # the link was not followed after all
-                tab.settle()
-                obs = tab.observe()
             if turn > 1 and all(u.get("waited") for u in trace.turns[-2:]):
                 # Two turns that only waited: wait here without more model calls.
                 # Only commit to the full 45s WAKE_S stall when the page shows active loading, navigation, waking text, or ticking updates.
@@ -3352,7 +3350,6 @@ class ActionRunner:
         try:
             if verb == "upload" and (not value or value not in self._task):
                 raise PageError("a file to upload must be named in the task, word for word")
-            hasty = tab.hasty  # what it says may not be all yet
             before_url, before_text = tab.state()
             is_viewport_scroll = verb == "scroll" and el is None and _low(value) in ("", "down", "up")
             pre_vis_tables = tab.table_vis_sig() if is_viewport_scroll else None
@@ -3395,7 +3392,7 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       _text_after=after_text, _from="" if hasty else same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
+                       _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""),
                        **({"_text_before": before_text, "_vis_unchanged": pre_vis_tables == tab.table_vis_sig()} if is_viewport_scroll else {}))
         except NeedsApproval as exc:

@@ -769,8 +769,6 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
 _CELLS = r"""
   const plain = s => norm(s).toLowerCase().replace(/[\u2019']/g, "'").replace(/[*\u2020:]+$/, '').trim();
   const has = (said, v) => alsoCalled(v).some(x => said.has(plain(x)));
-  // the row is headed by the name, or another of its cells says just that and nothing else (after an icon, a key, a number)
-  const rowOf = (c, left, rowCells, v) => has(left, v) || rowCells.some(x => x !== c && !x.contains(c) && has(new Set([plain(x.innerText)]), v));
   const tableSig = (t, grid, heads) => {
     const cap = t.querySelector(':scope > caption');
     let label = cap ? plain(cap.innerText) : plain(t.getAttribute('aria-label') || '');
@@ -802,23 +800,28 @@ _CELLS = r"""
         row.forEach((c, x) => { if (!x || !c || c === row[0] || row.indexOf(c) !== x) return;
           const over = new Set(grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[x]).filter(Boolean).map(e => plain(e.innerText)));
           const left = new Set(row.slice(0, x).filter((e, i) => e !== c && (i === 0 || head(e))).map(e => plain(e.innerText)));
-          out.push([c, left, over, sig, rowCells]); }); }); }
+          // the cells of its row that say just ``v``, each with the column it stands in: by its heading, or by its number if it has none
+          const saying = v => row.flatMap((e, j) => !e || e === c || row.indexOf(e) !== j || !has(new Set([plain(e.innerText)]), v) ? [] :
+            [[grid.slice(0, y).filter((_, i) => heads[i]).map(g => g[j]).filter(Boolean).map(h => plain(h.innerText)).filter(Boolean).join('/') || '#' + j, e]]);
+          out.push([c, left, over, sig, rowCells, saying]); }); }); }
     return out; };
 """
 CROSS_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const at = cells().filter(([c]) => plain(c.innerText) === plain(answer)), names = Object.keys(values);
   for (const [, left, over] of at) for (const r of names) for (const c of names) if (r !== c && has(left, values[r]) && has(over, values[c])) return {row: r, col: c};
   return null; }"""
 CROSS_FIXED_JS = "([answer, values]) => {" + _PRELUDE + _CELLS + """ const want = plain(answer);
-  const all = cells(), tables = new Set(all.map(x => x[3])), at = all.filter(([c]) => plain(c.innerText) === want && vis(c)), names = Object.keys(values), out = [];
-  for (const [cell, left, over, sig, rowCells] of at) {
+  const at = cells().filter(([c]) => plain(c.innerText) === want && vis(c)), names = Object.keys(values), out = [];
+  for (const [cell, left, over, sig, rowCells, saying] of at) {
     const dupInRow = rowCells.filter(x => x !== cell && plain(x.innerText) === want).length > 0;
     if (dupInRow) continue;
-    for (const r of names) if (rowOf(cell, left, rowCells, values[r])) for (const h of over) if (h && h.length <= 60) out.push([r, h, tables.size > 1 ? sig : '']);
+    for (const r of names) for (const [by] of saying(values[r]).slice(0, 1)) for (const h of over) if (h && h.length <= 60) out.push([r, h, sig, by]);
   }
   return out; }"""
-READ_CROSS_JS = "([row, col, sig, fixed]) => {" + _PRELUDE + _CELLS + """ let at = cells().filter(([c, left, over, tsig, rowCells]) => (!sig || tsig === sig)
-    && (fixed ? rowOf(c, left, rowCells, row) : has(left, row)) && has(over, col) && vis(c));
-  if (fixed && at.length > 1) { const just = at.filter(([c]) => [...c.parentElement.children].some(x => x !== c && norm(x.innerText) === norm(row))); if (just.length) at = just; }  // "word" and "WORD"
+READ_CROSS_JS = "([row, col, sig, by]) => {" + _PRELUDE + _CELLS + """ let at = cells().filter(([c, left, over, tsig]) => (!sig || tsig === sig) && has(over, col) && vis(c) && (by || has(left, row)));
+  if (by) {
+    at = at.flatMap(([c, , , , , saying]) => saying(row).filter(([k]) => k === by).map(([, e]) => [c, norm(e.innerText) === norm(row)]));
+    if (at.some(([, just]) => just)) at = at.filter(([, just]) => just);  // "word" and "WORD"
+  }
   const got = new Set(at.map(([c]) => norm(c.innerText)));
   return got.size === 1 ? [...got][0] || null : null; }"""  # two tables that say two things: which one is meant is not known
 # Whose answer is it? How far up from it the row or card is that says a value of the task, its words in any order, and what kind of element
@@ -1094,7 +1097,6 @@ READABLE_S = 0.04  # the text of a page just opened was the same at two looks in
 VIEW_S = 0.1  # another view of the same document: the address changes a moment before the text does
 LINK_THERE_JS = "([name, to]) => {" + _PRELUDE + """ const key = u => u.pathname.replace(/\\/+$/, '') + u.search;
   const alike = every('a[href]').filter(a => vis(a) && low(a.innerText || a.getAttribute('aria-label')) === low(name));
-  if (!to && alike.length) { to = key(new URL(alike[0].href, location.href)); if (to === key(location)) return false; }
   return alike.length > 0 && alike.every(a => { try { const u = new URL(a.href); return u.host === location.host && key(u) === to && !u.hash && !a.hasAttribute('download')
     && (!a.target || a.target === '_self'); } catch { return false } }); }"""
 
@@ -1727,7 +1729,6 @@ class Tab:
         self.web = web
         self.start_url = url
         self._ready_at: str | None = None
-        self.hasty = False  # the page is not at rest yet: only the link that was looked for is known to be there
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self._plain_settled_origin: float | None = None  # performance.timeOrigin when settle() proved a plain static document
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
@@ -2275,7 +2276,6 @@ class Tab:
                link: tuple[str, str] | None = None) -> None:
         busy = getattr(self.session, "_busy", None)
         there = 0
-        self.hasty = False
 
         def work(tab):
             nonlocal there
@@ -2295,7 +2295,7 @@ class Tab:
                     with contextlib.suppress(Exception):
                         there = there + 1 if tab.evaluate(LINK_THERE_JS, list(link)) else 0
                     if there >= 2:  # it stands there, twice in a row, and leads just where it did: the rest of the page may go on loading
-                        self._ready_at, self.hasty = _path_key(tab.url), True
+                        self._ready_at, self._was = _path_key(tab.url), last or self._was
                         return str(tab.url or "")
                 try:
                     now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : [], "
@@ -2941,7 +2941,7 @@ class Tab:
                 return None
             cands = self.on(lambda tab: tab.evaluate(CROSS_FIXED_JS, [answer, values])) or []
             param_vals = {_low(v) for v in values.values() if v}
-            good: list[tuple[str, str, str]] = []
+            good: list[tuple[str, str, str, str]] = []
             seen: set[tuple[str, str, str]] = set()
             for item in cands:
                 r, h, tsig = str(item[0]), str(item[1]), str(item[2] or "")
@@ -2950,21 +2950,22 @@ class Tab:
                     continue
                 if _strict_col_asked(h, task, values):
                     seen.add(key)
-                    good.append((r, h, tsig))
-            if len(good) > 1 and len({(r, _low(h)) for r, h, _ in good}) == 1:  # the same row in two tables: the one that the task names
+                    good.append((r, h, tsig, str(item[3])))
+            if len(good) > 1 and len({(g[0], _low(g[1])) for g in good}) == 1:  # the same row in two tables: the one that the task names
                 plain = lambda x: " ".join(re.findall(r"[^\W_]+", _low(x)))  # noqa: E731
                 asks = f" {plain(task)} "
                 good = [g for g in good if (label := plain(g[2].partition("|")[0])) and f" {label} " in asks]
             if len(good) == 1:
-                r, h, tsig = good[0]
-                if _low(self.read_cross(values[r], h, tsig, True)) == _low(answer):
-                    return {"row": r, "col_fixed": h, **({"table": tsig} if tsig else {})}
+                r, h, tsig, by = good[0]
+                if _low(self.read_cross(values[r], h, tsig, by)) == _low(answer):
+                    return {"row": r, "col_fixed": h, "table": tsig, "by": by}
             return None
         except Exception:  # noqa: BLE001
             return None
 
-    def read_cross(self, row: str, col: str, table_sig: str = "", fixed: bool = False) -> str | None:
-        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig, fixed]))
+    def read_cross(self, row: str, col: str, table_sig: str = "", by: str = "") -> str | None:
+        """``by``: the column that says which row it is; without it, the cell that heads the row."""
+        return self.on(lambda tab: tab.evaluate(READ_CROSS_JS, [row, col, table_sig, by]))
 
     def table_vis_sig(self) -> list[tuple[bool, bool, bool]]:
         """Visibility signature of all tables on the page (used to verify scroll did not switch table opacity/display)."""

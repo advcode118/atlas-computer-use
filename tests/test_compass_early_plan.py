@@ -120,7 +120,8 @@ def test_a_saved_link_is_followed_before_the_start_page_is_at_rest_but_only_to_w
     ("Open the About page. Who runs it?", "About"), ("Open the Vision page (under About). From which editor?", "Vision"),
     ("Go to the Node.js page. Which version?", "Node.js"), ("Open the About page only if it is new. Who runs it?", ""),
     ("Search the docs for layouts and open the Layouts page. What is it?", ""), ("Open the first result page. What is it?", "first result"),
-    ("On this page, who is the architect?", ""), ("Open the cheapest kettle. What does it cost?", "")])
+    ("Open the Pricing page (if signed in). What is the Pro price?", ""), ("Open the Pricing page (in case it exists). What is the Pro price?", ""),
+    ("Open Python docs and report the version", "Python docs"), ("On this page, who is the architect?", ""), ("Open the cheapest kettle. What does it cost?", "")])
 def test_which_page_is_named(task, name):
     assert _explicit_nav_target(task) == name
 
@@ -133,19 +134,20 @@ def test_what_counts_as_drift():
     many = [f"line {n}" for n in range(100)]
     assert not drifted(obs(many, "a"), obs([*many, "12 online"], "a", "b"))
     assert drifted(obs(many), obs(many[:60]))
+    assert drifted(obs(many), obs([many[1], many[0], *many[2:]])) and drifted(obs(many, "a", "b"), obs(many, "b", "a"))
     assert drifted(obs(many), obs(many, alerts=["Sold out"]))
     assert drifted(obs(many), {**obs(many), "url": "https://x.org/b"})
     assert drifted(obs(many), {**obs(many), "els": [{"i": 0, "role": "button", "name": "Accept", "in_dialog": True}]})
 
 
-def test_a_reply_is_dropped_when_something_new_fits_the_task_as_well():
+def test_a_reply_is_dropped_when_something_new_may_be_the_answer():
     words, said = ["price", "kettle"], ["Price of the kettle: 5"]
     done = {"json": {"then": result("5", said[0])}}
-    assert carried_over(done, obs(said), obs([*said, "Price of a mug: 4"], "All prices"), words) is done
+    assert carried_over(done, obs(said), obs([*said, "Why the price matters"], "All prices"), words) is done
     assert carried_over(done, obs(said), obs(["Price of the kettle: 6"]), words) is None
-    assert carried_over(done, obs(said), obs([*said, "Kettle, sale price: 3"]), words) is None
-    assert carried_over(done, obs(said), obs(said, "Kettle price"), words) is None
-    assert carried_over({"json": {"then": result("5", "5")}}, obs(said), obs([*said, "Price of a mug: 4"]), words) is None
+    assert carried_over(done, obs(said), obs([*said, "Sale price now: 3"]), words) is None
+    assert carried_over(done, obs(said), obs([*said, "This kettle has no price"]), words) is None
+    assert carried_over({"json": {"then": result("low", "Price of the kettle: low")}}, obs(said), obs([*said, "Why the price matters"]), words) is None
     step = {"json": {"then": {"steps": [{"verb": "click", "el": 0, "value": ""}]}}}
     assert carried_over(step, obs([], "Kettle"), obs([], "Kettle", "Mug"), words)
     assert carried_over(step, obs([], "Kettle"), obs([], "Kettle", "Kettle XL"), words) is None
@@ -220,19 +222,51 @@ def test_two_rows_that_differ_in_case_and_two_tables_with_the_same_row(tmp_path,
     e.close()
 
 
-@pytest.mark.parametrize("rival", [False, True])
-def test_a_named_link_is_followed_before_the_page_is_at_rest(tmp_path, shop, page, rival):  # noqa: F811
-    late = "<script>let n = 0; setInterval(() => { if (n++ < 12) document.body.append(document.createElement('hr')) }, 100)</script>"
-    more = "<button>Prices</button><a href='/prices'>All prices</a>" if rival else ""
-    page("/home", f"<h1>Shop</h1><a href='/prices'>Prices</a>{more}{FILLER}{late}<script>setTimeout(() => document.body.append('At rest'), 700)</script>")
-    page("/prices", "<h1>Prices</h1><p>The kettle costs 31 euros.</p>")
-    model = Model(lambda t: result("31", "The kettle costs 31 euros.") if "costs 31" in t else {"steps": [{"verb": "click", "el": number(t, "All prices"), "value": ""}]}, 0)
+def test_a_link_that_changes_where_it_leads_is_followed_once_the_page_is_at_rest(tmp_path, shop, page):  # noqa: F811
+    page("/home", f"<h1>Shop</h1><a id=docs href='/old'>Documentation</a>{FILLER}<script>setTimeout(() => docs.href = '/new', 235)</script>")
+    page("/old", f"{FILLER}<p>Version: 1.0</p>")
+    page("/new", f"{FILLER}<p>Version: 2.0</p>")
+    model = Model(lambda t: result("2.0" if "Version: 2.0" in t else "1.0", "Version: 2.0" if "Version: 2.0" in t else "Version: 1.0"), 0)
     e = eng(tmp_path, model)
-    r = e.act("Open the Prices page. What does the kettle or pot cost?", f"{shop.url}/home", fallback=False)
-    assert r.answer == "31" and r.status == "verified"
-    assert len(model.asked) == (2 if rival else 1)
-    again = e.act("Open the Prices page. What does the kettle or pot cost?", f"{shop.url}/home", fallback=False)
-    assert again.answer == "31" and again.model_calls == 0
-    if rival:  # the name fits two things: the model picks, and it sees the page at rest
-        assert "At rest" in model.asked[0][1]
+    for _ in range(2):
+        assert e.act("Open the Documentation page. What is the version?", f"{shop.url}/home", fallback=False).answer == "2.0"
+    assert len(model.asked) == 1
+    e.close()
+
+
+def test_who_is_first_is_read_after_the_list_was_put_in_order(tmp_path, shop, page):  # noqa: F811
+    page("/people", f"<h1>Search results</h1>{FILLER}<div id=l><p><a href='/alice'>Alice</a></p><p id=b><a href='/brian'>Brian</a></p></div><script>setTimeout(() => l.prepend(b), 200)</script>")
+    page("/alice", f"{FILLER}<p>Department: Biology</p>")
+    page("/brian", f"{FILLER}<p>Department: Physics</p>")
+
+    def say(t):
+        for x in ("Biology", "Physics"):
+            if f"Department: {x}" in t:
+                return result(x, f"Department: {x}")
+        return {"steps": [{"verb": "click", "el": min(number(t, "Alice"), number(t, "Brian")), "value": ""}]}
+    e = eng(tmp_path, Model(say, 0.3))
+    assert e.act("What is the department of the first search result?", f"{shop.url}/people", fallback=False).answer == "Physics"
+    e.close()
+
+
+SETTINGS = "<h2>{}</h2><table><tr><th>Setting</th><th>Default</th><th>Owner</th></tr>{}</table>"
+
+
+@pytest.mark.parametrize("before,after", [
+    # the name stands in another column too, there in the very same letters
+    (("Production", ("Alpha", 10, "A"), ("beta", 20, "B"), ("Gamma", 99, "Beta")), None),
+    # another table has taken the place of the one that the task names
+    (("Production", ("Alpha", 10, "A")), ("Staging", ("Alpha", 10, "A"), ("Beta", 99, "B")))])
+def test_a_saved_table_is_read_by_its_own_column_and_name(tmp_path, shop, page, before, after):  # noqa: F811
+    show = lambda name, *rows: page("/defaults", SETTINGS.format(name, "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)))  # noqa: E731
+    show(*before)
+    model = Model(lambda t: {"answer": "10", "evidence": next(x for x in t.split("\n") if "Alpha" in x and "10" in x), "params": ["setting=Alpha"]}
+                  if "setting Alpha" in t else {"impossible": "not here"}, 0)
+    e = eng(tmp_path, model)
+    ask = lambda x: e.act(f"In the Production table, what is the Default for setting {x}?", f"{shop.url}/defaults", fallback=False)  # noqa: E731
+    assert ask("Alpha").answer == "10"
+    if after:
+        show(*after)
+    r = ask("Beta")
+    assert (r.answer == "20" and r.model_calls == 0) if not after else r.status != "verified", (r.status, r.answer)
     e.close()
