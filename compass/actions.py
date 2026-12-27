@@ -1605,6 +1605,13 @@ def _sign_lines(signs: list) -> list[str]:
     return [f"Picture {json.dumps(squash(at), ensure_ascii=False)}: {squash(says)}" for at, says in signs]
 
 
+# what is the same at two looks when the page is at rest: address, length of the text, elements, document, is there a control
+REST_SIGNS_JS = ("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
+                 "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
+                 "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
+                 "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
+
+
 class Tab:
     """One action tab (and the tabs it opens). Every call runs on the browser's own thread.
 
@@ -2161,10 +2168,7 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
-                                           "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
-                                           "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0)]; }")
+                    now_sig = tab.evaluate(REST_SIGNS_JS)
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
@@ -2190,6 +2194,13 @@ class Tab:
         cur_u = self.on(work)
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
             self.nav_log.append(cur_u)
+
+    def as_it_was(self) -> bool:
+        """Is the page still as it was when it last came to rest?"""
+        try:
+            return self._was is not None and self.on(lambda tab: tab.evaluate(REST_SIGNS_JS)) == self._was
+        except Exception:  # noqa: BLE001 - another page is coming
+            return False
 
     def catch_up(self, most_s: float = 8.0) -> None:
         """Let the data come in that the page still waits for, before what it shows is taken as proof: the price of the last visit

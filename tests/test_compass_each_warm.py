@@ -16,6 +16,7 @@ from tests.test_compass_several import page, shop  # noqa: F401
 pytestmark = pytest.mark.filterwarnings("ignore")
 
 PRICES = {"Kettle": "$31.00", "Toaster": "$22.50", "Blue Lamp": "$9.99", "Mixer": "$60.00"}
+WAY = {"steps": [{"verb": "click"}]}
 SAY = "open the page of {product} and tell me its price"
 
 
@@ -47,7 +48,7 @@ def test_warm_each_runs_all_items_concurrently_without_serial_seed(tmp_path):
         barrier.wait()  # Would deadlock/timeout if item 0 ran serially before items 1 and 2!
         return CompassResult(status="verified", answer=PRICES[thing], source="action_template_replay", reused=True)
 
-    with patch.object(each, "_has_saved_route", return_value=True), patch.object(ActionRunner, "run", fake_run):
+    with patch.object(each, "_saved_route", return_value=WAY), patch.object(ActionRunner, "run", fake_run):
         got = each.run(eng, SAY, ["Kettle", "Toaster", "Mixer"], "https://example.test/goods", at_once=3)
 
     assert len(started_order) == 3
@@ -76,7 +77,7 @@ def test_cold_each_still_seeds_serially_before_fanning_out(tmp_path):
             events.append(("end", thing))
         return CompassResult(status="verified", answer=PRICES[thing], source="action_cold")
 
-    with patch.object(each, "_has_saved_route", return_value=False), patch.object(ActionRunner, "run", fake_run):
+    with patch.object(each, "_saved_route", return_value=None), patch.object(ActionRunner, "run", fake_run):
         got = each.run(eng, SAY, ["Kettle", "Toaster", "Mixer"], "https://example.test/goods", at_once=3)
 
     # Item 0 ("Kettle") must complete before items 1 and 2 begin.
@@ -105,7 +106,7 @@ def test_signed_in_each_stays_strictly_serial_even_when_warm(tmp_path):
         thing = (kw.get("given") or {}).get("product", "")
         return CompassResult(status="verified", answer=PRICES[thing], source="action_template_replay")
 
-    with patch.object(each, "_has_saved_route", return_value=True), patch.object(ActionRunner, "run", fake_run):
+    with patch.object(each, "_saved_route", return_value=WAY), patch.object(ActionRunner, "run", fake_run):
         got = each.run(eng, SAY, ["Kettle", "Toaster", "Mixer"], "https://example.test/goods", at_once=3, session="acct1")
 
     assert peak == 1
@@ -125,7 +126,7 @@ def test_warm_each_preserves_order_and_isolates_exceptions(tmp_path):
             time.sleep(0.06)
         return CompassResult(status="verified", answer=PRICES[thing], source="action_template_replay")
 
-    with patch.object(each, "_has_saved_route", return_value=True), patch.object(ActionRunner, "run", fake_run):
+    with patch.object(each, "_saved_route", return_value=WAY), patch.object(ActionRunner, "run", fake_run):
         got = each.run(eng, SAY, ["Kettle", "Toaster", "Mixer"], "https://example.test/goods", at_once=3)
 
     assert [r.metadata["thing"] for r in got] == ["Kettle", "Toaster", "Mixer"]
@@ -143,8 +144,8 @@ def test_warm_each_live_fixture_skips_serial_seed(tmp_path, shop, goods):  # noq
     first = eng.act_each(SAY, ["Kettle"], url)
     assert first[0].ok and first[0].answer == "$31.00"
     # Preflight now sees a deterministic read-only route for other items
-    assert each._has_saved_route(eng, SAY.format(product="Toaster"), url)
-    assert each._has_saved_route(eng, SAY.format(product="Mixer"), url)
+    assert each._saved_route(eng, SAY.format(product="Toaster"), url)
+    assert each._saved_route(eng, SAY.format(product="Mixer"), url)
     # Warm batch runs without model calls and returns exact answers in order
     got = eng.act_each(SAY, ["Toaster", "Blue Lamp", "Mixer"], url, at_once=3)
     assert [(r.metadata["thing"], r.answer) for r in got] == [
@@ -157,7 +158,7 @@ def test_warm_each_live_fixture_skips_serial_seed(tmp_path, shop, goods):  # noq
 def test_preflight_malformed_url_does_not_abort_batch(tmp_path):
     """Malformed port in one item's URL must fall through to per-item error handling instead of aborting the batch."""
     eng = _eng(tmp_path, Actor([]))
-    assert each._has_saved_route(eng, "open Kettle", "https://example.test:99999/bad") is False
+    assert each._saved_route(eng, "open Kettle", "https://example.test:99999/bad") is None
     eng.close()
 
 
@@ -172,7 +173,7 @@ def test_mixed_each_batch_does_not_starve_seed_and_unblocks_tail(tmp_path):
     lock = threading.Lock()
 
     def fake_has(engine, task, url):
-        return "Kettle" in task or "Blue Lamp" in task
+        return WAY if "Kettle" in task or "Blue Lamp" in task else None
 
     def fake_run(self, task, start_url, **kw):
         nonlocal active, peak
@@ -198,7 +199,7 @@ def test_mixed_each_batch_does_not_starve_seed_and_unblocks_tail(tmp_path):
             with lock:
                 active -= 1
 
-    with patch.object(each, "_has_saved_route", fake_has), patch.object(ActionRunner, "run", fake_run):
+    with patch.object(each, "_saved_route", fake_has), patch.object(ActionRunner, "run", fake_run):
         got = each.run(eng, SAY, ["Kettle", "Blue Lamp", "Toaster", "Mixer"], "https://example.test/goods", at_once=2)
 
     assert [r.metadata["thing"] for r in got] == ["Kettle", "Blue Lamp", "Toaster", "Mixer"]
