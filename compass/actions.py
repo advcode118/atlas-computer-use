@@ -1709,6 +1709,7 @@ class Tab:
         self.start_url = url
         self._ready_at: str | None = None
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
+        self._plain_settled_origin: float | None = None  # performance.timeOrigin when settle() proved a plain static document
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
         self.confirm: Callable[[dict], bool] | None = web.confirm if hasattr(web, "confirm") else None
         self.cleared = False  # the step being done may commit: someone said yes to it
@@ -2266,10 +2267,10 @@ class Tab:
             brisk = self.brisk  # a saved step is checked by what it did, and the next one waits for its element
             while time.monotonic() < end or busy is not None and busy.leaving():
                 try:
-                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : []; return [location.href, "
-                                           "(b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0), "
+                    now_sig = tab.evaluate("() => {" + WRITES_JS + DEEP_JS + "const b = document.body, r = b ? rootsIn(b) : [], "
+                                           "tl = (b ? b.innerText.length : 0) + r.reduce((n, x) => n + rootText(x).length, 0); return [location.href, tl, "
                                            "(b ? b.getElementsByTagName('*').length : 0) + r.reduce((n, x) => n + x.querySelectorAll('*').length, 0), "
-                                           "performance.timeOrigin, !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
+                                           "performance.timeOrigin, tl < 20 && !!b && [...b.querySelectorAll('a[href],button,input:not([type=hidden])')].some(e => e.getClientRects().length > 0), "
                                            "window.__compassPlain === true]; }")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
@@ -2298,16 +2299,33 @@ class Tab:
                 elif (t - since) * 1000 >= quiet_ms or still * 1000 >= max(300 if brisk else 700, quiet_ms) or (
                         plain and (not was or was[3] != now_sig[3] or t > since)):
                     self._was = now_sig or self._was
+                    self._plain_settled_origin = float(now_sig[3]) if (plain and now_sig) else None
                     return str(now_sig[0]) if now_sig else str(tab.url or "")
                 elif on_still is not None and not speculated and still >= STILL_S and not self._pending:
                     speculated = True
                     with contextlib.suppress(Exception):
                         on_still(self._observe_on(tab, mark=False))
                 tab.wait_for_timeout(16 if plain else 50)
+            self._plain_settled_origin = None
             return str(tab.url or "")
         cur_u = self.on(work)
         if cur_u and (not self.nav_log or self.nav_log[-1] != cur_u):
             self.nav_log.append(cur_u)
+
+    def is_plain_unchanged(self) -> bool:
+        """Whether the current document is the exact same proven-plain document already settled, with zero intervening activity."""
+        orig = self._plain_settled_origin
+        busy = getattr(self.session, "_busy", None)
+        if orig is None or self._pending or self.downloads or self.dialogs or self.session.refresh:
+            return False
+        if busy is None or busy or busy.leaving():
+            return False
+        try:
+            return bool(self.on(lambda tab: tab.evaluate(
+                "o => window.__compassPlain === true && performance.timeOrigin === o", orig
+            )))
+        except Exception:  # noqa: BLE001
+            return False
 
     def catch_up(self, most_s: float = 8.0) -> None:
         """Let the data come in that the page still waits for, before what it shows is taken as proof: the price of the last visit

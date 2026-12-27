@@ -1942,7 +1942,7 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, "off_route"  # the site's own number in that address is of another thing
                 return tab, False, "off_route", None, "", skill
             follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
-                step["after"]["url"], tab.state()[0], values)
+                step["after"]["url"], tab.url(), values)
             if info.get("branch") is not None:
                 skill = twins[info["branch"]]  # carry on along the branch the page took
                 trace.steps[-1]["branch"] = skill["skill_id"]
@@ -1952,18 +1952,24 @@ class ActionRunner:
             trace.sent = list(tab.sent)
             return tab, True, "", None, "", skill
         reacted = True
-        if not (skill.get("answer") or {}).get("fresh") and _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(
+        settled_non_brisk = False
+        cur_path = _path_key(tab.url())
+        if not (skill.get("answer") or {}).get("fresh") and cur_path == _path_key(tab.start_url) and any(
                 s["verb"] in ("fill", "choose") for s in skill["steps"]):
             # The answer may already have stood on the start page (a list that gets filtered, perhaps a moment after the
             # typing): it counts only once the page has answered what was typed, and has come to rest.
             reacted = tab.wait_until(lambda _u, t: t != tab.start_text, 3.0)
+            tab.brisk = False  # all saved steps have finished; run ONE non-brisk 600ms settle instead of two back-to-back
             tab.settle(quiet_ms=600)
+            settled_non_brisk = True
         if before_last not in (None, shows(tab.start_text)):  # it answered the boxes before: what it shows may still be their answer
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
+            settled_non_brisk = False  # preserve a final settle barrier after the delayed update
         trace.sent = list(tab.sent)
-        if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")):
-            tab.brisk = False
-            tab.settle()  # a result that appears within the page may come from anywhere
+        if not (skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url")) and not settled_non_brisk:
+            if not (not skill["steps"] and tab.is_plain_unchanged()):
+                tab.brisk = False
+                tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
         spec = skill.get("answer") or {}
         by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
@@ -1984,7 +1990,7 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
-        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
+        typed = _path_key(tab.url()) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
