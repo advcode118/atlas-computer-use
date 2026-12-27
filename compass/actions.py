@@ -22,6 +22,7 @@ stored, and are blanked in traces.
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
 import json
 import re
@@ -264,8 +265,15 @@ const alsoCalled = v => { const n = low(v).replace(/\.$/, ''), all = ['january',
     'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const it = all.find(x => x === n || x.slice(0, 3) === n || x === 'september' && n === 'sept'); return it ? [...new Set([v, it, it.slice(0, 3), ...(it === 'september' ? ['sept'] : [])])] : [v]; };
 // Elements whose whole visible text is `name`, innermost only: for a control that looks like plain text.
-const plainAll = name => { const n = low(name); const hit = [...(document.body ? document.body.querySelectorAll('*') : []), ...roots().flatMap(r => [...r.querySelectorAll('*')])].filter(e => vis(e) &&
-    !['SCRIPT', 'STYLE'].includes(e.tagName) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n);
+const plainAll = name => { const n = low(name); if (!n) return [];
+  const hit = [...(document.body ? document.body.querySelectorAll('*') : []), ...roots().flatMap(r => [...r.querySelectorAll('*')])].filter(e => {
+    if (['SCRIPT', 'STYLE'].includes(e.tagName)) return false;
+    if (e.childElementCount === 0) {
+      const tc = e.textContent || '';
+      if (!tc || tc.length > n.length * 2 + 40 || low(tc) !== n) return false;
+    }
+    return vis(e) && (e.innerText || '').length <= n.length + 20 && low(e.innerText) === n;
+  });
   return hit.filter(e => !hit.some(x => x !== e && e.contains(x))); };
 // A list of choices says every unit or size there is: that names nothing.
 const isChoice = (e, v) => [...e.querySelectorAll('option')].some(o => low(o.text) === v);
@@ -626,19 +634,49 @@ _LABEL = r"""
 """
 
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
-ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
+ANSWER_EL_JS = "([answer, asked, tryQuoted]) => {" + _PRELUDE + _LABEL + r"""
   const want = low(answer); if (!want) return null;
-  const cands = [];
+  const qWants = tryQuoted ? ['"' + want + '"', '\u201c' + want + '\u201d', "'" + want + "'"] : [];
+  const strip = s => s.replace(/^[^\p{L}\p{N}]+ | [^\p{L}\p{N}]+$/gu, '');
+  const cands = []; const qcands = qWants.map(() => []);
   for (const e of [document.body, ...roots()].flatMap(r => [...r.querySelectorAll('*')])) {
-    if (!vis(e) || e.children.length > 3) continue;
-    const t = low(e.innerText), ti = low(e.getAttribute('title'));
-    if (t === want || t.replace(/^[^\p{L}\p{N}]+ | [^\p{L}\p{N}]+$/gu, '') === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']);
-    else if (['INPUT', 'TEXTAREA'].includes(e.tagName) && e.type !== 'password' && low(e.value) === want) cands.push([e, 'value']); }
-  if (!cands.length) return null;
+    if (e.children.length > 3 || e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
+    const isInput = (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && e.type !== 'password';
+    const rawTi = e.getAttribute('title');
+    if (e.childElementCount === 0 && !isInput && !rawTi) {
+      const rawTc = e.textContent || '';
+      if (!rawTc) continue;
+      const tc = low(rawTc), tcs = strip(tc);
+      const hitPlain = tc === want || tcs === want;
+      const hitQ = tryQuoted && qWants.some(q => tc === q || tcs === q);
+      if (!hitPlain && !hitQ) continue;
+    }
+    if (!vis(e)) continue;
+    const t = low(e.innerText), ts = strip(t), ti = rawTi ? low(rawTi) : '';
+    const v = isInput ? low(e.value) : '';
+    if (t === want || ts === want) cands.push([e, 'text']);
+    else if (ti === want) cands.push([e, 'title']);
+    else if (isInput && v === want) cands.push([e, 'value']);
+    else if (tryQuoted) {
+      for (let qi = 0; qi < qWants.length; qi++) {
+        const q = qWants[qi];
+        if (t === q || ts === q) { qcands[qi].push([e, 'text']); break; }
+        if (ti === q) { qcands[qi].push([e, 'title']); break; }
+        if (isInput && v === q) { qcands[qi].push([e, 'value']); break; }
+      }
+    }
+  }
+  let useCands = cands, matchWant = want, quoted = false;
+  if (!useCands.length && tryQuoted) {
+    for (let qi = 0; qi < qcands.length; qi++) {
+      if (qcands[qi].length) { useCands = qcands[qi]; matchWant = qWants[qi]; quoted = true; break; }
+    }
+  }
+  if (!useCands.length) return null;
   // "Burst" is a tag at the top and also the "Class" the task asks for: the one under that name is the answer
   const wanted = t => (t.match(/\p{L}{4,}/gu) || []).some(w => asked.some(x => x.slice(0, 5) === w.slice(0, 5)));
-  const named = cands.filter(([e, a]) => a === 'text' && ([pairOf(e), blockOf(e)].some(p => p && wanted(word(p[0].innerText))) || wanted(leadOf(e))));
-  const [el, attr] = (named.length ? named : cands).reduce((a, b) => (a[0].contains(b[0]) ? b : a));
+  const named = useCands.filter(([e, a]) => a === 'text' && ([pairOf(e), blockOf(e)].some(p => p && wanted(word(p[0].innerText))) || wanted(leadOf(e))));
+  const [el, attr] = (named.length ? named : useCands).reduce((a, b) => (a[0].contains(b[0]) ? b : a));
   const stable = c => c && !/\d|^(active|selected|hover|focus|open|show)$/i.test(c);  // a number in it is often an id
   const part = (e, nth) => { let x = e.tagName.toLowerCase();
     const cls = [...e.classList].filter(stable).slice(0, 2); if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
@@ -656,9 +694,10 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
     seen.unshift([e.tagName.toLowerCase(), kin.indexOf(e)]); e = e.parentElement; }
   const sel = (hostOf(el) ? way(hostOf(el)) + ' >>> ' : '') + (root ? [root] : []).concat(parts).join(' > ');
   if (!one(sel)) return null;
-  const out = { sel, attr }; const block = attr === 'text' && !pairOf(el) && !!blockOf(el) && wanted(word(blockOf(el)[0].innerText));
+  const out = { sel, attr }; if (quoted) out.quoted = true;
+  const block = attr === 'text' && !pairOf(el) && !!blockOf(el) && wanted(word(blockOf(el)[0].innerText));
   const pair = attr === 'text' ? factOf(el, block) : null; const says_ = pair ? word(pair[0].innerText) : '';
-  if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === want; if (block) out.block = true; }
+  if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === matchWant; if (block) out.block = true; }
   if (attr === 'text' && !out.label) { const lead = leadOf(el); if (lead && wanted(lead)) out.lead = lead; else if (inText(el) === 1) out.alone = true;
     const tr = el.closest && el.closest('tr'); const sec = tr && tr.parentElement;
     if (sec && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
@@ -670,10 +709,10 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
   // The same words in several places, and nothing that sets this one apart (a name beside it, a class or an id that no
   // other has, a heading): what stands here on another page may be something else.
-  const spots = cands.filter(([e, a]) => a === 'text' && !cands.some(([x]) => x !== e && e.contains(x)));
+  const spots = useCands.filter(([e, a]) => a === 'text' && !useCands.some(([x]) => x !== e && e.contains(x)));
   const single = e => { const b = part(e, false); return b.includes('.') && document.querySelectorAll(b).length === 1; };
   let own = !!out.short || !!out.label || !!out.lead || /^H[1-3]$/.test(el.tagName);
-  for (let e = el, k = 0; !own && e && k < 4 && low(e.innerText) === want; k++, e = e.parentElement) own = !!(e.id && stable(e.id)) || single(e);
+  for (let e = el, k = 0; !own && e && k < 4 && low(e.innerText) === matchWant; k++, e = e.parentElement) own = !!(e.id && stable(e.id)) || single(e);
   if (attr === 'text' && spots.length > 1 && !own) out.many = spots.length;
   return out;
 }"""
@@ -1068,8 +1107,13 @@ def _mask(s: Any) -> str:
     return re.sub(r"\d{1,3}(?:,\d{3})+|\d+", "#", _low(s))
 
 
+@functools.lru_cache(maxsize=16)
+def _lines_cached(text: str) -> tuple[str, ...]:
+    return tuple(s for x in text.split("\n") if (s := squash(x)))
+
+
 def _lines(text: str) -> list[str]:
-    return [squash(x) for x in str(text or "").split("\n") if squash(x)]
+    return list(_lines_cached(str(text or "")))
 
 
 def _own_marks(shown: str, typed: str) -> bool:
@@ -2759,7 +2803,7 @@ class Tab:
                     self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
                                 on_still=on_still if not comes else None)
             else:
-                if (mid_batch and verb in ("fill", "choose", "check", "uncheck")
+                if (mid_batch and verb in ("fill", "check", "uncheck")
                         and not comes and not offers and not (busy_now is not None and busy_now.leaving())):
                     self.settle(most_s=0.35, quiet_ms=50, brisk=True)
                 else:
@@ -2957,10 +3001,10 @@ class Tab:
             ) or "")
         return self.on(work)
 
-    def answer_el(self, answer: str, asked: list[str] | None = None) -> dict | None:
+    def answer_el(self, answer: str, asked: list[str] | None = None, *, try_quoted: bool = False) -> dict | None:
         """``asked``: the task's words, to know the fact it asks for from the same words elsewhere on the page."""
         try:
-            return self.on(lambda tab: tab.evaluate(ANSWER_EL_JS, [answer, asked or []]))
+            return self.on(lambda tab: tab.evaluate(ANSWER_EL_JS, [answer, asked or [], bool(try_quoted)]))
         except Exception:  # noqa: BLE001
             return None
 
@@ -3275,7 +3319,8 @@ class Tab:
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: self._in(tab, sel).evaluate(VALUE_JS, sel))
 
-    def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0, still: Callable[[str, str], None] | None = None) -> bool:
+    def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0,
+                   still: Callable[[str, str], None] | None = None, *, still_after: float = STILL_S) -> bool:
         """Poll until ``pred`` holds. With ``quiet_s``, give up early once the page has not changed for that long.
         ``still``: told of the page when it has not changed for a moment, while the waiting goes on."""
         end = time.monotonic() + most_s
@@ -3294,7 +3339,10 @@ class Tab:
             now = time.monotonic()
             if (url, len(text)) != last:
                 last, since = (url, len(text)), now
-            elif still and url and told != last and now - since >= STILL_S and not (busy is not None and (busy.loading() or busy.leaving())):
+                if still_after <= 0 and still and url and told != last and not (busy is not None and (busy.loading() or busy.leaving())):
+                    told = last
+                    still(url, text)
+            elif still and url and told != last and now - since >= still_after and not (busy is not None and (busy.loading() or busy.leaving())):
                 told = last
                 still(url, text)
             elif quiet_s and url and not (busy is not None and (busy.loading() or busy.leaving())) and now - since >= quiet_s:

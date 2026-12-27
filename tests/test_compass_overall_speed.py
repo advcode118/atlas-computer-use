@@ -379,3 +379,41 @@ def test_ready_wait_no_double_sleep():
     ok, why, _ = run_step(tab, steps[0], {"item": "Widget"}, check=True, waited=True)
     assert ok and not why
     assert not any(s < 0 for s in sleeps), "run_step must not call tab.act('wait') again when waited=True"
+
+
+def test_squash_and_lines_cache_semantics():
+    from atlas.compass.pagedoc import squash
+    from compass.actions import _lines
+
+    assert squash("  foo\u00a0\tbar\n\n baz  ") == "foo bar baz"
+    assert squash("") == ""
+    raw = "  Alpha \n\n Beta\tOne \n"
+    a = _lines(raw)
+    assert a == ["Alpha", "Beta One"]
+    a.append("MUTATED")
+    assert _lines(raw) == ["Alpha", "Beta One"]
+
+
+def test_answer_el_single_pass_try_quoted():
+    site = _Site({
+        "/quoted": '<html><body><h1>Quote</h1><p id="q">\u201cSolaris\u201d</p></body></html>',
+        "/both": '<html><body><h1>Both</h1><p id="q">"Solaris"</p><p id="p">Solaris</p></body></html>',
+    })
+    web = Web(f"quoted answer_el test {site.url}", fresh=True)
+    try:
+        tab = Tab(web, site.url + "/quoted")
+        try:
+            assert tab.answer_el("Solaris", ["quote"]) is None
+            got = tab.answer_el("Solaris", ["quote"], try_quoted=True)
+            assert got is not None and got.get("quoted") is True
+            assert got["sel"] == "#q"
+
+            tab.act("goto", "", site.url + "/both")
+            got2 = tab.answer_el("Solaris", ["both"], try_quoted=True)
+            assert got2 is not None and not got2.get("quoted")
+            assert got2["sel"] == "#p"
+        finally:
+            tab.close()
+    finally:
+        web.close()
+        site.close()

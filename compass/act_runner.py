@@ -143,7 +143,7 @@ ACT_SYSTEM = """You operate a web browser to complete the user's task on a live 
 
 - `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, double_click, right_click, fill (value = text to type; it replaces what is there; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), choose (value = the option's label, in a select or in anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). keep (el = -1; when the task needs values from several pages: notes one that this page shows before you leave it; value = "name = the value as the page shows it", such as "price of Blue Tee = $18.50"; put the values it goes by in `params`), peek (el = -1; read-only parallel check of 2 to 10 same-site links shown now when you must compare or inspect several item pages: value = comma-separated element numbers, e.g. "12,13,14"; their excerpts appear on the next turn without leaving this page). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
-- `then` is one of: intermediate `steps` only (`{"steps":[...]}` when more turns remain and there is no `expect`/`last`/`params` to record yet); closing `steps` with `expect`, `answer`, `last`, and `params`; the result (`answer`/`table`/`worked`), only when the PAGE TEXT shown now proves the task is complete; or `impossible`.
+- `then` is one of: closing `steps` with `expect`, `answer`, `last`, and `params` (USE THIS whenever these steps should reach the answer page — setting `last: true` or `expect` saves a whole turn); intermediate `steps` only (`{"steps":[...]}` ONLY when more turns of clicking/filling are still needed afterwards); the result (`answer`/`table`/`worked`), only when the PAGE TEXT shown now proves the task is complete; or `impossible`.
 - The result: `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; it is a line as well.
 """ + several.HELP + """ When a table is asked for, `expect` stays "".
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
@@ -170,8 +170,8 @@ _STEPS_SCHEMA = {"type": "array", "items": _obj(verb={"type": "string", "enum": 
 # Every word of a reply takes time: intermediate steps omit empty expect/answer/last/params boilerplate.
 # Each anyOf branch starts with a distinct first key for OpenAI Structured Outputs strict-mode compatibility.
 ACT_SCHEMA = _obj(note=_TEXT, then={"anyOf": [
-    _obj(steps=_STEPS_SCHEMA),
     _obj(expect=_TEXT, answer=_TEXT, last={"type": "boolean"}, params=_TEXTS, steps=_STEPS_SCHEMA),
+    _obj(steps=_STEPS_SCHEMA),
     _obj(answer=_TEXT, evidence=_TEXT, params=_TEXTS),
     _obj(table=several.SCHEMA, evidence=_TEXT, params=_TEXTS),
     _obj(**several.WORKED, evidence=_TEXT, params=_TEXTS),
@@ -1665,7 +1665,7 @@ class ActionRunner:
                                 else:
                                     step_for_run = {**step, "value": f"{rem:.2f}"}
                             mid_leg = (
-                                step["verb"] in ("fill", "choose", "check", "uncheck")
+                                step["verb"] in ("fill", "check", "uncheck")
                                 and not step.get("after")
                                 and not step.get("sends")
                                 and i + 1 < len(steps)
@@ -1976,7 +1976,7 @@ class ActionRunner:
                         else:
                             step_for_run = {**step, "value": f"{rem:.2f}"}
                     mid_replay = (
-                        step["verb"] in ("fill", "choose", "check", "uncheck")
+                        step["verb"] in ("fill", "check", "uncheck")
                         and not step.get("after")
                         and not step.get("sends")
                         and i + 1 < len(skill["steps"])
@@ -3047,7 +3047,13 @@ class ActionRunner:
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
                 comes = lambda _u, t: bool(expected_line(data["expect"], str(data.get("answer") or ""), before_text, t))  # noqa: E731, B023
                 if batch_ok:
-                    tab.wait_until(comes, 4.0, quiet_s=1.2, still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()))  # a site that answers late costs less than another turn
+                    already_changed = tab.state() != (before_url, before_text) and not tab.busy()
+                    tab.wait_until(
+                        comes, 4.0,
+                        quiet_s=0.35 if already_changed else 1.2,
+                        still=functools.partial(self._read_early, task, meter, deadline, tab, so_far()),
+                        still_after=0.0 if already_changed else 0.25,
+                    )  # a site that answers late costs less than another turn
                 got = expected_line(data["expect"], str(data.get("answer") or ""), before_text, tab.state()[1]) if batch_ok else None
                 trace.turns[-1]["expect"] = "read" if got else "not read"
                 data = {**data, "expect": "", "answer": ""}
@@ -3771,11 +3777,7 @@ class ActionRunner:
             return {"beside": {}, "answer_el": None, "cross": None}
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
         ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
-        el = tab.answer_el(answer, words)
-        for a, b in ([] if el else ('""', "\u201c\u201d", "''")):  # the whole element is the answer in quotes
-            if el := tab.answer_el(a + answer + b, words):
-                el["quoted"] = True
-                break
+        el = tab.answer_el(answer, words, try_quoted=True)
         names = {n: v for n, v in params.items() if _a_name(v)}
         whose = {**(names and tab.whose(el, names) or {}), **{n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}}
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},

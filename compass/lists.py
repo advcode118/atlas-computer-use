@@ -20,9 +20,16 @@ OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
   const plain = () => { const hit = every('li,[data-value],[class*="option" i],[class*="item" i]').filter(e => vis(e) && !['A', 'SELECT', 'OPTION'].includes(e.tagName) &&
     norm(e.innerText) && e.innerText.length <= 80 && !e.querySelector('a[href],input,button')); const set = new Set(hit); return hit.filter(e => ![...e.querySelectorAll('*')].some(x => set.has(x))); };
   if (how === 'before') {
-    const all = every('[role=option],[role=menuitemradio],[role=treeitem]').filter(vis);
     every('[data-compass-old]').forEach(e => e.removeAttribute('data-compass-old'));
-    [...all, ...plain()].forEach(e => e.setAttribute('data-compass-old', '1'));
+    const isRole = e => ['option', 'menuitemradio', 'treeitem'].includes((e.getAttribute('role') || '').toLowerCase());
+    const shown = e => {
+      if (!e.getClientRects().length) return false;
+      const s = getComputedStyle(e);
+      return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) !== 0;
+    };
+    every('[role=option],[role=menuitemradio],[role=treeitem],li,[data-value],[class*="option" i],[class*="item" i]').forEach(e => {
+      if ((isRole(e) || !['A', 'SELECT', 'OPTION'].includes(e.tagName)) && shown(e)) e.setAttribute('data-compass-old', '1');
+    });
     return [];
   }
   every('[data-compass-opt]').forEach(e => e.removeAttribute('data-compass-opt'));

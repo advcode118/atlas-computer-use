@@ -104,7 +104,7 @@ class NeedsApproval(RuntimeError):
 
 
 def squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text or "").strip()
+    return " ".join((text or "").split())
 
 
 def _text_of(root, tables: bool = True) -> str:
