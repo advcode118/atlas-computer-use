@@ -2516,7 +2516,7 @@ class ActionRunner:
         if cross := spec.get("cross"):  # "18 to 20" over the column (or fixed column header), "April 2025" before the row
             row = str(values.get(cross["row"]) or "")
             col = str(cross["col_fixed"]) if "col_fixed" in cross else str(values.get(cross["col"]) or "")
-            tsig = str(cross.get("table") or "")
+            tsig = _low(fill_in(str(cross.get("table") or ""), values))
             got = tab.read_cross(row, col, tsig, str(cross.get("by") or "")) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []

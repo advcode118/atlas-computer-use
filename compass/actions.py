@@ -2961,7 +2961,10 @@ class Tab:
             if len(good) == 1:
                 r, h, tsig, by = good[0]
                 if _low(self.read_cross(values[r], h, tsig, by)) == _low(answer):
-                    return {"row": r, "col_fixed": h, "table": tsig, "by": by}
+                    label, bar, heads = tsig.partition("|")
+                    for name, v in values.items():  # a table under the name of what was asked about: another one's stands under its own
+                        label = re.sub(r"(?<!\w)" + re.escape(_low(v)) + r"(?!\w)", "{" + name + "}", label) if v and "{" not in label else label
+                    return {"row": r, "col_fixed": h, "table": label + bar + heads, "by": by}
             return None
         except Exception:  # noqa: BLE001
             return None
