@@ -1438,6 +1438,10 @@ class Compass:
             res.model_calls, res.usd = meter.calls, meter.usd
             self._record(site, res)
 
+        self.in_background(work)
+
+    def in_background(self, work: Callable[[], None]) -> None:
+        """Do this after the answer was given; the store stays open until it is done."""
         t = threading.Thread(target=work, name="compass-learn")
         self._learners = [x for x in self._learners if x.is_alive()] + [t]
         _LEARNERS.add(t)

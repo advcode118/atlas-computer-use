@@ -1848,7 +1848,7 @@ class Tab:
             ctx.on("page", lambda page: self._pending.append(page))
         self.session._run(listen)
         self.settle(most_s=6.0, quiet_ms=300, on_still=on_still)
-        if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
+        if self.status() in (500, 502, 503, 504) and not getattr(web, "_once", False) and "out of order" in self.refused():  # often gone a moment later: load it once more
             with contextlib.suppress(Exception):
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
                 self.settle(most_s=6.0, quiet_ms=300)
@@ -3885,12 +3885,13 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False, waited: bool = False, mid_batch: bool = False,
-             on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
+             on_miss: Callable[[Tab, dict], None] | None = None, there: Callable[[str], bool] | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
     ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one.
+    ``there``: says whether the page at that address is open already, in a tab the caller goes on with: then nothing is clicked.
     """
     verb = step["verb"]
     info: dict[str, Any] = {}
@@ -3976,6 +3977,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             return True, "", info
         ok = tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S)
         return ok, "" if ok else "no_change", info
+    if there is not None and (to := str((got.get("to") if verb == "click" else value if verb == "goto" else "") or "")) and there(to):
+        return True, "", {**info, "how": "open already"}
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
     if check and verb in ("click", "fill", "choose", "check", "uncheck", "press") and not got.get("to"):
         tab.ready()  # a link needs no script to work

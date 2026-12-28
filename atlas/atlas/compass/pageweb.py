@@ -434,6 +434,7 @@ class Web:
         self.unseen: set[str] = set()  # images that were asked for before that, and not again since
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._sends_nothing = False  # not even a search or a sum, nor an address that acts when it is opened
+        self._once = False  # a page opened ahead or once more, for nobody yet: nor does it send what it posts by itself, and a server error counts
         self.held: list[str] | None = None  # while saved steps run ahead: the addresses that act which were refused
         self._stops = None  # with sends approved: says of a request that it still may not go
         self._state = state  # a saved sign-in (cookies and storage) its tabs start with; needs ``fresh``
@@ -706,6 +707,8 @@ def _guard_for(web: Web, refused: list | None = None):
             for log in (web.blocked, refused, web.held):
                 if log is not None:
                     log.append(f"{request.method} {request.url[:300]}")
+            return route.abort()
+        if web._once and request.method.upper() not in ("GET", "HEAD", "OPTIONS"):
             return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or

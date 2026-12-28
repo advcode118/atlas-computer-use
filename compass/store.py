@@ -526,6 +526,15 @@ class CompassStore:
             row = self._conn.execute("SELECT body_json FROM action_skills WHERE skill_id = ?", (skill_id,)).fetchone()
         return json.loads(row["body_json"]) if row else None
 
+    def note_action_skill(self, skill_id: str, **facts: Any) -> None:
+        """Add to a saved route what was found out about it since, and leave the rest as it is now."""
+        with self._lock:
+            row = self._conn.execute("SELECT body_json FROM action_skills WHERE skill_id = ?", (skill_id,)).fetchone()
+            if row:
+                self._conn.execute("UPDATE action_skills SET body_json = ? WHERE skill_id = ?",
+                                   (json.dumps({**json.loads(row["body_json"]), **facts}, ensure_ascii=False), skill_id))
+                self._conn.commit()
+
     def action_skills_for_site(self, site: str, most: int = 500) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from atlas.compass.pageweb import Web, _Busy
-from compass.act_runner import ActionRunner, _explicit_nav_targets, _match_explicit_nav_link
+from compass.act_runner import ActionRunner, _explicit_nav_targets, _match_explicit_nav_link, last_page
 from compass.actions import Tab, run_step
 from compass.engine import Compass
 from compass.lists import pick_option
@@ -540,3 +540,123 @@ def test_a_link_kept_for_one_page_replays_while_that_page_says_the_same(tmp_path
     finally:
         eng.close()
         site.close()
+
+
+class _Shop(_Site):
+    """A search that leads to one page per thing. ``seen``: what was asked for, in order. A visitor who opened /eur pays in euros."""
+
+    def __init__(self):
+        super().__init__({})
+        site, self.seen, self.price, self.leads = self, [], {"kettle": "31.00", "lamp": "9.99"}, {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                at, _, q = self.path.partition("?")
+                site.seen.append(self.path)
+                euros, extra = "cur=eur" in (self.headers.get("Cookie") or ""), []
+                if at == "/eur":
+                    extra, body = [("Set-Cookie", "cur=eur; Path=/")], '<h1>Euro shop</h1><p>Prices in euros</p><a href="/p/kettle">Kettle</a>'
+                elif at == "/s":
+                    thing = q.partition("=")[2].lower()
+                    body = f'<h1>Results</h1><p>Found one thing for you</p><a href="{site.leads.get(thing, "/p/" + thing)}">{thing.title()}</a>'
+                elif at.startswith("/p/") and at[3:] in site.price:
+                    body = f"<h1>{at[3:].title()}</h1><p>Price: {'EUR' if euros else 'USD'} {site.price[at[3:]]}</p><p>In stock and sent today</p>"
+                else:
+                    body = '<h1>Shop</h1><p>Search our shop here</p><form action="/s"><input name="q" aria-label="Search"></form><a href="/eur">Euro shop</a>'
+                self.send_response(200)
+                for k, v in [("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))), *extra]:
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body.encode())
+
+            def log_message(self, *_args):
+                pass
+        self.srv.RequestHandlerClass = Handler
+
+
+def _shopper(calls: list[int], first: dict):
+    """Goes the way ``first`` says from the start page, then through the link of that name, and reads the price."""
+    def model(**kwargs):
+        calls[0] += 1
+        prompt = kwargs["messages"][0]["content"]
+        page, thing = prompt.split("PAGE TEXT", 1)[-1], re.search(r"price of (?:a |the )?(\w+)", prompt)[1]
+        if m := re.search(r"Price: (\w+ [\d.]+)", page):
+            return {"json": {"note": "n", "then": {"answer": m[1], "evidence": m[0], "params": [f"product={thing}"]}}}
+        name = thing.title() if "Search our shop" not in page else first.get("click")
+        el = lambda n: int(re.search(rf'\[(\d+)\][^\n]*"{n}"', prompt)[1])  # noqa: E731
+        steps = [{"verb": "click", "el": el(name), "value": ""}] if name else [
+            {"verb": "fill", "el": el("Search"), "value": thing}, {"verb": "press", "el": el("Search"), "value": "Enter"}]
+        return {"json": {"note": "n", "then": {"steps": steps}}}
+    return model
+
+
+@pytest.fixture
+def shopping(tmp_path: Path):
+    site, calls, open_ = _Shop(), [0], []
+
+    def begin(**first):
+        eng = Compass(db_path=tmp_path / "s.sqlite", complete=_shopper(calls, first), model="fake")
+        open_.append(eng)
+
+        def ask(thing: str):
+            calls[0] = 0
+            site.seen.clear()
+            got = eng.act(f"what is the price of {thing}", site.url + "/", fallback=False)
+            eng.wait_learning(20)
+            return got.answer, calls[0], [(x or {}).get("how") for x in got.metadata["trace"]["steps"]]
+        return site, eng, ask
+    yield begin
+    for eng in open_:
+        eng.close()
+    site.close()
+
+
+def test_the_last_page_of_a_repeat_is_opened_while_the_steps_are_done(shopping):
+    site, _eng, ask = shopping()
+    assert ask("kettle")[0] == "USD 31.00"
+    answer, calls, how = ask("kettle")
+    assert (answer, calls, how[-1]) == ("USD 31.00", 0, "open already")
+    assert site.seen.count("/p/kettle") == 1  # opened once, not twice
+    site.price["kettle"] = "29.50"
+    assert ask("kettle")[:2] == ("USD 29.50", 0)  # what the page says now
+    answer, calls, how = ask("lamp")
+    assert (answer, calls, how[-1]) == ("USD 9.99", 0, "open already")
+
+
+def test_a_link_that_leads_elsewhere_now_is_followed(shopping):
+    site, eng, ask = shopping()
+    ask("kettle")
+    site.price["kettle-2"], site.leads["kettle"] = "45.00", "/p/kettle-2"
+    answer, _calls, how = ask("kettle")
+    assert answer != "USD 31.00" and "open already" not in how
+    assert not any(k.get("direct") for k in eng.store.all_action_skills())  # and it is not tried again
+
+
+def test_a_page_that_says_something_else_to_a_new_visitor_is_not_opened_ahead(shopping):
+    site, eng, ask = shopping(click="Euro shop")
+    assert ask("kettle")[0] == "EUR 31.00"
+    assert not any(k.get("direct") for k in eng.store.all_action_skills())
+    answer, _calls, how = ask("kettle")
+    assert answer == "EUR 31.00" and "open already" not in how
+
+
+def test_which_routes_may_open_their_last_page_ahead():
+    link = lambda name, to, **kw: {"verb": "click", "target": {"role": "link", "name": name}, "value": "", "after": {"url": to} if to else {}, **kw}  # noqa: E731
+    route = lambda *steps: {"summary": "what is the price of {product}", "start_url": "https://shop.example/", "steps": list(steps), "answer": {}}  # noqa: E731
+    page = link("{product}", "/p/{product:slug}")
+    vals = {"product": "Blue Lamp", "size": "XL"}
+    assert last_page(route(page), vals) == "https://shop.example/p/blue-lamp"
+    assert last_page(route(link("Menu", ""), page), vals)
+    for bad in (route(link("{size}", ""), page), route(link("{size}", "/s"), page), route(link("{product}", "/p/{product:id}")), route(page, link("More", "")),
+                route({**page, "commits": "an order"}), route(link("Buy now", "/x"), page), route(link("Log out", "/logout")), {**route(page), "pieces": []}):
+        assert last_page(bad, vals) == "", bad
+    assert last_page(route(link("{size}", "/s"), page), vals, True)  # the very values it was saved with
+
+
+@pytest.mark.parametrize("task, may", [
+    ("What is the price of {product}?", True), ("On the shop, find the price of {product}", True), ("On https://shop.example/a search for {product} and tell me its price", True), ("Go to https://shop.example and tell me the price of {product}", True),
+    ("Put {product} in the basket", False), ("Find {product} and put it in the basket", False), ("Find {product}, then buy it", False), ("Choose {product} for me", False), ("", False),
+])
+def test_only_a_task_that_asks_something_has_its_last_page_opened_ahead(task, may):
+    step = {"verb": "click", "target": {"role": "link", "name": "{product}"}, "value": "", "after": {"url": "/p/{product:slug}"}}
+    assert bool(last_page({"summary": task, "start_url": "https://shop.example/", "steps": [step], "answer": {}}, {"product": "Lamp"})) == may

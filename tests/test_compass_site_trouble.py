@@ -27,6 +27,7 @@ def saved(tmp_path, shop, page):  # noqa: F811
     eng = _eng(tmp_path, actor)
     go = lambda **kw: eng.act(f"On {shop.url}/lib tell me the opening hours", f"{shop.url}/lib", fallback=False, **kw)  # noqa: E731
     assert go().answer == "9 to 5"
+    eng.wait_learning(30)  # what is learned after the answer opens a page too: it is not to meet the trouble in place of the run
     return eng, actor, go
 
 

@@ -19,7 +19,7 @@ import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit, urlunsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
@@ -826,6 +826,45 @@ def split_parallel_legs(skill: dict, values: dict[str, str], begin: str = "") ->
     return legs if len(legs) >= 2 else None
 
 
+_ONLY_ASKS = re.compile(r"^\W*(?:(?:please|(?:on|in|at|from|using|according to) (?:https?://\S+|[^,?]{1,60},)|(?:go to|open|visit) \S+(?:,| and))\s+)*(?:what|which|who|whose|when|where|why|how|is|are|was|were|does|do|did|has|have|find|look ?up|work out|"
+                        r"tell me|give me|show me|search|read|report)\b", re.I)
+_AND_DOES = re.compile(r"(?:\band\b|\bthen\b|[,.;])\s+(?:then\s+)?(?:put|add|place|save|send|post|buy|order|book|reserve|set|change|make|leave|remove|cancel|submit|sign|log|join|rate|like|follow|share|mark|pay|move|start|stop)\b|\bfor me\b", re.I)
+
+
+def last_page(skill: dict, values: dict[str, str], same: bool = False) -> str:
+    """The address of the page that a saved route ends on, when the route only looks things up and its last step opens that page
+    by its address; else "". Such a page can be opened while the steps before it are done (see ``ActionRunner._open_last``).
+    ``same``: with the values it was saved with. With others, each value of the steps before has to stand in that address: one that
+    only steers the page (a currency, a size) could make it say something else."""
+    steps = skill.get("steps") or []
+    # what a page posts by itself as it opens (its own search, statistics) is no reason: the last page is opened read-only, and by nobody who is signed in
+    opens = [{k: v for k, v in st.items() if k != "sends" or not (st.get("after") or {}).get("url")} for st in steps]
+    asked = str(skill.get("summary") or "")
+    if not _ONLY_ASKS.match(asked) or _AND_DOES.search(asked):
+        return ""  # "put it in the basket": opening the page may be what does it
+    if not steps or not only_reads({**skill, "steps": opens}) or any(k in skill for k in ("pieces", "seen", "shown")) or _GAP.search(fill_in(skill["start_url"], values)):
+        return ""
+    for st in steps:
+        to, goal = st.get("target") or {}, (st.get("after") or {}).get("url")
+        if st["verb"] not in ("click", "fill", "press", "goto") or to.get("type") == "password" or st.get("commits") or st.get("value_from_page"):
+            return ""
+        if st["verb"] == "click" and not goal and "{" in str(to.get("name") or ""):
+            return ""  # a switch on the page, another one for another value
+    end, to = steps[-1], (steps[-1].get("after") or {}).get("url") or ""
+    if end["verb"] not in ("click", "goto") or not to or end["verb"] == "click" and (end.get("target") or {}).get("role") != "link":
+        return ""
+    at = str(end.get("value") or "") if end["verb"] == "goto" else urlunsplit((*urlsplit(skill["start_url"])[:2], "", "", "")) + to
+    if "{*" in at or re.search(r"\{\w+:(?!slug\})", at):
+        return ""  # a code, or the site's own number: only the page before it knows that
+    gaps = lambda x: {m[1] for m in re.finditer(r"\{(\w+)(?::\w+)?\}", json.dumps(x))}  # noqa: E731
+    if not same and gaps(steps) - gaps(at):
+        return ""
+    at = fill_in(at, values)
+    if _GAP.search(at) or not at.startswith(("http://", "https://")) or acts_when_opened(at) or OPENED_ACTS.search(urlsplit(at).path):
+        return ""
+    return "" if _path_key(at) == _path_key(fill_in(skill["start_url"], values)) else at
+
+
 _EXPLICIT_NAV_QUOTED = re.compile(
     r"""^\s*(?:(?:please\s+|from\s+(?:this|the\s+home)\s+page,?\s+)*)"""
     r"""(?:open|click(?:\s+on)?|go\s+to|navigate\s+to|visit|follow)\s+(?:the\s+)?"""
@@ -995,6 +1034,7 @@ class ActionRunner:
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
+        self._last: tuple[str, Future] | None = None  # the page a saved route ends on, being opened while its steps are done
         self._early: list[tuple[tuple, Future]] = []  # what was asked about the page while it was still watched, and the replies
         self._spec_act: list[tuple[int, Future, list[bool]]] = []  # (prompt_chars, future, [metered]) for exact-once spend accounting
         self._spec_pick: list[tuple[str, Future, list[bool]]] = []  # (payload_json, future, [metered]) for speculative _which picks
@@ -1546,6 +1586,96 @@ class ActionRunner:
         start = fill_in(skill.get("start_url") or "", values)
         return _low(_path_key(start) + page_in(start)) == _low(_path_key(url) + page_in(url)) and site_of(start) == site_of(url)
 
+    @staticmethod
+    def _looker(goal: str, deadline: float | None, choice: Any) -> Web:
+        """A browser window of its own, signed in nowhere, that sends nothing and opens no address that acts, not in a frame nor by a redirect."""
+        own = Web(goal, commit_approved=False, deadline=deadline, fresh=True, choice=choice)
+        own._sends_nothing, own.held, own._once = True, [], True
+        return own
+
+    def _open_last(self, web: Web, skill: dict, values: dict, exact: bool) -> tuple[str, Future] | None:
+        """Open the page the route ends on in a browser window of its own, while the steps that lead to it are done. Only for a route whose
+        answer was read the same from there when it was saved (``_reads_direct``), and nothing is taken from it before the last
+        step stands before a link to that very address."""
+        at = last_page(skill, values, exact) if skill.get("direct") else ""
+        if not at:
+            return None
+        own = self._looker(getattr(web, "_goal", "") or at, getattr(web, "_deadline", None), getattr(web, "_choice", None))
+        pool = ThreadPoolExecutor(1)
+
+        def work() -> Tab:
+            try:
+                tab = Tab(own, at, brisk=True)
+            except BaseException:
+                own.close()
+                raise
+            tab._owns_web = True
+            return tab
+        fut = pool.submit(work)
+        pool.shutdown(wait=False)
+        return at, fut
+
+    def _there_already(self, web: Web, tab: Tab, last: tuple[str, Future], skill: dict, step: dict, values: dict, to: str, follow: bool) -> Tab | None:
+        """The page opened ahead, if the last step leads to just that address and it came as recorded; else None."""
+        at, fut = last
+        plain = lambda u: unquote(u).partition("#")[0].rstrip("/")  # noqa: E731
+        if "#" in to or plain(to) != plain(at) or tab.downloads or tab.dialogs or tab.kept:
+            return None
+        try:
+            new = fut.result(timeout=8.0)
+            url, text = new.state()
+            refuses = new.status() == 429 or new.status() >= 500  # the site's own answer: it is not asked again at once
+            if new.web.held or new.downloads or new.dialogs or plain(url) != plain(at) or not refuses and (new.status() != 200 or new.locked() or not check_after(
+                    step, url, text, values, ids_follow=follow, before_text=tab.state()[1]) or turned_away({"url": url, "text": text}, new.status())):
+                return None
+        except Exception:  # noqa: BLE001 - it did not open: go there as ever
+            return None
+        new.start_url, new.start_text, new.stood, new.said_numbers = tab.start_url, tab.start_text, tab.stood, tab.said_numbers
+        new.words, new.picked, new.codes, new._entered, new._typed = tab.words, tab.picked, tab.codes, tab._entered, tab._typed
+        new.sent, new.nav_log, new.account = [*tab.sent, *new.sent], [*tab.nav_log, *new.nav_log], tab.account
+        new.web._sends_nothing, new.web.held, new.web._once = getattr(web, "_sends_nothing", False), None, False
+        self._same_rights(web, new)
+        return new
+
+    @staticmethod
+    def _same_rights(web: Web, tab: Tab) -> None:
+        """A tab that was opened read-only takes over what the caller allowed, once it has come to rest."""
+        tab.web._approved = bool(getattr(web, "_approved", False))
+        orig = getattr(web, "confirm", None)
+        if orig is not None:
+            def ask(about: dict[str, Any]) -> bool:
+                ok = orig(about)
+                tab.web._deadline = web._deadline
+                return ok
+            tab.confirm = tab.web.confirm = ask
+            tab.web._stops = tab.stops
+
+    def _reads_direct(self, skill: dict, values: dict, answer: str, final_url: str, goal: str) -> None:
+        """After the answer was given: does a new visitor who opens the last page by its address read the same there? Then a repeat may
+        open it early. Where it says something else (another currency was chosen on the way), or has to be reached by the steps, it never does."""
+        def work() -> None:
+            web = tab = None
+            try:
+                at = last_page(skill, values, True)
+                if not at or _path_key(at) != _path_key(final_url) or site_of(at) != site_of(final_url):
+                    return
+                web = self._looker(goal, time.monotonic() + 25, self.eng.browser)
+                tab = Tab(web, at)
+                tab.catch_up()
+                url, text = tab.state()
+                tab.start_url, tab.start_text = fill_in(skill["start_url"], values), ""
+                got = self._read(tab, skill, text, values, True, True)[0] if tab.status() == 200 and _path_key(url) == _path_key(at) else None
+                if got and _low(got) == _low(answer) and not web.held:
+                    self.eng.store.note_action_skill(skill["skill_id"], direct=True)
+            except Exception:  # noqa: BLE001 - then a repeat goes there step by step
+                pass
+            finally:
+                for x in (tab, web):
+                    if x is not None:
+                        with contextlib.suppress(Exception):
+                            x.close()
+        self.eng.in_background(work)
+
     def _replay_parallel_legs(
         self,
         web: Web,
@@ -1828,15 +1958,7 @@ class ActionRunner:
         if not final_outcome["ok"]:
             if final_tab is not None:
                 # Re-attach caller's send/confirm policy only after the final leg has settled and been accepted for repair.
-                final_tab.web._approved = bool(getattr(web, "_approved", False))
-                orig_confirm = getattr(web, "confirm", None)
-                if orig_confirm is not None:
-                    def _sync_confirm(about: dict[str, Any], _orig=orig_confirm, _fw=final_tab.web) -> bool:
-                        ok_c = _orig(about)
-                        _fw._deadline = web._deadline
-                        return ok_c
-                    final_tab.confirm = final_tab.web.confirm = _sync_confirm
-                    final_tab.web._stops = final_tab.stops
+                self._same_rights(web, final_tab)
             trace.failed_at = int(legs[-1]["offset"]) + int(final_outcome["failed_at"] or 0)
             trace.failure = final_outcome["why"]
             trace.sent = list(final_tab.sent) if final_tab is not None else []
@@ -1844,7 +1966,17 @@ class ActionRunner:
 
         return final_tab, True, "", False
 
-    def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
+    def _replay(self, web: Web, skill: dict, values: dict, *args, **kw):
+        """``_do_again``; a page opened ahead that was not needed is closed."""
+        self._last = None
+        try:
+            return self._do_again(web, skill, values, *args, **kw)
+        finally:
+            last, self._last = self._last, None
+            if last is not None:
+                last[1].add_done_callback(lambda f: f.exception() or threading.Thread(target=f.result().close, daemon=True).start())
+
+    def _do_again(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
                 by_position: bool = False, exact: bool = False, account: str = "", pick: Callable | None = None, tab: Tab | None = None, start: int = 0, begin: str = "", headed: bool = False,
                 early: Callable[[Tab, str, str, str], None] | None = None):
         """Do the saved steps and read the answer. ``tab``, ``start``: the page as it is after the steps before ``start``.
@@ -1883,6 +2015,8 @@ class ActionRunner:
                 t0 = time.monotonic()
                 on_page = {(st.get("after") or {}).get("url") for st in skill["steps"]} <= {None, "", _path_key(skill["start_url"])}
                 if tab is None:
+                    if not (start or begin or account or alts or getattr(web, "_state", None) or getattr(web, "basic", None) or getattr(web, "held", None) is not None):
+                        self._last = self._open_last(web, skill, values, exact)
                     tab = self._open(web, begin or fill_in(skill["start_url"], values), brisk=not on_page)
                     tab.brisk = True
                     if account:
@@ -1985,8 +2119,20 @@ class ActionRunner:
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
                                            cleared=bool(step.get("commits")), waited=waited_all, mid_batch=mid_replay)  # yes was said to these before the start
+                    came: list[Tab] = []
+                    if self._last is not None and i == len(skill["steps"]) - 1:
+                        def there(to: str, step=step, tab=tab, last=self._last, follow=follow) -> bool:
+                            new = self._there_already(web, tab, last, skill, step, values, to, follow or chosen_by_task(step))
+                            if new is None:
+                                self.eng.store.note_action_skill(skill["skill_id"], direct=False)
+                            came.extend([new] if new else [])
+                            return new is not None
+                        do.keywords["there"] = there
                     try:
                         ok, why, info = do(step_for_run, on_miss=pick_miss)
+                        if came:
+                            threading.Thread(target=tab.close, daemon=True).start()
+                            tab, self._last = came[0], None
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
                             pick_consumed = True
                             it = pick(tab, skill["steps"][i], values)
@@ -4130,6 +4276,8 @@ class ActionRunner:
         spans = spans_for(task, params)
         if spans is not None:
             self.eng.store.save_action_pointer(key, skill["skill_id"], spans)
+        if not secret and not out.get("table"):
+            self._reads_direct(skill, params, str(out["answer"]), str(out.get("final_url") or ""), f"{task} {url}")
         return True
 
     @staticmethod
