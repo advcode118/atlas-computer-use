@@ -20,7 +20,7 @@ import numpy as np
 
 HERE, FPS, RATE, WORKERS = Path(__file__).resolve().parent, 30, 44100, 12
 TOOLS, RULE = "Played with the tools Compass gives any agent", "Played by a rule written for this game, in Compass's browser"
-FINE = ("Recorded {} on humanbenchmark.com, adverts blocked, no scores sent. Chimp, Verbal and Number Memory use Compass’s released agent tools. "
+FINE = ("Recorded {} on humanbenchmark.com, adverts blocked, no scores sent. Chimp, Verbal and Number Memory use the tools Compass gives any agent. "
         "The other five use a short rule written beforehand for each game. Levels are where we stopped the recording; nothing had gone wrong.")
 
 

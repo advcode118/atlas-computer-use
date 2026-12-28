@@ -1,6 +1,6 @@
 """Record a real agent doing the Chimp Test: Claude Code with Opus, given one sentence and Compass's MCP server, nothing else.
 
-The model reads what Compass returns and sends every step itself; no rule or script plays. The server is the released one
+The model reads what Compass returns and sends every step itself; no rule or script plays. The server is Compass's own
 (``compass.mcp_server``) with its tools unchanged. Around it, only the recording is added: a 1280x720 window, a log of the
 input events the page received, and a filter that lets nothing through but GET requests to humanbenchmark.com, so there are
 no adverts and no score is sent.
@@ -31,7 +31,7 @@ INPUT_LOG = """(() => { const at = e => (performance.timeOrigin + e.timeStamp) /
 
 
 def serve(port: int, log: str, db: str) -> None:
-    """Compass's MCP server as released, in a window that is filmed."""
+    """Compass's own MCP server, in a window that is filmed."""
     from playwright.sync_api import Browser, BrowserType
 
     from atlas.compass import pageweb
