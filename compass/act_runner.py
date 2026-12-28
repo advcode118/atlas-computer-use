@@ -1850,7 +1850,7 @@ class ActionRunner:
                 if answer is not None and (reacted or how in ("beside", "card")) and self._is_about(tab, cand, values):
                     if not cand.get("struck") and tab.struck(answer):
                         continue  # what it cost before the sale
-                    if (col := (cand["answer"].get("el") or {}).get("col")) and tab.under_another(answer, col):
+                    if (col := fill_in((cand["answer"].get("el") or {}).get("col") or "", values)) and tab.under_another(answer, col):
                         continue
                     if not exact and tab.on_other_card([_low(x) for x in (line.split(": ", 1) if how == "label" else [line or answer])], [str(v) for v in values.values() if v]):
                         continue
@@ -3794,8 +3794,8 @@ class ActionRunner:
         if (label := (answer_spec.get("el") or {}).get("label")) is not None:
             answer_spec["el"]["asked"] = bool(answer_spec["el"].pop("whole", False)) and asked_for(label, task, params)
             answer_spec["el"]["label"] = templatize(label, params)
-        if (col := (answer_spec.get("el") or {}).get("col")) and (got.get("cross") or any(_low(v) in col for v in params.values())):
-            del answer_spec["el"]["col"]  # another value stands in another column
+        if col := (answer_spec.get("el") or {}).get("col"):  # another value stands in another column
+            answer_spec["el"]["col"] = "" if got.get("cross") else templatize(col, params)
         if lead := (answer_spec.get("el") or {}).get("lead"):
             answer_spec["el"]["lead"] = templatize(lead, params)
         near_name = min(((n, way) for n, way in (got.get("beside") or {}).items() if n in params),
@@ -3803,6 +3803,8 @@ class ActionRunner:
                         key=lambda x: x[1]["up"] + x[1]["rel"].count(" > "), default=None)
         if near_name:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
+            if col := answer_spec["beside"].get("col"):
+                answer_spec["beside"]["col"] = templatize(col, params)
             if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
         if got.get("cross") and not under and set(got["cross"].values()) <= set(params):
