@@ -2459,6 +2459,8 @@ class ActionRunner:
                 not value_in(text, {n: values.get(n) or ""}) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
                     "{" + n + ":surname}" in json.dumps(skill["steps"]) and in_full(text, str(values.get(n) or ""))) for n in spec.get("named") or [] if n not in (skill.get("about") or [])):  # for those see _is_about
             return None, "", ""  # the page named what was asked for when this was learned; this one does not
+        if exact and (title := fill_in((spec.get("el") or {}).get("title") or "", values)) and _low(title) not in _low(text):
+            return None, "", ""  # the table it was read from is gone, and this may be another one with the same rows
         if spec.get("section"):  # its row is in one of several alike tables: the others are not looked at
             text = in_section(spec["section"], text, tab.sections(), values)
             if text is None:
@@ -3268,11 +3270,9 @@ class ActionRunner:
                 is_final_step = step_pos == len(capped) - 1
                 next_is_keep = not is_final_step and capped[step_pos + 1].get("verb") == "keep"
                 step_on_still = on_still if (is_final_step and on_still is not None and not (offers and verb == "fill")) else None
-                obs_complete_step0 = step_pos == 0 and "text" in obs and "full" in obs and int(obs["full"]) <= len(str(obs["text"]))
-                before_state0 = (str(obs.get("url") or ""), str(obs["text"])) if obs_complete_step0 else None
                 row = self._do(tab, verb, el, idx, value, trace, el2=el2, prefetched_live=prefetched_live,
                                prefetched_bundle=prefetched_bundle, on_still=step_on_still,
-                               mid_batch=not is_final_step and not next_is_keep, before_state=before_state0)
+                               mid_batch=not is_final_step and not next_is_keep)
                 if verb in COVERABLE and str(row.get("error") or "").startswith("covered by") and not el.get("frame"):
                     # a cookie notice: close it here, not with one more look by the model
                     shut = tab.way_out(f'[data-compass-i="{idx}"]', max([*els, 0]) + 1)
@@ -3416,8 +3416,7 @@ class ActionRunner:
             el2: dict | None = None, prefetched_live: dict[str, Any] | None = None,
             prefetched_bundle: dict[str, Any] | None = None,
             on_still: Callable[[dict[str, Any], dict[str, Any], str], None] | None = None,
-            mid_batch: bool = False,
-            before_state: tuple[str, str] | None = None) -> dict[str, Any]:
+            mid_batch: bool = False) -> dict[str, Any]:
         spec = self._spec(tab, el, idx, prefetched_live=prefetched_live, prefetched_bundle=prefetched_bundle) if el is not None else None
         if verb == "fill" and spec and spec.get("type") == "password" and value:
             trace.hide.append(value)
@@ -3436,7 +3435,7 @@ class ActionRunner:
         try:
             if verb == "upload" and (not value or value not in self._task):
                 raise PageError("a file to upload must be named in the task, word for word")
-            before_url, before_text = before_state if before_state is not None else tab.state()
+            before_url, before_text = tab.state()  # not what the model was shown: a repeat holds the page against this, word for word
             sel = f'[data-compass-i="{idx}"]' if el is not None else ""
             if el is not None and prefetched_bundle is None and prefetched_live is None:
                 still = tab.count(sel)
@@ -4208,8 +4207,9 @@ class ActionRunner:
                 del answer_spec["el"]["col"]  # dynamic cross-reference handles column lookup
             else:
                 answer_spec["el"]["col"] = templatize(col, params)
-        if lead := (answer_spec.get("el") or {}).get("lead"):
-            answer_spec["el"]["lead"] = templatize(lead, params)
+        for k in ("lead", "title"):
+            if said_there := (answer_spec.get("el") or {}).get(k):
+                answer_spec["el"][k] = templatize(said_there, params)
         near_name = min(((n, way) for n, way in (got.get("beside") or {}).items() if n in params),
                         # the closest: its own row, not the heading from which the answer is so many rows down
                         key=lambda x: x[1]["up"] + x[1]["rel"].count(" > "), default=None)

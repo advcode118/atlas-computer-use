@@ -628,6 +628,18 @@ _LABEL = r"""
     const at = (row, cell) => { let n = 0; for (const c of row.cells) { if (c === cell) return n; n += c.colSpan || 1; } return -1; };
     const head = [...box.rows].slice(0, Math.min(4, tr.rowIndex)).findLast(r => [...r.cells].filter(c => c.tagName === 'TH').length > 1); if (!head) return '';
     let k = at(tr, td); for (const c of head.cells) { k -= c.colSpan || 1; if (k < 0) return low(c.innerText); } return ''; };
+  // The heading right over the table that the cell is in ("Price list"), or its caption.
+  const titleOf = e => { const box = e.closest && e.closest('td') && e.closest('table'); if (!box) return '';
+    if (box.caption && norm(box.caption.innerText)) return low(box.caption.innerText);
+    for (let x = box, k = 0; x && x !== document.body && k < 3; k++, x = x.parentElement) { let p = x.previousElementSibling;
+      while (p && !norm(p.innerText)) p = p.previousElementSibling;
+      if (p) return /^H[1-6]$/.test(p.tagName) ? low(p.innerText) : ''; }
+    return ''; };
+  // In how many other tables the row of that name says something else under the same heading: which one is meant?
+  const twinsOf = e => { const td = e.closest && e.closest('td'), tr = td && td.parentElement, box = td && td.closest('table'); if (!box || tr.cells[0] === td) return 0;
+    const name = low(tr.cells[0].innerText), at = [...tr.cells].indexOf(td), head = headOf(td), said = low(td.innerText); if (!/\p{L}/u.test(name) || name.length > 80) return 0;
+    return [...document.querySelectorAll('table')].filter(t => t !== box && !t.contains(box) && !box.contains(t) && [...t.rows].some(r => r.cells.length > 1 && low(r.cells[0].innerText) === name && vis(r) &&
+      (head ? [...r.cells].some((c, i) => i && headOf(c) === head && low(c.innerText) !== said) : r.cells.length === tr.cells.length && low(r.cells[at].innerText) !== said))).length; };
   // how many of its kind stand in the same running text ("Directed by <a>..</a> and <a>..</a>"); 0: it stands in none
   const inText = e => { const p = e.parentElement; return p && [...p.childNodes].some(n => n.nodeType === 3 && /\p{L}/u.test(n.data)) ?
     [...p.children].filter(x => x.tagName === e.tagName && x.getClientRects().length).length : 0; };
@@ -704,6 +716,7 @@ ANSWER_EL_JS = "([answer, asked, tryQuoted]) => {" + _PRELUDE + _LABEL + r"""
       const trs = [...sec.children].filter(x => x.tagName === 'TR' && x.getClientRects().length);
       if (trs.length >= 2) out.rows = trs.length; } }
   const over = headOf(el); if (over && over.length <= 60) out.col = over;
+  if (attr === 'text') { const title = titleOf(el), twins = twinsOf(el); if (title && title.length <= 60 && !/\d/.test(title)) out.title = title; if (twins) out.twins = twins; }
   if (seen.length && !hostOf(el) && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
@@ -807,7 +820,8 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
   // a hidden element still has innerText: never read it
   const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
     if (spec.label) { const pair = factOf(e, spec.block); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
-    if (spec.col && headOf(e) !== low(spec.col)) return null;  // columns were swapped or a similar table was inserted above
+    if (spec.col && headOf(e) !== low(spec.col)) return null;  // columns were swapped
+    if (spec.title && titleOf(e) !== low(spec.title) || attr === 'text' && twinsOf(e) > (spec.twins || 0)) return null;  // another table stands here, or one more like it does
     if (spec.lead ? leadOf(e) !== low(spec.lead) : spec.alone && inText(e) > 1) return null;
     if (spec.rows) { const tr = e.closest && e.closest('tr'); const sec = tr && tr.parentElement;
       if (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows) return null; }

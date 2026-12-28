@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import http.server
+import re
 import socketserver
 import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from atlas.compass.pageweb import Web, _Busy
 from compass.act_runner import ActionRunner, _explicit_nav_targets, _match_explicit_nav_link
@@ -455,6 +458,85 @@ def test_gap_expect_already_changed_and_delayed_spa(tmp_path: Path):
 
         r2 = eng.act("Click Go and tell me the result", site.url + "/spa", commit_approved=True, fallback=False)
         assert r2.ok and r2.answer == "99", (r2.status, r2.reason)
+    finally:
+        eng.close()
+        site.close()
+
+
+_ROWS = {"Kettle": "$31.00", "Toaster": "$22.50", "Lamp": "$9.99"}
+
+
+def _priced(title: str, rows: dict[str, str]) -> str:
+    body = "".join(f"<tr><td>{k}</td><td>{v}</td><td>5</td></tr>" for k, v in rows.items())
+    return f"<h1>{title}</h1><table><tr><th>Product</th><th>Price</th><th>Left</th></tr>{body}</table>"
+
+
+@pytest.mark.parametrize("after", [
+    _priced("Spare parts", dict.fromkeys(_ROWS, "$0.50")) + _priced("Price list", _ROWS),  # one more like it, above
+    "<p>New</p>" + _priced("Price list", dict.fromkeys(_ROWS, "$0.50")).replace("<h1>", "<h1>Old ") + _priced("Price list", _ROWS),
+    _priced("Spare parts", dict.fromkeys(_ROWS, "$0.50")),  # another one in its place
+])
+def test_a_saved_answer_is_not_read_from_another_table_with_the_same_columns(tmp_path: Path, after: str):
+    site = _Site({"/list": _priced("Price list", _ROWS)})
+    calls = [0]
+
+    def model(**kwargs):
+        calls[0] += 1
+        return {"json": {"note": "n", "then": {"answer": "$31.00", "evidence": "Kettle $31.00 5", "params": ["product=Kettle"]}}}
+
+    eng = Compass(db_path=tmp_path / "c.sqlite", complete=model, model="fake")
+    ask = "in the price list, what is the price of Kettle"
+    try:
+        assert eng.act(ask, site.url + "/list", fallback=False).learned
+        calls[0] = 0
+        again = eng.act(ask, site.url + "/list", fallback=False)
+        assert (again.answer, calls[0]) == ("$31.00", 0)  # the same page costs nothing
+        site.routes["/list"] = after
+        got = ActionRunner(eng).run(ask, site.url + "/list", commit_approved=False, fallback=False, learn=False, max_time_s=20, fallback_runner=None, saved_only=True)
+        assert got.answer != "$0.50"
+    finally:
+        eng.close()
+        site.close()
+
+
+def test_a_table_that_had_a_twin_when_it_was_learned_is_still_read(tmp_path: Path):
+    site = _Site({"/list": _priced("Price list", _ROWS) + _priced("Spare parts", dict.fromkeys(_ROWS, "$0.50"))})
+    web = Web(f"twin table test {site.url}", fresh=True)
+    try:
+        tab = Tab(web, site.url + "/list")
+        try:
+            spec = tab.answer_el("$31.00", ["price", "kettle"])
+            assert spec["twins"] == 1 and spec["title"] == "price list"
+            assert tab.read_el(spec) == "$31.00"
+        finally:
+            tab.close()
+    finally:
+        web.close()
+        site.close()
+
+
+def test_a_link_kept_for_one_page_replays_while_that_page_says_the_same(tmp_path: Path):
+    """The page is held against its own words when the route was saved, not against what the model was shown (pictures the task names first)."""
+    site = _Site({"/": '<h1>Docs</h1><p>Welcome</p><img alt="Diagram" src="/a.png" title="Shell setup"><a href="/fix">Help</a><p>Read on</p>',
+                  "/fix": "<h1>Fix</h1><p>Run tool doctor now</p>"})
+    calls = [0]
+
+    def model(**kwargs):
+        calls[0] += 1
+        prompt = kwargs["messages"][0]["content"]
+        if "tool doctor" in prompt.split("PAGE TEXT", 1)[-1]:
+            return {"json": {"note": "n", "then": {"answer": "tool doctor", "evidence": "Run tool doctor now", "params": []}}}
+        el = re.search(r'\[(\d+)\][^\n]*"Help"', prompt)[1]
+        return {"json": {"note": "n", "then": {"steps": [{"verb": "click", "el": int(el), "value": ""}]}}}
+
+    eng = Compass(db_path=tmp_path / "c.sqlite", complete=model, model="fake")
+    ask = "Which command reports a missing shell or setup diagram?"
+    try:
+        first = eng.act(ask, site.url + "/", fallback=False)
+        assert first.answer == "tool doctor" and first.learned
+        calls[0] = 0
+        again = eng.act(ask, site.url + "/", fallback=False)
+        assert (again.answer, calls[0]) == ("tool doctor", 0)
     finally:
         eng.close()
         site.close()
