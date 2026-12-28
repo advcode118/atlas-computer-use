@@ -12,8 +12,8 @@ from types import SimpleNamespace
 import pytest
 
 from atlas.compass.pageweb import Web, _Busy
-from compass.act_runner import ActionRunner, _explicit_nav_targets, _match_explicit_nav_link, last_page
-from compass.actions import Tab, run_step
+from compass.act_runner import ActionRunner, _explicit_nav_targets, _match_explicit_nav_link, last_page, values_seen
+from compass.actions import Tab, bad_transform, fill_in, run_step, templatize
 from compass.engine import Compass
 from compass.lists import pick_option
 
@@ -581,7 +581,7 @@ def _shopper(calls: list[int], first: dict):
         prompt = kwargs["messages"][0]["content"]
         page, thing = prompt.split("PAGE TEXT", 1)[-1], re.search(r"price of (?:a |the )?(\w+)", prompt)[1]
         if m := re.search(r"Price: (\w+ [\d.]+)", page):
-            return {"json": {"note": "n", "then": {"answer": m[1], "evidence": m[0], "params": [f"product={thing}"]}}}
+            return {"json": {"note": "n", "then": {"answer": m[1], "evidence": m[0], "params": [] if first.get("forgets") else [f"product={thing}"]}}}
         name = thing.title() if "Search our shop" not in page else first.get("click")
         el = lambda n: int(re.search(rf'\[(\d+)\][^\n]*"{n}"', prompt)[1])  # noqa: E731
         steps = [{"verb": "click", "el": el(name), "value": ""}] if name else [
@@ -660,3 +660,33 @@ def test_which_routes_may_open_their_last_page_ahead():
 def test_only_a_task_that_asks_something_has_its_last_page_opened_ahead(task, may):
     step = {"verb": "click", "target": {"role": "link", "name": "{product}"}, "value": "", "after": {"url": "/p/{product:slug}"}}
     assert bool(last_page({"summary": task, "start_url": "https://shop.example/", "steps": [step], "answer": {}}, {"product": "Lamp"})) == may
+
+
+def test_a_value_the_model_forgot_to_name_still_serves_the_next_thing(shopping):
+    site, eng, ask = shopping(forgets=True)
+    assert ask("kettle")[0] == "USD 31.00"
+    (route,) = eng.store.all_action_skills()
+    assert route["summary"] == "what is the price of {typed}"
+    assert ask("lamp")[:2] == ("USD 9.99", 0)
+    site.leads["vase"] = "/p/lamp"  # a result with its name that opens the page of something else
+    assert ask("vase")[1] > 0  # the saved route refuses, and the model is asked
+
+
+def test_which_values_are_seen_without_being_named():
+    go, fill = lambda u: {"verb": "goto", "value": u}, lambda v, **t: {"verb": "fill", "value": v, "target": t}  # noqa: E731
+    assert values_seen("Attendance at the 1970 Grand Final?", [go("https://a.example/seas/1970.html")], []) == {"number": "1970"}
+    assert values_seen("How long does homemade hummus keep?", [fill("Hummus")], []) == {"typed": "hummus"}
+    for task, steps, known in (
+        ("From 9 March 1970 on?", [go("https://a.example/1970")], []), ("See https://a.example/1970 now", [go("https://a.example/1970")], []),
+        ("Is tea in tea bags cheap?", [fill("tea")], []), ("How long does homemade hummus keep?", [fill("hummus")], ["homemade hummus"]),
+        ("What did 1970 bring?", [go("https://1970.example/x19701")], []), ("What does kim owe?", [fill("kim"), fill("sun9", type="password")], []),
+        ("How much is it?", [fill("kettle")], []),
+    ):
+        assert values_seen(task, steps, known) == {}, task
+
+
+def test_a_code_is_put_into_an_address_the_way_the_site_writes_it():
+    at = templatize("https://boats.example/boats/u96.htm", {"boat": "U-96"}, url=True)
+    assert at == "https://boats.example/boats/{boat:flat}.htm" and fill_in(at, {"boat": "U-552"}) == "https://boats.example/boats/u552.htm"
+    assert bad_transform({"steps": [{"verb": "goto", "value": at}]}, {"boat": "Bismarck"})
+    assert templatize("https://boats.example/menu960", {"boat": "U-96"}, url=True).endswith("/menu960")

@@ -264,6 +264,27 @@ def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
     return out
 
 
+def values_seen(task: str, recorded: list[dict[str, Any]], known: list[str]) -> dict[str, str]:
+    """The values of the task that the model forgot to name, where that is beyond doubt: what was typed stands in the task word for
+    word and once, or a number of the task is a whole piece of an address that was opened. Never where somebody logs in."""
+    if any((r.get("target") or {}).get("type") in ("password", "email", "tel") for r in recorded):
+        return {}
+    said, out = re.sub(r"https?://\S+", lambda m: " " * len(m[0]), task), {}
+    def once(value: str) -> str:
+        found = re.findall(rf"(?<![^\W_]){re.escape(value)}(?![^\W_])", said, re.I)
+        there = [_low(x) for x in (*known, *out.values(), *dates_in(task), *times_in(task))]
+        return found[0] if len(found) == 1 and not any(_low(value) in x or x in _low(value) for x in there if x) else ""
+    for r in recorded:
+        value = squash(str(r.get("value") or ""))
+        if r.get("verb") == "fill" and 3 <= len(value) <= 80 and (v := once(value)):
+            out["typed" + (str(len(out)) if out else "")] = v
+        at = value if r.get("verb") == "goto" else str((r.get("after") or {}).get("url") or "")
+        for number in re.findall(r"(?<=[/=])\d{3,}(?=$|[/&?#.])", at.partition("://")[2].partition("/")[2].join(("/", "")) if "://" in at else at):
+            if v := once(number):
+                out["number" + (str(len(out)) if out else "")] = v
+    return out
+
+
 def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], answers: list[str] | None = None) -> list[str]:
     """Lines a step made appear (or go), as the check will look for them: with the task's values as gaps (the
     results for another search), and also as they were seen, since a step may show the values whatever the task
@@ -854,7 +875,7 @@ def last_page(skill: dict, values: dict[str, str], same: bool = False) -> str:
     if end["verb"] not in ("click", "goto") or not to or end["verb"] == "click" and (end.get("target") or {}).get("role") != "link":
         return ""
     at = str(end.get("value") or "") if end["verb"] == "goto" else urlunsplit((*urlsplit(skill["start_url"])[:2], "", "", "")) + to
-    if "{*" in at or re.search(r"\{\w+:(?!slug\})", at):
+    if "{*" in at or re.search(r"\{\w+:(?!(?:slug|flat)\})", at):
         return ""  # a code, or the site's own number: only the page before it knows that
     gaps = lambda x: {m[1] for m in re.finditer(r"\{(\w+)(?::\w+)?\}", json.dumps(x))}  # noqa: E731
     if not same and gaps(steps) - gaps(at):
@@ -3935,6 +3956,7 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
+        params.update({n: v for n, v in values_seen(task, recorded, [*map(str, (values or {}).values()), *params.values()]).items() if n not in params and n not in (values or {})})
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))

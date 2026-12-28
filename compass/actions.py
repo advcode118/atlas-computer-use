@@ -1270,6 +1270,7 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "dashed": lambda v: v.strip().replace(" ", "-"),  # /summary/Esox-lucius.html
     "under": lambda v: v.strip().lower().replace(" ", "_"),  # /oneplus_6t-9350.php
     "digits": lambda v: (re.fullmatch(r"(?:[^\W\d_]{1,5}[-\u2010\u2011 ]?)?(\d+)", v.strip()) or ("", ""))[1],  # a code or bare id; never "5.5 years"
+    "flat": lambda v: re.sub(r"[-\u2010\u2011 ]", "", v.strip().lower()) if re.fullmatch(r"[A-Za-z]{1,8}[-\u2010\u2011 ]\d{1,6}[A-Za-z]?", v.strip()) else "",  # "u96"
     # "#2a9d8f" -> "2a9d8f", "$250" -> "250", "20%" -> "20"
     "plain": lambda v: v.strip()[1:] if len(v.strip()) > 2 and v.strip()[:1] in "#$\u00a3\u20ac\u00a5" else v.strip()[:-1].rstrip() if re.fullmatch(r"\d[\d.,]* ?[%$\u00a3\u20ac\u00a5]", v.strip()) else "",
     "surname": lambda v: ", ".join(reversed(v.rsplit(" ", 1))) if " " in v.strip() else "",  # "Ball, Albert" for "Albert Ball"
@@ -1409,6 +1410,8 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
             forms += [(f, "{" + name + ":plain}") for f in (*_written(plain), *_written(plain.lower()), *_written(plain.upper()))]
         if (digits := _PARTS["digits"](v)) and digits != v and len(digits) >= 2:  # /416.html for "CWE-416"
             forms.append((digits, "{" + name + ":digits}"))
+        if flat := _PARTS["flat"](v):  # /boats/u96.htm for "U-96"
+            forms.append((flat, "{" + name + ":flat}"))
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
             forms.append((_clean(v), "{" + name + ":clean}"))
