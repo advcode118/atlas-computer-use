@@ -93,7 +93,7 @@ def shoot(job: tuple[dict, list[int], str]) -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--allow-file-access-from-files"])
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
-        page.goto((HERE / "human_benchmark_film.html").as_uri())
+        page.goto((HERE / film.get("page", "human_benchmark_film.html")).as_uri())
         page.evaluate("async film => { setup(film); await document.fonts.load('600 40px Geist'); await document.fonts.ready }", film)
         for n in numbers:
             page.evaluate("t => draw(t)", n / FPS)
@@ -121,7 +121,7 @@ def sound(film: dict, out: Path) -> None:
                 if e[1] != "mousemove" and p["from"] <= e[0] < p["to"]:
                     key = e[1] == "keydown"
                     step = scale[k % 7] if key else scale[int(((e[2] or 0) / 1280 + 1 - (e[3] or 0) / 720) / 2 * 9.99) % 10]
-                    note(at + (e[0] - p["from"]) / p["speed"], 12 + step, 0.05 if key else 0.13, 0.12 if key else 0.3)
+                    note(at + (e[0] - p["from"]) / p["speed"], 12 + step, (0.05 if key else 0.13) / max(1, p["speed"] / 5), 0.12 if key else 0.3)
             at += p["d"]
         for k, semitone in enumerate((0, 7, 12, 16)):
             note(hero["start"] + hero["reveal"] + 0.05 * k, semitone, 0.12, 1.3)
@@ -137,13 +137,7 @@ def sound(film: dict, out: Path) -> None:
         w.writeframes((mix / max(1e-9, abs(mix).max()) * 0.8 * 32767).astype("<i2").tobytes())
 
 
-def main() -> None:
-    folder, out = Path(sys.argv[1]), Path(sys.argv[2])
-    film = plan(folder)
-    print({t["name"]: t["score"] for t in film["tests"]}, "length", film["plan"]["end"], "s", flush=True)
-    if "--stills" in sys.argv:
-        shoot((film, [round(float(x) * FPS) for x in sys.argv[sys.argv.index("--stills") + 1:]], str(out)))
-        return
+def render(film: dict, out: Path) -> None:
     total = int(film["plan"]["end"] * FPS)
     with tempfile.TemporaryDirectory() as td:
         step = -(-total // WORKERS)
@@ -153,6 +147,16 @@ def main() -> None:
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", str(FPS), "-i", f"{td}/%05d.jpg", "-i", f"{td}/sound.wav", "-c:v", "libx264",
                         "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(out)],
                        check=True)
+
+
+def main() -> None:
+    folder, out = Path(sys.argv[1]), Path(sys.argv[2])
+    film = plan(folder)
+    print({t["name"]: t["score"] for t in film["tests"]}, "length", film["plan"]["end"], "s", flush=True)
+    if "--stills" in sys.argv:
+        shoot((film, [round(float(x) * FPS) for x in sys.argv[sys.argv.index("--stills") + 1:]], str(out)))
+        return
+    render(film, out)
 
 
 if __name__ == "__main__":
