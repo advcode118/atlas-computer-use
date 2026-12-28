@@ -24,3 +24,28 @@ ledger stands at 19.78 of 20 USD. Nothing about speed or right answers can be re
 
 The script now uses a full path, stops at the first family that leaves no result, and was run end to end with stubbed replies. The check still has to
 be done: same versions, same families from the 10th on, same rules. It needs new money, about 1.70 USD.
+
+## 28 December: result
+
+**No speed-up.** 9 complete families, 27 tasks for each version, 1.64 USD (ledger 21.43; Alex approved 1.70 USD on top of the 20).
+
+| | 1.3.0 | this branch | |
+|---|---|---|---|
+| All, total seconds | 217.2 | 217.6 | **1.00x** (0.86 to 1.11) |
+| First visits | 90.2 | 90.5 | 1.00x (0.78 to 1.18) |
+| Same task again | 47.4 | 49.7 | 0.95x (0.74 to 1.27) |
+| Another thing | 79.5 | 77.4 | 1.03x (0.72 to 1.37) |
+| Mean / p90 seconds | 8.05 / 18.90 | 8.06 / 16.18 | |
+| Right / wrong answers | 27 / 0 | 27 / 0 | |
+| Model calls / cost | 43 / 0.568 USD | 56 / 0.678 USD | 19% dearer |
+
+The bar (interval above 1.00) is missed.
+
+Complete families: c2, d2, d9, h2, h4, h9, i2, i8, i9. Left out:
+
+- b9: the site shows a human check (rule above). 1.3.0 was not run on it.
+- h7, h1, a8: the money ran out while they were under way, so at least one version was refused model calls. This case was not foreseen in the rules.
+  Before the money ran out 1.3.0 failed the first h7 task ("stuck"); the branch had no fair try at it.
+
+Deviation: the script's new stop rule took the human check on b9 for a broken run and stopped starting families after h2. The rule was corrected and the
+run went on with the next family in the same order and with the same alternation. No task was run twice.
