@@ -15,3 +15,12 @@
 - **It is a real improvement if** the interval is above 1.00 and the branch has no more wrong answers than 1.3.0 and is right at most one time less.
   **"20% faster overall" is only said if** the main number is at least 1.20.
 - Every result is reported, whatever it says. There is no second run to replace it.
+
+## 28 December: the first try is void
+
+The run was started once and measured nothing. The script was given a relative output folder, so storing each model reply failed after the reply was
+paid for, and Compass never received one. All 16 families came back "unsure" for both versions and no result file was written. 1.68 USD was spent; the
+ledger stands at 19.78 of 20 USD. Nothing about speed or right answers can be read from it, and nothing in Compass was changed because of it.
+
+The script now uses a full path, stops at the first family that leaves no result, and was run end to end with stubbed replies. The check still has to
+be done: same versions, same families from the 10th on, same rules. It needs new money, about 1.70 USD.
