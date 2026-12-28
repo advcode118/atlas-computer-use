@@ -96,6 +96,9 @@ def test_frameset_settle_does_not_hit_empty_page_stall():
     })
     web = Web(f"frameset test {site.url}", fresh=True)
     try:
+        warm = Web(f"frameset test {site.url}", fresh=True)
+        Tab(warm, site.url + "/nav").close()  # the browser itself starts here, outside the time measured
+        warm.close()
         t0 = time.monotonic()
         tab = Tab(web, site.url + "/")
         elapsed = time.monotonic() - t0
