@@ -66,9 +66,30 @@ def _valid_pair_rows(n: int = 4) -> tuple[list[dict], list[dict]]:
     return c_rows, b_rows
 
 
+def _clean_repro(label: str = "run") -> dict:
+    return {
+        "label": label,
+        "git_commit": "0" * 40,
+        "working_tree_dirty": False,
+        "working_tree_fingerprint": "f" * 64,
+        "workload_hash": "w" * 64,
+        "grader_version": "g" * 64,
+    }
+
+
 def test_valid_paired_run_allows_zero_call_compass_replays() -> None:
     c_rows, b_rows = _valid_pair_rows(4)
-    v = validate_paired_rows(c_rows, b_rows, treatment_arm="compass", baseline_arm="browser_use")
+    # Without reproducibility metadata: legacy run is valid, but NOT publishable.
+    v_legacy = validate_paired_rows(c_rows, b_rows, treatment_arm="compass", baseline_arm="browser_use")
+    assert v_legacy["completed"] is True
+    assert v_legacy["valid"] is True
+    assert v_legacy["publishable"] is False
+    assert any("missing reproducibility metadata" in r for r in v_legacy["publishability_reasons"])
+
+    # With clean reproducibility metadata: completed, valid, AND publishable.
+    v = validate_paired_rows(
+        c_rows, b_rows, treatment_arm="compass", baseline_arm="browser_use", reproducibility=_clean_repro()
+    )
     assert v["completed"] is True
     assert v["valid"] is True
     assert v["publishable"] is True
@@ -513,3 +534,123 @@ def test_p90_matches_nearest_rank_consistently() -> None:
     rows = [{"s": v, "grade": "correct", "usd": 0.01, "calls": 1} for v in vals]
     assert actions_compare.summary(rows)["p90_s"] == 33.0
     assert "p90= 33.00s" in actions_run._line("repeats", rows)
+
+
+def test_zero_correct_answers_never_pass_accuracy_bar(tmp_path: Path) -> None:
+    """Round-2 Finding 1 regression: both arms returning unsure (0 right) must NOT pass accuracy bar."""
+    c_dir = tmp_path / "set1_r1_compass_01"
+    b_dir = tmp_path / "set1_r1_browser_use_01"
+    c_dir.mkdir()
+    b_dir.mkdir()
+    c_rows, b_rows = _valid_pair_rows(2)
+    for r in c_rows:
+        r["status"] = "unsure"
+        r["answer"] = None
+        r["s"] = 1.0
+        r["usd"] = 0.001
+    for r in b_rows:
+        r["status"] = "unsure"
+        r["answer"] = None
+        r["s"] = 10.0
+        r["usd"] = 0.05
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+    (c_dir / "metadata.json").write_text(json.dumps(_clean_repro("c")), encoding="utf-8")
+    (b_dir / "metadata.json").write_text(json.dumps(_clean_repro("b")), encoding="utf-8")
+
+    out = actions_compare.main(str(c_dir), str(b_dir))
+    assert out["bars"]["1_accuracy_within_5pct"] is False
+    assert out["all_bars_passed"] is False
+
+
+def test_missing_status_negative_duration_missing_calls_and_missing_s_fail_closed(tmp_path: Path) -> None:
+    """Round-2 Finding 2 regression: malformed telemetry fails closed and never produces fake 100% no-model coverage."""
+    def _run_pair(name: str, mutate_c, mutate_b) -> dict:
+        c_dir = tmp_path / f"{name}_r1_compass_01"
+        b_dir = tmp_path / f"{name}_r1_browser_use_01"
+        c_dir.mkdir()
+        b_dir.mkdir()
+        c_rows, b_rows = _valid_pair_rows(2)
+        mutate_c(c_rows)
+        mutate_b(b_rows)
+        (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+        (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+        return actions_compare.main(str(c_dir), str(b_dir))
+
+    # 1. Missing status on both arms fails closed.
+    out_nostatus = _run_pair("nostat", lambda cs: [r.pop("status") for r in cs], lambda bs: [r.pop("status") for r in bs])
+    assert out_nostatus["valid"] is False
+    assert out_nostatus["all_bars_passed"] is False
+
+    # 2. Negative Compass duration fails closed.
+    out_neg = _run_pair("neg", lambda cs: cs[0].__setitem__("s", -1.5), lambda bs: None)
+    assert out_neg["valid"] is False
+    assert out_neg["all_bars_passed"] is False
+
+    # 3. Missing Compass call counters fails closed AND does NOT report 100% no-model coverage.
+    out_nocalls = _run_pair("nocalls", lambda cs: [r.pop("calls") for r in cs], lambda bs: None)
+    assert out_nocalls["valid"] is False
+    assert out_nocalls["all"]["no_model_reuse"]["coverage_pct"] == 0.0
+    assert out_nocalls["all"]["no_model_reuse"]["unknown_calls"] == 2
+
+    # 4. Missing `s` returns structured invalid report instead of raising KeyError.
+    out_nos = _run_pair("nos", lambda cs: cs[0].pop("s"), lambda bs: None)
+    assert out_nos["valid"] is False
+    assert out_nos["all_bars_passed"] is False
+
+
+def test_native_only_rejects_id_only_record_and_empty_string_evidence() -> None:
+    """Round-2 Finding 3 regression: native-only must consume telemetry audit and reject empty/missing answered evidence."""
+    rep_id_only = {
+        "completed": True,
+        "native_only_mode": True,
+        "reproducibility": _clean_repro("nat"),
+        "records": [{"arm": "compass_first", "id": "just-id"}],
+    }
+    v1 = validate_compass_first_report(rep_id_only)
+    assert v1["valid"] is False
+    assert v1["publishable"] is False
+
+    rep_empty_ev = {
+        "completed": True,
+        "native_only_mode": True,
+        "reproducibility": _clean_repro("nat2"),
+        "records": [{
+            "arm": "compass_first",
+            "id": "ans-1",
+            "status": "answer",
+            "answer": "42",
+            "correct": True,
+            "wall_ms": 200.0,
+            "evidence_sha256": "",
+        }],
+    }
+    v2 = validate_compass_first_report(rep_empty_ev)
+    assert v2["valid"] is False
+    assert v2["publishable"] is False
+
+
+def test_partial_metadata_and_raw_jsonl_provenance_consistency(tmp_path: Path) -> None:
+    """Round-2 Finding 5 regression: missing metadata on one arm fails; raw jsonl without repro is non-publishable."""
+    c_dir = tmp_path / "set1_r1_compass_01"
+    b_dir = tmp_path / "set1_r1_browser_use_01"
+    c_dir.mkdir()
+    b_dir.mkdir()
+    c_rows, b_rows = _valid_pair_rows(2)
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+    # Only Compass has metadata.json; Browser Use is missing metadata.json -> incomplete provenance fails validity!
+    (c_dir / "metadata.json").write_text(json.dumps(_clean_repro("c")), encoding="utf-8")
+
+    out = actions_compare.main(str(c_dir), str(b_dir))
+    assert out["valid"] is False
+    assert out["publishable"] is False
+    assert any("incomplete reproducibility metadata" in r for r in out["validity"]["validity_reasons"])
+
+    # Raw paired JSONL without reproducibility metadata is valid=True, publishable=False (matches summary CLI).
+    jsonl = tmp_path / "paired_legacy.jsonl"
+    jsonl.write_text("\n".join(json.dumps(r) for r in (*c_rows, *b_rows)) + "\n", encoding="utf-8")
+    v_jsonl = validate_report_file(jsonl)
+    assert v_jsonl["valid"] is True
+    assert v_jsonl["publishable"] is False
+

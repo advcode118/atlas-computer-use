@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import glob
 import json
+import math
 import re
 import statistics as st
 import sys
@@ -26,12 +27,25 @@ def _replicate_of_dir(dirname: str, fallback_idx: int) -> int:
     return int(m.group(1)) if m else fallback_idx
 
 
-def load_raw(pattern: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
-    """Load raw rows (preserving duplicates and real replicate IDs) plus all metadata.json files."""
+def _safe_nonneg_float(val: Any) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        x = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(x) or x < 0.0:
+        return None
+    return x
+
+
+def load_raw(pattern: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], int]:
+    """Load raw rows (un-mutated for validation, preserving duplicates and real replicate IDs) plus metadata.json files."""
     raw_rows: list[dict[str, Any]] = []
     meta_items: list[dict[str, Any]] = []
     meta_errors: list[str] = []
-    for idx, d in enumerate(sorted(glob.glob(pattern))):
+    matched_dirs = sorted(glob.glob(pattern))
+    for idx, d in enumerate(matched_dirs):
         dp = Path(d)
         rep = _replicate_of_dir(dp.name, idx)
         rows_path = dp / "rows.jsonl"
@@ -40,7 +54,6 @@ def load_raw(pattern: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], 
                 if not line.strip():
                     continue
                 r = json.loads(line)
-                r["grade"] = grade(r.get("answer"), r.get("expected", ""), r.get("status", ""))
                 r["replicate"] = rep
                 raw_rows.append(r)
         meta_path = dp / "metadata.json"
@@ -54,14 +67,16 @@ def load_raw(pattern: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], 
                     meta_items.append(meta)
             except Exception as exc:  # noqa: BLE001
                 meta_errors.append(f"{meta_path}: {type(exc).__name__}: {exc}")
-    return raw_rows, meta_items, meta_errors
+    return raw_rows, meta_items, meta_errors, len(matched_dirs)
 
 
 def load(pattern: str) -> dict[tuple[int, str], dict]:
-    raw_rows, _, _ = load_raw(pattern)
+    raw_rows, _, _, _ = load_raw(pattern)
     out: dict[tuple[int, str], dict] = {}
-    for r in raw_rows:
-        if "id" in r:
+    for raw in raw_rows:
+        if "id" in raw:
+            r = dict(raw)
+            r["grade"] = grade(r.get("answer"), r.get("expected", ""), r.get("status", ""))
             out[(r["replicate"], r["id"])] = r
     return out
 
@@ -78,15 +93,16 @@ def external(r: dict) -> bool:
 
 
 def summary(rows: list[dict]) -> dict:
-    s = [float(r["s"]) for r in rows]
-    right = sum(r["grade"] == "correct" for r in rows)
+    s = [v for r in rows if (v := _safe_nonneg_float(r.get("s"))) is not None]
+    usds = [v for r in rows if (v := _safe_nonneg_float(r.get("usd"))) is not None]
+    right = sum(r.get("grade") == "correct" for r in rows)
     total_s = sum(s)
-    total_usd = sum(float(r["usd"]) for r in rows)
+    total_usd = sum(usds)
     return {
         "n": len(rows),
         "right": right,
-        "wrong": sum(r["grade"] == "wrong" for r in rows),
-        "unsure": sum(r["grade"] == "unsure" for r in rows),
+        "wrong": sum(r.get("grade") == "wrong" for r in rows),
+        "unsure": sum(r.get("grade") == "unsure" for r in rows),
         "mean_s": round(st.mean(s), 2) if s else 0.0,
         "median_s": round(st.median(s), 2) if s else 0.0,
         "p90_s": round(nearest_rank_percentile(s, 0.90), 2) if s else 0.0,
@@ -97,13 +113,22 @@ def summary(rows: list[dict]) -> dict:
 
 
 def _no_model_metrics(rows: list[dict]) -> dict:
-    """Distinguish coverage, precision, and overall task success for zero-model execution."""
+    """Distinguish coverage, precision, and overall task success for explicit zero-model execution.
+
+    Rows with missing call counters (`calls is None`) are counted under `unknown_calls`, NEVER as zero-call hits.
+    """
     n = len(rows)
-    zero_call = [r for r in rows if not (r.get("calls") or 0) and r.get("status") == "verified"]
-    correct = sum(r["grade"] == "correct" for r in zero_call)
-    wrong = sum(r["grade"] == "wrong" for r in zero_call)
+    unknown_calls = sum(r.get("calls") is None for r in rows)
+    zero_call = [
+        r for r in rows
+        if r.get("calls") is not None and not isinstance(r.get("calls"), bool) and int(r["calls"]) == 0
+        and r.get("status") == "verified"
+    ]
+    correct = sum(r.get("grade") == "correct" for r in zero_call)
+    wrong = sum(r.get("grade") == "wrong" for r in zero_call)
     return {
         "total": n,
+        "unknown_calls": unknown_calls,
         "no_model_answered": len(zero_call),
         "no_model_correct": correct,
         "no_model_wrong": wrong,
@@ -120,11 +145,13 @@ def _safe_ratio(num: float, den: float) -> float | None:
 
 
 def main(c_glob: str, b_glob: str) -> dict:
-    c_raw, c_meta, c_meta_err = load_raw(c_glob)
-    b_raw, b_meta, b_meta_err = load_raw(b_glob)
+    c_raw, c_meta, c_meta_err, c_dirs = load_raw(c_glob)
+    b_raw, b_meta, b_meta_err, b_dirs = load_raw(b_glob)
     all_meta = [*c_meta, *b_meta]
     all_meta_err = [*c_meta_err, *b_meta_err]
+    total_dirs = c_dirs + b_dirs
 
+    # Validate raw rows BEFORE synthesizing grades so missing status/timing/calls fail closed.
     validity = validate_paired_rows(
         c_raw,
         b_raw,
@@ -132,17 +159,30 @@ def main(c_glob: str, b_glob: str) -> dict:
         baseline_arm="browser_use",
         baseline_expect_model_calls=True,
         treatment_expect_model_calls=False,
+        require_treatment_call_telemetry=True,
+        require_status=True,
         reproducibility=all_meta if all_meta else None,
+        expected_metadata_count=total_dirs if all_meta else None,
         metadata_errors=all_meta_err,
     )
 
-    c = {(r["replicate"], r["id"]): r for r in c_raw if "id" in r}
-    b = {(r["replicate"], r["id"]): r for r in b_raw if "id" in r}
+    c: dict[tuple[int, str], dict[str, Any]] = {}
+    for raw in c_raw:
+        if "id" in raw:
+            r = dict(raw)
+            r["grade"] = grade(r.get("answer"), r.get("expected", ""), r.get("status", ""))
+            c[(r["replicate"], r["id"])] = r
+    b: dict[tuple[int, str], dict[str, Any]] = {}
+    for raw in b_raw:
+        if "id" in raw:
+            r = dict(raw)
+            r["grade"] = grade(r.get("answer"), r.get("expected", ""), r.get("status", ""))
+            b[(r["replicate"], r["id"])] = r
+
     keys = sorted(set(c) & set(b))
     excluded = [k for k in keys if external(c[k]) or external(b[k])]
     keys = [k for k in keys if k not in excluded]
 
-    # If all matched pairs were excluded by external blocks, ensure validity/publishability fail closed.
     if not keys and validity["valid"]:
         validity["valid"] = False
         validity["publishable"] = False
@@ -159,9 +199,9 @@ def main(c_glob: str, b_glob: str) -> dict:
         "pairs": len(keys),
         "excluded": [f"r{k[0]}:{k[1]}" for k in excluded],
     }
-    for name, pick in (("all", lambda r: True), ("first_visit", lambda r: r["role"] == "learn"),
-                       ("repeats", lambda r: r["role"] not in ("learn", "related")),
-                       ("related", lambda r: r["role"] == "related")):
+    for name, pick in (("all", lambda r: True), ("first_visit", lambda r: r.get("role") == "learn"),
+                       ("repeats", lambda r: r.get("role") not in ("learn", "related")),
+                       ("related", lambda r: r.get("role") == "related")):
         ks = [k for k in keys if pick(c[k])]
         c_rows = [c[k] for k in ks]
         b_rows = [b[k] for k in ks]
@@ -175,7 +215,11 @@ def main(c_glob: str, b_glob: str) -> dict:
     a, f, r = out["all"], out["first_visit"], out["repeats"]
     out["bars"] = {
         "0_valid_run": validity["valid"],
-        "1_accuracy_within_5pct": a["compass"]["n"] > 0 and a["compass"]["right"] >= .95 * a["browser_use"]["right"],
+        "1_accuracy_within_5pct": (
+            a["compass"]["n"] > 0
+            and a["browser_use"]["right"] > 0
+            and a["compass"]["right"] >= .95 * a["browser_use"]["right"]
+        ),
         "2_first_visit_within_1.25x": f["compass"]["n"] > 0 and f["browser_use"]["mean_s"] > 0 and f["compass"]["mean_s"] <= 1.25 * f["browser_use"]["mean_s"],
         "2_first_visit_cost_within_1.2x": f["compass"]["n"] > 0 and f["browser_use"]["usd"] > 0 and f["compass"]["usd"] <= 1.2 * f["browser_use"]["usd"],
         "3_repeats_3x_faster": r["compass"]["n"] > 0 and r["browser_use"]["mean_s"] > 0 and r["browser_use"]["mean_s"] >= 3 * r["compass"]["mean_s"],
@@ -190,7 +234,6 @@ def main(c_glob: str, b_glob: str) -> dict:
         "total_cost": _safe_ratio(a["browser_use"]["usd"], a["compass"]["usd"]),
     }
 
-    # Per-family / per-site breakdown so domain-level behaviour is never hidden by task counts.
     families: dict[str, list[tuple[int, str]]] = {}
     for k in keys:
         fam = str(c[k].get("family") or "unknown")
@@ -205,22 +248,20 @@ def main(c_glob: str, b_glob: str) -> dict:
         for fam, fks in sorted(families.items())
     }
 
-    # Structured diagnostics across eligible Compass rows.
     out["diagnostics"] = aggregate_diagnostics([c[k] for k in keys])
 
-    # every failed replay check, and what happened next
     checks = []
     for k in keys:
         x = c[k]
         if x.get("replay_failed"):
             checks.append({"row": f"r{k[0]}:{k[1]}", "at": x["replay_failed"].get("at"), "why": x["replay_failed"].get("why"),
-                           "then": x["source"], "grade": x["grade"]})
+                           "then": x.get("source"), "grade": x["grade"]})
     out["replay_check_failures"] = checks
     out["compass_not_right"] = [{"row": f"r{k[0]}:{k[1]}", "grade": c[k]["grade"], "class": c[k].get("failure_class"),
-                                 "failure": c[k].get("failure"), "at": c[k].get("failed_at"), "answer": c[k]["answer"],
-                                 "want": c[k]["expected"]} for k in keys if c[k]["grade"] != "correct"]
-    out["browser_use_not_right"] = [{"row": f"r{k[0]}:{k[1]}", "grade": b[k]["grade"], "answer": str(b[k]["answer"])[:120],
-                                     "want": b[k]["expected"], "reason": str(b[k].get("reason") or "")[:120]}
+                                 "failure": c[k].get("failure"), "at": c[k].get("failed_at"), "answer": c[k].get("answer"),
+                                 "want": c[k].get("expected")} for k in keys if c[k]["grade"] != "correct"]
+    out["browser_use_not_right"] = [{"row": f"r{k[0]}:{k[1]}", "grade": b[k]["grade"], "answer": str(b[k].get("answer"))[:120],
+                                     "want": b[k].get("expected"), "reason": str(b[k].get("reason") or "")[:120]}
                                     for k in keys if b[k]["grade"] != "correct"]
     return out
 

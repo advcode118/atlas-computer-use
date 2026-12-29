@@ -14,13 +14,15 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "web")]
-from benchmarks.integrity import nearest_rank_percentile, validate_paired_rows  # noqa: E402
+from benchmarks.integrity import is_external_block, nearest_rank_percentile, validate_paired_rows  # noqa: E402
 from build import HARD, SINCE, set_no, sums, task_pairs  # noqa: E402  the pooling the website uses, marks read by hand included
 
-# Documented preregistered cap-stop sets where one arm stopped early at the spend cap.
-# Raw rows are still audited in full, and unmatched rows are surfaced as partial warnings,
-# while unexplained mismatches or missing arms (e.g. blind22) are rejected as invalid.
-PREREGISTERED_CAP_STOPS = frozenset({"blind24", "blind27"})
+# Documented preregistered one-sided cap-stop sets: (arm_with_extra_rows, max_extra_rows).
+# Raw rows are still audited in full; unmatched rows on the wrong side, on both sides, or exceeding the bound fail validity.
+PREREGISTERED_CAP_STOPS: dict[str, tuple[str, int]] = {
+    "blind24": ("compass", 18),
+    "blind27": ("browser_use", 4),
+}
 _BLIND_SET_RE = re.compile(r"^(blind\d+)_")
 
 
@@ -32,6 +34,16 @@ def _safe_div(num: float, den: float) -> float | None:
     if den <= 0.0:
         return None
     return num / den
+
+
+def _is_explicit_zero_call_verified(row: dict[str, Any]) -> bool:
+    calls = row.get("calls")
+    return (
+        calls is not None
+        and not isinstance(calls, bool)
+        and int(calls) == 0
+        and row.get("status") == "verified"
+    )
 
 
 def _pair_metrics(pairs: list[tuple[dict, dict]]) -> dict[str, Any]:
@@ -47,7 +59,8 @@ def _pair_metrics(pairs: list[tuple[dict, dict]]) -> dict[str, Any]:
     b_tot_usd = sum(float(p[1]["usd"]) for p in pairs)
     lost = sum(p[1]["grade"] == "correct" and p[0]["grade"] != "correct" for p in pairs)
     recovered = sum(p[1]["grade"] != "correct" and p[0]["grade"] == "correct" for p in pairs)
-    no_model = [p for p in pairs if not (p[0].get("calls") or 0) and p[0].get("status") == "verified"]
+    unknown_calls = sum(p[0].get("calls") is None for p in pairs)
+    no_model = [p for p in pairs if _is_explicit_zero_call_verified(p[0])]
     no_model_right = sum(p[0]["grade"] == "correct" for p in no_model)
     n = x["n"]
     speed = _safe_div(b_s, c_s)
@@ -73,6 +86,7 @@ def _pair_metrics(pairs: list[tuple[dict, dict]]) -> dict[str, Any]:
         "browser_use_usd_per_verified": round(b_tot_usd / b_ok, 5) if b_ok else None,
         "baseline_successes_lost": lost,
         "baseline_failures_recovered": recovered,
+        "unknown_calls": unknown_calls,
         "no_model_coverage_pct": round(100.0 * len(no_model) / n, 1) if n else 0.0,
         "no_model_precision_pct": round(100.0 * no_model_right / len(no_model), 1) if no_model else None,
         "no_model_task_success_pct": round(100.0 * no_model_right / n, 1) if n else 0.0,
@@ -92,21 +106,66 @@ def line(name: str, pairs: list) -> str:
             f"{c_s:.1f}s/{b_s:.1f}s = {spd_str}  {cst_str}")
 
 
-def agent_rows(kind: str) -> dict[tuple[str, str], dict]:
-    rows = {}
-    for path in sorted((ROOT / "benchmarks/agent_v1/results").glob(f"blind*_{kind}_*/rows.jsonl")):
-        for text in path.read_text(encoding="utf-8").splitlines():
-            if not text.strip():
+def _read_dir_metadata(d: Path, meta_items: list[dict[str, Any]], meta_errors: list[str]) -> None:
+    meta_path = d / "metadata.json"
+    if not meta_path.is_file():
+        return
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if not isinstance(meta, dict):
+            meta_errors.append(f"{meta_path}: metadata root is not a JSON object")
+        else:
+            meta.setdefault("label", d.name)
+            meta_items.append(meta)
+    except Exception as exc:  # noqa: BLE001
+        meta_errors.append(f"{meta_path}: {type(exc).__name__}: {exc}")
+
+
+def _raw_agent_sets() -> dict[str, dict[str, Any]]:
+    """Load raw un-deduplicated agent_v1 rows and metadata.json per blind set (preserves duplicates)."""
+    res_dir = ROOT / "benchmarks" / "agent_v1" / "results"
+    sets: dict[str, dict[str, Any]] = {}
+    if not res_dir.is_dir():
+        return sets
+    for d in sorted(res_dir.iterdir()):
+        if not d.is_dir():
+            continue
+        m = _BLIND_SET_RE.match(d.name)
+        if not m:
+            continue
+        name = m.group(1)
+        is_compass = "_compass_" in d.name
+        is_pw = "_playwright_" in d.name
+        if not is_compass and not is_pw:
+            continue
+        rows_path = d / "rows.jsonl"
+        if not rows_path.is_file():
+            continue
+        bucket = sets.setdefault(name, {"compass": [], "playwright": [], "meta": [], "meta_errors": [], "dir_count": 0})
+        bucket["dir_count"] += 1
+        _read_dir_metadata(d, bucket["meta"], bucket["meta_errors"])
+        target = bucket["compass"] if is_compass else bucket["playwright"]
+        for raw in rows_path.read_text(encoding="utf-8").splitlines():
+            if not raw.strip():
                 continue
-            r = json.loads(text)
-            rows[path.parent.name.split("_")[0], r["id"]] = r
+            target.append(json.loads(raw))
+    return sets
+
+
+def agent_rows(kind: str) -> dict[tuple[str, str], dict]:
+    """Keyed view over stored agent_v1 rows (used after raw validation)."""
+    rows = {}
+    for name, bucket in _raw_agent_sets().items():
+        for r in bucket.get(kind, []):
+            if "id" in r:
+                rows[name, r["id"]] = r
     return rows
 
 
-def _raw_actions_sets() -> dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]]:
-    """Load raw un-intersected rows for every blind set >= SINCE, including single-arm sets (e.g. blind22)."""
+def _raw_actions_sets() -> dict[str, dict[str, Any]]:
+    """Load raw un-intersected rows + metadata.json for every blind set >= SINCE, including single-arm sets (e.g. blind22)."""
     res_dir = ROOT / "benchmarks" / "actions_v1" / "results"
-    sets: dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {}
+    sets: dict[str, dict[str, Any]] = {}
     if not res_dir.is_dir():
         return sets
     for d in sorted(res_dir.iterdir()):
@@ -121,22 +180,22 @@ def _raw_actions_sets() -> dict[str, tuple[list[dict[str, Any]], list[dict[str, 
         rows_path = d / "rows.jsonl"
         if not rows_path.is_file():
             continue
-        c_list, b_list = sets.setdefault(name, ([], []))
         is_compass = "_compass_" in d.name
         is_bu = "_browser_use_" in d.name
         if not is_compass and not is_bu:
             continue
+        bucket = sets.setdefault(name, {"compass": [], "browser_use": [], "meta": [], "meta_errors": [], "dir_count": 0})
+        bucket["dir_count"] += 1
+        _read_dir_metadata(d, bucket["meta"], bucket["meta_errors"])
         rep_m = re.search(r"_r(\d+)_", d.name)
         rep = int(rep_m.group(1)) if rep_m else 0
+        target = bucket["compass"] if is_compass else bucket["browser_use"]
         for raw in rows_path.read_text(encoding="utf-8").splitlines():
             if not raw.strip():
                 continue
             r = json.loads(raw)
             r.setdefault("replicate", rep)
-            if is_compass:
-                c_list.append(r)
-            else:
-                b_list.append(r)
+            target.append(r)
     return sets
 
 
@@ -152,18 +211,16 @@ def collect_scoreboard() -> dict[str, Any]:
 
     for name in all_set_names:
         in_found = any(k[0] == name for k in raw_found)
-        # Prefer un-intersected raw rows when the set exists on disk (catches missing arms & unmatched invalid rows).
         if name in raw_dirs:
-            c_rows, b_rows = raw_dirs[name]
+            bucket = raw_dirs[name]
+            c_rows, b_rows = bucket["compass"], bucket["browser_use"]
+            meta_items, meta_errors, dir_count = bucket["meta"], bucket["meta_errors"], bucket["dir_count"]
+            cap_spec = PREREGISTERED_CAP_STOPS.get(name)
         else:
             c_rows = [p[0] for k, p in raw_found.items() if k[0] == name]
             b_rows = [p[1] for k, p in raw_found.items() if k[0] == name]
-
-        # If task_pairs() was monkeypatched in tests with synthetic rows not on disk, validate those rows directly.
-        if in_found and name not in raw_dirs:
-            allow_cap = False
-        else:
-            allow_cap = name in PREREGISTERED_CAP_STOPS
+            meta_items, meta_errors, dir_count = [], [], 0
+            cap_spec = None
 
         v = validate_paired_rows(
             c_rows,
@@ -172,7 +229,12 @@ def collect_scoreboard() -> dict[str, Any]:
             baseline_arm="browser_use",
             baseline_expect_model_calls=True,
             treatment_expect_model_calls=False,
-            allow_partial_mismatch=allow_cap,
+            require_treatment_call_telemetry=True,
+            require_status=True,
+            reproducibility=meta_items if meta_items else None,
+            expected_metadata_count=dir_count if meta_items else None,
+            metadata_errors=meta_errors,
+            allowed_one_sided_cap_stop=cap_spec,
         )
         only_c = v["task_identity_check"]["only_in_compass"]
         only_b = v["task_identity_check"]["only_in_browser_use"]
@@ -182,13 +244,16 @@ def collect_scoreboard() -> dict[str, Any]:
             "completed": v["completed"],
             "valid": v["valid"],
             "publishable": v["publishable"],
-            "cap_stop_partial": bool(allow_cap and not raw_completed),
+            "cap_stop_partial": bool(cap_spec is not None and not raw_completed and v["valid"]),
             "validity_reasons": v["validity_reasons"],
+            "publishability_reasons": v["publishability_reasons"],
             "raw_completed": raw_completed,
             "raw_compass_rows": len(c_rows),
             "raw_browser_use_rows": len(b_rows),
             "raw_only_in_compass": only_c,
             "raw_only_in_browser_use": only_b,
+            "eligible_pairs": v["eligible_pairs"],
+            "excluded_external_pairs": v["excluded_pairs"],
             "infrastructure_failures": {
                 "compass": v["arms"]["compass"]["infrastructure_failures"],
                 "browser_use": v["arms"]["browser_use"]["infrastructure_failures"],
@@ -199,7 +264,7 @@ def collect_scoreboard() -> dict[str, Any]:
             partial_sets[name] = {
                 "only_in_compass": len(only_c),
                 "only_in_browser_use": len(only_b),
-                "cap_stop": name in PREREGISTERED_CAP_STOPS,
+                "cap_stop": cap_spec is not None,
             }
         if v["valid"] and in_found:
             valid_sets.add(name)
@@ -213,22 +278,34 @@ def collect_scoreboard() -> dict[str, Any]:
     hard = [p for p in again if HARD.match(p[0]["id"])]
     newest = max(valid_sets, key=set_no) if valid_sets else ""
 
+    # Preregistered eligible subset (excluding externally blocked pairs per PREREGISTRATION.md:16).
+    elig_found = {k: p for k, p in found.items() if not (is_external_block(p[0]) or is_external_block(p[1]))}
+    elig_pairs = [*elig_found.values()]
+    elig_again = [p for p in elig_pairs if p[0]["role"] != "learn"]
+    elig_first = [p for p in elig_pairs if p[0]["role"] == "learn"]
+    elig_hard = [p for p in elig_again if HARD.match(p[0]["id"])]
+    excluded_external_pairs = len(pairs) - len(elig_pairs)
+
     per_set = {}
     for name in sorted(valid_sets, key=set_no):
         mine = [p for k, p in found.items() if k[0] == name and p[0]["role"] != "learn"]
-        per_set[name] = _pair_metrics(mine)
+        mine_elig = [p for k, p in elig_found.items() if k[0] == name and p[0]["role"] != "learn"]
+        m = _pair_metrics(mine)
+        m["registered_eligible_n"] = len(mine_elig)
+        per_set[name] = m
 
-    # Validate G6 (agent_v1: Compass MCP vs Playwright MCP) on BOTH arms.
-    c_agent, w_agent = agent_rows("compass"), agent_rows("playwright")
-    agent_set_names = sorted({*(k[0] for k in c_agent), *(k[0] for k in w_agent)})
+    # Validate G6 (agent_v1: Compass MCP vs Playwright MCP) on RAW un-deduplicated rows for BOTH arms.
+    raw_agent = _raw_agent_sets()
+    agent_set_names = sorted(raw_agent.keys())
     agent_validity: dict[str, dict[str, Any]] = {}
     valid_agent_sets: set[str] = set()
     invalid_agent_sets: dict[str, list[str]] = {}
     agent_infra_warnings: dict[str, dict[str, int]] = {}
 
     for name in agent_set_names:
-        c_list = [r for k, r in c_agent.items() if k[0] == name]
-        w_list = [r for k, r in w_agent.items() if k[0] == name]
+        bucket = raw_agent[name]
+        c_list, w_list = bucket["compass"], bucket["playwright"]
+        meta_items, meta_errors, dir_count = bucket["meta"], bucket["meta_errors"], bucket["dir_count"]
         av = validate_paired_rows(
             c_list,
             w_list,
@@ -236,6 +313,10 @@ def collect_scoreboard() -> dict[str, Any]:
             baseline_arm="playwright",
             treatment_expect_model_calls=True,
             baseline_expect_model_calls=True,
+            require_treatment_call_telemetry=True,
+            reproducibility=meta_items if meta_items else None,
+            expected_metadata_count=dir_count if meta_items else None,
+            metadata_errors=meta_errors,
         )
         c_infra = av["arms"]["compass"]["infrastructure_failures"]
         w_infra = av["arms"]["playwright"]["infrastructure_failures"]
@@ -244,6 +325,7 @@ def collect_scoreboard() -> dict[str, Any]:
             "valid": av["valid"],
             "publishable": av["publishable"],
             "validity_reasons": av["validity_reasons"],
+            "publishability_reasons": av["publishability_reasons"],
             "infrastructure_failures": {"compass": c_infra, "playwright": w_infra},
         }
         if c_infra or w_infra:
@@ -253,11 +335,14 @@ def collect_scoreboard() -> dict[str, Any]:
         else:
             invalid_agent_sets[name] = av["validity_reasons"] or av["completion_reasons"]
 
+    c_agent = {(name, r["id"]): r for name in valid_agent_sets for r in raw_agent[name]["compass"] if "id" in r}
+    w_agent = {(name, r["id"]): r for name in valid_agent_sets for r in raw_agent[name]["playwright"] if "id" in r}
+
     agent_sets: dict[str, Any] = {}
     for name in [*sorted(valid_agent_sets), "all"]:
         keys = [
             k for k in c_agent
-            if k in w_agent and k[0] in valid_agent_sets and (name == "all" or k[0] == name)
+            if k in w_agent and (name == "all" or k[0] == name)
         ]
         if not keys:
             continue
@@ -286,10 +371,17 @@ def collect_scoreboard() -> dict[str, Any]:
         "partial_sets_warning": partial_sets,
         "set_validity": set_validity,
         "newest_set": newest,
+        # Historical web/build.py inclusive aggregates (matches docs/GOALS.md published baseline).
         "all": _pair_metrics(pairs),
         "repeats": _pair_metrics(again),
         "hard_repeats": _pair_metrics(hard),
         "first_visits": _pair_metrics(first),
+        # Preregistered eligible aggregates (PREREGISTRATION.md:16 external-block pairs excluded).
+        "excluded_external_pairs": excluded_external_pairs,
+        "registered_eligible_all": _pair_metrics(elig_pairs),
+        "registered_eligible_repeats": _pair_metrics(elig_again),
+        "registered_eligible_hard_repeats": _pair_metrics(elig_hard),
+        "registered_eligible_first_visits": _pair_metrics(elig_first),
         "per_set_repeats": per_set,
         "agent_mcp": agent_sets,
         "agent_valid_set_count": len(valid_agent_sets),
@@ -301,6 +393,7 @@ def collect_scoreboard() -> dict[str, Any]:
         "_first": first,
         "_hard": hard,
         "_found": found,
+        "_elig_pairs": elig_pairs,
     }
 
 
@@ -323,7 +416,7 @@ def main(argv: list[str] | None = None) -> None:
     pairs = board["_pairs"]
     again = board["_again"]
     newest = board["newest_set"]
-    free = [p for p in again if not p[0]["calls"] and p[0]["status"] == "verified"]
+    free = [p for p in again if _is_explicit_zero_call_verified(p[0])]
 
     print(
         f"Tasks, Compass/Browser Use, blind sets from {SINCE} on "
@@ -342,7 +435,8 @@ def main(argv: list[str] | None = None) -> None:
     if not pairs:
         print("No valid paired blind sets available.")
     else:
-        print(line("G1 all", pairs))
+        print(line("G1 all (inclusive pool)", pairs))
+        print(line("G1 registered eligible", board["_elig_pairs"]) + f"  (excl. {board['excluded_external_pairs']} external blocks)")
         print(line("G2 G3 repeats", again))
         print(line("G2 G3 hard repeats", board["_hard"]))
         print(line("G4 first visits", board["_first"]))
@@ -350,9 +444,10 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{'G5 repeats without the model':<34} {len(free)}/{len(again)} = {g5_pct}")
 
         all_m = board["all"]
+        elig_m = board["registered_eligible_all"]
         rep_m = board["repeats"]
         print(
-            f"{'Scoreboard (verified & tails)':<34} "
+            f"{'Scoreboard (inclusive)':<34} "
             f"wall/ok {_fmt_opt(all_m.get('compass_wall_s_per_verified'), '{}s')}/"
             f"{_fmt_opt(all_m.get('browser_use_wall_s_per_verified'), '{}s')}  "
             f"$/ok {_fmt_opt(all_m.get('compass_usd_per_verified'), '${:.4f}')}/"
@@ -360,6 +455,16 @@ def main(argv: list[str] | None = None) -> None:
             f"p90 {all_m.get('compass_p90_s', 0.0)}s/{all_m.get('browser_use_p90_s', 0.0)}s  "
             f"lost {all_m.get('baseline_successes_lost', 0)}  recovered {all_m.get('baseline_failures_recovered', 0)}"
         )
+        if elig_m.get("n"):
+            print(
+                f"{'Scoreboard (registered eligible)':<34} "
+                f"wall/ok {_fmt_opt(elig_m.get('compass_wall_s_per_verified'), '{}s')}/"
+                f"{_fmt_opt(elig_m.get('browser_use_wall_s_per_verified'), '{}s')}  "
+                f"$/ok {_fmt_opt(elig_m.get('compass_usd_per_verified'), '${:.4f}')}/"
+                f"{_fmt_opt(elig_m.get('browser_use_usd_per_verified'), '${:.4f}')}  "
+                f"p90 {elig_m.get('compass_p90_s', 0.0)}s/{elig_m.get('browser_use_p90_s', 0.0)}s  "
+                f"lost {elig_m.get('baseline_successes_lost', 0)}  recovered {elig_m.get('baseline_failures_recovered', 0)}"
+            )
         if rep_m.get("n"):
             print(
                 f"{'Repeats no-model coverage/prec':<34} "
@@ -372,7 +477,7 @@ def main(argv: list[str] | None = None) -> None:
         for name in sorted({k[0] for k in found}, key=set_no):
             mine = [p for k, p in found.items() if k[0] == name and p[0]["role"] != "learn"]
             print("  " + line(name + (" (newest)" if name == newest else ""), mine)
-                  + f"  no model {sum(not p[0]['calls'] and p[0]['status'] == 'verified' for p in mine)}/{len(mine)}")
+                  + f"  no model {sum(_is_explicit_zero_call_verified(p[0]) for p in mine)}/{len(mine)}")
 
     print(
         f"Agent with Compass / with Playwright MCP "

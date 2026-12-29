@@ -23,28 +23,36 @@ def _load_goals_module():
 goals = _load_goals_module()
 
 
-def test_goals_collect_scoreboard_validates_raw_sets_and_agent_arms() -> None:
-    """Finding 4 regression: detects missing-arm blind22, cap-stop blind24/27, and blind1 agent PermissionError."""
+def test_goals_collect_scoreboard_validates_raw_sets_separates_eligible_and_agent_arms() -> None:
+    """Round-1 Finding 4 & Round-2 Finding 4: missing-arm blind22 excluded, eligible vs inclusive separated, blind1 infra surfaced."""
     board = goals.collect_scoreboard()
     assert board["valid_set_count"] == 8
-    # blind22 has Compass only (no Browser Use arm) -> explicitly flagged as excluded!
     assert "blind22" in board["invalid_sets_excluded"]
-    # Documented cap-stop sets remain in published 451/474 pool with explicit partial warnings.
     assert "blind24" in board["partial_sets_warning"]
     assert "blind27" in board["partial_sets_warning"]
     assert board["partial_sets_warning"]["blind27"]["only_in_browser_use"] == 4
     assert board["set_validity"]["blind27"]["cap_stop_partial"] is True
     assert board["set_validity"]["blind27"]["raw_completed"] is False
+    # Legacy stored sets without metadata.json are valid, NOT publishable.
+    assert board["set_validity"]["blind26"]["valid"] is True
+    assert board["set_validity"]["blind26"]["publishable"] is False
 
+    # Historical inclusive pool matches docs/GOALS.md (451/474 = 95.1%, lost 26).
     all_m = board["all"]
     assert all_m["compass_right"] == 451
     assert all_m["browser_use_right"] == 474
+    assert all_m["baseline_successes_lost"] == 26
     assert all_m["compass_wall_s_per_verified"] is not None
     assert all_m["browser_use_wall_s_per_verified"] is not None
     assert all_m["compass_usd_per_verified"] is not None
     assert all_m["compass_p90_s"] > 0
-    assert all_m["baseline_successes_lost"] >= 0
-    assert all_m["baseline_failures_recovered"] >= 0
+
+    # Preregistered eligible aggregate excludes the 13 external blocks (96.6%, lost 16).
+    assert board["excluded_external_pairs"] == 13
+    elig_m = board["registered_eligible_all"]
+    assert elig_m["n"] == all_m["n"] - 13
+    assert elig_m["relative_accuracy_pct"] == 96.6
+    assert elig_m["baseline_successes_lost"] == 16
 
     rep_m = board["repeats"]
     assert 0.0 <= rep_m["no_model_coverage_pct"] <= 100.0
@@ -57,22 +65,73 @@ def test_goals_collect_scoreboard_validates_raw_sets_and_agent_arms() -> None:
     assert board["agent_validity"]["blind1"]["publishable"] is False
 
 
+def test_goals_rejects_conflicting_provenance_g6_duplicates_and_two_sided_cap_stop_drift(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Round-2 Findings 5 & 6 regression: goals.py enforces provenance, raw G6 duplicates, and strict one-sided cap stops."""
+    # 1. Conflicting workload_hash on blind26 rejects blind26.
+    real_actions = goals._raw_actions_sets()
+    mutated_actions = {k: {**v, "meta": list(v["meta"]), "meta_errors": list(v["meta_errors"])} for k, v in real_actions.items()}
+    mutated_actions["blind26"]["meta"] = [
+        {"label": "c", "git_commit": "a" * 40, "working_tree_fingerprint": "f" * 64, "working_tree_dirty": False, "workload_hash": "w1", "grader_version": "g1"},
+        {"label": "b", "git_commit": "a" * 40, "working_tree_fingerprint": "f" * 64, "working_tree_dirty": False, "workload_hash": "w2", "grader_version": "g1"},
+    ]
+    mutated_actions["blind26"]["dir_count"] = 2
+
+    # 2. Mutating a matched ID in blind27 to create unmatched rows on BOTH sides fails even though blind27 is a cap-stop set!
+    mutated_b27_c = [dict(r) for r in real_actions["blind27"]["compass"]]
+    mutated_b27_c[0]["id"] = "unrelated_drifted_task_id"
+    mutated_actions["blind27"]["compass"] = mutated_b27_c
+
+    # 3. G6 duplicate row (0-turn followed by 4-turn duplicate) is preserved in raw list and rejected!
+    fake_agent = {
+        "blind1": {
+            "compass": [
+                {"id": "a1", "role": "exact", "server": "compass", "turns": 2, "s": 3.0, "usd": 0.01, "grade": "correct", "answer": "ok"},
+            ],
+            "playwright": [
+                {"id": "a1", "role": "exact", "server": "playwright", "turns": 0, "s": 0.0, "usd": 0.0, "grade": "unsure", "answer": None},
+                {"id": "a1", "role": "exact", "server": "playwright", "turns": 4, "s": 5.0, "usd": 0.02, "grade": "correct", "answer": "ok"},
+            ],
+            "meta": [],
+            "meta_errors": [],
+            "dir_count": 2,
+        }
+    }
+
+    monkeypatch.setattr(goals, "_raw_actions_sets", lambda: mutated_actions)
+    monkeypatch.setattr(goals, "_raw_agent_sets", lambda: fake_agent)
+
+    board = goals.collect_scoreboard()
+    assert "blind26" in board["invalid_sets_excluded"]
+    assert any("workload_hash mismatch" in r for r in board["invalid_sets_excluded"]["blind26"])
+    assert "blind27" in board["invalid_sets_excluded"]
+    assert "blind1" in board["agent_invalid_sets_excluded"]
+    assert any("duplicate" in r or "0 model calls" in r for r in board["agent_invalid_sets_excluded"]["blind1"])
+
+
 def test_goals_excludes_invalid_sets_and_handles_zero_call_g6_and_zero_valid_sets(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Finding 4 regression: invalid G6 baseline never causes ZeroDivisionError; 0 valid sets never crashes."""
+    """Invalid G6 baseline never causes ZeroDivisionError; 0 valid sets never crashes."""
     valid_c = {"id": "t1", "role": "exact", "arm": "compass", "status": "verified", "calls": 0, "reused": True, "s": 1.0, "usd": 0.0, "grade": "correct"}
     valid_b = {"id": "t1", "role": "exact", "arm": "browser_use", "status": "completed", "calls": 5, "steps": 4, "s": 10.0, "usd": 0.02, "grade": "correct"}
     bad_c = {"id": "t2", "role": "exact", "arm": "compass", "status": "verified", "calls": 1, "reused": False, "s": 2.0, "usd": 0.01, "grade": "correct"}
     bad_b = {"id": "t2", "role": "exact", "arm": "browser_use", "status": "unsure", "calls": 0, "steps": 0, "final_url": "about:blank", "s": 2.0, "usd": 0.0, "grade": "unsure"}
 
-    # Simulated zero-call G6 Playwright baseline (cost=0, turns=0) must be excluded, not ZeroDivisionError!
-    fake_agent_c = {("blind1", "a1"): {"id": "a1", "role": "exact", "server": "compass", "turns": 2, "s": 3.0, "usd": 0.01, "grade": "correct", "answer": "ok"}}
-    fake_agent_w = {("blind1", "a1"): {"id": "a1", "role": "exact", "server": "playwright", "turns": 0, "s": 0.0, "usd": 0.0, "grade": "unsure", "answer": None}}
+    fake_agent = {
+        "blind1": {
+            "compass": [{"id": "a1", "role": "exact", "server": "compass", "turns": 2, "s": 3.0, "usd": 0.01, "grade": "correct", "answer": "ok"}],
+            "playwright": [{"id": "a1", "role": "exact", "server": "playwright", "turns": 0, "s": 0.0, "usd": 0.0, "grade": "unsure", "answer": None}],
+            "meta": [],
+            "meta_errors": [],
+            "dir_count": 2,
+        }
+    }
 
     monkeypatch.setattr(goals, "_raw_actions_sets", lambda: {})
+    monkeypatch.setattr(goals, "_raw_agent_sets", lambda: fake_agent)
     monkeypatch.setattr(goals, "task_pairs", lambda: {("blind90", "t1"): (valid_c, valid_b), ("blind91", "t2"): (bad_c, bad_b)})
-    monkeypatch.setattr(goals, "agent_rows", lambda kind: fake_agent_c if kind == "compass" else fake_agent_w)
 
     board = goals.collect_scoreboard()
     assert board["valid_set_count"] == 1
@@ -105,6 +164,7 @@ def test_goals_cli_json_and_text_run_offline_without_api_keys() -> None:
     data = json.loads(proc_json.stdout)
     assert data["all"]["compass_right"] == 451
     assert data["all"]["browser_use_right"] == 474
+    assert data["registered_eligible_all"]["relative_accuracy_pct"] == 96.6
     assert data["valid_set_count"] == 8
     assert "blind22" in data["invalid_sets_excluded"]
 
@@ -117,6 +177,7 @@ def test_goals_cli_json_and_text_run_offline_without_api_keys() -> None:
         timeout=30,
         check=True,
     )
-    assert "Scoreboard (verified & tails)" in proc_txt.stdout
+    assert "G1 registered eligible" in proc_txt.stdout
+    assert "Scoreboard (registered eligible)" in proc_txt.stdout
     assert "Repeats no-model coverage/prec" in proc_txt.stdout
     assert "Agent infra warnings: blind1" in proc_txt.stdout

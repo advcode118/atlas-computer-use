@@ -2,10 +2,10 @@
 
 Separates three distinct properties that must never be conflated:
   - ``completed``: all expected tasks/replicates finished with matching task identities across arms and no abort.
-  - ``valid``: execution actually happened (no zero-call or missing-telemetry LLM baseline, no about:blank/broken-evidence
-    failures, no invalid_run rows, non-empty eligible graded cohort, declared arm parity, provenance consistency,
-    infrastructure failures separated from genuine agent abstentions).
-  - ``publishable``: completed, valid, clean reproducibility state, and zero unresolved infrastructure failures.
+  - ``valid``: execution actually happened (no zero-call or missing-telemetry arms, valid non-negative finite timings/costs,
+    no about:blank/broken-evidence failures, no invalid_run rows, non-empty eligible graded cohort, declared arm parity,
+    provenance consistency, infrastructure failures separated from genuine agent abstentions).
+  - ``publishable``: completed, valid, complete clean reproducibility metadata, and zero unresolved infrastructure failures.
 
 Zero paid calls. Supports actions_v1, agent_v1, blind_v1..v4 summaries/jsonl, and compass_first_paired_v1 reports.
 """
@@ -76,6 +76,18 @@ def nearest_rank_percentile(vals: Sequence[float], p: float) -> float:
     return s[idx]
 
 
+def _finite_nonneg(val: Any) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        x = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(x) or x < 0.0:
+        return None
+    return x
+
+
 def _row_task_key(row: Mapping[str, Any]) -> str | None:
     """Stable task identity key across benchmark schemas. Returns None when identity fields are absent."""
     rep = row.get("replicate")
@@ -94,9 +106,9 @@ def _row_task_key(row: Mapping[str, Any]) -> str | None:
 
 
 def _row_model_calls(row: Mapping[str, Any]) -> int | None:
-    """Extract model call count across schemas (returns None when call telemetry is absent)."""
+    """Extract model call count across schemas. Returns None when absent or malformed."""
     for key in ("model_calls", "calls", "turns"):
-        if key in row and row[key] is not None:
+        if key in row and row[key] is not None and not isinstance(row[key], bool):
             try:
                 return int(row[key])
             except (TypeError, ValueError):
@@ -104,20 +116,26 @@ def _row_model_calls(row: Mapping[str, Any]) -> int | None:
     return None
 
 
-def _row_has_timing(row: Mapping[str, Any]) -> bool:
+def _row_timing_status(row: Mapping[str, Any]) -> str:
+    """Return 'ok', 'missing', or 'invalid' for row duration telemetry."""
+    found_any = False
     for key in ("s", "elapsed_s", "wall_ms", "native_ms"):
         if key in row and row[key] is not None:
-            try:
-                float(row[key])
-                return True
-            except (TypeError, ValueError):
-                return False
+            found_any = True
+            if _finite_nonneg(row[key]) is None:
+                return "invalid"
+    return "ok" if found_any else "missing"
+
+
+def _row_cost_invalid(row: Mapping[str, Any]) -> bool:
+    if "usd" in row and row["usd"] is not None:
+        return _finite_nonneg(row["usd"]) is None
     return False
 
 
 def _row_steps(row: Mapping[str, Any]) -> int | None:
     for key in ("steps", "steps_ok", "tool_calls"):
-        if key in row and row[key] is not None:
+        if key in row and row[key] is not None and not isinstance(row[key], bool):
             try:
                 return int(row[key])
             except (TypeError, ValueError):
@@ -160,6 +178,16 @@ def _is_answered_row(row: Mapping[str, Any]) -> bool:
     return True
 
 
+def is_external_block(row: Mapping[str, Any]) -> bool:
+    """Whether a row was blocked by a down site, HTTP refusal, or human/bot check (matches actions_v1/compare.external)."""
+    if row.get("failure_class") == "external" or "human check" in str(row.get("reason") or ""):
+        return True
+    grade = str(row.get("grade") or "").strip().lower()
+    if grade == "blocked_external":
+        return True
+    return grade == "unsure" and bool(_EXTERNAL_BLOCK_RE.search(f"{row.get('reason') or ''} {row.get('answer') or ''}"))
+
+
 def _is_external_or_oracle_excluded(row: Mapping[str, Any]) -> bool:
     grade = str(row.get("grade") or "").strip().lower()
     if grade in ("blocked_external", "oracle_error"):
@@ -170,6 +198,10 @@ def _is_external_or_oracle_excluded(row: Mapping[str, Any]) -> bool:
     if "human check" in reason.lower():
         return True
     if grade == "unsure" and _EXTERNAL_BLOCK_RE.search(f"{reason} {row.get('answer') or ''}"):
+        return True
+    if not grade and str(row.get("status") or "").strip().lower() == "unsure" and _EXTERNAL_BLOCK_RE.search(
+        f"{reason} {row.get('answer') or ''}"
+    ):
         return True
     return False
 
@@ -219,13 +251,17 @@ def _audit_arm_rows(
     *,
     arm_name: str,
     expect_model_calls: bool,
+    require_call_telemetry: bool = False,
+    require_status: bool = False,
+    require_evidence_on_answered: bool = False,
     allow_evidence_free_abstentions: bool = False,
 ) -> dict[str, Any]:
-    """Audit one arm's raw rows for identity, arm label, call telemetry, blank pages, evidence, and infra failures."""
+    """Audit one arm's raw rows for identity, arm label, telemetry, call counts, blank pages, evidence, and infra failures."""
     n = len(rows)
     want_arm = arm_name.strip().lower()
     missing_task_id_rows: list[int] = []
     missing_telemetry_rows: list[str] = []
+    invalid_telemetry_rows: list[str] = []
     missing_call_telemetry_rows: list[str] = []
     wrong_arm_rows: list[str] = []
     zero_call_rows: list[str] = []
@@ -270,29 +306,34 @@ def _audit_arm_rows(
         grade = str(row.get("grade") or "").strip().lower()
         ev_sha = str(row.get("evidence_sha256") or "").strip().lower()
 
-        has_status_or_grade = bool(status or grade or "correct" in row)
-        if not has_status_or_grade or not _row_has_timing(row):
+        timing_state = _row_timing_status(row)
+        has_status = bool(status)
+        has_status_or_grade = has_status or bool(grade) or ("correct" in row and isinstance(row.get("correct"), bool))
+        if (require_status and not has_status) or (not has_status_or_grade) or timing_state == "missing":
             missing_telemetry_rows.append(key_label)
+        if timing_state == "invalid" or _row_cost_invalid(row) or (calls is not None and calls < 0) or (steps is not None and steps < 0):
+            invalid_telemetry_rows.append(key_label)
 
         outcome = classify_row_outcome(row, arm_name=arm_name)
         if outcome in ("external_block", "oracle_error") or _is_external_or_oracle_excluded(row):
             if key is not None:
                 excluded_keys.add(key)
 
+        need_calls = expect_model_calls or require_call_telemetry
         if calls is not None:
             calls_present += 1
-            total_calls += calls
-        elif expect_model_calls and outcome != "infrastructure_failure":
-            # A model-driven arm missing its call counter fails closed rather than silently passing.
-            missing_call_telemetry_rows.append(key_label)
-        elif expect_model_calls and outcome == "infrastructure_failure" and not _row_reason_text(row):
-            missing_call_telemetry_rows.append(key_label)
+            if calls >= 0:
+                total_calls += calls
+        elif need_calls:
+            # Allow missing call telemetry ONLY on explicitly recorded infrastructure crash rows (e.g. PermissionError before first turn).
+            if not (outcome == "infrastructure_failure" and _row_reason_text(row)):
+                missing_call_telemetry_rows.append(key_label)
 
         if status == "invalid_run" or source == "invalid_run":
             invalid_run_rows.append(key_label)
 
         # Zero-call check:
-        # 1) Expected model-driven baseline arm (browser_use, playwright MCP, etc.)
+        # 1) Expected model-driven arm (browser_use, playwright MCP, etc.)
         # 2) Any treatment row that explicitly invoked a model-driven fallback (used_fallback=True)
         # Never flag legitimate zero-call replays on the treatment arm.
         is_reused_zero_call = bool(row.get("reused") or row.get("reused_method")) or source in ZERO_CALL_ALLOWED_SOURCES
@@ -305,9 +346,11 @@ def _audit_arm_rows(
         if landed == "about:blank" and (start_url.startswith(("http://", "https://")) or steps == 0 or not _is_answered_row(row)):
             blank_page_rows.append(key_label)
 
-        # Evidence check: distinguish empty evidence on answered/browser-error rows from legitimate
-        # early abstentions (e.g. native-only router refusing before fetching a page).
-        if ev_sha:
+        # Evidence check: catch missing/empty evidence on answered rows, plus known blank HTML hashes.
+        if require_evidence_on_answered and _is_answered_row(row) and (not ev_sha or ev_sha in BLANK_HTML_SHA256S):
+            empty_evidence_answered_rows.append(key_label)
+            empty_evidence_rows.append(key_label)
+        elif ev_sha:
             if ev_sha in BLANK_HTML_SHA256S:
                 is_clean_early_abstain = (
                     allow_evidence_free_abstentions
@@ -352,6 +395,7 @@ def _audit_arm_rows(
         "wrong_arm_rows": wrong_arm_rows,
         "missing_task_id_rows": missing_task_id_rows,
         "missing_telemetry_rows": missing_telemetry_rows,
+        "invalid_telemetry_rows": invalid_telemetry_rows,
         "missing_call_telemetry_rows": missing_call_telemetry_rows,
         "expect_model_calls": expect_model_calls,
         "total_model_calls": total_calls,
@@ -378,10 +422,13 @@ def _audit_reproducibility_list(
     repro_items: Sequence[Mapping[str, Any]],
     *,
     metadata_errors: Sequence[str] = (),
+    expected_metadata_count: int | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Validate reproducibility metadata across all participating runs.
+    """Validate reproducibility metadata consistently across all participating runs.
 
     Returns ``(validity_reasons, publishability_reasons)``.
+    Legacy runs with zero metadata files remain valid if execution checks pass, but are NEVER publishable.
+    Partial metadata (some participating runs have metadata.json while others omit it) fails validity.
     """
     val_reasons: list[str] = []
     pub_reasons: list[str] = []
@@ -390,7 +437,14 @@ def _audit_reproducibility_list(
         val_reasons.append(f"unreadable metadata: {err}")
 
     if not repro_items:
+        pub_reasons.append("missing reproducibility metadata")
         return val_reasons, pub_reasons
+
+    if expected_metadata_count is not None and len(repro_items) < expected_metadata_count:
+        val_reasons.append(
+            f"incomplete reproducibility metadata: only {len(repro_items)} of {expected_metadata_count} "
+            f"participating run(s) provided metadata.json"
+        )
 
     workload_hashes = {
         str(m.get("workload_hash"))
@@ -429,13 +483,21 @@ def validate_paired_rows(
     expected_task_keys: Sequence[str] | None = None,
     baseline_expect_model_calls: bool | None = None,
     treatment_expect_model_calls: bool = False,
+    require_treatment_call_telemetry: bool = True,
+    require_status: bool = False,
     aborted_error: str | None = None,
     reproducibility: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None = None,
+    expected_metadata_count: int | None = None,
     metadata_errors: Sequence[str] = (),
     max_infra_failure_rate: float = 0.25,
-    allow_partial_mismatch: bool = False,
+    allowed_one_sided_cap_stop: tuple[str, int] | None = None,
 ) -> dict[str, Any]:
-    """Validate a paired benchmark comparison and return separate ``completed``, ``valid``, ``publishable`` flags."""
+    """Validate a paired benchmark comparison and return separate ``completed``, ``valid``, ``publishable`` flags.
+
+    ``allowed_one_sided_cap_stop`` (e.g. ``("compass", 18)`` or ``("browser_use", 4)``) permits ONLY
+    a documented one-sided spend-cap stop where the other arm has zero unmatched rows and the capped
+    arm's unmatched count does not exceed the documented bound.
+    """
     if baseline_expect_model_calls is None:
         baseline_expect_model_calls = baseline_arm.strip().lower() in MODEL_DRIVEN_ARMS
 
@@ -443,11 +505,15 @@ def validate_paired_rows(
         treatment_rows,
         arm_name=treatment_arm,
         expect_model_calls=treatment_expect_model_calls,
+        require_call_telemetry=require_treatment_call_telemetry,
+        require_status=require_status,
     )
     b_audit = _audit_arm_rows(
         baseline_rows,
         arm_name=baseline_arm,
         expect_model_calls=baseline_expect_model_calls,
+        require_call_telemetry=baseline_expect_model_calls,
+        require_status=require_status,
     )
 
     t_keys = set(t_audit["task_keys"])
@@ -493,7 +559,7 @@ def validate_paired_rows(
 
     completed = len(completion_reasons) == 0 and len(matched_keys) > 0
 
-    # Validity checks: fail closed on missing identity/telemetry, arm spoofing, zero-call baselines, and empty cohorts.
+    # Validity checks: fail closed on missing/invalid telemetry, arm spoofing, zero-call baselines, and empty cohorts.
     if treatment_arm.strip().lower() == baseline_arm.strip().lower():
         validity_reasons.append(f"treatment and baseline arms are identical ({treatment_arm!r})")
     if t_audit["wrong_arm_rows"]:
@@ -513,8 +579,13 @@ def validate_paired_rows(
         )
     if t_audit["missing_telemetry_rows"] or b_audit["missing_telemetry_rows"]:
         validity_reasons.append(
-            f"rows missing status/timing telemetry ({treatment_arm}={len(t_audit['missing_telemetry_rows'])}, "
+            f"rows missing required status/timing telemetry ({treatment_arm}={len(t_audit['missing_telemetry_rows'])}, "
             f"{baseline_arm}={len(b_audit['missing_telemetry_rows'])})"
+        )
+    if t_audit["invalid_telemetry_rows"] or b_audit["invalid_telemetry_rows"]:
+        validity_reasons.append(
+            f"rows with invalid negative/non-finite telemetry ({treatment_arm}={len(t_audit['invalid_telemetry_rows'])}, "
+            f"{baseline_arm}={len(b_audit['invalid_telemetry_rows'])})"
         )
     if b_audit["missing_call_telemetry_rows"]:
         validity_reasons.append(
@@ -531,11 +602,22 @@ def validate_paired_rows(
         validity_reasons.append(
             f"zero eligible/gradable pairs after excluding {len(matched_keys)} external-block/oracle-error pair(s)"
         )
-    if not allow_partial_mismatch and (only_in_treatment or only_in_baseline):
-        validity_reasons.append(
-            f"mismatched task identities between arms (only_{treatment_arm}={len(only_in_treatment)}, "
-            f"only_{baseline_arm}={len(only_in_baseline)})"
-        )
+
+    # Check task identity mismatch; only allow a strictly bounded one-sided cap stop when explicitly documented.
+    if only_in_treatment or only_in_baseline:
+        cap_ok = False
+        if allowed_one_sided_cap_stop is not None:
+            cap_side, max_extra = allowed_one_sided_cap_stop
+            if cap_side == treatment_arm and not only_in_baseline and len(only_in_treatment) <= max_extra:
+                cap_ok = True
+            elif cap_side == baseline_arm and not only_in_treatment and len(only_in_baseline) <= max_extra:
+                cap_ok = True
+        if not cap_ok:
+            validity_reasons.append(
+                f"mismatched task identities between arms (only_{treatment_arm}={len(only_in_treatment)}, "
+                f"only_{baseline_arm}={len(only_in_baseline)})"
+            )
+
     if t_audit["duplicate_task_keys"] or b_audit["duplicate_task_keys"]:
         validity_reasons.append("duplicate task identities detected within an arm")
     if b_audit["all_zero_calls"]:
@@ -596,12 +678,16 @@ def validate_paired_rows(
     elif isinstance(reproducibility, Sequence):
         repro_list = [m for m in reproducibility if isinstance(m, Mapping)]
 
-    repro_val, repro_pub = _audit_reproducibility_list(repro_list, metadata_errors=metadata_errors)
+    repro_val, repro_pub = _audit_reproducibility_list(
+        repro_list,
+        metadata_errors=metadata_errors,
+        expected_metadata_count=expected_metadata_count,
+    )
     validity_reasons.extend(repro_val)
 
     valid = len(validity_reasons) == 0
 
-    # Publishability: stricter than validity (must also be completed, clean tree, zero infra errors).
+    # Publishability: stricter than validity (must also be completed, clean reproducibility metadata, zero infra errors).
     if not completed:
         publishability_reasons.extend(completion_reasons)
     if not valid:
@@ -660,6 +746,9 @@ def validate_compass_first_report(
             cf_rows,
             arm_name="compass_first",
             expect_model_calls=False,
+            require_call_telemetry=False,
+            require_status=True,
+            require_evidence_on_answered=True,
             allow_evidence_free_abstentions=True,
         )
         comp_reasons: list[str] = []
@@ -671,6 +760,14 @@ def validate_compass_first_report(
         if cf_audit["missing_task_id_rows"]:
             comp_reasons.append(f"rows missing task identity: {len(cf_audit['missing_task_id_rows'])}")
             val_reasons.append(f"rows missing task identity: {len(cf_audit['missing_task_id_rows'])}")
+        if cf_audit["missing_telemetry_rows"]:
+            val_reasons.append(
+                f"rows missing required status/timing telemetry: {len(cf_audit['missing_telemetry_rows'])}"
+            )
+        if cf_audit["invalid_telemetry_rows"]:
+            val_reasons.append(
+                f"rows with invalid negative/non-finite telemetry: {len(cf_audit['invalid_telemetry_rows'])}"
+            )
         if cf_audit["duplicate_task_keys"]:
             comp_reasons.append(f"duplicate task keys: {len(cf_audit['duplicate_task_keys'])}")
             val_reasons.append(f"duplicate task keys: {len(cf_audit['duplicate_task_keys'])}")
@@ -678,11 +775,11 @@ def validate_compass_first_report(
             val_reasons.append(f"compass_first landed on about:blank on {len(cf_audit['blank_page_rows'])} row(s)")
         if cf_audit["empty_evidence_rows"]:
             val_reasons.append(
-                f"empty/blank evidence on {len(cf_audit['empty_evidence_rows'])} non-abstention row(s)"
+                f"empty/blank/missing evidence on {len(cf_audit['empty_evidence_rows'])} non-abstention row(s)"
             )
         if cf_audit["empty_evidence_answered_rows"]:
             val_reasons.append(
-                f"answered row(s) with empty evidence: {len(cf_audit['empty_evidence_answered_rows'])}"
+                f"answered row(s) with missing or blank evidence: {len(cf_audit['empty_evidence_answered_rows'])}"
             )
         if cf_rows and len(cf_audit["evidence_free_abstention_rows"]) + len(cf_audit["empty_evidence_rows"]) == len(cf_rows):
             val_reasons.append("all native-only rows recorded empty evidence")
@@ -703,8 +800,6 @@ def validate_compass_first_report(
         pub_reasons = list(dict.fromkeys([*comp_reasons, *val_reasons, *r_pub]))
         if cf_audit["infrastructure_failures"] > 0:
             pub_reasons.append(f"unresolved infrastructure failures ({cf_audit['infrastructure_failures']})")
-        if not report.get("working_tree_fingerprint") and not repro_list:
-            pub_reasons.append("missing working_tree_fingerprint / reproducibility metadata")
         pub_reasons = list(dict.fromkeys(pub_reasons))
         return {
             "completed": completed,
@@ -725,6 +820,8 @@ def validate_compass_first_report(
         baseline_arm="browser_use",
         baseline_expect_model_calls=True,
         treatment_expect_model_calls=False,
+        require_treatment_call_telemetry=True,
+        require_status=True,
         aborted_error=aborted,
         reproducibility=repro,
         max_infra_failure_rate=max_infra_failure_rate,
@@ -746,7 +843,24 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
         if "compass" in arms and "browser_use" in arms:
             c_rows = [r for r in rows if _row_declared_arm(r) == "compass"]
             b_rows = [r for r in rows if _row_declared_arm(r) == "browser_use"]
-            return {"schema": "paired_jsonl", **validate_paired_rows(c_rows, b_rows, treatment_arm="compass", baseline_arm="browser_use")}
+            # Look for sibling summary/metadata so raw JSONL applies the exact same provenance rule as summaries.
+            sibling_summary = p.with_suffix(".summary.json")
+            repro = None
+            if sibling_summary.is_file():
+                try:
+                    repro = json.loads(sibling_summary.read_text(encoding="utf-8")).get("reproducibility")
+                except Exception:  # noqa: BLE001
+                    repro = None
+            return {
+                "schema": "paired_jsonl",
+                **validate_paired_rows(
+                    c_rows,
+                    b_rows,
+                    treatment_arm="compass",
+                    baseline_arm="browser_use",
+                    reproducibility=repro,
+                ),
+            }
         return {
             "schema": "unknown_jsonl",
             "completed": False,
@@ -767,16 +881,13 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
             "publishability_reasons": ["report JSON root must be an object"],
         }
 
-    # 1. CompassFirst report (`records` array)
     if isinstance(data.get("records"), list):
         return {"schema": "compass_first_report", **validate_compass_first_report(data)}
 
-    # 2. Reports that already carry a structured `validity` envelope (`blind_v1..v4` or `actions_v1/compare.py`).
     if isinstance(data.get("validity"), Mapping) and "valid" in data["validity"]:
         v = dict(data["validity"])
         return {"schema": "embedded_validity_report", **v}
 
-    # 3. Legacy `blind_v1..v4` summary JSON (before `validity` field was added).
     if isinstance(data.get("overall"), Mapping) and isinstance(data.get("bars"), Mapping):
         overall = data["overall"]
         c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
@@ -793,12 +904,9 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
         if b_calls is not None and int(b_calls) == 0 and b_n > 0:
             val_reasons.append(f"model-driven baseline browser_use recorded 0 model calls across {b_n} tasks")
         repro = data.get("reproducibility")
-        if isinstance(repro, Mapping):
-            rv, rp = _audit_reproducibility_list([repro])
-            val_reasons.extend(rv)
-            pub_reasons.extend(rp)
-        else:
-            pub_reasons.append("legacy summary lacks reproducibility metadata")
+        rv, rp = _audit_reproducibility_list([repro] if isinstance(repro, Mapping) else [])
+        val_reasons.extend(rv)
+        pub_reasons.extend(rp)
         completed = c_n > 0 and c_n == b_n
         valid = len(val_reasons) == 0
         pub_reasons = list(dict.fromkeys([*val_reasons, *pub_reasons]))

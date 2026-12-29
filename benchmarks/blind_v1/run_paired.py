@@ -337,6 +337,7 @@ def build_report(
         "zero_added_wrong_sibling": sibling["compass"]["n"] > 0 and sibling["compass"]["wrong"] <= sibling["browser_use"]["wrong"],
         "no_material_completion_loss": (
             overall["compass"]["n"] > 0
+            and overall["browser_use"]["correct"] > 0
             and (overall["compass"]["accuracy_pct"] - overall["browser_use"]["accuracy_pct"]) >= -3.0
         ),
         "speedup_ge_3x_learned_plus_sibling": learned_all["compass"]["n"] > 0 and learned_all["speedup_mean_per_verified"] >= 3.0,
