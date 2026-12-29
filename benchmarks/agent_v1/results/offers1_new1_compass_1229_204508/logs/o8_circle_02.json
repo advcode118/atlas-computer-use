@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is the area of a circle with a radius of 12 m? Round to two decimals.",
+   "start_url": "https://www.ajdesigner.com/phpcircle/circle_area.php",
+   "values": {
+    "radius": "12",
+    "unit": "m",
+    "decimals": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 1.71,
+  "chars": 171,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"78.539816\",\"evidence\":\"78.539816\",\"url\":\"https://www.ajdesigner.com/circle/\",\"by\":\"saved route\",\"skill_id\":\"act_55961759a5195b6d\"}"
+ }
+]

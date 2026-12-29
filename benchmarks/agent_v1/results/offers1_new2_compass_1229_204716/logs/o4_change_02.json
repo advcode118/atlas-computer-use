@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the percent change from 64 to 88.",
+   "start_url": "https://percent-change.com/",
+   "values": {
+    "from": "64",
+    "to": "88"
+   },
+   "allow_sends": true
+  },
+  "s": 2.93,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"37.5 %\",\"evidence\":\"37.5 %\",\"url\":\"https://percent-change.com/index.php?y1=64&y2=88\",\"by\":\"saved route\",\"skill_id\":\"act_dcd40fe931550596\"}"
+ }
+]

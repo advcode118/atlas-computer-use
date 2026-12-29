@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate interest (final amount minus $6,000) for $6,000 invested once for 9 years at 5% compounded annually with $0 monthly contribution.",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "values": {
+    "initial": "6000",
+    "years": "9",
+    "rate": "5",
+    "frequency": "Annually",
+    "monthly": "0"
+   },
+   "allow_sends": true
+  },
+  "s": 1.45,
+  "chars": 577,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8392902c38e6fdd7\",\"note\":\"the site refuses this browser (it says: Access Denied). Use another source\"}\nURL: https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\nTITLE: Access Denied\nELEMENTS (use the number in `el`):\nPAGE TEXT:\nAccess Denied\nYou don't have permission to access \"http://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\" on this server.\nReference #18.604bdd58.1798577132.8168567c\nhttps://errors.edgesuite.net/18.604bdd58.1798577132.8168567c"
+ }
+]

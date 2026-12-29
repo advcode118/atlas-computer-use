@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the Ohm's law calculator: a voltage of 60 volts drives a current of 4 amps. What is the resistance in ohms?",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "values": {
+    "voltage": "60",
+    "current": "4"
+   },
+   "allow_sends": true
+  },
+  "s": 3.28,
+  "chars": 373,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"15\",\"answers\":\"Find resistance for 60 volts and 4 amps\",\"evidence\":\"Box \\\"resistance\\\": 15\",\"url\":\"https://ohmslawcalculator.com/ohms-law-calculator\",\"by\":\"saved route\",\"skill_id\":\"act_4681c3db1cf15829\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use concrete calculator for slab 24 feet long, 15 feet wide and 5 inches thick, safety margin 10%, report cubic yards to two decimals",
+   "start_url": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm",
+   "values": {
+    "length": "24",
+    "width": "15",
+    "thickness": "5",
+    "margin": "10"
+   }
+  },
+  "s": 3.14,
+  "chars": 462,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"6.11 cu yd\",\"answers\":\"Use slab calculator for 24 feet long, 15 feet wide, 5 inches thick, safety margin 10%, answer cubic yards two decimals\",\"evidence\":\"6.11 cu yd\",\"url\":\"https://www.concretenetwork.com/concrete/howmuch/calculator.htm\",\"by\":\"saved route\",\"skill_id\":\"act_d5a65c372db450f0\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

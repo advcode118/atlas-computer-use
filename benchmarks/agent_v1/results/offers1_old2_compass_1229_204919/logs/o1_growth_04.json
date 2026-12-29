@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate final amount with cents for 12500 dollars, 4 percent, 8 years, yearly compounding, no monthly top ups",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "values": {
+    "initial": "12500",
+    "rate": "4",
+    "years": "8",
+    "frequency": "Yearly",
+    "monthly": "0"
+   },
+   "allow_sends": true
+  },
+  "s": 1.18,
+  "chars": 577,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8cc3485659992fa5\",\"note\":\"the site refuses this browser (it says: Access Denied). Use another source\"}\nURL: https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\nTITLE: Access Denied\nELEMENTS (use the number in `el`):\nPAGE TEXT:\nAccess Denied\nYou don't have permission to access \"http://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\" on this server.\nReference #18.604bdd58.1798577377.8170e8ce\nhttps://errors.edgesuite.net/18.604bdd58.1798577377.8170e8ce"
+ }
+]

@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "63 is what percent of 280?",
+   "start_url": "https://miniwebtool.com/percentage-calculator/",
+   "values": {
+    "part": "63",
+    "whole": "280"
+   },
+   "allow_sends": true
+  },
+  "s": 6.46,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"22.5%\",\"evidence\":\"22.5%\",\"url\":\"https://miniwebtool.com/percentage-calculator/\",\"by\":\"saved route\",\"skill_id\":\"act_3b82fc3eafd49ef2\"}"
+ }
+]

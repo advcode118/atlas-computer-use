@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use https://percent-change.com/ to find the percent change from 80 to 92.",
+   "start_url": "https://percent-change.com/",
+   "values": {
+    "from": "80",
+    "to": "92"
+   },
+   "allow_sends": true
+  },
+  "s": 2.52,
+  "chars": 2390,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"14be8a1fab32e33d\"}\nURL: https://percent-change.com/\nTITLE: Percent Change Calculator by Percent-change.com\nALERTS: This calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided thr\nELEMENTS (use the number in `el`):\n[0] link \"Percent-Change.Com\" near \"Percent Off Calculator\" href=/\n[1] link \"Percent Change Calculator\" near \"Percent Off Calculator\" href=/\n[2] link \"Percent Off Calculator\" near \"Percent Increase Calculator\"\n[3] link \"Percent Increase Calculator\" near \"Percent Off Calculator\"\n[4] link \"Contact\" near \"Percent Off Calculator\"\n[5] link \"Blog\" near \"Percent Off Calculator\"\n[6] img \"Percent Change Calculator\" near \"Over 82520062 percent changes served!\"\n[7] textbox \"y1\" near \"Y1(1st Value)\"\n[8] textbox \"y2\" near \"Y2(2nd Value)\"\n[9] button \"Calculate Percent Change\" near \"Y1(1st Value)\" value=\"Calculate Percent Change\"\n[10] link \"YouTube: How To Calculate A Percentage Change\" href=https://www.youtube.com/watch?v=v_wqykVJ0js\nPAGE TEXT:\nPicture \"Percent Change Calculator\": Percentage Change Calculator\nPercent-Change.Com\nPercent Change Calculator\nPercent Off Calculator\nPercent Increase Calculator\n Percent Change Calculator\nOver 82520062 percent changes served!\nPercent change calculator uses this formula:\n((y2 - y1) / y1)*100 = your percent change. y1 is the original value, and y2 is the value it changed to.\nY1(1st Value)\nY2(2nd Value)\nThis calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided through this calculator.\nHow can I calculate a percentage change ?\nTo calculate a percentage change, you can use this formula: (((y2- y1))/ y1) * 100. So, let's break this down with an example:\nSuppose George owns stock in Vandelay Industries. His stock price went from $45 per share, to $47 per share. By what percentage has George's stock inceased ?\nWe can set y1 = 45, and y2 = 47 (y1 is your first value, y2 is the value it changed to\n…(further down)\nMultiply .04 * 100 which gives you 4.4\nSo George's stock has increased by 4.44 percent.\nYou can also check out this cool video: YouTube: How To Calculate A Percentage Change\n12/29/2026 - Percent-Change.Com\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "14be8a1fab32e33d",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "80"
+    },
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "92"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 1.6,
+  "chars": 2270,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"14be8a1fab32e33d\",\"did\":[\"- fill textbox \\\"y1\\\" = \\\"80\\\" -> ok\",\"- fill textbox \\\"y2\\\" = \\\"92\\\" -> ok\",\"- click button \\\"Calculate Percent Change\\\" -> ok\"]}\nURL: https://percent-change.com/index.php?y1=80&y2=92\nTITLE: Percent Change Calculator by Percent-change.com\nALERTS: This calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided thr\nELEMENTS (use the number in `el`):\n[0] link \"Percent-Change.Com\" near \"Percent Off Calculator\" href=/\n[1] link \"Percent Change Calculator\" near \"Percent Off Calculator\" href=/\n[2] link \"Percent Off Calculator\" near \"Percent Increase Calculator\"\n[3] link \"Percent Increase Calculator\" near \"Percent Off Calculator\"\n[6] img \"Percent Change Calculator\" near \"Over 82520063 percent changes served!\"\n[7] textbox \"y1\" near \"Y1(1st Value)\"\n[8] textbox \"y2\" near \"Y2(2nd Value)\"\n[9] button \"Calculate Percent Change\" near \"Y1(1st Value)\" value=\"Calculate Percent Change\"\n[10] link \"Swap Numbers\" near \"Percent Change:\" href=/index.php?y1=92&y2=80\n[11] button \"Share\" near \"Percent Change:\" value=\"Share\"\n[12] button \"How to calculate percent change between 80 and 92\" near \"Using the formula for percentage change, and following the o\"\nPAGE TEXT:\nPicture \"Percent Change Calculator\": Percentage Change Calculator\nPercent-Change.Com\nPercent Change Calculator\nPercent Off Calculator\nPercent Increase Calculator\n Percent Change Calculator\nOver 82520063 percent changes served!\nPercent change calculator uses this formula:\n((y2 - y1) / y1)*100 = your percent change. y1 is the original value, and y2 is the value it changed to.\nY1(1st Value)\nY2(2nd Value)\nPercent Change:\n15 %\nSwap Numbers \nThis calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided through this calculator.\nHow to calculate percent change between 80 and 92\nUsing the formula for percentage change, and following the order of operations\nSubtract (92 - 80) which gives you: 12\nDivide 12 / 80 which gives you: 0.1500000000\nMultiply 0.1500000000 * 100 = 15\n12/29/2026 - Percent-Change.Com\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "14be8a1fab32e33d",
+   "answer": "15 %",
+   "evidence": "15 %"
+  },
+  "s": 0.25,
+  "chars": 146,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"15 %\",\"evidence\":\"15 %\",\"url\":\"https://percent-change.com/index.php?y1=80&y2=92\",\"by\":\"you\",\"saved\":true}"
+ }
+]

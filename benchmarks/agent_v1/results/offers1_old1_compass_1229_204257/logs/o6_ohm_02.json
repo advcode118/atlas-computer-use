@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate resistance for 60 volts and 4 amps",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "values": {
+    "voltage": "60",
+    "current": "4"
+   },
+   "allow_sends": true
+  },
+  "s": 3.21,
+  "chars": 1482,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e3751d3c2ec51741\",\"saved_steps\":{\"for\":\"Use Ohm’s law calculator: voltage {voltage} volts, current {current} amps. What is resistance in ohms?\",\"done_with\":{\"current\":\"4\",\"voltage\":\"60\"},\"its_answer\":\"15\",\"on_the_line\":\"Box \\\"resistance\\\": 15\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://ohmslawcalculator.com/ohms-law-calculator\nTITLE: Ohms Law Calculator\nELEMENTS (use the number in `el`):\n[1] link \"Resistance Calculators\"\n[8] textbox \"voltage\" near \"Voltage (V)\" value=\"60\"\n[9] textbox \"current\" near \"Current (I)\" value=\"4\"\n[10] combobox \"\" near \"amps (A)\" value=\"amps (A)\" options=[\"amps (A)\", \"milliamps (mA)\"]\n[11] textbox \"resistance\" near \"Resistance (R)\" value=\"15\"\n[13] textbox \"power\" near \"Power (P)\" value=\"240\"\n[14] button \"Calculate\" near \"Click \\\"Calculate\\\" to update the fields with orange borders.\"\nPAGE TEXT:\nResistance Calculators\n Home Ohm's Law Calculator\nVoltage (V) = Current (I) * Resistance (R)\nPower (P) = Voltage (V) * Current (I)\nEnter any two known values and press \"Calculate\" to solve for the others.\nVoltage (V)\nVolts (V)\nCurrent (I)\namps (A)\nmilliamps (mA)\nResistance (R)\nohms (Ω)\nkilohms (kΩ)\nmegaohms (mΩ)\nPower (P)\nWatts (W)\nCalculate\nClick \"Calculate\" to update the fields with orange borders.\nWeb Application Developed by Zero Point Labs\n(9 more elements/text omitted; use look or steps=[])"
+ }
+]

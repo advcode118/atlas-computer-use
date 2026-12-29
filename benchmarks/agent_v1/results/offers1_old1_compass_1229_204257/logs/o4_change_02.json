@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the percent change from 64 to 88",
+   "start_url": "https://percent-change.com/",
+   "values": {
+    "from": "64",
+    "to": "88"
+   },
+   "allow_sends": true
+  },
+  "s": 2.88,
+  "chars": 2219,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9af5975fdb903263\",\"saved_steps\":{\"for\":\"Use https://percent-change.com/ to find the percent change from {from} to {to}.\",\"done_with\":{\"from\":\"64\",\"to\":\"88\"},\"its_answer\":\"37.5 %\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://percent-change.com/index.php?y1=64&y2=88\nTITLE: Percent Change Calculator by Percent-change.com\nALERTS: This calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided thr\nELEMENTS (use the number in `el`):\n[0] link \"Percent-Change.Com\" near \"Percent Off Calculator\" href=/\n[1] link \"Percent Change Calculator\" near \"Percent Off Calculator\" href=/\n[2] link \"Percent Off Calculator\" near \"Percent Increase Calculator\"\n[3] link \"Percent Increase Calculator\" near \"Percent Off Calculator\"\n[7] textbox \"y1\" near \"Y1(1st Value)\"\n[8] textbox \"y2\" near \"Y2(2nd Value)\"\n[9] button \"Calculate Percent Change\" near \"Y1(1st Value)\" value=\"Calculate Percent Change\"\n[12] button \"How to calculate percent change between 64 and 88\" near \"Using the formula for percentage change, and following the o\"\nPAGE TEXT:\nPicture \"Percent Change Calculator\": Percentage Change Calculator\nPercent-Change.Com\nPercent Change Calculator\nPercent Off Calculator\nPercent Increase Calculator\n Percent Change Calculator\nOver 82520065 percent changes served!\nPercent change calculator uses this formula:\n((y2 - y1) / y1)*100 = your percent change. y1 is the original value, and y2 is the value it changed to.\nY1(1st Value)\nY2(2nd Value)\nPercent Change:\n37.5 %\nSwap Numbers \nThis calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided through this calculator.\nHow to calculate percent change between 64 and 88\nUsing the formula for percentage change, and following the order of operations\nSubtract (88 - 64) which gives you: 24\nDivide 24 / 64 which gives you: 0.3750000000\nMultiply 0.3750000000 * 100 = 37.5\n12/29/2026 - Percent-Change.Com\n(5 more elements/text omitted; use look or steps=[])"
+ }
+]

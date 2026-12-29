@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find calculator volume to two decimals for radius 4 cm and height 11 cm",
+   "start_url": "https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html",
+   "values": {
+    "radius": "4",
+    "height": "11",
+    "unit": "cm",
+    "decimals": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 4.01,
+  "chars": 2677,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"82e0d5312490e091\",\"saved_steps\":{\"for\":\"Use the calculator: volume of a cylinder with a radius of {radius} cm and a height of {height} cm, rounded to two decimals\",\"done_with\":{\"height\":\"11\",\"radius\":\"4\"},\"its_answer\":\"552.9203070318035\",\"on_the_line\":\"Box \\\"is\\\": 552.9203070318035\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.basic-mathematics.com/volume-of-a-cylinder-calculator\nTITLE: Volume of a Cylinder Calculator\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Basic-mathematics.com\" rect=(24,7,193x58)\nELEMENTS (use the number in `el`):\n[1] textbox \"Search all lessons\" type=search near \"BASICMATHEMATICSCM\"\n[8] button \"Test Prep\"\n[10] button \"Worksheets\"\n[14] button \"Basic Math\"\n[16] link \"Basic Math Calculators\" href=/basic-math-calculator\n[17] button \"Algebra\"\n[22] link \"Algebra Calculators\"\n[23] button \"Geometry\"\n[26] link \"Geometry Calculators\" href=/geometry-calculator\n[28] button \"Special Math Topics\"\n[31] button \"Applied math\"\n[36] button \"Math Tests\"\n[41] button \"Math Games\"\n[47] textbox \"Enter the radius of the cylinder\" near \"Enter the radius of the cylinder:\" value=\"4\"\n[48] textbox \"Enter the height of the cylinder\" near \"Enter the radius of the cylinder:\" value=\"11\"\n[49] button \"Calculate\" near \"Enter the radius of the cylinder:\" value=\"Calculate\"\n[51] textbox \"is\" near \"Enter the radius of the cylinder:\" value=\"552.9203070318035\"\n[52] link \"volume of cylinders\"\n[53] link \"Geometry calculator\"\nPAGE TEXT:\nHome › Geometry Calculators › Volume of a cylinder calculator\nVolume of a cylinder calculator\nUse this volume of a cylinder calculator to compute the volume of any cylinder.\nThe following volume of a cylinder calculator will help you find the volume for any cylinder when the radius and the height are given.\nEnter the radius of the cylinder:     \nEnter the height of the cylinder:     \nThe volumecylinder is :  \nJust enter the values of the radius and the height and hit the calculate button.\nRecall that the formula to get the volume of cylinders is pi × r 2 × h\nwith pi = 3.141592653589793\nTherefore, the volume depends on the size of r and h. So,enter r and h in the calculator to get the volume\nThe calculator will only accept positive value for r and h since a distance cannot be negative\nGeometry calculator\n© 2008–2026 Basic-mathematics.com. All rights reserved.\nUpdate Privacy Preferences\nTerms of Content Use\nA RAPTIVE PARTNER SITE\n(42 more elements/text omitted; use look or steps=[])"
+ }
+]

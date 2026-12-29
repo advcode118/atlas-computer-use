@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use compound interest calculator for $8,200 initial, $0 monthly, 12 years, 5% annually.",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "values": {
+    "initial": "8200",
+    "monthly": "0",
+    "years": "12",
+    "rate": "5",
+    "frequency": "Annually"
+   },
+   "allow_sends": true
+  },
+  "s": 1.31,
+  "chars": 577,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fc42eea243ac9980\",\"note\":\"the site refuses this browser (it says: Access Denied). Use another source\"}\nURL: https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\nTITLE: Access Denied\nELEMENTS (use the number in `el`):\nPAGE TEXT:\nAccess Denied\nYou don't have permission to access \"http://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\" on this server.\nReference #18.604bdd58.1798577369.817099d5\nhttps://errors.edgesuite.net/18.604bdd58.1798577369.817099d5"
+ }
+]

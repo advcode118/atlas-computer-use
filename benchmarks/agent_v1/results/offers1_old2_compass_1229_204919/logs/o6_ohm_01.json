@@ -1,0 +1,52 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find resistance in ohms for 24 volts and 3 amps",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "values": {
+    "voltage": "24",
+    "current": "3"
+   }
+  },
+  "s": 3.23,
+  "chars": 1374,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"30433302973f4923\"}\nURL: https://ohmslawcalculator.com/ohms-law-calculator\nTITLE: Ohms Law Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Ohm's Law Calculator\" near \"Resistance Calculators\" href=/\n[1] link \"Resistance Calculators\"\n[2] link \"Ohm's Law Calculator\" near \"Voltage Divider Calculator\" href=/ohms-law-calculator\n[3] link \"Voltage Divider Calculator\"\n[7] link \"Home\"\n[8] textbox \"voltage\" near \"Voltage (V)\"\n[9] textbox \"current\" near \"Current (I)\"\n[10] combobox \"\" near \"amps (A)\" value=\"amps (A)\" options=[\"amps (A)\", \"milliamps (mA)\"]\n[11] textbox \"resistance\" near \"Resistance (R)\"\n[13] textbox \"power\" near \"Power (P)\"\n[14] button \"Calculate\" disabled\n[15] link \"Web Application Developed by Zero Point Labs\" near \"Resistance Calculators\" href=http://zeropointlabs.com/our-work/web-applications\nPAGE TEXT:\nResistance Calculators\n Home Ohm's Law Calculator\nVoltage (V) = Current (I) * Resistance (R)\nPower (P) = Voltage (V) * Current (I)\nEnter any two known values and press \"Calculate\" to solve for the others.\nVoltage (V)\nVolts (V)\nCurrent (I)\namps (A)\nmilliamps (mA)\nResistance (R)\nohms (Ω)\nkilohms (kΩ)\nmegaohms (mΩ)\nPower (P)\nWatts (W)\nCalculate\nClick \"Calculate\" to update the fields with orange borders.\nWeb Application Developed by Zero Point Labs\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "30433302973f4923",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "24"
+    },
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "3"
+    },
+    {
+     "verb": "click",
+     "el": 14
+    }
+   ]
+  },
+  "s": 0.97,
+  "chars": 1592,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"30433302973f4923\",\"did\":[\"- fill textbox \\\"voltage\\\" = \\\"24\\\" -> ok\",\"- fill textbox \\\"current\\\" = \\\"3\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://ohmslawcalculator.com/ohms-law-calculator\nTITLE: Ohms Law Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Ohm's Law Calculator\" near \"Resistance Calculators\" href=/\n[1] link \"Resistance Calculators\"\n[2] link \"Ohm's Law Calculator\" near \"Voltage Divider Calculator\" href=/ohms-law-calculator\n[3] link \"Voltage Divider Calculator\"\n[7] link \"Home\"\n[8] textbox \"voltage\" near \"Voltage (V)\" value=\"24\"\n[9] textbox \"current\" near \"Current (I)\" value=\"3\"\n[10] combobox \"\" near \"amps (A)\" value=\"amps (A)\" options=[\"amps (A)\", \"milliamps (mA)\"]\n[11] textbox \"resistance\" near \"Resistance (R)\" value=\"8\"\n[13] textbox \"power\" near \"Power (P)\" value=\"72\"\n[14] button \"Calculate\"\n[15] link \"Web Application Developed by Zero Point Labs\" near \"Resistance Calculators\" href=http://zeropointlabs.com/our-work/web-applications\nPAGE TEXT:\nResistance Calculators\n Home Ohm's Law Calculator\nVoltage (V) = Current (I) * Resistance (R)\nPower (P) = Voltage (V) * Current (I)\nEnter any two known values and press \"Calculate\" to solve for the others.\nVoltage (V)\nVolts (V)\nCurrent (I)\namps (A)\nmilliamps (mA)\nResistance (R)\nohms (Ω)\nkilohms (kΩ)\nmegaohms (mΩ)\nPower (P)\nWatts (W)\nCalculate\nClick \"Calculate\" to update the fields with orange borders.\nWeb Application Developed by Zero Point Labs\n(4 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"resistance\": 8\nBox \"power\": 72"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "30433302973f4923",
+   "answer": "8",
+   "evidence": "Box \"resistance\": 8"
+  },
+  "s": 0.11,
+  "chars": 161,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"8\",\"evidence\":\"Box \\\"resistance\\\": 8\",\"url\":\"https://ohmslawcalculator.com/ohms-law-calculator\",\"by\":\"you\",\"saved\":true}"
+ }
+]
