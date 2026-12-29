@@ -35,7 +35,6 @@ Issues = "https://github.com/advcode118/atlas-computer-use/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-xdist>=3.6", "ruff==0.17.5"]
-browser_use = ["browser-use==1.0.6"]  # the version the old bench/ harness is pinned to; use [all] for Compass
 mcp = ["mcp>=2.0,<3.0"]  # already in the normal install; kept so older install commands still work
 all = ["browser-use==1.0.12", "openai>=1.60"]
 
@@ -43,8 +42,6 @@ all = ["browser-use==1.0.12", "openai>=1.60"]
 compass = "compass.cli:main"
 compass-mcp = "compass.mcp_server:main"
 compass-browser = "compass.mcp_server:main"  # so `uvx compass-browser` starts the MCP server
-atlas = "atlas.cli:main"
-atlas-mcp = "atlas.compass.mcp_server:main"
 atlas-compass-remote = "atlas.compass.connector_server:main"
 
 [build-system]
@@ -53,23 +50,15 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = [".", "atlas"]
-include = ["compass*", "proxy*", "atlas*"]
+include = ["compass*", "atlas*"]
 namespaces = false
-
-[tool.setuptools.package-data]
-atlas = ["digest.js"]
 
 [tool.ruff]
 target-version = "py311"
-extend-exclude = ["docs", "atlas"]
+extend-exclude = ["docs"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]
 
-[tool.ruff.lint.per-file-ignores]
-"tools/*.py" = ["E402"]
-"bench/script_first.py" = ["E402"]
-"bench/probe.py" = ["F401"]
-
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "atlas/tests"]

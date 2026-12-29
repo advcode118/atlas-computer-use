@@ -1,13 +1,7 @@
-data/test_*
-data/*.db
+# Compass keeps only atlas/atlas/ and atlas/tests/. The rest is what older checkouts leave behind: old runs, maps and
+# saved sign-ins. Keep it out of commits.
 __pycache__/
-data/crawl_*.json
-data/auth/
-data/escalations/
+data/
+eval/
+generated/
 maps_private/
-eval/bench_scripts_timeout/
-# failure bundles (eval/bundles.py): run outputs stay local; keep the dir and a future index file
-eval/bundles/*
-!eval/bundles/.gitkeep
-!eval/bundles/index.json
-!eval/bundles/LATEST.md

@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import BrowserChoice, BrowserThread, Page, Web, registrable, squash
-from atlas.compass.pilot import digest, goal_urls
+from atlas.compass.digest import digest, goal_urls
 from atlas.compass.progworker import plain
 from atlas.compass.skills import (
     _extract_aliases,
