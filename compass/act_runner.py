@@ -2256,8 +2256,9 @@ class ActionRunner:
             table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows_}
             tab.table = several.as_data(table)
             return several.in_words(table), line, "table"
-        if cross := spec.get("cross"):  # "18 to 20" over the column, "April 2025" before the row
-            row, col = (str(values.get(cross[k]) or "") for k in ("row", "col"))
+        if cross := spec.get("cross"):  # "18 to 20" over the column (or fixed column header), "April 2025" before the row
+            row = str(values.get(cross["row"]) or "")
+            col = str(cross["col_fixed"]) if "col_fixed" in cross else str(values.get(cross["col"]) or "")
             got = tab.read_cross(row, col) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
@@ -2488,7 +2489,7 @@ class ActionRunner:
                 feedback = ""
             if tab.peeked:
                 msg.append(_render_peeked(tab.peeked, tab.words, obs_text))
-            msg.append(render_observation(obs))
+            msg.append(render_observation(obs, compact=True))
             prompt_text = "\n\n".join(msg)
             vision_meta: dict[str, Any] | None = None
             user_content: Any = prompt_text
@@ -2613,7 +2614,7 @@ class ActionRunner:
                     *([hint] if hint else []),
                     "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
                     *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
-                    render_observation(snap),
+                    render_observation(snap, compact=True),
                 ]
                 pred_prompt = "\n\n".join(pred_msg)
                 pred_sig = self._el_sig(snap)
@@ -3067,7 +3068,8 @@ class ActionRunner:
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
                        _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
-                       commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
+                       commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""),
+                       **({"_text_before": before_text} if verb == "scroll" else {}))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
         except BrowserStuck as exc:
@@ -3373,7 +3375,7 @@ class ActionRunner:
         names = {n: v for n, v in params.items() if _a_name(v)}
         whose = {**(names and tab.whose(el, names) or {}), **{n: {"self": True} for n, v in names.items() if _low(v) == _low(answer)}}
         return {"beside": {n: way for n, way in ways.items() if way and ("head" not in way or asked_for(way.pop("head"), task, params))},
-                "answer_el": el, "cross": tab.cross(answer, params), "whose": whose}
+                "answer_el": el, "cross": tab.cross(answer, params, task), "whose": whose}
 
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
@@ -3492,7 +3494,29 @@ class ActionRunner:
             if (s.get("target") or {}).get("type") == "password":
                 secret.update(re.findall(r"\{(\w+)(?::\w+)?\}", str(s.get("value") or "")))
             steps.append(s)
-        out = {**out, "recorded": in_boxes(with_days(out.get("recorded") or [], params), params)}
+        raw_recorded = list(out.get("recorded") or [])
+        # Drop trailing pure-viewport scrolls ONLY when the complete live DOM text and URL were byte-for-byte
+        # unchanged across all of them (no lazy-load, virtualization, sends, commits, or paginated list).
+        if raw_recorded and not ((out.get("table") or {}).get("list") or (out.get("table") or {}).get("more")):
+            cut = len(raw_recorded)
+            while cut > 0:
+                r = raw_recorded[cut - 1]
+                if (
+                    r.get("verb") == "scroll"
+                    and not r.get("sends")
+                    and not r.get("commits")
+                    and not r.get("after")
+                    and r.get("_text_before") is not None
+                    and _path_key(r.get("url_before") or "") == _path_key(r.get("url_after") or "")
+                ):
+                    cut -= 1
+                else:
+                    break
+            if cut < len(raw_recorded) and (cut > 0 or bool(out.get("prefix")) or not base_values):
+                pre_text = raw_recorded[cut]["_text_before"]
+                if same_text(pre_text) == same_text(out.get("final_text") or ""):
+                    raw_recorded = raw_recorded[:cut]
+        out = {**out, "recorded": in_boxes(with_days(raw_recorded, params), params)}
         for at, row in enumerate(out.get("recorded") or []):
             if row.get("verb") == "click_at":
                 return False  # raw coordinate clicks require a fresh visual lease and cannot be replayed blindly
@@ -3807,7 +3831,8 @@ class ActionRunner:
                 answer_spec["beside"]["col"] = templatize(col, params)
             if (answer_spec.get("el") or {}).get("label") and not answer_spec["el"].get("block"):  # no table's head row
                 answer_spec["beside"]["label"] = answer_spec["el"]["label"]
-        if got.get("cross") and not under and set(got["cross"].values()) <= set(params):
+        if got.get("cross") and not under and got["cross"].get("row") in params and (
+                bool(got["cross"].get("col_fixed")) or got["cross"].get("col") in params):
             answer_spec["cross"] = got["cross"]
             return answer_spec, under
         own_card = answer_spec.get("card") or answer_spec.get("beside") and not (answer_spec["kind"] == "pattern" and _GAP.search(answer_spec["pre"] + answer_spec["post"]))
