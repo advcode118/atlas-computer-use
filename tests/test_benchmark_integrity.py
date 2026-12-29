@@ -654,3 +654,140 @@ def test_partial_metadata_and_raw_jsonl_provenance_consistency(tmp_path: Path) -
     assert v_jsonl["valid"] is True
     assert v_jsonl["publishable"] is False
 
+
+def test_missing_usd_inconsistent_timing_and_malformed_calls_fail_closed(tmp_path: Path) -> None:
+    """Round-3 Findings 1 & 5 regression: missing usd, elapsed_s instead of s, calls=-0.5/'bad'/inf all fail closed."""
+    def _run(tag: str, mutate_c) -> dict:
+        c_dir = tmp_path / f"{tag}_r1_compass_01"
+        b_dir = tmp_path / f"{tag}_r1_browser_use_01"
+        c_dir.mkdir()
+        b_dir.mkdir()
+        c_rows, b_rows = _valid_pair_rows(2)
+        mutate_c(c_rows)
+        (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+        (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+        (c_dir / "metadata.json").write_text(json.dumps(_clean_repro("c")), encoding="utf-8")
+        (b_dir / "metadata.json").write_text(json.dumps(_clean_repro("b")), encoding="utf-8")
+        return actions_compare.main(str(c_dir), str(b_dir))
+
+    # Missing Compass usd cannot produce fake $0 cost / passing 3x cheaper bar.
+    out_nousd = _run("nousd", lambda cs: [r.pop("usd") for r in cs])
+    assert out_nousd["valid"] is False
+    assert out_nousd["publishable"] is False
+    assert out_nousd["all_bars_passed"] is False
+
+    # Replacing `s` with `elapsed_s=500` cannot produce fake 0.0s mean / passing 3x faster bar.
+    def _swap_s(cs):
+        for r in cs:
+            r.pop("s")
+            r["elapsed_s"] = 500.0
+    out_swaps = _run("swaps", _swap_s)
+    assert out_swaps["valid"] is False
+    assert out_swaps["all_bars_passed"] is False
+
+    # calls=-0.5 must NOT truncate to 0 or inflate no-model coverage.
+    out_negfloat = _run("negfloat", lambda cs: [r.__setitem__("calls", -0.5) for r in cs])
+    assert out_negfloat["valid"] is False
+    assert out_negfloat["all"]["no_model_reuse"]["coverage_pct"] == 0.0
+    assert out_negfloat["all"]["no_model_reuse"]["unknown_calls"] == 2
+
+    # calls="bad" must NOT raise ValueError.
+    out_badstr = _run("badstr", lambda cs: cs[0].__setitem__("calls", "bad"))
+    assert out_badstr["valid"] is False
+    assert out_badstr["all"]["no_model_reuse"]["unknown_calls"] == 1
+
+    # calls=float("inf") in direct validation must NOT raise OverflowError.
+    c_rows, b_rows = _valid_pair_rows(2)
+    c_rows[0]["calls"] = float("inf")
+    v_inf = validate_paired_rows(c_rows, b_rows, require_cost=True, required_timing_field="s")
+    assert v_inf["valid"] is False
+
+
+def test_paired_compass_first_evidence_and_contradictory_answers_rejected() -> None:
+    """Round-3 Finding 2 regression: paired CompassFirst requires non-empty evidence on answered rows; contradictory answers fail."""
+    rep_paired_no_ev = {
+        "completed": True,
+        "native_only_mode": False,
+        "reproducibility": _clean_repro("cf"),
+        "records": [
+            {
+                "site_id": "s1", "phase": "cold", "task": "Get field", "arm": "compass_first",
+                "status": "answer", "answer": "v1", "correct": True, "model_calls": 1, "wall_ms": 500.0,
+                "evidence_sha256": "",
+            },
+            {
+                "site_id": "s1", "phase": "cold", "task": "Get field", "arm": "browser_use",
+                "status": "answer", "answer": "v1", "correct": True, "model_calls": 3, "wall_ms": 1500.0,
+            },
+        ],
+    }
+    v_paired = validate_compass_first_report(rep_paired_no_ev)
+    assert v_paired["valid"] is False
+    assert v_paired["publishable"] is False
+
+    rep_contradictory = {
+        "completed": True,
+        "native_only_mode": True,
+        "reproducibility": _clean_repro("nat"),
+        "records": [
+            {
+                "site_id": "s1", "phase": "cold", "task": "Get field", "arm": "compass_first",
+                "status": "answer", "answer": None, "correct": True, "wall_ms": 500.0,
+                "evidence_sha256": hashlib.sha256(b"<html>ok</html>").hexdigest(),
+            },
+        ],
+    }
+    v_contra = validate_compass_first_report(rep_contradictory)
+    assert v_contra["valid"] is False
+    assert v_contra["publishable"] is False
+    assert any("contradictory" in r for r in v_contra["validity_reasons"])
+
+
+def test_symmetric_truncation_and_null_provenance_hashes_rejected(tmp_path: Path) -> None:
+    """Round-3 Findings 3 & 4 regression: symmetric truncation against metadata counts/hashes & null workload/grader hashes fail."""
+    c_dir = tmp_path / "set1_r1_compass_01"
+    b_dir = tmp_path / "set1_r1_browser_use_01"
+    c_dir.mkdir()
+    b_dir.mkdir()
+    c_rows, b_rows = _valid_pair_rows(3)
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+    c_meta = {
+        **_clean_repro("c"),
+        "completed_rows": 3,
+        "evidence_hashes": {"files": {"rows.jsonl": hashlib.sha256((c_dir / "rows.jsonl").read_bytes()).hexdigest()}},
+    }
+    b_meta = {
+        **_clean_repro("b"),
+        "completed_rows": 3,
+        "evidence_hashes": {"files": {"rows.jsonl": hashlib.sha256((b_dir / "rows.jsonl").read_bytes()).hexdigest()}},
+    }
+    (c_dir / "metadata.json").write_text(json.dumps(c_meta), encoding="utf-8")
+    (b_dir / "metadata.json").write_text(json.dumps(b_meta), encoding="utf-8")
+
+    # Intact 3/3 passes everything.
+    out_ok = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_ok["completed"] is True
+    assert out_ok["valid"] is True
+    assert out_ok["publishable"] is True
+
+    # Symmetrically truncate 1 task from BOTH arms -> must fail completed/valid/publishable!
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows[:2]) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows[:2]) + "\n", encoding="utf-8")
+    out_trunc = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_trunc["completed"] is False
+    assert out_trunc["valid"] is False
+    assert out_trunc["publishable"] is False
+
+    # Restore 3/3 rows, but null out workload_hash & grader_version on one arm -> must fail valid & publishable!
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+    b_meta["workload_hash"] = None
+    b_meta["grader_version"] = None
+    (b_dir / "metadata.json").write_text(json.dumps(b_meta), encoding="utf-8")
+    out_null_prov = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_null_prov["valid"] is False
+    assert out_null_prov["publishable"] is False
+    assert any("missing workload_hash" in r for r in out_null_prov["validity"]["validity_reasons"])
+    assert any("missing grader_version" in r for r in out_null_prov["validity"]["validity_reasons"])
+

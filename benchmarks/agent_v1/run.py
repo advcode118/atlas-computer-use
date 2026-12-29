@@ -253,6 +253,7 @@ if __name__ == "__main__":
         evidence_dir=outdir / "logs",
         detect_browser=True,
     )
+    repro["expected_task_count"] = sum(len(ts) for ts in by.values())
     write_run_metadata(outdir / "metadata.json", repro)
     ledger = SpendLedger(LEDGER, cap_usd=110.0)  # Alex added $10 on 24 Dec 2026
     with ThreadPoolExecutor(a.workers) as ex:

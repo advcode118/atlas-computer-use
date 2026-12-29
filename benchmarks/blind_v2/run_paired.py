@@ -210,13 +210,15 @@ def main(argv: list[str] | None = None) -> None:
         require_browser_use=True,
         strict=True,
     )
+    # Include both the suite's oracle (fetch_ground_truth) and blind_v2/oracle.py (executing grade_answer for blind_v2..v4).
+    grader_files = tuple(dict.fromkeys([str(BLIND_DIR / "oracle.py"), str(Path(__file__).resolve().with_name("oracle.py"))]))
     repro = collect_reproducibility_metadata(
         repo_root=ROOT,
         benchmark=BLIND_DIR.name,
         model=args.model,
         effort=args.effort,
         workload_path=BLIND_DIR / "tasks.json",
-        grader_path=BLIND_DIR / "oracle.py",
+        grader_paths=grader_files,
         configuration={"replicates": args.replicates, "sites": args.sites, "workers": args.workers},
         execution_budgets={"timeout_s": args.timeout, "cap_usd": args.cap_usd, "max_steps": 30},
         detect_browser=True,
@@ -255,7 +257,14 @@ def main(argv: list[str] | None = None) -> None:
 
     extra_ev = [out_jsonl, *sorted(out_dir.glob(f"learning_{stamp[:8]}*.jsonl"))]
     repro["evidence_hashes"] = hash_evidence_files(None, extra_files=extra_ev)
-    report = build_report(all_rows, manifest=manifest, ledger_summary=ledger.summary(), reproducibility=repro)
+    expected_keys = [f"r{rep}:{t['id']}" for rep in range(1, args.replicates + 1) for t in tasks]
+    report = build_report(
+        all_rows,
+        manifest=manifest,
+        ledger_summary=ledger.summary(),
+        reproducibility=repro,
+        expected_task_keys=expected_keys,
+    )
     out_summary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n=== BLIND_V2 SUMMARY ({out_summary}) ===")
     print(json.dumps(report, indent=2))

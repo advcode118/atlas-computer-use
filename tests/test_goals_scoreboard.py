@@ -110,6 +110,47 @@ def test_goals_rejects_conflicting_provenance_g6_duplicates_and_two_sided_cap_st
     assert any("duplicate" in r or "0 model calls" in r for r in board["agent_invalid_sets_excluded"]["blind1"])
 
 
+def test_goals_handles_symmetric_truncation_missing_usd_and_removed_manual_mark_without_crashing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Round-3 Findings 1, 3, 4 regression: missing usd, null provenance, symmetric truncation, and removed manual-mark task all fail cleanly."""
+    real_actions = goals._raw_actions_sets()
+    mutated = {
+        k: {
+            "compass": [dict(r) for r in v["compass"]],
+            "browser_use": [dict(r) for r in v["browser_use"]],
+            "meta": list(v["meta"]),
+            "meta_errors": list(v["meta_errors"]),
+            "trunc_errors": list(v["trunc_errors"]),
+            "dir_count": v["dir_count"],
+        }
+        for k, v in real_actions.items()
+    }
+    # 1. Remove `usd` from blind25 Compass -> excluded without KeyError.
+    mutated["blind25"]["compass"][0].pop("usd", None)
+    # 2. Symmetric truncation recorded against metadata on blind26 -> excluded.
+    mutated["blind26"]["trunc_errors"].append("blind26_r1_compass: actual row count 59 != metadata completed_rows 60")
+    # 3. Null workload_hash on blind23 -> excluded.
+    mutated["blind23"]["meta"] = [
+        {"label": "c", "git_commit": "a" * 40, "working_tree_fingerprint": "f" * 64, "working_tree_dirty": False, "workload_hash": "w1", "grader_version": "g1"},
+        {"label": "b", "git_commit": "a" * 40, "working_tree_fingerprint": "f" * 64, "working_tree_dirty": False, "workload_hash": None, "grader_version": None},
+    ]
+    mutated["blind23"]["dir_count"] = 2
+    # 4. Remove a manually marked task from blind20 on BOTH arms -> excluded without KeyError crash!
+    hand_entries = json.loads((ROOT / "benchmarks" / "actions_v1" / "results" / "read_by_hand.json").read_text(encoding="utf-8"))
+    b20_hand_id = next(x["id"] for x in hand_entries if x["set"] == "blind20")
+    mutated["blind20"]["compass"] = [r for r in mutated["blind20"]["compass"] if r["id"] != b20_hand_id]
+    mutated["blind20"]["browser_use"] = [r for r in mutated["blind20"]["browser_use"] if r["id"] != b20_hand_id]
+
+    monkeypatch.setattr(goals, "_raw_actions_sets", lambda: mutated)
+    board = goals.collect_scoreboard()
+    assert "blind25" in board["invalid_sets_excluded"]
+    assert "blind26" in board["invalid_sets_excluded"]
+    assert "blind23" in board["invalid_sets_excluded"]
+    assert "blind20" in board["invalid_sets_excluded"]
+    assert any("read_by_hand" in r for r in board["invalid_sets_excluded"]["blind20"])
+
+
 def test_goals_excludes_invalid_sets_and_handles_zero_call_g6_and_zero_valid_sets(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
