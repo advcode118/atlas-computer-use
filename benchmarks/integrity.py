@@ -336,14 +336,19 @@ def _check_sha256_digest(label: str, want_sha: Any, actual_path: Path) -> str | 
 
 
 def _resolve_evidence_path(dir_path: Path, fname: str, *, rows_path: Path | None = None) -> Path | None:
-    """Resolve a listed evidence file relative to ``dir_path`` (and legacy ``traces/`` / ``logs/`` subdirs)."""
+    """Resolve a listed evidence file relative to ``dir_path``.
+
+    Legacy subdirectory fallback (``traces/`` and ``logs/``) is restricted strictly to unqualified
+    filenames (``len(rel.parts) == 1``); explicit relative paths like ``traces/run_001.json`` must exist
+    at that exact path under ``dir_path``.
+    """
     rel = Path(fname)
     if rel.is_absolute() or ".." in rel.parts:
         return None
     if rows_path is not None and fname == rows_path.name:
         return rows_path
     direct = dir_path / rel
-    if direct.is_file():
+    if direct.is_file() or len(rel.parts) > 1:
         return direct
     for subdir in ("traces", "logs"):
         cand = dir_path / subdir / rel
@@ -1226,14 +1231,74 @@ def _audit_summary_overall_counts(
     return comp_errs, val_errs, c_tot_sum, b_tot_sum
 
 
+def _reconcile_summary_with_jsonl(
+    summary_data: Mapping[str, Any],
+    c_rows: Sequence[Mapping[str, Any]],
+    b_rows: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    """Recompute eligible paired counts & outcomes from raw JSONL rows and compare against ``summary_data['overall']``."""
+    raw_overall = summary_data.get("overall")
+    if not isinstance(raw_overall, Mapping):
+        return []
+    c_sum = raw_overall.get("compass")
+    b_sum = raw_overall.get("browser_use")
+    if not isinstance(c_sum, Mapping) or not isinstance(b_sum, Mapping):
+        return []
+
+    c_by = {k: r for r in c_rows if (k := _row_task_key(r)) is not None}
+    b_by = {k: r for r in b_rows if (k := _row_task_key(r)) is not None}
+    shared = set(c_by) & set(b_by)
+    eligible = {
+        k for k in shared
+        if c_by[k].get("grade") not in ("oracle_error", "blocked_external")
+        and b_by[k].get("grade") not in ("oracle_error", "blocked_external")
+    }
+
+    errors: list[str] = []
+    for arm_label, arm_sum, arm_by in (("compass", c_sum, c_by), ("browser_use", b_sum, b_by)):
+        expected = {
+            "n": len(eligible),
+            "total_attempted": len(arm_by),
+            "blocked_external": len(arm_by) - len(eligible),
+            "correct": sum(arm_by[k].get("grade") == "correct" for k in eligible),
+            "wrong": sum(arm_by[k].get("grade") == "wrong" for k in eligible),
+            "unsure": sum(arm_by[k].get("grade") == "unsure" for k in eligible),
+        }
+        call_vals = [parse_nonneg_int(arm_by[k].get("model_calls")) for k in eligible]
+        if all(v is not None for v in call_vals):
+            expected["model_calls"] = sum(v for v in call_vals if v is not None)
+        for field_name, want_val in expected.items():
+            if field_name in arm_sum and arm_sum.get(field_name) is not None:
+                got_val = parse_nonneg_int(arm_sum.get(field_name))
+                if got_val != want_val:
+                    errors.append(
+                        f"companion summary {arm_label}.{field_name}={arm_sum.get(field_name)!r} "
+                        f"contradicts JSONL evidence ({want_val})"
+                    )
+
+    want_lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in eligible)
+    want_rec = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in eligible)
+    for key_name, want_val in (("baseline_successes_lost", want_lost), ("baseline_failures_recovered", want_rec)):
+        if key_name in raw_overall and raw_overall.get(key_name) is not None:
+            got_val = parse_nonneg_int(raw_overall.get(key_name))
+            if got_val != want_val:
+                errors.append(
+                    f"companion summary overall.{key_name}={raw_overall.get(key_name)!r} "
+                    f"contradicts JSONL evidence ({want_val})"
+                )
+    return errors
+
+
 def _verify_blind_jsonl_integrity(
     jsonl_path: Path,
     *,
     actual_row_count: int,
+    c_rows: Sequence[Mapping[str, Any]] = (),
+    b_rows: Sequence[Mapping[str, Any]] = (),
     repro: Mapping[str, Any] | None = None,
     summary_data: Mapping[str, Any] | None = None,
 ) -> list[str]:
-    """Check paired blind JSONL row count, ALL listed evidence SHA-256s, and companion summary count invariants."""
+    """Check paired blind JSONL row count, ALL listed evidence SHA-256s, and companion summary reconciliation."""
     errors: list[str] = []
     if isinstance(repro, Mapping):
         errors.extend(
@@ -1258,6 +1323,9 @@ def _verify_blind_jsonl_integrity(
             errors.append(
                 f"{jsonl_path.name}: actual row count {actual_row_count} != summary overall total {c_tot + b_tot}"
             )
+        for rec_err in _reconcile_summary_with_jsonl(summary_data, c_rows, b_rows):
+            if rec_err not in errors:
+                errors.append(rec_err)
     return errors
 
 
@@ -1284,6 +1352,8 @@ def _validate_paired_jsonl_path(
     trunc_errors = _verify_blind_jsonl_integrity(
         jsonl_path,
         actual_row_count=len(rows),
+        c_rows=c_rows,
+        b_rows=b_rows,
         repro=repro,
         summary_data=summary_data,
     )

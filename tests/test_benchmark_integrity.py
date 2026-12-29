@@ -1024,6 +1024,31 @@ def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_s
     assert vj_comp_imp["completed"] is False and vj_comp_imp["valid"] is False and vj_comp_imp["publishable"] is False
     assert vs_comp_imp["completed"] is False and vs_comp_imp["valid"] is False and vs_comp_imp["publishable"] is False
 
+    # Round-8 P1a: Companion summary contradicting JSONL outcomes (399/0 instead of 397/2) OR n=400, blocked=0
+    # fails BOTH .jsonl and .summary.json entry points!
+    comp_fake_ok = json.loads(json.dumps(summary))
+    comp_fake_ok["reproducibility"] = repro
+    comp_fake_ok["overall"]["compass"]["correct"] = 399
+    comp_fake_ok["overall"]["compass"]["wrong"] = 0
+    summary_path.write_text(json.dumps(comp_fake_ok), encoding="utf-8")
+    vj_fake = validate_report_file(jsonl_path)
+    vs_fake = validate_report_file(summary_path)
+    assert vj_fake["valid"] is False and vj_fake["publishable"] is False
+    assert vs_fake["valid"] is False and vs_fake["publishable"] is False
+
+    comp_fake_elig = json.loads(json.dumps(summary))
+    comp_fake_elig["reproducibility"] = repro
+    for arm_k in ("compass", "browser_use"):
+        comp_fake_elig["overall"][arm_k]["n"] = 400
+        comp_fake_elig["overall"][arm_k]["blocked_external"] = 0
+        comp_fake_elig["overall"][arm_k]["correct"] = 398
+        comp_fake_elig["overall"][arm_k]["wrong"] = 2
+    summary_path.write_text(json.dumps(comp_fake_elig), encoding="utf-8")
+    vj_elig = validate_report_file(jsonl_path)
+    vs_elig = validate_report_file(summary_path)
+    assert vj_elig["valid"] is False and vj_elig["publishable"] is False
+    assert vs_elig["valid"] is False and vs_elig["publishable"] is False
+
     # Round-7 P1b: Standalone summary (with valid learning evidence) where unsure is removed + correct=401,
     # or overall={}, must fail closed!
     standalone_dir = tmp_path / "standalone_case"
@@ -1102,4 +1127,19 @@ def test_runner_generated_traces_and_logs_evidence_hashes_verify_cleanly(tmp_pat
     trace_file.write_text('{"steps": ["tampered"]}\n', encoding="utf-8")
     out_tampered = actions_compare.main(str(c_dir), str(b_dir))
     assert out_tampered["completed"] is False and out_tampered["valid"] is False and out_tampered["publishable"] is False
+
+    # 4. Round-8 P1b: Relocating an explicit path `traces/run_001.json` into `logs/traces/run_001.json` must FAIL!
+    trace_file.write_text('{"steps": ["click"]}\n', encoding="utf-8")
+    (c_dir / "metadata.json").write_text(json.dumps({
+        **_clean_repro("c"), "completed_rows": 2, "expected_task_count": 2, "evidence_hashes": c_ev_new,
+    }), encoding="utf-8")
+    (b_dir / "metadata.json").write_text(json.dumps({
+        **_clean_repro("b"), "completed_rows": 2, "expected_task_count": 2, "evidence_hashes": b_ev_new,
+    }), encoding="utf-8")
+    relocated = c_dir / "logs" / "traces" / "run_001.json"
+    relocated.parent.mkdir(parents=True)
+    relocated.write_text(trace_file.read_text(encoding="utf-8"), encoding="utf-8")
+    trace_file.unlink()
+    out_reloc = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_reloc["completed"] is False and out_reloc["valid"] is False and out_reloc["publishable"] is False
 
