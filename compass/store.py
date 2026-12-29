@@ -168,6 +168,13 @@ class CompassStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_action_skills_site ON action_skills(site);
 
+                CREATE TABLE IF NOT EXISTS action_drafts (
+                    skill_id TEXT PRIMARY KEY,
+                    site TEXT NOT NULL,
+                    body_json TEXT NOT NULL,
+                    saved_at REAL NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS action_pointers (
                     goal_key TEXT PRIMARY KEY,
                     skill_id TEXT NOT NULL,
@@ -521,6 +528,25 @@ class CompassStore:
             )
             self._conn.commit()
 
+    def save_action_draft(self, skill: dict[str, Any], most: int = 5) -> None:
+        """Steps of a task whose answer nobody confirmed. Kept apart from the routes, the newest ``most`` of a site."""
+        with self._lock:
+            self._conn.execute("INSERT OR REPLACE INTO action_drafts (skill_id, site, body_json, saved_at) VALUES (?, ?, ?, ?)",
+                               (skill["skill_id"], skill["site"], json.dumps(skill, ensure_ascii=False), time.time()))
+            self._conn.execute("DELETE FROM action_drafts WHERE site = ? AND skill_id NOT IN (SELECT skill_id FROM action_drafts WHERE site = ? "
+                               "ORDER BY saved_at DESC LIMIT ?)", (skill["site"], skill["site"], most))
+            self._conn.commit()
+
+    def drop_action_draft(self, skill_id: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM action_drafts WHERE skill_id = ?", (skill_id,))
+            self._conn.commit()
+
+    def action_drafts(self, site: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute("SELECT body_json FROM action_drafts WHERE site = ? ORDER BY saved_at DESC", (site,)).fetchall()
+        return [json.loads(r["body_json"]) for r in rows]
+
     def load_action_skill(self, skill_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._conn.execute("SELECT body_json FROM action_skills WHERE skill_id = ?", (skill_id,)).fetchone()
@@ -550,6 +576,7 @@ class CompassStore:
                     self._conn.execute(f"DELETE FROM {pointers} WHERE skill_id = ?", (one,))
                     self._conn.execute(f"DELETE FROM {table} WHERE skill_id = ?", (one,))
                 gone += len(ids)
+            self._conn.execute(f"DELETE FROM action_drafts WHERE {'skill_id' if skill_id else 'site'} = ?", (skill_id or site,))
             self._conn.commit()
         return gone
 

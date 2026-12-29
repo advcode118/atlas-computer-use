@@ -3728,6 +3728,10 @@ class ActionRunner:
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
             skill["fixed"] = sorted(fixed.values())
+        if "draft" in out:  # nobody confirmed an answer: only its steps can be of use, and only those that send nothing
+            if acting_params(skill) and only_reads(skill):
+                out["draft"].append(skill)
+            return False
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
         if spans is not None:

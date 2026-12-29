@@ -32,6 +32,7 @@ from compass.engine import Compass  # noqa: E402
 from compass.spend import SpendLedger  # noqa: E402
 
 LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-compass-v1.json"
+LEDGER_CAP = 141.45  # USD; Alex added $15 on 29 Dec 2026
 TASKS = Path(__file__).with_name("tasks.json")
 LOCK = threading.Lock()
 SPENT = [0.0]
@@ -199,7 +200,7 @@ if __name__ == "__main__":
         tasks_path=a.tasks,
         outdir=outdir,
         ledger_path=LEDGER,
-        cap_usd=126.9,
+        cap_usd=LEDGER_CAP,
         require_api_key=True,
         require_browser=True,
         require_browser_use=(a.arm == "browser_use"),
@@ -225,7 +226,7 @@ if __name__ == "__main__":
     )
     repro["expected_task_count"] = sum(len(ts) for ts in by.values())
     write_run_metadata(outdir / "metadata.json", repro)
-    led = SpendLedger(LEDGER, cap_usd=126.9)  # Alex added $30 on 25 Dec 2026
+    led = SpendLedger(LEDGER, cap_usd=LEDGER_CAP)
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a.arm, outdir, led, a.cap), by.values()) for r in rs]
     repro["evidence_hashes"] = hash_evidence_files(
