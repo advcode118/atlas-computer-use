@@ -1,0 +1,45 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the trapezoid calculator with a = 18, b = 9, h = 6 and find y_c to two decimals",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "values": {
+    "a": "18",
+    "b": "9",
+    "h": "6"
+   },
+   "allow_sends": true
+  },
+  "s": 4.81,
+  "chars": 3412,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"564bc9e459e08b19\",\"saved_steps\":{\"for\":\"Use the tool to find the area of a trapezoid with bases a = {a} and b = {b} and height h = {h}\",\"done_with\":{\"a\":\"18\",\"b\":\"9\",\"h\":\"6\"},\"its_answer\":\"81\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://calcresource.com/geom-trapezoid.html\nTITLE: Geometric properties of trapezoid | calcresource\nELEMENTS (use the number in `el`):\n[1] textbox \"search\"\n[2] link \"Calculators\" href=index.html\n[5] link \"Terms of use\" near \"Calculators\" href=termsofuse.html\n[6] link \"Calculator\" near \"- Calculator\"\n[18] link \"Moment of Inertia of Trapezoid\" href=moment-of-inertia-trap.html\n[19] button \"Click to show options dialog\"\n[23] textbox \"enter α here\" near \"α =\" value=\"18\"\n[24] textbox \"enter b here\" near \"b =\" value=\"9\"\n[25] textbox \"enter h here\" near \"h =\" value=\"6\"\n[26] radio \"Angle φ1\" type=radio near \"Angle φ2\" value=\"1\" unchecked\n[27] radio \"Angle φ2\" type=radio near \"Angle φ1\" value=\"2\" unchecked\n[28] radio \"Length α1\" type=radio near \"Angle φ1\" value=\"3\" unchecked\n[29] radio \"Length α2\" type=radio near \"Angle φ1\" value=\"4\" unchecked\n[30] radio \"Isosceles\" type=radio near \"Angle φ1\" value=\"5\" checked\n[31] radio \"deg\" type=radio near \"deg rad\" value=\"deg\" checked\n[32] radio \"rad\" type=radio near \"deg rad\" value=\"rad\" unchecked\n[34] link \"Calculator\" near \"- Calculator\"\nPAGE TEXT:\nPicture \"Properties of a Trapezoid\": shape details\nPicture \"CALC RESOURCE\": shape geometry\nPicture \"CALC RESOURCE\": A = h\\frac{a+b}{2}\nPicture \"CALC RESOURCE\": P = a+b+c+d\nPicture \"CALC RESOURCE\": \\varphi_3 =180^{\\circ} -\\varphi_1\nPicture \"CALC RESOURCE\": p = \\sqrt{h^2 + \\left(\\alpha-\\alpha_2\\right)^2}\nPicture \"CALC RESOURCE\": q = \\sqrt{h^2 + \\left(\\alpha-\\alpha_1\\right)^2}\nCalculators\nTerms of use\nTable of Contents\n- \tCalculator\n- \tDefinitions\n- \tGeometry\n- \tCentroid\nShare this\nSee also\nProperties of a Circular area\nProperties of an Elliptical Area\nProperties of a Semi-Circular area\nProperties of a Circular Sector\nAll Geometric Shapes\nMoment of Inertia of Trapezoid\nProperties of a Trapezoid\n- By Dr. Minas E. Lemonis, PhD - Updated: June 4, 2020\nHome > Geometry > Trapezoid\nThis tool calculates the basic geometric properties of a trapezoid. Enter below the shape dimensions. It is not required for base α to be the bigger one. The calculated results will have the same units as your input.\n…(further down)\nTable of Contents\n- Calculator\n- Definitions\n- Geometry\n…(further down)\nGeometry\nTrapezoid is a quadrilateral shape with at least two parallel sides. The definitions shown in the following figure are used:\nThe area of a trapezoid is given by the formula:\nwhere a, b the lengths of the two bases and h the height.\nThe perimeter of a trapezoid is simply the sum of the lengths of all sides:\n…(further down)\nInterior angle φ3 is supplementary with φ1, since bases a and b are parallel. Therefore:\n…(further down)\nFor xc, considering the first moments of area, relative to the part B middle, it is found:\nwhere A is the area of the trapezoid.\nAs for the yc, considering the first moments of area relative to the bottom base, it is found:\nThe above formulas are valid even when α1 or α2 are negative, which occurs when the angles φ1 or φ2, are obtuse.\n…(more text below)\n(40 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "564bc9e459e08b19",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "2.667 | 2.666 | 2.67"
+    }
+   ]
+  },
+  "s": 0.06,
+  "chars": 95,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"564bc9e459e08b19\"}\n9\nyc =\n2.66667\nLengths:\nSide c ="
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "564bc9e459e08b19",
+   "answer": "2.66667",
+   "evidence": "2.66667"
+  },
+  "s": 0.21,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2.66667\",\"evidence\":\"2.66667\",\"url\":\"https://calcresource.com/geom-trapezoid.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

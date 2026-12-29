@@ -127,8 +127,9 @@ _MOVES_ON = re.compile(r"^\W*(?:next|continue|apply (?:the )?filters?)\W*$", re.
 
 def only_reads(route: dict[str, Any]) -> bool:
     """May the steps of a saved route be done for a task that asks something else? Only when they sent nothing at all but the
-    answer to a cookie notice, and no name or address among them can be taken for doing something. In doubt they may not: a page
-    may call it "Calculate" and post an application, or act by being opened ("/cancel/12")."""
+    answer to a cookie notice and what went to other sites (such posts are dropped while steps are done ahead), and no name or
+    address among them can be taken for doing something. In doubt they may not: a page may call it "Calculate" and post an
+    application, or act by being opened ("/cancel/12")."""
     said = re.sub(r"^\W*(?:please|go to \S+ and|on \S+,?)\s+", "", str(route.get("summary") or ""), flags=re.I)
     start_url = str(route.get("start_url") or "")
     if _COMMIT.match(said) or DOES_FOR_YOU.match(said) or check_safe_request(said, start_url) or OPENED_ACTS.search(re.sub(r"\{[^{}]*\}", "0", urlsplit(start_url).path)):
@@ -137,7 +138,7 @@ def only_reads(route: dict[str, Any]) -> bool:
         t = step.get("target") or {}
         name = str(t.get("name") or "")
         notice = step.get("asks") and bool(_ANSWERS.match(name))
-        if step.get("commits") or step.get("sends") and not notice or step["verb"] == "upload":
+        if step.get("commits") or step.get("sends") and not (notice or step.get("away")) or step["verb"] == "upload":
             return False
         to = [str((step.get("after") or {}).get("url") or ""), str(t.get("href") or ""), str(step.get("value") or "") if step["verb"] == "goto" else ""]
         if any(OPENED_ACTS.search(at := re.sub(r"\{[^{}]*\}", "0", urlsplit(x).path)) or re.search(r"/(?:add|buy)(?:/|$)", at, re.I) for x in to):  # a gap's own name says nothing

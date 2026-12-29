@@ -1,0 +1,33 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "trapezoid 12 and 6, height 4, area?",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "values": {
+    "base1": "12",
+    "base2": "6",
+    "height": "4"
+   },
+   "look": "Area"
+  },
+  "s": 1.71,
+  "chars": 3029,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"99e0afd33562111c\",\"saved_routes\":[{\"skill_id\":\"act_fc20cdfa464eb2cf\",\"task\":\"Find area of trapezoid with bases a = {a} and b = {b} and height h = {h}\",\"params\":[\"a\",\"b\",\"h\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://calcresource.com/geom-trapezoid.html\nTITLE: Geometric properties of trapezoid | calcresource\nELEMENTS (use the number in `el`):\n[1] textbox \"search\"\n[13] link \"Properties of a Circular area\" href=geom-circle.html\n[14] link \"Properties of an Elliptical Area\" href=geom-ellipse.html\n[15] link \"Properties of a Semi-Circular area\" href=geom-semicircle.html\n[18] link \"Moment of Inertia of Trapezoid\" href=moment-of-inertia-trap.html\n[19] button \"Click to show options dialog\"\n[23] textbox \"enter α here\" near \"α =\"\n[24] textbox \"enter b here\" near \"b =\"\n[25] textbox \"enter h here\" near \"h =\"\n[26] radio \"Angle φ1\" type=radio near \"Angle φ2\" value=\"1\" checked\n[27] radio \"Angle φ2\" type=radio near \"Angle φ1\" value=\"2\" unchecked\n[28] radio \"Length α1\" type=radio near \"Angle φ1\" value=\"3\" unchecked\n[29] radio \"Length α2\" type=radio near \"Angle φ1\" value=\"4\" unchecked\n[30] radio \"Isosceles\" type=radio near \"Angle φ1\" value=\"5\" unchecked\n[31] textbox \"enter angle here\" near \"deg\"\n[32] radio \"deg\" type=radio near \"rad\" value=\"deg\" checked\n[33] radio \"rad\" type=radio near \"deg\" value=\"rad\" unchecked\n[34] radio \"deg\" type=radio near \"deg rad\" value=\"deg\" checked\n[35] radio \"rad\" type=radio near \"deg rad\" value=\"rad\" unchecked\nPAGE TEXT:\nPicture \"Area =\": The area of the shape\nPicture \"Properties of a Trapezoid\": shape details\nTable of Contents\n- \tCalculat\n…\nLINES THAT SAY \"Area\":\nPicture \"Area =\": The area of the shape\nPicture \"Properties of a Trapezoid\": shape details\nCALC RESOURCE\n…\nShare this\nSee also\nProperties of a Circular area\nProperties of an Elliptical Area\nProperties of a Semi-Circular area\nProperties of a Circular Sector\nAll Geometric Shapes\n…\n rad\nGeometric properties:\nArea =\nPerimeter =\nxc =\n…\nGeometry\nTrapezoid is a quadrilateral shape with at least two parallel sides. The definitions shown in the following figure are used:\nThe area of a trapezoid is given by the formula:\nwhere a, b the lengths of the two bases and h the height.\nThe perimeter of a trapezoid is simply the sum of the lengths of all sides:\n…\nSimilarly, the other diagonal is found as:\nCentroid\nThe centroid coordinates in respect to the bottom base left vertex, xc and yc (see figure below) can be calculated using the first moments of area, of the three sub-areas A,B,C.\nFor xc, considering the first moments of area, relative to the part B middle, it is found:\nwhere A is the area of the trapezoid.\nAs for the yc, considering the first moments of area relative to the bottom base, it is found:\nThe above formulas are valid even when α1 or α2 are negative, which occurs when the angles φ1 or φ2, are obtuse.\nConnect with us:\n(41 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find area of trapezoid with bases a = 12 and b = 6 and height h = 4",
+   "skill_id": "act_fc20cdfa464eb2cf",
+   "values": {
+    "a": "12",
+    "b": "6",
+    "h": "4"
+   }
+  },
+  "s": 5.18,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"36\",\"evidence\":\"36\",\"url\":\"https://calcresource.com/geom-trapezoid.html\",\"by\":\"saved route\",\"skill_id\":\"act_fc20cdfa464eb2cf\"}"
+ }
+]

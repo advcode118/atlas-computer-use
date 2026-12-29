@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the tool to find area of trapezoid with bases a = 20 and b = 11 and height h = 6",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "values": {
+    "a": "20",
+    "b": "11",
+    "h": "6"
+   }
+  },
+  "s": 3.72,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"93\",\"evidence\":\"93\",\"url\":\"https://calcresource.com/geom-trapezoid.html\",\"by\":\"saved route\",\"skill_id\":\"act_18b5af9b14b82cae\"}"
+ }
+]

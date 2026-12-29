@@ -1,0 +1,484 @@
+{
+ "blind": [
+  {
+   "id": "q01_tip_01",
+   "family": "q01_tip",
+   "role": "learn",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "task": "Use the calculator at https://www.calculatorpro.com/calculator/tip-calculator/: what is the tip on a bill of $64.50 at 20%, for 2 people? Answer in dollars and cents.",
+   "expected": "12.90"
+  },
+  {
+   "id": "q01_tip_02",
+   "family": "q01_tip",
+   "role": "sibling",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "task": "Use the calculator at https://www.calculatorpro.com/calculator/tip-calculator/: what is the tip on a bill of $118.40 at 15%, for 4 people? Answer in dollars and cents.",
+   "expected": "17.76"
+  },
+  {
+   "id": "q01_tip_03",
+   "family": "q01_tip",
+   "role": "reworded",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "task": "Five of us had dinner for $231.80 and want to leave 18 percent for the waiter. How much is that tip in all, to the cent, going by https://www.calculatorpro.com/calculator/tip-calculator/?",
+   "expected": "41.72"
+  },
+  {
+   "id": "q01_tip_04",
+   "family": "q01_tip",
+   "role": "casual",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "task": "tip on 47.25, 22%, just the 2 of us? https://www.calculatorpro.com/calculator/tip-calculator/ (dollars, cents)",
+   "expected": "10.40"
+  },
+  {
+   "id": "q01_tip_05",
+   "family": "q01_tip",
+   "role": "other",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "task": "Use the calculator at https://www.calculatorpro.com/calculator/tip-calculator/: a bill of $96 with a 25% tip is split among 3 people. What does each person pay in total? Answer in dollars and cents.",
+   "expected": "40.00"
+  },
+  {
+   "id": "q02_slope_01",
+   "family": "q02_slope",
+   "role": "learn",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "task": "Use the calculator at https://www.basic-mathematics.com/slope-calculator: what is the slope of the line through the points (2, 3) and (6, 11)?",
+   "expected": "2"
+  },
+  {
+   "id": "q02_slope_02",
+   "family": "q02_slope",
+   "role": "sibling",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "task": "Use the calculator at https://www.basic-mathematics.com/slope-calculator: what is the slope of the line through the points (1, 4) and (5, 24)?",
+   "expected": "5"
+  },
+  {
+   "id": "q02_slope_03",
+   "family": "q02_slope",
+   "role": "reworded",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "task": "A straight road on my map goes from x = 3, y = 7 to x = 7, y = 23. How steep is it, as a slope, according to https://www.basic-mathematics.com/slope-calculator?",
+   "expected": "4"
+  },
+  {
+   "id": "q02_slope_04",
+   "family": "q02_slope",
+   "role": "casual",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "task": "slope between (2,1) and (8,19)? https://www.basic-mathematics.com/slope-calculator",
+   "expected": "3"
+  },
+  {
+   "id": "q02_slope_05",
+   "family": "q02_slope",
+   "role": "other",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "task": "Use the calculator at https://www.basic-mathematics.com/slope-calculator: at what value of y does the line through the points (1, 9) and (3, 15) cross the y axis?",
+   "expected": "6"
+  },
+  {
+   "id": "q03_length_01",
+   "family": "q03_length",
+   "role": "learn",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "task": "Use the converter at https://www.digitaldutch.com/unitconverter/length.htm: how many feet are 25 metres? Two decimals.",
+   "expected": "82.02"
+  },
+  {
+   "id": "q03_length_02",
+   "family": "q03_length",
+   "role": "sibling",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "task": "Use the converter at https://www.digitaldutch.com/unitconverter/length.htm: how many feet are 60 metres? Two decimals.",
+   "expected": "196.85"
+  },
+  {
+   "id": "q03_length_03",
+   "family": "q03_length",
+   "role": "reworded",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "task": "The mast is 14 metres tall. What is that in feet, to two decimals, according to https://www.digitaldutch.com/unitconverter/length.htm?",
+   "expected": "45.93"
+  },
+  {
+   "id": "q03_length_04",
+   "family": "q03_length",
+   "role": "casual",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "task": "38 m in ft pls (2 decimals) https://www.digitaldutch.com/unitconverter/length.htm",
+   "expected": "124.67"
+  },
+  {
+   "id": "q03_length_05",
+   "family": "q03_length",
+   "role": "other",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "task": "Use the converter at https://www.digitaldutch.com/unitconverter/length.htm: how many metres are 90 feet? Two decimals.",
+   "expected": "27.43"
+  },
+  {
+   "id": "q04_binomial_01",
+   "family": "q04_binomial",
+   "role": "learn",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "task": "Use the calculator at https://stattrek.com/online-calculator/binomial: with a probability of success of 0.5 on each trial and 10 trials, what is the probability of exactly 4 successes? Three decimals.",
+   "expected": "0.205"
+  },
+  {
+   "id": "q04_binomial_02",
+   "family": "q04_binomial",
+   "role": "sibling",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "task": "Use the calculator at https://stattrek.com/online-calculator/binomial: with a probability of success of 0.3 on each trial and 12 trials, what is the probability of exactly 5 successes? Three decimals.",
+   "expected": "0.158"
+  },
+  {
+   "id": "q04_binomial_03",
+   "family": "q04_binomial",
+   "role": "reworded",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "task": "Each seed sprouts with a chance of 0.8. I plant 9 of them. How likely is it that exactly 7 come up, to three decimals, going by https://stattrek.com/online-calculator/binomial?",
+   "expected": "0.302"
+  },
+  {
+   "id": "q04_binomial_04",
+   "family": "q04_binomial",
+   "role": "casual",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "task": "binomial: p 0.25, n 8, exactly x = 3. probability? 3 decimals, https://stattrek.com/online-calculator/binomial",
+   "expected": "0.208"
+  },
+  {
+   "id": "q04_binomial_05",
+   "family": "q04_binomial",
+   "role": "other",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "task": "Use the calculator at https://stattrek.com/online-calculator/binomial: with a probability of success of 0.4 on each trial and 15 trials, what is the probability of at most 6 successes? Three decimals.",
+   "expected": "0.610"
+  },
+  {
+   "id": "q05_percent_01",
+   "family": "q05_percent",
+   "role": "learn",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "task": "Use the calculator at https://www.percentage-off-calculator.com/: what is 15% of 240?",
+   "expected": "36"
+  },
+  {
+   "id": "q05_percent_02",
+   "family": "q05_percent",
+   "role": "sibling",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "task": "Use the calculator at https://www.percentage-off-calculator.com/: what is 35% of 460?",
+   "expected": "161"
+  },
+  {
+   "id": "q05_percent_03",
+   "family": "q05_percent",
+   "role": "reworded",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "task": "A town has 850 voters and 24 percent of them stayed at home. How many people is that according to https://www.percentage-off-calculator.com/?",
+   "expected": "204"
+  },
+  {
+   "id": "q05_percent_04",
+   "family": "q05_percent",
+   "role": "casual",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "task": "12% of 675? https://www.percentage-off-calculator.com/",
+   "expected": "81"
+  },
+  {
+   "id": "q05_percent_05",
+   "family": "q05_percent",
+   "role": "other",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "task": "Use the calculator at https://www.percentage-off-calculator.com/: a coat of 180 euros is 20% off. What do you pay for it, in euros?",
+   "expected": "144"
+  },
+  {
+   "id": "q06_divider_01",
+   "family": "q06_divider",
+   "role": "learn",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "task": "Use the voltage divider calculator at https://ohmslawcalculator.com/voltage-divider-calculator: with a source voltage of 12 volts, a resistance 1 of 100 ohms and a resistance 2 of 200 ohms, what is the output voltage in volts?",
+   "expected": "8"
+  },
+  {
+   "id": "q06_divider_02",
+   "family": "q06_divider",
+   "role": "sibling",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "task": "Use the voltage divider calculator at https://ohmslawcalculator.com/voltage-divider-calculator: with a source voltage of 20 volts, a resistance 1 of 300 ohms and a resistance 2 of 100 ohms, what is the output voltage in volts?",
+   "expected": "5"
+  },
+  {
+   "id": "q06_divider_03",
+   "family": "q06_divider",
+   "role": "reworded",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "task": "I feed 9 volts into two resistors in series, the first 50 ohms and the second 25 ohms. How many volts are left over the second one, going by https://ohmslawcalculator.com/voltage-divider-calculator?",
+   "expected": "3"
+  },
+  {
+   "id": "q06_divider_04",
+   "family": "q06_divider",
+   "role": "casual",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "task": "voltage divider: 24 v in, r1 150 ohm, r2 450 ohm, v out? https://ohmslawcalculator.com/voltage-divider-calculator",
+   "expected": "18"
+  },
+  {
+   "id": "q06_divider_05",
+   "family": "q06_divider",
+   "role": "other",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "task": "Use the voltage divider calculator at https://ohmslawcalculator.com/voltage-divider-calculator: with a source voltage of 15 volts, a resistance 1 of 200 ohms and an output voltage of 5 volts, what is resistance 2 in ohms?",
+   "expected": "100"
+  },
+  {
+   "id": "q07_windchill_01",
+   "family": "q07_windchill",
+   "role": "learn",
+   "start_url": "https://www.weather.gov/epz/wxcalc_windchill",
+   "task": "Use the calculator at https://www.weather.gov/epz/wxcalc_windchill: what is the wind chill in degrees Fahrenheit at a temperature of 30 degrees Fahrenheit and a wind speed of 15 mph? Round to a whole degree.",
+   "expected": "19"
+  },
+  {
+   "id": "q07_windchill_02",
+   "family": "q07_windchill",
+   "role": "sibling",
+   "start_url": "https://www.weather.gov/epz/wxcalc_windchill",
+   "task": "Use the calculator at https://www.weather.gov/epz/wxcalc_windchill: what is the wind chill in degrees Fahrenheit at a temperature of 25 degrees Fahrenheit and a wind speed of 10 mph? Round to a whole degree.",
+   "expected": "15"
+  },
+  {
+   "id": "q07_windchill_03",
+   "family": "q07_windchill",
+   "role": "reworded",
+   "start_url": "https://www.weather.gov/epz/wxcalc_windchill",
+   "task": "It is 38 degrees Fahrenheit out and the wind blows at 20 miles per hour. According to https://www.weather.gov/epz/wxcalc_windchill, how cold does it feel in Fahrenheit, to the nearest degree?",
+   "expected": "28"
+  },
+  {
+   "id": "q07_windchill_04",
+   "family": "q07_windchill",
+   "role": "casual",
+   "start_url": "https://www.weather.gov/epz/wxcalc_windchill",
+   "task": "wind chill 35 F, 25 mph? in F, whole number. https://www.weather.gov/epz/wxcalc_windchill",
+   "expected": "23"
+  },
+  {
+   "id": "q07_windchill_05",
+   "family": "q07_windchill",
+   "role": "other",
+   "start_url": "https://www.weather.gov/epz/wxcalc_windchill",
+   "task": "Use the calculator at https://www.weather.gov/epz/wxcalc_windchill: what is the wind chill in degrees Celsius at a temperature of 5 degrees Fahrenheit and a wind speed of 15 mph? Round to a whole degree.",
+   "expected": "25"
+  },
+  {
+   "id": "q08_latlong_01",
+   "family": "q08_latlong",
+   "role": "learn",
+   "start_url": "https://www.movable-type.co.uk/scripts/latlong.html",
+   "task": "Use the first calculator at https://www.movable-type.co.uk/scripts/latlong.html: what is the great-circle distance in km from latitude 48.85, longitude 2.35 to latitude 41.9, longitude 12.5?",
+   "expected": "1105"
+  },
+  {
+   "id": "q08_latlong_02",
+   "family": "q08_latlong",
+   "role": "sibling",
+   "start_url": "https://www.movable-type.co.uk/scripts/latlong.html",
+   "task": "Use the first calculator at https://www.movable-type.co.uk/scripts/latlong.html: what is the great-circle distance in km from latitude 52.52, longitude 13.4 to latitude 40.42, longitude 3.7?",
+   "expected": "1534"
+  },
+  {
+   "id": "q08_latlong_03",
+   "family": "q08_latlong",
+   "role": "reworded",
+   "start_url": "https://www.movable-type.co.uk/scripts/latlong.html",
+   "task": "A plane flies the shortest way from 59.33 north, 18.07 east to 37.98 north, 23.73 east. How many km is that according to the first calculator on https://www.movable-type.co.uk/scripts/latlong.html?",
+   "expected": "2408"
+  },
+  {
+   "id": "q08_latlong_04",
+   "family": "q08_latlong",
+   "role": "casual",
+   "start_url": "https://www.movable-type.co.uk/scripts/latlong.html",
+   "task": "km between 60.17, 24.94 and 47.5, 19.04 ? first calculator on https://www.movable-type.co.uk/scripts/latlong.html",
+   "expected": "1460"
+  },
+  {
+   "id": "q08_latlong_05",
+   "family": "q08_latlong",
+   "role": "other",
+   "start_url": "https://www.movable-type.co.uk/scripts/latlong.html",
+   "task": "Use the first calculator at https://www.movable-type.co.uk/scripts/latlong.html: what is the initial bearing from latitude 45, longitude 5 to latitude 50, longitude 15? Give the whole degrees only, without rounding up.",
+   "expected": "49"
+  },
+  {
+   "id": "q09_roman_01",
+   "family": "q09_roman",
+   "role": "learn",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "task": "Use the converter at https://novaroma.org/via_romana/numbers.html: what is 1984 in Roman numerals?",
+   "expected": "MCMLXXXIV"
+  },
+  {
+   "id": "q09_roman_02",
+   "family": "q09_roman",
+   "role": "sibling",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "task": "Use the converter at https://novaroma.org/via_romana/numbers.html: what is 1776 in Roman numerals?",
+   "expected": "MDCCLXXVI"
+  },
+  {
+   "id": "q09_roman_03",
+   "family": "q09_roman",
+   "role": "reworded",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "task": "I want the year 1849 carved over my door the Roman way. What does the converter on https://novaroma.org/via_romana/numbers.html make of it?",
+   "expected": "MDCCCXLIX"
+  },
+  {
+   "id": "q09_roman_04",
+   "family": "q09_roman",
+   "role": "casual",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "task": "2026 as roman numeral, https://novaroma.org/via_romana/numbers.html",
+   "expected": "MMXXVI"
+  },
+  {
+   "id": "q09_roman_05",
+   "family": "q09_roman",
+   "role": "other",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "task": "Use the converter at https://novaroma.org/via_romana/numbers.html: which number is the Roman numeral MCDXCII?",
+   "expected": "1492"
+  },
+  {
+   "id": "q10_electric_01",
+   "family": "q10_electric",
+   "role": "learn",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "task": "Use the calculator at https://www.sengpielaudio.com/calculator-ohm.htm: a voltage of 12 volts drives a current of 3 amperes. What is the power in watts?",
+   "expected": "36"
+  },
+  {
+   "id": "q10_electric_02",
+   "family": "q10_electric",
+   "role": "sibling",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "task": "Use the calculator at https://www.sengpielaudio.com/calculator-ohm.htm: a voltage of 24 volts drives a current of 4 amperes. What is the power in watts?",
+   "expected": "96"
+  },
+  {
+   "id": "q10_electric_03",
+   "family": "q10_electric",
+   "role": "reworded",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "task": "My heater draws 5 amps from a 48 volt battery. How many watts is it using, going by https://www.sengpielaudio.com/calculator-ohm.htm?",
+   "expected": "240"
+  },
+  {
+   "id": "q10_electric_04",
+   "family": "q10_electric",
+   "role": "casual",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "task": "18 v 3 a = how many watts? https://www.sengpielaudio.com/calculator-ohm.htm",
+   "expected": "54"
+  },
+  {
+   "id": "q10_electric_05",
+   "family": "q10_electric",
+   "role": "other",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "task": "Use the calculator at https://www.sengpielaudio.com/calculator-ohm.htm: a voltage of 60 volts drives a current of 4 amperes. What is the resistance in ohms?",
+   "expected": "15"
+  },
+  {
+   "id": "q11_epoch_01",
+   "family": "q11_epoch",
+   "role": "learn",
+   "start_url": "https://www.epochconverter.com/",
+   "task": "Use the converter at https://www.epochconverter.com/: on which day of the week does the Unix timestamp 1234567890 fall, in GMT?",
+   "expected": "Friday"
+  },
+  {
+   "id": "q11_epoch_02",
+   "family": "q11_epoch",
+   "role": "sibling",
+   "start_url": "https://www.epochconverter.com/",
+   "task": "Use the converter at https://www.epochconverter.com/: on which day of the week does the Unix timestamp 1400000000 fall, in GMT?",
+   "expected": "Tuesday"
+  },
+  {
+   "id": "q11_epoch_03",
+   "family": "q11_epoch",
+   "role": "reworded",
+   "start_url": "https://www.epochconverter.com/",
+   "task": "A log file of ours says something happened at 1611111111 seconds after 1 January 1970. Which weekday was that in GMT, according to https://www.epochconverter.com/?",
+   "expected": "Wednesday"
+  },
+  {
+   "id": "q11_epoch_04",
+   "family": "q11_epoch",
+   "role": "casual",
+   "start_url": "https://www.epochconverter.com/",
+   "task": "epoch 1660000000 what weekday (gmt)? https://www.epochconverter.com/",
+   "expected": "Monday"
+  },
+  {
+   "id": "q11_epoch_05",
+   "family": "q11_epoch",
+   "role": "other",
+   "start_url": "https://www.epochconverter.com/",
+   "task": "Use the converter at https://www.epochconverter.com/: in which year does the Unix timestamp 987654321 fall, in GMT?",
+   "expected": "2001"
+  },
+  {
+   "id": "q12_calendar_01",
+   "family": "q12_calendar",
+   "role": "learn",
+   "start_url": "https://www.rosettacalendar.com/",
+   "task": "Use the converter at https://www.rosettacalendar.com/: which day of the week was 14 July 1789 in the Gregorian calendar?",
+   "expected": "Tuesday"
+  },
+  {
+   "id": "q12_calendar_02",
+   "family": "q12_calendar",
+   "role": "sibling",
+   "start_url": "https://www.rosettacalendar.com/",
+   "task": "Use the converter at https://www.rosettacalendar.com/: which day of the week was 4 October 1957 in the Gregorian calendar?",
+   "expected": "Friday"
+  },
+  {
+   "id": "q12_calendar_03",
+   "family": "q12_calendar",
+   "role": "reworded",
+   "start_url": "https://www.rosettacalendar.com/",
+   "task": "My grandmother was born on 23 March 1931 (Gregorian calendar). Which weekday was that, according to https://www.rosettacalendar.com/?",
+   "expected": "Monday"
+  },
+  {
+   "id": "q12_calendar_04",
+   "family": "q12_calendar",
+   "role": "casual",
+   "start_url": "https://www.rosettacalendar.com/",
+   "task": "weekday of 9 nov 1989, gregorian? https://www.rosettacalendar.com/",
+   "expected": "Thursday"
+  },
+  {
+   "id": "q12_calendar_05",
+   "family": "q12_calendar",
+   "role": "other",
+   "start_url": "https://www.rosettacalendar.com/",
+   "task": "Use the converter at https://www.rosettacalendar.com/: what is the astronomical Julian date of 20 July 1969 in the Gregorian calendar?",
+   "expected": "2440423"
+  }
+ ]
+}

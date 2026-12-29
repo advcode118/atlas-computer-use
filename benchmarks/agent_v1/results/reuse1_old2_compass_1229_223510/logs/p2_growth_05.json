@@ -1,0 +1,51 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate future value: $5,000 now plus annual addition of $600 at the start of each year, for 10 years at 5% interest.",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "allow_sends": true,
+   "values": {
+    "principal": "5000",
+    "addition": "600",
+    "timing": "start",
+    "years": "10",
+    "interest": "5"
+   }
+  },
+  "s": 5.62,
+  "chars": 3839,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d4cedcf2ebfc43c5\",\"saved_steps\":{\"for\":\"Use calculator for future value of ${principal} after {years} years at {interest}% interest with no annual addition\",\"done_with\":{\"interest\":\"5\",\"principal\":\"5,000\",\"years\":\"10\"},\"not_used\":{\"addition\":\"600\",\"timing\":\"start\"},\"its_answer\":\"8,144.47\",\"on_the_line\":\"Box \\\"fv\\\": 8,144.47\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording. Mind not_used: set it with act_step if it changes the answer.\"}\nURL: http://www.moneychimp.com/calculator/compound_interest_calculator.htm\nTITLE: Compound Interest Calculator\nELEMENTS (use the number in `el`):\n[0] link \"\" href=/\n[1] link \"Home\" href=/\n[2] link \"Compound Interest Calculator\" href=/calculator/compound_interest_calculator.htm\n[3] link \"Glossary\"\n[4] link \"Search\"\n[5] link \"Books\"\n[6] textbox \"p\" near \"Current Principal: $\" value=\"5,000.00\"\n[7] textbox \"c\" near \"Annual Addition: $\" value=\"0.00\"\n[8] textbox \"y\" near \"Years to grow:\" value=\"10\"\n[9] textbox \"r\" near \"Interest Rate: %\" value=\"5\"\n[10] textbox \"n\" near \"Compound interest time(s) annually\" value=\"1\"\n[11] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"start\" checked\n[12] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"end\" unchecked\n[13] button \"Calculate\" value=\"Calculate\"\n[14] textbox \"fv\" near \"Future Value: $\" value=\"8,144.47\"\n[15] link \"personal savings plan\" near \"Compound interest - meaning that the interest you earn each \"\n[16] link \"long term growth of the stock market\" near \"Compound interest - meaning that the interest you earn each \"\n[20] link \"compound interest formula\" near \"See How Finance Works for the compound interest formula, (or\" href=/articles/finworks/fmfutval.htm\n[21] link \"formula with annual additions\" near \"See How Finance Works for the compound interest formula, (or\" href=/articles/finworks/fmbasinv.htm\n[24] link \"simple interest\" near \"(Also compare simple interest.)\" href=/features/simple_interest_calculator.htm\n[25] link \"Compound interest graph: click for formula\" href=/articles/finworks/fmfutval.htm\n[26] link \"Compound Interest\" near \"Present Value\" href=compound_interest_calculator.htm\n[27] link \"Present Value\" near \"Compound Interest\" href=present_value_calculator.htm\n[34] link \"details\"\n[35] link \"more\"\nPAGE TEXT:\nCompound Interest Calculator\nInputs\nCurrent Principal:\t$\t\nAnnual Addition:\t$\t\nYears to grow:\t \t\nInterest Rate:\t \t %\nCompound interest  time(s) annually\nMake additions at  start  end of each compounding period\nResults\nFuture Value:\t$\t\nCompound Interest Formula\nCompound interest - meaning that the interest you earn each year is added to your principal, so that the balance doesn't merely grow, it grows at an increasing rate - is one of the most useful concepts in finance. It is the basis of everything from a personal savings plan to the long term growth of the stock market. It also accounts for the effects of inflation, and the importance of paying down your debt.\nSee How Finance Works for the compound interest formula, (or the advanced formula with annual additions), as well as a calculator for periodic and continuous compounding.\nIf you'd like to know how to estimate compound interest, see the article on The Rule of 72.\n(Also compare simple interest.)\nCompound Interest\nPresent Value\nRet\n…(further down)\ncopyright © www.moneychimp.com . . . . . . . . . . licensing\nPARTNERS LEGITIMATE INTEREST SAVE & EXIT\nPARTNERS LEGITIMATE INTEREST SAVE & EXIT\nPARTNERS LEGITIMATE INTEREST SAVE & EXIT\n1.\n❯\nCOMPOUND INTEREST CALCULATOR\n2.\n❯\nCALCULATE MY RETIREMENT SAVINGS\n3.\n❯\nINTEREST RATE CALCULATORS\n4.\n❯\n…(more text below)\n(23 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d4cedcf2ebfc43c5",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "600"
+    },
+    {
+     "verb": "click",
+     "el": 13
+    }
+   ]
+  },
+  "s": 1.63,
+  "chars": 823,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d4cedcf2ebfc43c5\",\"did\":[\"- fill textbox \\\"r\\\" = \\\"5\\\" -> ok\",\"- fill textbox \\\"y\\\" = \\\"10\\\" -> ok\",\"- fill textbox \\\"c\\\" = \\\"600\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: http://www.moneychimp.com/calculator/compound_interest_calculator.htm\nTITLE: Compound Interest Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [6] textbox \"p\" near \"Current Principal: $\" value=\"5,000.00\"\n- [7] textbox \"c\" near \"Annual Addition: $\" value=\"0.00\"\n+ [7] textbox \"c\" near \"Annual Addition: $\" value=\"600.00\"\nafter: [13] button \"Calculate\" value=\"Calculate\"\n- [14] textbox \"fv\" near \"Future Value: $\" value=\"8,144.47\"\n+ [14] textbox \"fv\" near \"Future Value: $\" value=\"16,068.55\"\nNEW ON THE PAGE:\nBox \"p\": 5,000.00\nBox \"c\": 600.00\nBox \"n\": 1\nBox \"fv\": 16,068.55"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d4cedcf2ebfc43c5",
+   "answer": "16,068.55",
+   "evidence": "Box \"fv\": 16,068.55"
+  },
+  "s": 0.43,
+  "chars": 189,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"16,068.55\",\"evidence\":\"Box \\\"fv\\\": 16,068.55\",\"url\":\"http://www.moneychimp.com/calculator/compound_interest_calculator.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

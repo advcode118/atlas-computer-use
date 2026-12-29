@@ -1,0 +1,76 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the melting point of nickel in degrees Celsius?",
+   "start_url": "https://www.periodic-table.org/",
+   "values": {
+    "element": "nickel",
+    "unit": "degrees Celsius"
+   },
+   "look": "melting point"
+  },
+  "s": 4.48,
+  "chars": 712,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ef4a16ab42ac6164\"}\nURL: https://www.periodic-table.org/\nTITLE: Periodic Table of Elements\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Continue with Recommended Cookies\" in dialog\n[15] link \"Melting Points\" href=/melting-point-of-chemical-elements/\n[16] link \"Boiling Points\" href=/boiling-point-of-chemical-elements/\nPAGE TEXT:\nSkip to content\nPeriodic Tables\nAll Properties\nAtomic Numbers\nAtomic Masses\nAtomic Radii\nDensities\nElectron Configuratio\n…\nLINES THAT SAY \"melting point\":\nIonization Energies\nThermal Conductivities\nMelting Points\nBoiling Points\nHeat Capacities\n(156 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ef4a16ab42ac6164",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.periodic-table.org/melting-point-of-chemical-elements/"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Nickel"
+    }
+   ]
+  },
+  "s": 4.39,
+  "chars": 1014,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ef4a16ab42ac6164\",\"did\":[\"- goto = \\\"https://www.periodic-table.org/melting-point-of-chemical-elements/\\\" -> ok\"]}\nURL: https://material-properties.org/melting-point-of-chemical-elements/\nTITLE: Melting Point of Chemical Elements - Material Properties\nELEMENTS (use the number in `el`):\n[7] button \"57-71 Lanthanoids\"\n[8] button \"87 Fr Francium 300 K\"\n[9] button \"89-103 Actinoids\"\n[10] button \"93 Np Neptunium 917 K\"\n[12] link \"Melting Point Depression\" near \"See also: Melting Point Depression\"\n[13] link \"melting-and-boiling-point-chemical-elements-chart\" href=/wp-content/uploads/2019/07/melting-and-boiling-point-chemical-elemen\n[114] button \"Manage Settings\" in dialog\n[115] button \"Continue with Recommended Cookies\" in dialog\nPAGE TEXT:\nLoading [MathJax]/extensions/MathZoom.js\n FACEBOOK\n INSTAGRAM\n YOUTUBE\n TWITTER\nSkip to content\nMain Menu\nMelting Point \n…\nLINES THAT SAY \"Nickel\":\n28\nNi\nNickel\n1728 K\n29\n(110 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ef4a16ab42ac6164",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.periodic-table.org/nickel-melting-point/"
+    }
+   ]
+  },
+  "s": 3.41,
+  "chars": 1838,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ef4a16ab42ac6164\",\"did\":[\"- goto = \\\"https://www.periodic-table.org/nickel-melting-point/\\\" -> ok\"]}\nURL: https://www.periodic-table.org/nickel-melting-point/\nTITLE: Nickel - Melting Point\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Continue with Recommended Cookies\" in dialog\n[134] link \"Nickel\" near \"Element Nickel\" href=/Nickel-periodic-table/\n[135] link \"Melting Point\" near \"Melting Point 1455 °C\" href=/Nickel-melting-point/\n[136] link \"Boiling Point\" near \"Boiling Point 2730 °C\" href=/Nickel-boiling-point/\n[137] link \"Melting Point Depression\" near \"See also: Melting Point Depression\"\n[138] link \"Arsenic - Melting Point\" near \"Sulfur - Melting Point\"\n[139] link \"Polonium - Melting Point\" near \"Sulfur - Melting Point\"\n[140] link \"Antimony - Melting Point\" near \"Sulfur - Melting Point\"\nPAGE TEXT:\nSkip to content\nPeriodic Tables\nAll Properties\nAtomic Numbers\nAtomic Masses\nAtomic Radii\nDensities\nElectron Configuratio\n…\nLINES THAT SAY \"Nickel\":\nDisclaimer\nTest – Table\nNickel – Melting Point\n2020-11-17 by Nick Connor\nElement\tNickel\nAtomic Number\t28\nSymbol\tNi\n…\n28\nNi\nNickel\n1728 K\n29\n…\n© 2019 periodic-table.org / see also\nwww.nuclear-power.net\nNickel – Melting Point\nMelting point of Nickel is 1455°C.\nNote that, these points are associated with the standard atmospheric pressure.\nIn general, melting is a phase change of a substance from the solid to the liquid phase. The melting point of a substance is the temperature at which this phase change occurs. The melting point also defines a condition in which the solid and liquid can exist in equilibrium. Adding a heat will convert the solid into a liquid with no temperature change. At the melting point the two phases of a subst\n(151 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ef4a16ab42ac6164",
+   "answer": "1455 °C",
+   "evidence": "Melting point of Nickel is 1455°C."
+  },
+  "s": 0.08,
+  "chars": 364,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"ef4a16ab42ac6164\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.periodic-table.org/nickel-melting-point/\nTITLE: Nickel - Melting Point\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ef4a16ab42ac6164",
+   "answer": "1455°C",
+   "evidence": "Melting point of Nickel is 1455°C."
+  },
+  "s": 0.38,
+  "chars": 182,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1455°C\",\"evidence\":\"Melting point of Nickel is 1455°C.\",\"url\":\"https://www.periodic-table.org/nickel-melting-point/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

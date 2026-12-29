@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the country calling code of Kenya?",
+   "start_url": "https://www.countrycode.org/",
+   "values": {
+    "country": "Kenya"
+   },
+   "look": "Kenya"
+  },
+  "s": 3.42,
+  "chars": 1999,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2187ee03cbaa95c6\"}\nURL: https://www.countrycode.org/\nTITLE: CountryCode.org: Country Codes, Phone Codes, Dialing Codes, Telephone Codes, ISO Country Codes\nELEMENTS (use the number in `el`):\n[0] link \"CountryCode.org\" href=/\n[4] combobox \"SELECT A COUNTRY\" (opens a list: choose from it)\n[5] button \"COUNTRY\" near \"COUNTRY CODE\"\n[6] button \"COUNTRY CODE\"\n[7] button \"ISO CODES\" near \"COUNTRY\"\n[8] button \"POPULATION\" near \"COUNTRY\"\n[9] button \"AREA KM2\" near \"COUNTRY\"\n[10] button \"GDP $USD\" near \"COUNTRY\"\n[12] button \"93\"\n[13] button \"AF / AFG\"\n[14] button \"29,121,286\"\n[15] button \"647,500\"\n[16] button \"20.65 Billion\"\n[18] button \"355\"\n[19] button \"AL / ALB\"\n[20] button \"2,986,952\"\n[21] button \"28,748\"\n[22] button \"12.8 Billion\"\n[24] button \"213\"\n[25] button \"DZ / DZA\"\n[26] button \"34,586,184\"\n[27] button \"2,381,740\"\n[28] button \"215.7 Billion\"\n[30] button \"1-684\"\n[31] button \"AS / ASM\"\n[32] button \"57,881\"\n[33] button \"199\"\n[34] button \"462.2 Million\"\n[36] button \"376\"\n[37] button \"AD / AND\"\n[38] button \"84,000\"\n[39] button \"468\"\n[40] button \"4.8 Billion\"\n[42] button \"244\"\n[43] button \"AO / AGO\"\n[44] button \"13,068,161\"\n[45] button \"1,246,700\"\n[46] button \"124 Billion\"\n[48] button \"1-264\"\n[49] button \"AI / AIA\"\n[50] button \"13,254\"\n[51] button \"102\"\n[158] link \"Kenya\" near \"Kenya 254 KE / KEN 40,046,566 582,650 45.31 Billion\"\n[159] link \"Country Codes\" near \"Site Map Copyright Report Error or Update Country Codes Reso\" href=/\nPAGE TEXT:\nCountryCode.org\nSelect A Country\nSELECT A COUNTRY\nBolivia\nBosnia and Herzegovina\nBotswana\nBrazil\nBritish Indian Ocean Te\n…\nLINES THAT SAY \"Kenya\":\nJordan\nKazakhstan\nKenya\nKiribati\nKosovo\n…\nJordan\t962\tJO / JOR\t6,407,085\t92,300\t34.08 Billion\nKazakhstan\t7\tKZ / KAZ\t15,340,000\t2,717,300\t224.9 Billion\nKenya\t254\tKE / KEN\t40,046,566\t582,650\t45.31 Billion\nKiribati\t686\tKI / KIR\t92,533\t811\t173 Million\nKosovo\t383\tXK / XKX\t1,800,000\t10,887\t7.15 Billion\n(116 more elements/text omitted; use look or steps=[])"
+ }
+]

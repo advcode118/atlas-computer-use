@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Which river does the Swinging bridge in Kansas City cross?",
+   "start_url": "https://www.bridgemeister.com/bridge.php?bid=120",
+   "values": {
+    "bridge": "Swinging",
+    "city": "Kansas City",
+    "bid": "120"
+   }
+  },
+  "s": 2.16,
+  "chars": 2461,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5585cdccc9173a99\"}\nURL: https://www.bridgemeister.com/bridge.php?bid=120\nTITLE: Bridgemeister - 1907 Swinging - Kansas City, Missouri, USA\nELEMENTS (use the number in `el`):\n[0] link \"Bridgemeister\" href=index.htm\n[4] link \"Inventory Lists\"\n[5] link \"Inventory Log\"\n[6] link \"References\"\n[7] link \"Compact Inventory\"\n[8] link \"Search\"\n[9] link \"historical inventory\" near \"This is a single suspension bridge from the Bridgemeister hi\"\n[10] link \"Missouri\" near \"Kansas City, Missouri, USA - Blue River\" href=list.php?type=div&country=USA&div=Missouri\n[12] link \"Blue River\" near \"Kansas City, Missouri, USA - Blue River\" href=list.php?type=crossing&crossing=Blue+River\n[16] link \"Blue River\" near \"Crossing: Blue River\" href=list.php?type=crossing&crossing=Blue+River\n[22] link \"Bridgehunter.com - BH47764\" near \"Bridgemeister ID: 120 (added before 2003)\" href=https://www.bridgehunter.com/bridges/47764\n[25] textbox \"\" type=number near \"Find bridges within\" value=\"10\"\n[26] combobox \"\" near \"Find bridges within\" value=\"kilometers\" options=[\"miles\", \"kilometers\"]\n[27] button \"Go\" near \"Find bridges within\" value=\"Go\"\n[28] link \"david.denenberg@bridgemeister.com\" near \"Do you have any information or photos about this bridge that\" href=mail.php?subject=1907+Swinging+-+Kansas+City%2C+Missouri%2C+USA+%28ID+120%29\n[29] link \"Mail\"\nPAGE TEXT:\nBox \"Find bridges within\": 10\nThis is a single suspension bridge from the Bridgemeister historical inventory of suspension bridges.\n1907: Swinging\nKansas City, Missouri, USA - Blue River\nBridgemeister ID:\t120 (added before 2003)\nYear Completed:\t1907\nBridge Name:\tSwinging\nLocation:\tKansas City, Missouri, USA\nCrossing:\tBlue River\nAt or Near Feature:\tSwope Park, Kansas City Zoo\nCoordinates:\t39.00165 N 94.5244 W\nMaps:\tAcme, GeoHack, Google Earth, Google Maps, OpenStreetMap\nUse:\tFootbridge\nStatus:\tIn use (last checked: 2020)\nMain Cables:\tWire (steel)\nSuspended Spans:\t1\nMain Span:\t1 x 69.2 meters (227 feet)\nDeck width:\t8 feet\nPrincipals:\tMidland Bridge Co.\nExternal Links:\nBridgehunter.com - BH47764\nImage Sets:\nFind bridges within  \nmiles\nkilometers\n of this bridge's location (39.001650 N 94.524400 W) \nBen Prusia contributed to the information and/or images for this bridge.\nDo you have any information or photos about this bridge that you would like to share? Please email david.denenberg@bridg\n…(more text below)\n(18 more elements/text omitted; use look or steps=[])"
+ }
+]

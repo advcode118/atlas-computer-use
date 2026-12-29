@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find UTF-8 hex of U+2192",
+   "start_url": "https://www.fileformat.info/info/unicode/char/2192/index.htm",
+   "values": {
+    "code": "2192"
+   },
+   "look": "UTF-8"
+  },
+  "s": 1.62,
+  "chars": 905,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"208fcb22d5c3af2f\"}\nURL: https://www.fileformat.info/info/unicode/char/2192/index.htm\nTITLE: Unicode Character 'RIGHTWARDS ARROW' (U+2192)\nELEMENTS (use the number in `el`):\n[1] textbox \"Search\" type=search near \"🔍\"\n[2] button \"🔍\" near \"FileFormat.Info » Info » Unicode » Characters » U+2192\"\n[7] link \"U+2192\" near \"FileFormat.Info » Info » Unicode » Characters » U+2192\" href=/info/unicode/char/2192/index.htm\n[23] link \"UTF-8\" near \"UTF-8 (hex)\" href=../../utf8.htm\nPAGE TEXT:\nFileFormat.Info » Info » Unicode » Characters » U+2192\nUnicode Character 'RIGHTWARDS ARROW' (U+2192)\n→\nU+2192 browser di\n…\nLINES THAT SAY \"UTF-8\":\n&srarr;: →\nHow to type in Microsoft Windows\tAlt +2192\nUTF-8 (hex)\t0xE2 0x86 0x92 (e28692)\nUTF-8 (binary)\t11100010:10000110:10010010\nUTF-16 (hex)\t0x2192 (2192)\nUTF-16 (decimal)\t8,594\n(24 more elements/text omitted; use look or steps=[])"
+ }
+]

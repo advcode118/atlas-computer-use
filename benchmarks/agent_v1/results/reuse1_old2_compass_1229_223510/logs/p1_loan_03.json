@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate monthly payment on $9,800 over three years at 8.9% annual interest",
+   "start_url": "https://pigly.com/loan/",
+   "values": {
+    "amount": "9800",
+    "years": "3",
+    "rate": "8.9"
+   },
+   "allow_sends": true
+  },
+  "s": 2.88,
+  "chars": 5489,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"09ceb5d5fc335a31\",\"saved_routes\":[{\"skill_id\":\"act_2e5b588c340d1355\",\"task\":\"Use the loan payment calculator: what is the monthly payment on a ${loan} loan at {interest}% interest over {years} years?\",\"params\":[\"interest\",\"loan\",\"years\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://pigly.com/loan/\nTITLE: Loan Payment Calculator with Printable Monthly Amortization Schedule\nELEMENTS (use the number in `el`):\n[8] link \"Loan\"\n[9] link \"Simple\" href=/loan/simple.php\n[10] link \"Personal\" href=/loan/personal.php\n[11] link \"Compare Loans\" href=/loan/compare.php\n[12] link \"Missing Variable\" href=/loan/missing-term.php\n[14] link \"Payment Breakdown\" href=/loan/interest-vs-principal.php\n[15] link \"Balloon\" near \"Payment Breakdown\" href=/loan/balloon.php\n[17] link \"Regular Biweekly Payments\" near \"Accelerated Biweekly Payments\" href=/loan/biweekly.php\n[18] link \"Accelerated Biweekly Payments\" near \"Regular Biweekly Payments\" href=/loan/biweekly-vs-monthly.php\n[19] link \"Interest Only\" near \"IO vs Repayment\" href=/loan/interest-only.php\n[20] link \"IO vs Repayment\" near \"Interest Only\" href=/loan/io-vs-repayment.php\n[21] textbox \"principal\" type=number near \"How much do you want to borrow?\" value=\"20000\"\n[22] textbox \"intRate\" type=number near \"What is the loan's annual interest rate?\" value=\"10.5\"\n[23] textbox \"numMonths\" type=number near \"Loan term in years\" value=\"5\"\n[24] textbox \"upfront\" type=number near \"Upfront payment amount (optional)\" value=\"0\"\n[25] checkbox \"plus_fees\" type=checkbox near \"Loan fees (optional) Add to loan?\" value=\"yes\" checked\n[26] textbox \"fees\" type=number near \"Loan fees (optional) Add to loan?\" value=\"500\"\n[27] textbox \"balloon\" type=number near \"Balloon payment at end (optional)\" value=\"0\"\n[28] button \"Calculate\" near \"Upfront payment amount (optional)\" value=\"Calculate\"\n[29] button \"Reset\" type=reset near \"Upfront payment amount (optional)\" value=\"Reset\"\n[30] textbox \"moPmt\" near \"Monthly payment amount:\"\n[31] textbox \"totalinterest\" near \"Total interest paid:\"\n[32] textbox \"netreceived\" near \"Net amount received:\"\n[33] textbox \"totalrepay\" near \"Total repayment amount:\"\n[34] combobox \"month\" near \"Jan\" value=\"Dec\" options=[\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\"] (12 in all)\n[35] textbox \"day\" type=number near \"Jan\" value=\"29\"\n[36] textbox \"year\" type=number near \"Jan\" value=\"2026\"\n[37] button \"Amortization Schedule\" near \"Loan Start Date:\" value=\"Amortization Schedule\"\n[38] img \"facebook sharing button\" near \"Share\"\n[39] img \"twitter sharing button\" near \"Post\"\n[40] img \"pinterest sharing button\"\n[41] img \"email sharing button\" near \"114\"\n[42] img \"linkedin sharing button\" near \"114\"\n[43] img \"reddit sharing button\" near \"114\"\n[44] img \"messenger sharing button\" near \"114\"\n[45] img \"sharethis sharing button\" near \"114\"\n[47] img \"Man drowning in credit\"\n[49] img \"United States Household Debt Composition Chart.\" near \"Data from the Federal Reserve Bank of New York translated in\"\n[52] img \"Non-housing Debt Burden.\" near \"Graph from Bloomberg\"\n[57] img \"Man burdened by heavy mortgage loan\"\n[61] img \"Man considering education loan to graduate\"\n[64] link \"different repayment plan options\" href=https://studentaid.gov/manage-loans/repayment/plans\n[65] img \"Man burdened by car debt\"\n[66] img \"Man burdened by heavy credit card\"\n[70] link \"Chapter 13 bankruptcy repayment plan\" href=https://www.uscourts.gov/services-forms/bankruptcy/bankruptcy-basics/chapter-13-bankruptcy-basics\n[75] img \"Make timely payments on your account\"\nPAGE TEXT:\nPicture \"Loan Payment Calculator\": Man drowning in credit\nPicture \"Loan Payment Calculator\": Man burdened by heavy mortgage loan\nPicture \"Loan Payment Calculator\": Man considering education loan to graduate\nPicture \"Loan Payment Calculator\": Man burdened by car debt\nPicture \"Loan Payment Calculator\": Man burdened by heavy credit card\nPicture \"Loan Payment Calculator\": Businessman sitting on a piggy bank\nPicture \"Loan Payment Calculator\": Make timely payments on your account\nPicture \"Loan Payment Calculator\": Man relaxing thinking about money\nSimple\nPersonal\nCompare Loans\nMissing Variable\nAmortization\nAmortization\nPayment Breakdown\nBalloon\nCurrent Balance\nBiweekly Payments\nRegular Biweekly Payments\nAccelerated Biweekly Payments\nInterest Only Payments\nInterest Only\nIO vs Repayment\nLoan Payment Calculator\nUse this calculator to quickly estimate the monthly payments on a loan. Enter the amount borrowed, any application fees, the loan term & interest rate charged on the loan. This loan also\n…(further down)\nHow much do you want to borrow?\nWhat is the loan's annual interest rate?\nLoan term in years\nOther Loan Details\n…(further down)\nKnow how much time it will take. – Once you've established the payment amount, calculate how much time it will take to pay down your loan. You can use the calculator on top of this page to generate an amortization schedule.\nTrack your progress. – Keeping tabs on your accomplishments will help sustain your determination. For instance, knowing you've reduced 30 percent of your credit card balance sounds reassuring. You're likely to keep making timely payments to finally clear out that debt.\nPigly's Tip!\n…(further down)\nLoan principal balance: $9,000\nAnnual percentage rate: 14%\nLoan details Minimum Payment Additional $40\n…(more text below)\n(50 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "09ceb5d5fc335a31",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 21,
+     "value": "9800"
+    },
+    {
+     "verb": "fill",
+     "el": 22,
+     "value": "8.9"
+    },
+    {
+     "verb": "fill",
+     "el": 23,
+     "value": "3"
+    },
+    {
+     "verb": "fill",
+     "el": 26,
+     "value": "0"
+    },
+    {
+     "verb": "click",
+     "el": 28
+    }
+   ]
+  },
+  "s": 1.74,
+  "chars": 2089,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"09ceb5d5fc335a31\",\"did\":[\"- fill textbox \\\"principal\\\" = \\\"9800\\\" -> ok\",\"- fill textbox \\\"intRate\\\" = \\\"8.9\\\" -> ok\",\"- fill textbox \\\"numMonths\\\" = \\\"3\\\" -> ok\",\"- fill textbox \\\"fees\\\" = \\\"0\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://pigly.com/loan/\nTITLE: Loan Payment Calculator with Printable Monthly Amortization Schedule\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [20] link \"IO vs Repayment\" near \"Interest Only\" href=/loan/io-vs-repayment.php\n- [21] textbox \"principal\" type=number near \"How much do you want to borrow?\" value=\"20000\"\n- [22] textbox \"intRate\" type=number near \"What is the loan's annual interest rate?\" value=\"10.5\"\n- [23] textbox \"numMonths\" type=number near \"Loan term in years\" value=\"5\"\n+ [21] textbox \"principal\" type=number near \"How much do you want to borrow?\" value=\"9800\"\n+ [22] textbox \"intRate\" type=number near \"What is the loan's annual interest rate?\" value=\"8.9\"\n+ [23] textbox \"numMonths\" type=number near \"Loan term in years\" value=\"3\"\nafter: [25] checkbox \"plus_fees\" type=checkbox near \"Loan fees (optional) Add to loan?\" value=\"yes\" checked\n- [26] textbox \"fees\" type=number near \"Loan fees (optional) Add to loan?\" value=\"500\"\n+ [26] textbox \"fees\" type=number near \"Loan fees (optional) Add to loan?\" value=\"0\"\nafter: [29] button \"Reset\" type=reset near \"Upfront payment amount (optional)\" value=\"Reset\"\n- [30] textbox \"moPmt\" near \"Monthly payment amount:\"\n- [31] textbox \"totalinterest\" near \"Total interest paid:\"\n- [32] textbox \"netreceived\" near \"Net amount received:\"\n- [33] textbox \"totalrepay\" near \"Total repayment amount:\"\n+ [30] textbox \"moPmt\" near \"Monthly payment amount:\" value=\"$311.18\"\n+ [31] textbox \"totalinterest\" near \"Total interest paid:\" value=\"$1,402.53\"\n+ [32] textbox \"netreceived\" near \"Net amount received:\" value=\"$9,800.00\"\n+ [33] textbox \"totalrepay\" near \"Total repayment amount:\" value=\"$11,202.53\"\nNEW ON THE PAGE:\nBox \"moPmt\": $311.18\nBox \"totalinterest\": $1,402.53\nBox \"netreceived\": $9,800.00\nBox \"totalrepay\": $11,202.53"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "09ceb5d5fc335a31",
+   "answer": "$311.18",
+   "evidence": "Box \"moPmt\": $311.18"
+  },
+  "s": 0.41,
+  "chars": 142,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$311.18\",\"evidence\":\"Box \\\"moPmt\\\": $311.18\",\"url\":\"https://pigly.com/loan/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "In which year was the Grand Falls suspension bridge in New Brunswick completed?",
+   "start_url": "https://www.bridgemeister.com/bridge.php?bid=60",
+   "values": {
+    "bridge": "Grand Falls",
+    "location": "New Brunswick",
+    "bid": "60"
+   },
+   "look": "completed"
+  },
+  "s": 2.28,
+  "chars": 1474,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"835543196a3e2c29\"}\nURL: https://www.bridgemeister.com/bridge.php?bid=60\nTITLE: Bridgemeister - 1860 Grand Falls - Grand Falls, New Brunswick, Canada\nELEMENTS (use the number in `el`):\n[0] link \"Bridgemeister\" href=index.htm\n[10] link \"New Brunswick\" near \"Grand Falls, New Brunswick, Canada - St. John River\" href=list.php?type=div&country=Canada&div=New+Brunswick\n[14] link \"New Brunswick\" near \"Grand Falls, New Brunswick, Canada\" href=list.php?type=div&country=Canada&div=New+Brunswick\n[26] textbox \"\" type=number near \"Find bridges within\" value=\"10\"\n[27] combobox \"\" near \"Find bridges within\" value=\"kilometers\" options=[\"miles\", \"kilometers\"]\n[28] button \"Go\" near \"Find bridges within\" value=\"Go\"\n[29] link \"david.denenberg@bridgemeister.com\" near \"Do you have any information or photos about this bridge that\" href=mail.php?subject=1860+Grand+Falls+-+Grand+Falls%2C+New+Brunswick%2C+Canada+%28ID+60%29\n[34] link \"Open in Maps (opens in new tab)\" href=undefined in frame \"/maps/embed/v1/view?key=AIzaSyCri_AdWv4F~347bc02a\"\nPAGE TEXT:\nBox \"Find bridges within\": 10\nThis is a single suspension bridge from the Bridgemeister historical inventory of suspensi\n…\nLINES THAT SAY \"completed\":\nGrand Falls, New Brunswick, Canada - St. John River\nBridgemeister ID:\t60 (added before 2003)\nYear Completed:\t1860\nBridge Name:\tGrand Falls\nLocation:\tGrand Falls, New Brunswick, Canada\n(27 more elements/text omitted; use look or steps=[])"
+ }
+]

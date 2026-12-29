@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up UTF-8 bytes for section sign U+00A7",
+   "start_url": "https://www.fileformat.info/info/unicode/char/00a7/index.htm",
+   "values": {
+    "code": "00a7",
+    "name": "section sign"
+   },
+   "look": "UTF-8"
+  },
+  "s": 1.74,
+  "chars": 881,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3bea7b6edc008735\"}\nURL: https://www.fileformat.info/info/unicode/char/00a7/index.htm\nTITLE: Unicode Character 'SECTION SIGN' (U+00A7)\nELEMENTS (use the number in `el`):\n[1] textbox \"Search\" type=search near \"🔍\"\n[2] button \"🔍\" near \"FileFormat.Info » Info » Unicode » Characters » U+00A7\"\n[7] link \"U+00A7\" near \"FileFormat.Info » Info » Unicode » Characters » U+00A7\" href=/info/unicode/char/00a7/index.htm\n[24] link \"UTF-8\" near \"UTF-8 (hex)\" href=../../utf8.htm\nPAGE TEXT:\nFileFormat.Info » Info » Unicode » Characters » U+00A7\nUnicode Character 'SECTION SIGN' (U+00A7)\n§\nU+00A7 browser displa\n…\nLINES THAT SAY \"UTF-8\":\nHow to type in Microsoft Windows\tAlt +00A7\nAlt 0167\nUTF-8 (hex)\t0xC2 0xA7 (c2a7)\nUTF-8 (binary)\t11000010:10100111\nUTF-16 (hex)\t0x00A7 (00a7)\nUTF-16 (decimal)\t167\n(25 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator to find the z-score of raw score 131, population mean 100, and standard deviation 20, to two decimals.",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "allow_sends": true,
+   "values": {
+    "raw score": "131",
+    "population mean": "100",
+    "standard deviation": "20",
+    "decimals": "two"
+   }
+  },
+  "s": 3.02,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.5500\",\"evidence\":\"Z = 1.5500\",\"url\":\"https://www.socscistatistics.com/tests/zscore/calculator/\",\"by\":\"saved route\",\"skill_id\":\"act_d8bf40bc984b0e1b\"}"
+ }
+]

@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the temperature converter to convert 35 degrees Celsius to Fahrenheit",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "values": {
+    "temperature": "35",
+    "from": "Celsius",
+    "to": "Fahrenheit"
+   }
+  },
+  "s": 2.64,
+  "chars": 1588,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6d1a5eb211e3b9d4\"}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[0] img \"Online Conversion\"\n[1] link \"Home\"\n[2] link \"FAQ\"\n[3] link \"Message Forum\" href=http://forum.onlineconversion.com/\n[4] link \"Contact Us\"\n[5] textbox \"what\" near \"Convert what quantity?\"\n[6] combobox \"from\" near \"From:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" near \"Convert what quantity?\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Temperature\"] (48 in all)\n[11] link \"Fun Stuff\"\n[12] link \"Link to Us\"\n[13] link \"Donate\"\n[14] link \"BlueSparks Network\" href=http://www.bluesparks.net/\n[15] link \"Privacy Policy\"\n[16] link \"License\"\n[18] img \"This web site is copy protected against content infringement by Copyscape\"\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "6d1a5eb211e3b9d4",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "35"
+    },
+    {
+     "verb": "choose",
+     "el": 7,
+     "value": "degree Fahrenheit"
+    },
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 1.0,
+  "chars": 1868,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6d1a5eb211e3b9d4\",\"did\":[\"- fill textbox \\\"what\\\" = \\\"35\\\" -> ok\",\"- choose combobox \\\"to\\\" = \\\"degree Fahrenheit\\\" -> ok\",\"- click button \\\"⇒ Convert ⇐\\\" -> ok\"]}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[0] img \"Online Conversion\"\n[1] link \"Home\"\n[2] link \"FAQ\"\n[3] link \"Message Forum\" href=http://forum.onlineconversion.com/\n[4] link \"Contact Us\"\n[5] textbox \"what\" near \"Convert what quantity?\" value=\"35\"\n[6] combobox \"from\" near \"From:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Fahrenheit\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" near \"Convert what quantity?\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\" value=\"35 degree Celsius = 95 degree Fahrenheit\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Temperature\"] (48 in all)\n[11] link \"Fun Stuff\"\n[12] link \"Link to Us\"\n[13] link \"Donate\"\n[14] link \"BlueSparks Network\" href=http://www.bluesparks.net/\n[15] link \"Privacy Policy\"\n[16] link \"License\"\n[18] img \"This web site is copy protected against content infringement by Copyscape\"\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(1 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"answer\": 35 degree Celsius = 95 degree Fahrenheit"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6d1a5eb211e3b9d4",
+   "answer": "95 degree Fahrenheit",
+   "evidence": "Box \"answer\": 35 degree Celsius = 95 degree Fahrenheit"
+  },
+  "s": 0.17,
+  "chars": 214,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"95 degree Fahrenheit\",\"evidence\":\"Box \\\"answer\\\": 35 degree Celsius = 95 degree Fahrenheit\",\"url\":\"https://www.onlineconversion.com/temperature.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

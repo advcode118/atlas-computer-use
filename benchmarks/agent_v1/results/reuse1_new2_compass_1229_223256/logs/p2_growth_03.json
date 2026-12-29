@@ -1,0 +1,65 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate future value of $2,600 with no additions at 6% a year for 15 years, to the cent",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "values": {
+    "principal": "2600",
+    "addition": "0",
+    "rate": "6",
+    "years": "15"
+   },
+   "allow_sends": true
+  },
+  "s": 2.05,
+  "chars": 3283,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"dc175a9e4df5863e\"}\nURL: http://www.moneychimp.com/calculator/compound_interest_calculator.htm\nTITLE: Compound Interest Calculator\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[3] link \"\" href=/\n[4] link \"Home\" href=/\n[5] link \"Compound Interest Calculator\"\n[6] link \"Glossary\"\n[7] link \"Search\"\n[8] link \"Books\"\n[9] textbox \"p\" near \"Current Principal: $\"\n[10] textbox \"c\" near \"Annual Addition: $\"\n[11] textbox \"y\" near \"Years to grow:\"\n[12] textbox \"r\" near \"Interest Rate: %\"\n[13] textbox \"n\" near \"Compound interest time(s) annually\" value=\"1\"\n[14] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"start\" checked\n[15] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"end\" unchecked\n[16] button \"Calculate\" value=\"Calculate\"\n[17] textbox \"fv\" near \"Future Value: $\"\n[18] link \"personal savings plan\"\n[19] link \"long term growth of the stock market\"\n[20] link \"effects of inflation\"\n[21] link \"importance of paying down your debt\"\n[24] link \"formula with annual additions\" href=/articles/finworks/fmbasinv.htm\n[30] link \"Present Value\" href=present_value_calculator.htm\n[38] link \"more\"\n[47] link \"Calculate My Retirement Savings\" href=http://related.trendyinsights.net/search.cfm?ule=2977&&lgplp=jf75EJ%3AQNQMzJBkj&prvep=g4ztEd5Gptti63 in frame \"_mN_main_1798583615856838958\"\nPAGE TEXT:\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development.With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1764 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing.Your preferences will apply to this website only and will be stored in IABGPP_HDR_GppString cookie for 13 months. You can change your preferences or withdraw your consent at any time by returning to this site\n…(further down)\nCurrent Principal: $\nAnnual Addition: $\nYears to grow:\nInterest Rate: %\nCompound interest time(s) annually\nMake additions at start end of each compounding period\nResults\nFuture Value: $\nCompound Interest Formula\n…(further down)\nSee How Finance Works for the compound interest formula, (or the advanced formula with annual additions), as well as a calculator for periodic and continuous compounding.\nIf you'd like to know how to estimate compound interest, see the article on The Rule of 72.\n(Also compare simple interest.)\nCompound Interest\nPresent Value\nReturn Rate / CAGR\nAnnuity\n…(further down)\n3.\nCalculate My Retirement Savings\n4.\nAnnuity Calculator\n…(more text below)\n(25 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "dc175a9e4df5863e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "2600"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "0"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "15"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "6"
+    },
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 4.9,
+  "chars": 2965,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"dc175a9e4df5863e\",\"did\":[\"- fill textbox \\\"p\\\" = \\\"2600\\\" -> ok\",\"- fill textbox \\\"c\\\" = \\\"0\\\" -> ok\",\"- fill textbox \\\"y\\\" = \\\"15\\\" -> ok\",\"- fill textbox \\\"r\\\" = \\\"6\\\" -> ok\",\"- click button \\\"AGREE\\\" -> ok (it lay over the page)\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: http://www.moneychimp.com/calculator/compound_interest_calculator.htm\nTITLE: Compound Interest Calculator\nELEMENTS (use the number in `el`):\n[0] link \"\" href=/\n[1] link \"Home\" href=/\n[2] link \"Compound Interest Calculator\"\n[3] link \"Glossary\"\n[4] link \"Search\"\n[5] link \"Books\"\n[6] textbox \"p\" near \"Current Principal: $\" value=\"2,600.00\"\n[7] textbox \"c\" near \"Annual Addition: $\" value=\"0.00\"\n[8] textbox \"y\" near \"Years to grow:\" value=\"15\"\n[9] textbox \"r\" near \"Interest Rate: %\" value=\"6\"\n[10] textbox \"n\" near \"Compound interest time(s) annually\" value=\"1\"\n[11] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"start\" checked\n[12] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"end\" unchecked\n[13] button \"Calculate\" value=\"Calculate\"\n[14] textbox \"fv\" near \"Future Value: $\" value=\"6,231.05\"\n[15] link \"personal savings plan\"\n[16] link \"long term growth of the stock market\"\n[17] link \"effects of inflation\"\n[18] link \"importance of paying down your debt\"\n[21] link \"formula with annual additions\" href=/articles/finworks/fmbasinv.htm\n[27] link \"Present Value\" href=present_value_calculator.htm\n[35] link \"more\"\n[44] link \"Calculate My Retirement Savings\" href=http://related.trendyinsights.net/search.cfm?ule=2977&&lgplp=jf75EJ%3AQNQMzJBkj&prvep=g4ztEd5Gptti63 in frame \"_mN_main_1798583615856838958\"\nPAGE TEXT:\nCompound Interest Calculator\nInputs\nCurrent Principal:\t$\t\nAnnual Addition:\t$\t\nYears to grow:\t \t\nInterest Rate:\t \t %\nCompound interest  time(s) annually\nMake additions at  start  end of each compounding period\nResults\nFuture Value:\t$\t\nCompound Interest Formula\nCompound interest - meaning that the interest you earn each year is added to your principal, so that the balance doesn't merely grow, it grows at an increasing rate - is one of the most useful concepts in finance. It is the basis of everything from a personal savings plan to the long term growth of the stock market. It also accounts for the effects of inflation, and the importance of paying down your debt.\nSee How Finance Works for the compound interest formula, (or the advanced formula with annual additions), as well as a calculator for periodic and continuous compounding.\nIf you'd like to know how to estimate compound interest, see the article on The Rule of 72.\n(Also compare simple interest.)\nCompound Interest\nPresent Value\nRet\n…(further down)\n3.\nCalculate My Retirement Savings\n4.\nAnnuity Calculator\n…(more text below)\n(25 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"p\": 2,600.00\nBox \"c\": 0.00\nBox \"n\": 1\nBox \"fv\": 6,231.05"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "dc175a9e4df5863e",
+   "answer": "6,231.05",
+   "evidence": "Box \"fv\": 6,231.05"
+  },
+  "s": 0.31,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6,231.05\",\"evidence\":\"Box \\\"fv\\\": 6,231.05\",\"url\":\"http://www.moneychimp.com/calculator/compound_interest_calculator.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

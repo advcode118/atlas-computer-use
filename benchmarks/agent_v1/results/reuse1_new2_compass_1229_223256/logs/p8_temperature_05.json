@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many degrees Celsius is 113 degrees Fahrenheit?",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "values": {
+    "amount": "113",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   },
+   "allow_sends": true
+  },
+  "s": 1.25,
+  "chars": 1846,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ed39e78585e7df15\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (fill textbox \\\"what\\\" = \\\"{amount}\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[0] img \"Online Conversion\"\n[1] link \"Home\"\n[2] link \"FAQ\"\n[3] link \"Message Forum\" href=http://forum.onlineconversion.com/\n[4] link \"Contact Us\"\n[5] textbox \"what\" near \"Convert what quantity?\"\n[6] combobox \"from\" near \"From:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Select One...\", \"----------\", \"Home\", \"Search\", \"Forums\", \"FAQ\"] (48 in all)\n[11] link \"Fun Stuff\"\n[12] link \"Link to Us\"\n[13] link \"Donate\"\n[14] link \"BlueSparks Network\" href=http://www.bluesparks.net/\n[15] link \"Privacy Policy\"\n[16] link \"License\"\n[18] img \"This web site is copy protected against content infringement by Copyscape\"\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ed39e78585e7df15",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "113"
+    },
+    {
+     "verb": "choose",
+     "el": 6,
+     "value": "degree Fahrenheit"
+    },
+    {
+     "verb": "choose",
+     "el": 7,
+     "value": "degree Celsius"
+    },
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 1.28,
+  "chars": 1949,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ed39e78585e7df15\",\"did\":[\"- fill textbox \\\"what\\\" = \\\"113\\\" -> ok\",\"- choose combobox \\\"from\\\" = \\\"degree Fahrenheit\\\" -> ok\",\"- choose combobox \\\"to\\\" = \\\"degree Celsius\\\" -> ok\",\"- click button \\\"⇒ Convert ⇐\\\" -> ok\"]}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[0] img \"Online Conversion\"\n[1] link \"Home\"\n[2] link \"FAQ\"\n[3] link \"Message Forum\" href=http://forum.onlineconversion.com/\n[4] link \"Contact Us\"\n[5] textbox \"what\" near \"Convert what quantity?\" value=\"113\"\n[6] combobox \"from\" near \"From:\" value=\"degree Fahrenheit\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\" value=\"113 degree Fahrenheit = 45 degree Celsius\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Select One...\", \"----------\", \"Home\", \"Search\", \"Forums\", \"FAQ\"] (48 in all)\n[11] link \"Fun Stuff\"\n[12] link \"Link to Us\"\n[13] link \"Donate\"\n[14] link \"BlueSparks Network\" href=http://www.bluesparks.net/\n[15] link \"Privacy Policy\"\n[16] link \"License\"\n[18] img \"This web site is copy protected against content infringement by Copyscape\"\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(1 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"answer\": 113 degree Fahrenheit = 45 degree Celsius"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ed39e78585e7df15",
+   "answer": "45 degree Celsius",
+   "evidence": "Box \"answer\": 113 degree Fahrenheit = 45 degree Celsius"
+  },
+  "s": 0.24,
+  "chars": 212,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"45 degree Celsius\",\"evidence\":\"Box \\\"answer\\\": 113 degree Fahrenheit = 45 degree Celsius\",\"url\":\"https://www.onlineconversion.com/temperature.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

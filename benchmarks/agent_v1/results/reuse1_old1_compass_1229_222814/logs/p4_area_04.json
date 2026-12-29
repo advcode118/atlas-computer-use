@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "room is 5.8 m by 3.5 m, area in m2?",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "values": {
+    "length": "5.8",
+    "width": "3.5",
+    "length unit": "m",
+    "width unit": "m",
+    "area unit": "m2"
+   }
+  },
+  "s": 1.09,
+  "chars": 4298,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4802e4e57e150efb\"}\nURL: https://www.sensorsone.com/length-and-width-to-area-calculator/\nTITLE: Length & Width to Area Calculator\nELEMENTS (use the number in `el`):\n[3] link \"?\" near \"Area Dimensions [?]\"\n[4] textbox \"Enter length\" type=number near \"Length (L)\"\n[5] button \"mm\"\n[6] button \"cm\"\n[7] button \"in\"\n[8] button \"ft\"\n[9] button \"m\"\n[10] button \"⟳\"\n[11] combobox \"LengthUnit\" value=\"Select length unit\" options=[\"Select length unit\", \"millimetres (mm)\", \"centimetres (cm)\", \"inches (in)\", \"feet (ft)\", \"yards (yd)\"] (44 in all)\n[12] textbox \"Enter width\" type=number near \"Width (W)\"\n[13] combobox \"WidthUnit\" value=\"Select width unit\" options=[\"Select width unit\", \"millimetres (mm)\", \"centimetres (cm)\", \"inches (in)\", \"feet (ft)\", \"yards (yd)\"] (44 in all)\n[15] textbox \"Answer shows here\" near \"Area (A)\" value=\"Waiting for valid input...\"\n[16] button \"mm²\"\n[17] button \"cm²\"\n[18] button \"in²\"\n[19] button \"ft²\"\n[20] button \"m²\"\n[21] button \"ac\"\n[22] button \"ha\"\n[23] combobox \"AreaUnit\" value=\"Select area unit\" options=[\"Select area unit\"] (55 in all)\n[24] button \"Save Settings\" value=\"Save Settings\"\n[25] link \"clear settings\" href=/length-and-width-to-area-calculator/\n[26] button \"L\" near \"Click save settings to reload page with unique web page addr\" value=\"L\"\n[27] button \"W\" near \"Click save settings to reload page with unique web page addr\" value=\"W\"\n[28] link \"Area to length or width Calculator\" near \"Convert an area to different units\"\n[29] link \"Convert an area to different units\" near \"Area to length or width Calculator\" href=/area-converter/\n[30] link \"LxW and amount per unit area to total amount\" near \"Area to length or width Calculator\" href=/length-width-and-amount-per-unit-area-to-amount-calculator/\n[31] link \"Area and amount per unit area to total amount\" near \"Area to length or width Calculator\" href=/area-and-amount-per-unit-area-to-amount-calculator/\n[32] link \"Amount per unit of area converter\" near \"Area to length or width Calculator\" href=/amount-per-unit-area-converter/\n[34] link \"Length and distance converter\" near \"Area to length or width Calculator\" href=/length-converter/\n[36] button \"Contents\"\n[37] link \"Toggle Table of Content\"\n[38] link \"Unit Converters\"\n[58] button \"Send Feedback\" near \"Please provide feedback on using this Length & Width to Area\" value=\"Send Feedback\"\nPAGE TEXT:\nSkip to primary navigation\nSkip to main content\nSkip to primary sidebar\nLength & Width to Area Calculator\nArea Dimensions [?]\nLength (L)\t\nmm cm in ft m ⟳ \nWidth (W)\t\nCalculate Area [?]\nArea (A)\t\nmm² cm² in² ft² m² ac ha \nClick save settings to reload page with unique web page address for bookmarking and sharing the current tool settings\n✕ clear settings\nFlip tool with current settings and calculate length or width\nRelated Tools\nArea to length or width Calculator\nConvert an area to different units\nLxW and amount per unit area to total amount\nArea and amount per unit area to total amount\nAmount per unit of area converter\nCircle diameter to area calculator\nLength and distance converter\nCalculate volume capacity from length, width and height\nContents\nUser Guide\nThis tool will calculate the area of a rectangle from the dimensions of length and width. No manual conversion is necessary for length, width and area units, which can all be selected independently. The calculator will take care of \n…(further down)\nWarehouse storage floor area capacity.\nFreezer or chiller room floor area capacity.\nFloor area from room dimensions in mixed measurement units\nFeed, weed, seed or fertilizer area coverage for a field or garden from distance between corners\nPaint, wallpaper or tile area coverage from wall, ceiling or floor, width & height dimensions\n…(further down)\nNumber of building plots of a length and width are possible on an area of land in hectares or acres.\nFloor, wall or ceiling area of a reception room, lounge, kitchen, living room, dining room, hallway, staircase, bedroom, bathroom, toilet, study, tv room, garage cellar or a basement storage room.\nHow much space furniture will take up in a room.\nRoom areas from the dimensions on a house plan.\nPatio border area to cover with gravel.\nFloorspace sq area of a workshop.\n…(more text below)\n(30 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4802e4e57e150efb",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 4,
+     "value": "5.8"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "3.5"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    },
+    {
+     "verb": "click",
+     "el": 20
+    }
+   ]
+  },
+  "s": 1.5,
+  "chars": 2064,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4802e4e57e150efb\",\"did\":[\"- fill textbox \\\"Enter length\\\" = \\\"5.8\\\" -> ok\",\"- fill textbox \\\"Enter width\\\" = \\\"3.5\\\" -> ok\",\"- click button \\\"m\\\" -> ok\",\"- click button \\\"m²\\\" -> ok\"]}\nURL: https://www.sensorsone.com/length-and-width-to-area-calculator/\nTITLE: Length & Width to Area Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: TITLE: Length & Width to Area Calculator\n+ VISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): canvas \"LengthWidthAreaDrawing\" rect=(289,1157,300x350)\nafter: [3] link \"?\" near \"Area Dimensions [?]\"\n- [4] textbox \"Enter length\" type=number near \"Length (L)\"\n+ [4] textbox \"Enter length\" type=number near \"Length (L)\" value=\"5.8\"\nafter: [10] button \"⟳\"\n- [11] combobox \"LengthUnit\" value=\"Select length unit\" options=[\"Select length unit\", \"millimetres (mm)\", \"centimetres (cm)\", \"inches (in)\", \"feet (ft)\", \"yards (yd)\"] (44 in all)\n- [12] textbox \"Enter width\" type=number near \"Width (W)\"\n- [13] combobox \"WidthUnit\" value=\"Select width unit\" options=[\"Select width unit\", \"millimetres (mm)\", \"centimetres (cm)\", \"inches (in)\", \"feet (ft)\", \"yards (yd)\"] (44 in all)\n- [15] textbox \"Answer shows here\" near \"Area (A)\" value=\"Waiting for valid input...\"\n+ [11] combobox \"LengthUnit\" value=\"metres (m)\" options=[\"Select length unit\", \"millimetres (mm)\", \"centimetres (cm)\", \"inches (in)\", \"feet (ft)\", \"yards (yd)\"] (44 in all)\n+ [12] textbox \"Enter width\" type=number near \"Width (W)\" value=\"3.5\"\n+ [13] combobox \"WidthUnit\" value=\"metres (m)\" options=[\"Select width unit\", \"millimetres (mm)\", \"centimetres (cm)\", \"inches (in)\", \"feet (ft)\", \"yards (yd)\"] (44 in all)\n+ [15] textbox \"Answer shows here\" near \"Area (A)\" value=\"20.3\"\nafter: [22] button \"ha\"\n- [23] combobox \"AreaUnit\" value=\"Select area unit\" options=[\"Select area unit\"] (55 in all)\n+ [23] combobox \"AreaUnit\" value=\"sq metres (m²)\" options=[\"Select area unit\"] (55 in all)\nNEW ON THE PAGE:\nBox \"Answer shows here\": 20.3"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4802e4e57e150efb",
+   "answer": "20.3",
+   "evidence": "Box \"Answer shows here\": 20.3"
+  },
+  "s": 0.37,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"20.3\",\"evidence\":\"Box \\\"Answer shows here\\\": 20.3\",\"url\":\"https://www.sensorsone.com/length-and-width-to-area-calculator/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

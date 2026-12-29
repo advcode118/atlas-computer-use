@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the loan payment calculator: what is the monthly payment on a $23,500 loan at 6.1% interest over 5 years?",
+   "start_url": "https://pigly.com/loan/",
+   "values": {
+    "amount": "23,500",
+    "interest": "6.1",
+    "years": "5"
+   },
+   "allow_sends": true
+  },
+  "s": 3.44,
+  "chars": 171,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$455.41\",\"evidence\":\"Box \\\"moPmt\\\": $455.41\",\"url\":\"https://pigly.com/loan/\",\"by\":\"saved route\",\"skill_id\":\"act_2423e39ba2222ad6\"}"
+ }
+]

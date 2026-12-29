@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "silver melting point in C?",
+   "start_url": "https://www.periodic-table.org/",
+   "values": {
+    "element": "silver",
+    "unit": "C"
+   },
+   "look": "Silver"
+  },
+  "s": 5.34,
+  "chars": 650,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6cb4d2c62e4da0ef\"}\nURL: https://www.periodic-table.org/\nTITLE: Periodic Table of Elements\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Continue with Recommended Cookies\" in dialog\n[15] link \"Melting Points\" href=/melting-point-of-chemical-elements/\n[16] link \"Boiling Points\" href=/boiling-point-of-chemical-elements/\nPAGE TEXT:\nSkip to content\nPeriodic Tables\nAll Properties\nAtomic Numbers\nAtomic Masses\nAtomic Radii\nDensities\nElectron Configuratio\n…\nLINES THAT SAY \"Silver\":\n47\nAg\nSilver\nTransition metals\n48\n(156 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "6cb4d2c62e4da0ef",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 1
+    },
+    {
+     "verb": "click",
+     "el": 15
+    }
+   ]
+  },
+  "s": 8.12,
+  "chars": 1029,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6cb4d2c62e4da0ef\",\"did\":[\"- click button \\\"Continue with Recommended Cookies\\\" -> ok\",\"- click link \\\"Melting Points\\\" -> ok\"]}\nURL: https://material-properties.org/melting-point-of-chemical-elements/\nTITLE: Melting Point of Chemical Elements - Material Properties\nELEMENTS (use the number in `el`):\n[7] button \"57-71 Lanthanoids\"\n[8] button \"87 Fr Francium 300 K\"\n[9] button \"89-103 Actinoids\"\n[10] button \"93 Np Neptunium 917 K\"\n[12] link \"Melting Point Depression\" near \"See also: Melting Point Depression\"\n[13] link \"melting-and-boiling-point-chemical-elements-chart\" href=/wp-content/uploads/2019/07/melting-and-boiling-point-chemical-elemen\n[114] button \"Manage Settings\" in dialog\n[115] button \"Continue with Recommended Cookies\" in dialog\nPAGE TEXT:\nLoading [MathJax]/extensions/MathZoom.js\n FACEBOOK\n INSTAGRAM\n YOUTUBE\n TWITTER\nSkip to content\nMain Menu\nMelting Point \n…\nLINES THAT SAY \"Silver\":\n47\nAg\nSilver\n1234.9 K\n48\n(110 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6cb4d2c62e4da0ef",
+   "answer": "1234.9 K",
+   "evidence": "1234.9 K"
+  },
+  "s": 0.27,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1234.9 K\",\"evidence\":\"1234.9 K\",\"url\":\"https://material-properties.org/melting-point-of-chemical-elements/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

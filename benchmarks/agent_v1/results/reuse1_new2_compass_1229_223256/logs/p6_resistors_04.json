@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "15 and 60 ohm in parallel = ? ohm",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "values": {
+    "first": "15",
+    "second": "60"
+   },
+   "allow_sends": true
+  },
+  "s": 3.15,
+  "chars": 406,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"12\",\"answers\":\"Use the calculator to find the resistance in ohms of a 15 ohm and a 60 ohm resistor in parallel\",\"evidence\":\"Box \\\"r11\\\": 12\",\"url\":\"https://www.1728.org/resistrs.htm\",\"by\":\"saved route\",\"skill_id\":\"act_2e2cbbb62f7ba307\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

@@ -996,6 +996,9 @@ def _lines(text: str) -> list[str]:
 
 def _own_marks(shown: str, typed: str) -> bool:
     """Is it what was typed, with the box's own marks put in: "(202) 555-0143", "+1 202 555 0143", "$12,500"?"""
+    amount = [re.fullmatch(r"[$\u20ac\u00a3]?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?%?", _low(x)) for x in (shown, typed)]
+    if all(amount) and all(len(m[2] or "") < 3 for m in amount):  # "7,500.00" for "7500", never "75.00"; "12.500" may be 12500
+        return len({(int(m[1].replace(",", "")), (m[2] or "").rstrip("0")) for m in amount}) == 1
     a, b = (re.sub(r"[\W_]+", "", _low(x)) for x in (shown, typed))
     return bool(b) and (a == b or a.isdigit() and b.isdigit() and int(a) == int(b) or len(b) > 6 and a.endswith(b) and len(a) - len(b) < 4)
 

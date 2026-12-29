@@ -1,0 +1,68 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 220 Celsius to Fahrenheit",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "values": {
+    "temperature": "220",
+    "from": "Celsius",
+    "to": "Fahrenheit"
+   }
+  },
+  "s": 1.19,
+  "chars": 1910,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e93f43f143b7c77d\",\"saved_routes\":[{\"skill_id\":\"act_63877a9b52521ba3\",\"task\":\"Use the converter to convert {number} degrees Celsius to {to}\",\"params\":[\"number\",\"to\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[0] img \"Online Conversion\"\n[1] link \"Home\"\n[2] link \"FAQ\"\n[3] link \"Message Forum\" href=http://forum.onlineconversion.com/\n[4] link \"Contact Us\"\n[5] textbox \"what\" near \"Convert what quantity?\"\n[6] combobox \"from\" near \"From:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" near \"Convert what quantity?\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Select One...\", \"----------\", \"Home\", \"Search\", \"Forums\", \"FAQ\"] (48 in all)\n[11] link \"Fun Stuff\"\n[12] link \"Link to Us\"\n[13] link \"Donate\"\n[14] link \"BlueSparks Network\" href=http://www.bluesparks.net/\n[15] link \"Privacy Policy\"\n[16] link \"License\"\n[18] img \"This web site is copy protected against content infringement by Copyscape\"\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter to convert 220 degrees Celsius to Fahrenheit",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "skill_id": "act_63877a9b52521ba3",
+   "values": {
+    "number": "220",
+    "to": "degree Fahrenheit"
+   }
+  },
+  "s": 0.0,
+  "chars": 268,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"that route does not fit this task: every one of its params needs a value copied word for word from the task, and one that starts on the page of a thing needs that page as start_url (skill_id=\\\"new\\\" starts without a saved route)\"}"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e93f43f143b7c77d",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "220"
+    },
+    {
+     "verb": "choose",
+     "el": 7,
+     "value": "degree Fahrenheit"
+    },
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 0.89,
+  "chars": 1925,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e93f43f143b7c77d\",\"did\":[\"- fill textbox \\\"what\\\" = \\\"220\\\" -> ok\",\"- choose combobox \\\"to\\\" = \\\"degree Fahrenheit\\\" -> ok\",\"- click button \\\"⇒ Convert ⇐\\\" -> ok\"]}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[0] img \"Online Conversion\"\n[1] link \"Home\"\n[2] link \"FAQ\"\n[3] link \"Message Forum\" href=http://forum.onlineconversion.com/\n[4] link \"Contact Us\"\n[5] textbox \"what\" near \"Convert what quantity?\" value=\"220\"\n[6] combobox \"from\" near \"From:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Fahrenheit\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" near \"Convert what quantity?\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\" value=\"220 degree Celsius = 428 degree Fahrenheit\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Select One...\", \"----------\", \"Home\", \"Search\", \"Forums\", \"FAQ\"] (48 in all)\n[11] link \"Fun Stuff\"\n[12] link \"Link to Us\"\n[13] link \"Donate\"\n[14] link \"BlueSparks Network\" href=http://www.bluesparks.net/\n[15] link \"Privacy Policy\"\n[16] link \"License\"\n[18] img \"This web site is copy protected against content infringement by Copyscape\"\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(1 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"answer\": 220 degree Celsius = 428 degree Fahrenheit"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e93f43f143b7c77d",
+   "answer": "428 degree Fahrenheit",
+   "evidence": "Box \"answer\": 220 degree Celsius = 428 degree Fahrenheit"
+  },
+  "s": 0.14,
+  "chars": 217,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"428 degree Fahrenheit\",\"evidence\":\"Box \\\"answer\\\": 220 degree Celsius = 428 degree Fahrenheit\",\"url\":\"https://www.onlineconversion.com/temperature.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

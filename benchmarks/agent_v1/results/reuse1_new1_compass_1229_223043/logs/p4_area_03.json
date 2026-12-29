@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate area in square metres for 23 metres by 8.6 metres",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "values": {
+    "length": "23",
+    "width": "8.6",
+    "unit": "metres",
+    "area unit": "square metres"
+   }
+  },
+  "s": 2.81,
+  "chars": 459,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"197.8\",\"answers\":\"Use the calculator to find the area in square metres of a floor 23 metres long and 8.6 metres wide\",\"evidence\":\"Box \\\"Answer shows here\\\": 197.8\",\"url\":\"https://www.sensorsone.com/length-and-width-to-area-calculator/\",\"by\":\"saved route\",\"skill_id\":\"act_fc0f37302215c0ee\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

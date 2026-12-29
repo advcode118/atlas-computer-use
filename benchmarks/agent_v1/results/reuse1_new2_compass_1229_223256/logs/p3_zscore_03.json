@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate z-score for Mia with mean 64, standard deviation 5 and score 73",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "values": {
+    "mean": "64",
+    "sd": "5",
+    "score": "73",
+    "name": "Mia"
+   },
+   "allow_sends": true
+  },
+  "s": 1.42,
+  "chars": 2031,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f962159d23b6ca02\",\"saved_routes\":[{\"skill_id\":\"act_c777558958f876ed\",\"task\":\"Use the calculator to find the z-score of a raw score of {raw_score} with a population mean of {population_mean} and a standard deviation of {standard_deviation}, to two decimals.\",\"params\":[\"population_mean\",\"raw_score\",\"standard_deviation\"],\"here\":false},{\"skill_id\":\"act_ad18afae8060c6bd\",\"task\":\"Use calculator for z-score of raw score {raw}, population mean {mean}, standard deviation {sd}, two decimals\",\"params\":[\"mean\",\"raw\",\"sd\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.socscistatistics.com/tests/zscore/calculator/\nTITLE: Z-Score Calculator | Social Science Statistics | Social Science Statistics\nELEMENTS (use the number in `el`):\n[1] link \"Home\"\n[8] link \"← Back\" near \"Z-Score Calculator\" href=/tests/zscore/\n[9] textbox \"Raw Score (X)\" type=number near \"Population Mean (μ)\"\n[10] textbox \"Population Mean (μ)\" type=number near \"Raw Score (X)\"\n[11] textbox \"Population SD (σ)\" type=number near \"Raw Score (X)\"\n[12] button \"Calculate Z\"\n[13] button \"Reset\" near \"Calculate Z\"\n[14] link \"Download the Think Again iPhone app on the App Store\" href=https://apps.apple.com/app/think-again/id6755461521\n[15] link \"T-Test Calculator\"\n[16] link \"ANOVA Calculator\"\n[17] link \"Chi-Square Test\"\n[18] link \"Pearson Correlation\"\n[19] link \"Start Wizard →\"\nPAGE TEXT:\n← Back\nZ-Score Calculator\nCalculate Z-score from raw score, population mean, and standard deviation.\nRaw Score (X)\nPopulation Mean (μ)\nPopulation SD (σ)\nCalculate Z\nReset\nQuick Links\nT-Test Calculator\nANOVA Calculator\nChi-Square Test\nPearson Correlation\nFree statistical calculators for students and researchers in the social sciences. No registration required.\nNot sure which test?\nLet our wizard help you choose the right statistical test.\nStart Wizard →\nOther Calculators By Our Team:\n(14 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f962159d23b6ca02",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "73"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "64"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "5"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.39,
+  "chars": 1738,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f962159d23b6ca02\",\"did\":[\"- fill textbox \\\"Raw Score (X)\\\" = \\\"73\\\" -> ok\",\"- fill textbox \\\"Population Mean (μ)\\\" = \\\"64\\\" -> ok\",\"- fill textbox \\\"Population SD (σ)\\\" = \\\"5\\\" -> ok\",\"- click button \\\"Calculate Z\\\" -> ok\"]}\nURL: https://www.socscistatistics.com/tests/zscore/calculator/\nTITLE: Z-Score Calculator | Social Science Statistics | Social Science Statistics\nELEMENTS (use the number in `el`):\n[1] link \"Home\"\n[8] link \"← Back\" near \"Z-Score Calculator\" href=/tests/zscore/\n[9] textbox \"Raw Score (X)\" type=number near \"Population Mean (μ)\" value=\"73\"\n[10] textbox \"Population Mean (μ)\" type=number near \"Raw Score (X)\" value=\"64\"\n[11] textbox \"Population SD (σ)\" type=number near \"Raw Score (X)\" value=\"5\"\n[12] button \"Calculate Z\"\n[13] button \"Reset\" near \"Calculate Z\"\n[14] link \"Download the Think Again iPhone app on the App Store\" href=https://apps.apple.com/app/think-again/id6755461521\n[15] link \"T-Test Calculator\"\n[16] link \"ANOVA Calculator\"\n[17] link \"Chi-Square Test\"\n[18] link \"Pearson Correlation\"\n[19] link \"Start Wizard →\"\nPAGE TEXT:\n← Back\nZ-Score Calculator\nCalculate Z-score from raw score, population mean, and standard deviation.\nRaw Score (X)\nPopulation Mean (μ)\nPopulation SD (σ)\nCalculate Z\nReset\nResults\nZ = 1.8000\nPercentile: 96.41%\nP-Values\nSmaller-tail:\n0.035930\nTwo-tailed:\n0.071861\nQuick Links\nT-Test Calculator\nANOVA Calculator\nChi-Square Test\nPearson Correlation\nFree statistical calculators for students and researchers in the social sciences. No registration required.\nNot sure which test?\nLet our wizard help you choose the right statistical test.\nStart Wizard →\nOther Calculators By Our Team:\n(14 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f962159d23b6ca02",
+   "answer": "1.8000",
+   "evidence": "Z = 1.8000"
+  },
+  "s": 0.26,
+  "chars": 163,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.8000\",\"evidence\":\"Z = 1.8000\",\"url\":\"https://www.socscistatistics.com/tests/zscore/calculator/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

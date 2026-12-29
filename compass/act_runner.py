@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
-from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
+from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, registrable, squash
 from compass import choose, sessions, several
 from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
@@ -2357,9 +2357,9 @@ class ActionRunner:
         elif (skill.get("answer") or {}).get("kind") == "fact":
             lines.append("All its steps passed. It was saved for another question about the same page.")
         else:
-            lines.append("All its steps passed, but the result it expected is not on the page.")
+            lines.append("All its steps passed, but its result is not where it stood. If this page answers the task, tell the user; act_done is only needed to save it again.")
         lines += [f"Noted with keep: {k['name']} = {k['answer']}" for k in tab.kept]
-        lines.append("Do not repeat what is already done. Carry on from the page as it is now.")
+        lines.append("Do not repeat what is already done." + ("" if "tell the user" in lines[-1] else " Carry on from the page as it is now."))
         return "\n".join(lines)
 
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
@@ -3667,6 +3667,9 @@ class ActionRunner:
                 step["sends"] = True
                 if row.get("asks") and not row.get("commits"):
                     step["asks"] = True
+                own = registrable(urlsplit(row.get("url_before") or url).hostname or "")
+                if isinstance(row["sends"], list) and all(registrable(urlsplit(x.partition(" ")[2]).hostname or "") not in ("", own) for x in row["sends"]):
+                    step["away"] = True  # adverts and counters: a replay that may not send drops what goes to another site
             if row.get("commits"):
                 step["commits"] = row["commits"]
             steps.append(step)

@@ -1,0 +1,15 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the official Unicode name of U+266B",
+   "start_url": "https://www.fileformat.info/info/unicode/char/266b/index.htm",
+   "values": {
+    "code": "U+266B"
+   }
+  },
+  "s": 1.72,
+  "chars": 2414,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fca1e51012d960c7\"}\nURL: https://www.fileformat.info/info/unicode/char/266b/index.htm\nTITLE: Unicode Character 'BEAMED EIGHTH NOTES' (U+266B)\nELEMENTS (use the number in `el`):\n[0] link \"\" href=/index.htm\n[1] textbox \"Search\" type=search near \"🔍\"\n[2] button \"🔍\" near \"FileFormat.Info » Info » Unicode » Characters » U+266B\"\n[5] link \"Unicode\" near \"FileFormat.Info » Info » Unicode » Characters » U+266B\" href=/info/unicode/index.htm\n[7] link \"U+266B\" near \"FileFormat.Info » Info » Unicode » Characters » U+266B\" href=/info/unicode/char/266b/index.htm\n[8] link \"previous character\" near \"Unicode Character 'BEAMED EIGHTH NOTES' (U+266B)\"\n[9] link \"next character\" near \"Unicode Character 'BEAMED EIGHTH NOTES' (U+266B)\"\n[10] link \"Browser Test Page\" near \"U+266B browser display\"\n[11] img \"image of Unicode Character 'BEAMED EIGHTH NOTES' (U+266B)\" near \"Raster image of U+266B\"\n[12] link \"SVG\" href=/info/unicode/char/266b/beamed_eighth_notes.svg\n[13] link \"Font support\"\n[22] link \"Unicode 1.1.0 (June, 1993)\" near \"Version Unicode 1.1.0 (June, 1993)\" href=/info/unicode/version/1.1/index.htm\n[24] link \"UTF-8\"\nPAGE TEXT:\nFileFormat.Info » Info » Unicode » Characters » U+266B\nUnicode Character 'BEAMED EIGHTH NOTES' (U+266B)\n♫\nU+266B browser display\nBEAMED EIGHTH NOTES\nBrowser Test Page\nRaster image of U+266B\nBEAMED EIGHTH NOTES\nSVG Font support\nUnicode Data\nName\tBEAMED EIGHTH NOTES\nBlock\tMiscellaneous Symbols\nCategory\tSymbol, Other [So]\nScript\tCommon (Zyyy)\nCombine\t0\nBIDI\tOther Neutrals [ON]\nOld name\tBARRED EIGHTH NOTES\nIndex entries\tBEAMED EIGHTH NOTES\nbeamed quavers\nEIGHTH NOTES, BEAMED\nNOTES, BEAMED EIGHTH\nquavers, beamed\nComments\tFormal Alias: beamed quavers\nSee Also\tbeamed descending musical notes U+1F39D\nmultiple musical notes U+1F3B6\nVersion\tUnicode 1.1.0 (June, 1993)\nEncodings\nHTML Entity (decimal)\t&#9835;\nHTML Entity (hex)\t&#x266b;\nHow to type in Microsoft Windows\tAlt +266B\nUTF-8 (hex)\t0xE2 0x99 0xAB (e299ab)\nUTF-8 (binary)\t11100010:10011001:10101011\nUTF-16 (hex)\t0x266B (266b)\nUTF-16 (decimal)\t9,835\nUTF-32 (hex)\t0x0000266B (266b)\nUTF-32 (decimal)\t9,835\nC/C++/Java source code\t\"\\u266B\"\nPython sou\n…(further down)\nstring.toLowerCase() ♫\nCharacter.UnicodeBlock MISCELLANEOUS_SYMBOLS\nCharacter.charCount() 1\nCharacter.getDirectionality() DIRECTIONALITY_OTHER_NEUTRALS [13]\n…(more text below)\n(16 more elements/text omitted; use look or steps=[])"
+ }
+]

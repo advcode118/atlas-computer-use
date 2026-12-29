@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "silver melting point in C?",
+   "start_url": "https://www.periodic-table.org/silver-melting-point/",
+   "values": {
+    "element": "silver",
+    "unit": "C"
+   },
+   "look": "Melting Point"
+  },
+  "s": 4.61,
+  "chars": 2369,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4391e8a2c282032d\"}\nURL: https://www.periodic-table.org/silver-melting-point/\nTITLE: Silver - Melting Point\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Continue with Recommended Cookies\" in dialog\n[134] link \"Silver\" near \"Element Silver\" href=/Silver-periodic-table/\n[135] link \"Melting Point\" near \"Melting Point 961.78 °C\" href=/Silver-melting-point/\n[136] link \"Boiling Point\" near \"Boiling Point 2162 °C\" href=/Silver-boiling-point/\n[137] link \"Melting Point Depression\" near \"See also: Melting Point Depression\"\n[138] link \"Arsenic - Melting Point\" near \"Molybdenum - Melting Point\"\n[139] link \"Polonium - Melting Point\" near \"Molybdenum - Melting Point\"\n[156] link \"Melting Point\" near \"Categories\" href=/category/melting-point/\nPAGE TEXT:\nSkip to content\nPeriodic Tables\nAll Properties\nAtomic Numbers\nAtomic Masses\nAtomic Radii\nDensities\nElectron Configuratio\n…\nLINES THAT SAY \"Melting Point\":\nIonization Energies\nThermal Conductivities\nMelting Points\nBoiling Points\nHeat Capacities\n…\nDisclaimer\nTest – Table\nSilver – Melting Point\n2020-11-17 by Nick Connor\nElement\tSilver\n…\nDiscovery\tunknown\nDiscoverer\tunknown\nMelting Point\t961.78 °C\nBoiling Point\t2162 °C\nTh. Conductivity\t430 W/m K\n…\n© 2019 periodic-table.org / see also\nwww.nuclear-power.net\nSilver – Melting Point\nMelting point of Silver is 961.78°C.\nNote that, these points are associated with the standard atmospheric pressure.\nIn general, melting is a phase change of a substance from the solid to the liquid phase. The melting point of a substance is the temperature at which this phase change occurs. The melting point also defines a condition in which the solid and liquid can exist in equilibrium. Adding a heat will convert the solid into a liquid with no temperature change. At the melting point the two phases of a subst\nSee also: Melting Point Depression\nThe first theory explaining mechanism of melting in the bulk was proposed by Lindemann, who used vibration of atoms in the crystal to explain the melting transition. Solids are similar to liquids in that both are condensed states, with particles that are far closer together than those of a gas. The atoms in a solid are tightly bound to each other, either in a regular geometric lattice (crystalline\n(151 more elements/text omitted; use look or steps=[])"
+ }
+]

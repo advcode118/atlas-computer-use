@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find U+20AC UTF-8 encoding in hex as in brackets",
+   "start_url": "https://www.fileformat.info/info/unicode/char/20ac/index.htm",
+   "values": {
+    "character": "U+20AC"
+   },
+   "look": "UTF-8"
+  },
+  "s": 2.02,
+  "chars": 914,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f676a2e173efa7d6\"}\nURL: https://www.fileformat.info/info/unicode/char/20ac/index.htm\nTITLE: Unicode Character 'EURO SIGN' (U+20AC)\nELEMENTS (use the number in `el`):\n[1] textbox \"Search\" type=search near \"🔍\"\n[2] button \"🔍\" near \"FileFormat.Info » Info » Unicode » Characters » U+20AC\"\n[7] link \"U+20AC\" near \"FileFormat.Info » Info » Unicode » Characters » U+20AC\" href=/info/unicode/char/20ac/index.htm\n[25] link \"UTF-8\" near \"UTF-8 (hex)\" href=../../utf8.htm\nPAGE TEXT:\nFileFormat.Info » Info » Unicode » Characters » U+20AC\nUnicode Character 'EURO SIGN' (U+20AC)\n€\nU+20AC browser display\nE\n…\nLINES THAT SAY \"UTF-8\":\nHTML Entity (named)\t&euro;\nHow to type in Microsoft Windows\tAlt +20AC\nUTF-8 (hex)\t0xE2 0x82 0xAC (e282ac)\nUTF-8 (binary)\t11100010:10000010:10101100\nUTF-16 (hex)\t0x20AC (20ac)\nUTF-16 (decimal)\t8,364\n(26 more elements/text omitted; use look or steps=[])"
+ }
+]

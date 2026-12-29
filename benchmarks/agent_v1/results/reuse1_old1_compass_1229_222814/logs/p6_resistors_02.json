@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator to find the resistance of a 20 ohm and a 30 ohm resistor in parallel",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "values": {
+    "first": "20",
+    "second": "30"
+   }
+  },
+  "s": 1.94,
+  "chars": 169,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"12\",\"evidence\":\"Box \\\"r11\\\": 12\",\"url\":\"https://www.1728.org/resistrs.htm\",\"by\":\"saved route\",\"skill_id\":\"act_20a694a0d2518e5f\"}"
+ }
+]

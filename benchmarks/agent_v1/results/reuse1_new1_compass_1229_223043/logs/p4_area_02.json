@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the area in square metres of a floor 9.4 metres long and 6.5 metres wide?",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "values": {
+    "length": "9.4",
+    "width": "6.5",
+    "unit": "metres",
+    "area unit": "square metres"
+   }
+  },
+  "s": 2.75,
+  "chars": 458,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"61.1\",\"answers\":\"Use the calculator to find the area in square metres of a floor 9.4 metres long and 6.5 metres wide\",\"evidence\":\"Box \\\"Answer shows here\\\": 61.1\",\"url\":\"https://www.sensorsone.com/length-and-width-to-area-calculator/\",\"by\":\"saved route\",\"skill_id\":\"act_fc0f37302215c0ee\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

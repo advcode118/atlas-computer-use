@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 220 Celsius to Fahrenheit",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "values": {
+    "temperature": "220",
+    "from": "Celsius",
+    "to": "Fahrenheit"
+   }
+  },
+  "s": 2.3,
+  "chars": 1703,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2c0d54654772ff73\",\"saved_steps\":{\"for\":\"Use the temperature converter to convert {temperature} degrees Celsius to {to}\",\"done_with\":{\"temperature\":\"220\",\"to\":\"Fahrenheit\"},\"its_answer\":\"428 degree Fahrenheit\",\"on_the_line\":\"Box \\\"answer\\\": 220 degree Celsius = 428 degree Fahrenheit\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[5] textbox \"what\" near \"Convert what quantity?\" value=\"220\"\n[6] combobox \"from\" near \"From:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Fahrenheit\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" near \"Convert what quantity?\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\" value=\"220 degree Celsius = 428 degree Fahrenheit\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Select One...\", \"----------\", \"Home\", \"Search\", \"Forums\", \"FAQ\"] (48 in all)\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(13 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the UTF-8 encoding in hex in brackets for U+2602",
+   "start_url": "https://www.fileformat.info/info/unicode/char/2602/index.htm",
+   "values": {
+    "character": "U+2602"
+   },
+   "look": "UTF-8"
+  },
+  "s": 1.76,
+  "chars": 913,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"56151522ee8c0912\"}\nURL: https://www.fileformat.info/info/unicode/char/2602/index.htm\nTITLE: Unicode Character 'UMBRELLA' (U+2602)\nELEMENTS (use the number in `el`):\n[1] textbox \"Search\" type=search near \"🔍\"\n[2] button \"🔍\" near \"FileFormat.Info » Info » Unicode » Characters » U+2602\"\n[7] link \"U+2602\" near \"FileFormat.Info » Info » Unicode » Characters » U+2602\" href=/info/unicode/char/2602/index.htm\n[27] link \"UTF-8\" near \"UTF-8 (hex)\" href=../../utf8.htm\nPAGE TEXT:\nFileFormat.Info » Info » Unicode » Characters » U+2602\nUnicode Character 'UMBRELLA' (U+2602)\n☂\nU+2602 browser display\nUM\n…\nLINES THAT SAY \"UTF-8\":\nHTML Entity (hex)\t&#x2602;\nHow to type in Microsoft Windows\tAlt +2602\nUTF-8 (hex)\t0xE2 0x98 0x82 (e29882)\nUTF-8 (binary)\t11100010:10011000:10000010\nUTF-16 (hex)\t0x2602 (2602)\nUTF-16 (decimal)\t9,730\n(28 more elements/text omitted; use look or steps=[])"
+ }
+]

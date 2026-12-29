@@ -1,0 +1,45 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find centroid y_c above bottom base a for trapezoid a = 18, b = 9, h = 6, two decimals.",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "values": {
+    "a": "18",
+    "b": "9",
+    "h": "6"
+   },
+   "look": "Centroid"
+  },
+  "s": 3.67,
+  "chars": 2264,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"13cd1b59f507e0aa\",\"saved_steps\":{\"for\":\"Use the tool to find area of trapezoid with bases a = {a} and b = {b} and height h = {h}\",\"done_with\":{\"a\":\"18\",\"b\":\"9\",\"h\":\"6\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://calcresource.com/geom-trapezoid.html\nTITLE: Geometric properties of trapezoid | calcresource\nELEMENTS (use the number in `el`):\n[1] textbox \"search\"\n[9] link \"Centroid\" near \"- Centroid\"\n[18] link \"Moment of Inertia of Trapezoid\" href=moment-of-inertia-trap.html\n[19] button \"Click to show options dialog\"\n[23] textbox \"enter α here\" near \"α =\" value=\"18\"\n[24] textbox \"enter b here\" near \"b =\" value=\"9\"\n[25] textbox \"enter h here\" near \"h =\" value=\"6\"\n[26] radio \"Angle φ1\" type=radio near \"Angle φ2\" value=\"1\" unchecked\n[27] radio \"Angle φ2\" type=radio near \"Angle φ1\" value=\"2\" unchecked\n[28] radio \"Length α1\" type=radio near \"Angle φ1\" value=\"3\" unchecked\n[29] radio \"Length α2\" type=radio near \"Angle φ1\" value=\"4\" unchecked\n[30] radio \"Isosceles\" type=radio near \"Angle φ1\" value=\"5\" checked\n[31] radio \"deg\" type=radio near \"deg rad\" value=\"deg\" checked\n[32] radio \"rad\" type=radio near \"deg rad\" value=\"rad\" unchecked\n[37] link \"Centroid\" near \"- Centroid\"\nPAGE TEXT:\nPicture \"Properties of a Trapezoid\": shape details\nTable of Contents\n- \tCalculator\n- \tDefinitions\n- \tGeometry\n- \tCentroi\n…\nLINES THAT SAY \"Centroid\":\n- \tDefinitions\n- \tGeometry\n- \tCentroid\nShare this\nSee also\n…\n- \tDefinitions\n- \tGeometry\n- \tCentroid\nShare this\nDefinitions\n…\nThere are many ways to find the lengths of diagonals, once the sides or the interior angles are known. Here, a solution employing the Pythagorean Theorem on the highlighted right triangle (see next figure) is presented, for diagonal p:\nSimilarly, the other diagonal is found as:\nCentroid\nThe centroid coordinates in respect to the bottom base left vertex, xc and yc (see figure below) can be calculated using the first moments of area, of the three sub-areas A,B,C.\nFor xc, considering the first moments of area, relative to the part B middle, it is found:\nwhere A is the area of the trapezoid.\n(42 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "13cd1b59f507e0aa",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "2.667 | 2.666 | 2.67"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 95,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"13cd1b59f507e0aa\"}\n9\nyc =\n2.66667\nLengths:\nSide c ="
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "13cd1b59f507e0aa",
+   "answer": "2.66667",
+   "evidence": "2.66667"
+  },
+  "s": 0.21,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2.66667\",\"evidence\":\"2.66667\",\"url\":\"https://calcresource.com/geom-trapezoid.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

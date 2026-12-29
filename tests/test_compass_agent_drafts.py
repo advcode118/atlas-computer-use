@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from compass.act_agent import AgentActions, loosely
+from compass.act_agent import AgentActions, _in_digits, _spelled, loosely
+from compass.actions import _own_marks
 from compass.fields import kind_of
+from compass.guards import only_reads
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
 
@@ -107,6 +109,15 @@ def _route(summary, values):
     (_route("Monthly payment for ${loan} loan at {interest}% interest over {years} years", {"loan": "90,000", "interest": "5", "years": "10"}),
      "Amortize a 20-year loan of $150,000 with a 4.75% annual interest rate", {"term": "20", "loan": "150,000", "rate": "4.75"},
      {"loan": "150,000", "interest": "4.75", "years": "20"}),
+    (_route("z-score of raw score {raw_score}, population mean {population_mean}, standard deviation {standard_deviation}", {"raw_score": "8", "population_mean": "7", "standard_deviation": "2"}),
+     "z score pls: got 47, avg 35, sd 10", {"score": "47", "average": "35", "sd": "10"}, {"raw_score": "47", "population_mean": "35", "standard_deviation": "10"}),
+    (_route("Payment on a ${loan} loan at {interest} interest over {years} years", {"loan": "9,000", "interest": "5%", "years": "3"}), "borrow 31000, 5.4% apr, 6 yrs",
+     {"amount": "31000", "apr": "5.4", "years": "6"}, {"loan": "31000", "interest": "5.4", "years": "6"}),
+    (_route("Convert {number} degrees Celsius to {to}", {"number": "20", "to": "Kelvin"}), "What does 220 Celsius give in Fahrenheit?", {"temperature": "220", "to": "Fahrenheit"},
+     {"number": "220", "to": "Fahrenheit"}),
+    (_route("Resistance of {first} ohm and {second} ohm in parallel", {"first": "5", "second": "6"}), "15 and 60 ohm in parallel", {"r1": "15", "r2": "60"}, {"first": "15", "second": "60"}),
+    (_route("Area of a trapezoid with bases a = {a} and b = {b} and height h = {h}", {"a": "5", "b": "6", "h": "2"}), "trapezoid 12 and 6, height 4", {"base1": "12", "base2": "6", "height": "4"},
+     {"a": "12", "b": "6", "h": "4"}),
     (_route("Repay ${loan} over {years} years", {"loan": "9,000", "years": "3"}), "a 20-year loan of $150,000", {"term": "20", "sum": "150,000"}, {"loan": "150,000", "years": "20"}),
 ])
 def test_a_value_goes_where_its_unit_or_its_name_says(route, task, given, want):
@@ -122,9 +133,49 @@ def test_a_value_goes_where_its_unit_or_its_name_says(route, task, given, want):
     (_route("Find monthly payment on a loan of {loan} at {interest} over {months} months", {"loan": "$9,000", "interest": "5%", "months": "12"}),
      "Which loan amount has a $425 monthly payment at 7.2% over 54 months?", {"payment": "425", "interest": "7.2", "months": "54"}),
     (_route("A {loan} loan at {interest} interest", {"loan": "$9,000", "interest": "5%"}), "A $9,200 loan without interest and a sales tax of 6%", {"loan": "9,200", "rate": "6"}),
-    (_route("Compare {a}% with {b}%", {"a": "5", "b": "6"}), "Compare 7% with 8%", {"first": "7", "second": "8"}),
+    (_route("Compare {a}% with {b}%", {"a": "5", "b": "6"}), "Compare 8% with 7%", {"first": "7", "second": "8"}),
+    (_route("Resistance of {first} and {second} ohm in parallel", {"first": "5", "second": "6"}), "12, 24 and 8 ohm in parallel", {"r1": "12", "r2": "24", "r3": "8"}),
+    (_route("Area of a circle with a radius of {radius} m", {"radius": "7"}), "A circle is 18 m across. Its area?", {"diameter": "18"}),
+    (_route("z-score of {raw_score}, mean {mean}, standard deviation {standard_deviation}", {"raw_score": "8", "mean": "7", "standard_deviation": "2"}),
+     "z-score of 90 with mean 72 and variance 144", {"raw_score": "90", "mean": "72", "variance": "144"}),
+    (_route("z-score of {raw_score}, mean {mean}, standard deviation {standard_deviation}", {"raw_score": "8", "mean": "7", "standard_deviation": "2"}),
+     "z-score of 90 with mean 72, var. 144", {"raw_score": "90", "mean": "72", "variance": "144"}),
     (_route("Pay off ${loan} at {interest}%", {"loan": "9,000", "interest": "5"}), "Pay off $9,200 with $300 a month at 8%", {"debt": "9,200", "monthly": "300", "rate": "8"}),
     (_route("Row {weight} pounds, {minutes} minutes", {"weight": "150", "minutes": "35"}), "Row 82 kilos, 40 minutes", {"mass": "82", "minutes": "40"}),
 ])
 def test_a_value_goes_nowhere_when_that_is_not_clear(route, task, given):
     assert loosely(route, given, task) is None
+
+
+@pytest.mark.parametrize("a, b, same", [("square metres", "m2", True), ("m\u00b2", "square meters", True), ("metres per second", "m/s", True), ("m", "metres", True), ("feet", "metres", False), ("square feet", "feet", False)])
+def test_a_unit_is_the_same_however_it_is_spelled(a, b, same):
+    assert (_spelled(a) == _spelled(b)) is same
+
+
+def test_a_number_in_words_is_read_as_the_client_gave_it():
+    assert _in_digits("borrow $9,800 over three years", {"years": "3"}) == "borrow $9,800 over 3 years"
+    assert _in_digits("three rooms for three years", {"years": "3"}) == "three rooms for three years"  # which one?
+    assert _in_digits("3 rooms, three years", {"years": "3"}) == "3 rooms, three years"
+
+
+@pytest.mark.parametrize("shown, typed, same", [("7,500.00", "7500", True), ("$7,500", "7500", True), ("7,500.50", "7500", False), ("75.00", "7500", False), ("7.50", "7.5", True), ("5.4%", "5.4", True)])
+def test_a_box_may_write_the_number_its_own_way(shown, typed, same):
+    assert _own_marks(shown, typed) is same
+
+
+def test_a_step_that_only_posted_to_another_site_may_be_done_ahead(tmp_path, shop, page):  # noqa: F811
+    """An advert or a counter: nothing of it is sent while steps are done ahead. What went to the site itself keeps it from that."""
+    other = shop.url.replace("127.0.0.1", "localhost")
+    for to, ok in ((other, True), ("", False)):
+        page("/sum", f"<h1>Sum</h1><label>Amount <input id=a aria-label=Amount oninput=\"fetch('{to}/ad',{{method:'POST',body:'x',mode:'no-cors'}}).catch(()=>0)\"></label>"
+             "<button onclick=\"o.textContent='Result: '+a.value*2\">Calculate</button><p id=o></p>")
+        acts = AgentActions(_eng(tmp_path / str(ok), Actor([])))
+        one = acts.start("Double the amount 12345 (localhost has the adverts)", f"{shop.url}/sum", values={"amount": "12345"}, allow_sends=True)
+        n = {e.get("name"): i for i, e in enumerate(acts._sessions[one["session_id"]].obs["els"])}
+        acts.step(one["session_id"], [{"verb": "fill", "el": n["Amount"], "value": "12345"}, {"verb": "click", "el": n["Calculate"]}])
+        assert acts.done(one["session_id"], "24690", "Result: 24690")["learned"]
+        route = acts.eng.store.all_action_skills()[0]
+        assert any(s.get("sends") for s in route["steps"]) and only_reads(route) is ok, route["steps"]
+        seen = len(shop.writes)
+        out = acts.start("How much would 678 be, two times? (localhost has the adverts)", f"{shop.url}/sum", values={"amount": "678"}, allow_sends=True)
+        assert len(shop.writes) == seen and ("saved_steps" in out) is ok, out

@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "When was the Zoar bridge near Stevenson, Connecticut finished? Just the year.",
+   "start_url": "https://www.bridgemeister.com/bridge.php?bid=85",
+   "values": {
+    "bridge": "Zoar",
+    "location": "Stevenson, Connecticut",
+    "bid": "85"
+   },
+   "look": "completed | year"
+  },
+  "s": 2.2,
+  "chars": 1477,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"78a9b668b7d07867\"}\nURL: https://www.bridgemeister.com/bridge.php?bid=85\nTITLE: Bridgemeister - 1876 Zoar - Stevenson vicinity, Connecticut, USA\nELEMENTS (use the number in `el`):\n[0] link \"Bridgemeister\" href=index.htm\n[10] link \"Connecticut\" near \"Stevenson vicinity, Connecticut, USA - Housatonic River\" href=list.php?type=div&country=USA&div=Connecticut\n[14] link \"Connecticut\" near \"Stevenson vicinity, Connecticut, USA\" href=list.php?type=div&country=USA&div=Connecticut\n[22] link \"Bridgehunter.com - BH84383\" near \"Bridgemeister ID: 85 (added before 2003)\" href=https://www.bridgehunter.com/bridges/84383\n[24] textbox \"\" type=number near \"Find bridges within\" value=\"10\"\n[25] combobox \"\" near \"Find bridges within\" value=\"kilometers\" options=[\"miles\", \"kilometers\"]\n[26] button \"Go\" near \"Find bridges within\" value=\"Go\"\n[27] link \"david.denenberg@bridgemeister.com\" near \"Do you have any information or photos about this bridge that\" href=mail.php?subject=1876+Zoar+-+Stevenson+vicinity%2C+Connecticut%2C+USA+%28ID+85%29\nPAGE TEXT:\nBox \"Find bridges within\": 10\nThis is a single suspension bridge from the Bridgemeister historical inventory of suspensi\n…\nLINES THAT SAY \"completed | year\":\nStevenson vicinity, Connecticut, USA - Housatonic River\nBridgemeister ID:\t85 (added before 2003)\nYear Completed:\t1876\nBridge Name:\tZoar\nLocation:\tStevenson vicinity, Connecticut, USA\n(25 more elements/text omitted; use look or steps=[])"
+ }
+]

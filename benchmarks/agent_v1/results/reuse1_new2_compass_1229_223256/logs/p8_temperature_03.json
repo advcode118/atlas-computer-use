@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What does 220 Celsius give in Fahrenheit?",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "values": {
+    "temperature": "220",
+    "from": "Celsius",
+    "to": "Fahrenheit"
+   }
+  },
+  "s": 1.18,
+  "chars": 1888,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ad121d0fb8998689\",\"saved_routes\":[{\"skill_id\":\"act_15cbfdf9bef15d9b\",\"task\":\"Use the converter: how many degrees {to} is {amount} degrees Celsius?\",\"params\":[\"amount\",\"to\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.onlineconversion.com/temperature.htm\nTITLE: Online Conversion - Temperature Conversion\nELEMENTS (use the number in `el`):\n[0] img \"Online Conversion\"\n[1] link \"Home\"\n[2] link \"FAQ\"\n[3] link \"Message Forum\" href=http://forum.onlineconversion.com/\n[4] link \"Contact Us\"\n[5] textbox \"what\" near \"Convert what quantity?\"\n[6] combobox \"from\" near \"From:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[7] combobox \"to\" near \"To:\" value=\"degree Celsius\" options=[\"degree Celsius\", \"degree Fahrenheit\", \"degree Rankine\", \"degree Reaumur\", \"kelvin\"]\n[8] button \"⇒ Convert ⇐\" value=\" ⇒  Convert  ⇐ \"\n[9] textbox \"answer\" near \"Convert what quantity?\"\n[10] combobox \"QList\" near \"Quick Links:\" value=\"Select One...\" options=[\"Select One...\", \"----------\", \"Home\", \"Search\", \"Forums\", \"FAQ\"] (48 in all)\n[11] link \"Fun Stuff\"\n[12] link \"Link to Us\"\n[13] link \"Donate\"\n[14] link \"BlueSparks Network\" href=http://www.bluesparks.net/\n[15] link \"Privacy Policy\"\n[16] link \"License\"\n[18] img \"This web site is copy protected against content infringement by Copyscape\"\nPAGE TEXT:\nHome\nFAQ\nMessage Forum\nContact Us\nWelcome to OnlineConversion.com\nTemperature Conversion\nConvert what quantity? \nFrom:\nTo:\nBookMark Us\nIt may come in handy.\nQuick Links:\nAre you bored?\nTry the Fun Stuff\nWas this site helpful?\nLink to Us | Donate\nPart of the BlueSparks Network.\n| Privacy Policy | License\n© Copyright 1997-Present Robert Fogt.\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many degrees Fahrenheit is 220 degrees Celsius?",
+   "skill_id": "act_15cbfdf9bef15d9b",
+   "values": {
+    "amount": "220",
+    "to": "Fahrenheit"
+   }
+  },
+  "s": 3.55,
+  "chars": 246,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"428 degree Fahrenheit\",\"evidence\":\"Box \\\"answer\\\": 220 degree Celsius = 428 degree Fahrenheit\",\"url\":\"https://www.onlineconversion.com/temperature.htm\",\"by\":\"saved route\",\"skill_id\":\"act_15cbfdf9bef15d9b\"}"
+ }
+]

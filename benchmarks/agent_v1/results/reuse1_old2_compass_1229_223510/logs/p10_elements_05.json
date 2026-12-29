@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the boiling point of zinc in degrees Celsius?",
+   "start_url": "https://www.periodic-table.org/zinc-periodic-table/",
+   "values": {
+    "element": "zinc",
+    "unit": "degrees Celsius"
+   },
+   "look": "Boiling Point"
+  },
+  "s": 4.65,
+  "chars": 2887,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"db119cf76eb02e33\",\"saved_routes\":[{\"skill_id\":\"act_e1b60fd1b8ac3519\",\"task\":\"What is the melting point of {element} in degrees Celsius?\",\"params\":[\"element\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.periodic-table.org/zinc-periodic-table/\nTITLE: Zinc - Periodic Table\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Continue with Recommended Cookies\" in dialog\n[15] link \"Melting Points\" href=/melting-point-of-chemical-elements/\n[16] link \"Boiling Points\" href=/boiling-point-of-chemical-elements/\n[156] link \"Zinc\" near \"Element Zinc\" href=/Zinc-periodic-table/\n[157] link \"Melting Point\" near \"Melting Point 419.53 °C\" href=/Zinc-melting-point/\n[158] link \"Boiling Point\" near \"Boiling Point 907 °C\" href=/Zinc-boiling-point/\n[159] link \"Melting Point Depression\" near \"See also: Melting Point Depression\"\nPAGE TEXT:\nPicture \"Zinc – Periodic Table\": specific-heat-chemical-elements-chart\nSkip to content\nPeriodic Tables\nAll Properties\nAt\n…\nLINES THAT SAY \"Boiling Point\":\nThermal Conductivities\nMelting Points\nBoiling Points\nHeat Capacities\nHeat of Fusion\n…\nDiscoverer\tunknown\nMelting Point\t419.53 °C\nBoiling Point\t907 °C\nTh. Conductivity\t116 W/m K\nSpecific Heat\t0.39 J/g K\n…\nThermal properties\t\nMelting Point [Celsius scale]\t419.53\nBoiling Point [Celsius scale]\t907\nThermal Expansion µm/(m·K)\t30.2\nThermal Conductivity [W/m K]\t116\n…\nIonization energy increases across a row on the periodic maximum for the noble gases which have closed shells.\nFor example, sodium requires only 496 kJ/mol or 5.14 eV/atom to ionize it. On the other hand neon, the noble gas, immediately preceding it in the periodic table, requires 2081 kJ/mol or 21.56 eV/atom.\nZinc – Melting Point and Boiling Point\nMelting point of Zinc is 419.53°C.\nBoiling point of Zinc is 907°C.\nNote that, these points are associated with the standard atmospheric pressure.\nBoiling Point\nIn general, boiling is a phase change of a substance from the liquid to the gas phase. The boiling point of a substance is the temperature at which this phase change (boiling or vaporization) occurs. The temperature at which vaporization (boiling) starts to occur for a given pressure is also known as the saturation temperature and at this conditions a mixture of vapor and liquid can exist together\nAs can be seen, the boiling point of a liquid varies depending upon the surrounding environmental pressure. A liquid in a partial vacuum has a lower boiling point than when that liquid is at atmospheric pressure. A liquid at high pressure has a higher boiling point than when that liquid is at atmospheric pressure. For example, water boils at 100°C (212°F) at sea level, but at 93.4°C (200.1°F) at 1\n(152 more elements/text omitted; use look or steps=[])"
+ }
+]

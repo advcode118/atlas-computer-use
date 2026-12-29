@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "year the rachel carson bridge in pittsburgh was completed?",
+   "start_url": "https://www.bridgemeister.com/bridge.php?bid=150",
+   "values": {
+    "bridge": "rachel carson bridge",
+    "city": "pittsburgh"
+   },
+   "look": "1926 | completed"
+  },
+  "s": 2.18,
+  "chars": 1882,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"02cba1e21e786a2d\"}\nURL: https://www.bridgemeister.com/bridge.php?bid=150\nTITLE: Bridgemeister - 1927 Rachel Carson (Ninth Street) - Pittsburgh, Pennsylvania, USA\nELEMENTS (use the number in `el`):\n[29] link \"1926 Andy Warhol (Seventh Street) - Pittsburgh, Pennsylvania, USA\" near \"Next to 1926 Andy Warhol (Seventh Street) - Pittsburgh, Penn\" href=bridge.php?bid=148\n[30] link \"1928 Roberto Clemente (Sixth Street) - Pittsburgh, Pennsylvania, USA\" near \"Next to 1928 Roberto Clemente (Sixth Street) - Pittsburgh, P\" href=bridge.php?bid=158\n[31] link \"All past and present bridges at this location\" near \"All past and present bridges at this location.\" href=list.php?type=bidloc&format=condensed&bid=150\n[32] link \"Bridgehunter.com - BH30279\" href=https://www.bridgehunter.com/bridges/30279\n[38] textbox \"\" type=number near \"Find bridges within\" value=\"10\"\n[39] combobox \"\" near \"Find bridges within\" value=\"kilometers\" options=[\"miles\", \"kilometers\"]\n[40] button \"Go\" near \"Find bridges within\" value=\"Go\"\n[41] link \"david.denenberg@bridgemeister.com\" near \"Do you have any information or photos about this bridge that\" href=mail.php?subject=1927+Rachel+Carson+%28Ninth+Street%29+-+Pittsburgh%2C+Pennsylvania%2C+USA+%28ID+150\nPAGE TEXT:\nBox \"Find bridges within\": 10\nThis is a single suspension bridge from the Bridgemeister historical inventory of suspensi\n…\nLINES THAT SAY \"1926 | completed\":\nPittsburgh, Pennsylvania, USA - Allegheny River\nBridgemeister ID:\t150 (added before 2003)\nYear Completed:\t1927\nBridge Name:\tRachel Carson\nAlso Known As:\tNinth Street\n…\nNotes:\nSelf-anchored.\nNext to 1926 Andy Warhol (Seventh Street) - Pittsburgh, Pennsylvania, USA.\nNext to 1928 Roberto Clemente (Sixth Street) - Pittsburgh, Pennsylvania, USA.\nAll past and present bridges at this location.\n(39 more elements/text omitted; use look or steps=[])"
+ }
+]

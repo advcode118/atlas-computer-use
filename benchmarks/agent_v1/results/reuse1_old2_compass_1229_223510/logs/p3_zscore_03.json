@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate z-score for Mia with mean 64, standard deviation 5, score 73",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "values": {
+    "mean": "64",
+    "standard deviation": "5",
+    "score": "73"
+   },
+   "allow_sends": true
+  },
+  "s": 2.91,
+  "chars": 1608,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2023949acf44df6a\",\"saved_steps\":{\"for\":\"Use calculator for z-score raw score {raw_score} population mean {population_mean} standard deviation {standard_deviation}, two decimals\",\"done_with\":{\"standard_deviation\":\"5\",\"population_mean\":\"64\",\"raw_score\":\"73\"},\"its_answer\":\"1.8000\",\"on_the_line\":\"Z = 1.8000\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.socscistatistics.com/tests/zscore/calculator/\nTITLE: Z-Score Calculator | Social Science Statistics | Social Science Statistics\nELEMENTS (use the number in `el`):\n[9] textbox \"Raw Score (X)\" type=number near \"Population Mean (μ)\" value=\"73\"\n[10] textbox \"Population Mean (μ)\" type=number near \"Raw Score (X)\" value=\"64\"\n[11] textbox \"Population SD (σ)\" type=number near \"Raw Score (X)\" value=\"5\"\n[12] button \"Calculate Z\"\n[13] button \"Reset\" near \"Calculate Z\"\nPAGE TEXT:\n← Back\nZ-Score Calculator\nCalculate Z-score from raw score, population mean, and standard deviation.\nRaw Score (X)\nPopulation Mean (μ)\nPopulation SD (σ)\nCalculate Z\nReset\nResults\nZ = 1.8000\nPercentile: 96.41%\nP-Values\nSmaller-tail:\n0.035930\nTwo-tailed:\n0.071861\nQuick Links\nT-Test Calculator\nANOVA Calculator\nChi-Square Test\nPearson Correlation\nFree statistical calculators for students and researchers in the social sciences. No registration required.\nNot sure which test?\nLet our wizard help you choose the right statistical test.\nStart Wizard →\nOther Calculators By Our Team:\n(22 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "monthly payment? borrow 31000, 5.4% apr, 6 yrs - use https://pigly.com/loan/, dollars + cents",
+   "start_url": "https://pigly.com/loan/",
+   "values": {
+    "amount": "31000",
+    "apr": "5.4%",
+    "years": "6"
+   },
+   "look": "Monthly Payment"
+  },
+  "s": 1.6,
+  "chars": 4196,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"611533a660b971bc\",\"saved_routes\":[{\"skill_id\":\"act_e65f263a9dd43563\",\"task\":\"Use the loan payment calculator: what is the monthly payment on a {loan} loan at {interest} interest over {term}? Answer in dollars and cents.\",\"params\":[\"interest\",\"loan\",\"term\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://pigly.com/loan/\nTITLE: Loan Payment Calculator with Printable Monthly Amortization Schedule\nELEMENTS (use the number in `el`):\n[14] link \"Payment Breakdown\" href=/loan/interest-vs-principal.php\n[17] link \"Regular Biweekly Payments\" near \"Accelerated Biweekly Payments\" href=/loan/biweekly.php\n[18] link \"Accelerated Biweekly Payments\" near \"Regular Biweekly Payments\" href=/loan/biweekly-vs-monthly.php\n[20] link \"IO vs Repayment\" href=/loan/io-vs-repayment.php\n[21] textbox \"principal\" type=number near \"How much do you want to borrow?\" value=\"20000\"\n[22] textbox \"intRate\" type=number near \"What is the loan's annual interest rate?\" value=\"10.5\"\n[23] textbox \"numMonths\" type=number near \"Loan term in years\" value=\"5\"\n[24] textbox \"upfront\" type=number near \"Upfront payment amount (optional)\" value=\"0\"\n[25] checkbox \"plus_fees\" type=checkbox near \"Loan fees (optional) Add to loan?\" value=\"yes\" checked\n[26] textbox \"fees\" type=number near \"Loan fees (optional) Add to loan?\" value=\"500\"\n[27] textbox \"balloon\" type=number near \"Balloon payment at end (optional)\" value=\"0\"\n[28] button \"Calculate\" near \"Upfront payment amount (optional)\" value=\"Calculate\"\n[29] button \"Reset\" type=reset near \"Upfront payment amount (optional)\" value=\"Reset\"\n[30] textbox \"moPmt\" near \"Monthly payment amount:\"\n[31] textbox \"totalinterest\" near \"Total interest paid:\"\n[32] textbox \"netreceived\" near \"Net amount received:\"\n[33] textbox \"totalrepay\" near \"Total repayment amount:\"\n[34] combobox \"month\" near \"Jan\" value=\"Dec\" options=[\"Apr\"] (12 in all)\n[35] textbox \"day\" type=number near \"Jan\" value=\"29\"\n[36] textbox \"year\" type=number near \"Jan\" value=\"2026\"\n[37] button \"Amortization Schedule\" near \"Loan Start Date:\" value=\"Amortization Schedule\"\n[64] link \"different repayment plan options\" href=https://studentaid.gov/manage-loans/repayment/plans\n[70] link \"Chapter 13 bankruptcy repayment plan\" href=https://www.uscourts.gov/services-forms/bankruptcy/bankruptcy-basics/chapter-13-bankruptcy-basics\n[78] link \"accelerated debt repayment calculator\" href=/debt/snowball.php\nPAGE TEXT:\nPicture \"Loan Payment Calculator\": Man drowning in credit\nPicture \"Loan Payment Calculator\": Man burdened by heavy mortg\n…\nLINES THAT SAY \"Monthly Payment\":\nIO vs Repayment\nLoan Payment Calculator\nUse this calculator to quickly estimate the monthly payments on a loan. Enter the amount borrowed, any application fees, the loan term & interest rate charged on the loan. This loan also enables you to calculate payments on a loan which has a balloon payment due at the end of the term.\nWhen you are done with your calculation you can use the button at the bottom of the calculator to create a printable amortization schedule.\nBasic Loan Info\n…\nBalloon payment at end (optional)\nYour Results\nMonthly payment amount:\nTotal interest paid:\nNet amount received:\n…\nAt the forefront of increasing household figures are mortgage debts. The New York FED stated that mortgage originations rose to the highest volume seen since Q4 of 2005, from $528 billion in Q3 to $752 billion in Q4 of 2019. This is attributed to many borrowers refinancing home loans due to falling interest rates.\nDid You Know?\nMortgage rates for 30-year fixed housing decreased to a full percentage point in 2019, making monthly payments more affordable. According to Bloomberg, this means that a $500,00 mortgage would cost around $300 less every month.\nMortgage debt is followed by student debt, auto debt, credit card debt, and other loans. In a related report by CNBC, consumers are likely to spend around 10 percent of their disposable income on non-mortgage debts such as student loans, auto loans, credit card debt, and personal loans.\nGraph from Bloomberg\n(72 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "611533a660b971bc",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 21,
+     "value": "31000"
+    },
+    {
+     "verb": "fill",
+     "el": 22,
+     "value": "5.4"
+    },
+    {
+     "verb": "fill",
+     "el": 23,
+     "value": "6"
+    },
+    {
+     "verb": "fill",
+     "el": 26,
+     "value": "0"
+    },
+    {
+     "verb": "click",
+     "el": 28
+    }
+   ]
+  },
+  "s": 1.82,
+  "chars": 2072,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"611533a660b971bc\",\"did\":[\"- fill textbox \\\"principal\\\" = \\\"31000\\\" -> ok\",\"- fill textbox \\\"intRate\\\" = \\\"5.4\\\" -> ok\",\"- fill textbox \\\"numMonths\\\" = \\\"6\\\" -> ok\",\"- fill textbox \\\"fees\\\" = \\\"0\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://pigly.com/loan/\nTITLE: Loan Payment Calculator with Printable Monthly Amortization Schedule\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [20] link \"IO vs Repayment\" href=/loan/io-vs-repayment.php\n- [21] textbox \"principal\" type=number near \"How much do you want to borrow?\" value=\"20000\"\n- [22] textbox \"intRate\" type=number near \"What is the loan's annual interest rate?\" value=\"10.5\"\n- [23] textbox \"numMonths\" type=number near \"Loan term in years\" value=\"5\"\n+ [21] textbox \"principal\" type=number near \"How much do you want to borrow?\" value=\"31000\"\n+ [22] textbox \"intRate\" type=number near \"What is the loan's annual interest rate?\" value=\"5.4\"\n+ [23] textbox \"numMonths\" type=number near \"Loan term in years\" value=\"6\"\nafter: [25] checkbox \"plus_fees\" type=checkbox near \"Loan fees (optional) Add to loan?\" value=\"yes\" checked\n- [26] textbox \"fees\" type=number near \"Loan fees (optional) Add to loan?\" value=\"500\"\n+ [26] textbox \"fees\" type=number near \"Loan fees (optional) Add to loan?\" value=\"0\"\nafter: [29] button \"Reset\" type=reset near \"Upfront payment amount (optional)\" value=\"Reset\"\n- [30] textbox \"moPmt\" near \"Monthly payment amount:\"\n- [31] textbox \"totalinterest\" near \"Total interest paid:\"\n- [32] textbox \"netreceived\" near \"Net amount received:\"\n- [33] textbox \"totalrepay\" near \"Total repayment amount:\"\n+ [30] textbox \"moPmt\" near \"Monthly payment amount:\" value=\"$505.03\"\n+ [31] textbox \"totalinterest\" near \"Total interest paid:\" value=\"$5,361.81\"\n+ [32] textbox \"netreceived\" near \"Net amount received:\" value=\"$31,000.00\"\n+ [33] textbox \"totalrepay\" near \"Total repayment amount:\" value=\"$36,361.81\"\nNEW ON THE PAGE:\nBox \"moPmt\": $505.03\nBox \"totalinterest\": $5,361.81\nBox \"netreceived\": $31,000.00\nBox \"totalrepay\": $36,361.81"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "611533a660b971bc",
+   "answer": "$505.03",
+   "evidence": "Box \"moPmt\": $505.03"
+  },
+  "s": 0.29,
+  "chars": 142,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$505.03\",\"evidence\":\"Box \\\"moPmt\\\": $505.03\",\"url\":\"https://pigly.com/loan/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

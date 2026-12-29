@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator for z-score of raw score 82, population mean 70, standard deviation 8, two decimals",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "allow_sends": true,
+   "values": {
+    "raw": "82",
+    "mean": "70",
+    "sd": "8",
+    "decimals": "2"
+   }
+  },
+  "s": 2.94,
+  "chars": 1713,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"78caaba92b8c528e\"}\nURL: https://www.socscistatistics.com/tests/zscore/calculator/\nTITLE: Z-Score Calculator | Social Science Statistics | Social Science Statistics\nELEMENTS (use the number in `el`):\n[0] link \"Social Science Statistics\"\n[1] link \"Home\"\n[8] link \"← Back\" near \"Z-Score Calculator\" href=/tests/zscore/\n[9] textbox \"Raw Score (X)\" type=number near \"Population Mean (μ)\"\n[10] textbox \"Population Mean (μ)\" type=number near \"Raw Score (X)\"\n[11] textbox \"Population SD (σ)\" type=number near \"Raw Score (X)\"\n[12] button \"Calculate Z\"\n[13] button \"Reset\" near \"Calculate Z\"\n[14] link \"Download the Think Again iPhone app on the App Store\" href=https://apps.apple.com/app/think-again/id6755461521\n[15] link \"T-Test Calculator\" near \"ANOVA Calculator\" href=/tests/studentttest/\n[16] link \"ANOVA Calculator\" near \"T-Test Calculator\" href=/tests/anova/\n[17] link \"Chi-Square Test\" near \"T-Test Calculator\"\n[18] link \"Pearson Correlation\" near \"T-Test Calculator\"\n[19] link \"Start Wizard →\"\n[26] link \"Baking Calculators\" near \"Other Calculators By Our Team:\" href=https://bakingcalculators.com\nPAGE TEXT:\n← Back\nZ-Score Calculator\nCalculate Z-score from raw score, population mean, and standard deviation.\nRaw Score (X)\nPopulation Mean (μ)\nPopulation SD (σ)\nCalculate Z\nReset\nQuick Links\nT-Test Calculator\nANOVA Calculator\nChi-Square Test\nPearson Correlation\nFree statistical calculators for students and researchers in the social sciences. No registration required.\nNot sure which test?\nLet our wizard help you choose the right statistical test.\nStart Wizard →\nOther Calculators By Our Team:\nBaking Calculators\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "78caaba92b8c528e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "82"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "70"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "8"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.32,
+  "chars": 1105,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"78caaba92b8c528e\",\"did\":[\"- fill textbox \\\"Raw Score (X)\\\" = \\\"82\\\" -> ok\",\"- fill textbox \\\"Population Mean (μ)\\\" = \\\"70\\\" -> ok\",\"- fill textbox \\\"Population SD (σ)\\\" = \\\"8\\\" -> ok\",\"- click button \\\"Calculate Z\\\" -> ok\"]}\nURL: https://www.socscistatistics.com/tests/zscore/calculator/\nTITLE: Z-Score Calculator | Social Science Statistics | Social Science Statistics\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [8] link \"← Back\" near \"Z-Score Calculator\" href=/tests/zscore/\n- [9] textbox \"Raw Score (X)\" type=number near \"Population Mean (μ)\"\n- [10] textbox \"Population Mean (μ)\" type=number near \"Raw Score (X)\"\n- [11] textbox \"Population SD (σ)\" type=number near \"Raw Score (X)\"\n+ [9] textbox \"Raw Score (X)\" type=number near \"Population Mean (μ)\" value=\"82\"\n+ [10] textbox \"Population Mean (μ)\" type=number near \"Raw Score (X)\" value=\"70\"\n+ [11] textbox \"Population SD (σ)\" type=number near \"Raw Score (X)\" value=\"8\"\nafter: Reset\n+ Results\n+ Z = 1.5000\n+ Percentile: 93.32%\n+ P-Values\n+ Smaller-tail:\n+ 0.066807\n+ Two-tailed:\n+ 0.133614"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "78caaba92b8c528e",
+   "answer": "1.5000",
+   "evidence": "Z = 1.5000"
+  },
+  "s": 0.24,
+  "chars": 163,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.5000\",\"evidence\":\"Z = 1.5000\",\"url\":\"https://www.socscistatistics.com/tests/zscore/calculator/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

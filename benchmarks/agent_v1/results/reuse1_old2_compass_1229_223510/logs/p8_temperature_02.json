@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many degrees Fahrenheit is 85 degrees Celsius?",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "values": {
+    "temperature": "85",
+    "from": "Celsius",
+    "to": "Fahrenheit"
+   },
+   "allow_sends": true
+  },
+  "s": 2.45,
+  "chars": 427,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"185 degree Fahrenheit\",\"answers\":\"Convert 85 degrees Celsius to Fahrenheit\",\"evidence\":\"Box \\\"answer\\\": 85 degree Celsius = 185 degree Fahrenheit\",\"url\":\"https://www.onlineconversion.com/temperature.htm\",\"by\":\"saved route\",\"skill_id\":\"act_165dd1f02b964f70\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

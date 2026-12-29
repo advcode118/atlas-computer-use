@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is the resistance of a 20 ohm and a 30 ohm resistor in parallel? Answer in ohms.",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "values": {
+    "first": "20",
+    "second": "30"
+   },
+   "allow_sends": true
+  },
+  "s": 2.04,
+  "chars": 369,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"12\",\"answers\":\"Use calculator for 20 ohm and 30 ohm resistors in parallel\",\"evidence\":\"Box \\\"r11\\\": 12\",\"url\":\"https://www.1728.org/resistrs.htm\",\"by\":\"saved route\",\"skill_id\":\"act_871063bffc8a5dd9\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator to find the resistance in ohms of a 12 ohm and a 36 ohm resistor in parallel",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "values": {
+    "first": "12",
+    "second": "36",
+    "configuration": "parallel"
+   }
+  },
+  "s": 1.94,
+  "chars": 1660,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5afa7752cc1a9dac\"}\nURL: https://www.1728.org/resistrs.htm\nTITLE: PARALLEL RESISTOR CALCULATOR\nELEMENTS (use the number in `el`):\n[0] link \"click here.\" near \"If you are looking for a resistor COLOR CODE calculator, the\"\n[1]-[10] textboxs \"r1\", one by one up to \"r10\" (so [6] is \"r6\")\n[11] button \"CALCULATE\" value=\"CALCULATE\"\n[12] textbox \"r11\" near \"Clicking the RESET button clears all the boxes.\"\n[13] button \"R E S E T\" value=\"R E S E T\"\n[14] textbox \"b9\" near \"Significant Figures >>>\" value=\"5\"\n[15] link \"Return To Home Page\"\nPAGE TEXT:\nResistors In Parallel Calculator\nIf you are looking for a resistor COLOR CODE calculator, then click here.\nThis calculator can determine the resistance of up to 10 resistors in parallel.\nEnter resistances into the boxes below and when all values have been input, click on the CALCULATE button and the result will appear in the box below that button.\nAs a test, if you input resistances of 3, 9 and 18 ohms, your answer should be 2 ohms.\nClicking the RESET button clears all the boxes.\nThis calculator can solve other math problems.\nCalculating resistors in parallel is PRECISELY the same as the calculations required for INDUCTORS in PARALLEL or for CAPACITORS in SERIES.\nThis calculator can be used for work problems. For example, 'A' can paint a room in 5 hours and 'B' can paint a room in 6 hours. If they both work together how long will the job take? Input the 5 and 6 just as if they were resistors and get your answer.\nThis calculator can be used for 'fill' problems. For example, one pipe can\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5afa7752cc1a9dac",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 1,
+     "value": "12"
+    },
+    {
+     "verb": "fill",
+     "el": 2,
+     "value": "36"
+    },
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 1.09,
+  "chars": 957,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5afa7752cc1a9dac\",\"did\":[\"- fill textbox \\\"r1\\\" = \\\"12\\\" -> ok\",\"- fill textbox \\\"r2\\\" = \\\"36\\\" -> ok\",\"- click button \\\"CALCULATE\\\" -> ok\"]}\nURL: https://www.1728.org/resistrs.htm\nTITLE: PARALLEL RESISTOR CALCULATOR\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [0] link \"click here.\" near \"If you are looking for a resistor COLOR CODE calculator, the\"\n- [1]-[10] textboxs \"r1\", one by one up to \"r10\" (so [6] is \"r6\")\n+ [1] textbox \"r1\" near \"Clicking the RESET button clears all the boxes.\" value=\"12\"\n+ [2] textbox \"r2\" near \"Clicking the RESET button clears all the boxes.\" value=\"36\"\n+ [3]-[10] textboxs \"r3\", one by one up to \"r10\" (so [7] is \"r7\")\nafter: [11] button \"CALCULATE\" value=\"CALCULATE\"\n- [12] textbox \"r11\" near \"Clicking the RESET button clears all the boxes.\"\n+ [12] textbox \"r11\" near \"Clicking the RESET button clears all the boxes.\" value=\" 9\"\nNEW ON THE PAGE:\nBox \"r11\": 9"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5afa7752cc1a9dac",
+   "answer": "9",
+   "evidence": "Box \"r11\": 9"
+  },
+  "s": 0.14,
+  "chars": 138,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"9\",\"evidence\":\"Box \\\"r11\\\": 9\",\"url\":\"https://www.1728.org/resistrs.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

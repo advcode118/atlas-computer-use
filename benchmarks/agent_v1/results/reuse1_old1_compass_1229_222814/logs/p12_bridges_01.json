@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the year the Mill Pond suspension bridge in Kingfield, Maine was completed",
+   "start_url": "https://www.bridgemeister.com/bridge.php?bid=45",
+   "values": {
+    "bridge": "Mill Pond",
+    "city": "Kingfield",
+    "state": "Maine",
+    "bid": "45"
+   },
+   "look": "completed"
+  },
+  "s": 2.35,
+  "chars": 1142,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1ee7ca36acc5701d\"}\nURL: https://www.bridgemeister.com/bridge.php?bid=45\nTITLE: Bridgemeister - 1853 Mill Pond - Kingfield, Maine, USA\nELEMENTS (use the number in `el`):\n[0] link \"Bridgemeister\" href=index.htm\n[10] link \"Maine\" near \"Kingfield, Maine, USA - Carrabasset River\" href=list.php?type=div&country=USA&div=Maine\n[14] link \"Maine\" near \"Kingfield, Maine, USA\" href=list.php?type=div&country=USA&div=Maine\n[19] link \"1856 Strong - Strong, Maine, USA\" near \"Similar to 1856 Strong - Strong, Maine, USA.\" href=bridge.php?bid=53\n[22] link \"david.denenberg@bridgemeister.com\" near \"Do you have any information or photos about this bridge that\" href=mail.php?subject=1853+Mill+Pond+-+Kingfield%2C+Maine%2C+USA+%28ID+45%29\nPAGE TEXT:\nThis is a single suspension bridge from the Bridgemeister historical inventory of suspension bridges.\n1853: Mill Pond\nKi\n…\nLINES THAT SAY \"completed\":\nKingfield, Maine, USA - Carrabasset River\nBridgemeister ID:\t45 (added before 2003)\nYear Completed:\t1853\nBridge Name:\tMill Pond\nLocation:\tKingfield, Maine, USA\n(22 more elements/text omitted; use look or steps=[])"
+ }
+]

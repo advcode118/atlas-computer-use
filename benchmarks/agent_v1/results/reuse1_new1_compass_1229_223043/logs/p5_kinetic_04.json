@@ -1,0 +1,57 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "kinetic energy of 4 kg at 25 m/s in joules",
+   "start_url": "https://www.meracalculator.com/physics/classical/kinetic-energy.php",
+   "values": {
+    "mass": "4",
+    "velocity": "25"
+   },
+   "allow_sends": true
+  },
+  "s": 1.86,
+  "chars": 4738,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ce9ebbdc67871dd6\",\"saved_routes\":[{\"skill_id\":\"act_c96c25255b4c58eb\",\"task\":\"Use the calculator: what is the kinetic energy in joules of a mass of {mass} kg moving at {velocity} m/s?\",\"params\":[\"mass\",\"velocity\"],\"here\":false},{\"skill_id\":\"act_e62c3a5711d27e11\",\"task\":\"Calculate kinetic energy in joules for {mass} kg at {velocity} metres per second\",\"params\":[\"mass\",\"velocity\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step. Or use saved_pieces via pieces=[{piece_id, values}] to run those first steps.\",\"saved_pieces\":[{\"piece_id\":\"p_dc16bb57ef\",\"steps\":[\"fill textbox \\\"Mass (m):\\\" = \\\"{mass}\\\"\",\"fill textbox \\\"Velocity (v):\\\" = \\\"{velocity}\\\"\"],\"inputs\":[\"mass\",\"velocity\"],\"starts_on\":\"/physics/classical/kinetic-energy.php\",\"ends_on\":\"/physics/classical/kinetic-energy.php\"}]}\nURL: https://www.meracalculator.com/physics/classical/kinetic-energy.php\nTITLE: Kinetic Energy Calculator\nELEMENTS (use the number in `el`):\n[1] link \"Math\"\n[6] combobox \"I want to calculate\" near \"Mass\" value=\"Kinetic Energy\" options=[\"Mass\", \"Velocity\", \"Kinetic Energy\"]\n[7] textbox \"Mass (m):\" type=number near \"I want to calculate\" value=\"5\"\n[8] textbox \"Velocity (v):\" type=number near \"I want to calculate\" value=\"10\"\n[9] button \"Calculate\"\n[10] button \"Reset\" near \"Calculate Reset\"\n[11] img \"it\"\n[12] link \"fb\" href=https://www.facebook.com/sharer/sharer.php?u=https://www.mer…\n[13] link \"tw\" href=https://twitter.com/share?url=https://www.meracalculator.com…\n[14] link \"li\" href=https://www.linkedin.com/cws/share?url=https://www.meracalcu…\n[15] link \"pin\" href=https://pinterest.com/pin/create/button/?url=https://www.mer…\n[16] link \"Kinetic Energy Calculator\" near \"What is Kinetic Energy?\"\n[17] link \"What is Kinetic Energy?\" near \"Kinetic Energy Calculator\"\n[18] link \"Kinetic Energy Formula\" near \"Kinetic Energy Calculator\"\n[19] link \"How to Calculate Kinetic Energy?\" near \"Kinetic Energy Calculator\"\n[20] radio \"Yes\" type=radio near \"Yes No\" value=\"1\" checked\n[21] radio \"No\" type=radio near \"Yes No\" value=\"2\" unchecked\n[22] textbox \"Enter E-mail to get response\" type=email near \"Is This Tool Helpful?\" invalid=\"Please fill out this field.\"\n[23] textbox \"Enter Feedback\" near \"Is This Tool Helpful?\"\n[24] link \"kinetic energy\" near \"The kinetic energy of objects with mass is dependent upon th\" href=https://www.brightstorm.com/science/physics/heat-and-thermodynamics/kinetic-and-potential-energy-of-\n[27] link \"kinetic energy\" near \"What is kinetic energy? (article) | Khan Academy.\" href=https://www.khanacademy.org/science/high-school-physics/work-and-energy-2/kinetic-energy/a/what-is-k\n[43] img \"Companies logo\" near \"We value your privacy\"\n[44] button \"Reject all\"\n[45] button \"Accept all\"\n[46] button \"SUMMARY\" near \"PURPOSES\" disabled\n[47] button \"PURPOSES\"\n[48] button \"1762 PARTNERS\"\nPAGE TEXT:\nPicture \"Kinetic Energy Calculator\": it\nADVERTISEMENT\nKinetic Energy Calculator\nSelect the term you want to calculate, enter the values, and click calculate button to find the unknown term of kinetic energy formula.\nI want to calculate\nMass\nVelocity\nKinetic Energy\nMass (m):\nVelocity (v):\nFormula\nKE = \n1\n2 mv²\nCalculate Reset\nTable of Contents:\nKinetic Energy Calculator\nWhat is Kinetic Energy?\nKinetic Energy Formula\nHow to Calculate Kinetic Energy?\nIs This Tool Helpful?\nYes    No  \nKinetic Energy Calculator\nKinetic energy calculator is used to calculate the kinetic energy, velocity, or mass of the object. This KE calculator takes the values of two objects to find the value of 3rd one.\nWhat is Kinetic Energy?\nKinetic energy is defined as the work needed to accelerate a body of a given mass from rest to its stated velocity.\nThe energy possessed by a body because of its motion, is equal to one-half the mass of the body times the square of its speed. i.e., K =1/2*m*v2. Kinetic energy is the\n…(further down)\nThe kinetic energy of objects with mass is dependent upon the velocity and mass of the object, while the energy of waves depends on their velocity, frequency, and amplitude, as well as the density of the medium if there is one (as with ocean waves).\nKinetic Energy Formula\nThe formula for kinetic energy is:\nK = 1/2 * m * v2\nWhere\nk represents the kinetic energy\nm represents the mass of the object\nv represents the velocity of the object\nHow to Calculate Kinetic Energy?\nExample:\nCalculate the Kinetic Energy K for the given mass of 23 kg and 23 meters/second.\nSolution:\nK = 1/2 * m * v2\nK = 1/2 * 23 * 232\nK = 6083.5 joule\nReferences:\nKinetic Energy - Brainpop.com.\nWhat is kinetic energy? (article) | Khan Academy.\n…(more text below)\n(22 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ce9ebbdc67871dd6",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 44
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "4"
+    },
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "25"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 2.12,
+  "chars": 1649,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ce9ebbdc67871dd6\",\"did\":[\"- click button \\\"Reject all\\\" -> ok\",\"- fill textbox \\\"Mass (m):\\\" = \\\"4\\\" -> ok\",\"- fill textbox \\\"Velocity (v):\\\" = \\\"25\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.meracalculator.com/physics/classical/kinetic-energy.php\nTITLE: Kinetic Energy Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [6] combobox \"I want to calculate\" near \"Mass\" value=\"Kinetic Energy\" options=[\"Mass\", \"Velocity\", \"\n- [7] textbox \"Mass (m):\" type=number near \"I want to calculate\" value=\"5\"\n- [8] textbox \"Velocity (v):\" type=number near \"I want to calculate\" value=\"10\"\n+ [7] textbox \"Mass (m):\" type=number near \"I want to calculate\" value=\"4\"\n+ [8] textbox \"Velocity (v):\" type=number near \"I want to calculate\" value=\"25\"\nafter: [27] link \"kinetic energy\" near \"What is kinetic energy? (article) | Khan Academy.\" href=https://www\n- [43] img \"Companies logo\" near \"We value your privacy\"\n- [44] button \"Reject all\"\n- [45] button \"Accept all\"\n- [46] button \"SUMMARY\" near \"PURPOSES\" disabled\n- [47] button \"PURPOSES\"\n- [48] button \"1762 PARTNERS\"\nafter: Calculate Reset\n+ Answer\n+ Kinetic Energy\n+ 1250 J\n+ Solution:\n+ m = 4 , v = 25 , KE = ?\n+ Formula\n+ KE = \n+ 1\n+ 2\n+  x m x v²\n+ Steps: \n+ Putting values\n+ = \n+ 1\n+ 2\n+  x 4 x 25²\n+ = 0.5 x 4 x 625\n+ = 1250\nafter: Kinetic energy is defined as the work needed to accelerate a body of a given mass from rest to its s\n- The energy possessed by a body because of its motion, is equal to one-half the mass of the body times the square of its speed. i.e., K =1/2*m*v2. Kinetic energy is the\n+ The energy p"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ce9ebbdc67871dd6",
+   "answer": "1250 J",
+   "evidence": "1250 J"
+  },
+  "s": 0.27,
+  "chars": 169,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1250 J\",\"evidence\":\"1250 J\",\"url\":\"https://www.meracalculator.com/physics/classical/kinetic-energy.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

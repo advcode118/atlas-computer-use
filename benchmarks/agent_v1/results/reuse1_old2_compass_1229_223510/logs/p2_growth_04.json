@@ -1,0 +1,35 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "11000 dollars, 3% a year, 8 years, nothing added. what do i end up with? (dollars and cents)",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "values": {
+    "principal": "11000",
+    "rate": "3",
+    "years": "8",
+    "addition": "0"
+   },
+   "allow_sends": true
+  },
+  "s": 2.19,
+  "chars": 2736,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"84691b9fb0ceb5b2\",\"saved_routes\":[{\"skill_id\":\"act_8f131a73d64aa2cf\",\"task\":\"Use calculator for future value of ${principal} after {years} years at {interest}% interest with no annual addition\",\"params\":[\"interest\",\"principal\",\"years\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: http://www.moneychimp.com/calculator/compound_interest_calculator.htm\nTITLE: Compound Interest Calculator\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[3] link \"\" href=/\n[4] link \"Home\" href=/\n[5] link \"Compound Interest Calculator\" href=/calculator/compound_interest_calculator.htm\n[6] link \"Glossary\"\n[7] link \"Search\"\n[8] link \"Books\"\n[9] textbox \"p\" near \"Current Principal: $\"\n[10] textbox \"c\" near \"Annual Addition: $\"\n[11] textbox \"y\" near \"Years to grow:\"\n[12] textbox \"r\" near \"Interest Rate: %\"\n[13] textbox \"n\" near \"Compound interest time(s) annually\" value=\"1\"\n[14] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"start\" checked\n[15] radio \"addTiming\" type=radio near \"Make additions at start end of each compounding period\" value=\"end\" unchecked\n[16] button \"Calculate\" value=\"Calculate\"\n[17] textbox \"fv\" near \"Future Value: $\"\n[18] link \"personal savings plan\"\n[19] link \"long term growth of the stock market\"\n[20] link \"effects of inflation\"\n[32] link \"Annuity\"\n[38] link \"more\"\nPAGE TEXT:\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development.With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1764 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing.Your preferences will apply to this website only and will be stored in IABGPP_HDR_GppString cookie for 13 months. You can change your preferences or withdraw your consent at any time by returning to this site\n…(further down)\nAnnual Addition: $\nYears to grow:\nInterest Rate: %\nCompound interest time(s) annually\n…(more text below)\n(26 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator for future value of 11000 after 8 years at 3% interest with no annual addition",
+   "skill_id": "act_8f131a73d64aa2cf",
+   "values": {
+    "principal": "11000",
+    "years": "8",
+    "interest": "3"
+   },
+   "allow_sends": true
+  },
+  "s": 6.75,
+  "chars": 218,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"13,934.47\",\"evidence\":\"Box \\\"fv\\\": 13,934.47\",\"url\":\"http://www.moneychimp.com/calculator/compound_interest_calculator.htm\",\"by\":\"saved route\",\"skill_id\":\"act_8f131a73d64aa2cf\"}"
+ }
+]

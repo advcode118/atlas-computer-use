@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the year the Mill Pond suspension bridge in Kingfield, Maine was completed",
+   "start_url": "https://www.bridgemeister.com/bridge.php?bid=45",
+   "values": {
+    "bridge": "Mill Pond",
+    "city": "Kingfield",
+    "state": "Maine",
+    "bid": "45"
+   }
+  },
+  "s": 2.18,
+  "chars": 1998,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e2466dfd097132b7\"}\nURL: https://www.bridgemeister.com/bridge.php?bid=45\nTITLE: Bridgemeister - 1853 Mill Pond - Kingfield, Maine, USA\nELEMENTS (use the number in `el`):\n[0] link \"Bridgemeister\" href=index.htm\n[4] link \"Inventory Lists\"\n[5] link \"Inventory Log\"\n[6] link \"References\"\n[7] link \"Compact Inventory\"\n[8] link \"Search\"\n[9] link \"historical inventory\" near \"This is a single suspension bridge from the Bridgemeister hi\"\n[10] link \"Maine\" near \"Kingfield, Maine, USA - Carrabasset River\" href=list.php?type=div&country=USA&div=Maine\n[11] link \"USA\" near \"Kingfield, Maine, USA - Carrabasset River\" href=list.php?type=country&country=USA\n[13] link \"45\" near \"45 (added before 2003)\" href=bridge.php?bid=45\n[14] link \"Maine\" near \"Kingfield, Maine, USA\" href=list.php?type=div&country=USA&div=Maine\n[17] link \"AAJ\" href=ref.php?ref=AAJ\n[19] link \"1856 Strong - Strong, Maine, USA\" near \"Similar to 1856 Strong - Strong, Maine, USA.\" href=bridge.php?bid=53\n[22] link \"david.denenberg@bridgemeister.com\" near \"Do you have any information or photos about this bridge that\" href=mail.php?subject=1853+Mill+Pond+-+Kingfield%2C+Maine%2C+USA+%28ID+45%29\nPAGE TEXT:\nThis is a single suspension bridge from the Bridgemeister historical inventory of suspension bridges.\n1853: Mill Pond\nKingfield, Maine, USA - Carrabasset River\nBridgemeister ID:\t45 (added before 2003)\nYear Completed:\t1853\nBridge Name:\tMill Pond\nLocation:\tKingfield, Maine, USA\nCrossing:\tCarrabasset River\nUse:\tVehicular (one-lane), with walkway\nStatus:\tReplaced, 1916\nMain Cables:\tChain (iron)\nMain Span:\t1 x 57.9 meters (190 feet)\nDeck width:\t15 feet\nPrincipals:\tDaniel Beedy\nReferences:\tAAJ, BPL\nNotes:\nSimilar to 1856 Strong - Strong, Maine, USA.\nImage Sets:\nDo you have any information or photos about this bridge that you would like to share? Please email david.denenberg@bridgemeister.com.\nMail | Facebook | X (Twitter) | Bluesky\n(13 more elements/text omitted; use look or steps=[])"
+ }
+]
