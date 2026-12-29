@@ -172,12 +172,17 @@ const partsName = ps => { let s = '', box = null; for (let b = above(ps[0][0]), 
   const near = box && norm(s) ? [...box.querySelectorAll('[role=spinbutton]')].filter(x => ps.every(p => p[0] !== x)) : [];
   if (near.length === ps.length) n += ps[0][0].compareDocumentPosition(near[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? ', start' : ', end';
   return n; };
+// A label that is not tied to its box (no "for"): the only one in the smallest block that holds this box and no other.
+const besideOf = e => { for (let p = e.parentElement, k = 0; p && k < 3; k++, p = p.parentElement) {
+  if (p.querySelectorAll('input:not([type=hidden]),textarea,select').length !== 1) return '';
+  const l = p.querySelectorAll('label'); if (l.length) return l.length === 1 && !l[0].htmlFor ? norm(l[0].innerText) : ''; }
+  return ''; };
 const nameOf = e => { const ps = partsOf(e); if (ps.length && ps[0][0] === e) return partsName(ps).slice(0, 80); const t = e.tagName.toLowerCase(); let s = labelOf(e);
   if (norm(s) && !/[\p{L}\p{N}]/u.test(s)) { const l = e.closest('label') || e.id && e.getRootNode().querySelector('label[for="' + CSS.escape(e.id) + '"]');  // a star
     s = e.getAttribute('title') || l && (l.getAttribute('title') || l.getAttribute('aria-label')) || s; }
   if (!norm(s) && ['input', 'textarea', 'select'].includes(t)) { const ty = (e.getAttribute('type') || '').toLowerCase();
     if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
-    else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
+    else s = e.getAttribute('placeholder') || e.getAttribute('title') || besideOf(e) || e.getAttribute('name') || ''; }
   if (!norm(s) && !e.matches(INTERACTIVE)) { const l = e.querySelector('[aria-label]'); if (l) s = l.getAttribute('aria-label'); }  // a picture of a cup
   if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
   if (e.getAttribute('role') === 'treeitem' && !labelOf(e)) s = norm(s) && s.trim().split('\n')[0];  // not the whole branch under it
@@ -632,8 +637,8 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
     const tr = el.closest && el.closest('tr'); const sec = tr && tr.parentElement;
     if (sec && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
       const trs = [...sec.children].filter(x => x.tagName === 'TR' && x.getClientRects().length);
-      if (trs.length >= 2) out.rows = trs.length; }
-    const over = headOf(el); if (over && over.length <= 60 && !/\d/.test(over)) out.col = over; }
+      if (trs.length >= 2) out.rows = trs.length; } }
+  const over = headOf(el); if (over && over.length <= 60) out.col = over;  // also where the heading beside the table is its label
   if (seen.length && !hostOf(el) && (root || e === document.body)) out.seen = [root || 'body', seen];  // the same place, counting only what shows
   const prop = el.getAttribute('itemprop'); const bare = part(el, false);
   out.short = [prop && '[itemprop="' + CSS.escape(prop) + '"]', bare.includes('.') && bare].find(x => x && one(x)) || '';
@@ -687,6 +692,7 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
   const text = e => { if (!e || (attr !== 'value' && !shown(e))) return null;
     if (spec.label) { const pair = factOf(e, spec.block); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
     if (spec.lead ? leadOf(e) !== low(spec.lead) : spec.alone && inText(e) > 1) return null;
+    if (spec.col && headOf(e) !== low(spec.col)) return null;  // another column stands here now
     if (spec.rows) { const tr = e.closest && e.closest('tr'); const sec = tr && tr.parentElement;
       if (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows) return null; }
     const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
@@ -742,6 +748,7 @@ _BESIDE = _LABEL + r"""
       let f = []; try { f = [...A.querySelectorAll(':scope > ' + b.rel)]; } catch (e) { continue; }
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
+      if (b.col && f.length === 1 && headOf(f[0]) !== low(b.col)) continue;  // another column stands there now
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
     return got.size === 1 ? [...got][0] : null; };
 """
@@ -756,7 +763,8 @@ BESIDE_JS = "([answer, value]) => {" + _PRELUDE + _BESIDE + r"""
         if (cls.length) x += '.' + cls.map(c => CSS.escape(c)).join('.');
         if ([...e.parentElement.children].filter(c => c.tagName === e.tagName).length > 1) x += ':nth-child(' + ([...e.parentElement.children].indexOf(e) + 1) + ')';
         parts.unshift(x); }
-      const b = { up: k, rel: parts.join(' > ') }; if (t) { b.name = nameWith(t, value);
+      const b = { up: k, rel: parts.join(' > ') }, over = headOf(here[0]); if (over && over.length <= 60) b.col = over;
+      if (t) { b.name = nameWith(t, value);
         // which of the row's cells: the only one that looks so (the winner in bold), else the one under a heading that is asked for
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
