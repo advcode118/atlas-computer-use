@@ -23,8 +23,11 @@ sys.path[:0] = [str(ROOT), str(ROOT / "atlas")]
 
 from benchmarks.actions_v1 import page_time  # noqa: E402
 from benchmarks.actions_v1.fixture import ShopFixture  # noqa: E402
+from benchmarks.integrity import preflight_check  # noqa: E402
+from benchmarks.reproducibility import collect_reproducibility_metadata, hash_evidence_files, write_run_metadata  # noqa: E402
 from compass.actions import classify_failure  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
+from compass.diagnostics import aggregate_diagnostics, build_diagnostics  # noqa: E402
 from compass.engine import Compass  # noqa: E402
 from compass.spend import SpendLedger  # noqa: E402
 
@@ -83,7 +86,8 @@ def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, c
                            trace_id=trace.get("run_id"), mode=trace.get("mode"), failed_at=trace.get("failed_at"),
                            failure=trace.get("failure"), steps_ok=trace.get("steps_ok"),
                            planned=trace.get("planned_steps") or len(trace.get("steps") or []),
-                           replay_failed=r.metadata.get("replay_failed"), route=r.metadata.get("route"))
+                           replay_failed=r.metadata.get("replay_failed"), route=r.metadata.get("route"),
+                           diagnostics=r.metadata.get("diagnostics"))
             else:
                 b = run_browser_use_sync(task, url, model="gpt-6.2-sol", effort="medium", ledger=ledger, max_steps=30,
                                          timeout_s=180, headless=True, tag="actions_v1_bu")
@@ -97,6 +101,24 @@ def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, c
                                                          "planned_steps": row.get("planned"), "steps": [],
                                                          "outcome": "done" if row["status"] == "verified" else ""},
                                                         graded=row["grade"])
+            if arm == "compass":
+                row["diagnostics"] = build_diagnostics(
+                    status=str(row.get("status") or ""),
+                    source=str(row.get("source") or ""),
+                    reason=str(row.get("reason") or ""),
+                    elapsed_s=float(row.get("s") or 0.0),
+                    metadata=row,
+                    grade=row["grade"],
+                )
+            elif row["grade"] != "correct":
+                row["diagnostics"] = build_diagnostics(
+                    status=str(row.get("status") or ""),
+                    source=str(row.get("source") or ""),
+                    reason=str(row.get("reason") or ""),
+                    elapsed_s=float(row.get("s") or 0.0),
+                    metadata=row,
+                    grade=row["grade"],
+                )
             rows.append(row)
             with LOCK:
                 SPENT[0] += row["usd"]
@@ -139,6 +161,9 @@ def report(rows: list[dict]) -> str:
             classes[x["failure_class"]] = classes.get(x["failure_class"], 0) + 1
     if classes:
         out.append("failure classes: " + ", ".join(f"{k}={v}" for k, v in sorted(classes.items())))
+    diag = aggregate_diagnostics(rows)
+    if diag["failure_categories"]:
+        out.append("failure categories: " + ", ".join(f"{k}={v}" for k, v in sorted(diag["failure_categories"].items())))
     for x in rows:
         if x["grade"] != "correct":
             out.append(f"  {x['id']} {x['grade']} {x['source']} class={x.get('failure_class', '-')} failure={x.get('failure', '-')} "
@@ -164,9 +189,35 @@ if __name__ == "__main__":
             by.setdefault(t["family"], []).append(t)
     outdir = ROOT / "benchmarks" / "actions_v1" / "results" / f"{a.label}_{a.arm}_{time.strftime('%m%d_%H%M%S')}"
     (outdir / "traces").mkdir(parents=True, exist_ok=True)
+    preflight_check(
+        tasks_path=a.tasks,
+        outdir=outdir,
+        ledger_path=LEDGER,
+        cap_usd=126.9,
+        require_api_key=True,
+        require_browser=True,
+        strict=True,
+    )
+    repro = collect_reproducibility_metadata(
+        repo_root=ROOT,
+        benchmark="actions_v1",
+        model="gpt-6.2-sol",
+        effort="medium",
+        workload_path=a.tasks,
+        grader_path=__file__,
+        configuration={"label": a.label, "set": a.set, "arm": a.arm, "families": a.families, "workers": a.workers},
+        execution_budgets={"cap_usd": a.cap, "timeout_s": 180, "max_steps": 30},
+        evidence_dir=outdir / "traces",
+        detect_browser=True,
+    )
+    write_run_metadata(outdir / "metadata.json", repro)
     led = SpendLedger(LEDGER, cap_usd=126.9)  # Alex added $30 on 25 Dec 2026
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a.arm, outdir, led, a.cap), by.values()) for r in rs]
+    repro["evidence_hashes"] = hash_evidence_files(outdir / "traces")
+    repro["completed_rows"] = len(rows)
+    repro["spent_usd"] = round(SPENT[0], 6)
+    write_run_metadata(outdir / "metadata.json", repro)
     text = report(rows)
     (outdir / "report.txt").write_text(text + "\n", encoding="utf-8")
     print(text)

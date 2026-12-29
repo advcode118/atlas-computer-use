@@ -229,9 +229,37 @@ if __name__ == "__main__":
             by.setdefault(t["family"], []).append(t)
     outdir = ROOT / "benchmarks" / "agent_v1" / "results" / f"{a.label}_{a.server}_{time.strftime('%m%d_%H%M%S')}"
     (outdir / "logs").mkdir(parents=True)
+    from benchmarks.integrity import preflight_check
+    from benchmarks.reproducibility import collect_reproducibility_metadata, hash_evidence_files, write_run_metadata
+
+    preflight_check(
+        tasks_path=a.tasks,
+        outdir=outdir,
+        ledger_path=LEDGER,
+        cap_usd=110.0,
+        require_api_key=True,
+        strict=True,
+    )
+    repro = collect_reproducibility_metadata(
+        repo_root=ROOT,
+        benchmark="agent_v1",
+        model=a.model,
+        effort=a.effort,
+        workload_path=a.tasks,
+        grader_path=__file__,
+        configuration={"label": a.label, "server": a.server, "families": a.families, "roles": a.roles, "workers": a.workers},
+        execution_budgets={"cap_usd": a.cap, "max_turns": a.max_turns},
+        evidence_dir=outdir / "logs",
+        detect_browser=True,
+    )
+    write_run_metadata(outdir / "metadata.json", repro)
     ledger = SpendLedger(LEDGER, cap_usd=110.0)  # Alex added $10 on 24 Dec 2026
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a, outdir, ledger), by.values()) for r in rs]
+    repro["evidence_hashes"] = hash_evidence_files(outdir / "logs")
+    repro["completed_rows"] = len(rows)
+    repro["spent_usd"] = round(SPENT[0], 6)
+    write_run_metadata(outdir / "metadata.json", repro)
     text = report(rows)
     (outdir / "report.txt").write_text(text + "\n", encoding="utf-8")
     print(text, f"\nspent this run: ${SPENT[0]:.4f}; results in {outdir}", sep="")

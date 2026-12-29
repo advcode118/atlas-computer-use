@@ -30,6 +30,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "atlas"))
 
 from benchmarks.blind_v1.oracle import fetch_ground_truth, grade_answer  # noqa: E402
+from benchmarks.integrity import preflight_check, validate_paired_rows  # noqa: E402
+from benchmarks.reproducibility import collect_reproducibility_metadata  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
 from compass.engine import Compass  # noqa: E402
 from compass.spend import SpendLedger  # noqa: E402
@@ -268,11 +270,29 @@ def _run_site_replicate(
     return rows
 
 
-def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger_summary: dict[str, Any]) -> dict[str, Any]:
+def build_report(
+    rows: list[dict[str, Any]],
+    *,
+    manifest: dict[str, str],
+    ledger_summary: dict[str, Any],
+    reproducibility: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     # Split cold (learn phase: task 1 of each site is strictly cold; tasks 2..5 may already reuse!)
     # We report BOTH:
     # 1. phase == "learn" vs phase == "sibling"
     # 2. strictly cold (learn_1 on each site) vs learned+sibling (learn_2..5 + sib_1..5) AND sibling-only (sib_1..5)
+    c_all = [r for r in rows if r.get("arm") == "compass"]
+    b_all = [r for r in rows if r.get("arm") == "browser_use"]
+    validity = validate_paired_rows(
+        c_all,
+        b_all,
+        treatment_arm="compass",
+        baseline_arm="browser_use",
+        baseline_expect_model_calls=True,
+        treatment_expect_model_calls=False,
+        reproducibility=reproducibility,
+    )
+
     learn_rows = [r for r in rows if r["phase"] == "learn"]
     sib_rows = [r for r in rows if r["phase"] == "sibling"]
     cold_first_rows = [r for r in rows if r["task_id"].endswith("_learn_1")]
@@ -282,12 +302,19 @@ def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger
     def pair(subset: list[dict[str, Any]]) -> dict[str, Any]:
         c = summarize_rows(subset, arm="compass")
         b = summarize_rows(subset, arm="browser_use")
+        c_by = {(r.get("replicate"), r.get("task_id")): r for r in subset if r.get("arm") == "compass"}
+        b_by = {(r.get("replicate"), r.get("task_id")): r for r in subset if r.get("arm") == "browser_use"}
+        shared = set(c_by) & set(b_by)
+        lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in shared)
+        recovered = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in shared)
         speedup = round(b["mean_wall_per_verified_s"] / c["mean_wall_per_verified_s"], 2) if c["mean_wall_per_verified_s"] > 0 else 0.0
         cost_ratio = round(b["usd_per_verified"] / c["usd_per_verified"], 2) if c["usd_per_verified"] > 0 else 0.0
         return {
             "compass": c,
             "browser_use": b,
             "added_wrong": c["wrong"] - b["wrong"],
+            "baseline_successes_lost": lost,
+            "baseline_failures_recovered": recovered,
             "speedup_mean_per_verified": speedup,
             "cost_savings_ratio": cost_ratio,
         }
@@ -296,6 +323,7 @@ def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger
     sibling = pair(sib_rows)
     learned_all = pair(learned_plus_sib_rows)
     bars = {
+        "valid_run": validity["valid"],
         "zero_added_wrong_overall": overall["compass"]["wrong"] <= overall["browser_use"]["wrong"],
         "zero_added_wrong_sibling": sibling["compass"]["wrong"] <= sibling["browser_use"]["wrong"],
         "no_material_completion_loss": (overall["compass"]["accuracy_pct"] - overall["browser_use"]["accuracy_pct"]) >= -3.0,
@@ -304,6 +332,11 @@ def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger
         "sibling_reuse_ge_60pct": sibling["compass"]["reuse_rate_pct"] >= 60.0,
     }
     return {
+        "completed": validity["completed"],
+        "valid": validity["valid"],
+        "publishable": validity["publishable"],
+        "validity": validity,
+        "reproducibility": reproducibility,
         "manifest": manifest,
         "ledger": ledger_summary,
         "overall": overall,
@@ -313,7 +346,7 @@ def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger
         "sibling_phase": sibling,
         "dynamic_sites_only": pair(dynamic_rows),
         "bars": bars,
-        "all_bars_passed": all(bars.values()),
+        "all_bars_passed": validity["valid"] and all(bars.values()),
     }
 
 
@@ -342,6 +375,27 @@ def main(argv: list[str] | None = None) -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    preflight_check(
+        tasks_path=BLIND_DIR / "tasks.json",
+        manifest_sha256_path=BLIND_DIR / "MANIFEST.sha256",
+        outdir=out_dir,
+        ledger_path=args.ledger,
+        cap_usd=args.cap_usd,
+        require_api_key=True,
+        require_browser=True,
+        strict=True,
+    )
+    repro = collect_reproducibility_metadata(
+        repo_root=ROOT,
+        benchmark=BLIND_DIR.name,
+        model=args.model,
+        effort=args.effort,
+        workload_path=BLIND_DIR / "tasks.json",
+        grader_path=BLIND_DIR / "oracle.py",
+        configuration={"replicates": args.replicates, "sites": args.sites, "workers": args.workers},
+        execution_budgets={"timeout_s": args.timeout, "cap_usd": args.cap_usd, "max_steps": 30},
+        detect_browser=True,
+    )
     stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
     out_jsonl = out_dir / f"paired_{stamp}.jsonl"
     out_summary = out_dir / f"paired_{stamp}.summary.json"
@@ -375,7 +429,7 @@ def main(argv: list[str] | None = None) -> None:
             for f in futs:
                 all_rows.extend(f.result())
 
-    report = build_report(all_rows, manifest=manifest, ledger_summary=ledger.summary())
+    report = build_report(all_rows, manifest=manifest, ledger_summary=ledger.summary(), reproducibility=repro)
     out_summary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n=== SUMMARY ({out_summary}) ===")
     print(json.dumps(report, indent=2))
