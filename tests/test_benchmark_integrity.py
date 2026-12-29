@@ -1095,6 +1095,41 @@ def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_s
     assert validate_report_file(hc_jsonl)["valid"] is False
     assert validate_report_file(hc_sum_path)["valid"] is False
 
+    # Round-10 P2: tampering validity.eligible_pairs (398 vs overall.n=399) fails BOTH entry points!
+    comp_fake_ep = json.loads(json.dumps(summary))
+    comp_fake_ep["reproducibility"] = repro
+    comp_fake_ep["validity"]["eligible_pairs"] = 398
+    summary_path.write_text(json.dumps(comp_fake_ep), encoding="utf-8")
+    assert validate_report_file(jsonl_path)["valid"] is False
+    assert validate_report_file(summary_path)["valid"] is False
+
+    # Round-10 P1: changing one wrong Compass row's replicate from 1 to "1" uses canonical row_task_key
+    # consistently across build_report and file validators (eligible_pairs == overall.n == 399, added_wrong == 0)!
+    str_rep_rows = json.loads(json.dumps(v3_rows))
+    for r in str_rep_rows:
+        if r.get("arm") == "compass" and r.get("grade") == "wrong":
+            r["replicate"] = "1"
+            break
+    sr_dir = tmp_path / "str_rep_case"
+    sr_dir.mkdir()
+    sr_jsonl = sr_dir / "paired_sr.jsonl"
+    sr_sum_path = sr_dir / "paired_sr.summary.json"
+    sr_jsonl.write_text("\n".join(json.dumps(r) for r in str_rep_rows) + "\n", encoding="utf-8")
+    sr_repro = {
+        **_clean_repro("blind_v3_sr"),
+        "completed_rows": len(str_rep_rows),
+        "expected_task_count": len(str_rep_rows),
+        "evidence_hashes": {"files": {sr_jsonl.name: hashlib.sha256(sr_jsonl.read_bytes()).hexdigest()}},
+    }
+    sr_summary = blind_build_report(str_rep_rows, manifest={"tasks.json": "abc"}, ledger_summary={}, reproducibility=sr_repro)
+    assert sr_summary["validity"]["eligible_pairs"] == 399
+    assert sr_summary["overall"]["compass"]["n"] == 399
+    assert sr_summary["overall"]["browser_use"]["n"] == 399
+    assert sr_summary["overall"]["added_wrong"] == 0
+    sr_sum_path.write_text(json.dumps(sr_summary), encoding="utf-8")
+    assert validate_report_file(sr_jsonl)["publishable"] is True
+    assert validate_report_file(sr_sum_path)["publishable"] is True
+
     # Round-7 P1b: Standalone summary (with valid learning evidence) where unsure is removed + correct=401,
     # or overall={}, must fail closed!
     standalone_dir = tmp_path / "standalone_case"

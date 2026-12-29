@@ -127,8 +127,8 @@ def _finite_nonneg(val: Any) -> float | None:
     return x
 
 
-def _row_task_key(row: Mapping[str, Any]) -> str | None:
-    """Stable task identity key across benchmark schemas. Returns None when identity fields are absent."""
+def row_task_key(row: Mapping[str, Any]) -> str | None:
+    """Stable canonical task identity key across benchmark schemas. Returns None when identity fields are absent."""
     rep = row.get("replicate")
     tid = row.get("id") or row.get("task_id")
     if isinstance(tid, str) and tid.strip():
@@ -142,6 +142,9 @@ def _row_task_key(row: Mapping[str, Any]) -> str | None:
     phase = str(row.get("phase") or row.get("role") or "").strip()
     base = f"{site_id}|{phase}|{task}"
     return f"r{rep}:{base}" if rep is not None else base
+
+
+_row_task_key = row_task_key
 
 
 def _row_calls_state(row: Mapping[str, Any], *, required_field: str | None = None) -> tuple[int | None, bool]:
@@ -1224,6 +1227,29 @@ def _audit_summary_overall_counts(
                 f"inconsistent overall.added_wrong={aw_got} != compass.wrong ({c_wr}) - browser_use.wrong ({b_wr})"
             )
 
+    raw_val = data.get("validity")
+    if isinstance(raw_val, Mapping):
+        if "eligible_pairs" in raw_val and raw_val.get("eligible_pairs") is not None:
+            ev_p = parse_nonneg_int(raw_val.get("eligible_pairs"))
+            if ev_p is None:
+                val_errs.append(f"malformed validity.eligible_pairs={raw_val.get('eligible_pairs')!r}")
+            elif c_n is not None and ev_p != c_n:
+                val_errs.append(f"inconsistent validity.eligible_pairs={ev_p} != overall.compass.n ({c_n})")
+        if "matched_pairs" in raw_val and raw_val.get("matched_pairs") is not None:
+            mp = parse_nonneg_int(raw_val.get("matched_pairs"))
+            if mp is None:
+                val_errs.append(f"malformed validity.matched_pairs={raw_val.get('matched_pairs')!r}")
+            elif c_tot_sum is not None and mp != c_tot_sum:
+                val_errs.append(f"inconsistent validity.matched_pairs={mp} != overall.compass.total_attempted ({c_tot_sum})")
+        if "excluded_pairs" in raw_val and raw_val.get("excluded_pairs") is not None:
+            ex_p = parse_nonneg_int(raw_val.get("excluded_pairs"))
+            if ex_p is None:
+                val_errs.append(f"malformed validity.excluded_pairs={raw_val.get('excluded_pairs')!r}")
+            elif c_tot_sum is not None and c_n is not None and ex_p != (c_tot_sum - c_n):
+                val_errs.append(
+                    f"inconsistent validity.excluded_pairs={ex_p} != total_attempted - n ({c_tot_sum - c_n})"
+                )
+
     b_calls_raw = b_sum.get("model_calls")
     b_calls = parse_nonneg_int(b_calls_raw)
     if b_calls_raw is not None and b_calls is None:
@@ -1333,6 +1359,21 @@ def _reconcile_summary_with_jsonl(
                     f"companion summary overall.{key_name}={raw_overall.get(key_name)!r} "
                     f"contradicts JSONL evidence ({want_val})"
                 )
+
+    raw_val = summary_data.get("validity")
+    if isinstance(raw_val, Mapping):
+        for vkey, want_v in (
+            ("matched_pairs", len(shared)),
+            ("eligible_pairs", len(eligible)),
+            ("excluded_pairs", len(shared) - len(eligible)),
+        ):
+            if vkey in raw_val and raw_val.get(vkey) is not None:
+                got_v = parse_nonneg_int(raw_val.get(vkey))
+                if got_v != want_v:
+                    errors.append(
+                        f"companion summary validity.{vkey}={raw_val.get(vkey)!r} "
+                        f"contradicts JSONL evidence ({want_v})"
+                    )
     return errors
 
 

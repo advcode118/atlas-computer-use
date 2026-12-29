@@ -35,6 +35,7 @@ from benchmarks.integrity import (  # noqa: E402
     nearest_rank_percentile,
     parse_nonneg_int,
     preflight_check,
+    row_task_key,
     validate_paired_rows,
 )
 from benchmarks.reproducibility import collect_reproducibility_metadata, hash_evidence_files  # noqa: E402
@@ -324,8 +325,8 @@ def build_report(
     dynamic_rows = [r for r in rows if r["dynamic"]]
 
     def pair(subset: list[dict[str, Any]]) -> dict[str, Any]:
-        c_by = {(r.get("replicate"), r.get("task_id")): r for r in subset if r.get("arm") == "compass"}
-        b_by = {(r.get("replicate"), r.get("task_id")): r for r in subset if r.get("arm") == "browser_use"}
+        c_by = {k: r for r in subset if r.get("arm") == "compass" and (k := row_task_key(r)) is not None}
+        b_by = {k: r for r in subset if r.get("arm") == "browser_use" and (k := row_task_key(r)) is not None}
         shared = set(c_by) & set(b_by)
         eligible = {
             k for k in shared
@@ -334,7 +335,7 @@ def build_report(
         }
         eligible_subset = [
             r for r in subset
-            if (r.get("replicate"), r.get("task_id")) in eligible
+            if row_task_key(r) in eligible
         ]
         c = summarize_rows(eligible_subset, arm="compass")
         b = summarize_rows(eligible_subset, arm="browser_use")
