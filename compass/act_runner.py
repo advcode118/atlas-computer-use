@@ -254,6 +254,9 @@ def in_full(text: str, name: str) -> bool:
     return bool(first) and bool(re.search(rf"(?<!\w){re.escape(first)}(?: [^\W\d_][\w.'\u2019-]*){{1,3}} {re.escape(last)}(?!\w)", text, re.I))
 
 
+_FORM = re.compile(r"decimal|round|precision|digits|^units?$", re.I)  # names of values that say how an answer is written
+
+
 def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for p in reply.get("params") or []:
@@ -3684,6 +3687,7 @@ class ActionRunner:
         if best_by_place(skill, True):
             skill["answer"]["page"] = same_text(out.get("final_text") or "")
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
+        skill["units"] = {n: m[0] for n, v in params.items() if n not in secret and skill["kinds"][n] == "number" and (m := re.search(r"[$\u20ac\u00a3%]", v))}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
         if alike := [[n for n in names if n not in secret] for names in alike]:
@@ -3718,6 +3722,7 @@ class ActionRunner:
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
             skill["fixed"] = sorted(fixed.values())
+            skill["form"] = sorted(v for n, v in fixed.items() if _FORM.search(n))
         if "draft" in out:  # nobody confirmed an answer: only its steps can be of use, and only those that send nothing
             if acting_params(skill) and only_reads(skill):
                 out["draft"].append(skill)
