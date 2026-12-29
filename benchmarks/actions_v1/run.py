@@ -228,7 +228,9 @@ if __name__ == "__main__":
     led = SpendLedger(LEDGER, cap_usd=126.9)  # Alex added $30 on 25 Dec 2026
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a.arm, outdir, led, a.cap), by.values()) for r in rs]
-    repro["evidence_hashes"] = hash_evidence_files(outdir / "traces", extra_files=[outdir / "rows.jsonl"])
+    repro["evidence_hashes"] = hash_evidence_files(
+        outdir / "traces", extra_files=[outdir / "rows.jsonl"], base_dir=outdir
+    )
     repro["completed_rows"] = len(rows)
     repro["spent_usd"] = round(SPENT[0], 6)
     write_run_metadata(outdir / "metadata.json", repro)

@@ -1011,3 +1011,95 @@ def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_s
     assert v_standalone_noev["publishable"] is False
     assert any("evidence_hashes" in r for r in v_standalone_noev["publishability_reasons"])
 
+    # Round-7 P1a: Companion summary with intact JSONL + impossible n=401 > total_attempted=400 fails BOTH entry points!
+    learning_path.write_text('{"task": "t1", "learn_s": 1.2}\n', encoding="utf-8")
+    repro["evidence_hashes"]["files"][learning_path.name] = hashlib.sha256(learning_path.read_bytes()).hexdigest()
+    comp_imp = json.loads(json.dumps(summary))
+    comp_imp["reproducibility"] = repro
+    comp_imp["overall"]["compass"]["n"] = 401
+    comp_imp["overall"]["browser_use"]["n"] = 401
+    summary_path.write_text(json.dumps(comp_imp), encoding="utf-8")
+    vj_comp_imp = validate_report_file(jsonl_path)
+    vs_comp_imp = validate_report_file(summary_path)
+    assert vj_comp_imp["completed"] is False and vj_comp_imp["valid"] is False and vj_comp_imp["publishable"] is False
+    assert vs_comp_imp["completed"] is False and vs_comp_imp["valid"] is False and vs_comp_imp["publishable"] is False
+
+    # Round-7 P1b: Standalone summary (with valid learning evidence) where unsure is removed + correct=401,
+    # or overall={}, must fail closed!
+    standalone_dir = tmp_path / "standalone_case"
+    standalone_dir.mkdir()
+    standalone_learn = standalone_dir / "learning_v3.jsonl"
+    standalone_learn.write_text('{"task": "t1", "learn_s": 1.2}\n', encoding="utf-8")
+    sa_repro = {
+        **_clean_repro("blind_v3"),
+        "completed_rows": 800,
+        "expected_task_count": 800,
+        "evidence_hashes": {
+            "files": {standalone_learn.name: hashlib.sha256(standalone_learn.read_bytes()).hexdigest()}
+        },
+    }
+    sa_missing_unsure = json.loads(json.dumps(summary))
+    sa_missing_unsure["reproducibility"] = sa_repro
+    sa_missing_unsure["overall"]["compass"].pop("unsure", None)
+    sa_missing_unsure["overall"]["compass"]["correct"] = 401
+    sa_path = standalone_dir / "only_valid_learn.summary.json"
+    sa_path.write_text(json.dumps(sa_missing_unsure), encoding="utf-8")
+    v_sa_mu = validate_report_file(sa_path)
+    assert v_sa_mu["valid"] is False and v_sa_mu["publishable"] is False
+
+    sa_empty_overall = json.loads(json.dumps(summary))
+    sa_empty_overall["reproducibility"] = sa_repro
+    sa_empty_overall["overall"] = {}
+    sa_path.write_text(json.dumps(sa_empty_overall), encoding="utf-8")
+    v_sa_empty = validate_report_file(sa_path)
+    assert v_sa_empty["completed"] is False and v_sa_empty["valid"] is False and v_sa_empty["publishable"] is False
+
+
+def test_runner_generated_traces_and_logs_evidence_hashes_verify_cleanly(tmp_path: Path) -> None:
+    """Round-7 P0 regression: runner-generated traces/ and logs/ evidence hashes pass intact and fail when tampered."""
+    from benchmarks.reproducibility import hash_evidence_files
+
+    c_rows, b_rows = _valid_pair_rows(2)
+    c_dir = tmp_path / "set1_r1_compass_01"
+    b_dir = tmp_path / "set1_r1_browser_use_01"
+    (c_dir / "traces").mkdir(parents=True)
+    (b_dir / "logs").mkdir(parents=True)
+
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+    trace_file = c_dir / "traces" / "run_001.json"
+    log_file = b_dir / "logs" / "task_0.json"
+    trace_file.write_text('{"steps": ["click"]}\n', encoding="utf-8")
+    log_file.write_text('[{"turn": 1}]\n', encoding="utf-8")
+
+    # 1. New producer format (base_dir=outdir -> "traces/run_001.json", "logs/task_0.json", "rows.jsonl").
+    c_ev_new = hash_evidence_files(c_dir / "traces", extra_files=[c_dir / "rows.jsonl"], base_dir=c_dir)
+    b_ev_new = hash_evidence_files(b_dir / "logs", extra_files=[b_dir / "rows.jsonl"], base_dir=b_dir)
+    assert "traces/run_001.json" in c_ev_new["files"]
+    assert "logs/task_0.json" in b_ev_new["files"]
+    (c_dir / "metadata.json").write_text(json.dumps({
+        **_clean_repro("c"), "completed_rows": 2, "expected_task_count": 2, "evidence_hashes": c_ev_new,
+    }), encoding="utf-8")
+    (b_dir / "metadata.json").write_text(json.dumps({
+        **_clean_repro("b"), "completed_rows": 2, "expected_task_count": 2, "evidence_hashes": b_ev_new,
+    }), encoding="utf-8")
+    out_new = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_new["completed"] is True and out_new["valid"] is True and out_new["publishable"] is True
+
+    # 2. Legacy producer format (base_dir omitted -> "run_001.json", "task_0.json", "rows.jsonl") also verifies cleanly!
+    c_ev_old = hash_evidence_files(c_dir / "traces", extra_files=[c_dir / "rows.jsonl"])
+    b_ev_old = hash_evidence_files(b_dir / "logs", extra_files=[b_dir / "rows.jsonl"])
+    (c_dir / "metadata.json").write_text(json.dumps({
+        **_clean_repro("c"), "completed_rows": 2, "expected_task_count": 2, "evidence_hashes": c_ev_old,
+    }), encoding="utf-8")
+    (b_dir / "metadata.json").write_text(json.dumps({
+        **_clean_repro("b"), "completed_rows": 2, "expected_task_count": 2, "evidence_hashes": b_ev_old,
+    }), encoding="utf-8")
+    out_old = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_old["completed"] is True and out_old["valid"] is True and out_old["publishable"] is True
+
+    # 3. Tampering with a hashed trace file fails closed!
+    trace_file.write_text('{"steps": ["tampered"]}\n', encoding="utf-8")
+    out_tampered = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_tampered["completed"] is False and out_tampered["valid"] is False and out_tampered["publishable"] is False
+

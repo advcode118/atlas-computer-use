@@ -187,16 +187,38 @@ def hash_evidence_files(
     *,
     patterns: Sequence[str] = ("*.json", "*.jsonl", "*.html"),
     extra_files: Sequence[Path | str] = (),
+    base_dir: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Hash saved traces/evidence/rows files deterministically for tamper-evident reproducibility."""
+    """Hash saved traces/evidence/rows files deterministically for tamper-evident reproducibility.
+
+    When ``base_dir`` is provided (e.g. a run's ``outdir``), file keys are recorded relative to ``base_dir``
+    (e.g. ``traces/run1.json``, ``logs/t1.json``, ``rows.jsonl``) so verifiers resolve them unambiguously from
+    the run root.
+    """
     files: dict[str, str] = {}
+    base = Path(base_dir).resolve() if base_dir is not None else None
+
+    def _key_for(p: Path, fallback_root: Path | None) -> str:
+        resolved = p.resolve()
+        if base is not None:
+            try:
+                return resolved.relative_to(base).as_posix()
+            except ValueError:
+                pass
+        if fallback_root is not None:
+            try:
+                return resolved.relative_to(fallback_root.resolve()).as_posix()
+            except ValueError:
+                pass
+        return p.name
+
     if evidence_dir is not None:
         root = Path(evidence_dir)
         if root.is_dir():
             for pat in patterns:
                 for p in sorted(root.rglob(pat)):
                     if p.is_file():
-                        rel = p.relative_to(root).as_posix()
+                        rel = _key_for(p, root)
                         digest = file_sha256(p)
                         if digest:
                             files[rel] = digest
@@ -205,7 +227,7 @@ def hash_evidence_files(
         if p.is_file():
             digest = file_sha256(p)
             if digest:
-                files[p.name] = digest
+                files[_key_for(p, None)] = digest
 
     bundle = hashlib.sha256()
     for rel in sorted(files):

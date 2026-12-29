@@ -335,6 +335,23 @@ def _check_sha256_digest(label: str, want_sha: Any, actual_path: Path) -> str | 
     return None
 
 
+def _resolve_evidence_path(dir_path: Path, fname: str, *, rows_path: Path | None = None) -> Path | None:
+    """Resolve a listed evidence file relative to ``dir_path`` (and legacy ``traces/`` / ``logs/`` subdirs)."""
+    rel = Path(fname)
+    if rel.is_absolute() or ".." in rel.parts:
+        return None
+    if rows_path is not None and fname == rows_path.name:
+        return rows_path
+    direct = dir_path / rel
+    if direct.is_file():
+        return direct
+    for subdir in ("traces", "logs"):
+        cand = dir_path / subdir / rel
+        if cand.is_file():
+            return cand
+    return direct
+
+
 def verify_directory_artifact_integrity(
     dir_path: Path,
     *,
@@ -342,7 +359,7 @@ def verify_directory_artifact_integrity(
     actual_row_count: int,
     meta: Mapping[str, Any],
 ) -> list[str]:
-    """Detect symmetric truncation or tampering by checking rows.jsonl against metadata.json counts & hashes."""
+    """Detect symmetric truncation or tampering by checking rows.jsonl and evidence files against metadata.json."""
     errors: list[str] = []
     label = dir_path.name
     comp = meta.get("completed_rows")
@@ -360,7 +377,10 @@ def verify_directory_artifact_integrity(
         ev_files = ev.get("files")
         if isinstance(ev_files, Mapping):
             for fname, want_sha in ev_files.items():
-                fp = rows_path if str(fname) == rows_path.name else (dir_path / str(fname))
+                fp = _resolve_evidence_path(dir_path, str(fname), rows_path=rows_path)
+                if fp is None:
+                    errors.append(f"{label}/{fname}: unsafe evidence path")
+                    continue
                 err = _check_sha256_digest(f"{label}/{fname}", want_sha, fp)
                 if err:
                     errors.append(err)
@@ -1057,6 +1077,155 @@ def _verify_listed_evidence_files(base_dir: Path, repro: Mapping[str, Any] | Non
     return errors
 
 
+def _audit_summary_overall_counts(
+    data: Mapping[str, Any],
+    repro_obj: Mapping[str, Any] | None,
+    *,
+    require_overall: bool = True,
+) -> tuple[list[str], list[str], int | None, int | None]:
+    """Validate summary ``overall`` count invariants consistently for BOTH companion and standalone summaries.
+
+    Returns ``(completion_errors, validity_errors, compass_total_attempted, browser_use_total_attempted)``.
+    """
+    comp_errs: list[str] = []
+    val_errs: list[str] = []
+    c_tot_sum: int | None = None
+    b_tot_sum: int | None = None
+
+    raw_overall = data.get("overall")
+    has_overall_key = "overall" in data
+    if not isinstance(raw_overall, Mapping) or not raw_overall:
+        if require_overall or has_overall_key:
+            msg = "missing or empty overall summary counts"
+            comp_errs.append(msg)
+            val_errs.append(msg)
+        return comp_errs, val_errs, None, None
+
+    c_sum = raw_overall.get("compass")
+    b_sum = raw_overall.get("browser_use")
+    if not isinstance(c_sum, Mapping) or not isinstance(b_sum, Mapping):
+        msg = "overall summary missing compass or browser_use section"
+        comp_errs.append(msg)
+        val_errs.append(msg)
+        return comp_errs, val_errs, None, None
+
+    c_n = parse_nonneg_int(c_sum.get("n"))
+    b_n = parse_nonneg_int(b_sum.get("n"))
+    if c_n is None or b_n is None:
+        msg = f"malformed overall task counts (compass={c_sum.get('n')!r}, browser_use={b_sum.get('n')!r})"
+        comp_errs.append(msg)
+        val_errs.append(msg)
+    else:
+        if c_n == 0 or b_n == 0:
+            val_errs.append(f"zero graded tasks in overall summary (compass={c_n}, browser_use={b_n})")
+        if c_n != b_n:
+            val_errs.append(f"arm count mismatch in overall summary (compass={c_n}, browser_use={b_n})")
+        if c_n == 0 or c_n != b_n:
+            comp_errs.append(f"incomplete overall summary counts (compass={c_n}, browser_use={b_n})")
+
+    for arm_label, arm_sum, arm_n in (("compass", c_sum, c_n), ("browser_use", b_sum, b_n)):
+        if "total_attempted" in arm_sum and arm_sum.get("total_attempted") is not None:
+            tot_v = parse_nonneg_int(arm_sum.get("total_attempted"))
+            if tot_v is None:
+                msg = f"malformed {arm_label}.total_attempted={arm_sum.get('total_attempted')!r}"
+                comp_errs.append(msg)
+                val_errs.append(msg)
+            elif arm_n is not None and arm_n > tot_v:
+                msg = f"impossible {arm_label} summary counts: n={arm_n} > total_attempted={tot_v}"
+                comp_errs.append(msg)
+                val_errs.append(msg)
+            if arm_label == "compass":
+                c_tot_sum = tot_v
+            else:
+                b_tot_sum = tot_v
+        else:
+            if arm_label == "compass":
+                c_tot_sum = arm_n
+            else:
+                b_tot_sum = arm_n
+
+        if "blocked_external" in arm_sum and arm_sum.get("blocked_external") is not None:
+            blk_v = parse_nonneg_int(arm_sum.get("blocked_external"))
+            tot_cur = c_tot_sum if arm_label == "compass" else b_tot_sum
+            if blk_v is None:
+                val_errs.append(f"malformed {arm_label}.blocked_external={arm_sum.get('blocked_external')!r}")
+            elif arm_n is not None and tot_cur is not None and (arm_n + blk_v) != tot_cur:
+                msg = (
+                    f"inconsistent {arm_label} summary counts: "
+                    f"n ({arm_n}) + blocked_external ({blk_v}) != total_attempted ({tot_cur})"
+                )
+                comp_errs.append(msg)
+                val_errs.append(msg)
+
+        # Require complete outcome breakdown (correct, wrong, unsure) and enforce every bound individually.
+        missing_outcomes = [k for k in ("correct", "wrong", "unsure") if k not in arm_sum or arm_sum.get(k) is None]
+        if missing_outcomes:
+            val_errs.append(f"missing {arm_label} outcome breakdown fields: {missing_outcomes}")
+        parsed_outcomes: list[int] = []
+        for k in ("correct", "wrong", "unsure"):
+            if k in arm_sum and arm_sum.get(k) is not None:
+                ov = parse_nonneg_int(arm_sum.get(k))
+                if ov is None:
+                    val_errs.append(f"malformed {arm_label}.{k}={arm_sum.get(k)!r}")
+                else:
+                    if arm_n is not None and ov > arm_n:
+                        val_errs.append(f"impossible {arm_label}.{k}={ov} > n ({arm_n})")
+                    parsed_outcomes.append(ov)
+        if arm_n is not None and parsed_outcomes:
+            if sum(parsed_outcomes) > arm_n:
+                val_errs.append(f"impossible {arm_label} outcome sum {sum(parsed_outcomes)} > n ({arm_n})")
+            elif not missing_outcomes and len(parsed_outcomes) == 3 and sum(parsed_outcomes) != arm_n:
+                val_errs.append(
+                    f"inconsistent {arm_label} outcome breakdown: sum({parsed_outcomes}) != n ({arm_n})"
+                )
+
+    if c_tot_sum is not None and b_tot_sum is not None and c_tot_sum != b_tot_sum:
+        msg = f"arm total_attempted mismatch in overall summary (compass={c_tot_sum}, browser_use={b_tot_sum})"
+        comp_errs.append(msg)
+        val_errs.append(msg)
+
+    b_calls_raw = b_sum.get("model_calls")
+    b_calls = parse_nonneg_int(b_calls_raw)
+    if b_calls_raw is not None and b_calls is None:
+        val_errs.append(f"malformed browser_use.model_calls={b_calls_raw!r}")
+    elif b_calls == 0 and (b_n or 0) > 0:
+        val_errs.append(f"model-driven baseline browser_use recorded 0 model calls across {b_n} tasks")
+
+    if repro_obj is not None:
+        comp_meta = repro_obj.get("completed_rows")
+        comp_int = parse_nonneg_int(comp_meta) if comp_meta is not None else None
+        if comp_meta is not None:
+            if comp_int is None:
+                msg = f"malformed reproducibility completed_rows={comp_meta!r}"
+                comp_errs.append(msg)
+                val_errs.append(msg)
+            elif c_tot_sum is not None and b_tot_sum is not None and comp_int != (c_tot_sum + b_tot_sum):
+                msg = (
+                    f"reproducibility completed_rows ({comp_int}) != "
+                    f"overall total attempted rows ({c_tot_sum + b_tot_sum})"
+                )
+                comp_errs.append(msg)
+                val_errs.append(msg)
+        exp_meta = repro_obj.get("expected_task_count")
+        if exp_meta is not None:
+            exp_int = parse_nonneg_int(exp_meta)
+            if exp_int is None:
+                msg = f"malformed reproducibility expected_task_count={exp_meta!r}"
+                comp_errs.append(msg)
+                val_errs.append(msg)
+            else:
+                if c_tot_sum is not None and b_tot_sum is not None and (c_tot_sum + b_tot_sum) < exp_int:
+                    msg = f"overall total rows ({c_tot_sum + b_tot_sum}) < expected_task_count ({exp_int})"
+                    comp_errs.append(msg)
+                    val_errs.append(msg)
+                if comp_int is not None and comp_int < exp_int:
+                    msg = f"reproducibility completed_rows ({comp_int}) < expected_task_count ({exp_int})"
+                    comp_errs.append(msg)
+                    val_errs.append(msg)
+
+    return comp_errs, val_errs, c_tot_sum, b_tot_sum
+
+
 def _verify_blind_jsonl_integrity(
     jsonl_path: Path,
     *,
@@ -1064,7 +1233,7 @@ def _verify_blind_jsonl_integrity(
     repro: Mapping[str, Any] | None = None,
     summary_data: Mapping[str, Any] | None = None,
 ) -> list[str]:
-    """Check paired blind JSONL row count and ALL listed evidence SHA-256s against companion metadata/summary."""
+    """Check paired blind JSONL row count, ALL listed evidence SHA-256s, and companion summary count invariants."""
     errors: list[str] = []
     if isinstance(repro, Mapping):
         errors.extend(
@@ -1078,16 +1247,13 @@ def _verify_blind_jsonl_integrity(
         for ev_err in _verify_listed_evidence_files(jsonl_path.parent, repro):
             if ev_err not in errors and not (jsonl_path.name in ev_err and any("sha256 mismatch" in e for e in errors)):
                 errors.append(ev_err)
-    if isinstance(summary_data, Mapping) and isinstance(summary_data.get("overall"), Mapping):
-        overall = summary_data["overall"]
-        c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
-        b_sum = overall.get("browser_use") if isinstance(overall.get("browser_use"), Mapping) else {}
-        c_tot = parse_nonneg_int(c_sum.get("total_attempted"))
-        if c_tot is None:
-            c_tot = parse_nonneg_int(c_sum.get("n"))
-        b_tot = parse_nonneg_int(b_sum.get("total_attempted"))
-        if b_tot is None:
-            b_tot = parse_nonneg_int(b_sum.get("n"))
+    if isinstance(summary_data, Mapping):
+        s_comp, s_val, c_tot, b_tot = _audit_summary_overall_counts(
+            summary_data, repro, require_overall=("overall" in summary_data or "bars" in summary_data)
+        )
+        for err in [*s_comp, *s_val]:
+            if err not in errors:
+                errors.append(err)
         if c_tot is not None and b_tot is not None and (c_tot + b_tot) != actual_row_count:
             errors.append(
                 f"{jsonl_path.name}: actual row count {actual_row_count} != summary overall total {c_tot + b_tot}"
@@ -1257,111 +1423,13 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
             comp_reasons.append(err)
             val_reasons.append(err)
 
-        overall = data.get("overall") if isinstance(data.get("overall"), Mapping) else {}
-        c_tot_sum: int | None = None
-        b_tot_sum: int | None = None
-        if overall:
-            c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
-            b_sum = overall.get("browser_use") if isinstance(overall.get("browser_use"), Mapping) else {}
-            c_n = parse_nonneg_int(c_sum.get("n"))
-            b_n = parse_nonneg_int(b_sum.get("n"))
-            if c_n is None or b_n is None:
-                msg = f"malformed overall task counts (compass={c_sum.get('n')!r}, browser_use={b_sum.get('n')!r})"
-                comp_reasons.append(msg)
-                val_reasons.append(msg)
-            else:
-                if c_n == 0 or b_n == 0:
-                    val_reasons.append(f"zero graded tasks in overall summary (compass={c_n}, browser_use={b_n})")
-                if c_n != b_n:
-                    val_reasons.append(f"arm count mismatch in overall summary (compass={c_n}, browser_use={b_n})")
-                if c_n == 0 or c_n != b_n:
-                    comp_reasons.append(f"incomplete overall summary counts (compass={c_n}, browser_use={b_n})")
-
-            for arm_label, arm_sum, arm_n in (("compass", c_sum, c_n), ("browser_use", b_sum, b_n)):
-                if "total_attempted" in arm_sum and arm_sum.get("total_attempted") is not None:
-                    tot_v = parse_nonneg_int(arm_sum.get("total_attempted"))
-                    if tot_v is None:
-                        msg = f"malformed {arm_label}.total_attempted={arm_sum.get('total_attempted')!r}"
-                        comp_reasons.append(msg)
-                        val_reasons.append(msg)
-                    elif arm_n is not None and arm_n > tot_v:
-                        msg = f"impossible {arm_label} summary counts: n={arm_n} > total_attempted={tot_v}"
-                        comp_reasons.append(msg)
-                        val_reasons.append(msg)
-                    if arm_label == "compass":
-                        c_tot_sum = tot_v
-                    else:
-                        b_tot_sum = tot_v
-                else:
-                    if arm_label == "compass":
-                        c_tot_sum = arm_n
-                    else:
-                        b_tot_sum = arm_n
-
-                if "blocked_external" in arm_sum and arm_sum.get("blocked_external") is not None:
-                    blk_v = parse_nonneg_int(arm_sum.get("blocked_external"))
-                    tot_cur = c_tot_sum if arm_label == "compass" else b_tot_sum
-                    if blk_v is None:
-                        val_reasons.append(f"malformed {arm_label}.blocked_external={arm_sum.get('blocked_external')!r}")
-                    elif arm_n is not None and tot_cur is not None and (arm_n + blk_v) != tot_cur:
-                        msg = (
-                            f"inconsistent {arm_label} summary counts: "
-                            f"n ({arm_n}) + blocked_external ({blk_v}) != total_attempted ({tot_cur})"
-                        )
-                        comp_reasons.append(msg)
-                        val_reasons.append(msg)
-
-                if all(k in arm_sum for k in ("correct", "wrong", "unsure")):
-                    ok_v = parse_nonneg_int(arm_sum.get("correct"))
-                    wr_v = parse_nonneg_int(arm_sum.get("wrong"))
-                    un_v = parse_nonneg_int(arm_sum.get("unsure"))
-                    if ok_v is None or wr_v is None or un_v is None:
-                        val_reasons.append(f"malformed {arm_label} outcome breakdown")
-                    elif arm_n is not None and (ok_v + wr_v + un_v) != arm_n:
-                        val_reasons.append(
-                            f"inconsistent {arm_label} outcome breakdown: {ok_v}+{wr_v}+{un_v} != n ({arm_n})"
-                        )
-
-            if c_tot_sum is not None and b_tot_sum is not None and c_tot_sum != b_tot_sum:
-                msg = f"arm total_attempted mismatch in overall summary (compass={c_tot_sum}, browser_use={b_tot_sum})"
-                comp_reasons.append(msg)
-                val_reasons.append(msg)
-
-            b_calls = parse_nonneg_int(b_sum.get("model_calls"))
-            if b_calls == 0 and (b_n or 0) > 0:
-                val_reasons.append(f"model-driven baseline browser_use recorded 0 model calls across {b_n} tasks")
+        s_comp, s_val, _, _ = _audit_summary_overall_counts(
+            data, repro_obj, require_overall=True
+        )
+        comp_reasons.extend(s_comp)
+        val_reasons.extend(s_val)
 
         if repro_obj is not None:
-            comp_meta = repro_obj.get("completed_rows")
-            comp_int = parse_nonneg_int(comp_meta) if comp_meta is not None else None
-            if comp_meta is not None:
-                if comp_int is None:
-                    msg = f"malformed reproducibility completed_rows={comp_meta!r}"
-                    comp_reasons.append(msg)
-                    val_reasons.append(msg)
-                elif c_tot_sum is not None and b_tot_sum is not None and comp_int != (c_tot_sum + b_tot_sum):
-                    msg = (
-                        f"reproducibility completed_rows ({comp_int}) != "
-                        f"overall total attempted rows ({c_tot_sum + b_tot_sum})"
-                    )
-                    comp_reasons.append(msg)
-                    val_reasons.append(msg)
-            exp_meta = repro_obj.get("expected_task_count")
-            if exp_meta is not None:
-                exp_int = parse_nonneg_int(exp_meta)
-                if exp_int is None:
-                    msg = f"malformed reproducibility expected_task_count={exp_meta!r}"
-                    comp_reasons.append(msg)
-                    val_reasons.append(msg)
-                else:
-                    if c_tot_sum is not None and b_tot_sum is not None and (c_tot_sum + b_tot_sum) < exp_int:
-                        msg = f"overall total rows ({c_tot_sum + b_tot_sum}) < expected_task_count ({exp_int})"
-                        comp_reasons.append(msg)
-                        val_reasons.append(msg)
-                    if comp_int is not None and comp_int < exp_int:
-                        msg = f"reproducibility completed_rows ({comp_int}) < expected_task_count ({exp_int})"
-                        comp_reasons.append(msg)
-                        val_reasons.append(msg)
             ev_obj = repro_obj.get("evidence_hashes")
             ev_files = ev_obj.get("files") if isinstance(ev_obj, Mapping) else None
             if not isinstance(ev_files, Mapping) or len(ev_files) == 0:
