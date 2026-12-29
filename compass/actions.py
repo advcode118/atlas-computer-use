@@ -1655,7 +1655,7 @@ class Tab:
 
     def __init__(self, web: Web, url: str, *, download_dir: str | Path | None = None, brisk: bool = False):
         self.web = web
-        self.start_url = url
+        self.start_url = self.began = url
         self._ready_at: str | None = None
         self._was: list | None = None  # address, length of the text, elements and document when the page last came to rest
         self.brisk = brisk  # following a saved route: do not wait for what other sites send (adverts, statistics)
@@ -1716,7 +1716,7 @@ class Tab:
                 self.on(lambda t: (t.wait_for_timeout(1500), t.goto(url, wait_until="domcontentloaded", timeout=15000)))
                 self.settle(most_s=6.0, quiet_ms=300)
         try:
-            self.start_text = self.state()[1]  # what the page said before any step: it proves nothing about them
+            self.began, self.start_text = self.state()  # what the page said before any step: it proves nothing about them
         except Exception:  # noqa: BLE001
             self.start_text = ""
 
@@ -2191,6 +2191,13 @@ class Tab:
         if self.brisk and self._ready_at != here:
             self.on(work)
             self._ready_at = here
+
+    def wait_loaded(self, most_s: float = 5.0) -> None:
+        """Until the page and all its scripts are there."""
+        def work(tab):
+            with contextlib.suppress(Exception):
+                tab.wait_for_load_state("load", timeout=most_s * 1000)
+        self.on(work)
 
     def covered(self, sel: str) -> str:
         """What lies over the element at ``sel``, or "" when a person could click it."""
@@ -3651,6 +3658,16 @@ def bad_transform(skill: dict, values: dict[str, str]) -> bool:
 def says_fixed(skill: dict, task: str) -> bool:
     """Does the task have the plain words the route was learned with ("the second laptop")? They are part of what it does."""
     return all(re.search(_bounded(_low(v)), _low(task)) for v in skill.get("fixed") or [])
+
+
+def on_start(tab: Any) -> bool:
+    """Is this still the page it started on? Its address may have led to another one ("/circle_area.php" to "/circle/")."""
+    return _path_key(tab.url()) in (_path_key(tab.start_url), _path_key(getattr(tab, "began", tab.start_url)))
+
+
+def as_typed(steps: list[dict]) -> bool:
+    """Does the page work out its answer while one types, with nothing to press after it?"""
+    return bool(steps) and steps[-1]["verb"] in ("fill", "choose") and not (steps[-1].get("after") or {}).get("url")
 
 
 def same_step(a: dict, b: dict) -> bool:

@@ -28,6 +28,8 @@ from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
 from compass.actions import (
+    as_typed,
+    on_start,
     AMOUNT,
     ALL_VERBS,
     DISMISS,
@@ -1668,6 +1670,11 @@ class ActionRunner:
                         len({_low(values.get(n)) for n in names}) > 1 for names in skill.get("alike") or []):
                     trace.failed_at, trace.failure = 0, "off_route"
                     return tab, False, "off_route", None, "", skill
+                if as_typed(skill["steps"]):  # its scripts have to be there for the typing, and the example it shows is no answer
+                    tab.brisk = False
+                    tab.wait_loaded()
+                    tab.settle()
+                    tab.brisk, (tab.began, tab.start_text) = True, tab.state()
                 tab.stood = [v for sk in [skill, *alts] for v in self._stood(tab, sk, values)]  # a counter that says 0 until the text is in
         before, i = tab.stood, len(skill["steps"]) if parallel_done else start
         boxes = [n for n, s in enumerate(skill["steps"]) if s["verb"] in ("fill", "choose")]
@@ -1797,12 +1804,15 @@ class ActionRunner:
             trace.sent = list(tab.sent)
             return tab, True, "", None, "", skill
         reacted = True
-        if not (skill.get("answer") or {}).get("fresh") and _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(
+        if not (skill.get("answer") or {}).get("fresh") and on_start(tab) and any(
                 s["verb"] in ("fill", "choose") for s in skill["steps"]):
             # The answer may already have stood on the start page (a list that gets filtered, perhaps a moment after the
             # typing): it counts only once the page has answered what was typed, and has come to rest.
             reacted = tab.wait_until(lambda _u, t: t != tab.start_text, 3.0)
             tab.settle(quiet_ms=600)
+        if as_typed(skill["steps"]) and not start and on_start(tab) and not tab.wait_until(lambda _u, t: t != tab.start_text, 3.0):
+            trace.failed_at, trace.failure, trace.sent = len(skill["steps"]), "answer_missing", list(tab.sent)
+            return tab, False, "answer_missing", None, "", skill  # it did not answer what was typed: it still shows its own example
         if before_last not in (None, shows(tab.start_text)):  # it answered the boxes before: what it shows may still be their answer
             tab.wait_until(lambda _u, t: shows(t) != before_last, 3.0)
         trace.sent = list(tab.sent)
@@ -1829,7 +1839,7 @@ class ActionRunner:
                 tab.settle()
                 tab.strayed, trace.failed_at = False, 0
             return tab, False, "answer_missing", None, "", skill
-        typed = _path_key(tab.state()[0]) == _path_key(tab.start_url) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
+        typed = on_start(tab) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
@@ -2149,7 +2159,7 @@ class ActionRunner:
                 return None, "", ""
             return next(((v, f"{n}: {v}", "label") for n in spec["names"] if (v := tab.read_fact(n))), (None, "", ""))
         old = {_low(x) for x in [*tab.start_text.split("\n"), *(before or [])]} if spec.get("fresh") else set()
-        if _path_key(tab.url()) != _path_key(tab.start_url):
+        if not on_start(tab):
             old = set()  # another page: a price that the start page also shows is this page's own here
         if exact and any(not says_name(text, x) for x in spec.get("on_page") or []) or any(
                 not value_in(text, {n: values.get(n) or ""}) and not any(value_in(text, {n: x}) for x in also_called(str(values.get(n) or ""))) and not dated(text, str(values.get(n) or "")) and not (
@@ -2201,7 +2211,7 @@ class ActionRunner:
                  and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
                  and not (st.get("target") or {}).get("last_first")
                  and (m := re.fullmatch(r"\{(\w+)\}", str((st.get("target") or {}).get("name") or ""))) and "{" + m[1] not in typed}
-        if links and _path_key(tab.url()) != _path_key(tab.start_url):  # a plain link of that exact name (no search box) opened its own page
+        if links and not on_start(tab):  # a plain link of that exact name (no search box) opened its own page
             card |= links
         line |= set(re.findall(r"\{(\w+)\}", " ".join(spec.get("section") or [])))  # the heading with that name was looked up, and only what is under it read
         if not whose and got[2] == "card" and spec.get("card") and (pre or post):
@@ -2209,7 +2219,7 @@ class ActionRunner:
         every, values = values, {n: v for n, v in values.items() if n not in line and "{" + n + "}" not in card and n not in (spec.get("cross") or {}).values() and not (
             (whose.get(n) or {}).get("self") and _low(v) == _low(got[0]))}
         boxes = [x for x in text.split("\n") if x.startswith('Box "') and not any(_low(x).endswith(": " + _low(v)) for v in values.values() if v)]
-        if got[1].startswith('Box "') and len(boxes) == 1 and _path_key(tab.url()) == _path_key(tab.start_url) and not re.search(r"\{\w+:", typed):
+        if got[1].startswith('Box "') and len(boxes) == 1 and on_start(tab) and not re.search(r"\{\w+:", typed):
             return got  # what a converter makes of the typed words, on the same page: no record of somebody, which has more boxes
         if ups := {n: k for n, k in whose.items() if _a_name(values.get(n))}:
             if any(not w or w.get("self") for w in ups.values()):
