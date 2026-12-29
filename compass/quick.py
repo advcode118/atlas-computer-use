@@ -15,7 +15,7 @@ from typing import Any
 
 from atlas.compass.pagedoc import Page, squash
 from atlas.compass.pageweb import Web
-from atlas.compass.pilot import digest
+from atlas.compass.digest import digest
 from compass.verify import PageEvidence, fold, verify_live_answer
 
 QUICK_SYSTEM = """You answer a question by reading live web pages. Each turn, reply with one JSON action.

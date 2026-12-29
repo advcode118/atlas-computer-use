@@ -339,7 +339,7 @@ git clone https://github.com/advcode118/atlas-computer-use
 cd atlas-computer-use
 pip install -e ".[all,dev]"
 playwright install chromium
-pytest -q tests
+pytest -q -n 3
 ```
 
 `web/` holds the website, including the install instructions for agents in `web/public/`. Build it with `python web/build.py`, then deploy `web/dist/`.
@@ -348,4 +348,4 @@ If Compass is useful to you, a star helps other people find it.
 
 ## Licence
 
-Compass is [MIT licensed](LICENSE). The one exception is the `spider/` folder, a separate project under [AGPL-3.0](spider/LICENSE). It is not part of the Compass package.
+Compass is [MIT licensed](LICENSE).

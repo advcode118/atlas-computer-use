@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import BrowserChoice, BrowserThread, Page, Web, registrable, squash
-from atlas.compass.pilot import digest, goal_urls
+from atlas.compass.digest import digest, goal_urls
 from atlas.compass.progworker import plain
 from atlas.compass.skills import (
     _extract_aliases,
@@ -33,6 +33,7 @@ from atlas.compass.skills import (
     solve_accepts_params,
 )
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
+from compass.diagnostics import build_diagnostics
 from compass.quick import QUICK_SCHEMA, QUICK_SYSTEM, QuickAnswer, quick_answer
 from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, responses_call
 from compass.store import CompassStore, goal_key, hash_answer
@@ -983,8 +984,13 @@ class Compass:
         task_clean = squash(task)
         url_clean = (start_url or "").strip()
         if split_login(url_clean, task_clean)[2]:  # lookups fetch and save addresses as they are
-            return CompassResult(status="error", answer=None, source="unsure", elapsed_s=time.monotonic() - started, metadata=notes,
-                                 reason="a lookup cannot sign in: use act() for an address with a user name and password")
+            res = CompassResult(status="error", answer=None, source="unsure", elapsed_s=time.monotonic() - started, metadata=notes,
+                                reason="a lookup cannot sign in: use act() for an address with a user name and password")
+            notes["diagnostics"] = build_diagnostics(
+                status=res.status, source=res.source, reason=res.reason or "",
+                elapsed_s=res.elapsed_s, metadata=notes, ok=res.ok,
+            )
+            return res
         if not url_clean:
             found_urls = goal_urls(task_clean)
             url_clean = found_urls[0] if found_urls else ""
@@ -1116,10 +1122,12 @@ class Compass:
             fallback_pages.extend(fb_pages)
 
         # 3. Read the answer off the live page now, and write the reusable skill in the background afterwards
+        t_quick = time.monotonic()
         quick = self._quick_answer(
             task_clean, url_clean, effective_goal, extra_pages=fallback_pages, commit_approved=commit_approved,
             deadline=deadline, cache=cache, meter=meter, notes=notes,
         )
+        notes["quick_s"] = round(time.monotonic() - t_quick, 3)
         if quick.answer:
             res = CompassResult(
                 status="verified",
@@ -1139,6 +1147,7 @@ class Compass:
 
         # 4. Questions that need working out rather than reading (or no fallback): one solver writes and runs the skill
         if not fallback or quick.why in ("compute", "error"):
+            t_cold = time.monotonic()
             cold_res, _ = self._cold_solve(
                 task_clean,
                 url_clean,
@@ -1154,6 +1163,7 @@ class Compass:
                 started=started,
                 notes=notes,
             )
+            notes["cold_s"] = round(time.monotonic() - t_cold, 3)
             if cold_res is not None:
                 self._record(site_host or (cold_res.metadata.get("primary_site") or ""), cold_res)
                 return cold_res
@@ -2161,6 +2171,15 @@ class Compass:
         return None
 
     def _record(self, site: str, res: CompassResult) -> None:
+        if "diagnostics" not in res.metadata:
+            res.metadata["diagnostics"] = build_diagnostics(
+                status=res.status,
+                source=res.source,
+                reason=res.reason or "",
+                elapsed_s=res.elapsed_s,
+                metadata=res.metadata,
+                ok=res.ok,
+            )
         self.store.record_run(
             site=site,
             source=res.source,
