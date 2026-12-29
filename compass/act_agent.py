@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions, several, told
-from compass.act_runner import ActionRunner, called_like, commit_steps
+from compass.act_runner import ActionRunner, _params_from, called_like, commit_steps
 from compass.actions import (
     AMOUNT,
     _low,
@@ -84,6 +84,7 @@ class _Session:
     given: dict[str, str] = field(default_factory=dict)  # the values of the task, as the client named them when it began
     more: list[dict[str, Any]] = field(default_factory=list)  # the same task for other things, done once this one is
     look: str = ""
+    draft: str = ""  # skill_id of the steps kept from this session while nobody has confirmed an answer
     offered: bool = False  # opened beside an offer of saved routes, one of which may be chosen instead
     rest: tuple[dict, str] | None = None  # the route and how it was found, when it can go on after the one step that failed
     prior_turns: list[dict[str, Any]] = field(default_factory=list)
@@ -338,10 +339,34 @@ def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[st
     return out if len(out) == len(params) and not left else None
 
 
-_KIN = [{"from", "start", "begin", "since", "between"}, {"to", "end", "until", "till", "through"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
+_KIN = [{"from", "start", "begin", "since", "between", "old", "initial", "original"}, {"to", "end", "until", "till", "through", "new", "final"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
 
 
-def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[str, str]] | None:
+def _counted_in(text: str, spot: str) -> str:
+    """The unit a number stands with everywhere in the text, "$" or "volt", or "" when it has none or more than one."""
+    units = {m[1] or m[2] or _stem(m[3] or "") for m in re.finditer(
+        rf"([$\u20ac\u00a3]?)(?<![\w.,]){re.escape(spot.casefold())}(?![\w]|[.,]\d)[ -]?(?:(%)|([^\W\d_]+))?", text.casefold())}
+    return "" if len(units) != 1 or units & _LITTLE else units.pop()
+
+
+def by_unit(route: dict, task: str, left: dict[str, str], gaps: list[str]) -> dict[str, str]:
+    """Which of the client's numbers goes in which gap by what it is counted in ("9 volts" for "{voltage} volts"), as {gap: name}. Not when
+    the words beside it say it is something else: a "diameter 18 m" is no "radius of {radius} m"."""
+    summary = route["summary"]
+    said, mine = ({_stem(w) for w in re.findall(r"[^\W\d_]+", re.sub(r"\{[^{}]*\}", " ", x).casefold())} for x in (summary, task))
+    parts = lambda n: {_stem(x) for x in re.split(r"[^a-z]+", n.lower()) if x}  # noqa: E731
+    kinds = route.get("kinds") or {}
+    want = {p: _counted_in(summary, "{" + p + "}") for p in gaps if kinds.get(p) == "number"}
+    have = {n: _counted_in(task, v.lstrip("$\u20ac\u00a3").removesuffix("%").strip()) for n, v in left.items() if kind_of(v) == "number"}
+    out = {}
+    for p, unit in want.items():
+        fit = [n for n, u in have.items() if u == unit]
+        if unit and len(fit) == 1 and list(want.values()).count(unit) == 1 and not parts(p) & said - mine and not parts(fit[0]) & mine - said:
+            out[p] = fit[0]
+    return out
+
+
+def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[str, str], dict[str, str]] | None:
     """The client's values for a saved route that may be asked another question: (one for each of its gaps, those it has none for),
     by name, by what they are called elsewhere, then by what they are, as long as only one fits. None when a gap that a step needs
     stays empty: a name that only the page says may be missing."""
@@ -363,6 +388,8 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
             rivals = [q for q in route["params"] if q not in out and q != p and len(fit) == 1 and _kind_ok(q, fit[0], left[fit[0]]) and same(q, fit[0])]
             if len(fit) == 1 and not rivals:
                 out[p] = left.pop(fit[0])
+    for p, n in by_unit(route, task, left, [p for p in route.get("params") or [] if p not in out]).items():
+        out[p] = left.pop(n)
     needed = acting_params({**route, "shown": None})
     if len(rest := [p for p in route.get("params") or [] if p not in out and p in needed]) == 1:
         # the one word nobody else has a use for
@@ -874,6 +901,8 @@ class AgentActions:
         if batch_ok and did:
             did[-1] = did[-1].partition("; now at ")[0]
         out["did"] = did
+        if batch_ok and did:
+            self._keep_draft(s)
         if batch_ok and (left := steps[len(out["did"]):]):
             out["not_done"] = [f"{x.get('verb')} el {x.get('el')}" for x in left]  # its value may be a password
         if resume:
@@ -883,6 +912,27 @@ class AgentActions:
             if "image" in out and sees[-1].get("el") not in (None, -1):  # the numbers were those of the page before the steps
                 out["picture"] += "; not the element: ask for one in a call of its own"
         return out
+
+    def _keep_draft(self, s: _Session) -> None:
+        """Keep the steps so far: a client often answers the user from the page and never calls ``done``. They never give an answer and
+        are never offered; a task like this one has them done ahead and reads the page itself (``_by_values``)."""
+        web = s.web
+        if s.repairs or s.prior_turns or s.trace.mode not in ("cold", "ahead") or not s.recorded or getattr(web, "login", None) or getattr(web, "basic", None):
+            return
+        kept: list[dict[str, Any]] = []
+        text = str(s.obs.get("text") or "")
+        try:
+            self.runner._learn(s.task, s.url, s.site, s.key, {
+                "draft": kept, "answer": "", "evidence": "", "params": _params_from({"params": named_values(s.task, s.given, s.recorded)}, s.task),
+                "verdict": True, "beside": {}, "answer_el": None, "recorded": s.recorded, "prefix": s.prefix, "final_url": str(s.obs.get("url") or ""),
+                "final_text": text, "start_text": s.tab.start_text}, base_values=s.values)
+        except Exception:  # noqa: BLE001 - what cannot be kept is done again next time
+            return
+        if s.draft:
+            self.eng.store.drop_action_draft(s.draft)
+        s.draft = kept[0]["skill_id"] if kept else ""
+        if kept:
+            self.eng.store.save_action_draft({**kept[0], "draft": True})
 
     def _seen(self, s: _Session, out: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
         """The result with ``image``, a picture of what the window shows, or of the element that ``step`` names."""
@@ -919,6 +969,8 @@ class AgentActions:
             s.task, s.url, s.site, s.key, {**out, "seen": s.web.seen, "struck": s.tab.struck(str(out["answer"]))}, base_values=s.values,
             replaces="" if (branch or not s.repairs) else s.repairs,
         )
+        if learned and s.draft:
+            self.eng.store.drop_action_draft(s.draft)
         s.trace.outcome = "done"
         files: dict[str, Any] = {}
         s.tab.tell_files(files, s.trace)
@@ -948,6 +1000,8 @@ class AgentActions:
         s = self._get(session_id)
         if s is None:
             return {"ok": True, "closed": False}
+        if s.draft:  # it gave up: these steps led nowhere
+            self.eng.store.drop_action_draft(s.draft)
         s.trace.outcome = s.trace.outcome or "abandoned"
         s.trace.failure = s.trace.failure or "gave_up"
         self._end(s, "abandoned")
@@ -986,11 +1040,12 @@ class AgentActions:
         near: list[tuple[float, dict]] = []
         fit: list[tuple[dict, dict]] = []
         ahead, step_ahead = -1.0, None  # the route whose steps lead on, whatever is asked
-        for r in self.eng.store.action_skills_for_site(site):
-            if not (r.get("steps") or r.get("params")) or not says_fixed(r, task):
+        for r in [*self.eng.store.action_skills_for_site(site), *self.eng.store.action_drafts(site)]:
+            draft = bool(r.get("draft"))  # may only be done ahead, where no saved route can
+            if not (r.get("steps") or r.get("params")) or not says_fixed(r, task) or draft and step_ahead:
                 continue
             if not set(r.get("params") or []) <= acting_params(r):
-                if (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) and not asks_other(task, x, given) for x in [r["summary"], *(r.get("aliases") or [])]):
+                if not draft and (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) and not asks_other(task, x, given) for x in [r["summary"], *(r.get("aliases") or [])]):
                     return {**r, "about": sorted(given), "read_at": url}, given, "template", [], None, None
                 continue
             vals = fitted(r.get("params") or [], given, re.sub(r"\{[^{}]*\}", " ", r["summary"]))
@@ -1001,14 +1056,16 @@ class AgentActions:
             wordings = [says(x, vals or given, site) for x in [r["summary"], *(r.get("aliases") or [])] if not asks_other(task, x, vals or given)]
             if not wordings:
                 continue
-            if vals and mine and mine in wordings and here:
+            if not draft and vals and mine and mine in wordings and here:
                 return r, vals, "template", [], None, None
-            if mine and mine in wordings and not here and reads_like(r, url, given):
+            if not draft and mine and mine in wordings and not here and reads_like(r, url, given):
                 return {**r, "about": sorted(given), "read_at": url}, {**given, **(vals or {})}, "template", [], None, None
             alike = max(len(mine & w) / (min(len(mine), len(w)) or 1) for w in wordings)
-            loose = loosely(r, given) if r.get("params") and only_reads(r) else None
+            loose = loosely(r, given, task) if r.get("params") and only_reads(r) else None
             if loose and alike > ahead and (self.runner._start_ok(r, url, loose[0]) or same_kind(r["start_url"], url) or leads_there(r, url, loose[0])):
                 ahead, step_ahead = alike, ({**r, "shown": {n: v for n, v in (r.get("shown") or {}).items() if n in loose[0]}, "unused": {n: v for n, v in loose[1].items() if not as_said(v, r["summary"])}}, loose[0])
+            if draft:
+                continue
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
                 near.append((alike + (vals is not None), r))
                 if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else
@@ -1074,7 +1131,7 @@ class AgentActions:
         if how == "pieces":
             trace.mode = "pieces"
         elif how == "ahead" and tab is not None and (ok or why == "answer_missing"):
-            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look)
+            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, (answer or None) if ok else None, line, look)
         elif ok:
             if mutate_store:
                 store.mark_action_skill(skill["skill_id"], True)
@@ -1099,6 +1156,8 @@ class AgentActions:
                                skill_id=skill["skill_id"], record_run=mutate_store)
             self._shut(tab, web)
             return res
+        if mutate_store and skill.get("draft"):
+            store.drop_action_draft(skill["skill_id"])
         if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):
             store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
