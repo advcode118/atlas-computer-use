@@ -1130,6 +1130,52 @@ def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_s
     assert validate_report_file(sr_jsonl)["publishable"] is True
     assert validate_report_file(sr_sum_path)["publishable"] is True
 
+    # Round-11 P1: replacing one expected task ID across both arms (keeping count & updating hash) ->
+    # build_report marks completed=False, valid=False, publishable=False, and BOTH .summary.json AND .jsonl
+    # preserve those negative flags!
+    expected_keys = [f"r{r['replicate']}:{r['task_id']}" for r in v3_rows if r["arm"] == "compass"]
+    swapped_rows = json.loads(json.dumps(v3_rows))
+    orig_tid = swapped_rows[0]["task_id"]
+    orig_rep = swapped_rows[0]["replicate"]
+    for r in swapped_rows:
+        if r["task_id"] == orig_tid and r["replicate"] == orig_rep:
+            r["task_id"] = "substituted_task_999"
+    sw_dir = tmp_path / "swap_id_case"
+    sw_dir.mkdir()
+    sw_jsonl = sw_dir / "paired_sw.jsonl"
+    sw_sum_path = sw_dir / "paired_sw.summary.json"
+    sw_jsonl.write_text("\n".join(json.dumps(r) for r in swapped_rows) + "\n", encoding="utf-8")
+    sw_repro = {
+        **_clean_repro("blind_v3_sw"),
+        "completed_rows": len(swapped_rows),
+        "expected_task_count": len(swapped_rows),
+        "evidence_hashes": {"files": {sw_jsonl.name: hashlib.sha256(sw_jsonl.read_bytes()).hexdigest()}},
+    }
+    sw_summary = blind_build_report(
+        swapped_rows,
+        manifest={"tasks.json": "abc"},
+        ledger_summary={},
+        reproducibility=sw_repro,
+        expected_task_keys=expected_keys,
+    )
+    assert sw_summary["completed"] is False and sw_summary["valid"] is False and sw_summary["publishable"] is False
+    sw_sum_path.write_text(json.dumps(sw_summary), encoding="utf-8")
+    vj_sw = validate_report_file(sw_jsonl)
+    vs_sw = validate_report_file(sw_sum_path)
+    assert vj_sw["completed"] is False and vj_sw["valid"] is False and vj_sw["publishable"] is False
+    assert vs_sw["completed"] is False and vs_sw["valid"] is False and vs_sw["publishable"] is False
+
+    # Round-11 P2: removing `overall` and `bars` from a companion summary while tampering `validity.eligible_pairs=398`
+    # against 399 raw eligible pairs still fails BOTH .jsonl and .summary.json!
+    stripped_sum = json.loads(json.dumps(summary))
+    stripped_sum["reproducibility"] = repro
+    stripped_sum.pop("overall", None)
+    stripped_sum.pop("bars", None)
+    stripped_sum["validity"]["eligible_pairs"] = 398
+    summary_path.write_text(json.dumps(stripped_sum), encoding="utf-8")
+    assert validate_report_file(jsonl_path)["valid"] is False
+    assert validate_report_file(summary_path)["valid"] is False
+
     # Round-7 P1b: Standalone summary (with valid learning evidence) where unsure is removed + correct=401,
     # or overall={}, must fail closed!
     standalone_dir = tmp_path / "standalone_case"

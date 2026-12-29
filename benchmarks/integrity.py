@@ -1297,15 +1297,7 @@ def _reconcile_summary_with_jsonl(
     c_rows: Sequence[Mapping[str, Any]],
     b_rows: Sequence[Mapping[str, Any]],
 ) -> list[str]:
-    """Recompute eligible paired counts & outcomes from raw JSONL rows and compare against ``summary_data['overall']``."""
-    raw_overall = summary_data.get("overall")
-    if not isinstance(raw_overall, Mapping):
-        return []
-    c_sum = raw_overall.get("compass")
-    b_sum = raw_overall.get("browser_use")
-    if not isinstance(c_sum, Mapping) or not isinstance(b_sum, Mapping):
-        return []
-
+    """Recompute eligible paired counts & outcomes from raw JSONL rows and compare against ``overall`` and ``validity``."""
     c_by = {k: r for r in c_rows if (k := _row_task_key(r)) is not None}
     b_by = {k: r for r in b_rows if (k := _row_task_key(r)) is not None}
     shared = set(c_by) & set(b_by)
@@ -1316,49 +1308,54 @@ def _reconcile_summary_with_jsonl(
     }
 
     errors: list[str] = []
-    arm_wrong: dict[str, int] = {}
-    for arm_label, arm_sum, arm_by in (("compass", c_sum, c_by), ("browser_use", b_sum, b_by)):
-        wrong_cnt = sum(arm_by[k].get("grade") == "wrong" for k in eligible)
-        arm_wrong[arm_label] = wrong_cnt
-        expected = {
-            "n": len(eligible),
-            "total_attempted": len(arm_by),
-            "blocked_external": len(arm_by) - len(eligible),
-            "correct": sum(arm_by[k].get("grade") == "correct" for k in eligible),
-            "wrong": wrong_cnt,
-            "unsure": sum(arm_by[k].get("grade") == "unsure" for k in eligible),
-        }
-        call_vals = [parse_nonneg_int(arm_by[k].get("model_calls")) for k in eligible]
-        if all(v is not None for v in call_vals):
-            expected["model_calls"] = sum(v for v in call_vals if v is not None)
-        for field_name, want_val in expected.items():
-            if field_name in arm_sum and arm_sum.get(field_name) is not None:
-                got_val = parse_nonneg_int(arm_sum.get(field_name))
-                if got_val != want_val:
+    raw_overall = summary_data.get("overall")
+    if isinstance(raw_overall, Mapping):
+        c_sum = raw_overall.get("compass")
+        b_sum = raw_overall.get("browser_use")
+        if isinstance(c_sum, Mapping) and isinstance(b_sum, Mapping):
+            arm_wrong: dict[str, int] = {}
+            for arm_label, arm_sum, arm_by in (("compass", c_sum, c_by), ("browser_use", b_sum, b_by)):
+                wrong_cnt = sum(arm_by[k].get("grade") == "wrong" for k in eligible)
+                arm_wrong[arm_label] = wrong_cnt
+                expected = {
+                    "n": len(eligible),
+                    "total_attempted": len(arm_by),
+                    "blocked_external": len(arm_by) - len(eligible),
+                    "correct": sum(arm_by[k].get("grade") == "correct" for k in eligible),
+                    "wrong": wrong_cnt,
+                    "unsure": sum(arm_by[k].get("grade") == "unsure" for k in eligible),
+                }
+                call_vals = [parse_nonneg_int(arm_by[k].get("model_calls")) for k in eligible]
+                if all(v is not None for v in call_vals):
+                    expected["model_calls"] = sum(v for v in call_vals if v is not None)
+                for field_name, want_val in expected.items():
+                    if field_name in arm_sum and arm_sum.get(field_name) is not None:
+                        got_val = parse_nonneg_int(arm_sum.get(field_name))
+                        if got_val != want_val:
+                            errors.append(
+                                f"companion summary {arm_label}.{field_name}={arm_sum.get(field_name)!r} "
+                                f"contradicts JSONL evidence ({want_val})"
+                            )
+
+            if "added_wrong" in raw_overall and raw_overall.get("added_wrong") is not None:
+                want_aw = arm_wrong["compass"] - arm_wrong["browser_use"]
+                got_aw = _parse_signed_int(raw_overall.get("added_wrong"))
+                if got_aw != want_aw:
                     errors.append(
-                        f"companion summary {arm_label}.{field_name}={arm_sum.get(field_name)!r} "
-                        f"contradicts JSONL evidence ({want_val})"
+                        f"companion summary overall.added_wrong={raw_overall.get('added_wrong')!r} "
+                        f"contradicts JSONL evidence ({want_aw})"
                     )
 
-    if "added_wrong" in raw_overall and raw_overall.get("added_wrong") is not None:
-        want_aw = arm_wrong["compass"] - arm_wrong["browser_use"]
-        got_aw = _parse_signed_int(raw_overall.get("added_wrong"))
-        if got_aw != want_aw:
-            errors.append(
-                f"companion summary overall.added_wrong={raw_overall.get('added_wrong')!r} "
-                f"contradicts JSONL evidence ({want_aw})"
-            )
-
-    want_lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in eligible)
-    want_rec = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in eligible)
-    for key_name, want_val in (("baseline_successes_lost", want_lost), ("baseline_failures_recovered", want_rec)):
-        if key_name in raw_overall and raw_overall.get(key_name) is not None:
-            got_val = parse_nonneg_int(raw_overall.get(key_name))
-            if got_val != want_val:
-                errors.append(
-                    f"companion summary overall.{key_name}={raw_overall.get(key_name)!r} "
-                    f"contradicts JSONL evidence ({want_val})"
-                )
+            want_lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in eligible)
+            want_rec = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in eligible)
+            for key_name, want_val in (("baseline_successes_lost", want_lost), ("baseline_failures_recovered", want_rec)):
+                if key_name in raw_overall and raw_overall.get(key_name) is not None:
+                    got_val = parse_nonneg_int(raw_overall.get(key_name))
+                    if got_val != want_val:
+                        errors.append(
+                            f"companion summary overall.{key_name}={raw_overall.get(key_name)!r} "
+                            f"contradicts JSONL evidence ({want_val})"
+                        )
 
     raw_val = summary_data.get("validity")
     if isinstance(raw_val, Mapping):
@@ -1455,7 +1452,7 @@ def _validate_paired_jsonl_path(
     )
     req_timing = "elapsed_s" if is_blind_schema else "s"
     req_calls = "model_calls" if is_blind_schema else "calls"
-    return validate_paired_rows(
+    result = validate_paired_rows(
         c_rows,
         b_rows,
         treatment_arm="compass",
@@ -1473,6 +1470,29 @@ def _validate_paired_jsonl_path(
         metadata_errors=meta_errors,
         truncation_errors=trunc_errors,
     )
+    if isinstance(summary_data, Mapping):
+        raw_val = summary_data.get("validity") if isinstance(summary_data.get("validity"), Mapping) else {}
+        summary_completed_false = summary_data.get("completed") is False or raw_val.get("completed") is False
+        summary_valid_false = summary_data.get("valid") is False or raw_val.get("valid") is False
+        if summary_completed_false:
+            result["completed"] = False
+            result["publishable"] = False
+            for r in raw_val.get("completion_reasons") or ["companion summary completed flag is False"]:
+                s = str(r)
+                if s not in result["completion_reasons"]:
+                    result["completion_reasons"].append(s)
+                if s not in result["publishability_reasons"]:
+                    result["publishability_reasons"].append(s)
+        if summary_valid_false:
+            result["valid"] = False
+            result["publishable"] = False
+            for r in raw_val.get("validity_reasons") or ["companion summary valid flag is False"]:
+                s = str(r)
+                if s not in result["validity_reasons"]:
+                    result["validity_reasons"].append(s)
+                if s not in result["publishability_reasons"]:
+                    result["publishability_reasons"].append(s)
+    return result
 
 
 def _find_companion_paired_jsonl(summary_path: Path, repro: Mapping[str, Any] | None) -> tuple[Path | None, list[str]]:
@@ -1553,16 +1573,6 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
                 summary_data=data,
                 meta_errors=[*meta_errors_s, *ev_errors],
             )
-            if data.get("completed") is False and reval["completed"]:
-                reval["completed"] = False
-                reval["completion_reasons"].append("summary completed flag is False")
-                reval["publishable"] = False
-                reval["publishability_reasons"].append("summary completed flag is False")
-            if data.get("valid") is False and reval["valid"]:
-                reval["valid"] = False
-                reval["validity_reasons"].append("summary valid flag is False")
-                reval["publishable"] = False
-                reval["publishability_reasons"].append("summary valid flag is False")
             return {"schema": schema_name, **reval}
 
         val_reasons: list[str] = []
