@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What Compass remembers</title>
+<style>
+@font-face { font-family: Geist; src: url(public/geist.woff2) format("woff2"); font-weight: 100 900 }
+* { box-sizing: border-box; margin: 0 }
+body { width: 1920px; height: 1080px; overflow: hidden; background: #090909; color: #f8f8f8; font-family: Geist, Arial, sans-serif }
+#open { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center }
+#open p { width: 1240px; padding: 44px 56px; border-radius: 34px; background: #1b1b1d; font-size: 60px; line-height: 1.28; letter-spacing: -.025em; font-weight: 480 }
+#open span { margin-top: 34px; font-size: 30px; line-height: 1.5; color: #b6b6ba; text-align: center }
+.side { position: absolute; top: 44px; width: 870px }
+#a { left: 72px } #b { left: 978px }
+.side h2 { font-size: 44px; font-weight: 600; letter-spacing: -.03em }
+.side h2 + p { font-size: 25px; color: #b6b6ba; margin: 4px 0 20px }
+.shot { width: 870px; height: 556px; border-radius: 14px; overflow: hidden }
+.shot canvas { display: block; width: 870px; height: 556px }
+.row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 28px }
+.clock { font-size: 140px; font-weight: 650; letter-spacing: -.055em; line-height: .8; font-variant-numeric: tabular-nums }
+.clock small { font-size: 54px; letter-spacing: -.02em; margin-left: 8px; font-weight: 560 }
+#b .clock { color: #ff773e }
+.calls { text-align: right; font-size: 25px; line-height: 1.4; color: #b6b6ba }
+.calls b { display: block; color: #f8f8f8; font-size: 54px; line-height: 1; font-weight: 620; letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+.bar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 28px }
+.bar i { height: 26px; border-radius: 5px; background: #222224 }
+#a .bar i.on { background: #a3b7d1 } #b .bar i.on { background: #ff773e }
+.now { margin-top: 16px; font-size: 26px; line-height: 1.4; height: 37px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: #f8f8f8 }
+#speed { position: absolute; left: 72px; right: 72px; bottom: 24px; text-align: center; font-size: 24px; color: #b6b6ba }
+#end { position: absolute; inset: 0; padding: 92px 72px 0 }
+#end h1 { font-size: 78px; font-weight: 620; letter-spacing: -.04em; line-height: 1.08; max-width: 1650px }
+#end table { margin-top: 56px; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+#end th { text-align: left; font-size: 27px; font-weight: 500; color: #b6b6ba; padding: 0 0 18px }
+#end td { font-size: 58px; font-weight: 600; letter-spacing: -.03em; padding: 17px 0; border-top: 1px solid #2b2b2e }
+#end td:first-child { font-size: 31px; font-weight: 450; letter-spacing: -.01em; width: 800px }
+#end td:last-child { color: #ff773e }
+#end p { margin-top: 40px; font-size: 25px; line-height: 1.5; color: #b6b6ba; max-width: 1700px }
+</style>
+<div id="open"><p id="typed"></p><span></span></div>
+<div id="film">
+  <div class="side" id="a"><h2>The first time</h2><p>Opus works it out, round by round</p></div>
+  <div class="side" id="b"><h2>The next time, in a new chat</h2><p>Compass remembers the way</p></div>
+  <div id="speed"></div>
+</div>
+<div id="end"><h1></h1><table></table><p></p></div>
+<script>
+// draw(t) shows both chats at second t, each from its own recording: frames, input events and the agent's own messages
+let F
+const $ = s => document.querySelector(s), cache = new Map(), ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3)
+const last = (a, t, f = x => x) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; f(a[m]) <= t ? lo = m + 1 : hi = m } return lo - 1 }
+async function pic(url) {
+  if (!cache.has(url)) {
+    if (cache.size > 60) cache.delete(cache.keys().next().value)
+    const m = new Image(); m.src = url; cache.set(url, m.decode().then(() => m))
+  }
+  return cache.get(url)
+}
+function setup(film) {
+  F = film
+  for (const k of ['a', 'b']) $('#' + k).insertAdjacentHTML('beforeend', `<div class="shot"><canvas width="1080" height="690"></canvas></div>
+    <div class="row"><div class="clock"></div><div class="calls"><b></b></div></div><div class="bar">${'<i></i>'.repeat(10)}</div><div class="now"></div>`)
+  $('#open span').innerHTML = 'Ten rounds of a form. The boxes change place every round, and the site keeps the time.<br>Asked twice, in two separate chats with Opus 5.6. Only Compass is the same.'
+  $('#end h1').textContent = F.end.title; $('#end p').textContent = F.end.fine
+  $('#end table').innerHTML = '<tr>' + F.end.head.map(x => `<th>${x}</th>`).join('') + '</tr>' + F.end.rows.map(r => '<tr>' + r.map(x => `<td>${x}</td>`).join('') + '</tr>').join('')
+}
+async function paint(k, T, slow) {
+  const R = F.data[k], g = $(`#${k} canvas`).getContext('2d'), n = last(R.inputs, T, e => e[0]), i = last(R.times, T)
+  g.fillStyle = '#141416'; g.fillRect(0, 0, 1280, 720)
+  if (i >= 0) g.drawImage(await pic(`${R.folder}/${String(i).padStart(5, '0')}.jpg`), 0, 0)
+  if (i < 0 || n < 0) return
+  for (let j = n; j >= 0 && T - R.inputs[j][0] < .45 * slow; j--) {
+    const [at, kind, x, y] = R.inputs[j]; if (kind !== 'mousedown') continue
+    const q = (T - at) / (.45 * slow)
+    g.beginPath(); g.arc(x, y, 8 + 34 * ease(q), 0, 7); g.strokeStyle = `rgba(255,150,80,${1 - q})`; g.lineWidth = 6; g.stroke()
+  }
+  const p = R.inputs[last(R.moves, T, e => e[0]) < 0 ? 0 : last(R.moves, T, e => e[0])] && R.moves[Math.max(0, last(R.moves, T, e => e[0]))]
+  if (!p || p[0] > T) return
+  g.save(); g.translate(p[2], p[3]); g.scale(1.6, 1.6); g.beginPath()
+  for (const [a, b] of [[0, 0], [0, 19], [4.6, 15], [7.6, 22], [10.8, 20.6], [7.8, 13.8], [13.8, 13.6]]) g.lineTo(a, b)
+  g.closePath(); g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 1.7; g.fill(); g.stroke(); g.restore()
+}
+async function draw(t) {
+  const P = F.plan, hero = P.heroes[0], opening = t < hero.start, ending = t >= P.card
+  $('#open').style.display = opening ? '' : 'none'; $('#film').style.display = opening || ending ? 'none' : ''; $('#end').style.display = ending ? '' : 'none'
+  if (opening) { $('#typed').textContent = F.prompt.slice(0, Math.round(F.prompt.length * Math.min(1, t / 1.8))) || ' '; return }
+  if (ending) { $('#end').style.opacity = ease((t - P.card) / .5); return }
+  const at = t - hero.start
+  let piece = hero.pieces[0], used = 0
+  for (const p of hero.pieces) { piece = p; if (at < used + p.d || p === hero.pieces.at(-1)) break; used += p.d }
+  const T = Math.min(piece.from + (at - used) * piece.speed, piece.to)
+  $('#speed').textContent = piece.label
+  for (const k of ['a', 'b']) {
+    const R = F.data[k], el = $('#' + k), own = Math.min(T, R.end)
+    await paint(k, own, piece.speed)
+    el.querySelector('.clock').innerHTML = `${own.toFixed(1)}<small>s</small>`
+    const c = last(R.calls, own) + 1; const calls = el.querySelector('.calls'); calls.innerHTML = `<b>${c}</b>${c === 1 ? 'call' : 'calls'} to Opus`
+    const r = last(R.rounds, own) + 1; el.querySelectorAll('.bar i').forEach((e, i) => e.className = i < r ? 'on' : '')
+    const s = last(R.said, own, e => e.t); el.querySelector('.now').textContent = own >= R.end ? R.result : s < 0 ? 'Reading the request' : R.said[s].text
+  }
+}
+</script>
