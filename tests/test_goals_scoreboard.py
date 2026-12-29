@@ -155,6 +155,11 @@ def test_goals_handles_symmetric_truncation_missing_usd_and_removed_manual_mark_
     for r in mutated["blind19"]["browser_use"]:
         r.pop("grade", None)
 
+    # Mutation 8 (Round-5 P0): uppercasing baseline `grade` ("CORRECT") on blind27 -> excluded.
+    for r in mutated["blind27"]["browser_use"]:
+        if isinstance(r.get("grade"), str):
+            r["grade"] = r["grade"].upper()
+
     monkeypatch.setattr(goals, "_raw_actions_sets", lambda: mutated)
     board = goals.collect_scoreboard()
     assert "blind25" in board["invalid_sets_excluded"]
@@ -164,6 +169,7 @@ def test_goals_handles_symmetric_truncation_missing_usd_and_removed_manual_mark_
     assert "blind24" in board["invalid_sets_excluded"]
     assert "blind21" in board["invalid_sets_excluded"]
     assert "blind19" in board["invalid_sets_excluded"]
+    assert "blind27" in board["invalid_sets_excluded"]
     assert any("read_by_hand" in r for r in board["invalid_sets_excluded"]["blind20"])
 
 

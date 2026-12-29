@@ -390,27 +390,46 @@ def _audit_arm_rows(
         landed = _row_landed_url(row)
         start_url = str(row.get("start_url") or "").strip().lower()
         source = str(row.get("source") or "").strip().lower()
-        status = str(row.get("status") or "").strip().lower()
-        grade = str(row.get("grade") or "").strip().lower()
+        raw_status = row.get("status")
+        has_raw_status = raw_status is not None and raw_status != ""
+        status_noncanonical = has_raw_status and (
+            not isinstance(raw_status, str) or raw_status != raw_status.strip().lower()
+        )
+        status = raw_status if (isinstance(raw_status, str) and not status_noncanonical) else ""
+        raw_grade = row.get("grade")
+        has_raw_grade = raw_grade is not None and raw_grade != ""
+        has_canonical_grade = isinstance(raw_grade, str) and raw_grade in _VALID_GRADES
+        grade = raw_grade if has_canonical_grade else ""
         ev_sha = str(row.get("evidence_sha256") or "").strip().lower()
+
+        raw_expected = row.get("expected")
+        has_usable_expected = (
+            "expected" in row
+            and raw_expected is not None
+            and (
+                bool(raw_expected.strip())
+                if isinstance(raw_expected, str)
+                else (bool(raw_expected) if isinstance(raw_expected, (list, dict)) else True)
+            )
+        )
 
         timing_state = _row_timing_status(row, required_field=required_timing_field)
         cost_state = _row_cost_status(row, require_cost=require_cost)
         has_status = bool(status)
-        has_valid_grade = grade in _VALID_GRADES
-        has_status_or_grade = has_status or has_valid_grade or ("correct" in row and isinstance(row.get("correct"), bool))
+        has_status_or_grade = has_status or has_canonical_grade or ("correct" in row and isinstance(row.get("correct"), bool))
         if (
-            (require_status and not has_status)
-            or (require_grade and not has_valid_grade)
+            (require_status and not has_raw_status)
+            or (require_grade and not has_raw_grade)
             or (require_answer_field and "answer" not in row)
-            or (require_expected_field and "expected" not in row)
+            or (require_expected_field and not has_usable_expected)
             or (not has_status_or_grade)
             or timing_state == "missing"
             or cost_state == "missing"
         ):
             missing_telemetry_rows.append(key_label)
         if (
-            (grade and not has_valid_grade)
+            status_noncanonical
+            or (has_raw_grade and not has_canonical_grade)
             or timing_state == "invalid"
             or cost_state == "invalid"
             or calls_malformed
@@ -991,6 +1010,28 @@ def validate_compass_first_report(
     return result
 
 
+def _verify_listed_evidence_files(base_dir: Path, repro: Mapping[str, Any] | None) -> list[str]:
+    """Verify EVERY file listed in ``repro['evidence_hashes']['files']`` exists and matches its SHA-256."""
+    errors: list[str] = []
+    if not isinstance(repro, Mapping) or not isinstance(repro.get("evidence_hashes"), Mapping):
+        return errors
+    ev_files = repro["evidence_hashes"].get("files")
+    if not isinstance(ev_files, Mapping):
+        return errors
+    for fname, want_sha in ev_files.items():
+        fp = base_dir / str(fname)
+        if not fp.is_file():
+            errors.append(f"listed evidence artifact missing: {fname}")
+        elif want_sha:
+            actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
+            if actual_sha != str(want_sha).strip().lower():
+                errors.append(
+                    f"{fname}: sha256 mismatch against reproducibility evidence_hashes "
+                    f"(expected {str(want_sha)[:12]}, got {actual_sha[:12]})"
+                )
+    return errors
+
+
 def _verify_blind_jsonl_integrity(
     jsonl_path: Path,
     *,
@@ -998,7 +1039,7 @@ def _verify_blind_jsonl_integrity(
     repro: Mapping[str, Any] | None = None,
     summary_data: Mapping[str, Any] | None = None,
 ) -> list[str]:
-    """Check paired blind JSONL row count and SHA-256 against companion metadata/summary."""
+    """Check paired blind JSONL row count and ALL listed evidence SHA-256s against companion metadata/summary."""
     errors: list[str] = []
     if isinstance(repro, Mapping):
         errors.extend(
@@ -1009,6 +1050,9 @@ def _verify_blind_jsonl_integrity(
                 meta=repro,
             )
         )
+        for ev_err in _verify_listed_evidence_files(jsonl_path.parent, repro):
+            if ev_err not in errors and not (jsonl_path.name in ev_err and any("sha256 mismatch" in e for e in errors)):
+                errors.append(ev_err)
     if isinstance(summary_data, Mapping) and isinstance(summary_data.get("overall"), Mapping):
         overall = summary_data["overall"]
         c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
@@ -1083,8 +1127,7 @@ def _validate_paired_jsonl_path(
 
 
 def _find_companion_paired_jsonl(summary_path: Path, repro: Mapping[str, Any] | None) -> tuple[Path | None, list[str]]:
-    """Locate the companion paired .jsonl for a summary JSON and verify any listed evidence files."""
-    errors: list[str] = []
+    """Locate the companion paired .jsonl for a summary JSON and verify EVERY listed evidence file."""
     candidate: Path | None = None
     if summary_path.name.endswith(".summary.json"):
         cand = summary_path.with_name(summary_path.name[: -len(".summary.json")] + ".jsonl")
@@ -1094,20 +1137,11 @@ def _find_companion_paired_jsonl(summary_path: Path, repro: Mapping[str, Any] | 
     if isinstance(repro, Mapping) and isinstance(repro.get("evidence_hashes"), Mapping):
         ev_files = repro["evidence_hashes"].get("files")
         if isinstance(ev_files, Mapping):
-            for fname, want_sha in ev_files.items():
+            for fname in ev_files:
                 fp = summary_path.parent / str(fname)
-                if str(fname).endswith(".jsonl") and not str(fname).startswith("learning_"):
-                    if fp.is_file() and candidate is None:
-                        candidate = fp
-                    elif not fp.is_file():
-                        errors.append(f"listed evidence artifact missing: {fname}")
-                if fp.is_file() and want_sha:
-                    actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
-                    if actual_sha != str(want_sha).strip().lower():
-                        errors.append(
-                            f"{fname}: sha256 mismatch against reproducibility evidence_hashes "
-                            f"(expected {str(want_sha)[:12]}, got {actual_sha[:12]})"
-                        )
+                if str(fname).endswith(".jsonl") and not str(fname).startswith("learning_") and fp.is_file() and candidate is None:
+                    candidate = fp
+    errors = _verify_listed_evidence_files(summary_path.parent, repro)
     return candidate, errors
 
 
@@ -1199,11 +1233,19 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
             val_reasons.append(err)
 
         overall = data.get("overall") if isinstance(data.get("overall"), Mapping) else {}
+        c_tot_sum: int | None = None
+        b_tot_sum: int | None = None
         if overall:
             c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
             b_sum = overall.get("browser_use") if isinstance(overall.get("browser_use"), Mapping) else {}
             c_n = parse_nonneg_int(c_sum.get("n")) or 0
             b_n = parse_nonneg_int(b_sum.get("n")) or 0
+            c_tot_sum = parse_nonneg_int(c_sum.get("total_attempted"))
+            if c_tot_sum is None:
+                c_tot_sum = c_n
+            b_tot_sum = parse_nonneg_int(b_sum.get("total_attempted"))
+            if b_tot_sum is None:
+                b_tot_sum = b_n
             b_calls = parse_nonneg_int(b_sum.get("model_calls"))
             if c_n == 0 or b_n == 0:
                 val_reasons.append(f"zero graded tasks in overall summary (compass={c_n}, browser_use={b_n})")
@@ -1213,6 +1255,42 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
                 val_reasons.append(f"model-driven baseline browser_use recorded 0 model calls across {b_n} tasks")
             if c_n == 0 or c_n != b_n:
                 comp_reasons.append(f"incomplete overall summary counts (compass={c_n}, browser_use={b_n})")
+
+        if repro_obj is not None:
+            comp_meta = repro_obj.get("completed_rows")
+            comp_int = parse_nonneg_int(comp_meta) if comp_meta is not None else None
+            if comp_meta is not None:
+                if comp_int is None:
+                    msg = f"malformed reproducibility completed_rows={comp_meta!r}"
+                    comp_reasons.append(msg)
+                    val_reasons.append(msg)
+                elif c_tot_sum is not None and b_tot_sum is not None and comp_int != (c_tot_sum + b_tot_sum):
+                    msg = (
+                        f"reproducibility completed_rows ({comp_int}) != "
+                        f"overall total attempted rows ({c_tot_sum + b_tot_sum})"
+                    )
+                    comp_reasons.append(msg)
+                    val_reasons.append(msg)
+            exp_meta = repro_obj.get("expected_task_count")
+            if exp_meta is not None:
+                exp_int = parse_nonneg_int(exp_meta)
+                if exp_int is None:
+                    msg = f"malformed reproducibility expected_task_count={exp_meta!r}"
+                    comp_reasons.append(msg)
+                    val_reasons.append(msg)
+                else:
+                    if c_tot_sum is not None and b_tot_sum is not None and (c_tot_sum + b_tot_sum) < exp_int:
+                        msg = f"overall total rows ({c_tot_sum + b_tot_sum}) < expected_task_count ({exp_int})"
+                        comp_reasons.append(msg)
+                        val_reasons.append(msg)
+                    if comp_int is not None and comp_int < exp_int:
+                        msg = f"reproducibility completed_rows ({comp_int}) < expected_task_count ({exp_int})"
+                        comp_reasons.append(msg)
+                        val_reasons.append(msg)
+            ev_obj = repro_obj.get("evidence_hashes")
+            ev_files = ev_obj.get("files") if isinstance(ev_obj, Mapping) else None
+            if not isinstance(ev_files, Mapping) or len(ev_files) == 0:
+                pub_reasons.append("missing evidence_hashes in reproducibility metadata for standalone summary")
 
         rv, rp = _audit_reproducibility_list(
             [repro_obj] if repro_obj is not None else [],

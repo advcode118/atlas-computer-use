@@ -337,6 +337,10 @@ def build_report(
         ]
         c = summarize_rows(eligible_subset, arm="compass")
         b = summarize_rows(eligible_subset, arm="browser_use")
+        c["total_attempted"] = len(c_by)
+        b["total_attempted"] = len(b_by)
+        c["blocked_external"] = len(c_by) - len(eligible)
+        b["blocked_external"] = len(b_by) - len(eligible)
         lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in eligible)
         recovered = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in eligible)
         speedup = round(b["mean_wall_per_verified_s"] / c["mean_wall_per_verified_s"], 2) if c["mean_wall_per_verified_s"] > 0 else 0.0

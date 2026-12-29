@@ -895,3 +895,85 @@ def test_conflicting_call_counters_and_missing_answer_or_expected_fail_closed(tm
     assert out_no_exp["valid"] is False
     assert out_no_exp["publishable"] is False
 
+    # Round-5 P0: empty-string or null `expected` values must fail closed (cannot silently drop accuracy).
+    b_empty_exp = [{**r, "expected": ""} for r in b_rows]
+    out_empty_exp = _write_pair(c_rows, b_empty_exp)
+    assert out_empty_exp["valid"] is False and out_empty_exp["publishable"] is False
+
+    b_null_exp = [{**r, "expected": None} for r in b_rows]
+    out_null_exp = _write_pair(c_rows, b_null_exp)
+    assert out_null_exp["valid"] is False and out_null_exp["publishable"] is False
+
+    # Round-5 P0: noncanonical uppercase grades must fail closed (cannot silently corrupt scoring).
+    b_upper_grade = [{**r, "grade": "CORRECT"} for r in b_rows]
+    out_upper = _write_pair(c_rows, b_upper_grade)
+    assert out_upper["valid"] is False and out_upper["publishable"] is False
+
+
+def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_standalone_summary(
+    tmp_path: Path,
+) -> None:
+    """Round-5 P1 regressions:
+    1. Rebuilt blind_v3 with oracle_error exclusion (798 eligible / 800 attempted) passes standalone validation.
+    2. Omitting a listed learning_*.jsonl evidence file fails BOTH .jsonl and .summary.json validation.
+    3. Standalone summary with inconsistent completed_rows or missing evidence_hashes fails closed.
+    """
+    src_v3 = Path(__file__).resolve().parents[1] / "benchmarks" / "blind_v3" / "results" / "paired_20261216_224734.jsonl"
+    raw_text = src_v3.read_text(encoding="utf-8")
+    v3_rows = [json.loads(line) for line in raw_text.splitlines() if line.strip()]
+    assert len(v3_rows) == 800
+
+    jsonl_path = tmp_path / "paired_v3.jsonl"
+    learning_path = tmp_path / "learning_v3.jsonl"
+    summary_path = tmp_path / "paired_v3.summary.json"
+    jsonl_path.write_text(raw_text, encoding="utf-8")
+    learning_path.write_text('{"task": "t1", "learn_s": 1.2}\n', encoding="utf-8")
+
+    repro = {
+        **_clean_repro("blind_v3"),
+        "completed_rows": len(v3_rows),
+        "expected_task_count": len(v3_rows),
+        "evidence_hashes": {
+            "files": {
+                jsonl_path.name: hashlib.sha256(jsonl_path.read_bytes()).hexdigest(),
+                learning_path.name: hashlib.sha256(learning_path.read_bytes()).hexdigest(),
+            }
+        },
+    }
+    summary = blind_build_report(v3_rows, manifest={"tasks.json": "abc"}, ledger_summary={}, reproducibility=repro)
+    assert summary["overall"]["compass"]["n"] == 399
+    assert summary["overall"]["compass"]["total_attempted"] == 400
+    assert summary["overall"]["compass"]["blocked_external"] == 1
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+
+    # 1. Intact blind_v3 pair + learning evidence passes standalone validation on BOTH files!
+    vj_ok = validate_report_file(jsonl_path)
+    vs_ok = validate_report_file(summary_path)
+    assert vj_ok["completed"] is True and vj_ok["valid"] is True and vj_ok["publishable"] is True
+    assert vs_ok["completed"] is True and vs_ok["valid"] is True and vs_ok["publishable"] is True
+
+    # 2. Removing the listed learning_*.jsonl file fails BOTH .jsonl and .summary.json!
+    learning_path.unlink()
+    vj_miss = validate_report_file(jsonl_path)
+    vs_miss = validate_report_file(summary_path)
+    assert vj_miss["valid"] is False and vj_miss["publishable"] is False
+    assert vs_miss["valid"] is False and vs_miss["publishable"] is False
+
+    # 3. Standalone summary (no companion JSONL) with inconsistent completed_rows OR missing evidence_hashes fails!
+    standalone = tmp_path / "only.summary.json"
+    bad_summary = json.loads(json.dumps(summary))
+    bad_summary["reproducibility"].pop("evidence_hashes", None)
+    bad_summary["reproducibility"]["completed_rows"] = 999
+    standalone.write_text(json.dumps(bad_summary), encoding="utf-8")
+    v_standalone_bad = validate_report_file(standalone)
+    assert v_standalone_bad["completed"] is False
+    assert v_standalone_bad["valid"] is False
+    assert v_standalone_bad["publishable"] is False
+
+    # Standalone summary with matching completed_rows but NO evidence_hashes is still NOT publishable.
+    bad_summary["reproducibility"]["completed_rows"] = 800
+    standalone.write_text(json.dumps(bad_summary), encoding="utf-8")
+    v_standalone_noev = validate_report_file(standalone)
+    assert v_standalone_noev["publishable"] is False
+    assert any("evidence_hashes" in r for r in v_standalone_noev["publishability_reasons"])
+
