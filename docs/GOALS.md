@@ -1,18 +1,18 @@
 # Compass: how we measure success
 
-_Drafted 29 Dec 2026. Targets marked with a date are Alex's. The rest are `proposed` or `open`._
+_Drafted 29 Dec 2026. Targets marked with a date are Alex's. The rest are `open`._
 
-**Outcome (proposed):** an agent gets a website task right the first time, and the next time does it much faster
+**Outcome (agreed 29 Dec):** an agent gets a website task right the first time, and the next time does it much faster
 and cheaper.
-**When goals clash (proposed):** safe, then right, then fast, then cheap.
+**When goals clash (agreed 29 Dec):** safe, then right, then fast, then cheap.
 
 | Goal | Measure | Now | Target | Must not get worse |
 | --- | --- | --- | --- | --- |
-| G1 Right answers | right, against Browser Use | 451 to 474 of 477 (95.1%) | at least 95% (19 Dec) | wrong answers: 12 against 0, target open |
+| G1 Right answers | right, against Browser Use | 451 to 474 of 477 (95.1%) | at least 95% (19 Dec) | wrong answers: 12 of 477 (2.5%), target at most 1% (29 Dec) |
 | G2 Fast repeats | time, against Browser Use | 2.1x faster; **newest set 0.99x** | 3x on medium and hard tasks (26 Dec) | G1 |
 | G3 Cheap repeats | cost, against Browser Use | 2.96x cheaper; newest set 1.5x | 3x (19 Dec) | G1 |
 | G4 First visits | time and cost, against Browser Use | 1.38x faster, 1.37x cheaper; newest set 1.14x the time, 1.10x the cost | at most 1.25x the time and 1.2x the cost (19 Dec) | G1 |
-| G5 Saved steps carry the repeat | repeats that needed no model | 137 of 382 (36%); newest set 6 of 36 | open | G1 |
+| G5 Saved steps carry the repeat | repeats that needed no model | 137 of 382 (36%); newest set 6 of 36 (17%) | 60% (29 Dec) | G1 |
 | G6 Inside someone's agent | against Playwright MCP | right 236 to 227 of 240; repeats 1.54x its cost, newest set 1.34x | at least 95% as many right; repeats cheaper and faster (set 4's rules) | G1 |
 | G7 Nothing sent without a yes | approval tests | 75 of 75 pass | all pass | tasks refused although they send nothing: not measured |
 
