@@ -183,3 +183,26 @@ def test_a_file_that_breaks_off_is_named_and_not_passed_over(tmp_path, site):
     assert not r.ok and r.metadata["downloads_missing"] == ["b.csv"] and "downloads" not in r.metadata, r.metadata
     assert 'Download "b.csv" failed' in actor.seen[-1], actor.seen[-1]
     eng.close()
+
+
+def test_a_tab_opened_only_to_bring_a_file_is_not_waited_for_nor_moved_to(site):
+    """The empty tab never loads a page: Compass waited 15 s for it, and then stood in a tab that answers nothing."""
+    from atlas.compass.pageweb import Web
+    from compass.actions import Tab
+
+    url = site["url"]
+    site["/people"] = html("<p>Our people</p><a href='/p.csv' target=_blank>Spreadsheet</a>")
+    site["/p.csv"] = ("text/csv", b"name,total\nAnn,31\n")
+    web = Web(f"files {url}", fresh=True)
+    tab = Tab(web, f"{url}/people")
+    try:
+        link = next(e["i"] for e in tab.observe()["els"] if e["name"] == "Spreadsheet")
+        begun = time.monotonic()
+        tab.act("click", f'[data-compass-i="{link}"]')
+        assert time.monotonic() - begun < 10
+        assert [d["filename"] for d in tab.downloads] == ["p.csv"] and tab.url() == f"{url}/people"
+        assert "Ann" in tab.state()[1]  # the file is read all the same
+        tab.act("scroll", "", "down")
+    finally:
+        tab.close()
+        web.close()

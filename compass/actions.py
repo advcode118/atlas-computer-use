@@ -1676,6 +1676,7 @@ class Tab:
         self.downloads: list[dict[str, Any]] = []
         self.picked: dict[int, tuple[str, dict]] = {}  # step -> the value that names it, and the step on what the model said is meant
         self.stood: list[str] = []  # what stood where the answer comes, before the first saved step
+        self._had = 0  # how many files had come before this step
         self._coming: list[str] = []  # names of files that are still arriving
         self._lost: list[str] = []  # and of those that never did
         self.attachments: list[dict[str, Any]] = []
@@ -1952,6 +1953,10 @@ class Tab:
             if not new:
                 return False
             page = new[-1]
+            if len(self.downloads) > self._had and page.url in ("", "about:blank"):  # opened only to bring a file: it never shows a page
+                with contextlib.suppress(Exception):
+                    page.close()
+                return False
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=15000)
             except Exception:  # noqa: BLE001
@@ -2429,6 +2434,7 @@ class Tab:
         self._ask(verb, sel, value, cleared)
         if not self._waits:
             self._since = time.monotonic()
+        self._had = len(self.downloads)
         self._say = str(value or "") if verb == "click" else ""
         self.chose_in = ""
         if verb == "fill":
