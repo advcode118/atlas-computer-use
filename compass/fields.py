@@ -149,7 +149,22 @@ def makes(steps: Any, values: dict[str, str], task: str) -> dict[str, dict[str, 
     return out
 
 
-def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task: str) -> str:
+def _selects_unit(route: dict, number: str, unit: str, values: dict[str, str]) -> bool:
+    """The input unit next to this number must itself choose a control, not just appear in the task."""
+    amount = "{" + number + "}"
+    for key, value in values.items():
+        gap = "{" + key + "}"
+        if _UNITS.get(str(value).casefold()) != unit or amount + " " + gap not in route["summary"]:
+            continue
+        for step in route["steps"]:
+            if step["verb"] == "choose" and step.get("value") == gap:
+                return True
+            if step["verb"] == "fill" and step.get("value") == amount and (step.get("target") or {}).get("name") in (gap, "{" + key + ":one}"):
+                return True
+    return False
+
+
+def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task: str, *, route: dict | None = None) -> str:
     """The value that is no other one of the same sort: pounds for dollars, BCP 793 for RFC 2616, "v1.2.3-4" for an address. One
     without the sign or the letters may be the same sort, and so may a name without a number ("Celsius 233", "Emma") where all of it is typed."""
     for n, was in learned.items():
@@ -159,6 +174,8 @@ def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task:
         if any(now["lead"] and now["lead"] in str(v).casefold().split() for k, v in values.items() if k != n):
             now["lead"] = ""  # it is a value of its own ("NYC 10001")
         full = was["part"] == "all"  # all of it is typed, with whatever it says of itself
+        if route and full and now["unit"] and not now["own"] and not was["sign"] and _selects_unit(route, n, now["unit"], values):
+            now["unit"] = ""  # checked by the box or option selected on replay
         if not (full and now["own"]) and "unit" in was and (now["scale"] != was["scale"] or now["unit"] and not _same_unit(now["unit"], was["unit"] or was["sign"]) and (
                 was["unit"] or was["sign"] or now["unit"] not in _TIMES)):
             return n
