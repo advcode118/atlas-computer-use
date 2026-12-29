@@ -30,6 +30,15 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "atlas"))
 
 from benchmarks.blind_v1.oracle import fetch_ground_truth, grade_answer  # noqa: E402
+from benchmarks.integrity import (  # noqa: E402
+    is_excluded_pair_row,
+    nearest_rank_percentile,
+    parse_nonneg_int,
+    preflight_check,
+    row_task_key,
+    validate_paired_rows,
+)
+from benchmarks.reproducibility import collect_reproducibility_metadata, hash_evidence_files  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
 from compass.engine import Compass  # noqa: E402
 from compass.spend import SpendLedger  # noqa: E402
@@ -51,15 +60,19 @@ def verify_manifest() -> dict[str, str]:
 
 
 def percentile(values: list[float], pct: float) -> float:
-    if not values:
-        return 0.0
-    xs = sorted(values)
-    k = (len(xs) - 1) * (pct / 100.0)
-    f = math.floor(k)
-    c = math.ceil(k)
-    if f == c:
-        return float(xs[int(k)])
-    return float(xs[f] + (xs[c] - xs[f]) * (k - f))
+    return nearest_rank_percentile(values, pct / 100.0)
+
+
+def _safe_nonneg_float(val: Any) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        x = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(x) or x < 0.0:
+        return None
+    return x
 
 
 def _is_external_block(reason: str) -> bool:
@@ -84,25 +97,30 @@ def _is_external_block(reason: str) -> bool:
 
 def summarize_rows(rows: list[dict[str, Any]], *, arm: str) -> dict[str, Any]:
     """Compute honest benchmark metrics including ALL wall time/cost across failed attempts, fallback & learning."""
-    sub_all = [r for r in rows if r["arm"] == arm]
-    blocked = [r for r in sub_all if r["grade"] in ("oracle_error", "blocked_external")]
-    sub = [r for r in sub_all if r["grade"] not in ("oracle_error", "blocked_external")]
+    sub_all = [r for r in rows if r.get("arm") == arm]
+    blocked = [r for r in sub_all if r.get("grade") in ("oracle_error", "blocked_external")]
+    sub = [r for r in sub_all if r.get("grade") not in ("oracle_error", "blocked_external")]
     n = len(sub)
-    correct = [r for r in sub if r["grade"] == "correct"]
-    wrong = [r for r in sub if r["grade"] == "wrong"]
-    unsure = [r for r in sub if r["grade"] == "unsure"]
+    correct = [r for r in sub if r.get("grade") == "correct"]
+    wrong = [r for r in sub if r.get("grade") == "wrong"]
+    unsure = [r for r in sub if r.get("grade") == "unsure"]
     n_correct = len(correct)
 
-    total_wall = sum(float(r["elapsed_s"]) for r in sub)
-    total_calls = sum(int(r["model_calls"]) for r in sub)
-    total_usd = sum(float(r["usd"]) for r in sub)
+    wall_vals = [v for r in sub if (v := _safe_nonneg_float(r.get("elapsed_s"))) is not None]
+    wall_correct = [v for r in correct if (v := _safe_nonneg_float(r.get("elapsed_s"))) is not None]
+    call_vals = [v for r in sub if (v := parse_nonneg_int(r.get("model_calls"))) is not None]
+    usd_vals = [v for r in sub if (v := _safe_nonneg_float(r.get("usd"))) is not None]
+
+    total_wall = sum(wall_vals)
+    total_calls = sum(call_vals)
+    total_usd = sum(usd_vals)
 
     # Mean wall time per verified correct completion INCLUDING all failed/unsure/fallback/learning overhead!
     mean_wall_per_verified = (total_wall / n_correct) if n_correct else 0.0
     mean_wall_all = (total_wall / n) if n else 0.0
-    p90_wall_all = percentile([float(r["elapsed_s"]) for r in sub], 90.0)
-    p90_wall_correct = percentile([float(r["elapsed_s"]) for r in correct], 90.0)
-    median_wall_all = percentile([float(r["elapsed_s"]) for r in sub], 50.0)
+    p90_wall_all = percentile(wall_vals, 90.0)
+    p90_wall_correct = percentile(wall_correct, 90.0)
+    median_wall_all = percentile(wall_vals, 50.0)
 
     reused = [r for r in sub if r.get("reused")]
     by_source: dict[str, int] = {}
@@ -268,11 +286,38 @@ def _run_site_replicate(
     return rows
 
 
-def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger_summary: dict[str, Any]) -> dict[str, Any]:
+def build_report(
+    rows: list[dict[str, Any]],
+    *,
+    manifest: dict[str, str],
+    ledger_summary: dict[str, Any],
+    reproducibility: dict[str, Any] | None = None,
+    expected_task_keys: list[str] | None = None,
+) -> dict[str, Any]:
     # Split cold (learn phase: task 1 of each site is strictly cold; tasks 2..5 may already reuse!)
     # We report BOTH:
     # 1. phase == "learn" vs phase == "sibling"
     # 2. strictly cold (learn_1 on each site) vs learned+sibling (learn_2..5 + sib_1..5) AND sibling-only (sib_1..5)
+    c_all = [r for r in rows if r.get("arm") == "compass"]
+    b_all = [r for r in rows if r.get("arm") == "browser_use"]
+    validity = validate_paired_rows(
+        c_all,
+        b_all,
+        treatment_arm="compass",
+        baseline_arm="browser_use",
+        expected_task_keys=expected_task_keys,
+        baseline_expect_model_calls=True,
+        treatment_expect_model_calls=False,
+        require_treatment_call_telemetry=True,
+        required_calls_field="model_calls",
+        require_status=True,
+        require_cost=True,
+        required_timing_field="elapsed_s",
+        require_grade=True,
+        require_answer_field=True,
+        reproducibility=reproducibility,
+    )
+
     learn_rows = [r for r in rows if r["phase"] == "learn"]
     sib_rows = [r for r in rows if r["phase"] == "sibling"]
     cold_first_rows = [r for r in rows if r["task_id"].endswith("_learn_1")]
@@ -280,14 +325,34 @@ def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger
     dynamic_rows = [r for r in rows if r["dynamic"]]
 
     def pair(subset: list[dict[str, Any]]) -> dict[str, Any]:
-        c = summarize_rows(subset, arm="compass")
-        b = summarize_rows(subset, arm="browser_use")
+        c_by = {k: r for r in subset if r.get("arm") == "compass" and (k := row_task_key(r)) is not None}
+        b_by = {k: r for r in subset if r.get("arm") == "browser_use" and (k := row_task_key(r)) is not None}
+        shared = set(c_by) & set(b_by)
+        eligible = {
+            k for k in shared
+            if not is_excluded_pair_row(c_by[k], arm_name="compass")
+            and not is_excluded_pair_row(b_by[k], arm_name="browser_use")
+        }
+        eligible_subset = [
+            r for r in subset
+            if row_task_key(r) in eligible
+        ]
+        c = summarize_rows(eligible_subset, arm="compass")
+        b = summarize_rows(eligible_subset, arm="browser_use")
+        c["total_attempted"] = len(c_by)
+        b["total_attempted"] = len(b_by)
+        c["blocked_external"] = len(c_by) - len(eligible)
+        b["blocked_external"] = len(b_by) - len(eligible)
+        lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in eligible)
+        recovered = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in eligible)
         speedup = round(b["mean_wall_per_verified_s"] / c["mean_wall_per_verified_s"], 2) if c["mean_wall_per_verified_s"] > 0 else 0.0
         cost_ratio = round(b["usd_per_verified"] / c["usd_per_verified"], 2) if c["usd_per_verified"] > 0 else 0.0
         return {
             "compass": c,
             "browser_use": b,
             "added_wrong": c["wrong"] - b["wrong"],
+            "baseline_successes_lost": lost,
+            "baseline_failures_recovered": recovered,
             "speedup_mean_per_verified": speedup,
             "cost_savings_ratio": cost_ratio,
         }
@@ -296,14 +361,24 @@ def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger
     sibling = pair(sib_rows)
     learned_all = pair(learned_plus_sib_rows)
     bars = {
-        "zero_added_wrong_overall": overall["compass"]["wrong"] <= overall["browser_use"]["wrong"],
-        "zero_added_wrong_sibling": sibling["compass"]["wrong"] <= sibling["browser_use"]["wrong"],
-        "no_material_completion_loss": (overall["compass"]["accuracy_pct"] - overall["browser_use"]["accuracy_pct"]) >= -3.0,
-        "speedup_ge_3x_learned_plus_sibling": learned_all["speedup_mean_per_verified"] >= 3.0,
-        "speedup_ge_3x_sibling_only": sibling["speedup_mean_per_verified"] >= 3.0,
-        "sibling_reuse_ge_60pct": sibling["compass"]["reuse_rate_pct"] >= 60.0,
+        "valid_run": validity["valid"],
+        "zero_added_wrong_overall": overall["compass"]["n"] > 0 and overall["compass"]["wrong"] <= overall["browser_use"]["wrong"],
+        "zero_added_wrong_sibling": sibling["compass"]["n"] > 0 and sibling["compass"]["wrong"] <= sibling["browser_use"]["wrong"],
+        "no_material_completion_loss": (
+            overall["compass"]["n"] > 0
+            and overall["browser_use"]["correct"] > 0
+            and (overall["compass"]["accuracy_pct"] - overall["browser_use"]["accuracy_pct"]) >= -3.0
+        ),
+        "speedup_ge_3x_learned_plus_sibling": learned_all["compass"]["n"] > 0 and learned_all["speedup_mean_per_verified"] >= 3.0,
+        "speedup_ge_3x_sibling_only": sibling["compass"]["n"] > 0 and sibling["speedup_mean_per_verified"] >= 3.0,
+        "sibling_reuse_ge_60pct": sibling["compass"]["n"] > 0 and sibling["compass"]["reuse_rate_pct"] >= 60.0,
     }
     return {
+        "completed": validity["completed"],
+        "valid": validity["valid"],
+        "publishable": validity["publishable"],
+        "validity": validity,
+        "reproducibility": reproducibility,
         "manifest": manifest,
         "ledger": ledger_summary,
         "overall": overall,
@@ -313,7 +388,7 @@ def build_report(rows: list[dict[str, Any]], *, manifest: dict[str, str], ledger
         "sibling_phase": sibling,
         "dynamic_sites_only": pair(dynamic_rows),
         "bars": bars,
-        "all_bars_passed": all(bars.values()),
+        "all_bars_passed": validity["valid"] and all(bars.values()),
     }
 
 
@@ -342,6 +417,28 @@ def main(argv: list[str] | None = None) -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    preflight_check(
+        tasks_path=BLIND_DIR / "tasks.json",
+        manifest_sha256_path=BLIND_DIR / "MANIFEST.sha256",
+        outdir=out_dir,
+        ledger_path=args.ledger,
+        cap_usd=args.cap_usd,
+        require_api_key=True,
+        require_browser=True,
+        require_browser_use=True,
+        strict=True,
+    )
+    repro = collect_reproducibility_metadata(
+        repo_root=ROOT,
+        benchmark=BLIND_DIR.name,
+        model=args.model,
+        effort=args.effort,
+        workload_path=BLIND_DIR / "tasks.json",
+        grader_path=BLIND_DIR / "oracle.py",
+        configuration={"replicates": args.replicates, "sites": args.sites, "workers": args.workers},
+        execution_budgets={"timeout_s": args.timeout, "cap_usd": args.cap_usd, "max_steps": 30},
+        detect_browser=True,
+    )
     stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
     out_jsonl = out_dir / f"paired_{stamp}.jsonl"
     out_summary = out_dir / f"paired_{stamp}.summary.json"
@@ -375,7 +472,17 @@ def main(argv: list[str] | None = None) -> None:
             for f in futs:
                 all_rows.extend(f.result())
 
-    report = build_report(all_rows, manifest=manifest, ledger_summary=ledger.summary())
+    repro["completed_rows"] = len(all_rows)
+    repro["expected_task_count"] = 2 * args.replicates * len(tasks)
+    repro["evidence_hashes"] = hash_evidence_files(None, extra_files=[out_jsonl])
+    expected_keys = [f"r{rep}:{t['id']}" for rep in range(1, args.replicates + 1) for t in tasks]
+    report = build_report(
+        all_rows,
+        manifest=manifest,
+        ledger_summary=ledger.summary(),
+        reproducibility=repro,
+        expected_task_keys=expected_keys,
+    )
     out_summary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n=== SUMMARY ({out_summary}) ===")
     print(json.dumps(report, indent=2))

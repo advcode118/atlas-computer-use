@@ -23,6 +23,8 @@ sys.path.insert(0, str(ROOT / "atlas"))
 
 from benchmarks.blind_v1.run_paired import _is_external_block, build_report  # noqa: E402
 from benchmarks.blind_v2.oracle import fetch_ground_truth, grade_answer  # noqa: E402
+from benchmarks.integrity import preflight_check  # noqa: E402
+from benchmarks.reproducibility import collect_reproducibility_metadata, hash_evidence_files  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
 from compass.engine import Compass  # noqa: E402
 from compass.spend import SpendLedger  # noqa: E402
@@ -197,6 +199,30 @@ def main(argv: list[str] | None = None) -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    preflight_check(
+        tasks_path=BLIND_DIR / "tasks.json",
+        manifest_sha256_path=BLIND_DIR / "MANIFEST.sha256",
+        outdir=out_dir,
+        ledger_path=args.ledger,
+        cap_usd=args.cap_usd,
+        require_api_key=True,
+        require_browser=True,
+        require_browser_use=True,
+        strict=True,
+    )
+    # Include both the suite's oracle (fetch_ground_truth) and blind_v2/oracle.py (executing grade_answer for blind_v2..v4).
+    grader_files = tuple(dict.fromkeys([str(BLIND_DIR / "oracle.py"), str(Path(__file__).resolve().with_name("oracle.py"))]))
+    repro = collect_reproducibility_metadata(
+        repo_root=ROOT,
+        benchmark=BLIND_DIR.name,
+        model=args.model,
+        effort=args.effort,
+        workload_path=BLIND_DIR / "tasks.json",
+        grader_paths=grader_files,
+        configuration={"replicates": args.replicates, "sites": args.sites, "workers": args.workers},
+        execution_budgets={"timeout_s": args.timeout, "cap_usd": args.cap_usd, "max_steps": 30},
+        detect_browser=True,
+    )
     stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
     out_jsonl = out_dir / f"paired_{stamp}.jsonl"
     out_summary = out_dir / f"paired_{stamp}.summary.json"
@@ -229,7 +255,18 @@ def main(argv: list[str] | None = None) -> None:
             for f in futs:
                 all_rows.extend(f.result())
 
-    report = build_report(all_rows, manifest=manifest, ledger_summary=ledger.summary())
+    repro["completed_rows"] = len(all_rows)
+    repro["expected_task_count"] = 2 * args.replicates * len(tasks)
+    extra_ev = [out_jsonl, *sorted(out_dir.glob(f"learning_{stamp[:8]}*.jsonl"))]
+    repro["evidence_hashes"] = hash_evidence_files(None, extra_files=extra_ev)
+    expected_keys = [f"r{rep}:{t['id']}" for rep in range(1, args.replicates + 1) for t in tasks]
+    report = build_report(
+        all_rows,
+        manifest=manifest,
+        ledger_summary=ledger.summary(),
+        reproducibility=repro,
+        expected_task_keys=expected_keys,
+    )
     out_summary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n=== BLIND_V2 SUMMARY ({out_summary}) ===")
     print(json.dumps(report, indent=2))

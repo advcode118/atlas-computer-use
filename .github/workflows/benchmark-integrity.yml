@@ -1,0 +1,45 @@
+name: Benchmark integrity and cross-platform checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-integrity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integrity:
+    name: Integrity, reproducibility & diagnostics (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            pathsep: ":"
+          - os: windows-latest
+            pathsep: ";"
+    env:
+      # Routine PR checks must never make paid API calls.
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      # Set checkout paths explicitly so tests never depend on a root conftest.py.
+      PYTHONPATH: "${{ github.workspace }}${{ matrix.pathsep }}${{ github.workspace }}/atlas"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e '.[dev]'
+      - name: Ruff lint on benchmark & diagnostics modules
+        run: ruff check benchmarks/integrity.py benchmarks/reproducibility.py benchmarks/actions_v1/compare.py benchmarks/actions_v1/run.py benchmarks/agent_v1/run.py benchmarks/blind_v1/run_paired.py benchmarks/blind_v2/run_paired.py compass/diagnostics.py compass/engine.py tools/goals.py tests/test_benchmark_integrity.py tests/test_reproducibility.py tests/test_diagnostics.py tests/test_goals_scoreboard.py
+      - name: Offline integrity, reproducibility, diagnostics & scoreboard tests
+        run: python -m pytest -q tests/test_benchmark_integrity.py tests/test_reproducibility.py tests/test_diagnostics.py tests/test_goals_scoreboard.py
+      - name: Verify stored scoreboard offline ($0 spend)
+        run: python tools/goals.py --json > /dev/null
+        shell: bash
