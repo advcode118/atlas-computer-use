@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "atlas"))
 
 from benchmarks.blind_v1.oracle import fetch_ground_truth, grade_answer  # noqa: E402
 from benchmarks.integrity import (  # noqa: E402
+    is_excluded_pair_row,
     nearest_rank_percentile,
     parse_nonneg_int,
     preflight_check,
@@ -328,8 +329,8 @@ def build_report(
         shared = set(c_by) & set(b_by)
         eligible = {
             k for k in shared
-            if c_by[k].get("grade") not in ("oracle_error", "blocked_external")
-            and b_by[k].get("grade") not in ("oracle_error", "blocked_external")
+            if not is_excluded_pair_row(c_by[k], arm_name="compass")
+            and not is_excluded_pair_row(b_by[k], arm_name="browser_use")
         }
         eligible_subset = [
             r for r in subset

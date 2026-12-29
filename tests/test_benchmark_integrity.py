@@ -1049,6 +1049,52 @@ def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_s
     assert vj_elig["valid"] is False and vj_elig["publishable"] is False
     assert vs_elig["valid"] is False and vs_elig["publishable"] is False
 
+    # Round-9 P2: changing overall.added_wrong from 0 to 1 while arms are unchanged fails BOTH entry points!
+    comp_fake_aw = json.loads(json.dumps(summary))
+    comp_fake_aw["reproducibility"] = repro
+    comp_fake_aw["overall"]["added_wrong"] = 1
+    summary_path.write_text(json.dumps(comp_fake_aw), encoding="utf-8")
+    vj_aw = validate_report_file(jsonl_path)
+    vs_aw = validate_report_file(summary_path)
+    assert vj_aw["valid"] is False and vj_aw["publishable"] is False
+    assert vs_aw["valid"] is False and vs_aw["publishable"] is False
+
+    # Round-9 P1: setting reason="human check" on one wrong blind_v3 row uses the SAME eligibility predicate across
+    # report generation, validation, and reconciliation (overall.n == eligible_pairs == 398)!
+    hc_rows = json.loads(json.dumps(v3_rows))
+    for r in hc_rows:
+        if r.get("grade") == "wrong":
+            r["reason"] = "human check"
+            break
+    hc_dir = tmp_path / "hc_case"
+    hc_dir.mkdir()
+    hc_jsonl = hc_dir / "paired_hc.jsonl"
+    hc_sum_path = hc_dir / "paired_hc.summary.json"
+    hc_jsonl.write_text("\n".join(json.dumps(r) for r in hc_rows) + "\n", encoding="utf-8")
+    hc_repro = {
+        **_clean_repro("blind_v3_hc"),
+        "completed_rows": len(hc_rows),
+        "expected_task_count": len(hc_rows),
+        "evidence_hashes": {"files": {hc_jsonl.name: hashlib.sha256(hc_jsonl.read_bytes()).hexdigest()}},
+    }
+    hc_summary = blind_build_report(hc_rows, manifest={"tasks.json": "abc"}, ledger_summary={}, reproducibility=hc_repro)
+    assert hc_summary["validity"]["eligible_pairs"] == 398
+    assert hc_summary["overall"]["compass"]["n"] == 398
+    assert hc_summary["overall"]["browser_use"]["n"] == 398
+    hc_sum_path.write_text(json.dumps(hc_summary), encoding="utf-8")
+    vj_hc = validate_report_file(hc_jsonl)
+    vs_hc = validate_report_file(hc_sum_path)
+    assert vj_hc["completed"] is True and vj_hc["valid"] is True and vj_hc["publishable"] is True
+    assert vs_hc["completed"] is True and vs_hc["valid"] is True and vs_hc["publishable"] is True
+    # And tampering overall.n back to 399 against eligible_pairs=398 fails BOTH entry points!
+    hc_summary["overall"]["compass"]["n"] = 399
+    hc_summary["overall"]["compass"]["blocked_external"] = 1
+    hc_summary["overall"]["browser_use"]["n"] = 399
+    hc_summary["overall"]["browser_use"]["blocked_external"] = 1
+    hc_sum_path.write_text(json.dumps(hc_summary), encoding="utf-8")
+    assert validate_report_file(hc_jsonl)["valid"] is False
+    assert validate_report_file(hc_sum_path)["valid"] is False
+
     # Round-7 P1b: Standalone summary (with valid learning evidence) where unsure is removed + correct=401,
     # or overall={}, must fail closed!
     standalone_dir = tmp_path / "standalone_case"

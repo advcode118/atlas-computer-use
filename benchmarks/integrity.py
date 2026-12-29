@@ -79,6 +79,24 @@ def nearest_rank_percentile(vals: Sequence[float], p: float) -> float:
     return s[idx]
 
 
+def _parse_signed_int(val: Any) -> int | None:
+    """Strictly parse a signed integer (rejecting bool, non-integer floats, and malformed strings)."""
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, int):
+        return val
+    if isinstance(val, float):
+        if math.isfinite(val) and val.is_integer():
+            return int(val)
+        return None
+    if isinstance(val, str):
+        s = val.strip()
+        if re.fullmatch(r"[+-]?\d+", s):
+            return int(s)
+        return None
+    return None
+
+
 def parse_nonneg_int(val: Any) -> int | None:
     """Strictly parse a non-negative integer without truncating floats or raising on malformed values."""
     if isinstance(val, bool) or val is None:
@@ -249,6 +267,12 @@ def _is_external_or_oracle_excluded(row: Mapping[str, Any]) -> bool:
     ):
         return True
     return False
+
+
+def is_excluded_pair_row(row: Mapping[str, Any], *, arm_name: str = "") -> bool:
+    """Single canonical eligibility exclusion predicate shared across validation, report generation, and reconciliation."""
+    outcome = classify_row_outcome(row, arm_name=arm_name)
+    return outcome in ("external_block", "oracle_error") or _is_external_or_oracle_excluded(row)
 
 
 def classify_row_outcome(row: Mapping[str, Any], *, arm_name: str = "") -> str:
@@ -502,7 +526,7 @@ def _audit_arm_rows(
             contradictory_answer_rows.append(key_label)
 
         outcome = classify_row_outcome(row, arm_name=arm_name)
-        if outcome in ("external_block", "oracle_error") or _is_external_or_oracle_excluded(row):
+        if is_excluded_pair_row(row, arm_name=arm_name):
             if key is not None:
                 excluded_keys.add(key)
 
@@ -1189,6 +1213,17 @@ def _audit_summary_overall_counts(
         comp_errs.append(msg)
         val_errs.append(msg)
 
+    if "added_wrong" in raw_overall and raw_overall.get("added_wrong") is not None:
+        aw_got = _parse_signed_int(raw_overall.get("added_wrong"))
+        c_wr = parse_nonneg_int(c_sum.get("wrong"))
+        b_wr = parse_nonneg_int(b_sum.get("wrong"))
+        if aw_got is None:
+            val_errs.append(f"malformed overall.added_wrong={raw_overall.get('added_wrong')!r}")
+        elif c_wr is not None and b_wr is not None and aw_got != (c_wr - b_wr):
+            val_errs.append(
+                f"inconsistent overall.added_wrong={aw_got} != compass.wrong ({c_wr}) - browser_use.wrong ({b_wr})"
+            )
+
     b_calls_raw = b_sum.get("model_calls")
     b_calls = parse_nonneg_int(b_calls_raw)
     if b_calls_raw is not None and b_calls is None:
@@ -1250,18 +1285,21 @@ def _reconcile_summary_with_jsonl(
     shared = set(c_by) & set(b_by)
     eligible = {
         k for k in shared
-        if c_by[k].get("grade") not in ("oracle_error", "blocked_external")
-        and b_by[k].get("grade") not in ("oracle_error", "blocked_external")
+        if not is_excluded_pair_row(c_by[k], arm_name="compass")
+        and not is_excluded_pair_row(b_by[k], arm_name="browser_use")
     }
 
     errors: list[str] = []
+    arm_wrong: dict[str, int] = {}
     for arm_label, arm_sum, arm_by in (("compass", c_sum, c_by), ("browser_use", b_sum, b_by)):
+        wrong_cnt = sum(arm_by[k].get("grade") == "wrong" for k in eligible)
+        arm_wrong[arm_label] = wrong_cnt
         expected = {
             "n": len(eligible),
             "total_attempted": len(arm_by),
             "blocked_external": len(arm_by) - len(eligible),
             "correct": sum(arm_by[k].get("grade") == "correct" for k in eligible),
-            "wrong": sum(arm_by[k].get("grade") == "wrong" for k in eligible),
+            "wrong": wrong_cnt,
             "unsure": sum(arm_by[k].get("grade") == "unsure" for k in eligible),
         }
         call_vals = [parse_nonneg_int(arm_by[k].get("model_calls")) for k in eligible]
@@ -1275,6 +1313,15 @@ def _reconcile_summary_with_jsonl(
                         f"companion summary {arm_label}.{field_name}={arm_sum.get(field_name)!r} "
                         f"contradicts JSONL evidence ({want_val})"
                     )
+
+    if "added_wrong" in raw_overall and raw_overall.get("added_wrong") is not None:
+        want_aw = arm_wrong["compass"] - arm_wrong["browser_use"]
+        got_aw = _parse_signed_int(raw_overall.get("added_wrong"))
+        if got_aw != want_aw:
+            errors.append(
+                f"companion summary overall.added_wrong={raw_overall.get('added_wrong')!r} "
+                f"contradicts JSONL evidence ({want_aw})"
+            )
 
     want_lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in eligible)
     want_rec = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in eligible)
