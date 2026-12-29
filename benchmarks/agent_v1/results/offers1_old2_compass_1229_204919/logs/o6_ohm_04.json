@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate ohms for 9 volts and 2 amps",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "values": {
+    "volts": "9",
+    "amps": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 3.18,
+  "chars": 1667,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fe8411715b1229c2\",\"saved_routes\":[{\"skill_id\":\"act_11dc45ab9ce38322\",\"task\":\"Find resistance in ohms for {voltage} volts and {current} amps\",\"params\":[\"current\",\"voltage\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://ohmslawcalculator.com/ohms-law-calculator\nTITLE: Ohms Law Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Ohm's Law Calculator\" near \"Resistance Calculators\" href=/\n[1] link \"Resistance Calculators\"\n[2] link \"Ohm's Law Calculator\" near \"Voltage Divider Calculator\" href=/ohms-law-calculator\n[3] link \"Voltage Divider Calculator\"\n[7] link \"Home\"\n[8] textbox \"voltage\" near \"Voltage (V)\"\n[9] textbox \"current\" near \"Current (I)\"\n[10] combobox \"\" near \"amps (A)\" value=\"amps (A)\" options=[\"amps (A)\", \"milliamps (mA)\"]\n[11] textbox \"resistance\" near \"Resistance (R)\"\n[13] textbox \"power\" near \"Power (P)\"\n[14] button \"Calculate\" near \"Click \\\"Calculate\\\" to update the fields with orange borders.\" disabled\n[15] link \"Web Application Developed by Zero Point Labs\" href=http://zeropointlabs.com/our-work/web-applications\nPAGE TEXT:\nHome Ohm's Law Calculator\nVoltage (V) = Current (I) * Resistance (R)\nPower (P) = Voltage (V) * Current (I)\nEnter any two known values and press \"Calculate\" to solve for the others.\nVoltage (V)\nVolts (V)\nCurrent (I)\namps (A)\nmilliamps (mA)\nResistance (R)\nohms (Ω)\nkilohms (kΩ)\nmegaohms (mΩ)\nPower (P)\nWatts (W)\nCalculate\nClick \"Calculate\" to update the fields with orange borders.\nWeb Application Developed by Zero Point Labs\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find resistance in ohms for 9 volts and 2 amps",
+   "skill_id": "act_11dc45ab9ce38322",
+   "values": {
+    "voltage": "9",
+    "current": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 4.37,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"4.5\",\"evidence\":\"Box \\\"resistance\\\": 4.5\",\"url\":\"https://ohmslawcalculator.com/ohms-law-calculator\",\"by\":\"saved route\",\"skill_id\":\"act_11dc45ab9ce38322\"}"
+ }
+]

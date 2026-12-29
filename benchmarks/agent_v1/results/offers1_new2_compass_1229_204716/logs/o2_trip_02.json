@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find total fuel cost of a 615 mile trip at 30 miles per gallon (US) with gas at $3.80 per gallon (US), dollars and cents",
+   "start_url": "https://everydaycalculation.com/fuel-cost.php",
+   "values": {
+    "distance": "615",
+    "economy": "30",
+    "price": "3.80"
+   },
+   "allow_sends": true
+  },
+  "s": 18.16,
+  "chars": 2451,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c0b0d0d7668010cc\"}\nURL: https://everydaycalculation.com/fuel-cost.php\nTITLE: Trip Fuel Cost and Consumption Calculator | EverydayCalculation.com\nELEMENTS (use the number in `el`):\n[0] link \"Everyday Calculation\"\n[1] link \"Calculators\" near \"Calculators » Home & Lifestyle » Trip Calculator\"\n[2] link \"Home & Lifestyle\" near \"Calculators » Home & Lifestyle » Trip Calculator\"\n[3] textbox \"d\" type=number near \"Trip Distance:\"\n[4] combobox \"du\" near \"Trip Distance:\" value=\"Mile(s)\" options=[\"Mile(s)\", \"Kilometer(s)\"]\n[5] textbox \"f\" type=number near \"Fuel Economy:\"\n[6] combobox \"fu\" near \"Fuel Economy:\" value=\"miles per gallon [US]\" options=[\"miles per gallon [US]\", \"miles per gallon [Imp.]\", \"kilometers per liter\", \"liters per 100 kilometers\", \"gallons [US] per 100 miles\"]\n[7] textbox \"p\" type=number near \"Gas Price:\"\n[8] combobox \"pu\" near \"Gas Price:\" value=\"per gallon [US]\" options=[\"per gallon [US]\", \"per gallon [Imp.]\", \"per liter\"]\n[9] button \"CALCULATE\" near \"Trip Distance:\" value=\"CALCULATE\"\n[10] link \"Gas Mileage Calculator\" href=/mileage-calculator/\n[11] link \"Energy Consumption\" near \"Gas Mileage Calculator\"\n[12] link \"Ah to kWh\" near \"Gas Mileage Calculator\"\n[13] link \"kWh to Ah\" near \"Gas Mileage Calculator\"\nPAGE TEXT:\nEveryday Calculation\nFree calculators and unit converters for general and everyday use.\nCalculators » Home & Lifestyle » Trip Calculator\nTrip Fuel Cost Calculator\nOur online tools will provide quick answers to your calculation and conversion needs. On this page, you can calculate amount of fuel consumed and estimated cost of fuel (gas) for a journey or road trip.\nTrip Distance:  \nMile(s)\nKilometer(s)\nFuel Economy:  \nGas Price:  \nper gallon [US]\nper gallon [Imp.]\nper liter\nResult window\nFuel consumption calculation\nWe calculate the total fuel required to cover the distance with your vehicles fuel economy number and then multiply that with the gas price to find the total fuel cost for the trip.\nSelect the fuel economy unit used in your country from the options provided viz., miles per gallon (mpg), kilometers per liter (kmpl), liters per 100 kilometers and gallons per 100 miles. Our calculator will take care of all conversions required for finding the total fuel consumption and trip cost\n…(further down)\nRelated Calculators\nGas Mileage Calculator\nEnergy Consumption\nAh to kWh\n…(more text below)\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c0b0d0d7668010cc",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 3,
+     "value": "615"
+    },
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "30"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "3.80"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 3.64,
+  "chars": 2649,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c0b0d0d7668010cc\",\"did\":[\"- fill textbox \\\"d\\\" = \\\"615\\\" -> ok\",\"- fill textbox \\\"f\\\" = \\\"30\\\" -> ok\",\"- fill textbox \\\"p\\\" = \\\"3.80\\\" -> ok\",\"- click button \\\"CALCULATE\\\" -> ok\"]}\nURL: https://everydaycalculation.com/fuel-cost.php\nTITLE: Trip Fuel Cost and Consumption Calculator | EverydayCalculation.com\nELEMENTS (use the number in `el`):\n[0] link \"Everyday Calculation\"\n[1] link \"Calculators\" near \"Calculators » Home & Lifestyle » Trip Calculator\"\n[2] link \"Home & Lifestyle\" near \"Calculators » Home & Lifestyle » Trip Calculator\"\n[3] textbox \"d\" type=number near \"Trip Distance:\" value=\"615\"\n[4] combobox \"du\" near \"Trip Distance:\" value=\"Mile(s)\" options=[\"Mile(s)\", \"Kilometer(s)\"]\n[5] textbox \"f\" type=number near \"Fuel Economy:\" value=\"30\"\n[6] combobox \"fu\" near \"Fuel Economy:\" value=\"miles per gallon [US]\" options=[\"miles per gallon [US]\", \"miles per gallon [Imp.]\", \"kilometers per liter\", \"liters per 100 kilometers\", \"gallons [US] per 100 miles\"]\n[7] textbox \"p\" type=number near \"Gas Price:\" value=\"3.80\"\n[8] combobox \"pu\" near \"Gas Price:\" value=\"per gallon [US]\" options=[\"per gallon [US]\", \"per gallon [Imp.]\", \"per liter\"]\n[9] button \"CALCULATE\" near \"Trip Distance:\" value=\"CALCULATE\"\n[10] link \"Gas Mileage Calculator\" href=/mileage-calculator/\n[11] link \"Energy Consumption\" near \"Gas Mileage Calculator\"\n[12] link \"Ah to kWh\" near \"Gas Mileage Calculator\"\n[13] link \"kWh to Ah\" near \"Gas Mileage Calculator\"\nPAGE TEXT:\nEveryday Calculation\nFree calculators and unit converters for general and everyday use.\nCalculators » Home & Lifestyle » Trip Calculator\nTrip Fuel Cost Calculator\nOur online tools will provide quick answers to your calculation and conversion needs. On this page, you can calculate amount of fuel consumed and estimated cost of fuel (gas) for a journey or road trip.\nTrip Distance:  \nMile(s)\nKilometer(s)\nFuel Economy:  \nGas Price:  \nper gallon [US]\nper gallon [Imp.]\nper liter\nResult window\nCalculating...\nFuel consumption calculation\nWe calculate the total fuel required to cover the distance with your vehicles fuel economy number and then multiply that with the gas price to find the total fuel cost for the trip.\nSelect the fuel economy unit used in your country from the options provided viz., miles per gallon (mpg), kilometers per liter (kmpl), liters per 100 kilometers and gallons per 100 miles. Our calculator will take care of all conversions required for finding the total fuel consumptio\n…(further down)\nRelated Calculators\nGas Mileage Calculator\nEnergy Consumption\nAh to kWh\n…(more text below)\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c0b0d0d7668010cc",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "77.90 | 77.9"
+    }
+   ]
+  },
+  "s": 0.01,
+  "chars": 103,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c0b0d0d7668010cc\"}\nnothing on this page says '77.90 | 77.9'"
+ }
+]

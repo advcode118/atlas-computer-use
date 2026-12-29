@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "33 of 240 as a percentage",
+   "start_url": "https://miniwebtool.com/percentage-calculator/",
+   "values": {
+    "part": "33",
+    "whole": "240"
+   },
+   "allow_sends": true
+  },
+  "s": 1.14,
+  "chars": 4882,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1ad0599da36b6b00\",\"saved_routes\":[{\"skill_id\":\"act_3b82fc3eafd49ef2\",\"task\":\"{part} is what percent of {whole}?\",\"params\":[\"part\",\"whole\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://miniwebtool.com/percentage-calculator/\nTITLE: Free Percentage Calculator - Percent Of & Change, Steps\nELEMENTS (use the number in `el`):\n[0] link \"MiniWebtool.com\"\n[1] link \"Math\"\n[2] textbox \"Search 2,080+ tools\" near \"Math\"\n[3] button \"Spin the Wheel of MiniWebtool\"\n[4] link \"Math Solver: Math Wheel › Fractions and percent › Percentages\" href=/math-solver/#w/frac/percent\n[5] button \"My Toolbox\"\n[6] link \"Go Premium\" href=/premium-subscription/?src=topbar&from=_percentage_calculator_\n[7] button \"Share\" near \"My Toolbox\"\n[8] link \"Bookmark this page\"\n[9] button \"Need help using this tool? Ask AI\"\n[10] button \"ChatGPT ↗\" near \"Need help using this tool? Ask AI\"\n[11] button \"Google AI Mode ↗\" near \"Need help using this tool? Ask AI\"\n[12] link \"Gemini (copy & open) ↗\" href=https://gemini.google.com/app\n[13] button \"Bing Copilot ↗\" near \"Need help using this tool? Ask AI\"\n[14] button \"Perplexity ↗\" near \"Need help using this tool? Ask AI\"\n[15] button \"View the question\" near \"Need help using this tool? Ask AI\"\n[16] textbox \"View the question\" near \"Need help using this tool? Ask AI\" value=\"Help me understand MiniWebtool's Percentage Calculator: http\"\n[17] button \"Copy question\" near \"Need help using this tool? Ask AI\"\n[18] button \"Try it now — free ▼\" near \"Percentage Calculator\"\n[20] button \"X% of Y\" near \"X is ?% of Y\"\n[21] button \"X is ?% of Y\"\n[22] button \"% Change\"\n[23] button \"% Difference\"\n[24] button \"Increase\"\n[25] button \"Decrease\"\n[26] textbox \"Percentage\" type=number near \"What is\"\n[27] textbox \"Value\" type=number near \"What is\"\n[28] button \"Calculate\"\n[29] button \"25% of 200\"\n[30] button \"15% tip on $85\"\n[31] button \"20% of 150\"\n[32] button \"7.5% of 1000\"\n[33] link \"Embed Percentage Calculator Widget\"\n[34] link \"prices after markup\"\n[35] link \"sale prices\"\n[36] link \"\\\"Percentage Calculator\\\"\" near \"\\\"Percentage Calculator\\\" at https://MiniWebtool.com/percentag\"\n[39] button \"ChatGPT ↗\"\n[40] button \"Google AI Mode ↗\" near \"ChatGPT\"\n[42] button \"Bing Copilot ↗\" near \"ChatGPT\"\n[43] button \"Perplexity ↗\" near \"ChatGPT\"\n[44] button \"View the question\" near \"Chat with your favorite AI\"\n[45] textbox \"View the question\" near \"Chat with your favorite AI\" value=\"Help me understand MiniWebtool's Percentage Calculator: http\"\n[46] button \"Copy question\" near \"View the question\"\n[47] link \"Percentage Calculator\" near \"Percentage Change Calculator\"\n[48] link \"Percentage Change Calculator\" near \"Percentage Decrease Calculator\"\n[49] link \"Percentage Decrease Calculator\" near \"Percentage Change Calculator\"\n[50] link \"Percentage Error Calculator\" near \"Percentage Change Calculator\"\n[54] link \"Sitemap\"\n[63] button \"English\"\nPAGE TEXT:\nBox \"View the question\": Help me understand MiniWebtool's Percentage Calculator: https://miniwebtool.com/percentage-calculator/. What can I use it for, what inputs or settings do I need, and how do I use it and understand the output? Walk me through one simple example. Use this page as your source and answer in English.\nBox \"View the question\": Help me understand MiniWebtool's Percentage Calculator: https://miniwebtool.com/percentage-calculator/. What can I use it for, what inputs or settings do I need, and how do I use it and understand the output? Walk me through one simple example. Use this page as your source and answer in English.\nminiWebtool\nSince 2010 · Powering 2M+ tool runs every month\nMath\nMath Solver\nMy Toolbox\nGo Premium\nShare\nPercentage Calculator\nMiniWebtool’s free online Percentage Calculator offers 6 calculation modes: find percentages, calculate percentage of a number, percentage change, difference, increase and decrease. See visual charts, step-by-step solutions and i\n…(further down)\nInstant Results\nPercentage Calculator\nTry it now — free ▼\nInstall miniwebtool Chrome Extension to open the percentage calculator for selected numbers via the right-click menu anytime.\nWhat is X% of Y?\nFind a percentage of any number\nWhat is\n%\n…(further down)\n7.5% of 1000\nEmbed Percentage Calculator Widget\nAbout Percentage Calculator\n…(further down)\nAt a Glance\nPercentage Calculator solves six types of percentage problem: X% of Y, X is what percent of Y, percentage change, percentage difference, percentage increase and percentage decrease. Results come with visual bars and step-by-step solutions.\nPercentage Calculator: features at a glance\nFeature What you get Good for\nPercent of a number Finds X% of Y using (percentage / 100) x value. For example, 25% of 200 is 50. Tips, shares and discounts on a bill\n…(more text below)\n(30 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "33 is what percent of 240?",
+   "skill_id": "act_3b82fc3eafd49ef2",
+   "values": {
+    "part": "33",
+    "whole": "240"
+   },
+   "allow_sends": true
+  },
+  "s": 8.3,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"13.75%\",\"evidence\":\"13.75%\",\"url\":\"https://miniwebtool.com/percentage-calculator/\",\"by\":\"saved route\",\"skill_id\":\"act_3b82fc3eafd49ef2\"}"
+ }
+]

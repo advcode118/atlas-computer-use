@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate $3,400 once for 15 years at 7% annual compounding with $0 monthly contributions, to the cent.",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "values": {
+    "initial": "3400",
+    "years": "15",
+    "rate": "7",
+    "frequency": "Annually",
+    "monthly": "0"
+   },
+   "allow_sends": true
+  },
+  "s": 1.38,
+  "chars": 577,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d0630493c3171337\",\"note\":\"the site refuses this browser (it says: Access Denied). Use another source\"}\nURL: https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\nTITLE: Access Denied\nELEMENTS (use the number in `el`):\nPAGE TEXT:\nAccess Denied\nYou don't have permission to access \"http://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\" on this server.\nReference #18.604bdd58.1798577124.81680abd\nhttps://errors.edgesuite.net/18.604bdd58.1798577124.81680abd"
+ }
+]

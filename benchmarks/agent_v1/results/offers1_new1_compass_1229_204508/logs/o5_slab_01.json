@@ -1,0 +1,65 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the concrete calculator for a slab 20 feet long, 12 feet wide and 4 inches thick, leaving its safety margin at 10%. How many cubic yards does it say you need? Two decimals.",
+   "start_url": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm",
+   "values": {
+    "length": "20",
+    "width": "12",
+    "thickness": "4",
+    "margin": "10"
+   },
+   "allow_sends": true
+  },
+  "s": 3.18,
+  "chars": 4688,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"efea2ed2f5a5bc71\"}\nURL: https://www.concretenetwork.com/concrete/howmuch/calculator.htm\nTITLE: Concrete Calculator - How Much Do I Need? (Bags & Yards) - Concrete Network\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Slab diagram\" rect=(391,598,130x76)\nELEMENTS (use the number in `el`):\n[0] link \"\" href=/\n[1] button \"Home\" near \"Find a Contractor\"\n[2] button \"Find a Contractor\"\n[3] link \"Buy Concrete Products\" href=/suppliers/\n[4] link \"Photo Gallery\"\n[5] link \"Technical Information\" href=/concrete-information/\n[6] link \"Training & Events\"\n[7] link \"Advertise with Us\"\n[8] link \"About Us\" href=/press/about-us.html\n[9] link \"Free Newsletter\"\n[10] textbox \"Search Concrete Network\" near \"Advertise with Us About Us Free Newsletter\"\n[11] button \"Search\" value=\"Search\"\n[12] link \"Sarah Hutchinson\"\n[13] link \"Concrete Calculator\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/calculator.htm\n[14] link \"How Much Concrete for a Patio?\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/for-a-patio.html\n[15] link \"How Much Concrete for a Driveway?\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/for-a-driveway.html\n[16] link \"How Many Square Feet in a Yard of Concrete?\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/square-feet-in-a-yard.html\n[17] link \"Concrete Floors\" near \"Concrete Calculator Overview\" href=/concrete/interiorfloors/\n[18] link \"Concrete Patios\" near \"Concrete Calculator Overview\" href=/concrete-patio/\n[19] link \"Concrete Countertops\" near \"Concrete Calculator Overview\" href=/concrete/countertops/\n[26] button \"Yards\" near \"Meters\"\n[27] button \"Meters\" near \"Yards\"\n[28] radio \"Slab\" near \"Circular slab\" checked\n[29] radio \"Circular slab\" unchecked\n[30] radio \"Footing\" near \"Slab\" unchecked\n[31] radio \"Wall\" near \"Slab\" unchecked\n[32] radio \"Column\" near \"Slab\" unchecked\n[33] radio \"Post holes\" near \"Slab\" unchecked\n[34] radio \"Steps\" near \"Slab\" unchecked\n[35] radio \"Curb & gutter\" near \"Slab\" unchecked\n[36] radio \"Rebar\" near \"Slab\" unchecked\n[37] textbox \"Length (ft)\" type=number\n[38] textbox \"Length (in)\" type=number\n[39] textbox \"Width (ft)\" type=number\n[40] textbox \"Width (in)\" type=number\n[41] textbox \"Thickness\" type=number near \"in\"\n[42] button \"Use sq ft\"\n[43] checkbox \"Add gravel base\" type=checkbox near \"Use sq ft\" value=\"on\" unchecked\n[44] button \"change\" near \"Safety margin: 10% change\"\n[45] button \"Calculate\"\n[46] textbox \"ZIP code\" near \"Find local contractors\"\n[47] button \"Find local contractors\"\n[59] textbox \"Search\" near \"Or:\" value=\"Enter Postal Code\"\n[60] button \"GO\" near \"Or:\" value=\"GO\"\n[81] textbox \"Search\" near \"Or\" value=\"Enter Postal Code\"\n[82] button \"GO\" near \"Or\" value=\"GO\"\n[111] link \"Sell Products\"\nPAGE TEXT:\nHome \nFind a Contractor \nBuy Concrete Products\nPhoto Gallery\nTechnical Information\nTraining & Events\nAdvertise with Us About Us Free Newsletter \nConcrete Calculator - Quickly Estimate How Much I Need\nTrusted for 25+ years by contractors and DIYers to accurately calculate concrete for slabs, footings, walls, steps, posts and more.\nUpdated December 7, 2026 by Sarah Hutchinson, Director of Digital Content, ConcreteNetwork.com\nConcrete Calculator Overview\nConcrete Calculator\nHow Much Concrete for a Patio?\nHow Much Concrete for a Driveway?\nHow Many Square Feet in a Yard of Concrete?\nDecorative Concrete Projects\nConcrete Floors\nConcrete Patios\nConcrete Countertops\nDecorative Concrete Applications\nStamped Concrete\nStained Concrete\nConcrete Polishing\nMore Resources\nConcrete Designs: Decorative concrete ideas for patios, floors, driveways, pool decks, countertops, and more\nDecorative Concrete Mix Design\nConcrete Sealers\nConcrete Calculator\nYards\nMeters\nWhat are you pouring?\nSlab\nCircular slab\nF\n…(further down)\nHow much is 1 yard of concrete?\nWhen ordering concrete from a ready mix supplier, one cubic yard is equal to 27 cubic feet. So, if your project measures 10 ft long, 10 ft wide, and 4 in thick, you'll need slightly more than 1 cubic yard of concrete to complete the job.\nRelated: How Many Square Feet in a Yard of Concrete?\nHow much concrete do I need for a 10x10 slab?\n…(further down)\nHow many 80 lb bags of concrete for a slab?\nIt depends on the slab's size. Each 80 lb bag yields about 0.022 cubic yards (0.60 cubic feet). For a 4-inch-thick, 100-square-foot slab, you'll need about 62 bags, including a 10% safety margin. Use the calculator to figure your slab's exact volume.\nHow many cubic feet is a 50-pound bag of concrete?\n…(more text below)\n(65 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "efea2ed2f5a5bc71",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 37,
+     "value": "20"
+    },
+    {
+     "verb": "fill",
+     "el": 39,
+     "value": "12"
+    },
+    {
+     "verb": "fill",
+     "el": 41,
+     "value": "4"
+    },
+    {
+     "verb": "click",
+     "el": 45
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "3.26"
+    }
+   ]
+  },
+  "s": 1.42,
+  "chars": 3085,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"efea2ed2f5a5bc71\",\"did\":[\"- fill textbox \\\"Length (ft)\\\" = \\\"20\\\" -> ok\",\"- fill textbox \\\"Width (ft)\\\" = \\\"12\\\" -> ok\",\"- fill textbox \\\"Thickness\\\" = \\\"4\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.concretenetwork.com/concrete/howmuch/calculator.htm\nTITLE: Concrete Calculator - How Much Do I Need? (Bags & Yards) - Concrete Network\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Slab diagram\" rect=(391,598,130x76)\nELEMENTS (use the number in `el`):\n[1] button \"Home\" near \"Find a Contractor\"\n[2] button \"Find a Contractor\"\n[3] link \"Buy Concrete Products\" href=/suppliers/\n[10] textbox \"Search Concrete Network\" near \"Advertise with Us About Us Free Newsletter\"\n[11] button \"Search\" value=\"Search\"\n[13] link \"Concrete Calculator\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/calculator.htm\n[14] link \"How Much Concrete for a Patio?\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/for-a-patio.html\n[15] link \"How Much Concrete for a Driveway?\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/for-a-driveway.html\n[16] link \"How Many Square Feet in a Yard of Concrete?\" near \"Concrete Calculator Overview\" href=/concrete/howmuch/square-feet-in-a-yard.html\n[17] link \"Concrete Floors\" near \"Concrete Calculator Overview\" href=/concrete/interiorfloors/\n[18] link \"Concrete Patios\" near \"Concrete Calculator Overview\" href=/concrete-patio/\n[19] link \"Concrete Countertops\" near \"Concrete Calculator Overview\" href=/concrete/countertops/\n[26] button \"Yards\" near \"Meters\"\n[27] button \"Meters\" near \"Yards\"\n[28] radio \"Slab\" near \"Circular slab\" checked\n[29] radio \"Circular slab\" unchecked\n[30] radio \"Footing\" near \"Slab\" unchecked\n[31] radio \"Wall\" near \"Slab\" unchecked\n[32] radio \"Column\" near \"Slab\" unchecked\n[33] radio \"Post holes\" near \"Slab\" unchecked\n[34] radio \"Steps\" near \"Slab\" unchecked\n[35] radio \"Curb & gutter\" near \"Slab\" unchecked\n[36] radio \"Rebar\" near \"Slab\" unchecked\n[37] textbox \"Length (ft)\" type=number value=\"20\"\n[38] textbox \"Length (in)\" type=number\n[39] textbox \"Width (ft)\" type=number value=\"12\"\n[40] textbox \"Width (in)\" type=number\n[41] textbox \"Thickness\" type=number near \"in\" value=\"4\"\n[42] button \"Use sq ft\"\n[43] checkbox \"Add gravel base\" type=checkbox near \"Use sq ft\" value=\"on\" unchecked\n[44] button \"change\" near \"Safety margin: 10% change\"\n[45] button \"Calculate\"\n[46] button \"Other bag sizes\"\n[47] button \"Estimate cost\"\n[48] textbox \"ZIP code\" near \"Find local contractors\"\n[49] button \"Find local contractors\"\n[61] textbox \"Search\" near \"Or:\" value=\"Enter Postal Code\"\n[62] button \"GO\" near \"Or:\" value=\"GO\"\n[83] textbox \"Search\" near \"Or\" value=\"Enter Postal Code\"\nPAGE TEXT:\nHome \nFind a Contractor \nBuy Concrete Products\nPhoto Gallery\nTechnical Information\nTraining & Events\nAdvertise with Us A\n…\nLINES THAT SAY \"3.26\":\nCalculate\nYou need\n3.26 cu yd\nIncludes 10% safety margin\n80 lb bags: 147\n(75 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "efea2ed2f5a5bc71",
+   "answer": "3.26 cu yd",
+   "evidence": "3.26 cu yd"
+  },
+  "s": 0.35,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3.26 cu yd\",\"evidence\":\"3.26 cu yd\",\"url\":\"https://www.concretenetwork.com/concrete/howmuch/calculator.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

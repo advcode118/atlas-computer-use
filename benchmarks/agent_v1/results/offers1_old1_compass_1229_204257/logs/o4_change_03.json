@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find percent rise from $1,250 to $1,400",
+   "start_url": "https://percent-change.com/",
+   "values": {
+    "from": "1250",
+    "to": "1400"
+   },
+   "allow_sends": true
+  },
+  "s": 2.78,
+  "chars": 2623,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5b0ef7882963d69a\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (fill textbox \\\"y1\\\" = \\\"{from}\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://percent-change.com/\nTITLE: Percent Change Calculator by Percent-change.com\nALERTS: This calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided thr\nELEMENTS (use the number in `el`):\n[0] link \"Percent-Change.Com\" near \"Percent Off Calculator\" href=/\n[1] link \"Percent Change Calculator\" near \"Percent Off Calculator\" href=/\n[2] link \"Percent Off Calculator\" near \"Percent Increase Calculator\"\n[3] link \"Percent Increase Calculator\" near \"Percent Off Calculator\"\n[4] link \"Contact\" near \"Percent Off Calculator\"\n[5] link \"Blog\" near \"Percent Off Calculator\"\n[6] img \"Percent Change Calculator\" near \"Over 82520067 percent changes served!\"\n[7] textbox \"y1\" near \"Y1(1st Value)\"\n[8] textbox \"y2\" near \"Y2(2nd Value)\"\n[9] button \"Calculate Percent Change\" near \"Y1(1st Value)\" value=\"Calculate Percent Change\"\n[10] link \"YouTube: How To Calculate A Percentage Change\" href=https://www.youtube.com/watch?v=v_wqykVJ0js\nPAGE TEXT:\nPicture \"Percent Change Calculator\": Percentage Change Calculator\nPercent-Change.Com\nPercent Change Calculator\nPercent Off Calculator\nPercent Increase Calculator\n Percent Change Calculator\nOver 82520067 percent changes served!\nPercent change calculator uses this formula:\n((y2 - y1) / y1)*100 = your percent change. y1 is the original value, and y2 is the value it changed to.\nY1(1st Value)\nY2(2nd Value)\nThis calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided through this calculator.\nHow can I calculate a percentage change ?\nTo calculate a percentage change, you can use this formula: (((y2- y1))/ y1) * 100. So, let's break this down with an example:\nSuppose George owns stock in Vandelay Industries. His stock price went from $45 per share, to $47 per share. By what percentage has George's stock inceased ?\nWe can set y1 = 45, and y2 = 47 (y1 is your first value, y2 is the value it changed to\n…(further down)\nMultiply .04 * 100 which gives you 4.4\nSo George's stock has increased by 4.44 percent.\nYou can also check out this cool video: YouTube: How To Calculate A Percentage Change\n12/29/2026 - Percent-Change.Com\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5b0ef7882963d69a",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "1250"
+    },
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "1400"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 1.47,
+  "chars": 2298,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5b0ef7882963d69a\",\"did\":[\"- fill textbox \\\"y1\\\" = \\\"1250\\\" -> ok\",\"- fill textbox \\\"y2\\\" = \\\"1400\\\" -> ok\",\"- click button \\\"Calculate Percent Change\\\" -> ok\"]}\nURL: https://percent-change.com/index.php?y1=1250&y2=1400\nTITLE: Percent Change Calculator by Percent-change.com\nALERTS: This calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided thr\nELEMENTS (use the number in `el`):\n[0] link \"Percent-Change.Com\" near \"Percent Off Calculator\" href=/\n[1] link \"Percent Change Calculator\" near \"Percent Off Calculator\" href=/\n[2] link \"Percent Off Calculator\" near \"Percent Increase Calculator\"\n[3] link \"Percent Increase Calculator\" near \"Percent Off Calculator\"\n[6] img \"Percent Change Calculator\" near \"Over 82520068 percent changes served!\"\n[7] textbox \"y1\" near \"Y1(1st Value)\"\n[8] textbox \"y2\" near \"Y2(2nd Value)\"\n[9] button \"Calculate Percent Change\" near \"Y1(1st Value)\" value=\"Calculate Percent Change\"\n[10] link \"Swap Numbers\" near \"Percent Change:\" href=/index.php?y1=1400&y2=1250\n[11] button \"Share\" near \"Percent Change:\" value=\"Share\"\n[12] button \"How to calculate percent change between 1250 and 1400\" near \"Using the formula for percentage change, and following the o\"\nPAGE TEXT:\nPicture \"Percent Change Calculator\": Percentage Change Calculator\nPercent-Change.Com\nPercent Change Calculator\nPercent Off Calculator\nPercent Increase Calculator\n Percent Change Calculator\nOver 82520068 percent changes served!\nPercent change calculator uses this formula:\n((y2 - y1) / y1)*100 = your percent change. y1 is the original value, and y2 is the value it changed to.\nY1(1st Value)\nY2(2nd Value)\nPercent Change:\n12 %\nSwap Numbers \nThis calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided through this calculator.\nHow to calculate percent change between 1250 and 1400\nUsing the formula for percentage change, and following the order of operations\nSubtract (1400 - 1250) which gives you: 150\nDivide 150 / 1250 which gives you: 0.1200000000\nMultiply 0.1200000000 * 100 = 12\n12/29/2026 - Percent-Change.Com\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5b0ef7882963d69a",
+   "answer": "12 %",
+   "evidence": "12 %"
+  },
+  "s": 0.29,
+  "chars": 150,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"12 %\",\"evidence\":\"12 %\",\"url\":\"https://percent-change.com/index.php?y1=1250&y2=1400\",\"by\":\"you\",\"saved\":true}"
+ }
+]

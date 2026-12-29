@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the circle area for a radius of 4.5 m in square metres to two decimals",
+   "start_url": "https://www.ajdesigner.com/phpcircle/circle_area.php",
+   "values": {
+    "radius": "4.5",
+    "unit": "m",
+    "decimals": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 1.97,
+  "chars": 351,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"63.617251\",\"answers\":\"Calculate circle area for radius 4.5 m\",\"evidence\":\"63.617251\",\"url\":\"https://www.ajdesigner.com/circle/\",\"by\":\"saved route\",\"skill_id\":\"act_c6b04d119ba02a6a\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

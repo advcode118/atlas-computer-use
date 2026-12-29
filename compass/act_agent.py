@@ -375,6 +375,51 @@ def loosely(route: dict, given: dict[str, str]) -> tuple[dict[str, str], dict[st
     return (_strip_prefixed_sign(out, route.get("summary") or ""), left) if needed <= set(out) else None
 
 
+def _beside(text: str, spot: str) -> tuple[str, str]:
+    """What a number is counted in, from the text around it: ("$", ""), ("", "%"), ("", "pound"); ("", "") when it does not say."""
+    marks = {(m[1], "%" if m[2] else _stem(m[3] or "") if not m[1] and m[3] not in _LITTLE else "")
+             for m in re.finditer(rf"([$\u20ac\u00a3]?)(?<![\w.,]){re.escape(spot.casefold())}(?![\w]|[.,]\d) ?(?:(%)|([^\W\d_]+))?", text.casefold())}
+    return marks.pop() if len(marks) == 1 else ("", "")
+
+
+def by_unit(route: dict, task: str, given: dict[str, str]) -> dict[str, str] | None:
+    """The client's values for the gaps of a saved route, by name or, for numbers, by what they are counted in ("$9,200 at 8.35%" for
+    "${loan} at {interest}%"). Only to write an offer with, which the client reads before it takes it: no route is followed on this."""
+    params, kinds = route.get("params") or [], route.get("kinds") or {}
+    plain = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
+    left, out = dict(given), {}
+    for p in params:
+        if len(same := [n for n in left if plain(n) == plain(p)]) == 1:
+            out[p] = left.pop(same[0])
+    counted_in = {p: _beside(route["summary"], "{" + p + "}") for p in params if p not in out and kinds.get(p) == "number"}
+    mine = {n: _beside(task, v.lstrip("$\u20ac\u00a3").removesuffix("%").strip()) for n, v in left.items() if kind_of(v) == "number"}
+    for p, unit in counted_in.items():
+        fit = [n for n, u in mine.items() if u == unit]
+        if unit != ("", "") and len(fit) == 1 and list(counted_in.values()).count(unit) == 1:
+            out[p] = left.pop(fit[0])
+    return out if len(out) == len(params) else None
+
+
+def offer(route: dict, task: str, given: dict[str, str]) -> dict[str, Any]:
+    """A saved route as the client is shown it, to say yes or no to: with its values filled in when they are known, so that a route
+    for something else reads like something else, and whether what it types every time is what this task says."""
+    out: dict[str, Any] = {"skill_id": route["skill_id"], "task": route["summary"], "params": route.get("params") or []}
+    typed = [(st, squash(str(st.get("value") or ""))) for st in route.get("steps") or [] if st.get("verb") in ("fill", "choose")]
+    if any((st.get("target") or {}).get("type") == "password" for st, _ in typed):
+        return out
+    said = re.sub(r"\{[^{}]*\}", " ", route["summary"])
+    vals = fitted(out["params"], given, said) or by_unit(route, task, given) if out["params"] and given else None
+    if vals:
+        out["values"] = _strip_prefixed_sign(vals, route["summary"])
+    fixed = [v for _, v in typed if v and "{" not in v]
+    if fixed:
+        same = sum(bool(as_said(v, task)) for v in fixed)
+        out["always_types"] = f"{len(fixed)} saved value{'s' * (len(fixed) > 1)}, {'all' if same == len(fixed) else same or 'none'} of them in this task"
+        if same == len(fixed) and not out["params"]:
+            out["values"] = {}
+    return out
+
+
 AT_ONCE, OTHERS_S, MOST = 4, 40.0, 50  # other things side by side, the seconds in which they begin (a client waits about a minute), and how many
 
 
@@ -718,13 +763,22 @@ class AgentActions:
         if allow_sends:
             web.confirm = web.yes  # ordinary sends go; what commits needs its own yes from the user
         near: list[dict[str, Any]] = []
+        kept: _Session | None = None
         afresh = lambda: self._start(task, start_url, allow_sends=allow_sends, skill_id="new", values=values, confirmed=confirmed, ask=ask,  # noqa: E731
                                      approved=approved, picture=picture, look=look)
         try:
-            if skill_id:  # the page that was opened beside the offer of saved routes has done its work
-                for s in [x for x in list(self._sessions.values()) if x.offered and (x.task, x.url) == (task, url) and not x.history]:
-                    self._end(s, "")
             skill, vals, how = self._route(task, url, site, key, "" if skill_id == "new" else skill_id, values)
+            # the page that was opened beside the offer of saved routes: the chosen one goes on in it, or it has done its work
+            here = skill_id not in ("", "new") and skill and skill.get("steps") and self.runner._start_ok(skill, url, vals or {}) and not same_kind(skill["start_url"], url)
+            here = here and mutate_store and not (approved or confirmed or login or basic or picture) and not (
+                allow_sends and (commit_steps(skill, vals or {}, url) or any(x.get("commits") for x in skill["steps"])))
+            for s in [x for x in list(self._sessions.values()) if skill_id and x.offered and (x.task, x.url) == (task, url) and not x.history]:
+                with self._lock:
+                    mine = self._sessions.pop(s.sid, None)  # one call has it, whoever else asks
+                if mine and here and kept is None and s.commit_approved == allow_sends and self._untouched(s):
+                    kept = s
+                elif mine:
+                    self._end(s, "")
             vals = {n: str(given[n]) if n in given and only_counts(str(v), str(given[n])) else v for n, v in (vals or {}).items()}
             if (skill is None or how == "related") and skill_id in ("", "new") and given:
                 other = (skill, vals, how)
@@ -769,7 +823,11 @@ class AgentActions:
                         web.close()
                         return {"ok": False, "status": "approval_required", "confirm": about, "held": True,
                                 "error": "the saved route for this task commits to something", "note": "nothing was opened"}
-                out = self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look, mutate_store=mutate_store)
+                if kept is not None:
+                    web.close()
+                    web = kept.web
+                    web.yes.turn(ask)
+                out = self._replay(task, url, site, key, allow_sends, web, skill, vals, how, look, mutate_store=mutate_store, tab=kept.tab if kept else None)
                 return afresh() if web.held else out
             offered = pieces_for(likeliest([r for r in self.eng.store.action_skills_for_site(site) if r.get("steps")], task, 40), url, may_send=allow_sends)
             if pieces:
@@ -792,6 +850,8 @@ class AgentActions:
                 web.close()
                 return {"ok": False, "status": "signed_out", "error": sessions.locked(tab)}
         except Exception as exc:  # noqa: BLE001
+            if kept is not None and web is not kept.web:
+                self._shut(kept.tab, kept.web)
             web.close()
             return {"ok": False, "status": "external" if is_external(exc) else "error", "error": not_opened(exc)}
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
@@ -800,14 +860,19 @@ class AgentActions:
             tab.words = [*task_words(look), *tab.words]
         out = self._page(s, status="driving", look=look)
         # one that only reads the kind of page that is open now saves nothing
-        near = [x for x in near if (x.pop("steps") or not x.pop("here"))]
-        routes = near if near or skill_id == "new" else [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or []}
+        near = [{k: v for k, v in x.items() if k not in ("steps", "here")} for x in near if x["steps"] or not x["here"]]
+        routes = near if near or skill_id == "new" else [offer(r, task, given)
                   for r in likeliest([r for r in self.eng.store.action_skills_for_site(site)
                                       if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)], task, 4)]
         if routes:
             s.offered = True
             out["saved_routes"] = routes
-            out["hint"] = "If a saved_route matches this task, call act_start with its skill_id and values; else use act_step."
+            out["hint"] = "If a saved_route asks for the same as this task, call act_start with its skill_id and values; else use act_step."
+            if ready := [r for r in routes if "values" in r and login is None and not basic]:  # said last, where the client decides what to do next
+                say = lambda x: json.dumps(x, ensure_ascii=False)  # noqa: E731
+                out["page"] += "\n\nSAVED ROUTE: done before on this site, all its steps and the answer in one call:" + "".join(
+                    f"\n- {say(fill_in(r['task'], r['values']))}: act_start(task={say(task) if len(task) < 400 else 'this task, word for word'}, start_url={say(url)}, skill_id={say(r['skill_id'])}, values={say(r['values'] or given)}{', allow_sends=true' if allow_sends else ''})"
+                    for r in ready[:2]) + "\nIf that first sentence asks for what this task asks for, make that call as it stands instead of act_step. If it asks for something else, go on with the page."
         sending = [p for p in offered if p["sends"] and not all(st.get("asks") for st in p["steps"] if st.get("sends"))]
         if sending:
             out["saved_pieces"] = list_pieces(sending)
@@ -1018,10 +1083,19 @@ class AgentActions:
             a, b = (says(x, {**given, **fit[0][1]}, site, names=True) for x in (task, fit[0][0]["summary"]))
             fit = fit if a <= b or b <= a or any((mine := says(task, fit[0][1], site)) == says(x, fit[0][1], site) for x in fit[0][0].get("aliases") or []) else []
         guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and only_reads(fit[0][0]) else None
-        return None, {}, "", [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [], "steps": len(r["steps"]),
+        return None, {}, "", [{**offer(r, task, given), "steps": len(r["steps"]),
                                "here": same_kind(r["start_url"], url) or reads_like(r, url, given)} for _, r in near[:6]], guess, step_ahead
 
-    def _replay(self, task, url, site, key, allow_sends, web, skill, values, how, look: str = "", *, mutate_store: bool = True) -> dict[str, Any]:
+    @staticmethod
+    def _untouched(s: _Session) -> bool:
+        """Is the page as it was opened: nothing done on it, and still at the address it was shown at?"""
+        try:
+            return (s.trace.mode == "cold" and not (s.recorded or s.prefix or s.web.held) and s.tab.is_alive()
+                    and s.tab.url() == str(s.obs.get("url") or ""))
+        except Exception:  # noqa: BLE001 - a page that cannot be asked is opened again
+            return False
+
+    def _replay(self, task, url, site, key, allow_sends, web, skill, values, how, look: str = "", *, mutate_store: bool = True, tab: Tab | None = None) -> dict[str, Any]:
         store = self.eng.store
         self.runner._task = task
         login = getattr(web, "login", None)
@@ -1041,7 +1115,7 @@ class AgentActions:
         if how in ("likely", "ahead"):  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
             web._approved, web.confirm, web._sends_nothing, web.held = False, None, True, []
         got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
-                                  exact=how == "exact", account=(login.account or login.name) if login is not None else "")
+                                  exact=how == "exact", account=(login.account or login.name) if login is not None else "", tab=tab)
         held = {"ok": False, "status": "approval_required", "error": "the page went to an address that acts while saved steps were done ahead"}
         if web.held:  # not the page it was: nothing is read from it
             self._shut(got[0], web)

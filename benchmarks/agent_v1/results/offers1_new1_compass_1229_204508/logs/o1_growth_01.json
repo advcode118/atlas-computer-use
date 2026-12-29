@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: how much does an initial investment of $5,000 grow to in 10 years at 6%, compounded annually, with no monthly contribution?",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "allow_sends": true,
+   "values": {
+    "initial": "5000",
+    "years": "10",
+    "rate": "6",
+    "frequency": "Annually",
+    "monthly": "0"
+   }
+  },
+  "s": 1.83,
+  "chars": 577,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"af0aad623184ea7e\",\"note\":\"the site refuses this browser (it says: Access Denied). Use another source\"}\nURL: https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\nTITLE: Access Denied\nELEMENTS (use the number in `el`):\nPAGE TEXT:\nAccess Denied\nYou don't have permission to access \"http://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator\" on this server.\nReference #18.604bdd58.1798577115.8167bb30\nhttps://errors.edgesuite.net/18.604bdd58.1798577115.8167bb30"
+ }
+]

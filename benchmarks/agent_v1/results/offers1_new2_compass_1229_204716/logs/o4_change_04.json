@@ -1,0 +1,52 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "price was 48 now 57, whats the % change?",
+   "start_url": "https://percent-change.com/",
+   "values": {
+    "old": "48",
+    "new": "57"
+   }
+  },
+  "s": 1.28,
+  "chars": 2418,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"27009f013e399543\",\"saved_routes\":[{\"skill_id\":\"act_dcd40fe931550596\",\"task\":\"Find the percent change from {from} to {to}.\",\"params\":[\"from\",\"to\"]}],\"hint\":\"If a saved_route asks for the same as this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://percent-change.com/\nTITLE: Percent Change Calculator by Percent-change.com\nALERTS: This calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided thr\nELEMENTS (use the number in `el`):\n[0] link \"Percent-Change.Com\" href=/\n[1] link \"Percent Change Calculator\" href=/\n[2] link \"Percent Off Calculator\"\n[3] link \"Percent Increase Calculator\"\n[4] link \"Contact\"\n[5] link \"Blog\"\n[6] img \"Percent Change Calculator\" near \"Over 82520115 percent changes served!\"\n[7] textbox \"y1\" near \"Y1(1st Value)\"\n[8] textbox \"y2\" near \"Y2(2nd Value)\"\n[9] button \"Calculate Percent Change\" near \"Y1(1st Value)\" value=\"Calculate Percent Change\"\n[10] link \"YouTube: How To Calculate A Percentage Change\" href=https://www.youtube.com/watch?v=v_wqykVJ0js\nPAGE TEXT:\nPicture \"Percent Change Calculator\": Percentage Change Calculator\nPercent-Change.Com\nPercent Change Calculator\n Percent Change Calculator\nOver 82520115 percent changes served!\nPercent change calculator uses this formula:\n((y2 - y1) / y1)*100 = your percent change. y1 is the original value, and y2 is the value it changed to.\nY1(1st Value)\nY2(2nd Value)\nThis calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided through this calculator.\nHow can I calculate a percentage change ?\nTo calculate a percentage change, you can use this formula: (((y2- y1))/ y1) * 100. So, let's break this down with an example:\nSuppose George owns stock in Vandelay Industries. His stock price went from $45 per share, to $47 per share. By what percentage has George's stock inceased ?\nWe can set y1 = 45, and y2 = 47 (y1 is your first value, y2 is the value it changed to)\nNow subtract y2 - y1, which in our case is 47 - 4\n…(further down)\nSo George's stock has increased by 4.44 percent.\nYou can also check out this cool video: YouTube: How To Calculate A Percentage Change\n12/29/2026 - Percent-Change.Com\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "27009f013e399543",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "48"
+    },
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "57"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 1.66,
+  "chars": 2025,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"27009f013e399543\",\"did\":[\"- fill textbox \\\"y1\\\" = \\\"48\\\" -> ok\",\"- fill textbox \\\"y2\\\" = \\\"57\\\" -> ok\",\"- click button \\\"Calculate Percent Change\\\" -> ok\"]}\nURL: https://percent-change.com/index.php?y1=48&y2=57\nTITLE: Percent Change Calculator by Percent-change.com\nALERTS: This calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided thr\nELEMENTS (use the number in `el`):\n[0] link \"Percent-Change.Com\" href=/\n[1] link \"Percent Change Calculator\" href=/\n[6] img \"Percent Change Calculator\" near \"Over 82520116 percent changes served!\"\n[7] textbox \"y1\" near \"Y1(1st Value)\"\n[8] textbox \"y2\" near \"Y2(2nd Value)\"\n[9] button \"Calculate Percent Change\" near \"Y1(1st Value)\" value=\"Calculate Percent Change\"\n[10] link \"Swap Numbers\" near \"Percent Change:\" href=/index.php?y1=57&y2=48\n[11] button \"Share\" near \"Percent Change:\" value=\"Share\"\n[12] button \"How to calculate percent change between 48 and 57\" near \"Using the formula for percentage change, and following the o\"\nPAGE TEXT:\nPicture \"Percent Change Calculator\": Percentage Change Calculator\nPercent-Change.Com\nPercent Change Calculator\n Percent Change Calculator\nOver 82520116 percent changes served!\nPercent change calculator uses this formula:\n((y2 - y1) / y1)*100 = your percent change. y1 is the original value, and y2 is the value it changed to.\nY1(1st Value)\nY2(2nd Value)\nPercent Change:\n18.75 %\nSwap Numbers \nThis calculator is intended solely for general information and educational purposes. You should not take any action on the basis of the information provided through this calculator.\nHow to calculate percent change between 48 and 57\nUsing the formula for percentage change, and following the order of operations\nSubtract (57 - 48) which gives you: 9\nDivide 9 / 48 which gives you: 0.1875000000\nMultiply 0.1875000000 * 100 = 18.75\n12/29/2026 - Percent-Change.Com\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "27009f013e399543",
+   "answer": "18.75 %",
+   "evidence": "18.75 %"
+  },
+  "s": 0.11,
+  "chars": 152,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"18.75 %\",\"evidence\":\"18.75 %\",\"url\":\"https://percent-change.com/index.php?y1=48&y2=57\",\"by\":\"you\",\"saved\":true}"
+ }
+]

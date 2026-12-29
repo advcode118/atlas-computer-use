@@ -8,8 +8,9 @@ import json
 import pytest
 
 from compass import told
-from compass.act_agent import AgentActions, as_said, named_values, says, typed_values
+from compass.act_agent import AgentActions, as_said, named_values, offer, says, typed_values
 from compass.actions import _mask, _scrub, fill_in, mirrored, names_page, part_of, templatize
+from compass.fields import kind_of
 from compass.spend import SpendLedger
 from compass.verify import check_safe_request
 from tests.test_compass_actions import Actor, _eng
@@ -323,3 +324,60 @@ def test_a_site_that_goes_straight_to_the_page_skips_the_click_for_it(tmp_path, 
     out = acts.start(ask.format("Eric"), at("/wiki"), values={"book": "Eric"})  # another page than the click led to
     assert "answer" not in out, out
     acts.close(out["session_id"])
+
+
+def _route(summary, values, steps=()):
+    return {"skill_id": "act_1", "summary": summary, "params": sorted(values), "kinds": {k: kind_of(v) for k, v in values.items()}, "steps": list(steps)}
+
+
+def test_an_offer_reads_as_this_task_with_the_values_the_client_named_otherwise():
+    loan = _route("Find monthly payment on ${loan} at {interest}% over {months} months", {"loan": "9,000", "interest": "5", "months": "12"})
+    got = offer(loan, "Find monthly payment on $9,200 over three years (36 months) at 8.35% a year", {"principal": "9,200", "months": "36", "rate": "8.35"})
+    assert got["values"] == {"loan": "9,200", "interest": "8.35", "months": "36"}
+    assert fill_in(got["task"], got["values"]) == "Find monthly payment on $9,200 at 8.35% over 36 months"
+    row = _route("Use the calorie calculator for {rate} calories per hour, {weight} pounds, {minutes} minutes", {"rate": "720", "weight": "150", "minutes": "35"})
+    got = offer(row, "Use the calorie calculator for 850 calories per hour, 185 pounds, and 40 minutes", {"calories_per_hour": "850", "pounds": "185", "minutes": "40"})
+    assert got["values"] == {"rate": "850", "weight": "185", "minutes": "40"}
+
+
+def test_an_offer_fills_in_nothing_when_it_is_not_clear_which_value_goes_where():
+    rates = _route("Compare {a}% with {b}%", {"a": "5", "b": "6"})  # two of a kind
+    assert "values" not in offer(rates, "Compare 7% with 8%", {"first": "7", "second": "8"})
+    loan = _route("Pay off ${loan} at {interest}%", {"loan": "9,000", "interest": "5"})
+    assert "values" not in offer(loan, "Pay off $9,200 with $300 a month at 8%", {"debt": "9,200", "monthly": "300", "rate": "8"})  # two amounts
+    assert "values" not in offer(loan, "Pay off 9,200 at 8", {"debt": "9,200", "rate": "8"})  # the task does not say what they are
+    row = _route("Row {weight} pounds, {minutes} minutes", {"weight": "150", "minutes": "35"})
+    assert "values" not in offer(row, "Row 82 kilos, 40 minutes", {"mass": "82", "minutes": "40", "boat": "single"})  # not pounds
+
+
+def test_an_offer_says_whether_what_it_always_types_is_in_the_task():
+    fill = lambda v, kind="text": {"verb": "fill", "value": v, "target": {"name": "Name", "type": kind}}  # noqa: E731
+    people = {**_route("Fill in the form for the people", {}), "steps": [fill("Ann Lee"), fill("Bo Day")]}
+    mine = offer(people, "Fill in the form for: Ann Lee, Bo Day", {})
+    assert mine["always_types"] == "2 saved values, all of them in this task" and mine["values"] == {}
+    other = offer(people, "Fill in the form for: Cy Fox, Bo Day", {})
+    assert other["always_types"] == "2 saved values, 1 of them in this task" and "values" not in other
+    assert offer(people, "Fill in the form for: Cy Fox", {})["always_types"] == "2 saved values, none of them in this task"
+    login = {**_route("Sign in as {user}", {"user": "bob"}), "steps": [fill("{user}"), fill("hunter22", "password")]}
+    assert set(offer(login, "Sign in as eve", {"user": "eve"})) == {"skill_id", "task", "params"}
+
+
+@pytest.mark.parametrize("touch, how, loads", [(False, {}, 0), (False, {"allow_sends": True}, 1), (True, {}, 1)])
+def test_a_chosen_route_goes_on_in_the_page_that_is_open(tmp_path, shop, page, touch, how, loads):  # noqa: F811
+    """Not when something is allowed now that was not for that page, or when something was done on it."""
+    form = "<form action='/found'><label>City <input name='city'></label><button>Find</button></form>"
+    at = _files(shop, page, [("/find", "Find", form), ("/found", "Found", "<p>Mayor: Ada</p>")])
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    n = lambda out, name: next(i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"]) if name in e.get("name", ""))  # noqa: E731
+    one = acts.start("Look up the city Oslo and tell me its mayor", at("/find"), values={"city": "Oslo"})
+    acts.step(one["session_id"], [{"verb": "fill", "el": n(one, "City"), "value": "Oslo"}, {"verb": "click", "el": n(one, "Find")}])
+    assert acts.done(one["session_id"], "Ada", "Mayor: Ada")["learned"]
+    opened, real = [], acts.runner._open
+    acts.runner._open = lambda *a, **k: (opened.append(1), real(*a, **k))[1]
+    task = "Look up the city Bergen in Norway and tell me its mayor and its area"
+    out = acts.start(task, at("/find"), values={"place": "Bergen", "land": "Norway"})
+    if touch:
+        acts.step(out["session_id"], [{"verb": "fill", "el": n(out, "City"), "value": "Rome"}])
+    got = acts.start(task, at("/find"), values={"city": "Bergen"}, skill_id=out["saved_routes"][0]["skill_id"], **how)
+    assert len(opened) == loads and "Ada" in json.dumps(got) and "Rome" not in json.dumps(got), got
+    assert touch or out["session_id"] not in acts._sessions

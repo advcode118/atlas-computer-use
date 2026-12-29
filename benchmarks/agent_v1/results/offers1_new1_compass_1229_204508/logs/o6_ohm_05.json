@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: a voltage of 48 volts drives a current of 6 amps. What is the power in watts?",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "values": {
+    "voltage": "48",
+    "current": "6"
+   }
+  },
+  "s": 3.3,
+  "chars": 2056,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b9be226796c31fd9\",\"saved_steps\":{\"for\":\"Use the calculator to find resistance for {voltage} volts and {current} amps\",\"done_with\":{\"current\":\"6\",\"voltage\":\"48\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://ohmslawcalculator.com/ohms-law-calculator\nTITLE: Ohms Law Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Ohm's Law Calculator\" near \"Resistance Calculators\" href=/\n[1] link \"Resistance Calculators\" near \"Voltage Divider Calculator\"\n[2] link \"Ohm's Law Calculator\" near \"Voltage Divider Calculator\" href=/ohms-law-calculator\n[3] link \"Voltage Divider Calculator\" near \"Ohm's Law Calculator\"\n[4] link \"LED Calculators\" near \"Resistance Calculators\"\n[5] link \"Other Calculators\" near \"Resistance Calculators\"\n[6] link \"Reference\" near \"Resistance Calculators\"\n[7] link \"Home\" near \"Home Ohm's Law Calculator\"\n[8] textbox \"voltage\" near \"Voltage (V)\" value=\"48\"\n[9] textbox \"current\" near \"Current (I)\" value=\"6\"\n[10] combobox \"\" near \"amps (A)\" value=\"amps (A)\" options=[\"amps (A)\", \"milliamps (mA)\"]\n[11] textbox \"resistance\" near \"Resistance (R)\" value=\"8\"\n[13] textbox \"power\" near \"Power (P)\" value=\"288\"\n[14] button \"Calculate\"\n[15] link \"Web Application Developed by Zero Point Labs\" near \"Resistance Calculators\" href=http://zeropointlabs.com/our-work/web-applications\nPAGE TEXT:\nResistance Calculators\n Ohm's Law Calculator\n Voltage Divider Calculator\n LED Calculators\n Other Calculators\nOhm's Law Calculator\n Home Ohm's Law Calculator\nVoltage (V) = Current (I) * Resistance (R)\nPower (P) = Voltage (V) * Current (I)\nEnter any two known values and press \"Calculate\" to solve for the others.\nVoltage (V)\nVolts (V)\nCurrent (I)\namps (A)\nmilliamps (mA)\nResistance (R)\nohms (Ω)\nkilohms (kΩ)\nmegaohms (mΩ)\nPower (P)\nWatts (W)\nCalculate\nClick \"Calculate\" to update the fields with orange borders.\nWeb Application Developed by Zero Point Labs\n(1 more elements/text omitted; use look or steps=[])"
+ }
+]
