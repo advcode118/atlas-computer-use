@@ -125,14 +125,29 @@ def _row_task_key(row: Mapping[str, Any]) -> str | None:
     return f"r{rep}:{base}" if rep is not None else base
 
 
-def _row_calls_state(row: Mapping[str, Any]) -> tuple[int | None, bool]:
-    """Extract call count strictly. Returns ``(parsed_nonneg_int_or_None, malformed_present)``."""
+def _row_calls_state(row: Mapping[str, Any], *, required_field: str | None = None) -> tuple[int | None, bool]:
+    """Extract call count strictly. Returns ``(parsed_nonneg_int_or_None, malformed_or_conflicting)``.
+
+    - Any malformed counter among ``model_calls``, ``calls``, ``turns`` returns ``(None, True)``.
+    - Conflicting counters (e.g. ``model_calls=5`` and ``calls=0`` on the same row) return ``(None, True)``.
+    - When ``required_field`` is specified, that field must be present (otherwise returns ``(None, False)``).
+    """
+    parsed_by_key: dict[str, int] = {}
     for key in ("model_calls", "calls", "turns"):
         if key in row and row[key] is not None:
             parsed = parse_nonneg_int(row[key])
             if parsed is None:
                 return None, True
-            return parsed, False
+            parsed_by_key[key] = parsed
+    if len(set(parsed_by_key.values())) > 1:
+        return None, True
+    if required_field is not None:
+        if required_field not in parsed_by_key:
+            return None, False
+        return parsed_by_key[required_field], False
+    for key in ("model_calls", "calls", "turns"):
+        if key in parsed_by_key:
+            return parsed_by_key[key], False
     return None, False
 
 
@@ -309,15 +324,22 @@ def verify_directory_artifact_integrity(
     return errors
 
 
+_VALID_GRADES = frozenset({"correct", "wrong", "unsure", "oracle_error", "blocked_external"})
+
+
 def _audit_arm_rows(
     rows: Sequence[Mapping[str, Any]],
     *,
     arm_name: str,
     expect_model_calls: bool,
     require_call_telemetry: bool = False,
+    required_calls_field: str | None = None,
     require_status: bool = False,
     require_cost: bool = False,
     required_timing_field: str | None = None,
+    require_grade: bool = False,
+    require_answer_field: bool = False,
+    require_expected_field: bool = False,
     require_evidence_on_answered: bool = False,
     allow_evidence_free_abstentions: bool = False,
 ) -> dict[str, Any]:
@@ -363,7 +385,7 @@ def _audit_arm_rows(
             if want_arm and declared != want_arm:
                 wrong_arm_rows.append(f"{key_label}(declared={declared})")
 
-        calls, calls_malformed = _row_calls_state(row)
+        calls, calls_malformed = _row_calls_state(row, required_field=required_calls_field)
         steps, steps_malformed = _row_steps_state(row)
         landed = _row_landed_url(row)
         start_url = str(row.get("start_url") or "").strip().lower()
@@ -375,10 +397,25 @@ def _audit_arm_rows(
         timing_state = _row_timing_status(row, required_field=required_timing_field)
         cost_state = _row_cost_status(row, require_cost=require_cost)
         has_status = bool(status)
-        has_status_or_grade = has_status or bool(grade) or ("correct" in row and isinstance(row.get("correct"), bool))
-        if (require_status and not has_status) or (not has_status_or_grade) or timing_state == "missing" or cost_state == "missing":
+        has_valid_grade = grade in _VALID_GRADES
+        has_status_or_grade = has_status or has_valid_grade or ("correct" in row and isinstance(row.get("correct"), bool))
+        if (
+            (require_status and not has_status)
+            or (require_grade and not has_valid_grade)
+            or (require_answer_field and "answer" not in row)
+            or (require_expected_field and "expected" not in row)
+            or (not has_status_or_grade)
+            or timing_state == "missing"
+            or cost_state == "missing"
+        ):
             missing_telemetry_rows.append(key_label)
-        if timing_state == "invalid" or cost_state == "invalid" or calls_malformed or steps_malformed:
+        if (
+            (grade and not has_valid_grade)
+            or timing_state == "invalid"
+            or cost_state == "invalid"
+            or calls_malformed
+            or steps_malformed
+        ):
             invalid_telemetry_rows.append(key_label)
 
         # Contradictory answer state: claiming answer/verified/correct while answer is empty/None.
@@ -569,9 +606,13 @@ def validate_paired_rows(
     baseline_expect_model_calls: bool | None = None,
     treatment_expect_model_calls: bool = False,
     require_treatment_call_telemetry: bool = True,
+    required_calls_field: str | None = None,
     require_status: bool = False,
     require_cost: bool = False,
     required_timing_field: str | None = None,
+    require_grade: bool = False,
+    require_answer_field: bool = False,
+    require_expected_field: bool = False,
     require_evidence_on_answered: bool = False,
     aborted_error: str | None = None,
     reproducibility: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None = None,
@@ -590,9 +631,13 @@ def validate_paired_rows(
         arm_name=treatment_arm,
         expect_model_calls=treatment_expect_model_calls,
         require_call_telemetry=require_treatment_call_telemetry,
+        required_calls_field=required_calls_field,
         require_status=require_status,
         require_cost=require_cost,
         required_timing_field=required_timing_field,
+        require_grade=require_grade,
+        require_answer_field=require_answer_field,
+        require_expected_field=require_expected_field,
         require_evidence_on_answered=require_evidence_on_answered,
     )
     b_audit = _audit_arm_rows(
@@ -600,9 +645,13 @@ def validate_paired_rows(
         arm_name=baseline_arm,
         expect_model_calls=baseline_expect_model_calls,
         require_call_telemetry=baseline_expect_model_calls,
+        required_calls_field=required_calls_field,
         require_status=require_status,
         require_cost=require_cost,
         required_timing_field=required_timing_field,
+        require_grade=require_grade,
+        require_answer_field=require_answer_field,
+        require_expected_field=require_expected_field,
         require_evidence_on_answered=require_evidence_on_answered,
     )
 
@@ -942,41 +991,151 @@ def validate_compass_first_report(
     return result
 
 
+def _verify_blind_jsonl_integrity(
+    jsonl_path: Path,
+    *,
+    actual_row_count: int,
+    repro: Mapping[str, Any] | None = None,
+    summary_data: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """Check paired blind JSONL row count and SHA-256 against companion metadata/summary."""
+    errors: list[str] = []
+    if isinstance(repro, Mapping):
+        errors.extend(
+            verify_directory_artifact_integrity(
+                jsonl_path.parent,
+                rows_path=jsonl_path,
+                actual_row_count=actual_row_count,
+                meta=repro,
+            )
+        )
+    if isinstance(summary_data, Mapping) and isinstance(summary_data.get("overall"), Mapping):
+        overall = summary_data["overall"]
+        c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
+        b_sum = overall.get("browser_use") if isinstance(overall.get("browser_use"), Mapping) else {}
+        c_tot = parse_nonneg_int(c_sum.get("total_attempted"))
+        if c_tot is None:
+            c_tot = parse_nonneg_int(c_sum.get("n"))
+        b_tot = parse_nonneg_int(b_sum.get("total_attempted"))
+        if b_tot is None:
+            b_tot = parse_nonneg_int(b_sum.get("n"))
+        if c_tot is not None and b_tot is not None and (c_tot + b_tot) != actual_row_count:
+            errors.append(
+                f"{jsonl_path.name}: actual row count {actual_row_count} != summary overall total {c_tot + b_tot}"
+            )
+    return errors
+
+
+def _validate_paired_jsonl_path(
+    jsonl_path: Path,
+    *,
+    repro: Mapping[str, Any] | None = None,
+    summary_data: Mapping[str, Any] | None = None,
+    meta_errors: Sequence[str] = (),
+) -> dict[str, Any]:
+    rows = [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    arms = sorted({_row_declared_arm(r) for r in rows if _row_declared_arm(r)})
+    if "compass" not in arms or "browser_use" not in arms:
+        return {
+            "completed": False,
+            "valid": False,
+            "publishable": False,
+            "completion_reasons": [f"unsupported jsonl arms for paired validation: {arms}"],
+            "validity_reasons": [f"unsupported jsonl arms for paired validation: {arms}"],
+            "publishability_reasons": [f"unsupported jsonl arms for paired validation: {arms}"],
+        }
+    c_rows = [r for r in rows if _row_declared_arm(r) == "compass"]
+    b_rows = [r for r in rows if _row_declared_arm(r) == "browser_use"]
+    trunc_errors = _verify_blind_jsonl_integrity(
+        jsonl_path,
+        actual_row_count=len(rows),
+        repro=repro,
+        summary_data=summary_data,
+    )
+    other_rows = [r for r in rows if _row_declared_arm(r) not in ("compass", "browser_use")]
+    if other_rows:
+        trunc_errors.append(f"{jsonl_path.name}: {len(other_rows)} row(s) with unrecognized or missing arm")
+    # Infer schema strictly from structural identity keys (never from timing/call field names,
+    # so renaming `elapsed_s` -> `s` or `model_calls` -> `calls` can never bypass schema checks).
+    is_blind_schema = any(("task_id" in r or "phase" in r) for r in rows) or (
+        isinstance(summary_data, Mapping) and "overall" in summary_data
+    )
+    req_timing = "elapsed_s" if is_blind_schema else "s"
+    req_calls = "model_calls" if is_blind_schema else "calls"
+    return validate_paired_rows(
+        c_rows,
+        b_rows,
+        treatment_arm="compass",
+        baseline_arm="browser_use",
+        baseline_expect_model_calls=True,
+        treatment_expect_model_calls=False,
+        require_treatment_call_telemetry=True,
+        required_calls_field=req_calls,
+        require_status=True,
+        require_cost=True,
+        required_timing_field=req_timing,
+        require_grade=True,
+        require_answer_field=True,
+        reproducibility=repro,
+        metadata_errors=meta_errors,
+        truncation_errors=trunc_errors,
+    )
+
+
+def _find_companion_paired_jsonl(summary_path: Path, repro: Mapping[str, Any] | None) -> tuple[Path | None, list[str]]:
+    """Locate the companion paired .jsonl for a summary JSON and verify any listed evidence files."""
+    errors: list[str] = []
+    candidate: Path | None = None
+    if summary_path.name.endswith(".summary.json"):
+        cand = summary_path.with_name(summary_path.name[: -len(".summary.json")] + ".jsonl")
+        if cand.is_file():
+            candidate = cand
+
+    if isinstance(repro, Mapping) and isinstance(repro.get("evidence_hashes"), Mapping):
+        ev_files = repro["evidence_hashes"].get("files")
+        if isinstance(ev_files, Mapping):
+            for fname, want_sha in ev_files.items():
+                fp = summary_path.parent / str(fname)
+                if str(fname).endswith(".jsonl") and not str(fname).startswith("learning_"):
+                    if fp.is_file() and candidate is None:
+                        candidate = fp
+                    elif not fp.is_file():
+                        errors.append(f"listed evidence artifact missing: {fname}")
+                if fp.is_file() and want_sha:
+                    actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
+                    if actual_sha != str(want_sha).strip().lower():
+                        errors.append(
+                            f"{fname}: sha256 mismatch against reproducibility evidence_hashes "
+                            f"(expected {str(want_sha)[:12]}, got {actual_sha[:12]})"
+                        )
+    return candidate, errors
+
+
 def validate_report_file(path: Path | str) -> dict[str, Any]:
     """Dispatch validation across supported benchmark report formats (.json summaries and .jsonl rows)."""
     p = Path(path)
     if p.suffix.lower() == ".jsonl":
-        rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
-        arms = sorted({_row_declared_arm(r) for r in rows if _row_declared_arm(r)})
-        if "compass" in arms and "browser_use" in arms:
-            c_rows = [r for r in rows if _row_declared_arm(r) == "compass"]
-            b_rows = [r for r in rows if _row_declared_arm(r) == "browser_use"]
-            sibling_summary = p.with_suffix(".summary.json")
-            repro = None
-            if sibling_summary.is_file():
-                try:
-                    repro = json.loads(sibling_summary.read_text(encoding="utf-8")).get("reproducibility")
-                except Exception:  # noqa: BLE001
-                    repro = None
-            return {
-                "schema": "paired_jsonl",
-                **validate_paired_rows(
-                    c_rows,
-                    b_rows,
-                    treatment_arm="compass",
-                    baseline_arm="browser_use",
-                    require_cost=True,
-                    reproducibility=repro,
-                ),
-            }
-        return {
-            "schema": "unknown_jsonl",
-            "completed": False,
-            "valid": False,
-            "publishable": False,
-            "validity_reasons": [f"unsupported jsonl arms for paired validation: {arms}"],
-            "publishability_reasons": [f"unsupported jsonl arms for paired validation: {arms}"],
-        }
+        sibling_summary = p.with_suffix(".summary.json")
+        repro: Mapping[str, Any] | None = None
+        summary_data: Mapping[str, Any] | None = None
+        meta_errors: list[str] = []
+        if sibling_summary.is_file():
+            try:
+                loaded = json.loads(sibling_summary.read_text(encoding="utf-8"))
+                if not isinstance(loaded, Mapping):
+                    meta_errors.append(f"{sibling_summary}: summary JSON root is not an object")
+                else:
+                    summary_data = loaded
+                    raw_repro = loaded.get("reproducibility")
+                    if isinstance(raw_repro, Mapping):
+                        repro = raw_repro
+                    elif raw_repro is not None:
+                        meta_errors.append(f"{sibling_summary}: reproducibility field is not an object")
+            except Exception as exc:  # noqa: BLE001
+                meta_errors.append(f"{sibling_summary}: {type(exc).__name__}: {exc}")
+        res = _validate_paired_jsonl_path(p, repro=repro, summary_data=summary_data, meta_errors=meta_errors)
+        schema = "paired_jsonl" if not any("unsupported jsonl arms" in r for r in res.get("validity_reasons", [])) else "unknown_jsonl"
+        return {"schema": schema, **res}
 
     data = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(data, Mapping):
@@ -992,37 +1151,87 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
     if isinstance(data.get("records"), list):
         return {"schema": "compass_first_report", **validate_compass_first_report(data)}
 
-    if isinstance(data.get("validity"), Mapping) and "valid" in data["validity"]:
-        v = dict(data["validity"])
-        return {"schema": "embedded_validity_report", **v}
+    has_embedded_validity = isinstance(data.get("validity"), Mapping) and "valid" in data["validity"]
+    has_blind_summary = isinstance(data.get("overall"), Mapping) and isinstance(data.get("bars"), Mapping)
 
-    if isinstance(data.get("overall"), Mapping) and isinstance(data.get("bars"), Mapping):
-        overall = data["overall"]
-        c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
-        b_sum = overall.get("browser_use") if isinstance(overall.get("browser_use"), Mapping) else {}
+    if has_embedded_validity or has_blind_summary:
+        schema_name = "embedded_validity_report" if has_embedded_validity else "blind_summary"
+        raw_repro = data.get("reproducibility")
+        repro_obj = raw_repro if isinstance(raw_repro, Mapping) else None
+        meta_errors_s: list[str] = []
+        if raw_repro is not None and repro_obj is None:
+            meta_errors_s.append("reproducibility field is not a JSON object")
+
+        companion_jsonl, ev_errors = _find_companion_paired_jsonl(p, repro_obj)
+        if companion_jsonl is not None:
+            reval = _validate_paired_jsonl_path(
+                companion_jsonl,
+                repro=repro_obj,
+                summary_data=data,
+                meta_errors=[*meta_errors_s, *ev_errors],
+            )
+            if data.get("completed") is False and reval["completed"]:
+                reval["completed"] = False
+                reval["completion_reasons"].append("summary completed flag is False")
+                reval["publishable"] = False
+                reval["publishability_reasons"].append("summary completed flag is False")
+            if data.get("valid") is False and reval["valid"]:
+                reval["valid"] = False
+                reval["validity_reasons"].append("summary valid flag is False")
+                reval["publishable"] = False
+                reval["publishability_reasons"].append("summary valid flag is False")
+            return {"schema": schema_name, **reval}
+
         val_reasons: list[str] = []
         pub_reasons: list[str] = []
-        c_n = int(c_sum.get("n") or 0)
-        b_n = int(b_sum.get("n") or 0)
-        b_calls = b_sum.get("model_calls")
-        if c_n == 0 or b_n == 0:
-            val_reasons.append(f"zero graded tasks in overall summary (compass={c_n}, browser_use={b_n})")
-        if c_n != b_n:
-            val_reasons.append(f"arm count mismatch in overall summary (compass={c_n}, browser_use={b_n})")
-        if b_calls is not None and int(b_calls) == 0 and b_n > 0:
-            val_reasons.append(f"model-driven baseline browser_use recorded 0 model calls across {b_n} tasks")
-        repro = data.get("reproducibility")
-        rv, rp = _audit_reproducibility_list([repro] if isinstance(repro, Mapping) else [])
+        comp_reasons: list[str] = []
+        cached = data.get("validity") if has_embedded_validity else {}
+        if isinstance(cached, Mapping):
+            comp_reasons.extend(str(r) for r in (cached.get("completion_reasons") or []))
+            val_reasons.extend(str(r) for r in (cached.get("validity_reasons") or []))
+            pub_reasons.extend(str(r) for r in (cached.get("publishability_reasons") or []))
+            if cached.get("completed") is False and not comp_reasons:
+                comp_reasons.append("embedded validity marked completed=False")
+            if cached.get("valid") is False and not val_reasons:
+                val_reasons.append("embedded validity marked valid=False")
+        for err in ev_errors:
+            comp_reasons.append(err)
+            val_reasons.append(err)
+
+        overall = data.get("overall") if isinstance(data.get("overall"), Mapping) else {}
+        if overall:
+            c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
+            b_sum = overall.get("browser_use") if isinstance(overall.get("browser_use"), Mapping) else {}
+            c_n = parse_nonneg_int(c_sum.get("n")) or 0
+            b_n = parse_nonneg_int(b_sum.get("n")) or 0
+            b_calls = parse_nonneg_int(b_sum.get("model_calls"))
+            if c_n == 0 or b_n == 0:
+                val_reasons.append(f"zero graded tasks in overall summary (compass={c_n}, browser_use={b_n})")
+            if c_n != b_n:
+                val_reasons.append(f"arm count mismatch in overall summary (compass={c_n}, browser_use={b_n})")
+            if b_calls == 0 and b_n > 0:
+                val_reasons.append(f"model-driven baseline browser_use recorded 0 model calls across {b_n} tasks")
+            if c_n == 0 or c_n != b_n:
+                comp_reasons.append(f"incomplete overall summary counts (compass={c_n}, browser_use={b_n})")
+
+        rv, rp = _audit_reproducibility_list(
+            [repro_obj] if repro_obj is not None else [],
+            metadata_errors=meta_errors_s,
+        )
         val_reasons.extend(rv)
         pub_reasons.extend(rp)
-        completed = c_n > 0 and c_n == b_n
-        valid = len(val_reasons) == 0
-        pub_reasons = list(dict.fromkeys([*val_reasons, *pub_reasons]))
+
+        comp_reasons = list(dict.fromkeys(comp_reasons))
+        val_reasons = list(dict.fromkeys(val_reasons))
+        completed = len(comp_reasons) == 0 and (data.get("completed") is not False)
+        valid = len(val_reasons) == 0 and (data.get("valid") is not False)
+        pub_reasons = list(dict.fromkeys([*comp_reasons, *val_reasons, *pub_reasons]))
         return {
-            "schema": "blind_summary",
+            "schema": schema_name,
             "completed": completed,
             "valid": valid,
             "publishable": completed and valid and not pub_reasons,
+            "completion_reasons": comp_reasons,
             "validity_reasons": val_reasons,
             "publishability_reasons": pub_reasons,
         }

@@ -255,6 +255,8 @@ def main(argv: list[str] | None = None) -> None:
             for f in futs:
                 all_rows.extend(f.result())
 
+    repro["completed_rows"] = len(all_rows)
+    repro["expected_task_count"] = 2 * args.replicates * len(tasks)
     extra_ev = [out_jsonl, *sorted(out_dir.glob(f"learning_{stamp[:8]}*.jsonl"))]
     repro["evidence_hashes"] = hash_evidence_files(None, extra_files=extra_ev)
     expected_keys = [f"r{rep}:{t['id']}" for rep in range(1, args.replicates + 1) for t in tasks]

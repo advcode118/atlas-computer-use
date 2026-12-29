@@ -306,8 +306,13 @@ def build_report(
         expected_task_keys=expected_task_keys,
         baseline_expect_model_calls=True,
         treatment_expect_model_calls=False,
+        require_treatment_call_telemetry=True,
+        required_calls_field="model_calls",
+        require_status=True,
         require_cost=True,
         required_timing_field="elapsed_s",
+        require_grade=True,
+        require_answer_field=True,
         reproducibility=reproducibility,
     )
 
@@ -461,6 +466,8 @@ def main(argv: list[str] | None = None) -> None:
             for f in futs:
                 all_rows.extend(f.result())
 
+    repro["completed_rows"] = len(all_rows)
+    repro["expected_task_count"] = 2 * args.replicates * len(tasks)
     repro["evidence_hashes"] = hash_evidence_files(None, extra_files=[out_jsonl])
     expected_keys = [f"r{rep}:{t['id']}" for rep in range(1, args.replicates + 1) for t in tasks]
     report = build_report(

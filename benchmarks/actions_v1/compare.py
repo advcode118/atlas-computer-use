@@ -165,7 +165,7 @@ def main(c_glob: str, b_glob: str) -> dict:
     all_trunc_err = [*c_trunc_err, *b_trunc_err]
     total_dirs = c_dirs + b_dirs
 
-    # Validate raw rows BEFORE synthesizing grades so missing status/timing/cost/calls fail closed.
+    # Validate raw rows BEFORE synthesizing grades so missing status/timing/cost/calls/answer/expected fail closed.
     validity = validate_paired_rows(
         c_raw,
         b_raw,
@@ -174,9 +174,12 @@ def main(c_glob: str, b_glob: str) -> dict:
         baseline_expect_model_calls=True,
         treatment_expect_model_calls=False,
         require_treatment_call_telemetry=True,
+        required_calls_field="calls",
         require_status=True,
         require_cost=True,
         required_timing_field="s",
+        require_answer_field=True,
+        require_expected_field=True,
         reproducibility=all_meta if all_meta else None,
         expected_metadata_count=total_dirs if all_meta else None,
         metadata_errors=all_meta_err,

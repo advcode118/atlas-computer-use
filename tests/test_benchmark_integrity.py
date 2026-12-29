@@ -510,13 +510,13 @@ def test_native_only_validity_and_cli_schema_dispatch(tmp_path: Path) -> None:
         blind_rows.append({
             "replicate": 1, "task_id": f"s01_{phase}_{i + 1}", "site_id": "s01", "phase": phase,
             "kind": "lookup", "dynamic": False, "arm": "compass", "status": "verified", "source": cr["source"],
-            "reused": cr["reused"], "learned": False, "grade": "correct", "elapsed_s": cr["s"],
+            "reused": cr["reused"], "learned": False, "answer": cr["answer"], "grade": "correct", "elapsed_s": cr["s"],
             "model_calls": cr["calls"], "usd": cr["usd"], "reason": "",
         })
         blind_rows.append({
             "replicate": 1, "task_id": f"s01_{phase}_{i + 1}", "site_id": "s01", "phase": phase,
             "kind": "lookup", "dynamic": False, "arm": "browser_use", "status": "completed", "source": "browser_use",
-            "reused": False, "learned": False, "grade": "correct", "elapsed_s": br["s"],
+            "reused": False, "learned": False, "answer": br["answer"], "grade": "correct", "elapsed_s": br["s"],
             "model_calls": br["calls"], "usd": br["usd"], "reason": "",
         })
     summary = blind_build_report(blind_rows, manifest={"tasks.json": "abc"}, ledger_summary={})
@@ -790,4 +790,108 @@ def test_symmetric_truncation_and_null_provenance_hashes_rejected(tmp_path: Path
     assert out_null_prov["publishable"] is False
     assert any("missing workload_hash" in r for r in out_null_prov["validity"]["validity_reasons"])
     assert any("missing grader_version" in r for r in out_null_prov["validity"]["validity_reasons"])
+
+
+def test_standalone_validate_report_file_rejects_truncated_mistimed_and_forged_blind_artifacts(tmp_path: Path) -> None:
+    """Round-4 Finding 1: validate_report_file checks JSONL evidence hash, timing schema, and never trusts cached validity."""
+    c_rows, b_rows = _valid_pair_rows(3)
+    blind_rows = []
+    for i, (cr, br) in enumerate(zip(c_rows, b_rows)):
+        phase = "learn" if i == 0 else "sibling"
+        blind_rows.append({
+            "replicate": 1, "task_id": f"s01_{phase}_{i + 1}", "site_id": "s01", "phase": phase,
+            "kind": "lookup", "dynamic": False, "arm": "compass", "status": "verified", "source": cr["source"],
+            "reused": cr["reused"], "learned": False, "answer": cr["answer"], "grade": "correct", "elapsed_s": cr["s"],
+            "model_calls": cr["calls"], "usd": cr["usd"], "reason": "",
+        })
+        blind_rows.append({
+            "replicate": 1, "task_id": f"s01_{phase}_{i + 1}", "site_id": "s01", "phase": phase,
+            "kind": "lookup", "dynamic": False, "arm": "browser_use", "status": "completed", "source": "browser_use",
+            "reused": False, "learned": False, "answer": br["answer"], "grade": "correct", "elapsed_s": br["s"],
+            "model_calls": br["calls"], "usd": br["usd"], "reason": "",
+        })
+
+    jsonl_path = tmp_path / "paired_demo.jsonl"
+    summary_path = tmp_path / "paired_demo.summary.json"
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in blind_rows) + "\n", encoding="utf-8")
+    repro = {
+        **_clean_repro("blind_v4"),
+        "completed_rows": len(blind_rows),
+        "expected_task_count": len(blind_rows),
+        "evidence_hashes": {"files": {jsonl_path.name: hashlib.sha256(jsonl_path.read_bytes()).hexdigest()}},
+    }
+    summary = blind_build_report(blind_rows, manifest={"tasks.json": "abc"}, ledger_summary={}, reproducibility=repro)
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+
+    # Clean intact pair + summary -> completed, valid, publishable.
+    v_jsonl_ok = validate_report_file(jsonl_path)
+    v_sum_ok = validate_report_file(summary_path)
+    assert v_jsonl_ok["completed"] is True and v_jsonl_ok["valid"] is True and v_jsonl_ok["publishable"] is True
+    assert v_sum_ok["completed"] is True and v_sum_ok["valid"] is True and v_sum_ok["publishable"] is True
+
+    # Mutation A: remove one matched pair from JSONL -> BOTH JSONL and summary must fail!
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in blind_rows[:-2]) + "\n", encoding="utf-8")
+    v_jsonl_trunc = validate_report_file(jsonl_path)
+    v_sum_trunc = validate_report_file(summary_path)
+    assert v_jsonl_trunc["completed"] is False and v_jsonl_trunc["valid"] is False and v_jsonl_trunc["publishable"] is False
+    assert v_sum_trunc["completed"] is False and v_sum_trunc["valid"] is False and v_sum_trunc["publishable"] is False
+
+    # Mutation B: replace elapsed_s with s=500 AND update evidence hash -> BOTH JSONL and summary still fail!
+    mistimed = []
+    for r in blind_rows:
+        m = dict(r)
+        m.pop("elapsed_s")
+        m["s"] = 500.0
+        mistimed.append(m)
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in mistimed) + "\n", encoding="utf-8")
+    repro["evidence_hashes"]["files"][jsonl_path.name] = hashlib.sha256(jsonl_path.read_bytes()).hexdigest()
+    summary["reproducibility"] = repro
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    v_jsonl_time = validate_report_file(jsonl_path)
+    v_sum_time = validate_report_file(summary_path)
+    assert v_jsonl_time["valid"] is False and v_jsonl_time["publishable"] is False
+    assert v_sum_time["valid"] is False and v_sum_time["publishable"] is False
+
+
+def test_conflicting_call_counters_and_missing_answer_or_expected_fail_closed(tmp_path: Path) -> None:
+    """Round-4 Findings 2 & 3: conflicting model_calls/calls or stripped answer/expected cannot pass compare.py."""
+    c_rows, b_rows = _valid_pair_rows(3)
+    c_dir = tmp_path / "set1_r1_compass_01"
+    b_dir = tmp_path / "set1_r1_browser_use_01"
+    c_dir.mkdir()
+    b_dir.mkdir()
+
+    def _write_pair(cr: list[dict], br: list[dict]) -> dict:
+        (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in cr) + "\n", encoding="utf-8")
+        (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in br) + "\n", encoding="utf-8")
+        (c_dir / "metadata.json").write_text(json.dumps({
+            **_clean_repro("c"),
+            "completed_rows": len(cr),
+            "evidence_hashes": {"files": {"rows.jsonl": hashlib.sha256((c_dir / "rows.jsonl").read_bytes()).hexdigest()}},
+        }), encoding="utf-8")
+        (b_dir / "metadata.json").write_text(json.dumps({
+            **_clean_repro("b"),
+            "completed_rows": len(br),
+            "evidence_hashes": {"files": {"rows.jsonl": hashlib.sha256((b_dir / "rows.jsonl").read_bytes()).hexdigest()}},
+        }), encoding="utf-8")
+        return actions_compare.main(str(c_dir), str(b_dir))
+
+    # Finding 2: model_calls=5 with calls=0 on Compass must fail closed (cannot inflate G5).
+    c_conflict = [{**r, "model_calls": 5, "calls": 0} for r in c_rows]
+    out_conflict = _write_pair(c_conflict, b_rows)
+    assert out_conflict["valid"] is False
+    assert out_conflict["publishable"] is False
+    assert out_conflict["all_bars_passed"] is False
+
+    # Finding 3a: removing Compass `answer` keys must fail closed (not regrade to 0 as valid).
+    c_no_ans = [{k: v for k, v in r.items() if k != "answer"} for r in c_rows]
+    out_no_ans = _write_pair(c_no_ans, b_rows)
+    assert out_no_ans["valid"] is False
+    assert out_no_ans["publishable"] is False
+
+    # Finding 3b: removing baseline `expected` keys must fail closed.
+    b_no_exp = [{k: v for k, v in r.items() if k != "expected"} for r in b_rows]
+    out_no_exp = _write_pair(c_rows, b_no_exp)
+    assert out_no_exp["valid"] is False
+    assert out_no_exp["publishable"] is False
 

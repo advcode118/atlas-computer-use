@@ -142,12 +142,28 @@ def test_goals_handles_symmetric_truncation_missing_usd_and_removed_manual_mark_
     mutated["blind20"]["compass"] = [r for r in mutated["blind20"]["compass"] if r["id"] != b20_hand_id]
     mutated["blind20"]["browser_use"] = [r for r in mutated["blind20"]["browser_use"] if r["id"] != b20_hand_id]
 
+    # Mutation 5 (Round-4 Finding 2): conflicting model_calls=5 & calls=0 on blind24 -> excluded (cannot inflate G5).
+    for r in mutated["blind24"]["compass"]:
+        r["model_calls"] = 5
+        r["calls"] = 0
+
+    # Mutation 6 (Round-4 Finding 3a): removing all Compass `answer` keys on blind21 -> excluded.
+    for r in mutated["blind21"]["compass"]:
+        r.pop("answer", None)
+
+    # Mutation 7 (Round-4 Finding 3b): removing all baseline `grade` keys on blind19 -> excluded.
+    for r in mutated["blind19"]["browser_use"]:
+        r.pop("grade", None)
+
     monkeypatch.setattr(goals, "_raw_actions_sets", lambda: mutated)
     board = goals.collect_scoreboard()
     assert "blind25" in board["invalid_sets_excluded"]
     assert "blind26" in board["invalid_sets_excluded"]
     assert "blind23" in board["invalid_sets_excluded"]
     assert "blind20" in board["invalid_sets_excluded"]
+    assert "blind24" in board["invalid_sets_excluded"]
+    assert "blind21" in board["invalid_sets_excluded"]
+    assert "blind19" in board["invalid_sets_excluded"]
     assert any("read_by_hand" in r for r in board["invalid_sets_excluded"]["blind20"])
 
 
@@ -155,10 +171,10 @@ def test_goals_excludes_invalid_sets_and_handles_zero_call_g6_and_zero_valid_set
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Invalid G6 baseline never causes ZeroDivisionError; 0 valid sets never crashes."""
-    valid_c = {"id": "t1", "role": "exact", "arm": "compass", "status": "verified", "calls": 0, "reused": True, "s": 1.0, "usd": 0.0, "grade": "correct"}
-    valid_b = {"id": "t1", "role": "exact", "arm": "browser_use", "status": "completed", "calls": 5, "steps": 4, "s": 10.0, "usd": 0.02, "grade": "correct"}
-    bad_c = {"id": "t2", "role": "exact", "arm": "compass", "status": "verified", "calls": 1, "reused": False, "s": 2.0, "usd": 0.01, "grade": "correct"}
-    bad_b = {"id": "t2", "role": "exact", "arm": "browser_use", "status": "unsure", "calls": 0, "steps": 0, "final_url": "about:blank", "s": 2.0, "usd": 0.0, "grade": "unsure"}
+    valid_c = {"id": "t1", "role": "exact", "arm": "compass", "status": "verified", "calls": 0, "reused": True, "s": 1.0, "usd": 0.0, "answer": "ok", "grade": "correct"}
+    valid_b = {"id": "t1", "role": "exact", "arm": "browser_use", "status": "completed", "calls": 5, "steps": 4, "s": 10.0, "usd": 0.02, "answer": "ok", "grade": "correct"}
+    bad_c = {"id": "t2", "role": "exact", "arm": "compass", "status": "verified", "calls": 1, "reused": False, "s": 2.0, "usd": 0.01, "answer": "ok", "grade": "correct"}
+    bad_b = {"id": "t2", "role": "exact", "arm": "browser_use", "status": "unsure", "calls": 0, "steps": 0, "final_url": "about:blank", "s": 2.0, "usd": 0.0, "answer": None, "grade": "unsure"}
 
     fake_agent = {
         "blind1": {
