@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT / "atlas"))
 
 from benchmarks.blind_v1.oracle import fetch_ground_truth, grade_answer  # noqa: E402
 from benchmarks.integrity import preflight_check, validate_paired_rows  # noqa: E402
-from benchmarks.reproducibility import collect_reproducibility_metadata  # noqa: E402
+from benchmarks.reproducibility import collect_reproducibility_metadata, hash_evidence_files  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
 from compass.engine import Compass  # noqa: E402
 from compass.spend import SpendLedger  # noqa: E402
@@ -300,13 +300,22 @@ def build_report(
     dynamic_rows = [r for r in rows if r["dynamic"]]
 
     def pair(subset: list[dict[str, Any]]) -> dict[str, Any]:
-        c = summarize_rows(subset, arm="compass")
-        b = summarize_rows(subset, arm="browser_use")
         c_by = {(r.get("replicate"), r.get("task_id")): r for r in subset if r.get("arm") == "compass"}
         b_by = {(r.get("replicate"), r.get("task_id")): r for r in subset if r.get("arm") == "browser_use"}
         shared = set(c_by) & set(b_by)
-        lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in shared)
-        recovered = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in shared)
+        eligible = {
+            k for k in shared
+            if c_by[k].get("grade") not in ("oracle_error", "blocked_external")
+            and b_by[k].get("grade") not in ("oracle_error", "blocked_external")
+        }
+        eligible_subset = [
+            r for r in subset
+            if (r.get("replicate"), r.get("task_id")) in eligible
+        ]
+        c = summarize_rows(eligible_subset, arm="compass")
+        b = summarize_rows(eligible_subset, arm="browser_use")
+        lost = sum(b_by[k].get("grade") == "correct" and c_by[k].get("grade") != "correct" for k in eligible)
+        recovered = sum(b_by[k].get("grade") != "correct" and c_by[k].get("grade") == "correct" for k in eligible)
         speedup = round(b["mean_wall_per_verified_s"] / c["mean_wall_per_verified_s"], 2) if c["mean_wall_per_verified_s"] > 0 else 0.0
         cost_ratio = round(b["usd_per_verified"] / c["usd_per_verified"], 2) if c["usd_per_verified"] > 0 else 0.0
         return {
@@ -324,12 +333,15 @@ def build_report(
     learned_all = pair(learned_plus_sib_rows)
     bars = {
         "valid_run": validity["valid"],
-        "zero_added_wrong_overall": overall["compass"]["wrong"] <= overall["browser_use"]["wrong"],
-        "zero_added_wrong_sibling": sibling["compass"]["wrong"] <= sibling["browser_use"]["wrong"],
-        "no_material_completion_loss": (overall["compass"]["accuracy_pct"] - overall["browser_use"]["accuracy_pct"]) >= -3.0,
-        "speedup_ge_3x_learned_plus_sibling": learned_all["speedup_mean_per_verified"] >= 3.0,
-        "speedup_ge_3x_sibling_only": sibling["speedup_mean_per_verified"] >= 3.0,
-        "sibling_reuse_ge_60pct": sibling["compass"]["reuse_rate_pct"] >= 60.0,
+        "zero_added_wrong_overall": overall["compass"]["n"] > 0 and overall["compass"]["wrong"] <= overall["browser_use"]["wrong"],
+        "zero_added_wrong_sibling": sibling["compass"]["n"] > 0 and sibling["compass"]["wrong"] <= sibling["browser_use"]["wrong"],
+        "no_material_completion_loss": (
+            overall["compass"]["n"] > 0
+            and (overall["compass"]["accuracy_pct"] - overall["browser_use"]["accuracy_pct"]) >= -3.0
+        ),
+        "speedup_ge_3x_learned_plus_sibling": learned_all["compass"]["n"] > 0 and learned_all["speedup_mean_per_verified"] >= 3.0,
+        "speedup_ge_3x_sibling_only": sibling["compass"]["n"] > 0 and sibling["speedup_mean_per_verified"] >= 3.0,
+        "sibling_reuse_ge_60pct": sibling["compass"]["n"] > 0 and sibling["compass"]["reuse_rate_pct"] >= 60.0,
     }
     return {
         "completed": validity["completed"],
@@ -383,6 +395,7 @@ def main(argv: list[str] | None = None) -> None:
         cap_usd=args.cap_usd,
         require_api_key=True,
         require_browser=True,
+        require_browser_use=True,
         strict=True,
     )
     repro = collect_reproducibility_metadata(
@@ -429,6 +442,7 @@ def main(argv: list[str] | None = None) -> None:
             for f in futs:
                 all_rows.extend(f.result())
 
+    repro["evidence_hashes"] = hash_evidence_files(None, extra_files=[out_jsonl])
     report = build_report(all_rows, manifest=manifest, ledger_summary=ledger.summary(), reproducibility=repro)
     out_summary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n=== SUMMARY ({out_summary}) ===")

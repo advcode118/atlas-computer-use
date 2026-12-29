@@ -8,15 +8,18 @@ from pathlib import Path
 import pytest
 
 from benchmarks.actions_v1 import compare as actions_compare
+from benchmarks.actions_v1 import run as actions_run
 from benchmarks.blind_v1.run_paired import build_report as blind_build_report
 from benchmarks.integrity import (
     BLANK_HTML_SHA256S,
     EMPTY_BYTES_SHA256,
     PreflightError,
     classify_row_outcome,
+    nearest_rank_percentile,
     preflight_check,
     validate_compass_first_report,
     validate_paired_rows,
+    validate_report_file,
 )
 
 
@@ -24,7 +27,7 @@ def _valid_pair_rows(n: int = 4) -> tuple[list[dict], list[dict]]:
     c_rows, b_rows = [], []
     for i in range(n):
         c_rows.append({
-            "replicate": 0,
+            "replicate": 1,
             "id": f"task_{i}",
             "family": f"site_{i % 2}",
             "role": "learn" if i == 0 else "exact",
@@ -42,7 +45,7 @@ def _valid_pair_rows(n: int = 4) -> tuple[list[dict], list[dict]]:
             "evidence_sha256": hashlib.sha256(f"<html>page {i}</html>".encode()).hexdigest(),
         })
         b_rows.append({
-            "replicate": 0,
+            "replicate": 1,
             "id": f"task_{i}",
             "family": f"site_{i % 2}",
             "role": "learn" if i == 0 else "exact",
@@ -70,9 +73,26 @@ def test_valid_paired_run_allows_zero_call_compass_replays() -> None:
     assert v["valid"] is True
     assert v["publishable"] is True
     assert v["matched_pairs"] == 4
+    assert v["eligible_pairs"] == 4
     assert v["validity_reasons"] == []
     assert v["arms"]["compass"]["zero_call_rows"] == []
     assert v["arms"]["browser_use"]["zero_call_rows"] == []
+
+
+def test_empty_dicts_and_missing_call_telemetry_fail_closed() -> None:
+    """Finding 2 regression: empty rows and missing baseline call counters must never pass."""
+    v_empty = validate_paired_rows([{}], [{}])
+    assert v_empty["completed"] is False
+    assert v_empty["valid"] is False
+    assert v_empty["publishable"] is False
+
+    c_rows, b_rows = _valid_pair_rows(2)
+    for r in b_rows:
+        r.pop("calls")
+    v_missing_calls = validate_paired_rows(c_rows, b_rows)
+    assert v_missing_calls["valid"] is False
+    assert v_missing_calls["publishable"] is False
+    assert any("missing call telemetry" in msg for msg in v_missing_calls["validity_reasons"])
 
 
 def test_dec15_zero_call_about_blank_identical_evidence_is_rejected() -> None:
@@ -142,8 +162,8 @@ def test_mismatched_task_identities_with_equal_counts_rejected() -> None:
     assert v["completed"] is False
     assert v["valid"] is False
     assert v["publishable"] is False
-    assert v["task_identity_check"]["only_in_compass"] == ["r0:task_2"]
-    assert v["task_identity_check"]["only_in_browser_use"] == ["r0:completely_different_task"]
+    assert v["task_identity_check"]["only_in_compass"] == ["r1:task_2"]
+    assert v["task_identity_check"]["only_in_browser_use"] == ["r1:completely_different_task"]
 
 
 def test_empty_evidence_hash_detected() -> None:
@@ -178,6 +198,13 @@ def test_infrastructure_failure_separated_from_genuine_abstention() -> None:
         "final_url": "about:blank",
         "reason": "AuthenticationError: expired_secret_key",
     }
+    perm_row = {
+        "server": "compass",
+        "grade": "unsure",
+        "error": "PermissionError: [WinError 5] Access is denied",
+        "s": 0.0,
+        "usd": 0.0,
+    }
     abstain_row = {
         "arm": "browser_use",
         "status": "unsure",
@@ -196,13 +223,94 @@ def test_infrastructure_failure_separated_from_genuine_abstention() -> None:
         "reason": "HTTP 403 Cloudflare human check",
     }
     assert classify_row_outcome(infra_row) == "infrastructure_failure"
+    assert classify_row_outcome(perm_row) == "infrastructure_failure"
     assert classify_row_outcome(abstain_row) == "genuine_abstention"
     assert classify_row_outcome(ext_row) == "external_block"
 
 
+def test_actions_compare_blocks_all_external_blocked_zero_eligible_pairs(tmp_path: Path) -> None:
+    """Finding 1 regression: 0 scored pairs must NEVER pass bars or report valid/publishable."""
+    c_dir = tmp_path / "set1_r1_compass_01"
+    b_dir = tmp_path / "set1_r1_browser_use_01"
+    c_dir.mkdir()
+    b_dir.mkdir()
+    c_rows, b_rows = _valid_pair_rows(3)
+    for r in c_rows:
+        r["status"] = "unsure"
+        r["answer"] = None
+        r["failure_class"] = "external"
+        r["reason"] = "HTTP 403 Cloudflare human check"
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+
+    out = actions_compare.main(str(c_dir), str(b_dir))
+    assert out["pairs"] == 0
+    assert out["valid"] is False
+    assert out["publishable"] is False
+    assert out["bars"]["0_valid_run"] is False
+    assert out["bars"]["1_accuracy_within_5pct"] is False
+    assert out["all_bars_passed"] is False
+
+
+def test_actions_compare_rejects_duplicate_r1_vs_r2_and_same_arm_comparison(tmp_path: Path) -> None:
+    """Finding 2 regression: duplicated r1 dirs, r1 vs r2 mismatch, and BU-vs-BU self-comparison fail."""
+    c_rows, b_rows = _valid_pair_rows(3)
+    c1 = tmp_path / "blind99_r1_compass_a"
+    c2 = tmp_path / "blind99_r1_compass_b"
+    b2 = tmp_path / "blind99_r2_browser_use_a"
+    for d in (c1, c2, b2):
+        d.mkdir()
+    (c1 / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (c2 / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b2 / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+
+    # Duplicated r1 Compass vs r2 Browser Use -> caught as duplicates + mismatched replicate keys!
+    out_dup = actions_compare.main(str(tmp_path / "blind99_r1_compass_*"), str(b2))
+    assert out_dup["valid"] is False
+    assert out_dup["all_bars_passed"] is False
+    assert out_dup["pairs"] == 0
+
+    # Comparing Browser Use against itself -> caught via declared arm check!
+    out_self = actions_compare.main(str(b2), str(b2))
+    assert out_self["valid"] is False
+    assert out_self["publishable"] is False
+    assert out_self["all_bars_passed"] is False
+    assert any("declared as another arm" in r for r in out_self["validity"]["validity_reasons"])
+
+
+def test_actions_compare_rejects_corrupt_and_mismatched_metadata(tmp_path: Path) -> None:
+    """Finding 6 regression: corrupt metadata or workload/grader mismatch fails validation."""
+    c_dir = tmp_path / "set1_r1_compass_01"
+    b_dir = tmp_path / "set1_r1_browser_use_01"
+    c_dir.mkdir()
+    b_dir.mkdir()
+    c_rows, b_rows = _valid_pair_rows(2)
+    (c_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in c_rows) + "\n", encoding="utf-8")
+    (b_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in b_rows) + "\n", encoding="utf-8")
+
+    # Corrupt metadata on baseline arm must fail (not silently ignored).
+    (b_dir / "metadata.json").write_text("{corrupt json", encoding="utf-8")
+    out_corrupt = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_corrupt["valid"] is False
+    assert any("unreadable metadata" in r for r in out_corrupt["validity"]["validity_reasons"])
+
+    # Mismatched workload_hash between Compass and Browser Use must fail.
+    (c_dir / "metadata.json").write_text(
+        json.dumps({"git_commit": "abc", "working_tree_fingerprint": "fp1", "working_tree_dirty": False, "workload_hash": "h1", "grader_version": "g1"}),
+        encoding="utf-8",
+    )
+    (b_dir / "metadata.json").write_text(
+        json.dumps({"git_commit": "abc", "working_tree_fingerprint": "fp1", "working_tree_dirty": False, "workload_hash": "h2", "grader_version": "g1"}),
+        encoding="utf-8",
+    )
+    out_mismatch = actions_compare.main(str(c_dir), str(b_dir))
+    assert out_mismatch["valid"] is False
+    assert any("workload_hash mismatch" in r for r in out_mismatch["validity"]["validity_reasons"])
+
+
 def test_actions_compare_blocks_invalid_zero_call_baseline(tmp_path: Path) -> None:
-    c_dir = tmp_path / "run_compass_01"
-    b_dir = tmp_path / "run_bu_01"
+    c_dir = tmp_path / "run_r1_compass_01"
+    b_dir = tmp_path / "run_r1_browser_use_01"
     c_dir.mkdir()
     b_dir.mkdir()
     c_rows, b_rows = _valid_pair_rows(3)
@@ -222,12 +330,41 @@ def test_actions_compare_blocks_invalid_zero_call_baseline(tmp_path: Path) -> No
     assert out["all_bars_passed"] is False
 
 
-def test_blind_build_report_gates_all_bars_on_validity() -> None:
-    rows = []
+def test_blind_build_report_rejects_oracle_error_only_and_zero_call_runs() -> None:
+    """Finding 1 regression: oracle-error-only blind runs must NOT be valid/publishable or pass bars."""
+    oracle_only = []
     for arm in ("compass", "browser_use"):
         for idx in range(1, 3):
             phase = "learn" if idx == 1 else "sibling"
-            rows.append({
+            oracle_only.append({
+                "replicate": 1,
+                "task_id": f"s01_{phase}_{idx}",
+                "site_id": "s01_site",
+                "phase": phase,
+                "kind": "lookup",
+                "dynamic": False,
+                "arm": arm,
+                "status": "verified" if arm == "compass" else "completed",
+                "source": arm,
+                "reused": False,
+                "learned": False,
+                "grade": "oracle_error",
+                "elapsed_s": 5.0,
+                "model_calls": 3,
+                "usd": 0.01,
+                "reason": "",
+            })
+    rep_oracle = blind_build_report(oracle_only, manifest={"tasks.json": "abc"}, ledger_summary={})
+    assert rep_oracle["valid"] is False
+    assert rep_oracle["publishable"] is False
+    assert rep_oracle["all_bars_passed"] is False
+    assert rep_oracle["overall"]["compass"]["n"] == 0
+
+    zero_call_rows = []
+    for arm in ("compass", "browser_use"):
+        for idx in range(1, 3):
+            phase = "learn" if idx == 1 else "sibling"
+            zero_call_rows.append({
                 "replicate": 1,
                 "task_id": f"s01_{phase}_{idx}",
                 "site_id": "s01_site",
@@ -245,7 +382,7 @@ def test_blind_build_report_gates_all_bars_on_validity() -> None:
                 "usd": 0.0,
                 "reason": "",
             })
-    rep = blind_build_report(rows, manifest={"tasks.json": "abc"}, ledger_summary={})
+    rep = blind_build_report(zero_call_rows, manifest={"tasks.json": "abc"}, ledger_summary={})
     assert rep["completed"] is True
     assert rep["valid"] is False
     assert rep["publishable"] is False
@@ -253,44 +390,126 @@ def test_blind_build_report_gates_all_bars_on_validity() -> None:
     assert rep["all_bars_passed"] is False
 
 
-def test_preflight_check_validates_manifest_ledger_and_api_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_preflight_reads_compass_spend_ledger_reservations_and_packages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Finding 3 regression: preflight must read spent_usd + reservations and check required packages."""
     tasks = tmp_path / "tasks.json"
     tasks.write_text('{"dev": []}', encoding="utf-8")
     good_sha = hashlib.sha256(tasks.read_bytes()).hexdigest()
     manifest = tmp_path / "MANIFEST.sha256"
     manifest.write_text(f"{good_sha} tasks.json\n", encoding="utf-8")
-    ledger = tmp_path / "ledger.json"
-    ledger.write_text(json.dumps({"running_total_usd": 1.0}), encoding="utf-8")
+    ledger = tmp_path / "openai-spend-compass-v1.json"
+    # Real Compass SpendLedger schema: spent_usd + reservations
+    ledger.write_text(json.dumps({"cap_usd": 5.0, "spent_usd": 4.0, "reservations": {"t1": 1.0}}), encoding="utf-8")
     outdir = tmp_path / "out"
 
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-preflight")
-    res = preflight_check(
-        tasks_path=tasks,
-        manifest_sha256_path=manifest,
-        outdir=outdir,
-        ledger_path=ledger,
-        cap_usd=5.0,
-        require_api_key=True,
-        require_browser=False,
-        strict=True,
-    )
-    assert res.ok is True
-    assert res.checks["manifest"]["ok"] is True
-    assert res.checks["spend_ledger"]["ok"] is True
-
-    # Tampered manifest must fail strict preflight.
-    tasks.write_text('{"dev": [1]}', encoding="utf-8")
-    with pytest.raises(PreflightError, match="manifest verification failed"):
+    with pytest.raises(PreflightError, match=r"spent=\$4\.0000 \+ reserved=\$1\.0000 = \$5\.0000"):
         preflight_check(
             tasks_path=tasks,
             manifest_sha256_path=manifest,
             outdir=outdir,
             ledger_path=ledger,
             cap_usd=5.0,
+            require_api_key=True,
             strict=True,
         )
 
-    # Spend ledger at cap must fail strict preflight.
-    ledger.write_text(json.dumps({"running_total_usd": 5.0}), encoding="utf-8")
-    with pytest.raises(PreflightError, match="spend ledger"):
-        preflight_check(ledger_path=ledger, cap_usd=5.0, strict=True)
+    # Under cap succeeds and reports exact spent/reserved/remaining.
+    ledger.write_text(json.dumps({"cap_usd": 5.0, "spent_usd": 2.5, "reservations": {"t1": 0.5}}), encoding="utf-8")
+    ok_res = preflight_check(
+        tasks_path=tasks,
+        manifest_sha256_path=manifest,
+        outdir=outdir,
+        ledger_path=ledger,
+        cap_usd=5.0,
+        require_api_key=True,
+        require_packages=("json",),
+        strict=True,
+    )
+    assert ok_res.ok is True
+    assert ok_res.checks["spend_ledger"]["spent_usd"] == 2.5
+    assert ok_res.checks["spend_ledger"]["reserved_usd"] == 0.5
+    assert ok_res.checks["spend_ledger"]["remaining_usd"] == 2.0
+
+    # Missing required package fails strict preflight.
+    with pytest.raises(PreflightError, match="dependencies missing"):
+        preflight_check(require_packages=("nonexistent_browser_use_pkg_xyz",), strict=True)
+
+
+def test_native_only_validity_and_cli_schema_dispatch(tmp_path: Path) -> None:
+    """Finding 7 regression: native-only checks answered empty evidence & infra; CLI handles blind summaries."""
+    good_html = hashlib.sha256(b"<html><body><table><tr><td>ok</td></tr></table></body></html>").hexdigest()
+    native_rep = {
+        "completed": True,
+        "native_only_mode": True,
+        "records": [
+            {
+                "site_id": "s1",
+                "phase": "cold",
+                "task": "Get field",
+                "arm": "compass_first",
+                "status": "answer",
+                "answer": "v1",
+                "correct": True,
+                "wall_ms": 500.0,
+                "evidence_sha256": EMPTY_BYTES_SHA256,  # answered with empty evidence -> invalid!
+            },
+            {
+                "site_id": "s2",
+                "phase": "cold",
+                "task": "Get field 2",
+                "arm": "compass_first",
+                "status": "abstained",
+                "answer": None,
+                "correct": False,
+                "wall_ms": 3.0,
+                "evidence_sha256": EMPTY_BYTES_SHA256,
+            },
+        ],
+    }
+    v_bad_nat = validate_compass_first_report(native_rep)
+    assert v_bad_nat["valid"] is False
+    assert v_bad_nat["publishable"] is False
+    assert any("empty" in r for r in v_bad_nat["validity_reasons"])
+
+    # Clean early abstention alongside real fetched evidence -> valid (non-publishable without repro fingerprint).
+    native_rep["records"][0]["evidence_sha256"] = good_html
+    v_ok_nat = validate_compass_first_report(native_rep)
+    assert v_ok_nat["valid"] is True
+    assert v_ok_nat["evidence_free_abstentions"] == 1
+    assert v_ok_nat["publishable"] is False
+
+    # CLI dispatcher handles generated blind summary JSON cleanly.
+    c_rows, b_rows = _valid_pair_rows(2)
+    blind_rows = []
+    for i, (cr, br) in enumerate(zip(c_rows, b_rows)):
+        phase = "learn" if i == 0 else "sibling"
+        blind_rows.append({
+            "replicate": 1, "task_id": f"s01_{phase}_{i + 1}", "site_id": "s01", "phase": phase,
+            "kind": "lookup", "dynamic": False, "arm": "compass", "status": "verified", "source": cr["source"],
+            "reused": cr["reused"], "learned": False, "grade": "correct", "elapsed_s": cr["s"],
+            "model_calls": cr["calls"], "usd": cr["usd"], "reason": "",
+        })
+        blind_rows.append({
+            "replicate": 1, "task_id": f"s01_{phase}_{i + 1}", "site_id": "s01", "phase": phase,
+            "kind": "lookup", "dynamic": False, "arm": "browser_use", "status": "completed", "source": "browser_use",
+            "reused": False, "learned": False, "grade": "correct", "elapsed_s": br["s"],
+            "model_calls": br["calls"], "usd": br["usd"], "reason": "",
+        })
+    summary = blind_build_report(blind_rows, manifest={"tasks.json": "abc"}, ledger_summary={})
+    summary_path = tmp_path / "paired_test.summary.json"
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    verdict = validate_report_file(summary_path)
+    assert verdict["schema"] == "embedded_validity_report"
+    assert verdict["valid"] is True
+
+
+def test_p90_matches_nearest_rank_consistently() -> None:
+    """Finding 8 regression: compare.py, actions_v1/run.py, and nearest_rank_percentile agree on 36 items."""
+    vals = [float(i) for i in range(1, 37)]  # 36 items; nearest-rank ceil(0.9*36)=33 -> 33.0 (not 32.0)
+    assert nearest_rank_percentile(vals, 0.90) == 33.0
+    rows = [{"s": v, "grade": "correct", "usd": 0.01, "calls": 1} for v in vals]
+    assert actions_compare.summary(rows)["p90_s"] == 33.0
+    assert "p90= 33.00s" in actions_run._line("repeats", rows)

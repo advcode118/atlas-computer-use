@@ -238,6 +238,7 @@ if __name__ == "__main__":
         ledger_path=LEDGER,
         cap_usd=110.0,
         require_api_key=True,
+        require_packages=("httpx",),
         strict=True,
     )
     repro = collect_reproducibility_metadata(
@@ -246,7 +247,7 @@ if __name__ == "__main__":
         model=a.model,
         effort=a.effort,
         workload_path=a.tasks,
-        grader_path=__file__,
+        grader_paths=(__file__, str(ROOT / "benchmarks" / "actions_v1" / "run.py")),
         configuration={"label": a.label, "server": a.server, "families": a.families, "roles": a.roles, "workers": a.workers},
         execution_budgets={"cap_usd": a.cap, "max_turns": a.max_turns},
         evidence_dir=outdir / "logs",
@@ -256,7 +257,7 @@ if __name__ == "__main__":
     ledger = SpendLedger(LEDGER, cap_usd=110.0)  # Alex added $10 on 24 Dec 2026
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a, outdir, ledger), by.values()) for r in rs]
-    repro["evidence_hashes"] = hash_evidence_files(outdir / "logs")
+    repro["evidence_hashes"] = hash_evidence_files(outdir / "logs", extra_files=[outdir / "rows.jsonl"])
     repro["completed_rows"] = len(rows)
     repro["spent_usd"] = round(SPENT[0], 6)
     write_run_metadata(outdir / "metadata.json", repro)

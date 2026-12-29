@@ -11,35 +11,59 @@ import re
 import statistics as st
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[2] / "atlas")]
 from benchmarks.actions_v1.run import grade  # noqa: E402
-from benchmarks.integrity import validate_paired_rows  # noqa: E402
+from benchmarks.integrity import nearest_rank_percentile, validate_paired_rows  # noqa: E402
 from compass.diagnostics import aggregate_diagnostics  # noqa: E402
+
+_REP_RE = re.compile(r"(?:^|_)r(\d+)(?:_|$)", re.I)
+
+
+def _replicate_of_dir(dirname: str, fallback_idx: int) -> int:
+    m = _REP_RE.search(dirname)
+    return int(m.group(1)) if m else fallback_idx
+
+
+def load_raw(pattern: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Load raw rows (preserving duplicates and real replicate IDs) plus all metadata.json files."""
+    raw_rows: list[dict[str, Any]] = []
+    meta_items: list[dict[str, Any]] = []
+    meta_errors: list[str] = []
+    for idx, d in enumerate(sorted(glob.glob(pattern))):
+        dp = Path(d)
+        rep = _replicate_of_dir(dp.name, idx)
+        rows_path = dp / "rows.jsonl"
+        if rows_path.is_file():
+            for line in rows_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                r["grade"] = grade(r.get("answer"), r.get("expected", ""), r.get("status", ""))
+                r["replicate"] = rep
+                raw_rows.append(r)
+        meta_path = dp / "metadata.json"
+        if meta_path.is_file():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                if not isinstance(meta, dict):
+                    meta_errors.append(f"{meta_path}: metadata root is not a JSON object")
+                else:
+                    meta.setdefault("label", dp.name)
+                    meta_items.append(meta)
+            except Exception as exc:  # noqa: BLE001
+                meta_errors.append(f"{meta_path}: {type(exc).__name__}: {exc}")
+    return raw_rows, meta_items, meta_errors
 
 
 def load(pattern: str) -> dict[tuple[int, str], dict]:
-    out = {}
-    for rep, d in enumerate(sorted(glob.glob(pattern))):
-        for line in (Path(d) / "rows.jsonl").read_text(encoding="utf-8").splitlines():
-            r = json.loads(line)
-            r["grade"] = grade(r["answer"], r["expected"], r["status"])  # always the current, preregistered grader
-            r["replicate"] = rep
-            out[(rep, r["id"])] = r
+    raw_rows, _, _ = load_raw(pattern)
+    out: dict[tuple[int, str], dict] = {}
+    for r in raw_rows:
+        if "id" in r:
+            out[(r["replicate"], r["id"])] = r
     return out
-
-
-def _load_latest_metadata(pattern: str) -> dict | None:
-    dirs = sorted(glob.glob(pattern))
-    if not dirs:
-        return None
-    meta_path = Path(dirs[-1]) / "metadata.json"
-    if not meta_path.is_file():
-        return None
-    try:
-        return json.loads(meta_path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        return None
 
 
 REFUSED = re.compile(r"\b(?:403|429|50[0234])\b|forbidden|access denied|cloudflare|captcha|bot check|just a moment|verification page|"
@@ -54,10 +78,10 @@ def external(r: dict) -> bool:
 
 
 def summary(rows: list[dict]) -> dict:
-    s = [r["s"] for r in rows]
+    s = [float(r["s"]) for r in rows]
     right = sum(r["grade"] == "correct" for r in rows)
     total_s = sum(s)
-    total_usd = sum(r["usd"] for r in rows)
+    total_usd = sum(float(r["usd"]) for r in rows)
     return {
         "n": len(rows),
         "right": right,
@@ -65,7 +89,7 @@ def summary(rows: list[dict]) -> dict:
         "unsure": sum(r["grade"] == "unsure" for r in rows),
         "mean_s": round(st.mean(s), 2) if s else 0.0,
         "median_s": round(st.median(s), 2) if s else 0.0,
-        "p90_s": round(sorted(s)[int(.9 * (len(s) - 1))], 2) if s else 0.0,
+        "p90_s": round(nearest_rank_percentile(s, 0.90), 2) if s else 0.0,
         "usd": round(total_usd, 4),
         "wall_s_per_verified": round(total_s / right, 2) if right else None,
         "usd_per_verified": round(total_usd / right, 5) if right else None,
@@ -89,21 +113,44 @@ def _no_model_metrics(rows: list[dict]) -> dict:
     }
 
 
+def _safe_ratio(num: float, den: float) -> float | None:
+    if den <= 0.0:
+        return None
+    return round(num / den, 2)
+
+
 def main(c_glob: str, b_glob: str) -> dict:
-    c, b = load(c_glob), load(b_glob)
-    repro = _load_latest_metadata(c_glob)
+    c_raw, c_meta, c_meta_err = load_raw(c_glob)
+    b_raw, b_meta, b_meta_err = load_raw(b_glob)
+    all_meta = [*c_meta, *b_meta]
+    all_meta_err = [*c_meta_err, *b_meta_err]
+
     validity = validate_paired_rows(
-        list(c.values()),
-        list(b.values()),
+        c_raw,
+        b_raw,
         treatment_arm="compass",
         baseline_arm="browser_use",
         baseline_expect_model_calls=True,
         treatment_expect_model_calls=False,
-        reproducibility=repro,
+        reproducibility=all_meta if all_meta else None,
+        metadata_errors=all_meta_err,
     )
+
+    c = {(r["replicate"], r["id"]): r for r in c_raw if "id" in r}
+    b = {(r["replicate"], r["id"]): r for r in b_raw if "id" in r}
     keys = sorted(set(c) & set(b))
     excluded = [k for k in keys if external(c[k]) or external(b[k])]
     keys = [k for k in keys if k not in excluded]
+
+    # If all matched pairs were excluded by external blocks, ensure validity/publishability fail closed.
+    if not keys and validity["valid"]:
+        validity["valid"] = False
+        validity["publishable"] = False
+        msg = "zero eligible pairs remaining after excluding external blocks"
+        validity["validity_reasons"].append(msg)
+        if msg not in validity["publishability_reasons"]:
+            validity["publishability_reasons"].append(msg)
+
     out: dict = {
         "completed": validity["completed"],
         "valid": validity["valid"],
@@ -128,18 +175,20 @@ def main(c_glob: str, b_glob: str) -> dict:
     a, f, r = out["all"], out["first_visit"], out["repeats"]
     out["bars"] = {
         "0_valid_run": validity["valid"],
-        "1_accuracy_within_5pct": a["compass"]["right"] >= .95 * a["browser_use"]["right"],
-        "2_first_visit_within_1.25x": f["compass"]["mean_s"] <= 1.25 * f["browser_use"]["mean_s"],
-        "2_first_visit_cost_within_1.2x": f["compass"]["usd"] <= 1.2 * f["browser_use"]["usd"],
-        "3_repeats_3x_faster": r["browser_use"]["mean_s"] >= 3 * r["compass"]["mean_s"],
-        "4_repeats_3x_cheaper": r["browser_use"]["usd"] >= 3 * r["compass"]["usd"],
+        "1_accuracy_within_5pct": a["compass"]["n"] > 0 and a["compass"]["right"] >= .95 * a["browser_use"]["right"],
+        "2_first_visit_within_1.25x": f["compass"]["n"] > 0 and f["browser_use"]["mean_s"] > 0 and f["compass"]["mean_s"] <= 1.25 * f["browser_use"]["mean_s"],
+        "2_first_visit_cost_within_1.2x": f["compass"]["n"] > 0 and f["browser_use"]["usd"] > 0 and f["compass"]["usd"] <= 1.2 * f["browser_use"]["usd"],
+        "3_repeats_3x_faster": r["compass"]["n"] > 0 and r["browser_use"]["mean_s"] > 0 and r["browser_use"]["mean_s"] >= 3 * r["compass"]["mean_s"],
+        "4_repeats_3x_cheaper": r["compass"]["n"] > 0 and r["browser_use"]["usd"] > 0 and r["browser_use"]["usd"] >= 3 * r["compass"]["usd"],
     }
-    out["all_bars_passed"] = validity["valid"] and all(out["bars"].values())
-    out["ratios"] = {"first_visit_cost": round(f["compass"]["usd"] / max(f["browser_use"]["usd"], 1e-9), 2),
-                     "first_visit_speed": round(f["browser_use"]["mean_s"] / max(f["compass"]["mean_s"], 1e-9), 2),
-                     "repeat_speed": round(r["browser_use"]["mean_s"] / max(r["compass"]["mean_s"], 1e-9), 2),
-                     "repeat_cost": round(r["browser_use"]["usd"] / max(r["compass"]["usd"], 1e-9), 2),
-                     "total_cost": round(a["browser_use"]["usd"] / max(a["compass"]["usd"], 1e-9), 2)}
+    out["all_bars_passed"] = validity["valid"] and len(keys) > 0 and all(out["bars"].values())
+    out["ratios"] = {
+        "first_visit_cost": _safe_ratio(f["compass"]["usd"], f["browser_use"]["usd"]),
+        "first_visit_speed": _safe_ratio(f["browser_use"]["mean_s"], f["compass"]["mean_s"]),
+        "repeat_speed": _safe_ratio(r["browser_use"]["mean_s"], r["compass"]["mean_s"]),
+        "repeat_cost": _safe_ratio(r["browser_use"]["usd"], r["compass"]["usd"]),
+        "total_cost": _safe_ratio(a["browser_use"]["usd"], a["compass"]["usd"]),
+    }
 
     # Per-family / per-site breakdown so domain-level behaviour is never hidden by task counts.
     families: dict[str, list[tuple[int, str]]] = {}
@@ -156,7 +205,7 @@ def main(c_glob: str, b_glob: str) -> dict:
         for fam, fks in sorted(families.items())
     }
 
-    # Structured diagnostics across Compass rows.
+    # Structured diagnostics across eligible Compass rows.
     out["diagnostics"] = aggregate_diagnostics([c[k] for k in keys])
 
     # every failed replay check, and what happened next

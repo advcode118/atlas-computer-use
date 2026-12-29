@@ -1,10 +1,11 @@
-"""Offline tests for compass/diagnostics.py and Compass._record diagnostics attachment ($0 spend)."""
+"""Offline tests for compass/diagnostics.py, Compass._record, and actions_v1 timing preservation ($0 spend)."""
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
+from benchmarks.actions_v1 import run as actions_run
 from compass.diagnostics import (
     FAILURE_CATEGORIES,
     OUTCOME_CLASSES,
@@ -14,6 +15,7 @@ from compass.diagnostics import (
     classify_outcome,
     extract_stage_timings_ms,
     format_diagnostics_trace,
+    regrade_diagnostics,
 )
 from compass.engine import Compass, CompassResult
 
@@ -53,32 +55,82 @@ def test_outcome_policy_classes_preserve_safety_and_approval() -> None:
         assert isinstance(oc, str)
 
 
-def test_stage_timings_and_trace_formatting() -> None:
+def test_stage_timings_no_double_counting_and_async_background_learn_separated() -> None:
+    """Finding 5 regression: fallback interval is never double-counted and async learn_s stays out of total/other."""
     timings = extract_stage_timings_ms(
-        elapsed_s=8.34,
-        metadata={"setup_ms": 410.0, "fallback_s": 0.0},
-        trace={"phases": {"observe": 3.21, "model": 2.0, "render": 1.44, "verify": 1.18}},
+        elapsed_s=5.0,
+        metadata={"fallback_s": 2.0, "learn_s": 3.5},
+        trace={"phases": {"open": 1.0, "observe": 1.5, "fallback": 2.0}},
     )
-    assert timings["total_ms"] == 8340.0
-    assert timings["setup_ms"] == 410.0
-    assert timings["discovery_ms"] == 5210.0
-    assert timings["rendering_ms"] == 1440.0
-    assert timings["verification_ms"] == 1180.0
-    assert timings["other_ms"] == 100.0
+    assert timings["total_ms"] == 5000.0
+    assert timings["open_ms"] == 1000.0
+    assert timings["discovery_ms"] == 1500.0
+    assert timings["fallback_ms"] == 2000.0  # NOT 4000.0!
+    assert timings["learn_ms"] == 0.0
+    assert timings["background_learn_ms"] == 3500.0
+    assert timings["other_ms"] == 500.0
 
     diag = build_diagnostics(
         status="unsure",
         source="unsure",
         reason="competing candidates",
         elapsed_s=8.34,
-        metadata={"setup_ms": 410.0},
+        metadata={"setup_ms": 410.0, "learn_s": 1.2},
         trace={"phases": {"observe": 3.21, "model": 2.0, "render": 1.44, "verify": 1.18}},
     )
     text = format_diagnostics_trace(diag)
     assert "Total:" in text
     assert "Discovery" in text
+    assert "Background learn:" in text
     assert "Outcome: uncertain" in text
     assert "Failure: verification" in text
+
+
+def test_actions_runner_preserves_measured_stage_timings_after_external_grade(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Finding 5 runner-level regression: family_run must preserve trace stage timings after grading."""
+    trace = {"run_id": "tr1", "mode": "cold", "phases": {"open": 1.0, "observe": 1.2, "model": 0.8, "act": 1.0}}
+    eng_diag = build_diagnostics(status="verified", source="action_cold", elapsed_s=4.0, trace=trace, ok=True)
+
+    class _FakeCompass:
+        def __init__(self, **kw):
+            pass
+
+        def act(self, task, url, **kw):
+            return CompassResult(
+                status="verified",
+                answer="WRONG_VALUE",
+                source="action_cold",
+                elapsed_s=4.0,
+                model_calls=2,
+                usd=0.01,
+                metadata={"trace": trace, "diagnostics": eng_diag},
+            )
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(actions_run, "Compass", _FakeCompass)
+    monkeypatch.setattr(actions_run, "SPENT", [0.0])
+    outdir = tmp_path / "out"
+    (outdir / "traces").mkdir(parents=True)
+    tasks = [{"id": "t1", "family": "f1", "role": "learn", "task": "Read value", "start_url": "https://example.test", "expected": "RIGHT_VALUE"}]
+
+    rows = actions_run.family_run(tasks, "compass", outdir, ledger=None, cap=1.0)
+    assert len(rows) == 1
+    diag = rows[0]["diagnostics"]
+    assert diag["failure_category"] == "verification"
+    timings = diag["stage_timings_ms"]
+    assert timings["open_ms"] == 1000.0
+    assert timings["discovery_ms"] == 2000.0
+    assert timings["execution_ms"] == 1000.0
+    assert timings["other_ms"] == 0.0
+
+    # Direct helper check as well.
+    regraded = regrade_diagnostics(eng_diag, grade="wrong", status="verified", source="action_cold", elapsed_s=4.0)
+    assert regraded["stage_timings_ms"] == eng_diag["stage_timings_ms"]
+    assert regraded["failure_category"] == "verification"
 
 
 def test_aggregate_diagnostics_counts_categories_and_stage_percentiles() -> None:

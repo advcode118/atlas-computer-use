@@ -8,7 +8,9 @@ Maps Compass outcomes, trace phases, and benchmark rows into:
   2. A consistent outcome policy class:
      verified | fallback | uncertain | unapproved | unsafe | invalid_run | error
   3. Stage-level latency breakdown in milliseconds (setup, route, open, discovery,
-     rendering, execution, extraction, verification, learn, fallback, other, total).
+     rendering, execution, extraction, verification, learn, fallback, other, total),
+     using one authoritative source per interval and keeping asynchronous background
+     learning (`background_learn_ms`) separate from caller-visible latency.
 """
 from __future__ import annotations
 
@@ -65,7 +67,8 @@ _BUDGET_RE = re.compile(
 )
 _INFRA_RE = re.compile(
     r"invalid_run|session_lost|browser.*(?:closed|crashed|failed|missing)|authenticationerror|expired_secret_key|"
-    r"model_error|external|403|429|50[0234]|captcha|human check|cloudflare|connection refused|about:blank",
+    r"model_error|external|403|429|50[0234]|captcha|human check|cloudflare|connection refused|about:blank|"
+    r"permissionerror|winerror",
     re.I,
 )
 _RENDER_RE = re.compile(
@@ -143,7 +146,6 @@ def classify_failure_category(
     grd = (grade or "").strip().lower()
     rsn = (reason or "").strip()
 
-    # Successful run (unless externally graded wrong).
     if grd == "correct":
         return None, ""
     if not grd and st in ("verified", "fallback", "completed"):
@@ -202,7 +204,6 @@ def classify_failure_category(
     if used_fallback or src == "browser_use_fallback" or "fallback" in rsn.lower():
         return "fallback", fail or "fallback_failed"
 
-    # Default non-correct fallback classification: discovery when first_step/mid, extraction when late.
     if fcls in ("first_step", "mid"):
         return "discovery", fail or fcls
     if fcls == "late":
@@ -218,13 +219,26 @@ def _ms(val: Any) -> float:
     return round(max(0.0, x), 1)
 
 
+def _pos_float(val: Any) -> float:
+    try:
+        x = float(val or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, x)
+
+
 def extract_stage_timings_ms(
     *,
     elapsed_s: float = 0.0,
     metadata: Mapping[str, Any] | None = None,
     trace: Mapping[str, Any] | None = None,
 ) -> dict[str, float]:
-    """Build a consistent stage-level latency breakdown (in ms) from trace phases and result metadata."""
+    """Build a consistent stage-level latency breakdown (in ms) using one authoritative source per interval.
+
+    Asynchronous background learning (``metadata["learn_s"]`` when not recorded in synchronous
+    ``trace.phases["learn"]``) is reported separately in ``background_learn_ms`` so it never
+    distorts caller-visible ``other_ms``.
+    """
     meta = metadata or {}
     tr = trace if trace is not None else (meta.get("trace") if isinstance(meta.get("trace"), Mapping) else {})
     phases = tr.get("phases") if isinstance(tr.get("phases"), Mapping) else {}
@@ -234,35 +248,39 @@ def extract_stage_timings_ms(
         total_ms = _ms(meta.get("wall_ms"))
 
     setup_ms = _ms(meta.get("setup_ms", 0.0))
-    route_ms = _ms(float(phases.get("route", 0.0) or 0.0) * 1000.0)
-    open_ms = _ms(float(phases.get("open", 0.0) or 0.0) * 1000.0)
-    if open_ms == 0.0 and tr.get("open_s"):
-        open_ms = _ms(float(tr.get("open_s") or 0.0) * 1000.0)
+    route_ms = _ms(_pos_float(phases.get("route")) * 1000.0)
 
-    # Discovery combines observe/model/quick/cold-solve exploration time.
-    discovery_s = (
-        float(phases.get("observe", 0.0) or 0.0)
-        + float(phases.get("model", 0.0) or 0.0)
-        + float(meta.get("quick_s", 0.0) or 0.0)
-        + float(meta.get("cold_s", 0.0) or 0.0)
-    )
-    discovery_ms = _ms(discovery_s * 1000.0)
+    # One authoritative source for open latency (prefer trace phase over scalar open_s).
+    open_s = _pos_float(phases.get("open"))
+    if open_s == 0.0:
+        open_s = _pos_float(tr.get("open_s"))
+    open_ms = _ms(open_s * 1000.0)
 
-    rendering_s = float(phases.get("render", 0.0) or 0.0) + float(phases.get("settle", 0.0) or 0.0)
-    rendering_ms = _ms(rendering_s * 1000.0)
+    # Discovery: prefer trace observe+model phases when present; otherwise lookup quick_s + cold_s.
+    phase_discovery_s = _pos_float(phases.get("observe")) + _pos_float(phases.get("model"))
+    meta_discovery_s = _pos_float(meta.get("quick_s")) + _pos_float(meta.get("cold_s"))
+    discovery_ms = _ms((phase_discovery_s if phase_discovery_s > 0.0 else meta_discovery_s) * 1000.0)
 
-    execution_s = (
-        float(phases.get("act", 0.0) or 0.0)
-        + float(phases.get("replay", 0.0) or 0.0)
-        + float(meta.get("exact_replay_s", 0.0) or 0.0)
-        + float(meta.get("skill_replay_s", 0.0) or 0.0)
-    )
-    execution_ms = _ms(execution_s * 1000.0)
+    rendering_ms = _ms((_pos_float(phases.get("render")) + _pos_float(phases.get("settle"))) * 1000.0)
 
-    extraction_ms = _ms(float(phases.get("read", 0.0) or phases.get("extract", 0.0) or 0.0) * 1000.0)
-    verification_ms = _ms(float(phases.get("verify", 0.0) or 0.0) * 1000.0)
-    learn_ms = _ms((float(phases.get("learn", 0.0) or 0.0) + float(meta.get("learn_s", 0.0) or 0.0)) * 1000.0)
-    fallback_ms = _ms((float(phases.get("fallback", 0.0) or 0.0) + float(meta.get("fallback_s", 0.0) or 0.0)) * 1000.0)
+    # Execution: prefer trace act+replay phases when present; otherwise lookup replay timings.
+    phase_exec_s = _pos_float(phases.get("act")) + _pos_float(phases.get("replay"))
+    meta_exec_s = _pos_float(meta.get("exact_replay_s")) + _pos_float(meta.get("skill_replay_s"))
+    execution_ms = _ms((phase_exec_s if phase_exec_s > 0.0 else meta_exec_s) * 1000.0)
+
+    extraction_ms = _ms((_pos_float(phases.get("read")) + _pos_float(phases.get("extract"))) * 1000.0)
+    verification_ms = _ms(_pos_float(phases.get("verify")) * 1000.0)
+
+    # Synchronous in-request learning (`trace.phases["learn"]`) vs async post-answer background learning (`meta["learn_s"]`).
+    sync_learn_s = _pos_float(phases.get("learn"))
+    bg_learn_s = _pos_float(meta.get("learn_s")) if sync_learn_s == 0.0 else 0.0
+    learn_ms = _ms(sync_learn_s * 1000.0)
+    background_learn_ms = _ms(bg_learn_s * 1000.0)
+
+    # One authoritative source for fallback latency (never sum trace.phases["fallback"] and meta["fallback_s"]).
+    phase_fb_s = _pos_float(phases.get("fallback"))
+    meta_fb_s = _pos_float(meta.get("fallback_s"))
+    fallback_ms = _ms((phase_fb_s if phase_fb_s > 0.0 else meta_fb_s) * 1000.0)
 
     known_sum = (
         setup_ms + route_ms + open_ms + discovery_ms + rendering_ms
@@ -272,7 +290,7 @@ def extract_stage_timings_ms(
         total_ms = round(known_sum, 1)
     other_ms = round(max(0.0, total_ms - known_sum), 1)
 
-    return {
+    out = {
         "total_ms": total_ms,
         "setup_ms": setup_ms,
         "route_ms": route_ms,
@@ -286,6 +304,9 @@ def extract_stage_timings_ms(
         "fallback_ms": fallback_ms,
         "other_ms": other_ms,
     }
+    if background_learn_ms > 0.0:
+        out["background_learn_ms"] = background_learn_ms
+    return out
 
 
 def build_diagnostics(
@@ -298,6 +319,7 @@ def build_diagnostics(
     trace: Mapping[str, Any] | None = None,
     grade: str = "",
     ok: bool | None = None,
+    existing_stage_timings_ms: Mapping[str, float] | None = None,
 ) -> dict[str, Any]:
     """Construct the structured ``diagnostics`` dictionary for a CompassResult or benchmark row."""
     meta = metadata or {}
@@ -314,13 +336,43 @@ def build_diagnostics(
         used_fallback=used_fallback,
         replay_failed=meta.get("replay_failed"),
     )
-    stages = extract_stage_timings_ms(elapsed_s=elapsed_s, metadata=meta, trace=tr)
+    if existing_stage_timings_ms is not None:
+        stages = dict(existing_stage_timings_ms)
+    else:
+        stages = extract_stage_timings_ms(elapsed_s=elapsed_s, metadata=meta, trace=tr)
     return {
         "outcome": outcome,
         "failure_category": category,
         "failure_detail": detail,
         "stage_timings_ms": stages,
     }
+
+
+def regrade_diagnostics(
+    existing: Mapping[str, Any] | None,
+    *,
+    grade: str,
+    status: str = "",
+    source: str = "",
+    reason: str = "",
+    metadata: Mapping[str, Any] | None = None,
+    trace: Mapping[str, Any] | None = None,
+    elapsed_s: float = 0.0,
+) -> dict[str, Any]:
+    """Update outcome/failure classification with an external grade while preserving measured stage timings."""
+    timings = None
+    if isinstance(existing, Mapping) and isinstance(existing.get("stage_timings_ms"), Mapping):
+        timings = existing["stage_timings_ms"]
+    return build_diagnostics(
+        status=status,
+        source=source,
+        reason=reason,
+        elapsed_s=elapsed_s,
+        metadata=metadata,
+        trace=trace,
+        grade=grade,
+        existing_stage_timings_ms=timings,
+    )
 
 
 def _pct(vals: Sequence[float], p: float) -> float:
@@ -335,7 +387,7 @@ def aggregate_diagnostics(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Aggregate failure categories and stage-level latency stats across benchmark rows."""
     by_category: dict[str, int] = {}
     by_outcome: dict[str, int] = {}
-    stage_samples: dict[str, list[float]] = {k: [] for k in ("total_ms", *STAGE_KEYS)}
+    stage_samples: dict[str, list[float]] = {k: [] for k in ("total_ms", *STAGE_KEYS, "background_learn_ms")}
 
     for row in rows:
         diag = row.get("diagnostics") if isinstance(row.get("diagnostics"), Mapping) else None
@@ -386,6 +438,8 @@ def format_diagnostics_trace(diag: Mapping[str, Any]) -> str:
         branch = "└──" if idx == len(active) - 1 else "├──"
         label = k.removesuffix("_ms").replace("_", " ").capitalize()
         lines.append(f"{branch} {label:<18} {val:>8,.1f}ms")
+    if float(timings.get("background_learn_ms", 0.0)) > 0.0:
+        lines.append(f"Background learn:       {float(timings['background_learn_ms']):,.1f}ms (async, excluded from Total)")
     lines.append(f"Outcome: {diag.get('outcome') or 'unknown'}")
     if diag.get("failure_category"):
         detail = f" ({diag['failure_detail']})" if diag.get("failure_detail") else ""

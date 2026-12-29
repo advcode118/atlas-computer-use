@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "atlas"))
 from benchmarks.blind_v1.run_paired import _is_external_block, build_report  # noqa: E402
 from benchmarks.blind_v2.oracle import fetch_ground_truth, grade_answer  # noqa: E402
 from benchmarks.integrity import preflight_check  # noqa: E402
-from benchmarks.reproducibility import collect_reproducibility_metadata  # noqa: E402
+from benchmarks.reproducibility import collect_reproducibility_metadata, hash_evidence_files  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
 from compass.engine import Compass  # noqa: E402
 from compass.spend import SpendLedger  # noqa: E402
@@ -207,6 +207,7 @@ def main(argv: list[str] | None = None) -> None:
         cap_usd=args.cap_usd,
         require_api_key=True,
         require_browser=True,
+        require_browser_use=True,
         strict=True,
     )
     repro = collect_reproducibility_metadata(
@@ -252,6 +253,8 @@ def main(argv: list[str] | None = None) -> None:
             for f in futs:
                 all_rows.extend(f.result())
 
+    extra_ev = [out_jsonl, *sorted(out_dir.glob(f"learning_{stamp[:8]}*.jsonl"))]
+    repro["evidence_hashes"] = hash_evidence_files(None, extra_files=extra_ev)
     report = build_report(all_rows, manifest=manifest, ledger_summary=ledger.summary(), reproducibility=repro)
     out_summary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n=== BLIND_V2 SUMMARY ({out_summary}) ===")

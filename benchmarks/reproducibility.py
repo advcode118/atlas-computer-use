@@ -54,6 +54,32 @@ def file_sha256(path: Path | str | None) -> str | None:
     return h.hexdigest()
 
 
+def composite_files_sha256(paths: Sequence[Path | str], *, repo_root: Path | None = None) -> tuple[str | None, dict[str, str]]:
+    """Compute a deterministic composite SHA-256 and per-file hash map across one or more grader/workload files."""
+    per_file: dict[str, str] = {}
+    for raw in paths:
+        p = Path(raw).resolve()
+        digest = file_sha256(p)
+        if not digest:
+            continue
+        if repo_root is not None:
+            try:
+                key = p.relative_to(repo_root.resolve()).as_posix()
+            except ValueError:
+                key = p.as_posix()
+        else:
+            key = p.name
+        per_file[key] = digest
+    if not per_file:
+        return None, {}
+    if len(per_file) == 1:
+        return next(iter(per_file.values())), per_file
+    h = hashlib.sha256()
+    for k in sorted(per_file):
+        h.update(f"{k}:{per_file[k]}\n".encode("utf-8"))
+    return h.hexdigest(), per_file
+
+
 def _git(repo_root: Path, *args: str) -> tuple[int, bytes]:
     try:
         proc = subprocess.run(
@@ -143,7 +169,6 @@ def detect_browser_version() -> str:
         with sync_playwright() as p:
             exe = p.chromium.executable_path
             if exe and Path(exe).is_file():
-                # On Linux/macOS `--version` prints fast; on Windows Chromium ignores stdout, so check folder rev too.
                 parent_names = [part for part in Path(exe).parts if "chromium" in part.lower()]
                 if os.name != "nt":
                     proc = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=5, check=False)
@@ -157,21 +182,31 @@ def detect_browser_version() -> str:
     return "unavailable"
 
 
-def hash_evidence_files(evidence_dir: Path | str | None, *, patterns: Sequence[str] = ("*.json", "*.html")) -> dict[str, Any]:
-    """Hash saved traces/evidence files deterministically for tamper-evident reproducibility."""
-    if evidence_dir is None:
-        return {"count": 0, "bundle_sha256": None, "files": {}}
-    root = Path(evidence_dir)
-    if not root.is_dir():
-        return {"count": 0, "bundle_sha256": None, "files": {}}
+def hash_evidence_files(
+    evidence_dir: Path | str | None,
+    *,
+    patterns: Sequence[str] = ("*.json", "*.jsonl", "*.html"),
+    extra_files: Sequence[Path | str] = (),
+) -> dict[str, Any]:
+    """Hash saved traces/evidence/rows files deterministically for tamper-evident reproducibility."""
     files: dict[str, str] = {}
-    for pat in patterns:
-        for p in sorted(root.rglob(pat)):
-            if p.is_file():
-                rel = p.relative_to(root).as_posix()
-                digest = file_sha256(p)
-                if digest:
-                    files[rel] = digest
+    if evidence_dir is not None:
+        root = Path(evidence_dir)
+        if root.is_dir():
+            for pat in patterns:
+                for p in sorted(root.rglob(pat)):
+                    if p.is_file():
+                        rel = p.relative_to(root).as_posix()
+                        digest = file_sha256(p)
+                        if digest:
+                            files[rel] = digest
+    for extra in extra_files:
+        p = Path(extra)
+        if p.is_file():
+            digest = file_sha256(p)
+            if digest:
+                files[p.name] = digest
+
     bundle = hashlib.sha256()
     for rel in sorted(files):
         bundle.update(f"{rel}:{files[rel]}\n".encode("utf-8"))
@@ -190,13 +225,19 @@ def collect_reproducibility_metadata(
     effort: str | None = None,
     workload_path: Path | str | None = None,
     grader_path: Path | str | None = None,
+    grader_paths: Sequence[Path | str] | None = None,
     configuration: Mapping[str, Any] | None = None,
     execution_budgets: Mapping[str, Any] | None = None,
     evidence_dir: Path | str | None = None,
+    extra_evidence_files: Sequence[Path | str] = (),
     detect_browser: bool = False,
 ) -> dict[str, Any]:
     """Collect the full reproducibility envelope for a benchmark run."""
-    tree = working_tree_fingerprint(repo_root)
+    root = Path(repo_root).resolve()
+    tree = working_tree_fingerprint(root)
+    g_paths: list[Path | str] = list(grader_paths) if grader_paths else ([grader_path] if grader_path else [])
+    grader_ver, grader_hashes = composite_files_sha256(g_paths, repo_root=root)
+
     return {
         "schema_version": SCHEMA_VERSION,
         "captured_utc": datetime.now(timezone.utc).isoformat(),
@@ -208,8 +249,10 @@ def collect_reproducibility_metadata(
         "effort": effort,
         "workload_path": str(workload_path) if workload_path else None,
         "workload_hash": file_sha256(workload_path),
-        "grader_path": str(grader_path) if grader_path else None,
-        "grader_version": file_sha256(grader_path),
+        "grader_path": str(grader_path) if grader_path else (str(g_paths[0]) if g_paths else None),
+        "grader_paths": [str(p) for p in g_paths],
+        "grader_version": grader_ver,
+        "grader_hashes": grader_hashes,
         "configuration": dict(configuration or {}),
         "execution_budgets": dict(execution_budgets or {}),
         "environment": {
@@ -218,7 +261,7 @@ def collect_reproducibility_metadata(
             "python_version": sys.version.split()[0],
             "cpu_count": os.cpu_count(),
         },
-        "evidence_hashes": hash_evidence_files(evidence_dir),
+        "evidence_hashes": hash_evidence_files(evidence_dir, extra_files=extra_evidence_files),
     }
 
 
