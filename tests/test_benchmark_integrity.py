@@ -909,6 +909,17 @@ def test_conflicting_call_counters_and_missing_answer_or_expected_fail_closed(tm
     out_upper = _write_pair(c_rows, b_upper_grade)
     assert out_upper["valid"] is False and out_upper["publishable"] is False
 
+    # Round-6 P0: expected values that normalize to empty (False, 0, "...") must fail closed.
+    for bad_exp in (False, 0, "..."):
+        b_bad_exp = [{**r, "expected": bad_exp} for r in b_rows]
+        out_bad_exp = _write_pair(c_rows, b_bad_exp)
+        assert out_bad_exp["valid"] is False and out_bad_exp["publishable"] is False
+
+    # Round-6 P1: unknown lowercase status ("verifed") must fail closed (cannot drop G5 coverage to 0%).
+    c_typo_status = [{**r, "status": "verifed"} for r in c_rows]
+    out_typo = _write_pair(c_typo_status, b_rows)
+    assert out_typo["valid"] is False and out_typo["publishable"] is False
+
 
 def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_standalone_summary(
     tmp_path: Path,
@@ -959,7 +970,19 @@ def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_s
     assert vj_miss["valid"] is False and vj_miss["publishable"] is False
     assert vs_miss["valid"] is False and vs_miss["publishable"] is False
 
-    # 3. Standalone summary (no companion JSONL) with inconsistent completed_rows OR missing evidence_hashes fails!
+    # 2b. Round-6 P1: setting listed learning file SHA-256 to None or "" must fail BOTH .jsonl and .summary.json!
+    learning_path.write_text('{"task": "t1", "learn_s": 999.0}\n', encoding="utf-8")
+    for bad_digest in (None, ""):
+        tampered_sum = json.loads(json.dumps(summary))
+        tampered_sum["reproducibility"]["evidence_hashes"]["files"][learning_path.name] = bad_digest
+        summary_path.write_text(json.dumps(tampered_sum), encoding="utf-8")
+        vj_bad_sha = validate_report_file(jsonl_path)
+        vs_bad_sha = validate_report_file(summary_path)
+        assert vj_bad_sha["valid"] is False and vj_bad_sha["publishable"] is False
+        assert vs_bad_sha["valid"] is False and vs_bad_sha["publishable"] is False
+
+    # 3. Standalone summary (no companion JSONL) with inconsistent completed_rows, impossible n > total_attempted,
+    #    or missing evidence_hashes fails!
     standalone = tmp_path / "only.summary.json"
     bad_summary = json.loads(json.dumps(summary))
     bad_summary["reproducibility"].pop("evidence_hashes", None)
@@ -969,6 +992,17 @@ def test_blind_v3_oracle_exclusion_roundtrip_and_missing_learning_evidence_and_s
     assert v_standalone_bad["completed"] is False
     assert v_standalone_bad["valid"] is False
     assert v_standalone_bad["publishable"] is False
+
+    # Impossible standalone counts: n=401 > total_attempted=400 must fail completed/valid/publishable!
+    imp_summary = json.loads(json.dumps(summary))
+    imp_summary["reproducibility"].pop("evidence_hashes", None)
+    imp_summary["overall"]["compass"]["n"] = 401
+    imp_summary["overall"]["browser_use"]["n"] = 401
+    standalone.write_text(json.dumps(imp_summary), encoding="utf-8")
+    v_standalone_imp = validate_report_file(standalone)
+    assert v_standalone_imp["completed"] is False
+    assert v_standalone_imp["valid"] is False
+    assert v_standalone_imp["publishable"] is False
 
     # Standalone summary with matching completed_rows but NO evidence_hashes is still NOT publishable.
     bad_summary["reproducibility"]["completed_rows"] = 800

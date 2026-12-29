@@ -20,6 +20,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -290,6 +291,50 @@ def classify_row_outcome(row: Mapping[str, Any], *, arm_name: str = "") -> str:
     return "genuine_abstention"
 
 
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+_VALID_GRADES = frozenset({"correct", "wrong", "unsure", "oracle_error", "blocked_external"})
+
+_VALID_STATUSES = frozenset({
+    "verified",
+    "completed",
+    "fallback",
+    "unsure",
+    "answer",
+    "abstained",
+    "error",
+    "timeout",
+    "blocked",
+    "approval_required",
+    "invalid_run",
+})
+
+
+def _norm_expected(val: Any) -> str:
+    """Match ``benchmarks/actions_v1/run.py::_norm`` strictly so unusable expected values fail closed."""
+    if not isinstance(val, str):
+        return ""
+    s = unicodedata.normalize("NFKC", val).casefold()
+    s = re.sub(r"[\u2018\u2019`]", "'", s)
+    s = re.sub(r"[\u201c\u201d]", '"', s)
+    return re.sub(r"\s+", " ", s).strip(" .\"'")
+
+
+def _check_sha256_digest(label: str, want_sha: Any, actual_path: Path) -> str | None:
+    if not actual_path.is_file():
+        return f"listed evidence artifact missing: {label}"
+    if not isinstance(want_sha, str) or not _SHA256_HEX_RE.fullmatch(want_sha.strip().lower()):
+        return f"{label}: missing or malformed sha256 digest in evidence_hashes ({want_sha!r})"
+    want_norm = want_sha.strip().lower()
+    actual_sha = hashlib.sha256(actual_path.read_bytes()).hexdigest()
+    if actual_sha != want_norm:
+        return (
+            f"{label}: sha256 mismatch against reproducibility evidence_hashes "
+            f"(expected {want_norm[:12]}, got {actual_sha[:12]})"
+        )
+    return None
+
+
 def verify_directory_artifact_integrity(
     dir_path: Path,
     *,
@@ -313,18 +358,13 @@ def verify_directory_artifact_integrity(
     ev = meta.get("evidence_hashes")
     if isinstance(ev, Mapping):
         ev_files = ev.get("files")
-        if isinstance(ev_files, Mapping) and rows_path.name in ev_files:
-            want_sha = str(ev_files[rows_path.name] or "").strip().lower()
-            actual_sha = hashlib.sha256(rows_path.read_bytes()).hexdigest() if rows_path.is_file() else ""
-            if want_sha and actual_sha != want_sha:
-                errors.append(
-                    f"{label}: {rows_path.name} sha256 mismatch against metadata evidence_hashes "
-                    f"(expected {want_sha[:12]}, got {actual_sha[:12]})"
-                )
+        if isinstance(ev_files, Mapping):
+            for fname, want_sha in ev_files.items():
+                fp = rows_path if str(fname) == rows_path.name else (dir_path / str(fname))
+                err = _check_sha256_digest(f"{label}/{fname}", want_sha, fp)
+                if err:
+                    errors.append(err)
     return errors
-
-
-_VALID_GRADES = frozenset({"correct", "wrong", "unsure", "oracle_error", "blocked_external"})
 
 
 def _audit_arm_rows(
@@ -392,10 +432,8 @@ def _audit_arm_rows(
         source = str(row.get("source") or "").strip().lower()
         raw_status = row.get("status")
         has_raw_status = raw_status is not None and raw_status != ""
-        status_noncanonical = has_raw_status and (
-            not isinstance(raw_status, str) or raw_status != raw_status.strip().lower()
-        )
-        status = raw_status if (isinstance(raw_status, str) and not status_noncanonical) else ""
+        has_canonical_status = isinstance(raw_status, str) and raw_status in _VALID_STATUSES
+        status = raw_status if has_canonical_status else ""
         raw_grade = row.get("grade")
         has_raw_grade = raw_grade is not None and raw_grade != ""
         has_canonical_grade = isinstance(raw_grade, str) and raw_grade in _VALID_GRADES
@@ -403,15 +441,8 @@ def _audit_arm_rows(
         ev_sha = str(row.get("evidence_sha256") or "").strip().lower()
 
         raw_expected = row.get("expected")
-        has_usable_expected = (
-            "expected" in row
-            and raw_expected is not None
-            and (
-                bool(raw_expected.strip())
-                if isinstance(raw_expected, str)
-                else (bool(raw_expected) if isinstance(raw_expected, (list, dict)) else True)
-            )
-        )
+        has_raw_expected = "expected" in row and raw_expected is not None
+        has_usable_expected = has_raw_expected and bool(_norm_expected(raw_expected))
 
         timing_state = _row_timing_status(row, required_field=required_timing_field)
         cost_state = _row_cost_status(row, require_cost=require_cost)
@@ -421,15 +452,16 @@ def _audit_arm_rows(
             (require_status and not has_raw_status)
             or (require_grade and not has_raw_grade)
             or (require_answer_field and "answer" not in row)
-            or (require_expected_field and not has_usable_expected)
+            or (require_expected_field and not has_raw_expected)
             or (not has_status_or_grade)
             or timing_state == "missing"
             or cost_state == "missing"
         ):
             missing_telemetry_rows.append(key_label)
         if (
-            status_noncanonical
+            (has_raw_status and not has_canonical_status)
             or (has_raw_grade and not has_canonical_grade)
+            or (require_expected_field and has_raw_expected and not has_usable_expected)
             or timing_state == "invalid"
             or cost_state == "invalid"
             or calls_malformed
@@ -1011,7 +1043,7 @@ def validate_compass_first_report(
 
 
 def _verify_listed_evidence_files(base_dir: Path, repro: Mapping[str, Any] | None) -> list[str]:
-    """Verify EVERY file listed in ``repro['evidence_hashes']['files']`` exists and matches its SHA-256."""
+    """Verify EVERY file listed in ``repro['evidence_hashes']['files']`` exists and has a valid matching SHA-256."""
     errors: list[str] = []
     if not isinstance(repro, Mapping) or not isinstance(repro.get("evidence_hashes"), Mapping):
         return errors
@@ -1019,16 +1051,9 @@ def _verify_listed_evidence_files(base_dir: Path, repro: Mapping[str, Any] | Non
     if not isinstance(ev_files, Mapping):
         return errors
     for fname, want_sha in ev_files.items():
-        fp = base_dir / str(fname)
-        if not fp.is_file():
-            errors.append(f"listed evidence artifact missing: {fname}")
-        elif want_sha:
-            actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
-            if actual_sha != str(want_sha).strip().lower():
-                errors.append(
-                    f"{fname}: sha256 mismatch against reproducibility evidence_hashes "
-                    f"(expected {str(want_sha)[:12]}, got {actual_sha[:12]})"
-                )
+        err = _check_sha256_digest(str(fname), want_sha, base_dir / str(fname))
+        if err:
+            errors.append(err)
     return errors
 
 
@@ -1238,23 +1263,73 @@ def validate_report_file(path: Path | str) -> dict[str, Any]:
         if overall:
             c_sum = overall.get("compass") if isinstance(overall.get("compass"), Mapping) else {}
             b_sum = overall.get("browser_use") if isinstance(overall.get("browser_use"), Mapping) else {}
-            c_n = parse_nonneg_int(c_sum.get("n")) or 0
-            b_n = parse_nonneg_int(b_sum.get("n")) or 0
-            c_tot_sum = parse_nonneg_int(c_sum.get("total_attempted"))
-            if c_tot_sum is None:
-                c_tot_sum = c_n
-            b_tot_sum = parse_nonneg_int(b_sum.get("total_attempted"))
-            if b_tot_sum is None:
-                b_tot_sum = b_n
+            c_n = parse_nonneg_int(c_sum.get("n"))
+            b_n = parse_nonneg_int(b_sum.get("n"))
+            if c_n is None or b_n is None:
+                msg = f"malformed overall task counts (compass={c_sum.get('n')!r}, browser_use={b_sum.get('n')!r})"
+                comp_reasons.append(msg)
+                val_reasons.append(msg)
+            else:
+                if c_n == 0 or b_n == 0:
+                    val_reasons.append(f"zero graded tasks in overall summary (compass={c_n}, browser_use={b_n})")
+                if c_n != b_n:
+                    val_reasons.append(f"arm count mismatch in overall summary (compass={c_n}, browser_use={b_n})")
+                if c_n == 0 or c_n != b_n:
+                    comp_reasons.append(f"incomplete overall summary counts (compass={c_n}, browser_use={b_n})")
+
+            for arm_label, arm_sum, arm_n in (("compass", c_sum, c_n), ("browser_use", b_sum, b_n)):
+                if "total_attempted" in arm_sum and arm_sum.get("total_attempted") is not None:
+                    tot_v = parse_nonneg_int(arm_sum.get("total_attempted"))
+                    if tot_v is None:
+                        msg = f"malformed {arm_label}.total_attempted={arm_sum.get('total_attempted')!r}"
+                        comp_reasons.append(msg)
+                        val_reasons.append(msg)
+                    elif arm_n is not None and arm_n > tot_v:
+                        msg = f"impossible {arm_label} summary counts: n={arm_n} > total_attempted={tot_v}"
+                        comp_reasons.append(msg)
+                        val_reasons.append(msg)
+                    if arm_label == "compass":
+                        c_tot_sum = tot_v
+                    else:
+                        b_tot_sum = tot_v
+                else:
+                    if arm_label == "compass":
+                        c_tot_sum = arm_n
+                    else:
+                        b_tot_sum = arm_n
+
+                if "blocked_external" in arm_sum and arm_sum.get("blocked_external") is not None:
+                    blk_v = parse_nonneg_int(arm_sum.get("blocked_external"))
+                    tot_cur = c_tot_sum if arm_label == "compass" else b_tot_sum
+                    if blk_v is None:
+                        val_reasons.append(f"malformed {arm_label}.blocked_external={arm_sum.get('blocked_external')!r}")
+                    elif arm_n is not None and tot_cur is not None and (arm_n + blk_v) != tot_cur:
+                        msg = (
+                            f"inconsistent {arm_label} summary counts: "
+                            f"n ({arm_n}) + blocked_external ({blk_v}) != total_attempted ({tot_cur})"
+                        )
+                        comp_reasons.append(msg)
+                        val_reasons.append(msg)
+
+                if all(k in arm_sum for k in ("correct", "wrong", "unsure")):
+                    ok_v = parse_nonneg_int(arm_sum.get("correct"))
+                    wr_v = parse_nonneg_int(arm_sum.get("wrong"))
+                    un_v = parse_nonneg_int(arm_sum.get("unsure"))
+                    if ok_v is None or wr_v is None or un_v is None:
+                        val_reasons.append(f"malformed {arm_label} outcome breakdown")
+                    elif arm_n is not None and (ok_v + wr_v + un_v) != arm_n:
+                        val_reasons.append(
+                            f"inconsistent {arm_label} outcome breakdown: {ok_v}+{wr_v}+{un_v} != n ({arm_n})"
+                        )
+
+            if c_tot_sum is not None and b_tot_sum is not None and c_tot_sum != b_tot_sum:
+                msg = f"arm total_attempted mismatch in overall summary (compass={c_tot_sum}, browser_use={b_tot_sum})"
+                comp_reasons.append(msg)
+                val_reasons.append(msg)
+
             b_calls = parse_nonneg_int(b_sum.get("model_calls"))
-            if c_n == 0 or b_n == 0:
-                val_reasons.append(f"zero graded tasks in overall summary (compass={c_n}, browser_use={b_n})")
-            if c_n != b_n:
-                val_reasons.append(f"arm count mismatch in overall summary (compass={c_n}, browser_use={b_n})")
-            if b_calls == 0 and b_n > 0:
+            if b_calls == 0 and (b_n or 0) > 0:
                 val_reasons.append(f"model-driven baseline browser_use recorded 0 model calls across {b_n} tasks")
-            if c_n == 0 or c_n != b_n:
-                comp_reasons.append(f"incomplete overall summary counts (compass={c_n}, browser_use={b_n})")
 
         if repro_obj is not None:
             comp_meta = repro_obj.get("completed_rows")
