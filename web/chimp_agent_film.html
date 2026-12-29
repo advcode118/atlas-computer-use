@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Opus does the chimp test with Compass</title>
+<style>
+@font-face { font-family: Geist; src: url(public/geist.woff2) format("woff2"); font-weight: 100 900 }
+* { box-sizing: border-box; margin: 0 }
+body { width: 1920px; height: 1080px; overflow: hidden; background: #090909; color: #f8f8f8; font-family: Geist, Arial, sans-serif }
+#open { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center }
+#open p { width: 1240px; padding: 44px 56px; border-radius: 34px; background: #1b1b1d; font-size: 60px; line-height: 1.28; letter-spacing: -.025em; font-weight: 480 }
+#open span { margin-top: 34px; font-size: 28px; color: #b6b6ba }
+#film { position: absolute; inset: 0 }
+#shot { position: absolute; left: 568px; top: 72px; width: 1280px; height: 588px; border-radius: 14px; overflow: hidden }
+#shot canvas { display: block }
+#chat { position: absolute; left: 72px; top: 72px; width: 456px; height: 936px; display: flex; flex-direction: column }
+#ask { background: #1b1b1d; border-radius: 20px; padding: 20px 24px; font-size: 25px; line-height: 1.4 }
+#who { display: flex; justify-content: space-between; margin: 26px 0 14px; font-size: 24px; color: #b6b6ba }
+#who b { color: #f8f8f8; font-weight: 580 }
+#log { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; -webkit-mask-image: linear-gradient(#0000, #000 90px) }
+#log.few { justify-content: flex-start; -webkit-mask-image: none }
+#log div { flex: none; padding: 9px 0; font-size: 24px; line-height: 1.42; overflow-wrap: anywhere; white-space: pre-line }
+#log .do { color: #a3b7d1; font-size: 22px; font-variant-numeric: tabular-nums }
+#log .do b { color: #ff9f70; font-weight: 560 }
+#foot { position: absolute; left: 568px; width: 1280px; top: 682px; display: flex; justify-content: space-between; font-size: 24px; color: #b6b6ba; font-variant-numeric: tabular-nums }
+#speed { color: #f8f8f8; font-weight: 560 }
+#count { position: absolute; left: 568px; top: 762px; color: #ff773e; font-size: 210px; font-weight: 650; letter-spacing: -.055em; line-height: .86; font-variant-numeric: tabular-nums }
+#label { position: absolute; left: 840px; top: 782px; font-size: 36px; font-weight: 560; letter-spacing: -.02em; line-height: 1.25 }
+#label small { display: block; font-size: 25px; font-weight: 400; letter-spacing: 0; color: #b6b6ba; margin-top: 10px; line-height: 1.4; max-width: 1000px }
+#bar { position: absolute; left: 568px; width: 1280px; top: 966px; display: grid; grid-template-columns: repeat(37, 1fr); gap: 5px }
+#ends { position: absolute; left: 568px; width: 1280px; top: 1008px; display: flex; justify-content: space-between; font-size: 22px; color: #b6b6ba }
+#bar i { height: 32px; border-radius: 5px; background: #222224 }
+#bar i.on { background: #ff773e } #bar i.miss { background: #a3b7d1 } #bar i.now { background: #6e3b25 }
+</style>
+<div id="open"><p id="typed"></p><span>Claude Code with Opus 5.6, and Compass connected</span></div>
+<div id="film">
+  <div id="chat"><div id="ask"></div><div id="who"><b>Opus 5.6</b><span id="state"></span></div><div id="log"></div></div>
+  <div id="shot"><canvas width="1280" height="588"></canvas></div>
+  <div id="foot"><span id="clock"></span><span id="speed"></span></div>
+  <div id="count"></div><div id="label"></div><div id="bar"></div><div id="ends"><span>4 numbers</span><span>40, the whole board</span></div>
+</div>
+<script>
+// draw(t) shows the film at second t, from what was recorded: frames, input events, and the agent's own messages and calls
+let F, R
+const $ = s => document.querySelector(s), ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), cache = new Map()
+const last = (a, t, f = x => x) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; f(a[m]) <= t ? lo = m + 1 : hi = m } return lo - 1 }
+async function pic(i) {
+  if (!cache.has(i)) {
+    if (cache.size > 60) cache.delete(cache.keys().next().value)
+    const m = new Image(); m.src = `${F.runs}/${String(i).padStart(5, '0')}.jpg`; cache.set(i, m.decode().then(() => m))
+  }
+  return cache.get(i)
+}
+function setup(film) { F = film; R = film.data.chimp; $('#ask').textContent = F.prompt; $('#bar').innerHTML = '<i></i>'.repeat(37) }
+async function paint(t, slow) {
+  const cv = $('#shot canvas'), g = cv.getContext('2d'), n = last(R.inputs, t, e => e[0])
+  g.drawImage(await pic(Math.max(0, last(R.times, t))), 0, 0)
+  for (let i = n; i >= 0 && t - R.inputs[i][0] < .45 * slow; i--) {
+    const [at, kind, x, y] = R.inputs[i]; if (kind !== 'mousedown') continue
+    const a = (t - at) / (.45 * slow)
+    g.beginPath(); g.arc(x, y, 8 + 34 * ease(a), 0, 7); g.strokeStyle = `rgba(255,150,80,${1 - a})`; g.lineWidth = 5; g.stroke()
+  }
+  if (n >= 0) {
+    g.save(); g.translate(R.inputs[n][2], R.inputs[n][3]); g.scale(1.35, 1.35); g.beginPath()
+    for (const [a, b] of [[0, 0], [0, 19], [4.6, 15], [7.6, 22], [10.8, 20.6], [7.8, 13.8], [13.8, 13.6]]) g.lineTo(a, b)
+    g.closePath(); g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 1.7; g.fill(); g.stroke(); g.restore()
+  }
+}
+async function draw(t) {
+  const hero = F.plan.heroes[0], opening = t < hero.start
+  $('#open').style.display = opening ? '' : 'none'; $('#film').style.display = opening ? 'none' : ''
+  if (opening) { $('#typed').textContent = F.prompt.slice(0, Math.round(F.prompt.length * Math.min(1, t / 2.1))) || ' '; return }
+  const at = t - hero.start
+  let piece = hero.pieces[0], used = 0
+  for (const p of hero.pieces) { piece = p; if (at < used + p.d || p === hero.pieces.at(-1)) break; used += p.d }
+  const T = Math.min(piece.from + (at - used) * piece.speed, piece.to)
+  await paint(T, piece.speed)
+  const said = F.said.slice(0, last(F.said, T, e => e.t) + 1), log = $('#log')
+  log.className = ''; log.innerHTML = ''
+  for (const e of said.slice(-26)) { const d = document.createElement('div'); d.className = e.kind; if (e.kind === 'do') { const b = document.createElement('b'); b.textContent = e.tool + ' '; d.append(b, e.text) } else d.textContent = e.text; log.append(d) }
+  if ([...log.children].reduce((h, d) => h + d.offsetHeight, 0) <= log.clientHeight) log.className = 'few'
+  const done = at >= hero.reveal, b = last(F.boards, T, e => e.t), won = F.boards.slice(0, b + 1).filter(e => e.kind === 'cleared')
+  const now = F.boards[b], best = won.length ? won.at(-1).n : 0
+  $('#state').textContent = done || piece.speed > 4 ? '' : F.busy.some(([a, z]) => a <= T && T < z) ? 'Compass is clicking' : 'Opus is deciding'
+  const s = Math.floor(Math.max(0, T)); $('#clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} since the prompt`
+  $('#speed').textContent = piece.label; $('#count').textContent = best
+  $('#label').innerHTML = 'numbers in order<small></small>'; $('#label small').textContent = done ? F.fine : 'They are hidden after the first click. Opus goes by the list of squares Compass gave it before that.'
+  document.querySelectorAll('#bar i').forEach((e, i) => {
+    const n = i + 4; e.className = won.some(w => w.n === n) ? 'on' : F.boards.slice(0, b + 1).some(w => w.kind === 'missed' && w.n === n) ? 'miss' : now && now.kind === 'board' && now.n === n ? 'now' : ''
+  })
+}
+</script>

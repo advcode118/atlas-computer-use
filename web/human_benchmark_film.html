@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Compass plays Human Benchmark</title>
+<style>
+@font-face { font-family: Geist; src: url(public/geist.woff2) format("woff2"); font-weight: 100 900 }
+* { box-sizing: border-box; margin: 0 }
+body { width: 1920px; height: 1080px; overflow: hidden; background: #090909; color: #f8f8f8; font-family: Geist, Arial, sans-serif }
+#stage, .scene { position: absolute; inset: 0 }
+.shot { position: absolute; overflow: hidden; background: #2b87d1 }
+.shot canvas { display: block; width: 100%; height: 100% }
+#title { display: grid; place-content: center; justify-items: center; background: radial-gradient(ellipse 75% 70% at 50% 50%, #090909eb 34%, #0909097a 100%) }
+#title img { width: 132px; height: 132px }
+#title h1 { font-size: 118px; font-weight: 640; letter-spacing: -.045em; line-height: 1.04; text-align: center; margin-top: 34px }
+#title p, #end p { font-size: 32px; color: #c9c9cd; margin-top: 28px; text-align: center; line-height: 1.45 }
+#hero .shot { left: 568px; top: 226px; width: 1280px; height: 588px; border-radius: 14px }
+#side { position: absolute; left: 72px; top: 226px; width: 452px; height: 588px; display: flex; flex-direction: column }
+#name { font-size: 44px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1 }
+#what { font-size: 25px; line-height: 1.42; color: #b6b6ba; margin-top: 16px }
+#score { margin-top: auto; color: #ff773e; font-weight: 650; font-size: 168px; letter-spacing: -.045em; line-height: .9; white-space: nowrap; font-variant-numeric: tabular-nums; transform-origin: 0 100% }
+#unit { font-size: 32px; font-weight: 520; margin-top: 20px }
+#human { font-size: 25px; color: #a3b7d1; margin-top: 8px; min-height: 36px }
+#foot { position: absolute; left: 568px; right: 72px; top: 838px; display: flex; justify-content: space-between; font-size: 24px; color: #b6b6ba }
+#speed { color: #f8f8f8; font-weight: 560 }
+#bar { position: absolute; left: 72px; right: 72px; bottom: 74px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 12px }
+#bar i { height: 5px; border-radius: 3px; background: #292929; overflow: hidden }
+#bar b { display: block; height: 100%; background: #ff773e }
+#board .shot { border-radius: 12px }
+.cap { position: absolute; display: flex; align-items: baseline; justify-content: space-between; font-size: 25px; font-weight: 540 }
+.cap b { color: #ff773e; font-size: 33px; font-weight: 650; letter-spacing: -.035em }
+#end { position: absolute; left: 72px; right: 72px; bottom: 62px }
+#end p { text-align: left; font-size: 25px; margin: 0; color: #b6b6ba }
+#lead { position: absolute; left: 72px; top: 62px; display: flex; align-items: center; gap: 20px; font-size: 50px; font-weight: 630; letter-spacing: -.04em }
+#lead img { width: 58px }
+</style>
+<div id="stage">
+  <div class="scene" id="board"></div>
+  <div class="scene" id="title"><img src="public/compass.svg" alt=""><h1>Compass plays<br>Human Benchmark</h1><p>The real site, a real browser, and no AI model running while it plays</p></div>
+  <div class="scene" id="hero">
+    <div class="shot"><canvas width="1280" height="588"></canvas></div>
+    <div id="side"><div id="name"></div><div id="what"></div><div id="score"></div><div id="unit"></div><div id="human"></div></div>
+    <div id="foot"><span id="how"></span><span id="speed"></span></div>
+    <div id="bar"></div>
+  </div>
+  <div id="lead"><img src="public/compass.svg" alt=""><span>Compass plays Human Benchmark</span></div>
+  <div id="end"><p id="fine"></p></div>
+</div>
+<script>
+// draw(t) shows the film at second t. Everything on screen comes from the recorded runs: frames, their times, the input events.
+let F, runs = {}
+const $ = s => document.querySelector(s), show = (s, on, a = 1) => { const e = $(s); e.style.display = on ? '' : 'none'; e.style.opacity = a }
+const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), cache = new Map()
+async function pic(test, i) {
+  const key = test + i
+  if (!cache.has(key)) {
+    if (cache.size > 90) cache.delete(cache.keys().next().value)
+    const m = new Image(); m.src = `${F.runs}/${test}/${String(i).padStart(5, '0')}.jpg`; cache.set(key, m.decode().then(() => m))
+  }
+  return cache.get(key)
+}
+const last = (a, t, f = x => x) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; f(a[m]) <= t ? lo = m + 1 : hi = m } return lo - 1 }
+async function paint(cv, test, t, crop, dim = 0) {
+  const g = cv.getContext('2d'), r = runs[test], [x, y, w, h] = crop, k = cv.width / w
+  g.drawImage(await pic(test, Math.max(0, last(r.times, t))), x, y, w, h, 0, 0, cv.width, cv.height)
+  const n = last(r.inputs, t, e => e[0])
+  // rings where the real clicks landed, then the pointer where the page last saw it
+  for (let i = n; i >= 0 && t - r.inputs[i][0] < .45 * F.slow; i--) {
+    const [at, kind, cx, cy] = r.inputs[i]; if (kind !== 'mousedown') continue
+    const a = (t - at) / (.45 * F.slow)
+    g.beginPath(); g.arc((cx - x) * k, (cy - y) * k, (8 + 34 * ease(a)) * Math.max(k, .55), 0, 7); g.strokeStyle = `rgba(255,150,80,${1 - a})`; g.lineWidth = 5 * Math.max(k, .5); g.stroke()
+  }
+  let p = n; while (p >= 0 && r.inputs[p][2] == null) p--
+  if (p >= 0) {
+    const s = Math.max(1.35 * k, .8); g.save(); g.translate((r.inputs[p][2] - x) * k, (r.inputs[p][3] - y) * k); g.scale(s, s)
+    g.beginPath(); for (const [a, b] of [[0, 0], [0, 19], [4.6, 15], [7.6, 22], [10.8, 20.6], [7.8, 13.8], [13.8, 13.6]]) g.lineTo(a, b)
+    g.closePath(); g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 1.7; g.fill(); g.stroke(); g.restore()
+  }
+  if (dim) { g.fillStyle = `rgba(9,9,9,${dim})`; g.fillRect(0, 0, cv.width, cv.height) }
+}
+function setup(film) {
+  F = film; runs = film.data; F.slow = 1
+  F.tests.forEach((s, i) => {
+    const c = i % 4, r = i >> 2, W = 420, H = 236, L = 72 + c * (W + 32), T = 192 + r * 368
+    $('#board').insertAdjacentHTML('beforeend', `<div class="shot" style="left:${L}px;top:${T}px;width:${W}px;height:${H}px"><canvas width="${W}" height="${H}"></canvas></div>
+      <div class="cap" style="left:${L}px;top:${T + H + 12}px;width:${W}px"><span>${s.name}</span><b>${(u => u.startsWith(' ') ? s.score + u : u + s.score)(F.board[s.id] || '')}</b></div>`)
+    $('#bar').insertAdjacentHTML('beforeend', '<i><b></b></i>')
+  })
+  $('#fine').textContent = film.fine
+}
+async function draw(t) {
+  const { title, heroes, board } = F.plan, tiles = [...document.querySelectorAll('#board canvas')]
+  const inTitle = t < title.end, inBoard = t >= board.start, hero = heroes.findLast(h => t >= h.start)
+  show('#title', inTitle, ease((t - title.words) / .5) * (1 - ease((t - title.end + .3) / .3))); show('#board', inTitle || inBoard)
+  show('#hero', !inTitle && !inBoard); show('#end', inBoard, ease((t - board.start - .9) / .6)); show('#lead', inBoard, ease((t - board.start) / .5))
+  document.querySelectorAll('.cap').forEach((c, i) => c.style.opacity = inBoard ? ease((t - board.start - .1 * i) / .4) : 0)
+  $('#board').style.transform = inTitle ? 'translateY(42px)' : ''
+  if (inTitle || inBoard) {
+    F.slow = 1
+    await Promise.all(tiles.map((cv, i) => { const s = F.tests[i], T = inTitle ? s.teaser + t : s.finale + (t - board.start); return paint(cv, s.id, Math.min(T, runs[s.id].s), [160, 48, 960, 540]) }))
+    return
+  }
+  const i = heroes.indexOf(hero), s = F.tests[i], at = t - hero.start
+  let piece = hero.pieces[0], used = 0
+  for (const p of hero.pieces) { piece = p; if (at < used + p.d || p === hero.pieces.at(-1)) break; used += p.d }
+  const T = Math.min(piece.from + (at - used) * piece.speed, piece.to)
+  F.slow = Math.max(1, piece.speed)
+  await paint($('#hero canvas'), s.id, T, [0, 0, 1280, 588])
+  const done = ease((at - hero.reveal) / .35), a = ease(at / .3)
+  $('#name').textContent = s.name; $('#what').textContent = s.what; $('#how').textContent = s.how; $('#speed').textContent = piece.label
+  $('#score').textContent = s.score; $('#unit').textContent = s.unit; $('#human').textContent = s.human || ''
+  $('#side').style.opacity = a
+  for (const id of ['#score', '#unit', '#human']) $(id).style.opacity = done
+  $('#score').style.transform = `scale(${.86 + .14 * done})`; $('#score').style.fontSize = s.score.length > 4 ? '148px' : '168px'
+  document.querySelectorAll('#bar b').forEach((b, n) => b.style.width = n < i ? '100%' : n > i ? '0' : `${100 * at / hero.d}%`)
+}
+</script>
