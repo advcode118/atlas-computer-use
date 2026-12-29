@@ -1,0 +1,324 @@
+{
+ "blind": [
+  {
+   "id": "o1_growth_01",
+   "family": "o1_growth",
+   "role": "learn",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "task": "Use the calculator at https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator: how much does an initial investment of $5,000 grow to in 10 years at an estimated interest rate of 6%, compounded annually, with no monthly contribution? Answer in dollars and cents.",
+   "expected": "8954.24"
+  },
+  {
+   "id": "o1_growth_02",
+   "family": "o1_growth",
+   "role": "sibling",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "task": "Use the calculator at https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator: how much does an initial investment of $8,200 grow to in 12 years at an estimated interest rate of 5%, compounded annually, with no monthly contribution? Answer in dollars and cents.",
+   "expected": "14726.02"
+  },
+  {
+   "id": "o1_growth_03",
+   "family": "o1_growth",
+   "role": "reworded",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "task": "I put $3,400 in once and leave it for 15 years at 7% a year (annual compounding, nothing added monthly). What does https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator say I end up with, to the cent?",
+   "expected": "9380.71"
+  },
+  {
+   "id": "o1_growth_04",
+   "family": "o1_growth",
+   "role": "casual",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "task": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator - 12500 dollars, 4 percent, 8 years, yearly compounding, no monthly top ups. final amount with cents?",
+   "expected": "17107.11"
+  },
+  {
+   "id": "o1_growth_05",
+   "family": "o1_growth",
+   "role": "other",
+   "start_url": "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator",
+   "task": "Using https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator: with $6,000 invested once for 9 years at 5% compounded annually and no monthly contribution, how much of the final amount is interest, i.e. the final amount minus the $6,000? Dollars and cents.",
+   "expected": "3307.97"
+  },
+  {
+   "id": "o2_trip_01",
+   "family": "o2_trip",
+   "role": "learn",
+   "start_url": "https://everydaycalculation.com/fuel-cost.php",
+   "task": "On https://everydaycalculation.com/fuel-cost.php, what is the total fuel cost of a 420 mile trip at 28 miles per gallon (US) with gas at $3.50 per gallon (US)? Dollars and cents.",
+   "expected": "52.50"
+  },
+  {
+   "id": "o2_trip_02",
+   "family": "o2_trip",
+   "role": "sibling",
+   "start_url": "https://everydaycalculation.com/fuel-cost.php",
+   "task": "On https://everydaycalculation.com/fuel-cost.php, what is the total fuel cost of a 615 mile trip at 30 miles per gallon (US) with gas at $3.80 per gallon (US)? Dollars and cents.",
+   "expected": "77.90"
+  },
+  {
+   "id": "o2_trip_03",
+   "family": "o2_trip",
+   "role": "reworded",
+   "start_url": "https://everydaycalculation.com/fuel-cost.php",
+   "task": "My car does 25 mpg and petrol is $4.20 a US gallon. According to https://everydaycalculation.com/fuel-cost.php, what will the fuel for a drive of 340 miles cost me, to the cent?",
+   "expected": "57.12"
+  },
+  {
+   "id": "o2_trip_04",
+   "family": "o2_trip",
+   "role": "casual",
+   "start_url": "https://everydaycalculation.com/fuel-cost.php",
+   "task": "fuel cost 770 miles, 35 mpg, gas 3.10 a gallon (US units)? use https://everydaycalculation.com/fuel-cost.php, give cents too",
+   "expected": "68.20"
+  },
+  {
+   "id": "o2_trip_05",
+   "family": "o2_trip",
+   "role": "other",
+   "start_url": "https://everydaycalculation.com/fuel-cost.php",
+   "task": "Using https://everydaycalculation.com/fuel-cost.php, how many US gallons of fuel are consumed on a 510 mile trip at 34 miles per gallon (US) when gas is $3.60 per gallon? Answer with the number of gallons.",
+   "expected": "15"
+  },
+  {
+   "id": "o3_percent_01",
+   "family": "o3_percent",
+   "role": "learn",
+   "start_url": "https://miniwebtool.com/percentage-calculator/",
+   "task": "With the calculator at https://miniwebtool.com/percentage-calculator/, 45 is what percent of 180?",
+   "expected": "25"
+  },
+  {
+   "id": "o3_percent_02",
+   "family": "o3_percent",
+   "role": "sibling",
+   "start_url": "https://miniwebtool.com/percentage-calculator/",
+   "task": "With the calculator at https://miniwebtool.com/percentage-calculator/, 63 is what percent of 280?",
+   "expected": "22.5"
+  },
+  {
+   "id": "o3_percent_03",
+   "family": "o3_percent",
+   "role": "reworded",
+   "start_url": "https://miniwebtool.com/percentage-calculator/",
+   "task": "I scored 51 points out of a possible 85. Use https://miniwebtool.com/percentage-calculator/ to work out what percentage that is.",
+   "expected": "60"
+  },
+  {
+   "id": "o3_percent_04",
+   "family": "o3_percent",
+   "role": "casual",
+   "start_url": "https://miniwebtool.com/percentage-calculator/",
+   "task": "https://miniwebtool.com/percentage-calculator/ -- 33 of 240, as a %?",
+   "expected": "13.75"
+  },
+  {
+   "id": "o3_percent_05",
+   "family": "o3_percent",
+   "role": "other",
+   "start_url": "https://miniwebtool.com/percentage-calculator/",
+   "task": "With the calculator at https://miniwebtool.com/percentage-calculator/, what is the percentage increase from 160 to 212?",
+   "expected": "32.5"
+  },
+  {
+   "id": "o4_change_01",
+   "family": "o4_change",
+   "role": "learn",
+   "start_url": "https://percent-change.com/",
+   "task": "Use https://percent-change.com/ to find the percent change from 80 to 92.",
+   "expected": "15"
+  },
+  {
+   "id": "o4_change_02",
+   "family": "o4_change",
+   "role": "sibling",
+   "start_url": "https://percent-change.com/",
+   "task": "Use https://percent-change.com/ to find the percent change from 64 to 88.",
+   "expected": "37.5"
+  },
+  {
+   "id": "o4_change_03",
+   "family": "o4_change",
+   "role": "reworded",
+   "start_url": "https://percent-change.com/",
+   "task": "Rent went from $1,250 a month to $1,400. What percent rise does https://percent-change.com/ give?",
+   "expected": "12"
+  },
+  {
+   "id": "o4_change_04",
+   "family": "o4_change",
+   "role": "casual",
+   "start_url": "https://percent-change.com/",
+   "task": "price was 48 now 57, whats the % change? https://percent-change.com/",
+   "expected": "18.75"
+  },
+  {
+   "id": "o4_change_05",
+   "family": "o4_change",
+   "role": "other",
+   "start_url": "https://percent-change.com/",
+   "task": "A share stands at 90 today after starting the year at 72. Use https://percent-change.com/ to find the percent change over the year.",
+   "expected": "25"
+  },
+  {
+   "id": "o5_slab_01",
+   "family": "o5_slab",
+   "role": "learn",
+   "start_url": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm",
+   "task": "Use the concrete calculator at https://www.concretenetwork.com/concrete/howmuch/calculator.htm for a slab 20 feet long, 12 feet wide and 4 inches thick, leaving its safety margin at 10%. How many cubic yards does it say you need? Two decimals.",
+   "expected": "3.26"
+  },
+  {
+   "id": "o5_slab_02",
+   "family": "o5_slab",
+   "role": "sibling",
+   "start_url": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm",
+   "task": "Use the concrete calculator at https://www.concretenetwork.com/concrete/howmuch/calculator.htm for a slab 24 feet long, 15 feet wide and 5 inches thick, leaving its safety margin at 10%. How many cubic yards does it say you need? Two decimals.",
+   "expected": "6.11"
+  },
+  {
+   "id": "o5_slab_03",
+   "family": "o5_slab",
+   "role": "reworded",
+   "start_url": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm",
+   "task": "I'm pouring a patio of 18 by 14 feet, 6 inches deep. With the usual 10% safety margin, how many cubic yards of concrete do I need according to https://www.concretenetwork.com/concrete/howmuch/calculator.htm? Give two decimals.",
+   "expected": "5.13"
+  },
+  {
+   "id": "o5_slab_04",
+   "family": "o5_slab",
+   "role": "casual",
+   "start_url": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm",
+   "task": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm: slab 30 ft x 10 ft, 4 in thick, 10% margin - cu yd needed (2 decimals)?",
+   "expected": "4.07"
+  },
+  {
+   "id": "o5_slab_05",
+   "family": "o5_slab",
+   "role": "other",
+   "start_url": "https://www.concretenetwork.com/concrete/howmuch/calculator.htm",
+   "task": "Use the concrete calculator at https://www.concretenetwork.com/concrete/howmuch/calculator.htm for a slab 22 feet long, 16 feet wide and 4 inches thick with the safety margin set to 0%. How many cubic yards does it say you need? Two decimals.",
+   "expected": "4.35"
+  },
+  {
+   "id": "o6_ohm_01",
+   "family": "o6_ohm",
+   "role": "learn",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "task": "Use https://ohmslawcalculator.com/ohms-law-calculator: a voltage of 24 volts drives a current of 3 amps. What is the resistance in ohms?",
+   "expected": "8"
+  },
+  {
+   "id": "o6_ohm_02",
+   "family": "o6_ohm",
+   "role": "sibling",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "task": "Use https://ohmslawcalculator.com/ohms-law-calculator: a voltage of 60 volts drives a current of 4 amps. What is the resistance in ohms?",
+   "expected": "15"
+  },
+  {
+   "id": "o6_ohm_03",
+   "family": "o6_ohm",
+   "role": "reworded",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "task": "A heater draws 5 A from a 230 V supply. According to https://ohmslawcalculator.com/ohms-law-calculator, how many ohms is it?",
+   "expected": "46"
+  },
+  {
+   "id": "o6_ohm_04",
+   "family": "o6_ohm",
+   "role": "casual",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "task": "https://ohmslawcalculator.com/ohms-law-calculator 9 volts 2 amps, ohms?",
+   "expected": "4.5"
+  },
+  {
+   "id": "o6_ohm_05",
+   "family": "o6_ohm",
+   "role": "other",
+   "start_url": "https://ohmslawcalculator.com/ohms-law-calculator",
+   "task": "Use https://ohmslawcalculator.com/ohms-law-calculator: a voltage of 48 volts drives a current of 6 amps. What is the power in watts?",
+   "expected": "288"
+  },
+  {
+   "id": "o7_cylinder_01",
+   "family": "o7_cylinder",
+   "role": "learn",
+   "start_url": "https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html",
+   "task": "Use the calculator at https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html: what is the volume of a cylinder with a radius of 3 cm and a height of 10 cm? Round to two decimals.",
+   "expected": "282.74"
+  },
+  {
+   "id": "o7_cylinder_02",
+   "family": "o7_cylinder",
+   "role": "sibling",
+   "start_url": "https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html",
+   "task": "Use the calculator at https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html: what is the volume of a cylinder with a radius of 5 cm and a height of 14 cm? Round to two decimals.",
+   "expected": "1099.56"
+  },
+  {
+   "id": "o7_cylinder_03",
+   "family": "o7_cylinder",
+   "role": "reworded",
+   "start_url": "https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html",
+   "task": "A tin is 11 cm tall and its base has a radius of 4 cm. What volume does https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html give, to two decimals?",
+   "expected": "552.92"
+  },
+  {
+   "id": "o7_cylinder_04",
+   "family": "o7_cylinder",
+   "role": "casual",
+   "start_url": "https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html",
+   "task": "cylinder r 6, h 9, volume? https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html (2 decimals)",
+   "expected": "1017.88"
+  },
+  {
+   "id": "o7_cylinder_05",
+   "family": "o7_cylinder",
+   "role": "other",
+   "start_url": "https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html",
+   "task": "Use the calculator at https://www.basic-mathematics.com/volume-of-a-cylinder-calculator.html: what is the volume of a cylinder with a diameter of 8 cm and a height of 12 cm? Round to two decimals.",
+   "expected": "603.19"
+  },
+  {
+   "id": "o8_circle_01",
+   "family": "o8_circle",
+   "role": "learn",
+   "start_url": "https://www.ajdesigner.com/phpcircle/circle_area.php",
+   "task": "Use the calculator at https://www.ajdesigner.com/phpcircle/circle_area.php: what is the area of a circle with a radius of 7 m? Round to two decimals.",
+   "expected": "153.94"
+  },
+  {
+   "id": "o8_circle_02",
+   "family": "o8_circle",
+   "role": "sibling",
+   "start_url": "https://www.ajdesigner.com/phpcircle/circle_area.php",
+   "task": "Use the calculator at https://www.ajdesigner.com/phpcircle/circle_area.php: what is the area of a circle with a radius of 12 m? Round to two decimals.",
+   "expected": "452.39"
+  },
+  {
+   "id": "o8_circle_03",
+   "family": "o8_circle",
+   "role": "reworded",
+   "start_url": "https://www.ajdesigner.com/phpcircle/circle_area.php",
+   "task": "A round pond measures 4.5 m from its middle to the edge. What area does https://www.ajdesigner.com/phpcircle/circle_area.php give for it, in square metres to two decimals?",
+   "expected": "63.62"
+  },
+  {
+   "id": "o8_circle_04",
+   "family": "o8_circle",
+   "role": "casual",
+   "start_url": "https://www.ajdesigner.com/phpcircle/circle_area.php",
+   "task": "area of circle radius 15? https://www.ajdesigner.com/phpcircle/circle_area.php (2 decimals)",
+   "expected": "706.86"
+  },
+  {
+   "id": "o8_circle_05",
+   "family": "o8_circle",
+   "role": "other",
+   "start_url": "https://www.ajdesigner.com/phpcircle/circle_area.php",
+   "task": "Use the calculator at https://www.ajdesigner.com/phpcircle/circle_area.php: what is the area of a circle with a diameter of 18 m? Round to two decimals.",
+   "expected": "254.47"
+  }
+ ]
+}
