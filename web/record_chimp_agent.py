@@ -30,15 +30,21 @@ INPUT_LOG = """(() => { const at = e => (performance.timeOrigin + e.timeStamp) /
   for (const k of ['mousemove', 'mousedown', 'keydown']) addEventListener(k, e => window.__filmed([at(e), k, e.clientX ?? null, e.clientY ?? null, e.isTrusted]), true); })()"""
 
 
-def serve(port: int, log: str, db: str) -> None:
-    """Compass's own MCP server, in a window that is filmed."""
+def serve(ports: str, log: str, db: str, only: str = HOST) -> None:
+    """Compass's own MCP server, in a window that is filmed. ``only``: nothing but GET requests to this site."""
     from playwright.sync_api import Browser, BrowserType
 
+    import record_demo
     from atlas.compass import pageweb
     from compass import mcp_server
 
     launch, context, guard_for = BrowserType.launch, Browser.new_context, pageweb._guard_for
-    BrowserType.launch = lambda self, **kw: launch(self, **{**kw, "args": [*kw.get("args", []), f"--remote-debugging-port={port}"]})
+
+    def watched(self, **kw):  # a saved route is followed in a browser of its own: each gets a camera
+        port = record_demo.free_port()
+        with open(ports, "a", encoding="utf-8") as f:
+            f.write(f"{port}\n")
+        return launch(self, **{**kw, "args": [*kw.get("args", []), f"--remote-debugging-port={port}"]})
 
     def filmed(self, **kw):
         made = context(self, **{**kw, "viewport": VIEW})
@@ -55,34 +61,42 @@ def serve(port: int, log: str, db: str) -> None:
 
         def handle(route):
             q = route.request
-            if (urlsplit(q.url).hostname or "").removeprefix("www.") != HOST or q.method != "GET":
+            if (urlsplit(q.url).hostname or "").removeprefix("www.") != only or q.method != "GET":
                 return route.abort()
             return route.continue_() if q.resource_type in ("image", "font") else guard(route)
         return handle
 
-    Browser.new_context, pageweb._guard_for = filmed, only_the_game
+    BrowserType.launch, Browser.new_context = watched, filmed
+    if only:
+        pageweb._guard_for = only_the_game
     mcp_server.main(["--db", db])
 
 
-def record(out: Path, limit: float) -> None:
+def record(out: Path, limit: float, prompt: str = PROMPT, script: str = __file__, db: Path | None = None) -> None:
     import record_demo
 
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    port = record_demo.free_port()
     record_demo.SIZE = VIEW
-    camera = record_demo.Camera(port)
+    cameras: list = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-        inputs = Path(td) / "inputs.jsonl"
+        inputs, ports, over = Path(td) / "inputs.jsonl", Path(td) / "ports", threading.Event()
         inputs.touch()
+        ports.touch()
+
+        def film() -> None:
+            while not over.wait(0.02):
+                for port in ports.read_text(encoding="utf-8").split("\n")[len(cameras):-1]:
+                    cameras.append(record_demo.Camera(int(port)))
+                    cameras[-1].start()
         config = Path(td) / "mcp.json"
         config.write_text(json.dumps({"mcpServers": {"compass": {"command": sys.executable, "args": [
-            str(Path(__file__).resolve()), "--serve", str(port), str(inputs), str(Path(td) / "c.sqlite")]}}}), encoding="utf-8")
+            str(Path(script).resolve()), "--serve", str(ports), str(inputs), str((db or Path(td) / "c.sqlite").resolve())]}}}), encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
-        camera.start()
+        threading.Thread(target=film, daemon=True).start()
         start = time.time()
-        agent = subprocess.Popen([shutil.which("claude"), "-p", PROMPT, "--model", MODEL, "--mcp-config", str(config), "--strict-mcp-config", "--tools", "",
+        agent = subprocess.Popen([shutil.which("claude"), "-p", prompt, "--model", MODEL, "--mcp-config", str(config), "--strict-mcp-config", "--tools", "",
                                   "--allowedTools", "mcp__compass", "--setting-sources", "", "--no-session-persistence", "--output-format", "stream-json", "--verbose"],
                                  cwd=td, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         watchdog = threading.Timer(limit, agent.kill)
@@ -93,13 +107,15 @@ def record(out: Path, limit: float) -> None:
                 f.flush()
         end = time.time()
         watchdog.cancel()
-        camera.done(0.2)
+        over.set()
+        for camera in cameras:
+            camera.done(0.2)
         events = [json.loads(x) for x in inputs.read_text(encoding="utf-8").splitlines()]
-    times = []
-    for t, data in sorted(camera.frames):
+    times, takes = [], [sorted(c.frames) for c in cameras if c.frames]
+    for t, data in [f for a, b in zip(takes, [*takes[1:], None]) for f in a if not b or f[0] < b[0][0]]:  # the newest browser is the one shown
         (out / f"{len(times):05d}.jpg").write_bytes(data)
         times.append(round(t - start, 4))
-    facts = {"prompt": PROMPT, "model": MODEL, "s": round(end - start, 3), "recorded": time.strftime("%Y-%m-%d"), "times": times,
+    facts = {"prompt": prompt, "model": MODEL, "s": round(end - start, 3), "recorded": time.strftime("%Y-%m-%d"), "times": times,
              "inputs": [[round(t - start, 4), k, x, y] for t, k, x, y, _ in events], "all_trusted": all(e[4] for e in events)}
     (out / "run.json").write_text(json.dumps(facts) + "\n", encoding="utf-8", newline="\n")
     print({k: v for k, v in facts.items() if k not in ("times", "inputs")}, "frames", len(times), "clicks", sum(e[1] == "mousedown" for e in events))
@@ -107,6 +123,6 @@ def record(out: Path, limit: float) -> None:
 
 if __name__ == "__main__":
     if sys.argv[1] == "--serve":
-        serve(int(sys.argv[2]), sys.argv[3], sys.argv[4])
+        serve(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         record(Path(sys.argv[1]), float(sys.argv[2]) if len(sys.argv) > 2 else 1500)
