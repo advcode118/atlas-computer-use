@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import http.server
-import json
 import threading
 from types import SimpleNamespace
 
@@ -10,9 +9,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import BrowserThread, Page, Web
-from atlas.compass.pilot import Pilot, Programs
 from atlas.compass.skills import (
-    ROUTE_SYSTEM,
     SkillStore,
     extract_skill_meta,
     normalize_output,
@@ -115,20 +112,6 @@ def solve(web, params=PARAMS):
     assert page.status == 200
     h1 = page.soup.find("h1").get_text(strip=True)
     assert h1.lower() == target
-    return {{
-        "publication_date": page.select("#pub-date")[0].get_text(strip=True),
-        "message_count": int(page.select("#msg-count")[0].get_text(strip=True)),
-        "summary": page.select("#summary")[0].get_text(strip=True),
-    }}
-'''
-
-
-def _hardcoded_buggy_skill_code(base_url: str) -> str:
-    return f'''# skill: Buggy skill that ignores params and always reads 2023.
-PARAMS = {{"publication_title": "State of the Global Climate 2023"}}
-
-def solve(web, params=PARAMS):
-    page = web.get({base_url + '/pub/2023'!r})
     return {{
         "publication_date": page.select("#pub-date")[0].get_text(strip=True),
         "message_count": int(page.select("#msg-count")[0].get_text(strip=True)),
@@ -268,154 +251,6 @@ def test_warm_browser_context_reuses_context_and_reloads_live(site_server):
 
 
 # ---- End-to-end Pilot tests: cold -> exact, reworded, sibling, fallback, safety -------------------------------
-
-
-def test_pilot_replays_reworded_and_sibling_via_single_router_call(site_server, tmp_path):
-    skill_code = _param_skill_code(site_server.url)
-    calls = {"solve": 0, "route": 0}
-
-    def fake_complete(model, system, messages, **kwargs):
-        if system == ROUTE_SYSTEM:
-            calls["route"] += 1
-            prompt = messages[0]["content"]
-            # Pull the saved skill_id straight from the catalog in the prompt
-            cands_json = prompt.split("Candidate site skills:\n", 1)[1]
-            skill_id = json.loads(cands_json)[0]["skill_id"]
-            question_part = prompt.split("Candidate site skills:\n", 1)[0]
-            if "2024" in question_part:
-                return {
-                    "text": "",
-                    "json": {
-                        "decision": "replay", "skill_id": skill_id, "confidence": "high",
-                        "params": [{"name": "publication_title", "value_json": json.dumps("State of the Global Climate 2024")}],
-                        "key_map": [], "format_rules": [], "missing_fields": [], "reason": "sibling 2024",
-                    },
-                    "attempts": 1, "usd": 0.001,
-                }
-            # Reworded 2023 asking for ISO date and renamed key pub_date — uses delta-only params=[]!
-            return {
-                "text": "",
-                "json": {
-                    "decision": "replay", "skill_id": skill_id, "confidence": "high",
-                    "params": [],
-                    "key_map": [{"from_key": "publication_date", "to_key": "pub_date"}],
-                    "format_rules": [{"key": "pub_date", "rule": "date_iso"}],
-                    "missing_fields": [], "reason": "reworded 2023",
-                },
-                "attempts": 1, "usd": 0.001,
-            }
-        calls["solve"] += 1
-        return {"text": f"```python\n{skill_code}\n```", "attempts": 1, "usd": 0.01}
-
-    pilot = Pilot(programs=Programs(tmp_path), complete=fake_complete, solvers=2)
-
-    # 1. Cold visit: solves & saves reusable per-site parameterised skill (0 router calls).
-    cold_goal = f"Open {site_server.url}/ and read State of the Global Climate 2023. Return JSON keys: publication_date, message_count, summary."
-    r_cold = pilot.run(cold_goal, max_time_s=30)
-    assert r_cold.status == "completed"
-    assert r_cold.result == {"publication_date": "19 March 2024", "message_count": 4, "summary": "Warmest year 2023"}
-    assert r_cold.metadata["skill_has_params"] is True
-    assert calls == {"solve": 2, "route": 0}
-
-    # 2. Exact repeat: 0 LLM calls, $0.0000!
-    r_exact = pilot.run(cold_goal, max_time_s=30)
-    assert r_exact.status == "completed"
-    assert r_exact.metadata["plan_reuse"] == "hit"
-    assert r_exact.metadata["replay_kind"] == "exact"
-    assert r_exact.leaf_llm_calls == 0
-    assert calls == {"solve": 2, "route": 0}
-
-    # 3. Reworded (with different key name + ISO date requested): 1 router call, 0 solver calls!
-    rew_goal = f"Visit {site_server.url}/ for the 2023 climate report. Give ISO date and count. Return JSON keys: pub_date, message_count, summary."
-    r_rew = pilot.run(rew_goal, max_time_s=30)
-    assert r_rew.status == "completed"
-    assert r_rew.result == {"pub_date": "2024-03-19", "message_count": 4, "summary": "Warmest year 2023"}
-    assert r_rew.metadata["plan_reuse"] == "hit"
-    assert r_rew.metadata["replay_kind"] == "skill_reworded"
-    assert r_rew.leaf_llm_calls == 1
-    assert calls == {"solve": 2, "route": 1}
-
-    # 4. Sibling (2024): 1 router call, 0 solver calls, does NOT prefetch /pub/2023!
-    with site_server.server.lock:
-        site_server.server.hits.clear()
-    sib_goal = f"Open {site_server.url}/ and read State of the Global Climate 2024. Return JSON keys: publication_date, message_count, summary."
-    r_sib = pilot.run(sib_goal, max_time_s=30)
-    assert r_sib.status == "completed"
-    assert r_sib.result == {"publication_date": "19 March 2025", "message_count": 5, "summary": "Warmest year 2024"}
-    assert r_sib.metadata["plan_reuse"] == "hit"
-    assert r_sib.metadata["replay_kind"] == "skill_sibling"
-    assert r_sib.leaf_llm_calls == 1
-    assert calls == {"solve": 2, "route": 2}
-    with site_server.server.lock:
-        assert "/pub/2024" in site_server.server.hits
-        assert "/pub/2023" not in site_server.server.hits
-
-
-def test_entity_leak_guard_rejects_hardcoded_sibling_and_falls_back_to_cold(site_server, tmp_path):
-    buggy = _hardcoded_buggy_skill_code(site_server.url)
-    fixed = _param_skill_code(site_server.url)
-    phase = {"cold_done": False}
-    solve_calls = []
-
-    def fake_complete(model, system, messages, **kwargs):
-        if system == ROUTE_SYSTEM:
-            prompt = messages[0]["content"]
-            skill_id = json.loads(prompt.split("Candidate site skills:\n", 1)[1])[0]["skill_id"]
-            return {
-                "text": "",
-                "json": {
-                    "decision": "replay", "skill_id": skill_id, "confidence": "high",
-                    "params": [{"name": "publication_title", "value_json": json.dumps("State of the Global Climate 2024")}],
-                    "key_map": [], "format_rules": [], "missing_fields": [], "reason": "sibling 2024",
-                },
-                "attempts": 1, "usd": 0.001,
-            }
-        solve_calls.append(messages[0]["content"])
-        code = buggy if not phase["cold_done"] else fixed.replace(
-            '"State of the Global Climate 2023"', '"State of the Global Climate 2024"'
-        )
-        return {"text": f"```python\n{code}\n```", "attempts": 1, "usd": 0.01}
-
-    pilot = Pilot(programs=Programs(tmp_path), complete=fake_complete, solvers=2)
-    r_cold = pilot.run(f"Open {site_server.url}/ and read State of the Global Climate 2023.", max_time_s=30)
-    assert r_cold.status == "completed"
-    phase["cold_done"] = True
-
-    # Sibling replay with buggy skill returns 2023 data -> entity-leak guard rejects it -> falls back to cold!
-    r_sib = pilot.run(f"Open {site_server.url}/ and read State of the Global Climate 2024.", max_time_s=30)
-    assert r_sib.status == "completed"
-    assert r_sib.result["publication_date"] == "19 March 2025"
-    assert r_sib.metadata["plan_reuse"] == "miss"
-    assert "identical answer" in r_sib.metadata["skill_route"]["rejected"]
-    # Cold fallback received repair hint with the failed skill
-    assert "failed replay validation" in solve_calls[-1]
-
-
-def test_router_cold_decision_skips_replay_and_falls_back_cleanly(site_server, tmp_path):
-    skill_code = _param_skill_code(site_server.url)
-    calls = {"solve": 0, "route": 0}
-
-    def fake_complete(model, system, messages, **kwargs):
-        if system == ROUTE_SYSTEM:
-            calls["route"] += 1
-            return {
-                "text": "",
-                "json": {
-                    "decision": "cold", "skill_id": "", "confidence": "low",
-                    "params": [], "key_map": [], "format_rules": [],
-                    "missing_fields": ["pdf_size_mb"], "reason": "needs PDF size not in skill",
-                },
-                "attempts": 1, "usd": 0.001,
-            }
-        calls["solve"] += 1
-        return {"text": f"```python\n{skill_code}\n```", "attempts": 1, "usd": 0.01}
-
-    pilot = Pilot(programs=Programs(tmp_path), complete=fake_complete, solvers=2)
-    pilot.run(f"Open {site_server.url}/ and read State of the Global Climate 2023.", max_time_s=30)
-    r2 = pilot.run(f"Open {site_server.url}/ and also report pdf_size_mb for 2023.", max_time_s=30)
-    assert r2.metadata["plan_reuse"] == "miss"
-    assert calls["route"] == 1
-    assert calls["solve"] == 4
 
 
 def test_validate_replay_result_rejects_empty_pages_and_missing_keys():

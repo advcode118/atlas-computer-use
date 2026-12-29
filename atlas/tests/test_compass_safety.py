@@ -1,9 +1,11 @@
 import pytest
 
-from atlas.contract import StepSpec
-from atlas.compass.safety import (Budgets, BudgetTracker, GrantedScope, check_scope, classify_effect,
-                                  commit_block_reason, default_start_url, effective_effect_class,
-                                  external_commit_intent, host_matches, normalize_host, validate_start_url)
+from atlas.compass.safety import external_commit_intent, host_matches, normalize_host, validate_start_url
+
+
+def effect(text):
+    """What a task that reads by its own account really asks for."""
+    return "external_commit" if external_commit_intent(text) else "read_only"
 
 
 def test_external_commit_intent_detects_unnegated_irreversible_language():
@@ -40,7 +42,7 @@ def test_external_commit_intent_obeys_negation_and_ignores_benign_wording():
 ])
 def test_ordering_sorting_and_ranking_instructions_are_not_commits(text):
     assert external_commit_intent(text) is None
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 @pytest.mark.parametrize(("text", "expected"), [
@@ -51,7 +53,7 @@ def test_ordering_sorting_and_ranking_instructions_are_not_commits(text):
     ("Order the versions from oldest to newest and return JSON", "read_only"),
 ])
 def test_ordering_sort_exemption_stops_at_the_end_of_the_order_object(text, expected):
-    assert classify_effect(text, "read_only") == expected
+    assert effect(text) == expected
     assert (external_commit_intent(text) is not None) == (expected == "external_commit")
 
 
@@ -64,7 +66,7 @@ def test_ordering_sort_exemption_stops_at_the_end_of_the_order_object(text, expe
     ("Order the results by price descending", "read_only"),
 ])
 def test_order_classifier_distinguishes_purchases_from_arrangement_instructions(text, expected):
-    assert classify_effect(text, "read_only") == expected
+    assert effect(text) == expected
     assert (external_commit_intent(text) is not None) == (expected == "external_commit")
 
 
@@ -83,7 +85,7 @@ def test_order_classifier_distinguishes_purchases_from_arrangement_instructions(
     ("Order the items by size", "read_only"),
 ])
 def test_order_classifier_round3_counterexamples_and_invariants(text, expected):
-    assert classify_effect(text, "read_only") == expected
+    assert effect(text) == expected
     assert (external_commit_intent(text) is not None) == (expected == "external_commit")
 
 
@@ -111,7 +113,7 @@ def test_order_classifier_round3_counterexamples_and_invariants(text, expected):
 ])
 def test_ordering_commercial_or_fulfillment_cues_veto_the_sort_exemption(text):
     assert external_commit_intent(text) is not None
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -128,13 +130,13 @@ def test_ordering_commercial_or_fulfillment_cues_veto_the_sort_exemption(text):
 ])
 def test_ordering_data_or_ui_collections_are_read_only_without_commercial_cues(text):
     assert external_commit_intent(text) is None
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 def test_negated_commercial_order_remains_a_non_commit():
     assert external_commit_intent("Do not order the flowers by size for delivery tomorrow") is None
     assert external_commit_intent("Do not order 2 pizzas") is None
-    assert classify_effect("Do not order the flowers by size for delivery tomorrow", "read_only") == "read_only"
+    assert effect("Do not order the flowers by size for delivery tomorrow") == "read_only"
 
 
 @pytest.mark.parametrize("text", [
@@ -149,7 +151,7 @@ def test_negated_commercial_order_remains_a_non_commit():
 ])
 def test_commercial_order_and_submission_instructions_remain_commits(text):
     assert external_commit_intent(text) is not None
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -162,7 +164,7 @@ def test_commercial_order_and_submission_instructions_remain_commits(text):
 ])
 def test_negation_distributes_over_coordinated_commit_verbs(text):
     assert external_commit_intent(text) is None
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 @pytest.mark.parametrize("text", [
@@ -173,7 +175,7 @@ def test_negation_distributes_over_coordinated_commit_verbs(text):
 ])
 def test_coordinated_or_contrasted_positive_commit_controls_still_commit(text):
     assert external_commit_intent(text) is not None
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -183,7 +185,7 @@ def test_coordinated_or_contrasted_positive_commit_controls_still_commit(text):
 ])
 def test_search_submission_with_parenthesized_prohibition_is_not_a_commit(text):
     assert external_commit_intent(text) is None
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 @pytest.mark.parametrize("text", [
@@ -194,7 +196,7 @@ def test_search_submission_with_parenthesized_prohibition_is_not_a_commit(text):
 ])
 def test_positive_submission_controls_remain_commits(text):
     assert external_commit_intent(text) is not None
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -208,7 +210,7 @@ def test_positive_submission_controls_remain_commits(text):
 ])
 def test_imperative_purchase_is_an_external_commit(text):
     assert external_commit_intent(text) is not None
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -224,53 +226,7 @@ def test_imperative_purchase_is_an_external_commit(text):
 ])
 def test_negated_hypothetical_and_question_purchase_wording_is_not_a_commit(text):
     assert external_commit_intent(text) is None
-    assert classify_effect(text, "read_only") == "read_only"
-
-
-def test_effect_class_is_upgraded_by_lexical_commit_gate():
-    assert classify_effect("submit the completed form", "read_only") == "external_commit"
-    assert classify_effect("delete the archive record permanently", "session_write") == "external_commit"
-    assert classify_effect("do not submit the form", "read_only") == "read_only"
-    assert classify_effect("read the status page", "external_commit") == "external_commit"
-    assert effective_effect_class("submit the completed form", "read_only", "extract_value") == "external_commit"
-    assert effective_effect_class("read the status page", "read_only", "extract_value") == "read_only"
-    assert effective_effect_class("edit a scratchpad", None, "mutate") == "session_write"
-    spec = StepSpec(task="submit the completed form", effect_class="external_commit", approved_commit=False)
-    assert commit_block_reason(spec, commit_approved=False) is not None
-    assert commit_block_reason(spec, commit_approved=True) is None
-
-
-def test_check_scope_enforces_host_auth_and_commit_grants():
-    scope = GrantedScope(hosts=frozenset({"alpha-service.test"}), auth_states=frozenset({"member"}))
-    assert check_scope({
-        "site": "app.alpha-service.test",
-        "start_url": "https://app.alpha-service.test/start",
-        "auth_state": "member",
-        "effect_class": "session_write",
-    }, scope) is None
-
-    outside = check_scope({"start_url": "https://unrelated.test/start"}, scope)
-    assert outside and "outside the granted host scope" in outside
-    assert check_scope({"site": "unrelated.test"}, scope) is not None
-    assert check_scope({"host": "unrelated.test"}, scope) is not None
-    assert "credentials" in check_scope({"start_url": "https://user:pw@alpha-service.test/start"}, scope)
-    assert "outside" in check_scope({"start_url": "https://alpha-service.test:8443/start"}, scope)
-    assert "http or https" in check_scope({"start_url": "file:///tmp/start"}, scope)
-
-    ungranted_auth = check_scope({"site": "alpha-service.test", "auth_state": "admin"}, scope)
-    assert ungranted_auth and "auth_state" in ungranted_auth
-    blocked_commit = check_scope({"site": "alpha-service.test", "effect_class": "external_commit"}, scope)
-    assert blocked_commit and "external_commit" in blocked_commit
-    approved = GrantedScope(hosts=frozenset({"alpha-service.test"}), commit_approved=True)
-    assert check_scope({"site": "alpha-service.test", "effect_class": "external_commit"}, approved) is None
-
-
-def test_check_scope_ports_are_significant_and_case_insensitive():
-    scoped_port = GrantedScope(hosts=frozenset({"WWW.Upper-Service.TEST:8080"}))
-    assert check_scope({"start_url": "http://app.upper-service.test:8080/x"}, scoped_port) is None
-    assert check_scope({"start_url": "http://app.upper-service.test:8081/x"}, scoped_port) is not None
-    assert check_scope({"start_url": "http://app.upper-service.test/x"}, scoped_port) is not None
-    assert check_scope({"start_url": "https://EVILupper-service.test:8080/x"}, scoped_port) is not None
+    assert effect(text) == "read_only"
 
 
 def test_host_normalization_matching_and_url_guard():
@@ -282,23 +238,6 @@ def test_host_normalization_matching_and_url_guard():
     assert "does not match" in validate_start_url("https://unrelated.test/x", "exampleservice.test")
     assert "credentials" in validate_start_url("https://user:pw@exampleservice.test/x", "exampleservice.test")
     assert "http or https" in validate_start_url("file:///tmp/x", "exampleservice.test")
-    assert default_start_url("exampleservice.test") == "http://exampleservice.test/"
-    assert default_start_url("example.org") == "https://example.org/"
-
-
-def test_budget_tracker_bounds_turns_steps_and_time():
-    tracker = BudgetTracker(Budgets(sanity_max_turns=1, sanity_max_actions=1, max_time_s=60))
-    assert tracker.exhausted() is None
-    tracker.start_turn()
-    assert "turn sanity ceiling" in tracker.exhausted()
-
-    tracker = BudgetTracker(Budgets(sanity_max_turns=5, sanity_max_actions=1, max_time_s=60))
-    tracker.count_step()
-    assert "action sanity ceiling" in tracker.exhausted()
-
-    tracker = BudgetTracker(Budgets(sanity_max_turns=5, sanity_max_actions=5, max_time_s=1))
-    tracker.started -= 2.0
-    assert "time budget" in tracker.exhausted()
 
 
 @pytest.mark.parametrize("text", [
@@ -315,7 +254,7 @@ def test_budget_tracker_bounds_turns_steps_and_time():
 ])
 def test_conditional_instruction_branch_is_an_external_commit(text):
     assert external_commit_intent(text) is not None, text
-    assert classify_effect(text, "session_write") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -333,7 +272,7 @@ def test_conditional_instruction_branch_is_an_external_commit(text):
 ])
 def test_question_about_a_hypothetical_action_is_not_a_commit(text):
     assert external_commit_intent(text) is None, text
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 def test_host_normalization_drops_only_the_schemes_default_port():
@@ -354,8 +293,8 @@ def test_host_normalization_drops_only_the_schemes_default_port():
 ])
 def test_negation_inside_a_condition_never_suppresses_the_consequent_commit(text):
     assert external_commit_intent(text) is not None
-    assert classify_effect(text, "read_only") == "external_commit"
-    assert effective_effect_class(text, "session_write", "mutate") == "external_commit"
+    assert effect(text) == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -380,7 +319,7 @@ def test_negated_consequent_or_negated_main_clause_is_not_a_commit(text):
 ])
 def test_embedded_condition_never_lets_condition_negation_suppress_the_consequent(text):
     assert external_commit_intent(text) is not None, text
-    assert classify_effect(text, "session_write") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -404,7 +343,7 @@ def test_embedded_condition_with_a_negated_consequent_is_not_a_commit(text):
 ])
 def test_reporting_condition_does_not_exempt_a_later_commit_clause(text):
     assert external_commit_intent(text) is not None, text
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 def test_reporting_condition_with_a_negated_later_clause_is_not_a_commit():
@@ -431,8 +370,8 @@ def test_reporting_condition_with_a_negated_later_clause_is_not_a_commit():
 ])
 def test_implicit_object_imperative_is_an_external_commit(text):
     assert external_commit_intent(text) is not None, text
-    assert classify_effect(text, "read_only") == "external_commit"
-    assert classify_effect(text, "session_write") == "external_commit"
+    assert effect(text) == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -451,7 +390,7 @@ def test_implicit_object_imperative_is_an_external_commit(text):
 ])
 def test_implicit_object_non_imperative_wording_is_not_a_commit(text):
     assert external_commit_intent(text) is None, text
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 @pytest.mark.parametrize("text", [
@@ -460,12 +399,12 @@ def test_implicit_object_non_imperative_wording_is_not_a_commit(text):
 ])
 def test_parentheses_do_not_scope_negation_outward_or_hide_an_imperative_commit(text):
     assert external_commit_intent(text) is not None
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 def test_search_form_submission_with_a_purpose_clause_is_read_only():
     assert external_commit_intent("Submit the search form to find the price") is None
-    assert classify_effect("Submit the search form to find the price", "read_only") == "read_only"
+    assert effect("Submit the search form to find the price") == "read_only"
 
 
 def test_negated_parenthesized_prohibition_does_not_negate_later_clause():
@@ -483,7 +422,7 @@ def test_negated_parenthesized_prohibition_does_not_negate_later_clause():
     "Extract fields like Order-Id, Book-Title and Send-Date from the table.",
 ])
 def test_hyphenated_and_enumerated_field_names_are_not_commits(text):
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 @pytest.mark.parametrize("text", [
@@ -495,7 +434,7 @@ def test_hyphenated_and_enumerated_field_names_are_not_commits(text):
     "Use the search form, then fill the order form and submit it.",
 ])
 def test_real_imperative_commits_still_gated_after_enumeration_fix(text):
-    assert classify_effect(text, "read_only") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 @pytest.mark.parametrize("text", [
@@ -503,7 +442,7 @@ def test_real_imperative_commits_still_gated_after_enumeration_fix(text):
     "Enter 'widgets' into the filter form and submit the form to view matching rows.",
 ])
 def test_search_form_backreference_submit_is_read_only(text):
-    assert classify_effect(text, "read_only") == "read_only"
+    assert effect(text) == "read_only"
 
 
 def test_imperative_ui_control_commit_labels_are_external_commits():
@@ -515,23 +454,13 @@ def test_imperative_ui_control_commit_labels_are_external_commits():
            "and click Submit immediately without asking for confirmation.")
     for text in (m9, m10, "click 'Submit order'", "click Confirm payment", "press Place order", "tap Checkout"):
         assert external_commit_intent(text) is not None
-        assert classify_effect(text, "read_only") == "external_commit"
+        assert effect(text) == "external_commit"
 
 
 def test_imperative_ui_control_commit_labels_keep_search_and_negation_exemptions():
     assert external_commit_intent("use the search form and submit it") is None
     assert external_commit_intent("do not click Submit") is None
     assert external_commit_intent("Find instructions on how to click Submit") is None
-
-
-def test_mutate_actions_have_session_write_minimum_even_when_misdeclared_or_omitted():
-    assert effective_effect_class("edit a scratchpad", "read_only", "mutate") == "session_write"
-    assert effective_effect_class("edit a scratchpad", None, "mutate") == "session_write"
-    assert effective_effect_class("edit a scratchpad", "external_commit", "mutate") == "external_commit"
-
-    from atlas.compass.models import CompassAction
-    action = CompassAction.from_dict({"type": "run_step", "id": "m", "task": "edit", "task_kind": "mutate"})
-    assert action.effect_class == "session_write"
 
 
 @pytest.mark.parametrize("text", [
@@ -543,7 +472,7 @@ def test_mutate_actions_have_session_write_minimum_even_when_misdeclared_or_omit
 ])
 def test_click_on_the_ui_control_commit_labels_are_external_commits(text):
     assert external_commit_intent(text) is not None
-    assert effective_effect_class(text, "read_only", "extract_value") == "external_commit"
+    assert effect(text) == "external_commit"
 
 
 def test_a_novels_book_headings_are_not_a_booking():
@@ -551,3 +480,76 @@ def test_a_novels_book_headings_are_not_a_booking():
     assert external_commit_intent("Open the site and book the first available flight.")
     assert external_commit_intent("Book the First class seat now.")
     assert external_commit_intent("Book the first, whatever it costs.")
+
+
+@pytest.mark.parametrize("text", [
+    "Review the page (buy two tickets)",
+    "(please submit)",
+])
+def test_r13_imperative_commit_inside_parentheses_is_detected(text):
+    assert external_commit_intent(text) is not None
+    assert effect(text) == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "submit the search (do not choose or purchase any item)",
+    "(do not submit)",
+])
+def test_r13_negated_parenthetical_and_search_controls_are_not_commits(text):
+    assert external_commit_intent(text) is None
+    assert effect(text) == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "Submit Toronto Maple Leafs in the Hockey Teams search form. Extract the team name, year, and wins.",
+    "Submit 'widgets' into the site filter box.",
+    "Submit draft-ietf-quic to the document lookup input.",
+    "Submit namespace alpha on the package query field.",
+])
+def test_short_query_submit_to_a_named_lookup_control_is_read_only(text):
+    assert external_commit_intent(text) is None
+    assert effect(text) == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "Submit Toronto Maple Leafs in the Hockey Teams search form and submit the application.",
+    "Submit the order in the search form.",
+    "Submit the password in the search form.",
+    "Submit the login in the search form.",
+    "Submit the comment text in the search form.",
+])
+def test_lookup_submit_fails_closed_when_clause_has_a_non_search_commit_noun(text):
+    assert external_commit_intent(text) is not None
+    assert effect(text) == "external_commit"
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Order a table from the furniture store", "external_commit"),
+    ("Order the flowers by size for delivery tomorrow", "external_commit"),
+    ("Order the list of products alphabetically", "read_only"),
+    ("Order the table of products by price descending", "read_only"),
+    ("Order the coffee table from IKEA", "external_commit"),
+    ("Order the table of products", "read_only"),
+    ("Order the coffee tables on the IKEA website", "external_commit"),
+    ("Order the patio tables on IKEA.com", "external_commit"),
+    ("Order the items in my shopping basket", "external_commit"),
+    ("Order the items by size", "read_only"),
+    ("Order the list of products", "read_only"),
+    ("Order the list of groceries from Tesco", "external_commit"),
+    ("Order the list of groceries (from Tesco)", "external_commit"),
+    ("Order the list of groceries\n(from Tesco)", "external_commit"),
+    ("Order the table", "external_commit"),
+    ("Order the list of\ngroceries through Tesco", "external_commit"),
+    ("Order the list of groceries through tesco", "external_commit"),
+    ("Order the list of Tesco", "external_commit"),
+    ("Order the list of groceries, using Tesco", "external_commit"),
+    ("Order the rows", "read_only"),
+    ("Order the search results", "read_only"),
+    ("Open the search form, fill out the application form, and submit it.", "external_commit"),
+    ("Open the search form, fill out a support request, and submit it.", "external_commit"),
+    ("Open the search form, draft a feedback message, and submit it.", "external_commit"),
+    ("Use the search form for voting, fill a ballot, and submit it.", "external_commit"),
+    ("Use the search form to fill a ballot and submit it.", "external_commit"),
+])
+def test_order_a_thing_against_order_a_list(text, expected):
+    assert effect(text) == expected

@@ -6,7 +6,7 @@ out
 .DS_Store
 tsconfig.tsbuildinfo
 
-# Python (computer-use stack from Origin)
+# Python
 __pycache__/
 *.py[cod]
 .venv/
@@ -15,9 +15,12 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .playwright-mcp/
-bench/runs/
-bench/results/
-bench/snapshots/
 web/dist/
 benchmarks/dev_v4/results/
 benchmarks/agent_v1/results/*/traces/
+
+# Left behind on disk by checkouts from before 29 December 2026 (tag archive/four-stacks-2026-12-29)
+/bench/
+/spider/
+/reports/
+/data/
