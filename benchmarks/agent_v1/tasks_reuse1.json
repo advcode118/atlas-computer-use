@@ -1,0 +1,484 @@
+{
+ "blind": [
+  {
+   "id": "p1_loan_01",
+   "family": "p1_loan",
+   "role": "learn",
+   "start_url": "https://pigly.com/loan/",
+   "task": "Use the loan payment calculator at https://pigly.com/loan/: what is the monthly payment on a $14,000 loan at 7.2% interest over 4 years? Answer in dollars and cents.",
+   "expected": "336.55"
+  },
+  {
+   "id": "p1_loan_02",
+   "family": "p1_loan",
+   "role": "sibling",
+   "start_url": "https://pigly.com/loan/",
+   "task": "Use the loan payment calculator at https://pigly.com/loan/: what is the monthly payment on a $23,500 loan at 6.1% interest over 5 years? Answer in dollars and cents.",
+   "expected": "455.41"
+  },
+  {
+   "id": "p1_loan_03",
+   "family": "p1_loan",
+   "role": "reworded",
+   "start_url": "https://pigly.com/loan/",
+   "task": "I want to borrow $9,800 for a kitchen and pay it back over three years. With the calculator at https://pigly.com/loan/ and an annual rate of 8.9%, how much leaves my account each month, to the cent?",
+   "expected": "311.18"
+  },
+  {
+   "id": "p1_loan_04",
+   "family": "p1_loan",
+   "role": "casual",
+   "start_url": "https://pigly.com/loan/",
+   "task": "monthly payment? borrow 31000, 5.4% apr, 6 yrs - use https://pigly.com/loan/, dollars + cents",
+   "expected": "505.03"
+  },
+  {
+   "id": "p1_loan_05",
+   "family": "p1_loan",
+   "role": "other",
+   "start_url": "https://pigly.com/loan/",
+   "task": "Use the loan payment calculator at https://pigly.com/loan/ for a $16,000 loan at 6.5% interest over 5 years. How much interest is paid in total? Answer in dollars and cents.",
+   "expected": "2783.50"
+  },
+  {
+   "id": "p2_growth_01",
+   "family": "p2_growth",
+   "role": "learn",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "task": "Use the calculator at http://www.moneychimp.com/calculator/compound_interest_calculator.htm: what is the future value of $4,000 after 9 years at 5% interest, with no annual addition? Answer in dollars and cents.",
+   "expected": "6205.31"
+  },
+  {
+   "id": "p2_growth_02",
+   "family": "p2_growth",
+   "role": "sibling",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "task": "Use the calculator at http://www.moneychimp.com/calculator/compound_interest_calculator.htm: what is the future value of $7,500 after 12 years at 4% interest, with no annual addition? Answer in dollars and cents.",
+   "expected": "12007.74"
+  },
+  {
+   "id": "p2_growth_03",
+   "family": "p2_growth",
+   "role": "reworded",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "task": "My aunt left me $2,600. If I never add to it and it earns 6% a year for 15 years, what does the calculator at http://www.moneychimp.com/calculator/compound_interest_calculator.htm say it becomes, to the cent?",
+   "expected": "6231.05"
+  },
+  {
+   "id": "p2_growth_04",
+   "family": "p2_growth",
+   "role": "casual",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "task": "11000 dollars, 3% a year, 8 years, nothing added. what do i end up with? http://www.moneychimp.com/calculator/compound_interest_calculator.htm (dollars and cents)",
+   "expected": "13934.47"
+  },
+  {
+   "id": "p2_growth_05",
+   "family": "p2_growth",
+   "role": "other",
+   "start_url": "http://www.moneychimp.com/calculator/compound_interest_calculator.htm",
+   "task": "Use the calculator at http://www.moneychimp.com/calculator/compound_interest_calculator.htm: $5,000 now plus an annual addition of $600 made at the start of each year, for 10 years at 5% interest. What is the future value? Answer in dollars and cents.",
+   "expected": "16068.55"
+  },
+  {
+   "id": "p3_zscore_01",
+   "family": "p3_zscore",
+   "role": "learn",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "task": "Use the calculator at https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx: what is the z-score of a raw score of 82 with a population mean of 70 and a standard deviation of 8? Two decimals.",
+   "expected": "1.5"
+  },
+  {
+   "id": "p3_zscore_02",
+   "family": "p3_zscore",
+   "role": "sibling",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "task": "Use the calculator at https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx: what is the z-score of a raw score of 131 with a population mean of 100 and a standard deviation of 20? Two decimals.",
+   "expected": "1.55"
+  },
+  {
+   "id": "p3_zscore_03",
+   "family": "p3_zscore",
+   "role": "reworded",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "task": "A class averages 64 on a test, with a standard deviation of 5. Mia got 73. How many standard deviations above average is she according to https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx? Answer with the z-score.",
+   "expected": "1.8"
+  },
+  {
+   "id": "p3_zscore_04",
+   "family": "p3_zscore",
+   "role": "casual",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "task": "z score pls: got 47, avg 35, sd 10. use https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "expected": "1.2"
+  },
+  {
+   "id": "p3_zscore_05",
+   "family": "p3_zscore",
+   "role": "other",
+   "start_url": "https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx",
+   "task": "Use the calculator at https://www.socscistatistics.com/tests/ztest/zscorecalculator.aspx: a raw score of 90, a population mean of 72 and a population variance of 144. What is the z-score? Two decimals.",
+   "expected": "1.5"
+  },
+  {
+   "id": "p4_area_01",
+   "family": "p4_area",
+   "role": "learn",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "task": "Use the calculator at https://www.sensorsone.com/length-and-width-to-area-calculator/: what is the area in square metres of a floor 7.5 metres long and 4.2 metres wide?",
+   "expected": "31.5"
+  },
+  {
+   "id": "p4_area_02",
+   "family": "p4_area",
+   "role": "sibling",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "task": "Use the calculator at https://www.sensorsone.com/length-and-width-to-area-calculator/: what is the area in square metres of a floor 9.4 metres long and 6.5 metres wide?",
+   "expected": "61.1"
+  },
+  {
+   "id": "p4_area_03",
+   "family": "p4_area",
+   "role": "reworded",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "task": "We are laying turf on a plot that measures 23 metres by 8.6 metres. How many square metres does https://www.sensorsone.com/length-and-width-to-area-calculator/ work out?",
+   "expected": "197.8"
+  },
+  {
+   "id": "p4_area_04",
+   "family": "p4_area",
+   "role": "casual",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "task": "room is 5.8 m by 3.5 m, area in m2? https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "expected": "20.3"
+  },
+  {
+   "id": "p4_area_05",
+   "family": "p4_area",
+   "role": "other",
+   "start_url": "https://www.sensorsone.com/length-and-width-to-area-calculator/",
+   "task": "Use the calculator at https://www.sensorsone.com/length-and-width-to-area-calculator/: what is the area in square metres of a strip 12 metres long and 350 centimetres wide?",
+   "expected": "42"
+  },
+  {
+   "id": "p5_kinetic_01",
+   "family": "p5_kinetic",
+   "role": "learn",
+   "start_url": "https://www.meracalculator.com/physics/classical/kinetic-energy.php",
+   "task": "Use the calculator at https://www.meracalculator.com/physics/classical/kinetic-energy.php: what is the kinetic energy in joules of a mass of 12 kg moving at 9 m/s?",
+   "expected": "486"
+  },
+  {
+   "id": "p5_kinetic_02",
+   "family": "p5_kinetic",
+   "role": "sibling",
+   "start_url": "https://www.meracalculator.com/physics/classical/kinetic-energy.php",
+   "task": "Use the calculator at https://www.meracalculator.com/physics/classical/kinetic-energy.php: what is the kinetic energy in joules of a mass of 30 kg moving at 14 m/s?",
+   "expected": "2940"
+  },
+  {
+   "id": "p5_kinetic_03",
+   "family": "p5_kinetic",
+   "role": "reworded",
+   "start_url": "https://www.meracalculator.com/physics/classical/kinetic-energy.php",
+   "task": "A trolley of 85 kg rolls along at 6 metres per second. According to https://www.meracalculator.com/physics/classical/kinetic-energy.php, how many joules of kinetic energy does it have?",
+   "expected": "1530"
+  },
+  {
+   "id": "p5_kinetic_04",
+   "family": "p5_kinetic",
+   "role": "casual",
+   "start_url": "https://www.meracalculator.com/physics/classical/kinetic-energy.php",
+   "task": "kinetic energy of 4 kg at 25 m/s in joules, https://www.meracalculator.com/physics/classical/kinetic-energy.php",
+   "expected": "1250"
+  },
+  {
+   "id": "p5_kinetic_05",
+   "family": "p5_kinetic",
+   "role": "other",
+   "start_url": "https://www.meracalculator.com/physics/classical/kinetic-energy.php",
+   "task": "Use the calculator at https://www.meracalculator.com/physics/classical/kinetic-energy.php: something has a kinetic energy of 800 joules and a mass of 16 kg. What is its velocity in m/s?",
+   "expected": "10"
+  },
+  {
+   "id": "p6_resistors_01",
+   "family": "p6_resistors",
+   "role": "learn",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "task": "Use the calculator at https://www.1728.org/resistrs.htm: what is the resistance of a 12 ohm and a 36 ohm resistor in parallel? Answer in ohms.",
+   "expected": "9"
+  },
+  {
+   "id": "p6_resistors_02",
+   "family": "p6_resistors",
+   "role": "sibling",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "task": "Use the calculator at https://www.1728.org/resistrs.htm: what is the resistance of a 20 ohm and a 30 ohm resistor in parallel? Answer in ohms.",
+   "expected": "12"
+  },
+  {
+   "id": "p6_resistors_03",
+   "family": "p6_resistors",
+   "role": "reworded",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "task": "I have two resistors, 60 ohms and 90 ohms, side by side in a circuit. What single resistance does https://www.1728.org/resistrs.htm say they act like, in ohms?",
+   "expected": "36"
+  },
+  {
+   "id": "p6_resistors_04",
+   "family": "p6_resistors",
+   "role": "casual",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "task": "15 and 60 ohm in parallel = ? ohm, https://www.1728.org/resistrs.htm",
+   "expected": "12"
+  },
+  {
+   "id": "p6_resistors_05",
+   "family": "p6_resistors",
+   "role": "other",
+   "start_url": "https://www.1728.org/resistrs.htm",
+   "task": "Use the calculator at https://www.1728.org/resistrs.htm: what is the resistance of three resistors of 12, 24 and 8 ohms in parallel? Answer in ohms.",
+   "expected": "4"
+  },
+  {
+   "id": "p7_trapezoid_01",
+   "family": "p7_trapezoid",
+   "role": "learn",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "task": "Use the tool at https://calcresource.com/geom-trapezoid.html: what is the area of a trapezoid with bases a = 14 and b = 8 and height h = 5?",
+   "expected": "55"
+  },
+  {
+   "id": "p7_trapezoid_02",
+   "family": "p7_trapezoid",
+   "role": "sibling",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "task": "Use the tool at https://calcresource.com/geom-trapezoid.html: what is the area of a trapezoid with bases a = 20 and b = 11 and height h = 6?",
+   "expected": "93"
+  },
+  {
+   "id": "p7_trapezoid_03",
+   "family": "p7_trapezoid",
+   "role": "reworded",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "task": "A garden bed is a trapezoid: the bottom base measures 17, the top base 9 and it is 7 high. What area does https://calcresource.com/geom-trapezoid.html give?",
+   "expected": "91"
+  },
+  {
+   "id": "p7_trapezoid_04",
+   "family": "p7_trapezoid",
+   "role": "casual",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "task": "trapezoid 12 and 6, height 4, area? https://calcresource.com/geom-trapezoid.html",
+   "expected": "36"
+  },
+  {
+   "id": "p7_trapezoid_05",
+   "family": "p7_trapezoid",
+   "role": "other",
+   "start_url": "https://calcresource.com/geom-trapezoid.html",
+   "task": "Use the tool at https://calcresource.com/geom-trapezoid.html for a trapezoid with bases a = 18 and b = 9 and height h = 6. How far is the centroid above the bottom base a? Give the value of y_c, two decimals.",
+   "expected": "2.67"
+  },
+  {
+   "id": "p8_temperature_01",
+   "family": "p8_temperature",
+   "role": "learn",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "task": "Use the converter at https://www.onlineconversion.com/temperature.htm: how many degrees Fahrenheit is 35 degrees Celsius?",
+   "expected": "95"
+  },
+  {
+   "id": "p8_temperature_02",
+   "family": "p8_temperature",
+   "role": "sibling",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "task": "Use the converter at https://www.onlineconversion.com/temperature.htm: how many degrees Fahrenheit is 85 degrees Celsius?",
+   "expected": "185"
+  },
+  {
+   "id": "p8_temperature_03",
+   "family": "p8_temperature",
+   "role": "reworded",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "task": "A recipe from my French cousin says to bake at 220 Celsius. What does https://www.onlineconversion.com/temperature.htm give for that in Fahrenheit?",
+   "expected": "428"
+  },
+  {
+   "id": "p8_temperature_04",
+   "family": "p8_temperature",
+   "role": "casual",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "task": "whats 15 C in F? https://www.onlineconversion.com/temperature.htm",
+   "expected": "59"
+  },
+  {
+   "id": "p8_temperature_05",
+   "family": "p8_temperature",
+   "role": "other",
+   "start_url": "https://www.onlineconversion.com/temperature.htm",
+   "task": "Use the converter at https://www.onlineconversion.com/temperature.htm: how many degrees Celsius is 113 degrees Fahrenheit?",
+   "expected": "45"
+  },
+  {
+   "id": "p9_phone_01",
+   "family": "p9_phone",
+   "role": "learn",
+   "start_url": "https://www.countrycode.org/",
+   "task": "What is the country calling code of Portugal according to https://www.countrycode.org/?",
+   "expected": "351"
+  },
+  {
+   "id": "p9_phone_02",
+   "family": "p9_phone",
+   "role": "sibling",
+   "start_url": "https://www.countrycode.org/",
+   "task": "What is the country calling code of Kenya according to https://www.countrycode.org/?",
+   "expected": "254"
+  },
+  {
+   "id": "p9_phone_03",
+   "family": "p9_phone",
+   "role": "reworded",
+   "start_url": "https://www.countrycode.org/",
+   "task": "I need to ring a guesthouse in Iceland. Which country code goes before the number, according to https://www.countrycode.org/?",
+   "expected": "354"
+  },
+  {
+   "id": "p9_phone_04",
+   "family": "p9_phone",
+   "role": "casual",
+   "start_url": "https://www.countrycode.org/",
+   "task": "calling code uruguay? https://www.countrycode.org/",
+   "expected": "598"
+  },
+  {
+   "id": "p9_phone_05",
+   "family": "p9_phone",
+   "role": "other",
+   "start_url": "https://www.countrycode.org/",
+   "task": "What is the 3-letter ISO code of Vietnam according to https://www.countrycode.org/?",
+   "expected": "VNM"
+  },
+  {
+   "id": "p10_elements_01",
+   "family": "p10_elements",
+   "role": "learn",
+   "start_url": "https://www.periodic-table.org/",
+   "task": "What is the melting point of cobalt in degrees Celsius according to https://www.periodic-table.org/?",
+   "expected": "1495"
+  },
+  {
+   "id": "p10_elements_02",
+   "family": "p10_elements",
+   "role": "sibling",
+   "start_url": "https://www.periodic-table.org/",
+   "task": "What is the melting point of nickel in degrees Celsius according to https://www.periodic-table.org/?",
+   "expected": "1455"
+  },
+  {
+   "id": "p10_elements_03",
+   "family": "p10_elements",
+   "role": "reworded",
+   "start_url": "https://www.periodic-table.org/",
+   "task": "At how many degrees Celsius does titanium turn liquid, going by https://www.periodic-table.org/?",
+   "expected": "1668"
+  },
+  {
+   "id": "p10_elements_04",
+   "family": "p10_elements",
+   "role": "casual",
+   "start_url": "https://www.periodic-table.org/",
+   "task": "silver melting point in C? https://www.periodic-table.org/",
+   "expected": "961.78"
+  },
+  {
+   "id": "p10_elements_05",
+   "family": "p10_elements",
+   "role": "other",
+   "start_url": "https://www.periodic-table.org/",
+   "task": "What is the boiling point of zinc in degrees Celsius according to https://www.periodic-table.org/?",
+   "expected": "907"
+  },
+  {
+   "id": "p11_unicode_01",
+   "family": "p11_unicode",
+   "role": "learn",
+   "start_url": "https://www.fileformat.info/info/unicode/",
+   "task": "Find the character U+20AC on https://www.fileformat.info/info/unicode/. What is its UTF-8 encoding in hex, as in the brackets there (for example c3a9)?",
+   "expected": "e282ac"
+  },
+  {
+   "id": "p11_unicode_02",
+   "family": "p11_unicode",
+   "role": "sibling",
+   "start_url": "https://www.fileformat.info/info/unicode/",
+   "task": "Find the character U+2602 on https://www.fileformat.info/info/unicode/. What is its UTF-8 encoding in hex, as in the brackets there (for example c3a9)?",
+   "expected": "e29882"
+  },
+  {
+   "id": "p11_unicode_03",
+   "family": "p11_unicode",
+   "role": "reworded",
+   "start_url": "https://www.fileformat.info/info/unicode/",
+   "task": "Which bytes does the section sign, U+00A7, become in UTF-8? Look it up on https://www.fileformat.info/info/unicode/ and write the hex without spaces, like c3a9.",
+   "expected": "c2a7"
+  },
+  {
+   "id": "p11_unicode_04",
+   "family": "p11_unicode",
+   "role": "casual",
+   "start_url": "https://www.fileformat.info/info/unicode/",
+   "task": "utf-8 hex of U+2192 pls, from https://www.fileformat.info/info/unicode/ (like c3a9)",
+   "expected": "e28692"
+  },
+  {
+   "id": "p11_unicode_05",
+   "family": "p11_unicode",
+   "role": "other",
+   "start_url": "https://www.fileformat.info/info/unicode/",
+   "task": "Find the character U+266B on https://www.fileformat.info/info/unicode/. What is its official Unicode name?",
+   "expected": "BEAMED EIGHTH NOTES"
+  },
+  {
+   "id": "p12_bridges_01",
+   "family": "p12_bridges",
+   "role": "learn",
+   "start_url": "https://www.bridgemeister.com/",
+   "task": "In which year was the Mill Pond suspension bridge in Kingfield, Maine completed, according to https://www.bridgemeister.com/bridge.php?bid=45?",
+   "expected": "1853"
+  },
+  {
+   "id": "p12_bridges_02",
+   "family": "p12_bridges",
+   "role": "sibling",
+   "start_url": "https://www.bridgemeister.com/",
+   "task": "In which year was the Grand Falls suspension bridge in New Brunswick completed, according to https://www.bridgemeister.com/bridge.php?bid=60?",
+   "expected": "1860"
+  },
+  {
+   "id": "p12_bridges_03",
+   "family": "p12_bridges",
+   "role": "reworded",
+   "start_url": "https://www.bridgemeister.com/",
+   "task": "When was the Zoar bridge near Stevenson, Connecticut finished? Its record is https://www.bridgemeister.com/bridge.php?bid=85. Just the year.",
+   "expected": "1876"
+  },
+  {
+   "id": "p12_bridges_04",
+   "family": "p12_bridges",
+   "role": "casual",
+   "start_url": "https://www.bridgemeister.com/",
+   "task": "year the rachel carson bridge in pittsburgh was completed? https://www.bridgemeister.com/bridge.php?bid=150",
+   "expected": "1927"
+  },
+  {
+   "id": "p12_bridges_05",
+   "family": "p12_bridges",
+   "role": "other",
+   "start_url": "https://www.bridgemeister.com/",
+   "task": "Which river does the Swinging bridge in Kansas City cross, according to https://www.bridgemeister.com/bridge.php?bid=120?",
+   "expected": "Blue River"
+  }
+ ]
+}

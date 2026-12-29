@@ -47,7 +47,7 @@ from compass.actions import (
     templatize,
 )
 from compass.approvals import Yes, binding
-from compass.fields import PART_FORMS, kind_of, month_of, only_counts
+from compass.fields import _UNITS as UNITS, PART_FORMS, kind_of, month_of, only_counts
 from compass.guards import only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
@@ -342,6 +342,12 @@ def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[st
 _KIN = [{"from", "start", "begin", "since", "between", "old", "initial", "original"}, {"to", "end", "until", "till", "through", "new", "final"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
 
 
+def _same_word(a: str, b: str) -> bool:
+    """"cal" and "calorie", "hr" and "hour", "volt" and "voltage"."""
+    a, b = (UNITS.get(x, x) for x in (a, b))
+    return a == b or min(len(a), len(b)) > 2 and (a.startswith(b) or b.startswith(a))
+
+
 def _counted_in(text: str, spot: str) -> str:
     """The unit a number stands with everywhere in the text, "$" or "volt", or "" when it has none or more than one."""
     units = {m[1] or m[2] or _stem(m[3] or "") for m in re.finditer(
@@ -351,17 +357,32 @@ def _counted_in(text: str, spot: str) -> str:
 
 def by_unit(route: dict, task: str, left: dict[str, str], gaps: list[str]) -> dict[str, str]:
     """Which of the client's numbers goes in which gap by what it is counted in ("9 volts" for "{voltage} volts"), as {gap: name}. Not when
-    the words beside it say it is something else: a "diameter 18 m" is no "radius of {radius} m"."""
-    summary = route["summary"]
-    said, mine = ({_stem(w) for w in re.findall(r"[^\W\d_]+", re.sub(r"\{[^{}]*\}", " ", x).casefold())} for x in (summary, task))
-    parts = lambda n: {_stem(x) for x in re.split(r"[^a-z]+", n.lower()) if x}  # noqa: E731
-    kinds = route.get("kinds") or {}
-    want = {p: _counted_in(summary, "{" + p + "}") for p in gaps if kinds.get(p) == "number"}
-    have = {n: _counted_in(task, v.lstrip("$\u20ac\u00a3").removesuffix("%").strip()) for n, v in left.items() if kind_of(v) == "number"}
+    the word it follows or the client's own name for it says it is something else: a "diameter 18 m" is no "radius of {radius} m", and a
+    "$425 payment" no "{loan}" of a route that finds the payment."""
+    words = lambda x: [_stem(w) for w in re.findall(r"[^\W\d_]+", x.casefold())]  # noqa: E731
+    said, mine = words(route["summary"].replace("_", " ")), words(task)  # with the names of its gaps
+    among = lambda w, those: any(_same_word(w, x) for x in those)  # noqa: E731
+    bare = lambda v: re.sub(r"^[$\u20ac\u00a3] ?| ?%$", "", v)  # noqa: E731
+    unit = lambda text, v: next((x for x in "$\u20ac\u00a3%" if x in v), "") or _counted_in(text, bare(v))  # noqa: E731
+    kinds, units = route.get("kinds") or {}, route.get("units") or {}
+    want = {p: units.get(p) or _counted_in(route["summary"], "{" + p + "}") for p in gaps if kinds.get(p) == "number"}
+    have = {n: unit(task, v) for n, v in left.items() if kind_of(v) == "number"}
     out = {}
-    for p, unit in want.items():
-        fit = [n for n, u in have.items() if u == unit]
-        if unit and len(fit) == 1 and list(want.values()).count(unit) == 1 and not parts(p) & said - mine and not parts(fit[0]) & mine - said:
+    for p, u in want.items():
+        fit = [n for n, x in have.items() if u and x and _same_word(x, u)]
+        if len(fit) != 1 or sum(bool(x) and _same_word(x, u) for x in want.values()) != 1:
+            continue
+        before, _, after = task.partition(bare(left[fit[0]]))
+        name = words(fit[0].replace("_", " "))
+        around = [*words(re.split(r"\d", before)[-1])[-3:], *words(re.split(r"\d", after)[0])[:3]]
+        its = words(p.replace("_", " "))
+        beside = words(" ".join(re.findall(r"\{" + re.escape(p) + r"\}((?:\W+\w+){0,3})", route["summary"])))
+        if any(among(w, words(re.sub(r"\{[^{}]*\}", " ", route["summary"]))) and not among(w, [*its, *beside]) for w in name):
+            continue  # the route has that word for something else
+        called = re.search(r"([^\W\d_]+)(?: (?:of|is|was)|[:=])? ?(?:an? |the )?[$\u20ac\u00a3]?$", before)  # "a diameter of 18 m", never "drove for 18 m"
+        near = [w for w in words(called[1] if called else "") if w not in _LITTLE and w not in _PLAINLY]
+        other = [w for w in [*near, *(x for x in name if among(x, mine))] if not among(w, said)]
+        if not other or any(among(w, its) for w in around):
             out[p] = fit[0]
     return out
 
@@ -1041,8 +1062,9 @@ class AgentActions:
         fit: list[tuple[dict, dict]] = []
         ahead, step_ahead = -1.0, None  # the route whose steps lead on, whatever is asked
         for r in [*self.eng.store.action_skills_for_site(site), *self.eng.store.action_drafts(site)]:
-            draft = bool(r.get("draft"))  # may only be done ahead, where no saved route can
-            if not (r.get("steps") or r.get("params")) or not says_fixed(r, task) or draft and step_ahead:
+            # may only be done ahead: what nobody confirmed, and what was asked for in another form ("two decimals")
+            draft = bool(r.get("draft")) or not says_fixed(r, task)
+            if not (r.get("steps") or r.get("params")) or draft and (step_ahead or not says_fixed({"fixed": set(r.get("fixed") or []) - set(r.get("form") or [])}, task)):
                 continue
             if not set(r.get("params") or []) <= acting_params(r):
                 if not draft and (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) and not asks_other(task, x, given) for x in [r["summary"], *(r.get("aliases") or [])]):
@@ -1218,7 +1240,7 @@ class AgentActions:
         said = {**(skill.get("unused") or {}), **values}
         named = says(task, said, names=True) - says(task, said) - says(skill["summary"], said, names=True)  # "the discount on ... with {discount} off"
         mine, its = which(task, said), which(skill["summary"], {})  # a number of its own summary is a value that was not told apart
-        if named or asks_other(task, skill["summary"], said) or mine - its or any(not x[0].isdigit() for x in its - mine):
+        if not says_fixed(skill, task) or named or asks_other(task, skill["summary"], said) or mine - its or any(not x[0].isdigit() for x in its - mine):
             answer = None  # the page may well have it, but not where the other one's stood
         out = self._page(s, status="driving", look=look, result=(answer is not None and not skill.get("unused")))
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
