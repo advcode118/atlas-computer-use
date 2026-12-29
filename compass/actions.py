@@ -172,7 +172,7 @@ const partsName = ps => { let s = '', box = null; for (let b = above(ps[0][0]), 
   const near = box && norm(s) ? [...box.querySelectorAll('[role=spinbutton]')].filter(x => ps.every(p => p[0] !== x)) : [];
   if (near.length === ps.length) n += ps[0][0].compareDocumentPosition(near[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? ', start' : ', end';
   return n; };
-// A label that is not tied to its box (no "for"): the only one in the smallest block that holds this box and no other.
+// The label of a box that has only a code name, not tied to it (no "for"): the only one in the smallest block that holds this box and no other.
 const besideOf = e => { for (let p = e.parentElement, k = 0; p && k < 3; k++, p = p.parentElement) {
   if (p.querySelectorAll('input:not([type=hidden]),textarea,select').length !== 1) return '';
   const l = p.querySelectorAll('label'); if (l.length) return l.length === 1 && !l[0].htmlFor ? norm(l[0].innerText) : ''; }
@@ -182,7 +182,7 @@ const nameOf = e => { const ps = partsOf(e); if (ps.length && ps[0][0] === e) re
     s = e.getAttribute('title') || l && (l.getAttribute('title') || l.getAttribute('aria-label')) || s; }
   if (!norm(s) && ['input', 'textarea', 'select'].includes(t)) { const ty = (e.getAttribute('type') || '').toLowerCase();
     if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
-    else s = e.getAttribute('placeholder') || e.getAttribute('title') || besideOf(e) || e.getAttribute('name') || ''; }
+    else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') && besideOf(e) || e.getAttribute('name') || ''; }
   if (!norm(s) && !e.matches(INTERACTIVE)) { const l = e.querySelector('[aria-label]'); if (l) s = l.getAttribute('aria-label'); }  // a picture of a cup
   if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
   if (e.getAttribute('role') === 'treeitem' && !labelOf(e)) s = norm(s) && s.trim().split('\n')[0];  // not the whole branch under it
