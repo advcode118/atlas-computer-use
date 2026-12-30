@@ -67,14 +67,15 @@ def test_nor_by_a_frame_of_another_site(tmp_path, site, to, monkeypatch):  # noq
     assert len(began) == 1 and not _cancelled(began[0]) and "saved_steps" not in out, (began, out)
 
 
-def test_no_answer_is_likely_on_a_page_that_opened_such_an_address(tmp_path, site):  # noqa: F811
+def test_no_page_is_shown_that_opened_such_an_address(tmp_path, site):  # noqa: F811
     ag, srv, now, began = _learned(tmp_path, site, {**CANCEL, "/hop": "-> /cancel/12"})
-    likely = "Tell me the jam price"
-    out = ag.start(likely, srv.url + "/", values={"thing": "jam"})
-    assert out["status"] == "likely" and out["answer"] == "12", out
+    other = "Tell me the jam price"
+    out = ag.start(other, srv.url + "/", values={"thing": "jam"})
+    assert "saved_steps" in out and "answer" not in out and "Price: 12" in out["page"], out
+    ag.close(out["session_id"])
     now.offer = "<iframe width=200 height=100 src='/hop'></iframe>"
-    out = ag.start(likely, srv.url + "/", values={"thing": "jam"})
-    assert out["status"] == "driving" and "answer" not in out and len(began) == 1 and not _cancelled(began[0]), (out, began)
+    out = ag.start(other, srv.url + "/", values={"thing": "jam"})
+    assert "saved_steps" not in out and "answer" not in out and len(began) == 1 and not _cancelled(began[0]), (out, began)
 
 
 @pytest.mark.parametrize("frame", ["/inner", "/on"])

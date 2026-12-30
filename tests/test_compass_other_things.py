@@ -200,11 +200,41 @@ def test_another_thing_never_gets_this_ones_answer(tmp_path, site, case):
     assert acts.done(sid, answer, line.removeprefix(": "))["learned"]
     for *other, values, truth in asked:
         out = acts.start((other or [task])[0].format(**values), f"{url}/", values=values)
-        ahead = (out.get("saved_steps") or {}).get("its_answer")  # the page is handed over, with nothing claimed
-        assert out.get("answer") in ((truth,) if truth and ahead is None else (None,)) and ahead in (None, truth), (values, out)
+        # the right answer, or the page that has it with nothing claimed
+        assert out.get("answer") == truth or "answer" not in out and (truth is None or "saved_steps" in out and truth in out["page"]), (values, out)
         if out.get("session_id"):
             acts.close(out["session_id"])
         time.sleep(0.05)
+
+
+def _boxes(title, names, result):
+    return lambda path, q: f"<h1>{title}</h1>" + "".join(BOX.format(n, "", "text") for n in names) + DO.replace("{}", result)
+
+
+@pytest.mark.parametrize("pages, task, first, line, asked, values, never", [
+    # resistance 2 is asked for: 5 volts are no 5 ohms, though 5 is the one number left
+    (_boxes("Voltage divider", ("Source voltage", "Resistance 1", "Resistance 2"), "'Output voltage: '+(b[0]*b[2]/(b[1]+b[2])).toFixed(3)"),
+     "Use the voltage divider calculator with a source voltage of 20 volts, resistance 1 of 300 ohms and resistance 2 of 100 ohms to find the output voltage in volts",
+     {"source voltage": "20", "resistance 1": "300", "resistance 2": "100"}, "Output voltage: 5.000",
+     "Use the voltage divider calculator with a source voltage of 15 volts, resistance 1 of 200 ohms and output voltage of 5 volts to find resistance 2 in ohms",
+     {"source voltage": "15", "resistance 1": "200", "output voltage": "5"}, "0.366"),
+    # the site rounds: 38 is not 37.78
+    (_boxes("Fahrenheit to Celsius", ("Fahrenheit",), "'Celsius: '+Math.round((b[0]-32)/1.8)"), "Use the converter: how many degrees Celsius are 77 degrees Fahrenheit?",
+     {"degrees fahrenheit": "77"}, "Celsius: 25", "Use the converter: how many degrees Celsius are 100 degrees Fahrenheit? Two decimals.", {"degrees fahrenheit": "100"}, "38"),
+    # side b is asked for, and 37 is the longest side
+    (_boxes("Right triangle", ("Side a", "Side b"), "'Hypotenuse: '+Math.hypot(b[0],b[1]).toFixed(2)"), "Use the calculator for side a = 3 and side b = 4; find the hypotenuse",
+     {"side a": "3", "side b": "4"}, "Hypotenuse: 5.00", "Use the calculator for side a = 12 and hypotenuse 37; find side b", {"side a": "12", "hypotenuse": "37"}, "38.90"),
+])
+def test_what_a_real_site_gave_for_another_question_is_no_answer(tmp_path, site, pages, task, first, line, asked, values, never):
+    url, acts = site(pages), AgentActions(_eng(tmp_path, Actor([])))
+    sid = acts.start(task, f"{url}/", values=first)["session_id"]
+    boxes = [e["i"] for e in acts._sessions[sid].obs["els"] if e.get("role") == "textbox"]
+    button = next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == "Work out")
+    got = acts.step(sid, [*({"verb": "fill", "el": i, "value": v} for i, v in zip(boxes, first.values(), strict=True)), {"verb": "click", "el": button, "value": ""}])
+    assert got["ok"], got
+    assert acts.done(sid, line.split(": ")[1], line)["learned"]
+    out = acts.start(asked, f"{url}/", values=values)
+    assert out["status"] == "driving" and "answer" not in out and never not in str(out.get("saved_steps")), out
 
 
 def test_how_a_value_is_written():

@@ -27,7 +27,6 @@ from compass.act_runner import ActionRunner, called_like, commit_steps
 from compass.actions import (
     AMOUNT,
     _low,
-    _PLACE_WORDS,
     own_page,
     Tab,
     Trace,
@@ -213,13 +212,6 @@ def says(task: str, values: dict[str, str], site: str = "", names: bool = False)
     return frozenset(_stem(w) for w in words if w not in _PLAINLY and w not in named) or frozenset(map(_stem, words))
 
 
-def asks_two(task: str, other: frozenset[str]) -> bool:
-    """Does the task ask for one more thing than those words do: "the price and rating of", "the price, rating"?"""
-    text = _alike(re.sub(r"https?://\S+", " ", task).casefold())
-    pairs = re.findall(r"(?=(?<![^\W_])([^\W_]+)(?:,|,? and|,? or) (?:the |its |an? )?([^\W_]+))", text)
-    return any({_stem(w) for w in p} - other for p in pairs if not set(p) & (_PLAINLY | _LITTLE))
-
-
 def set_already(obs: dict[str, Any], given: dict[str, str], steps: list[dict[str, Any]], done: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """The boxes of a form that already say what the task names ("Pea gravel" in a list), as steps of their own when the client
     fills in the others: left out, the saved route would keep that value for a task with another one. A number says little: the box
@@ -254,15 +246,6 @@ def asks_other(a: str, b: str, values: dict[str, str]) -> bool:
     (asks, sides, turns), (asks_b, sides_b, turns_b) = of(a), of(b)
     return bool(asks and asks_b and not asks & asks_b) or any((x in sides and y in sides_b and x not in sides_b) or (y in sides and x in sides_b and y not in sides_b) for x, y in (
         ("before", "after"), ("with", "without"), ("including", "excluding"), ("net", "gross"))) or any(x != y and (y, x) in turns_b for x, y in turns)
-
-
-def which(task: str, values: dict[str, str]) -> set[str]:
-    """The words of a task that say which one of several is meant ("second", "cheapest", "not", a number)."""
-    rest = re.sub(r"https?://\S+|\{[^{}]*\}", " ", task).casefold()
-    for v in sorted((str(v).casefold() for v in values.values()), key=len, reverse=True):
-        rest = rest.replace(v, " ")
-    rest = _alike(rest)
-    return set(_PLACE_WORDS.findall(rest)) | set(re.findall(r"\b(?!(?:inter|for|requ|gu|t|w|r|n|v|p|ch|harv|cont|prot|manif|inv|arr|sugg|dig|cr|hon|mod)est\b)\w+est\b|\b(?:minimum|maximum|average|mean|total|per|monthly|yearly|weekly|daily|\w+n't)\b", rest))
 
 
 def reads_like(skill: dict, url: str, values: dict[str, str]) -> bool:
@@ -321,8 +304,9 @@ def _strip_prefixed_sign(vals: dict[str, str], summary: str) -> dict[str, str]:
     return out
 
 
-def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[str, str] | None:
-    """The client's values under the names a saved route has for them: by name, and what is left when only one way is open.
+def fitted(params: list[str], values: dict[str, str], said: str = "", by_name: bool = False) -> dict[str, str] | None:
+    """The client's values under the names a saved route has for them: by name, and what is left when only one way is open (not ``by_name``: a
+    "diameter" is no "radius", though it is the one value left).
     ``said``: the route's own words; a value that is one of them is part of what the route does."""
     plain = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
     left, out = dict(_expand_months(values, params)), {}
@@ -333,7 +317,7 @@ def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[st
             out[p] = left.pop(hit)
     left = {n: v for n, v in left.items() if not re.search(rf"(?<![^\W_]){re.escape(str(v).casefold())}(?![^\W_])", said.casefold())}
     rest = [p for p in params if p not in out]
-    if len(rest) == 1 and len(left) == 1:
+    if len(rest) == 1 and len(left) == 1 and not by_name:
         out[rest[0]] = left.popitem()[1]
     return out if len(out) == len(params) and not left else None
 
@@ -515,7 +499,7 @@ class AgentActions:
         )
         if can_parallel:
             out, other_rows = self._start_parallel(task, start_url, values, jobs, look, began, how)
-            if out.get("status") in ("verified", "likely"):
+            if out.get("status") == "verified":
                 out["others"] = other_rows
             if look and out.get("session_id") in self._sessions:
                 self._sessions[out["session_id"]].look = look
@@ -524,7 +508,7 @@ class AgentActions:
                 out["hint"] = (out.get("hint", "") + f" Do this one; act_done then does the {len(jobs)} other(s) the same way and gives you all the answers.").strip()
             return out
         out = self._start(task, start_url, values=values, look=look, **how)
-        if jobs and out.get("status") in ("verified", "likely"):
+        if jobs and out.get("status") == "verified":
             out["others"] = self._others(jobs, look, began, how.get("session") or "")
         if look and out.get("session_id") in self._sessions:
             self._sessions[out["session_id"]].look = look
@@ -547,10 +531,9 @@ class AgentActions:
         try:
             got = mine._start(job["task"], job["url"], **how)
             rec = got.pop("_deferred_record", None)
-            if got.get("status") in ("verified", "likely"):
+            if got.get("status") == "verified":
                 line = str((got.get("evidence") or [{}])[0].get("snippet") or "")
-                sure = {} if got["status"] == "verified" else {"likely": f"the answer to {got.get('answers')!r}"}
-                return {**row, "answer": got.get("answer"), **sure, **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
+                return {**row, "answer": got.get("answer"), **({"evidence": line[:160]} if line and line != got.get("answer") else {}),
                         **({"data": got["metadata"]["data"]} if (got.get("metadata") or {}).get("data") else {})}, None, rec
             if got.get("status") != "driving":
                 return {**row, "error": str(got.get("error") or got.get("status"))[:200]}, None, None
@@ -589,7 +572,7 @@ class AgentActions:
                             other_results.append(f.result())
                         except Exception as exc:  # noqa: BLE001 - preserve one result row per job
                             other_results.append(({**dict(job["thing"]), "error": f"{type(exc).__name__}: {exc}"[:200]}, None, None))
-            if out.get("status") in ("verified", "likely"):
+            if out.get("status") == "verified":
                 for _, _, rec in other_results:
                     if rec is not None:
                         site_rec, res_rec, trace_rec = rec
@@ -728,17 +711,9 @@ class AgentActions:
             vals = {n: str(given[n]) if n in given and only_counts(str(v), str(given[n])) else v for n, v in (vals or {}).items()}
             if (skill is None or how == "related") and skill_id in ("", "new") and given:
                 other = (skill, vals, how)
-                skill, vals, how, near, guess, ahead = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None, None)
+                skill, vals, how, near, ahead = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None)
                 if skill is None and other[0]:
                     skill, vals, how = other
-                if skill is None and guess and not skill_id and not pieces and mutate_store:
-                    if (out := self._replay(task, url, site, key, allow_sends, web, *guess, "likely", mutate_store=mutate_store))["status"] == "approval_required":
-                        return afresh()
-                    if out["status"] == "verified":
-                        out.update(ok=True, status="likely")
-                        out["answers"] = fill_in(guess[0]["summary"], guess[1])
-                        out["note"] = "This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\"new\""
-                    return out
                 if skill is None and ahead and not skill_id and not pieces and login is None and mutate_store:
                     out = self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look, mutate_store=mutate_store)
                     return afresh() if out["status"] == "approval_required" else out
@@ -978,22 +953,21 @@ class AgentActions:
         mine = says(task, vals, skill.get("site") or "")
         return bool(mine) and any(mine == says(x, vals, skill.get("site") or "") for x in [skill["summary"], *(skill.get("aliases") or [])])
 
-    def _by_values(self, task: str, url: str, site: str, given: dict[str, str]) -> tuple[dict | None, dict[str, str], str, list[dict[str, Any]], tuple[dict, dict] | None, tuple[dict, dict] | None]:
+    def _by_values(self, task: str, url: str, site: str, given: dict[str, str]) -> tuple[dict | None, dict[str, str], str, list[dict[str, Any]], tuple[dict, dict] | None]:
         """The saved route for a task whose values the client has named, whatever words it is in: the one that asks for the same
-        with gaps for just these values. Else those that may be meant, for the client to choose from, and the one of them that can
-        be followed at once, since the client is told which question it answers. Last, the one whose steps
-        can be done with these values whatever is asked: the client then reads the page they lead to."""
+        with gaps for just these values, by name. Else those that may be meant, for the client to choose from, and the one whose steps
+        can be done with these values whatever is asked: the client then reads the page they lead to, and no answer is claimed."""
         near: list[tuple[float, dict]] = []
-        fit: list[tuple[dict, dict]] = []
         ahead, step_ahead = -1.0, None  # the route whose steps lead on, whatever is asked
         for r in self.eng.store.action_skills_for_site(site):
             if not (r.get("steps") or r.get("params")) or not says_fixed(r, task):
                 continue
             if not set(r.get("params") or []) <= acting_params(r):
                 if (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) and not asks_other(task, x, given) for x in [r["summary"], *(r.get("aliases") or [])]):
-                    return {**r, "about": sorted(given), "read_at": url}, given, "template", [], None, None
+                    return {**r, "about": sorted(given), "read_at": url}, given, "template", [], None
                 continue
-            vals = fitted(r.get("params") or [], given, re.sub(r"\{[^{}]*\}", " ", r["summary"]))
+            said = re.sub(r"\{[^{}]*\}", " ", r["summary"])
+            vals = fitted(r.get("params") or [], given, said)
             if vals is not None:
                 vals = _strip_prefixed_sign(vals, r["summary"])
             here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
@@ -1001,25 +975,19 @@ class AgentActions:
             wordings = [says(x, vals or given, site) for x in [r["summary"], *(r.get("aliases") or [])] if not asks_other(task, x, vals or given)]
             if not wordings:
                 continue
-            if vals and mine and mine in wordings and here:
-                return r, vals, "template", [], None, None
+            if vals and mine and mine in wordings and here and fitted(r["params"], given, said, by_name=True):
+                return r, vals, "template", [], None
             if mine and mine in wordings and not here and reads_like(r, url, given):
-                return {**r, "about": sorted(given), "read_at": url}, {**given, **(vals or {})}, "template", [], None, None
+                return {**r, "about": sorted(given), "read_at": url}, {**given, **(vals or {})}, "template", [], None
             alike = max(len(mine & w) / (min(len(mine), len(w)) or 1) for w in wordings)
-            loose = loosely(r, given) if r.get("params") and only_reads(r) else None
+            loose = ((vals, {}) if vals and here else loosely(r, given)) if r.get("params") and only_reads(r) else None
             if loose and alike > ahead and (self.runner._start_ok(r, url, loose[0]) or same_kind(r["start_url"], url) or leads_there(r, url, loose[0])):
                 ahead, step_ahead = alike, ({**r, "shown": {n: v for n, v in (r.get("shown") or {}).items() if n in loose[0]}, "unused": {n: v for n, v in loose[1].items() if not as_said(v, r["summary"])}}, loose[0])
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
                 near.append((alike + (vals is not None), r))
-                if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else
-                    fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
-        if len(fit) == 1:  # "the discount on ... with {discount} off" is not the sale price
-            a, b = (says(x, {**given, **fit[0][1]}, site, names=True) for x in (task, fit[0][0]["summary"]))
-            fit = fit if a <= b or b <= a or any((mine := says(task, fit[0][1], site)) == says(x, fit[0][1], site) for x in fit[0][0].get("aliases") or []) else []
-        guess = fit[0] if len(fit) == 1 and which(task, fit[0][1]) == which(fit[0][0]["summary"], {}) and only_reads(fit[0][0]) else None
         return None, {}, "", [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [], "steps": len(r["steps"]),
-                               "here": same_kind(r["start_url"], url) or reads_like(r, url, given)} for _, r in near[:6]], guess, step_ahead
+                               "here": same_kind(r["start_url"], url) or reads_like(r, url, given)} for _, r in near[:6]], step_ahead
 
     def _replay(self, task, url, site, key, allow_sends, web, skill, values, how, look: str = "", *, mutate_store: bool = True) -> dict[str, Any]:
         store = self.eng.store
@@ -1038,7 +1006,7 @@ class AgentActions:
         # an address the route's own does not lead to ("/breeds/list" for "/breeds/{breed}") may be another thing's: it or its heading has to name this one
         said = re.sub(r"[-_+./&=?]+", " ", unquote_plus(urlsplit(url).path + "?" + urlsplit(url).query)).casefold()
         headed = own_page(skill) or bool(begin) and not any(re.search(rf"(?<![^\W_]){re.escape(re.sub(r'[-_+./&=?]+', ' ', v).strip().casefold())}(?![^\W_])", said) for v in values.values())
-        if how in ("likely", "ahead"):  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
+        if how == "ahead":  # what was allowed was allowed for this task: these steps may only do what needs nobody's yes
             web._approved, web.confirm, web._sends_nothing, web.held = False, None, True, []
         got = self.runner._replay(web, skill, values, trace, alts, begin=begin, headed=headed, by_position=how != "routed" or same_place_asked(skill, task, values),
                                   exact=how == "exact", account=(login.account or login.name) if login is not None else "")
@@ -1074,7 +1042,7 @@ class AgentActions:
         if how == "pieces":
             trace.mode = "pieces"
         elif how == "ahead" and tab is not None and (ok or why == "answer_missing"):
-            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, answer if ok else None, line, look)
+            return self._ahead_of(task, url, site, key, allow_sends, web, trace, values, tab, skill, ok, look)
         elif ok:
             if mutate_store:
                 store.mark_action_skill(skill["skill_id"], True)
@@ -1084,7 +1052,7 @@ class AgentActions:
                 self.runner._keep_picks(skill, tab.picked)
             if mutate_store and how in ("routed", "template"):
                 self.runner._also_said(skill, task, values)
-            if mutate_store and how not in ("exact", "related", "likely"):
+            if mutate_store and how not in ("exact", "related"):
                 spans = spans_for(task, values)
                 if spans is not None:
                     store.save_action_pointer(key, skill["skill_id"], spans)
@@ -1132,7 +1100,7 @@ class AgentActions:
         out = self._page(s, status=stop_status, ok=not trace.confirm)
         out["hint"] = self.runner._repair_hint(skill, trace, why, tab)
         at = trace.failed_at or 0
-        if how not in ("pieces", "ahead", "likely") and why in ("target_missing", "target_ambiguous") and at < len(skill["steps"]) and self.runner._named_by(
+        if how not in ("pieces", "ahead") and why in ("target_missing", "target_ambiguous") and at < len(skill["steps"]) and self.runner._named_by(
                 skill["steps"][at], values) and not any(x.get("commits") for x in skill["steps"][at:]):
             s.rest = (skill, how)
             out["hint"] += (f"\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): "
@@ -1148,22 +1116,16 @@ class AgentActions:
             trace.confirm, trace.failure = None, ""
         return out
 
-    def _ahead_of(self, task, url, site, key, allow_sends, web, trace, values, tab, skill, answer, line, look) -> dict[str, Any]:
+    def _ahead_of(self, task, url, site, key, allow_sends, web, trace, values, tab, skill, found: bool, look) -> dict[str, Any]:
         """The saved steps were done with the values of a task in other words, or one that asks something else: the client reads the
-        page they lead to. Nothing is said to be proven, and what the route had no use for is named."""
+        page they lead to. No answer is given, since it may be another question's, and what the route had no use for is named."""
         trace.mode = "ahead"
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
         s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values), {**(skill.get("unused") or {}), **values}, look, True
         if look:
             tab.words = [*task_words(look), *tab.words]
-        said = {**(skill.get("unused") or {}), **values}
-        named = says(task, said, names=True) - says(task, said) - says(skill["summary"], said, names=True)  # "the discount on ... with {discount} off"
-        mine, its = which(task, said), which(skill["summary"], {})  # a number of its own summary is a value that was not told apart
-        if named or asks_other(task, skill["summary"], said) or mine - its or any(not x[0].isdigit() for x in its - mine):
-            answer = None  # the page may well have it, but not where the other one's stood
-        out = self._page(s, status="driving", look=look, result=(answer is not None and not skill.get("unused")))
-        out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {}),
-                              **({"its_answer": answer, **({"on_the_line": squash(line)[:200]} if line and squash(line) != answer else {})} if answer is not None else {})}
+        out = self._page(s, status="driving", look=look, result=found and not skill.get("unused"))
+        out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {})}
         out["hint"] = ("Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording."
                        + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
         return out

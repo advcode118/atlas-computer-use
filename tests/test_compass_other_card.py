@@ -28,4 +28,4 @@ def test_only_the_things_own_facts_are_read(tmp_path, site, page, asked, right):
         acts.step(sid, [{"verb": verb, "el": next((e["i"] for e in acts._sessions[sid].obs["els"] if name and e.get("name") == name), -1), "value": value}])
     assert acts.done(sid, "4", "Stock: 4")["learned"]
     out = acts.start(f"Find Toaster and tell me its {asked}", f"{url}/", values={"item": "Toaster"})
-    assert (out.get("answer") or (out.get("saved_steps") or {}).get("its_answer")) == right, out
+    assert out.get("answer") == right, out
