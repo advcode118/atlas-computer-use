@@ -348,3 +348,18 @@ def test_the_row_is_the_one_that_names_the_thing_and_not_the_one_with_the_old_nu
     assert "answer" not in out and "Saturday\tAug 01\tNational Day" in out["page"], out
     again = acts.start(ask("Canada Day", "Canada"), f"{shop.url}/countries", values={"country": "Canada", "holiday": "Canada Day", "year": "2026"})
     assert again["status"] == "verified" and again["answer"] == "Wednesday", again
+
+
+@pytest.mark.parametrize("head", ["", "<thead><tr><th>Day</th><th>Date</th><th>Holiday</th></tr></thead>"])
+@pytest.mark.parametrize("swiss", [["Friday|Apr 03|Good Friday", "Sunday|Apr 05|Easter", "Saturday|Aug 01|National Day"], ["Saturday|Aug 01|National Day", "Sunday|Nov 01|All Saints", "Friday|Dec 25|Christmas"]])
+def test_an_answer_that_stands_in_two_rows_is_not_read_by_its_row(tmp_path, shop, page, head, swiss):  # noqa: F811
+    lists = {"Canada": ["Wednesday|Jun 24|Quebec", "Wednesday|Jul 01|National Day", "Friday|Dec 25|Christmas"], "Switzerland": swiss}
+    for c, rows in lists.items():
+        body = "".join("<tr>" + "".join(f"<td>{x}</td>" for x in r.split("|")) + "</tr>" for r in rows)
+        page(f"/days/{c.lower()}", f"<title>{c}</title><h1>{c}</h1><table>{head}<tbody>{body}</tbody></table>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    ask = "What weekday does the holiday National Day fall on in {}?".format
+    got = acts.start(ask("Canada"), f"{shop.url}/days/canada", values={"country": "Canada"})
+    assert acts.done(got["session_id"], "Wednesday", "Wednesday Jul 01 National Day")["ok"]
+    out = acts.start(ask("Switzerland"), f"{shop.url}/days/switzerland", values={"country": "Switzerland"})
+    assert out.get("answer") in (None, "Saturday"), out
