@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "ff5733 web safe version?",
+   "start_url": "https://www.color-hex.com/color/ff5733",
+   "values": {
+    "color": "ff5733"
+   },
+   "look": "web safe"
+  },
+  "s": 3.08,
+  "chars": 1373,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cfb94afe46e0875c\"}\nURL: https://www.color-hex.com/color/ff5733\nTITLE: #ff5733 Color Hex\nELEMENTS (use the number in `el`):\n[1] textbox \"Color hex, name, RGB, HSL or HSV\" near \"Get Info\"\n[2] button \"▼\"\n[3] button \"Get Info\"\n[9] link \"#ff5733 Color\"\n[20] link \"#ff5733\" near \"Shades of #ff5733\" href=/color/ff5733\n[78] button \"DISABLE\" near \"We rely on ads to keep creating quality content for you to e\"\n[79] button \"Continue without supporting us\"\n[83] button \"Accept All\" in frame \"sp_message_iframe_1546513\"\n[84] button \"Reject All\" in frame \"sp_message_iframe_1546513\"\n[85] button \"Manage My Choices\" in frame \"sp_message_iframe_1546513\"\nPAGE TEXT:\n#ff5733 Color Hex\n#FF5733\n(255,87,51)\n 10 Favorites    1 Comments\nColor spaces of #ff5733\nRGB\t255\t87\t51\nHSL\t0.03\t1.00\t0.\n…\nLINES THAT SAY \"web safe\":\n#ff5733 color RGB value is (255,87,51).\n#ff5733 hex color red value is 255, green value is 87 and the blue value of its RGB is 51. Cylindrical-coordinate representations (also known as HSL) of color #ff5733 hue: 0.03 , saturation: 1.00 and the lightness value of ff5733 is 0.60.\nThe process color (four color CMYK) of #ff5733 color hex is 0.00, 0.66, 0.80, 0.00. Web safe color of #ff5733 is #ff6633. Color #ff5733 contains mainly RED color.\nBase Numbers\nBase\tRed\tGreen\tBlue\n(76 more elements/text omitted; use look or steps=[])"
+ }
+]

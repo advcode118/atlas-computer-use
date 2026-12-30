@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://codepoints.net/ look up the character U+20AC: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "character": "U+20AC"
+   },
+   "look": "Unicode Version"
+  },
+  "s": 2.25,
+  "chars": 2009,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a1c4189fbbab689f\"}\nURL: https://codepoints.net/U+20AC\nTITLE: U+20AC EURO SIGN: € – Unicode – Codepoints\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"U20AC\" rect=(172,179,134x183)\nELEMENTS (use the number in `el`):\n[8] button \"copy to clipboard\"\n[10] button \"embed this codepoint\"\n[17] button \"remove from favorites\" near \"Nº\"\n[20] button \"show more\"\n[22] link \"Unicode website\" near \"Reference rendering on Unicode.org\" href=https://util.unicode.org/UnicodeJsps/character.jsp?a=20AC\n[23] link \"Reference rendering on Unicode.org\" near \"Unicode website\" href=https://www.unicode.org/cgi-bin/refglyph?24-20AC\n[32] button \"show definition\" near \"Unicode Name (na)\"\n[34] button \"show definition\" near \"Unicode 1 Name (na1)\"\n[122] button \"show definition\" near \"Noncharacter Code Point (NChar)\"\nPAGE TEXT:\nPicture \"Source: Noto Sans\": Glyph for U+20AC\nHome\n: go to the homepage\nDong Sign\nCurrency Symbols\nKip Sign\nSource: Noto\n…\nLINES THAT SAY \"Unicode Version\":\n share this codepoint\nembed this codepoint\nU+20AC was added in Unicode version 2.1 in 1998. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane.\nThis character is a Currency Symbol and is commonly used, that is, in no specific script.\nThe glyph is not a composition. Its width in East Asian texts is determined by its context. It can be displayed wide or narrow. In bidirectional text it is written as end of a European number, e.g., a currency symbol, from left to right. When changing direction it is not mirrored. U+20AC prohibits a line break after it, if it is followed by a number. The glyph can be confused with one other glyph.\n…\nVertical Orientation (vo)\t\nR\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(151 more elements/text omitted; use look or steps=[])"
+ }
+]

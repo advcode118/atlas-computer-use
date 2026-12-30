@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "silver thermal conductivity W/(m K)?",
+   "start_url": "https://periodictable.com/Elements/047/data.html",
+   "values": {
+    "element": "silver",
+    "property": "thermal conductivity"
+   },
+   "look": "Thermal Conductivity"
+  },
+  "s": 2.29,
+  "chars": 1439,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8a2b16fa8377366f\"}\nURL: https://periodictable.com/Elements/047/data.html\nTITLE: Technical data for the element Silver in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Silver Main Page\" near \"Li Be Silver Main Page Black White Gray B C N O F Ne\" href=../../Elements/047/index.html\n[17] link \"Silver Pictures Page\" near \"Na Mg Silver Pictures Page Al Si P S Cl Ar\" href=../../Elements/047/pictures.html\n[26] link \"Silver Isotope Data\" near \"K Ca Silver Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge \" href=../../Isotopes/047.107/index.html\n[145] link \"Thermal Conductivity\" near \"Thermal Conductivity 430 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[146] link \"Thermal Expansion\" near \"Thermal Expansion 0.0000189 K-1\" href=../../Properties/A/ThermalExpansion.html\n[157] link \"Thermal Conductivity\" near \"Thermal Conductivity 430 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tSilver Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tSilver Pictures Pag\n…\nLINES THAT SAY \"Thermal Conductivity\":\nAdiabatic Index\tN/A\nNeel Point\tN/A\nThermal Conductivity\t430 W/(m K)\nThermal Expansion\t0.0000189 K-1\nBulk physical properties\n…\nRefractive Index\tN/A\nSpeed of Sound\t2600 m/s\nThermal Conductivity\t430 W/(m K)\nThermal Expansion\t0.0000189 K-1\nReactivity\n(154 more elements/text omitted; use look or steps=[])"
+ }
+]

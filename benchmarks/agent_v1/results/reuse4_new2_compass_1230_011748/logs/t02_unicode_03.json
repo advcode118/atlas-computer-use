@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Since which version of Unicode do we have the capital sharp s, U+1E9E, going by https://codepoints.net/?",
+   "start_url": "https://codepoints.net/U+1E9E",
+   "values": {
+    "character": "capital sharp s",
+    "code": "U+1E9E"
+   },
+   "look": "Unicode 5.1 | Age"
+  },
+  "s": 1.5,
+  "chars": 1518,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d88afe587cf925d7\"}\nURL: https://codepoints.net/U+1E9E\nTITLE: U+1E9E LATIN CAPITAL LETTER SHARP S: ẞ – Unicode – Codepoints\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"U1E9E\" rect=(171,179,146x184)\nELEMENTS (use the number in `el`):\n[0] link \"Home : go to the homepage\" href=/\n[8] button \"copy to clipboard\"\n[10] button \"embed this codepoint\"\n[14] link \"Latin Small Letter Sharp S\" href=/U+00DF\n[17] button \"remove from favorites\" near \"Nº\"\n[20] button \"show more\"\n[22] link \"Unicode website\" near \"Reference rendering on Unicode.org\" href=https://util.unicode.org/UnicodeJsps/character.jsp?a=1E9E\n[23] link \"Reference rendering on Unicode.org\" near \"Unicode website\" href=https://www.unicode.org/cgi-bin/refglyph?24-1E9E\n[30] button \"show definition\" near \"Age (age)\"\n[32] button \"show definition\" near \"Unicode Name (na)\"\n[33] link \"LATIN CAPITAL LETTER SHARP S\" near \"Unicode Name (na)\" href=/search?na=LATIN%20CAPITAL%20LETTER%20SHARP%20S\n[34] button \"show definition\" near \"Unicode 1 Name (na1)\"\n[48] link \"Latin Capital Letter Sharp S\" near \"Decomposition Mapping (dm)\" href=/U+1E9E\nPAGE TEXT:\nPicture \"Source: Noto Sans\": Glyph for U+1E9E\nHome\n: go to the homepage\nLatin Small Letter Long S with High Stroke\nLatin\n…\nLINES THAT SAY \"Unicode 5.1 | Age\":\nComplete Record\nProperty\tValue\nAge (age)\t\n5.1 (2008)\nUnicode Name (na)\t\n(147 more elements/text omitted; use look or steps=[])"
+ }
+]

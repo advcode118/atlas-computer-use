@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many feet are 25 metres? Two decimals.",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "values": {
+    "amount": "25",
+    "from": "metres",
+    "to": "feet"
+   }
+  },
+  "s": 2.26,
+  "chars": 2644,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8d86843a8af6054f\"}\nURL: https://www.unitjuggler.com/convert-length-from-m-to-ft.html\nTITLE: Convert metres to feet - length converter\nELEMENTS (use the number in `el`):\n[1] combobox \"Search\" type=search near \"EN\"\n[2] button \"Language: English\"\n[36] button \"Toggle dark mode\"\n[37] link \"HOME\" near \"LENGTH CONVERTER\"\n[38] link \"LENGTH CONVERTER\" href=/length-conversion.html\n[39] button \"Starting unit: meter m\"\n[40] textbox \"meter m\" type=number value=\"1\"\n[41] link \"Exchange units\"\n[42] button \"Destination unit: foot ft\"\n[43] button \"Copy\" near \"3.2808398950131\"\n[44] link \"ft\" near \"~= 3 ft 3 in 3/8 in\" href=/convert-length-from-m-to-ft.html\n[45] link \"in\" near \"~= 3 ft 3 in 3/8 in\" href=/convert-length-from-m-to-in.html\n[47] link \"length\"\n[48] link \"meter\"\n[49] link \"Wikipedia\" href=http://en.wikipedia.org/wiki/Meter\n[50] link \"foot\"\n[52] link \"Area\"\n[55] textbox \"Starting unit: Search\" type=search\n[106] textbox \"Destination unit: Search\" type=search\n[157] button \"Copy\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[158] button \"Share\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[159] link \"Terms of use\" href=/site-terms.html\nPAGE TEXT:\nPicture \"Convert meter to foot\": Converter\nHOME\n/\nLENGTH CONVERTER\nConvert meter to foot\nYou are currently converting length units from meter to foot\nSTARTING UNIT\nStarting unit:\nmeter\nm\nmeter\nm\nDESTINATION UNIT\nDestination unit:\nfoot\nft\n3.2808398950131\nft\n~=  3 ft 3 in 3/8 in\nConversion base: 1 m = 3.2808398950131 ft\n1 ft = 0.3048 m\nInches, feet, yards, miles\nThe inch has been exactly 2.54 cm since 1959; 12 inches make a foot, 3 feet a yard and 1,760 yards a mile of 1.609 km. The US and UK still use them for heights (5 ft 10 in is 178 cm), road distances and speed limits, and the inch survives everywhere in screen sizes, wheel rims and pipe threads. Five miles are almost exactly eight kilometres, a handy road-sign rule.\nInformation\nCategory\nlength\nStandard unit\nmeter (m)\nSource unit\nmeter (m) \nWikipedia\nDestination unit\nfoot (ft, ') \nWikipedia\nRelated categories\nArea\nVolume\nLength is a measure of distance between two points. It is a fundamental physical quantity representing how long,\n…(further down)\nLink to this page\nhttps://www.unitjuggler.com/convert-length-from-m-to-ft.html\nUnitJuggler is a free, web-based conversion tool that lets you quickly convert units across length, mass, temperature, currency and many other categories. Simple, fast, and useful for everyday calculations.\nLegal notice\nTerms of use\n…(more text below)\n(142 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "8d86843a8af6054f",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 40,
+     "value": "25"
+    }
+   ]
+  },
+  "s": 1.26,
+  "chars": 2911,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8d86843a8af6054f\",\"did\":[\"- fill textbox \\\"meter m\\\" = \\\"25\\\" -> ok\"]}\nURL: https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=25\nTITLE: Convert metres to feet - length converter\nELEMENTS (use the number in `el`):\n[1] combobox \"Search\" type=search near \"EN\"\n[2] button \"Language: English\"\n[37] button \"Toggle dark mode\"\n[38] link \"HOME\" near \"LENGTH CONVERTER\"\n[39] link \"LENGTH CONVERTER\" href=/length-conversion.html\n[40] button \"Starting unit: meter m\"\n[41] textbox \"meter m\" type=number value=\"25\"\n[42] link \"Exchange units\"\n[43] button \"Destination unit: foot ft\"\n[44] button \"Copy\" near \"82.020997375328\"\n[45] link \"ft\" near \"~= 82 ft\" href=/convert-length-from-m-to-ft.html\n[46] link \"length\"\n[47] link \"meter\"\n[48] link \"Wikipedia\" near \"meter (m)\" href=http://en.wikipedia.org/wiki/Meter\n[49] link \"foot\"\n[50] link \"Wikipedia\" near \"foot (ft, ')\" href=http://en.wikipedia.org/wiki/Foot_%28unit_of_length%29\n[54] textbox \"Starting unit: Search\" type=search\n[105] textbox \"Destination unit: Search\" type=search\n[155] button \"Copy\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[156] button \"Share\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[157] button \"Copy\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[159] link \"Terms of use\" href=/site-terms.html\nPAGE TEXT:\nPicture \"Convert meter to foot\": Converter\nHOME\n/\nLENGTH CONVERTER\nConvert meter to foot\nYou are currently converting length units from meter to foot\nSTARTING UNIT\nStarting unit:\nmeter\nm\nmeter\nm\nDESTINATION UNIT\nDestination unit:\nfoot\nft\n82.020997375328\nft\n~=  82 ft\nConversion base: 1 m = 3.2808398950131 ft\n1 ft = 0.3048 m\nInches, feet, yards, miles\nThe inch has been exactly 2.54 cm since 1959; 12 inches make a foot, 3 feet a yard and 1,760 yards a mile of 1.609 km. The US and UK still use them for heights (5 ft 10 in is 178 cm), road distances and speed limits, and the inch survives everywhere in screen sizes, wheel rims and pipe threads. Five miles are almost exactly eight kilometres, a handy road-sign rule.\nInformation\nCategory\nlength\nStandard unit\nmeter (m)\nSource unit\nmeter (m) \nWikipedia\nDestination unit\nfoot (ft, ') \nWikipedia\nRelated categories\nArea\nVolume\nLength is a measure of distance between two points. It is a fundamental physical quantity representing how long, tall, or w\n…(further down)\nLink to this page\nhttps://www.unitjuggler.com/convert-length-from-m-to-ft.html\nLink to this page with the current value\nhttps://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=25\nUnitJuggler is a free, web-based conversion tool that lets you quickly convert units across length, mass, temperature, currency and many other categories. Simple, fast, and useful for everyday calculations.\nLegal notice\nTerms of use\n…(more text below)\n(142 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8d86843a8af6054f",
+   "answer": "82.020997375328",
+   "evidence": "82.020997375328"
+  },
+  "s": 0.29,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"82.020997375328\",\"evidence\":\"82.020997375328\",\"url\":\"https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=25\",\"by\":\"you\",\"saved\":true}"
+ }
+]

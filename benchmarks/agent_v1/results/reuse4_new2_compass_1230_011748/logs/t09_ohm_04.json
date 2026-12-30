@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "0.2 A, 9 V, how many ohm?",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "skill_id": "act_6c727c087415502d",
+   "values": {
+    "current": "0.2",
+    "voltage": "9"
+   }
+  },
+  "s": 3.37,
+  "chars": 284,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"45\",\"answers\":\"Use the calculator: what is the resistance in ohms for a current of 0.2 A at a voltage of 9 V?\",\"evidence\":\"Box \\\"m\\\": 45\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"saved route\",\"skill_id\":\"act_6c727c087415502d\"}"
+ }
+]

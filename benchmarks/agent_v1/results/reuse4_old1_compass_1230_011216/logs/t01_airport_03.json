@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find surveyed elevation of Seattle-Tacoma (KSEA)",
+   "start_url": "https://www.airnav.com/airport/KSEA",
+   "values": {
+    "name": "Seattle-Tacoma",
+    "airport": "KSEA"
+   },
+   "look": "surveyed"
+  },
+  "s": 2.78,
+  "chars": 728,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ce234f89ebe13e5e\"}\nURL: https://www.airnav.com/airport/KSEA\nTITLE: AirNav: KSEA - Seattle-Tacoma International Airport\nELEMENTS (use the number in `el`):\n[107] textbox \"distance_from\" near \"From to KSEA\"\n[108] button \"calculatedistance\" type=image near \"From to KSEA\"\n[134] link \"www.portseattle.org/...\" href=/airportlink?5YDF9\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KSEA (Seattle-Tacoma International Airport)\nAirp\n…\nLINES THAT SAY \"surveyed\":\n47.4498889,-122.3117778\n(estimated)\nElevation: \t432.3 ft. / 131.8 m (surveyed)\nVariation: \t16E (2020)\nFrom city: \t10 miles S of SEATTLE, WA\n(135 more elements/text omitted; use look or steps=[])"
+ }
+]

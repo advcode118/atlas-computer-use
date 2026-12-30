@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On AirNav look up airport KATL: what is its zip code?",
+   "start_url": "https://www.airnav.com/airport/KATL",
+   "values": {
+    "airport": "KATL"
+   },
+   "look": "zip"
+  },
+  "s": 3.4,
+  "chars": 1005,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"13942d78594399a7\"}\nURL: https://www.airnav.com/airport/KATL\nTITLE: AirNav: KATL - Hartsfield/Jackson Atlanta International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[155] textbox \"distance_from\" near \"From to KATL\"\n[156] button \"calculatedistance\" type=image near \"From to KATL\"\n[157] link \"www.atlanta-airport.com\" href=/airportlink?5YE3J\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KATL (Hartsfield/Jackson Atlanta International A\n…\nLINES THAT SAY \"zip\":\nFrom city: \t7 miles S of ATLANTA, GA\nTime zone: \tUTC -5 (UTC -4 during Daylight Saving Time)\nZip code: \t30337\nAirport Operations\nAirport use: \tOpen to the public\n(152 more elements/text omitted; use look or steps=[])"
+ }
+]

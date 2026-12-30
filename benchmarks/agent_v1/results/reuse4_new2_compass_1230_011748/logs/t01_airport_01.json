@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the airport KBOS: what is its surveyed elevation in feet?",
+   "values": {
+    "airport": "KBOS"
+   },
+   "start_url": "https://www.airnav.com/airport/KBOS",
+   "look": "surveyed"
+  },
+  "s": 2.3,
+  "chars": 829,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5e0b8d198aa0b6f1\"}\nURL: https://www.airnav.com/airport/KBOS\nTITLE: AirNav: KBOS - General Edward Lawrence Logan International Airport\nELEMENTS (use the number in `el`):\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[90] textbox \"distance_from\" near \"From to KBOS\"\n[91] button \"calculatedistance\" type=image near \"From to KBOS\"\n[148] link \"www.massport.com/logan-airport\" href=/airportlink?5YCD5\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KBOS (General Edward Lawrence Logan Internationa\n…\nLINES THAT SAY \"surveyed\":\n42.3629444,-71.0063889\n(estimated)\nElevation: \t19.1 ft. / 5.8 m (surveyed)\nVariation: \t15W (2020)\nFrom city: \t1 mile E of BOSTON, MA\n(148 more elements/text omitted; use look or steps=[])"
+ }
+]

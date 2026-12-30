@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Empire State Building floors above ground?",
+   "start_url": "https://www.skyscrapercenter.com/building/empire-state-building/261",
+   "values": {
+    "building": "Empire State Building"
+   },
+   "look": "Above Ground"
+  },
+  "s": 3.2,
+  "chars": 1442,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ece65bda836fd5dc\"}\nURL: https://www.skyscrapercenter.com/building/empire-state-building/261\nTITLE: Empire State Building - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/empirestate_overall_mg.j\" href=//images.skyscrapercenter.com/building/empirestate_overall_mg.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/esb1.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/esb1.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/empire-state3.jpg'></a><\" href=//images.skyscrapercenter.com/building/empire-state3.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/empire_overall3_mgx.jpg'\" href=//images.skyscrapercenter.com/building/empire_overall3_mgx.jpg\n[17] link \"<small> <a href='//images.skyscrapercenter.com/building/esb1a-3.jpg'></a></small\" href=//images.skyscrapercenter.com/building/esb1a-3.jpg\n[26] button \"1930 Construction Start 1931 Completed 2009 Retrofit Start\"\n[47] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\n60\nGLOBAL\nHEIGHT RANK\nEmpire State Building\nNew York City\n METRICS\n HEIGHT\n1\nTo Tip:\n443.2 m / 1,454 ft\n2\nArch\n…\nLINES THAT SAY \"Above Ground\":\n3\n   FLOORS\nAbove Ground\n102\nBelow Ground\n(38 more elements/text omitted; use look or steps=[])"
+ }
+]

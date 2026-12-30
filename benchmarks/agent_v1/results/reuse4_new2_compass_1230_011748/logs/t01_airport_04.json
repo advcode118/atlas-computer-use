@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "KPDX field elevation ft?",
+   "start_url": "https://www.airnav.com/airport/KPDX",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "Elevation"
+  },
+  "s": 2.63,
+  "chars": 1287,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ee19f6102c6e1893\"}\nURL: https://www.airnav.com/airport/KPDX\nTITLE: AirNav: KPDX - Portland International Airport\nELEMENTS (use the number in `el`):\n[87] textbox \"distance_from\" near \"From to KPDX\"\n[88] button \"calculatedistance\" type=image near \"From to KPDX\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KPDX (Portland International Airport)\nAirports N\n…\nLINES THAT SAY \"Elevation\":\n45.5887089,-122.5968694\n(estimated)\nElevation: \t30.8 ft. / 9.4 m (surveyed)\nVariation: \t16E (2010)\nFrom city: \t4 miles NE of PORTLAND, OR\n…\nLatitude: \t45-35.708912N\t\t45-34.830885N\nLongitude: \t122-37.288370W\t\t122-35.034105W\nElevation: \t22.7 ft.\t\t22.7 ft.\nTraffic pattern: \tright\t\tleft\nRunway heading: \t103 magnetic, 119 true\t\t283 magnetic, 299 true\n…\nLatitude: \t45-35.790900N\t\t45-35.006308N\nLongitude: \t122-36.000968W\t\t122-33.987727W\nElevation: \t29.5 ft.\t\t30.8 ft.\nTraffic pattern: \tleft\t\tright\nRunway heading: \t103 magnetic, 119 true\t\t283 magnetic, 299 true\n…\nLatitude: \t45-34.945500N\t\t45-35.643417N\nLongitude: \t122-37.008647W\t\t122-36.014105W\nElevation: \t22.2 ft.\t\t26.4 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t029 magnetic, 045 true\t\t209 magnetic, 225 true\n(145 more elements/text omitted; use look or steps=[])"
+ }
+]

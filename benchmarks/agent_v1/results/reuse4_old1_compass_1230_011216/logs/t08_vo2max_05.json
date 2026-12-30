@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator that takes age, body mass and HR rest: what is the VO2 max in L/min for age 30, 70 kg and an HR rest of 60? One decimal.",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "values": {
+    "age": "30",
+    "body mass": "70",
+    "HR rest": "60"
+   },
+   "allow_sends": true,
+   "look": "HR rest | L/min"
+  },
+  "s": 1.32,
+  "chars": 2947,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3669843139b014b8\",\"saved_routes\":[{\"skill_id\":\"act_b7befe610cb2498c\",\"task\":\"Use calculator for HR max {HR_max} and HR rest {HR_rest}, VO2 max whole number\",\"params\":[\"HR_max\",\"HR_rest\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\nELEMENTS (use the number in `el`):\n[2] link \"A-Z Page Index\" href=siteindx.htm\n[21] link \"heart rate to between 65 and 85% of its maximum\" href=hrm1.htm\n[27] link \"maximum heart rate\" near \"As we get older, our VO2 max decreases. The decline is due t\" href=maxhr.htm\n[29] link \"vVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[30] link \"tlimvVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[33] link \"Astrand 6-minute Cycle test\" near \"Astrand 6-minute Cycle test - VO2 max test on a static bike.\" href=cycle6min.htm\n[34] link \"Balke VO2 max test\" near \"Balke VO2 max test - suitable for endurance sports.\" href=balke.htm\n[37] link \"Cooper VO2 max test\" near \"Cooper VO2 max test - suitable for endurance sports.\" href=gentest.htm\n[52] textbox \"hrm\" near \"HRmax bpm\"\n[53] textbox \"hrr\" near \"HRrest bpm\"\n[54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\n[55] textbox \"vo2\" near \"ml/kg/min\"\n[57] textbox \"rage\" near \"Age yrs\"\n[58] textbox \"rkg\" near \"Body Mass kg\"\n[59] textbox \"rhrr\" near \"HRrest bpm\"\n[60] button \"Calculate\" near \"Age yrs Body Mass kg HRrest bpm VO2max L/min ml/kg/min\" value=\"Calculate\"\n[61] textbox \"rlm\" near \"L/min\"\n[62] textbox \"rvo2\" near \"ml/kg/min\"\n[65] combobox \"age\" near \"13-19\" value=\"13-19\" options=[\"13-19\", \"20-29\", \"30-39\", \"40-49\", \"50-59\", \"60-69\"] (7 in all)\n[66] combobox \"gender\" near \"Female\" value=\"Male\" options=[\"Female\", \"Male\"]\n[67] textbox \"dist\" near \"VO2max ml/kg/min\"\n[68] button \"Calculate\" near \"Age\" value=\"Calculate\"\n[69] textbox \"assess\" near \"Assessment -\"\n[70] textbox \"assess1\" near \"Assessment -\"\n[75] link \"VO2 max\" href=vo2max.htm\n[77] textbox \"conv\" near \"MHR\"\n[78] combobox \"con\" near \"MHR\" value=\"VO2max\" options=[\"MHR\", \"VO2max\"]\n[80] textbox \"ans2\" near \"Value = %\"\n[81] textbox \"ans3\" near \"Value = %\"\nPAGE TEXT:\nTOPICS\nA-Z Page Index\nArticle Library\nAnatomy & Physiology\nCoaching\nFitness Development\nFitness Testing\nNutrition\nPlanni\n…\nLINES THAT SAY \"HR rest | L/min\":\nVO2 max = 3.542+ (-0.014 x Age) + (0.015 x Body Mass [kg]) + (-0.011 x Resting Heart Rate)\nThe following calculator will do the calculation for you. Enter your Age, Body Mass (kg) and HRrest and then select the \"Calculate\" button.\nAge  yrs\tBody Mass  kg\tHRrest  bpm\t\tVO2max\t L/min\t ml/kg/min\nImproving your VO2 max\nThe following are samples of Astrand's (a work physiologist) workouts for improving oxygen uptake:\n(57 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "3669843139b014b8",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 57,
+     "value": "30"
+    },
+    {
+     "verb": "fill",
+     "el": 58,
+     "value": "70"
+    },
+    {
+     "verb": "fill",
+     "el": 59,
+     "value": "60"
+    },
+    {
+     "verb": "click",
+     "el": 60
+    }
+   ]
+  },
+  "s": 1.17,
+  "chars": 984,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3669843139b014b8\",\"did\":[\"- fill textbox \\\"rage\\\" = \\\"30\\\" -> ok\",\"- fill textbox \\\"rkg\\\" = \\\"70\\\" -> ok\",\"- fill textbox \\\"rhrr\\\" = \\\"60\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [55] textbox \"vo2\" near \"ml/kg/min\"\n- [57] textbox \"rage\" near \"Age yrs\"\n- [58] textbox \"rkg\" near \"Body Mass kg\"\n- [59] textbox \"rhrr\" near \"HRrest bpm\"\n+ [57] textbox \"rage\" near \"Age yrs\" value=\"30\"\n+ [58] textbox \"rkg\" near \"Body Mass kg\" value=\"70\"\n+ [59] textbox \"rhrr\" near \"HRrest bpm\" value=\"60\"\nafter: [60] button \"Calculate\" near \"Age yrs Body Mass kg HRrest bpm VO2max L/min ml/kg/min\" value=\"Calcula\n- [61] textbox \"rlm\" near \"L/min\"\n- [62] textbox \"rvo2\" near \"ml/kg/min\"\n+ [61] textbox \"rlm\" near \"L/min\" value=\"3.51\"\n+ [62] textbox \"rvo2\" near \"ml/kg/min\" value=\"50.2\"\nNEW ON THE PAGE:\nBox \"rlm\": 3.51\nBox \"rvo2\": 50.2"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "3669843139b014b8",
+   "answer": "3.51",
+   "evidence": "Box \"rlm\": 3.51"
+  },
+  "s": 0.27,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3.51\",\"evidence\":\"Box \\\"rlm\\\": 3.51\",\"url\":\"https://www.brianmac.co.uk/vo2max.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

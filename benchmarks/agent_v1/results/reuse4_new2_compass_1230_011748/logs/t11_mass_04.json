@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "95 lb in kg, 2 decimals?",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "skill_id": "act_258ffdade7c2a73c",
+   "values": {
+    "amount": "95"
+   }
+  },
+  "s": 2.73,
+  "chars": 287,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"43.09\",\"answers\":\"Use the converter: how many kilograms are 95 pounds? Two decimals.\",\"evidence\":\"Box \\\"Kilograms (kg)\\\": 43.09\",\"url\":\"https://www.kylesconverter.com/mass/pounds-to-kilograms\",\"by\":\"saved route\",\"skill_id\":\"act_258ffdade7c2a73c\"}"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://www.airnav.com/airports/ look up the airport KDEN: what is its surveyed elevation in feet?",
+   "start_url": "https://www.airnav.com/airport/KDEN",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "surveyed"
+  },
+  "s": 2.12,
+  "chars": 749,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fe9e3718b18622f6\"}\nURL: https://www.airnav.com/airport/KDEN\nTITLE: AirNav: KDEN - Denver International Airport\nELEMENTS (use the number in `el`):\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[156] textbox \"distance_from\" near \"From to KDEN\"\n[157] button \"calculatedistance\" type=image near \"From to KDEN\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KDEN (Denver International Airport)\nAirports Nav\n…\nLINES THAT SAY \"surveyed\":\n39.8616667,-104.6731667\n(estimated)\nElevation: \t5433.8 ft. / 1656.2 m (surveyed)\nVariation: \t08E (2015)\nFrom city: \t16 miles NE of DENVER, CO\n(155 more elements/text omitted; use look or steps=[])"
+ }
+]

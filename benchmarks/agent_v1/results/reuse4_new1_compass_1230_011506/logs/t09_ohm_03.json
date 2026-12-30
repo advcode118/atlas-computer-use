@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "A heater draws 8 A from 110 V. How many ohms is it?",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "skill_id": "act_6c727c087415502d",
+   "values": {
+    "current": "8",
+    "voltage": "110"
+   }
+  },
+  "s": 3.45,
+  "chars": 290,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"13.75\",\"answers\":\"Use the calculator: what is the resistance in ohms for a current of 8 A at a voltage of 110 V?\",\"evidence\":\"Box \\\"m\\\": 13.75\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"saved route\",\"skill_id\":\"act_6c727c087415502d\"}"
+ }
+]

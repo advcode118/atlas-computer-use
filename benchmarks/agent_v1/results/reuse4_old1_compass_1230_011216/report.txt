@@ -1,0 +1,3 @@
+all      n=60 right=60 wrong=0 s=6.205 model_s=2.917 tool_s=3.281 turns=2.5 tool_calls=1.5 in=7732 cached=6409 out=103.3 usd=0.004818
+first    n=12 right=12 wrong=0 s=7.044 model_s=3.518 tool_s=3.517 turns=3 tool_calls=2 in=1.014e+04 cached=8054 out=126 usd=0.007077
+repeats  n=48 right=48 wrong=0 s=5.995 model_s=2.767 tool_s=3.221 turns=2.375 tool_calls=1.375 in=7131 cached=5998 out=97.62 usd=0.004253

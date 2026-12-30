@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://www.skyscrapercenter.com/ look up the building The Shard: how many floors does it have above ground?",
+   "start_url": "https://www.skyscrapercenter.com/building/the-shard/451",
+   "values": {
+    "building": "The Shard"
+   },
+   "look": "Above Ground"
+  },
+  "s": 3.48,
+  "chars": 1357,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"32b0b07526a520cb\"}\nURL: https://www.skyscrapercenter.com/building/the-shard/451\nTITLE: The Shard - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[4] link \"Buildings\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall2_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c)terrimeyerboake.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall1_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall1_(c)terrimeyerboake-0.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/the-shard_daniel-taylor1\" href=//images.skyscrapercenter.com/building/the-shard_daniel-taylor1.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext-top1_(c)philol\" href=//images.skyscrapercenter.com/building/shard_ext-top1_(c)philoldfield.jpg\n[26] button \"2000 Proposed 2009 Construction Start 2013 Completed\"\n[62] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\n217\nGLOBAL\nHEIGHT RANK\nThe Shard\nLondon\n METRICS\n HEIGHT\n1\nTo Tip:\n306 m / 1,004 ft\n2\nArchitectural:\n306 m / 1\n…\nLINES THAT SAY \"Above Ground\":\n3\n   FLOORS\nAbove Ground\n73\nBelow Ground\n(53 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 350 degrees Fahrenheit to Celsius to two decimals",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "skill_id": "act_fb6bc9c2a916c85b",
+   "values": {
+    "temperature": "350",
+    "from": "Fahrenheit"
+   }
+  },
+  "s": 3.48,
+  "chars": 264,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"177\",\"answers\":\"Use the converter: how many degrees Celsius are 350 degrees Fahrenheit?\",\"evidence\":\"Box \\\"C\\\": 177\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_fb6bc9c2a916c85b\"}"
+ }
+]

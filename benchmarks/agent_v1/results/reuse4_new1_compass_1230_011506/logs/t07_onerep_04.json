@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "315 x 4 reps, 1rm?",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "skill_id": "act_de2f49ade301380b",
+   "values": {
+    "weight": "315",
+    "reps": "4"
+   }
+  },
+  "s": 5.05,
+  "chars": 275,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"344\",\"answers\":\"Use the calculator: what is the one-rep max for a weight of 315 lifted for 4 reps?\",\"evidence\":\"Box \\\"One-rep\\\": 344\",\"url\":\"https://exrx.net/Calculators/OneRepMax\",\"by\":\"saved route\",\"skill_id\":\"act_de2f49ade301380b\"}"
+ }
+]

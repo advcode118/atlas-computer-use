@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many feet are 60 metres? Two decimals.",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "skill_id": "act_1451ec268d34976a",
+   "values": {
+    "to": "feet",
+    "amount": "60",
+    "from": "metres"
+   }
+  },
+  "s": 3.23,
+  "chars": 216,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"196.85039370079\",\"evidence\":\"196.85039370079\",\"url\":\"https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=60\",\"by\":\"saved route\",\"skill_id\":\"act_1451ec268d34976a\"}"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://www.skyscrapercenter.com/ look up the building Taipei 101: how tall is it in metres to the architectural top?",
+   "start_url": "https://www.skyscrapercenter.com/building/taipei-101/117",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Architectural"
+  },
+  "s": 3.04,
+  "chars": 1566,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7c001edddd568873\"}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[26] button \"Previous\" near \"1997\" disabled\n[27] button \"1997 Proposed 1999 Construction Start 2004 Completed 2009 Retrofit Start 2011 Re\"\n[28] button \"Next\" near \"Previous\"\n[59] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\nAbout\nNews\n© Taipei Financial Center Corporation / CTBUH\nCVU \n…\nLINES THAT SAY \"Architectural\":\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3\n(49 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "U+1F600 added in what unicode version?",
+   "start_url": "https://codepoints.net/U+1F600",
+   "values": {
+    "codepoint": "U+1F600"
+   },
+   "look": "Unicode version | 6.1"
+  },
+  "s": 2.2,
+  "chars": 1868,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8b26480704ddf72f\"}\nURL: https://codepoints.net/U+1F600\nTITLE: U+1F600 GRINNING FACE: 😀 – Unicode – Codepoints\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"U1F600\" rect=(136,170,204x202)\nELEMENTS (use the number in `el`):\n[8] button \"copy to clipboard\"\n[10] button \"embed this codepoint\"\n[18] button \"remove from favorites\" near \"Nº\"\n[21] button \"show more\"\n[22] link \"Unicode website\" near \"Reference rendering on Unicode.org\" href=https://util.unicode.org/UnicodeJsps/character.jsp?a=1F600\n[23] link \"Reference rendering on Unicode.org\" near \"Unicode website\" href=https://www.unicode.org/cgi-bin/refglyph?24-1F600\n[33] button \"show definition\" near \"Unicode Name (na)\"\n[35] button \"show definition\" near \"Unicode 1 Name (na1)\"\nPAGE TEXT:\nPicture \"Source: Noto Emoji\": Glyph for U+1F600\nHome\n: go to the homepage\nMoyai\nEmoticons\nGrinning Face with Smiling Eye\n…\nLINES THAT SAY \"Unicode version | 6.1\":\n share this codepoint\nembed this codepoint\nU+1F600 was added in Unicode version 6.1 in 2012. It belongs to the block  Emoticons in the  Supplementary Multilingual Plane.\nThis character is a Other Symbol and is commonly used, that is, in no specific script.\nThe glyph is not a composition. Its East Asian Width is wide. In bidirectional text it acts as Other Neutral. When changing direction it is not mirrored. U+1F600 offers a line break opportunity at its position, except in some numeric contexts.\n…\nProperty\tValue\nAge (age)\t\n6.1 (2012)\nUnicode Name (na)\t\nGRINNING FACE\n…\nVertical Orientation (vo)\t\nU\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(152 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://codepoints.net/ look up the character U+20B9: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/U+20B9",
+   "values": {
+    "codepoint": "U+20B9"
+   },
+   "look": "Unicode Version | 6.0"
+  },
+  "s": 2.31,
+  "chars": 2003,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4735e6b4ebd768bd\"}\nURL: https://codepoints.net/U+20B9\nTITLE: U+20B9 INDIAN RUPEE SIGN: ₹ – Unicode – Codepoints\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"U20B9\" rect=(186,181,104x179)\nELEMENTS (use the number in `el`):\n[8] button \"copy to clipboard\"\n[10] button \"embed this codepoint\"\n[16] button \"remove from favorites\" near \"Nº\"\n[19] button \"show more\"\n[20] link \"Unicode website\" near \"Reference rendering on Unicode.org\" href=https://util.unicode.org/UnicodeJsps/character.jsp?a=20B9\n[21] link \"Reference rendering on Unicode.org\" near \"Unicode website\" href=https://www.unicode.org/cgi-bin/refglyph?24-20B9\n[30] button \"show definition\" near \"Unicode Name (na)\"\n[32] button \"show definition\" near \"Unicode 1 Name (na1)\"\n[120] button \"show definition\" near \"Noncharacter Code Point (NChar)\"\nPAGE TEXT:\nPicture \"Source: Noto Sans\": Glyph for U+20B9\nHome\n: go to the homepage\nTenge Sign\nCurrency Symbols\nTurkish Lira Sign\nSo\n…\nLINES THAT SAY \"Unicode Version | 6.0\":\n share this codepoint\nembed this codepoint\nU+20B9 was added in Unicode version 6.0 in 2010. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane.\nThis character is a Currency Symbol and is commonly used, that is, in no specific script.\nThe glyph is not a composition. It has no designated width in East Asian texts. In bidirectional text it is written as end of a European number, e.g., a currency symbol, from left to right. When changing direction it is not mirrored. U+20B9 prohibits a line break after it, if it is followed by a number.\n…\nProperty\tValue\nAge (age)\t\n6.0 (2010)\nUnicode Name (na)\t\nINDIAN RUPEE SIGN\n…\nVertical Orientation (vo)\t\nR\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(151 more elements/text omitted; use look or steps=[])"
+ }
+]

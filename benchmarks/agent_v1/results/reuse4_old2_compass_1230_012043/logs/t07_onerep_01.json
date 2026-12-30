@@ -1,0 +1,57 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is the one-rep max for a weight of 185 lifted for 5 reps?",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   },
+   "allow_sends": true
+  },
+  "s": 3.29,
+  "chars": 3398,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"63f3f9100eb7db09\"}\nURL: https://exrx.net/Calculators/OneRepMax\nTITLE: ExRx.net : Predicting One-rep Max\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Accept All\" in dialog\n[2] button \"EN\" in dialog\n[6] link \"MORE\" href=/Notes/SiteJournal\n[8] link \"ExRx.net\" near \"ExRx.net > Calculators > One Rep Max\" href=/\n[9] link \"Calculators\" near \"ExRx.net > Calculators > One Rep Max\"\n[10] link \"Select Language​▼\" near \"ExRx.net > Calculators > One Rep Max\"\n[11] textbox \"Weight Lifted\" near \"Reps Performed\"\n[12] textbox \"Reps Performed\" near \"Weight Lifted\"\n[13] button \"Calculate\" near \"Weight Lifted\" value=\"Calculate\"\n[14] button \"Reset\" type=reset near \"Weight Lifted\" value=\"Reset\"\n[15] textbox \"One-rep\" near \"One-rep max\"\n[16] textbox \"50% 1 RM\" near \"55% 1 RM\"\n[17] textbox \"55% 1 RM\" near \"50% 1 RM\"\n[18] textbox \"60% 1 RM\" near \"50% 1 RM\"\n[19] textbox \"65% 1 RM\" near \"50% 1 RM\"\n[20] textbox \"70% 1 RM\" near \"50% 1 RM\"\n[21] textbox \"75% 1 RM\" near \"80% 1 RM\"\n[22] textbox \"80% 1 RM\" near \"75% 1 RM\"\n[23] textbox \"85% 1 RM\" near \"75% 1 RM\"\n[24] textbox \"90% 1 RM\" near \"75% 1 RM\"\n[25] textbox \"95% 1 RM\" near \"75% 1 RM\"\n[26] link \"One-Rep Max calculator\" near \"Enter \\\"Weight Lifted\\\" and \\\"Reps Performed\\\". The repetitions \" href=/WorkoutTools/OneRepMax\n[27] link \"Other Calculators\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\" href=/Calculators\n[28] link \"Fitness Testing\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\" href=/Testing\n[29] link \"Weight Training\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\"\n[31] link \"Weightlifting Strength Standards\" near \"Weightlifting Strength Standards | Actual Resistance | Workl\" href=../Testing/WeightLifting/StrengthStandards\n[32] link \"Actual Resistance\" near \"Weightlifting Strength Standards | Actual Resistance | Workl\" href=../WeightTraining/Bodyweight\n[33] link \"Workload Adjustment Calculator\" near \"Weightlifting Strength Standards | Actual Resistance | Workl\" href=Workload\n[54] link \"Terms of Content Use\" href=/\nPAGE TEXT:\nTOOLS\nTOPICS\nMORE\nPREMIUM\nPredicting One-rep Max\nExRx.net > Calculators > One Rep Max\nSelect Language​▼\nWeight Lifted\nReps Performed\nOne-rep max\n50% 1 RM\n 55% 1 RM\n 60% 1 RM\n 65% 1 RM\n 70% 1 RM\n75% 1 RM\n 80% 1 RM\n 85% 1 RM\n 90% 1 RM\n 95% 1 RM\nInstructions\nEnter \"Weight Lifted\" and \"Reps Performed\". The repetitions must be between 1 and 10. Press \"Calculate\" for the weight you may be able to perform for a single repetition. See One-Rep Max calculator also available in Workout Tools mobile app.\nEstimated Reps at Percent of 1 Repetition Maximum\nReps:\n\t1\t2\t3\t4\t5\t6\t7\t8\t9\t10\t11\t12\t15\n%1RM\tBrzycki\t100\t95\t90\t88\t86\t83\t80\t78\t76\t75\t72\t70\t\nBaechle\t100\t95\t93\t90\t87\t85\t83\t80\t77\t75\t\t67\t65\ndos Remedios\t100\t92\t90\t87\t85\t82\t\t75\t\t70\t\t65\t60\nBrzycki, Matt (1998). A Practical Approach To Strength Training. McGraw-Hill.\nBaechle TR, Earle RW, Wathen D (2000). Essentials of Strength Training and Conditioning, 2: 395-425.\ndos Remedios R (2007) Men's Health Power Training, Rodale Inc. 23.\nOther Calculators | Fitne\n…(further down)\nWeightlifting Strength Standards | Actual Resistance | Workload Adjustment Calculator\nBarbell Loading Calculator (Pounds | Kilograms)\nRelated Articles\n©1999-2026 ExRx.net LLC\n…(more text below)\n(25 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "63f3f9100eb7db09",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 1
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "185"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "5"
+    },
+    {
+     "verb": "click",
+     "el": 13
+    }
+   ]
+  },
+  "s": 3.33,
+  "chars": 3870,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"63f3f9100eb7db09\",\"did\":[\"- click button \\\"Accept All\\\" -> ok\",\"- fill textbox \\\"Weight Lifted\\\" = \\\"185\\\" -> ok\",\"- fill textbox \\\"Reps Performed\\\" = \\\"5\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://exrx.net/Calculators/OneRepMax\nTITLE: ExRx.net : Predicting One-rep Max\nELEMENTS (use the number in `el`):\n[3] link \"MORE\" href=/Notes/SiteJournal\n[5] link \"ExRx.net\" near \"ExRx.net > Calculators > One Rep Max\" href=/\n[6] link \"Calculators\" near \"ExRx.net > Calculators > One Rep Max\"\n[7] link \"Select Language​▼\" near \"ExRx.net > Calculators > One Rep Max\"\n[8] textbox \"Weight Lifted\" near \"Reps Performed\" value=\"185\"\n[9] textbox \"Reps Performed\" near \"Weight Lifted\" value=\"5\"\n[10] button \"Calculate\" near \"Weight Lifted\" value=\"Calculate\"\n[11] button \"Reset\" type=reset near \"Weight Lifted\" value=\"Reset\"\n[12] textbox \"One-rep\" near \"One-rep max\" value=\"208\"\n[13] textbox \"50% 1 RM\" near \"55% 1 RM\" value=\"104\"\n[14] textbox \"55% 1 RM\" near \"50% 1 RM\" value=\"114\"\n[15] textbox \"60% 1 RM\" near \"50% 1 RM\" value=\"125\"\n[16] textbox \"65% 1 RM\" near \"50% 1 RM\" value=\"135\"\n[17] textbox \"70% 1 RM\" near \"50% 1 RM\" value=\"146\"\n[18] textbox \"75% 1 RM\" near \"80% 1 RM\" value=\"156\"\n[19] textbox \"80% 1 RM\" near \"75% 1 RM\" value=\"166\"\n[20] textbox \"85% 1 RM\" near \"75% 1 RM\" value=\"177\"\n[21] textbox \"90% 1 RM\" near \"75% 1 RM\" value=\"187\"\n[22] textbox \"95% 1 RM\" near \"75% 1 RM\" value=\"198\"\n[23] link \"One-Rep Max calculator\" near \"Enter \\\"Weight Lifted\\\" and \\\"Reps Performed\\\". The repetitions \" href=/WorkoutTools/OneRepMax\n[24] link \"Other Calculators\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\" href=/Calculators\n[25] link \"Fitness Testing\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\" href=/Testing\n[26] link \"Weight Training\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\"\n[28] link \"Weightlifting Strength Standards\" near \"Weightlifting Strength Standards | Actual Resistance | Workl\" href=../Testing/WeightLifting/StrengthStandards\n[29] link \"Actual Resistance\" near \"Weightlifting Strength Standards | Actual Resistance | Workl\" href=../WeightTraining/Bodyweight\n[30] link \"Workload Adjustment Calculator\" near \"Weightlifting Strength Standards | Actual Resistance | Workl\" href=Workload\n[51] link \"Terms of Content Use\" href=/\nPAGE TEXT:\nPredicting One-rep Max\nExRx.net > Calculators > One Rep Max\nSelect Language​▼\nWeight Lifted\nReps Performed\nOne-rep max\n50% 1 RM\n 55% 1 RM\n 60% 1 RM\n 65% 1 RM\n 70% 1 RM\n75% 1 RM\n 80% 1 RM\n 85% 1 RM\n 90% 1 RM\n 95% 1 RM\nInstructions\nEnter \"Weight Lifted\" and \"Reps Performed\". The repetitions must be between 1 and 10. Press \"Calculate\" for the weight you may be able to perform for a single repetition. See One-Rep Max calculator also available in Workout Tools mobile app.\nEstimated Reps at Percent of 1 Repetition Maximum\nReps:\n\t1\t2\t3\t4\t5\t6\t7\t8\t9\t10\t11\t12\t15\n%1RM\tBrzycki\t100\t95\t90\t88\t86\t83\t80\t78\t76\t75\t72\t70\t\nBaechle\t100\t95\t93\t90\t87\t85\t83\t80\t77\t75\t\t67\t65\ndos Remedios\t100\t92\t90\t87\t85\t82\t\t75\t\t70\t\t65\t60\nBrzycki, Matt (1998). A Practical Approach To Strength Training. McGraw-Hill.\nBaechle TR, Earle RW, Wathen D (2000). Essentials of Strength Training and Conditioning, 2: 395-425.\ndos Remedios R (2007) Men's Health Power Training, Rodale Inc. 23.\nOther Calculators | Fitness Testing | Weight Traini\n…(further down)\nWeightlifting Strength Standards | Actual Resistance | Workload Adjustment Calculator\nBarbell Loading Calculator (Pounds | Kilograms)\nRelated Articles\n©1999-2026 ExRx.net LLC\n…(more text below)\n(25 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"One-rep\": 208\nBox \"50% 1 RM\": 104\nBox \"55% 1 RM\": 114\nBox \"60% 1 RM\": 125\nBox \"65% 1 RM\": 135\nBox \"70% 1 RM\": 146\nBox \"75% 1 RM\": 156\nBox \"80% 1 RM\": 166\nBox \"85% 1 RM\": 177\nBox \"90% 1 RM\": 187\nBox \"95% 1 RM\": 198"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "63f3f9100eb7db09",
+   "answer": "208",
+   "evidence": "Box \"One-rep\": 208"
+  },
+  "s": 0.47,
+  "chars": 151,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"208\",\"evidence\":\"Box \\\"One-rep\\\": 208\",\"url\":\"https://exrx.net/Calculators/OneRepMax\",\"by\":\"you\",\"saved\":true}"
+ }
+]

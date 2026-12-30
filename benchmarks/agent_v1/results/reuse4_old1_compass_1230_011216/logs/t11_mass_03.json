@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up 36 pounds in kilograms to two decimals",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "values": {
+    "pounds": "36",
+    "decimals": "2"
+   },
+   "look": "36 Pounds"
+  },
+  "s": 2.92,
+  "chars": 412,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"16.33\",\"answers\":\"Use converter: how many kilograms are 36 pounds? Two decimals.\",\"evidence\":\"Box \\\"Kilograms (kg)\\\": 16.33\",\"url\":\"https://www.kylesconverter.com/mass/pounds-to-kilograms\",\"by\":\"saved route\",\"skill_id\":\"act_74119974d5b07a6e\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

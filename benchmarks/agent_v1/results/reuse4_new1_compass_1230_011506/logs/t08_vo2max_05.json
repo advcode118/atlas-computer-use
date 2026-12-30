@@ -1,0 +1,58 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator that takes age, body mass and HR rest: what is the VO2 max in L/min for age 30, 70 kg and an HR rest of 60? One decimal.",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "values": {
+    "age": "30",
+    "body_mass": "70",
+    "HR_rest": "60"
+   }
+  },
+  "s": 1.8,
+  "chars": 4816,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"07791f852fc1d9b5\",\"saved_routes\":[{\"skill_id\":\"act_cc126bdb23930d2e\",\"task\":\"Use the calculator at https://www.brianmac.co.uk/vo2max.htm that takes HR max and HR rest: what is the VO2 max for an HR max of {HR_max} and an HR rest of {HR_rest}? Whole number.\",\"params\":[\"HR_max\",\"HR_rest\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\nELEMENTS (use the number in `el`):\n[0] link \"Sports Coach Logo\" href=/\n[1] img \"Sports Coach\"\n[2] link \"A-Z Page Index\" href=siteindx.htm\n[3] link \"Article Library\" near \"A-Z Page Index\"\n[4] link \"Anatomy & Physiology\" near \"A-Z Page Index\"\n[5] link \"Coaching\" near \"A-Z Page Index\"\n[6] link \"Fitness Development\" near \"A-Z Page Index\"\n[7] link \"Fitness Testing\" near \"A-Z Page Index\"\n[8] link \"Nutrition\" near \"A-Z Page Index\"\n[9] link \"Planning\" near \"A-Z Page Index\"\n[21] link \"heart rate to between 65 and 85% of its maximum\" href=hrm1.htm\n[27] link \"maximum heart rate\" near \"As we get older, our VO2 max decreases. The decline is due t\" href=maxhr.htm\n[29] link \"vVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[30] link \"tlimvVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[33] link \"Astrand 6-minute Cycle test\" near \"Astrand 6-minute Cycle test - VO2 max test on a static bike.\" href=cycle6min.htm\n[34] link \"Balke VO2 max test\" near \"Balke VO2 max test - suitable for endurance sports.\" href=balke.htm\n[37] link \"Cooper VO2 max test\" near \"Cooper VO2 max test - suitable for endurance sports.\" href=gentest.htm\n[52] textbox \"hrm\" near \"HRmax bpm\"\n[53] textbox \"hrr\" near \"HRrest bpm\"\n[54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\n[55] textbox \"vo2\" near \"ml/kg/min\"\n[57] textbox \"rage\" near \"Age yrs\"\n[58] textbox \"rkg\" near \"Body Mass kg\"\n[59] textbox \"rhrr\" near \"HRrest bpm\"\n[60] button \"Calculate\" near \"Age yrs Body Mass kg HRrest bpm VO2max L/min ml/kg/min\" value=\"Calculate\"\n[61] textbox \"rlm\" near \"L/min\"\n[62] textbox \"rvo2\" near \"ml/kg/min\"\n[65] combobox \"age\" near \"13-19\" value=\"13-19\" options=[\"13-19\", \"20-29\", \"30-39\", \"40-49\", \"50-59\", \"60-69\"] (7 in all)\n[66] combobox \"gender\" near \"Female\" value=\"Male\" options=[\"Female\", \"Male\"]\n[67] textbox \"dist\" near \"VO2max ml/kg/min\"\n[68] button \"Calculate\" near \"Age\" value=\"Calculate\"\n[69] textbox \"assess\" near \"Assessment -\"\n[70] textbox \"assess1\" near \"Assessment -\"\n[75] link \"VO2 max\" href=vo2max.htm\n[77] textbox \"conv\" near \"MHR\"\n[78] combobox \"con\" near \"MHR\" value=\"VO2max\" options=[\"MHR\", \"VO2max\"]\n[79] button \"Calculate\" near \"Value = %\" value=\"Calculate\"\n[80] textbox \"ans2\" near \"Value = %\"\n[81] textbox \"ans3\" near \"Value = %\"\nPAGE TEXT:\nTOPICS\nA-Z Page Index\nArticle Library\nAnatomy & Physiology\nCoaching\nFitness Development\nFitness Testing\nNutrition\nPlanning\nPrograms\nPsychology\nSports\nSport Development\nSports Injury\nSports Merchandise\nTrack & Field\nTraining Aids\nWebsite Blog\nWebsite Information\nWeb Links\nVO2 max\nFitness can be measured by the volume of oxygen you can consume while exercising at your maximum capacity. VO2 max is the maximum amount of oxygen in millilitres one can use in one minute per kilogram of body weight. Those who are fit have higher VO2 max values and can exercise more intensely than those who are not as well-conditioned. Numerous studies show that you can increase your VO2 max by working out at an intensity that raises your heart rate to between 65 and 85% of its maximum for at least 20 minutes three to five times a week (referenced in French & Long (2012)[8]). The mean value of VO2 max for male athletes is about 3.5 litres/minute, and for female athletes, it is about 2.7 litres/minute.\nFactors a\n…(further down)\nVO2max - using Age, Body Mass and HRrest\nRexhepi et al. (2014)[10] research with 1500 active football players aged 16 to 35 produced the following equation based on their Astrand Bike Test results using their age, body mass and resting heart rate.\nVO2 max = 3.542+ (-0.014 x Age) + (0.015 x Body Mass [kg]) + (-0.011 x Resting Heart Rate)\nThe following calculator will do the calculation for you. Enter your Age, Body Mass (kg) and HRrest and then select the \"Calculate\" button.\n…(further down)\nJACKSON, A.S. et al. (1995) Changes in aerobic power of men, ages 25-70 yr. Med Sci Sports Exerc., 27 (1), p. 113-120\nHEYWARD, V. (1998) The Physical Fitness Specialist Certification Manual, The Cooper Institute for Aerobics Research, Dallas TX, revised 1997. In: HEYWOOD, V (1998) Advance Fitness Assessment & Exercise Prescription, 3rd Ed. Leeds: Human Kinetics. p. 48\n…(more text below)\n(47 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "07791f852fc1d9b5",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 57,
+     "value": "30"
+    },
+    {
+     "verb": "fill",
+     "el": 58,
+     "value": "70"
+    },
+    {
+     "verb": "fill",
+     "el": 59,
+     "value": "60"
+    },
+    {
+     "verb": "click",
+     "el": 60
+    }
+   ]
+  },
+  "s": 1.53,
+  "chars": 2342,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"07791f852fc1d9b5\",\"did\":[\"- fill textbox \\\"rage\\\" = \\\"30\\\" -> ok\",\"- fill textbox \\\"rkg\\\" = \\\"70\\\" -> ok\",\"- fill textbox \\\"rhrr\\\" = \\\"60\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [55] textbox \"vo2\" near \"ml/kg/min\"\n- [57] textbox \"rage\" near \"Age yrs\"\n- [58] textbox \"rkg\" near \"Body Mass kg\"\n- [59] textbox \"rhrr\" near \"HRrest bpm\"\n+ [57] textbox \"rage\" near \"Age yrs\" value=\"30\"\n+ [58] textbox \"rkg\" near \"Body Mass kg\" value=\"70\"\n+ [59] textbox \"rhrr\" near \"HRrest bpm\" value=\"60\"\nafter: [60] button \"Calculate\" near \"Age yrs Body Mass kg HRrest bpm VO2max L/min ml/kg/min\" value=\"Calcula\n- [61] textbox \"rlm\" near \"L/min\"\n- [62] textbox \"rvo2\" near \"ml/kg/min\"\n+ [61] textbox \"rlm\" near \"L/min\" value=\"3.51\"\n+ [62] textbox \"rvo2\" near \"ml/kg/min\" value=\"50.2\"\nafter: …(further down)\n- VO2max - using Age, Body Mass and HRrest\n+ VO2 max and age\n+ As we get older, our VO2 max decreases. The decline is due to many factors, including a maximum heart rate and stroke volume reduction. A study by Jackson et al. (1995)[5] found the average decrease was 0.46 ml/kg/min per year for men (1.2%) and 0.54 ml/kg/min for women (1.7%).\n+ VO2 max and performance\n+ VO2 max on its own is a poor predictor of performance, but using the velocity (vVO2 max) and duration (tlimvVO2 max) that an athlete can operate at their VO2 max will provide a better indication of performance.\n+ …(further down)\nafter: Rexhepi et al. (2014)[10] research with 1500 active football players aged 16 to 35 produced the foll\n- VO2 max = 3.542+ (-0.014 x Age) + (0.015 x Body Mass [kg]) + (-0.011 x Resting Heart Rate)\n- The following calculator will do the calculation for you. Enter your Age, Body Mass (kg) and HRrest and then select the \"Calculate\" button.\n- …(further down)\n- JACKSON, A.S. et al. (1995) Changes in aerobic power of men, ages 25-70 yr. Med Sci Sports Exerc., 27 (1), p. 113-120\n- HEYWARD, V. (1998) The Physical Fitness Specialist Certification Manual, The Cooper Institute for Aerobics Research, Dallas TX, revised 1997. In: HEYWOOD, V (1998) Advance Fitness Assessment & Exercise Prescription, 3rd Ed. Leeds: Human Kinetics. p. 48\nNEW ON THE PAGE:\nBox \"rlm\": 3.51\nBox \"rvo2\": 50.2"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "07791f852fc1d9b5",
+   "answer": "3.51",
+   "evidence": "Box \"rlm\": 3.51"
+  },
+  "s": 0.31,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3.51\",\"evidence\":\"Box \\\"rlm\\\": 3.51\",\"url\":\"https://www.brianmac.co.uk/vo2max.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

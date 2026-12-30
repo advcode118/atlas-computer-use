@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://www.color-hex.com/ look up the color 2e8b57: which web safe color does it give for it?",
+   "start_url": "https://www.color-hex.com/color/2e8b57",
+   "values": {
+    "color": "2e8b57"
+   },
+   "look": "web safe"
+  },
+  "s": 3.19,
+  "chars": 2027,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7680484518dd474c\"}\nURL: https://www.color-hex.com/color/2e8b57\nTITLE: #2e8b57 Color Hex SeaGreen4\nELEMENTS (use the number in `el`):\n[0] link \"Color Hex Logo\" href=/\n[1] textbox \"Color hex, name, RGB, HSL or HSV\" near \"Get Info\"\n[2] button \"▼\"\n[3] button \"Get Info\"\n[6] link \"Colors\" href=/popular-colors.php\n[8] link \"Color Hex\" near \"Color Hex »\" href=/\n[9] link \"Color Names\" near \"Color Names »\" href=/color-names.html\n[11] link \"#2e8b57 Color\"\n[14] link \"Color Schemes\" near \"#2e8b57 Color\"\n[15] link \"Color Preview\" near \"#2e8b57 Color\"\n[17] link \"Color Palettes\" near \"#2e8b57 Color\"\n[18] link \"Related Colors\" near \"#2e8b57 Color\"\n[22] link \"#2e8b57\" near \"Shades of #2e8b57\" href=/color/2e8b57\n[78] link \"Color Hex on Facebook\" href=https://www.facebook.com/Colorhexcom\n[79] link \"Color Hex on Twitter\" href=https://twitter.com/ColorHex\n[80] link \"Color Hex on Instagram\" href=https://www.instagram.com/colorhexcom/\n[82] button \"DISABLE\" near \"We rely on ads to keep creating quality content for you to e\"\n[83] button \"Continue without supporting us\"\n[87] button \"Accept All\" in frame \"sp_message_iframe_1546513\"\n[88] button \"Reject All\" in frame \"sp_message_iframe_1546513\"\n[89] button \"Manage My Choices\" in frame \"sp_message_iframe_1546513\"\nPAGE TEXT:\n▼\n Get Info\nLatest Palettes\nPalettes \nColors \nLogin\nColor Hex » Color Names » SeaGreen4\n#2e8b57 Color Hex SeaGreen4\n#2E8\n…\nLINES THAT SAY \"web safe\":\n#2e8b57 color RGB value is (46,139,87). #2e8b57 color name is SeaGreen4 color.\n#2e8b57 hex color red value is 46, green value is 139 and the blue value of its RGB is 87. Cylindrical-coordinate representations (also known as HSL) of color #2e8b57 hue: 0.41 , saturation: 0.50 and the lightness value of 2e8b57 is 0.36.\nThe process color (four color CMYK) of #2e8b57 color hex is 0.67, 0.00, 0.37, 0.45. Web safe color of #2e8b57 is #339966. Color #2e8b57 contains mainly GREEN color.\nBase Numbers\nBase\tRed\tGreen\tBlue\n(69 more elements/text omitted; use look or steps=[])"
+ }
+]

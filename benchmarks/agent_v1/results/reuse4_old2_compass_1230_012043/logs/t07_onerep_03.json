@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate one rep max for 140 lifted 8 reps",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "140",
+    "reps": "8"
+   },
+   "allow_sends": true
+  },
+  "s": 3.47,
+  "chars": 404,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"174\",\"answers\":\"Use the calculator: what is the one-rep max for a weight of 140 lifted for 8 reps?\",\"evidence\":\"Box \\\"One-rep\\\": 174\",\"url\":\"https://exrx.net/Calculators/OneRepMax\",\"by\":\"saved route\",\"skill_id\":\"act_de2f49ade301380b\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

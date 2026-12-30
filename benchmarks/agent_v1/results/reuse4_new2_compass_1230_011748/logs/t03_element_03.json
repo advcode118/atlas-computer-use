@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find tungsten thermal conductivity in W/(m K)",
+   "start_url": "https://periodictable.com/Elements/074/data.html",
+   "values": {
+    "element": "tungsten"
+   },
+   "look": "Thermal Conductivity"
+  },
+  "s": 2.12,
+  "chars": 1448,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e4cdb6810c4acddd\"}\nURL: https://periodictable.com/Elements/074/data.html\nTITLE: Technical data for the element Tungsten in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Tungsten Main Page\" near \"Li Be Tungsten Main Page Black White Gray B C N O F Ne\" href=../../Elements/074/index.html\n[17] link \"Tungsten Pictures Page\" near \"Na Mg Tungsten Pictures Page Al Si P S Cl Ar\" href=../../Elements/074/pictures.html\n[26] link \"Tungsten Isotope Data\" near \"K Ca Tungsten Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga G\" href=../../Isotopes/074.184/index.html\n[145] link \"Thermal Conductivity\" near \"Thermal Conductivity 170 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[146] link \"Thermal Expansion\" near \"Thermal Expansion 4.5×10-6 K-1\" href=../../Properties/A/ThermalExpansion.html\n[157] link \"Thermal Conductivity\" near \"Thermal Conductivity 170 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tTungsten Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tTungsten Pictures\n…\nLINES THAT SAY \"Thermal Conductivity\":\nAdiabatic Index\tN/A\nNeel Point\tN/A\nThermal Conductivity\t170 W/(m K)\nThermal Expansion\t4.5×10-6 K-1\nBulk physical properties\n…\nRefractive Index\tN/A\nSpeed of Sound\t5174 m/s\nThermal Conductivity\t170 W/(m K)\nThermal Expansion\t4.5×10-6 K-1\nReactivity\n(154 more elements/text omitted; use look or steps=[])"
+ }
+]

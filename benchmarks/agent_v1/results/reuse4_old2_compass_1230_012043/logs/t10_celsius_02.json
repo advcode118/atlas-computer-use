@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many degrees Celsius are 100 degrees Fahrenheit? Two decimals.",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "Fahrenheit": "100",
+    "decimals": "2",
+    "target": "Celsius"
+   }
+  },
+  "s": 2.35,
+  "chars": 397,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"38\",\"answers\":\"Use the converter to find how many degrees Celsius are 100 degrees Fahrenheit\",\"evidence\":\"Box \\\"C\\\": 38\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_acbfd78c0d7ef53f\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

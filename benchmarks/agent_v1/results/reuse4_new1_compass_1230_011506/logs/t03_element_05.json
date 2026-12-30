@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://periodictable.com/ find the technical data of gold: what is the speed of sound in it in m/s?",
+   "start_url": "https://periodictable.com/Elements/079/data.html",
+   "values": {
+    "element": "gold"
+   },
+   "look": "Speed of Sound"
+  },
+  "s": 2.32,
+  "chars": 1039,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7b7ec26be692ea3\"}\nURL: https://periodictable.com/Elements/079/data.html\nTITLE: Technical data for the element Gold in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Gold Main Page\" near \"Li Be Gold Main Page Black White Gray B C N O F Ne\" href=../../Elements/079/index.html\n[17] link \"Gold Pictures Page\" near \"Na Mg Gold Pictures Page Al Si P S Cl Ar\" href=../../Elements/079/pictures.html\n[26] link \"Gold Isotope Data\" near \"K Ca Gold Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As\" href=../../Isotopes/079.197/index.html\n[158] link \"Speed of Sound\" near \"Speed of Sound 1740 m/s\" href=../../Properties/A/SoundSpeed.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tGold Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tGold Pictures Page\t\t\t\n…\nLINES THAT SAY \"Speed of Sound\":\nPoisson Ratio\t0.44\nRefractive Index\tN/A\nSpeed of Sound\t1740 m/s\nThermal Conductivity\t320 W/(m K)\nThermal Expansion\t0.0000142 K-1\n(156 more elements/text omitted; use look or steps=[])"
+ }
+]

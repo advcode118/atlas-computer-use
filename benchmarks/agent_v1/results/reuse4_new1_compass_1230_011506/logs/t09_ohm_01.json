@@ -1,0 +1,54 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is the resistance in ohms for a current of 0.5 A at a voltage of 12 V?",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "values": {
+    "current": "0.5",
+    "voltage": "12"
+   },
+   "allow_sends": true
+  },
+  "s": 2.0,
+  "chars": 3776,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4490a3baaa18c4f0\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\nELEMENTS (use the number in `el`):\n[0] link \"ENDMEMO\"\n[1] textbox \"q\" type=search near \"ENDMEMO\"\n[2] button \"Search\" near \"ENDMEMO\" value=\"Search\"\n[3] link \"Home\" near \"Physics\" href=../index.php\n[4] link \"Physics\"\n[5] textbox \"a\" near \"Current (I):\"\n[6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[7] textbox \"f\" near \"Voltage (V):\"\n[8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[9] textbox \"m\" near \"Resistance (R):\"\n[10] combobox \"msel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[11] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[12] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[13] textbox \"a\" near \"Current (I):\"\n[14] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[15] textbox \"f\" near \"Voltage (V):\"\n[16] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[17] textbox \"m\" near \"Power (P):\"\n[18] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[19] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[20] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[21] textbox \"a\" near \"Current (I):\"\n[22] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[23] textbox \"f\" near \"Resistance (R):\"\n[24] combobox \"fsel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[25] textbox \"m\" near \"Power (P):\"\n[26] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[27] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[28] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[29] button \"Metal\" near \"Resistivity (Ω . m) at 20 °C\"\n[30] button \"Resistivity (Ω . m) at 20 °C\"\n[31] button \"Temperature coefficient [K-1]\"\n[32] button \"Silver\" near \"1.59 × 10-8\"\n[33] button \"1.59 × 10-8\"\n[34] button \"0.0038\" near \"Silver\"\n[35] button \"Copper\" near \"1.68 × 10-8\"\n[36] button \"1.68 × 10-8\"\n[37] button \"0.0039\" near \"Copper\"\n[38] button \"Gold\" near \"2.44 × 10-8\"\n[39] button \"2.44 × 10-8\"\n[40] button \"0.0034\" near \"Gold\"\n[41] button \"Aluminium\" near \"2.82 × 10-8\"\n[42] button \"2.82 × 10-8\"\n[43] button \"0.0039\" near \"Aluminium\"\n[89] link \"Home\" href=/index.php\n[91] link \"Biology\"\n[93] link \"Geometry, Trigonometry\"\n[97] link \"Chemistry\"\n[99] link \"Mathmatics\"\n[101] link \"Medical\"\n[103] link \"Algebra\"\n[105] link \"Unit Conversions\"\n[107] link \"Logarithm\"\n[116] link \"Terms of Use\" href=/terms.php\nPAGE TEXT:\nENDMEMO\nHome\n»\nPhysics\n»\nOhm's Law Calculator\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nResistance (R):\nOhm's Law Calculator with Power\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\nOhm's Law Calculator with Current, Resistance and Power\nCurrent (I):\nResistance (R):\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\nOhm's Law states that the current through a conductor between two points is directly proportional to its resistance. Since current can be measured by power and voltage, Ohm's Law shows the relationship between the voltage (V), current (I), power (P) and resistance (R).\nOhm's Law formula is:\n  V = I * R\nOther two useful formulas:\n  P = I * V\n  P = I2 * R\nWhere:\n  V: Voltage, in Volts (V)\n  R: Resistance, in ohms (Ω)\n  I: Current, in Amps (A)\n  P: Power, in J\nMetal Resistivity Table\n»\tLogarithm\n»\tLinear Equations\n»\tQuadratic Equation\n»\tPermutation\n»\tCombination\nendmemo.com © 2026\nTerms of Use | Privacy | Home\n(65 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4490a3baaa18c4f0",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "0.5"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "12"
+    },
+    {
+     "verb": "click",
+     "el": 11,
+     "value": ""
+    }
+   ]
+  },
+  "s": 1.13,
+  "chars": 816,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4490a3baaa18c4f0\",\"did\":[\"- fill textbox \\\"a\\\" = \\\"0.5\\\" -> ok\",\"- fill textbox \\\"f\\\" = \\\"12\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [4] link \"Physics\"\n- [5] textbox \"a\" near \"Current (I):\"\n+ [5] textbox \"a\" near \"Current (I):\" value=\"0.5\"\nafter: [6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n- [7] textbox \"f\" near \"Voltage (V):\"\n+ [7] textbox \"f\" near \"Voltage (V):\" value=\"12\"\nafter: [8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n- [9] textbox \"m\" near \"Resistance (R):\"\n+ [9] textbox \"m\" near \"Resistance (R):\" value=\"24\"\nNEW ON THE PAGE:\nBox \"m\": 24"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4490a3baaa18c4f0",
+   "answer": "24",
+   "evidence": "Box \"m\": 24"
+  },
+  "s": 0.24,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"24\",\"evidence\":\"Box \\\"m\\\": 24\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

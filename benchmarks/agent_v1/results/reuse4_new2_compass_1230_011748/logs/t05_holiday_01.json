@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the holidays of Norway in 2026: on which day of the week is Constitution Day?",
+   "start_url": "https://www.officeholidays.com/countries/norway/2026",
+   "values": {
+    "country": "Norway",
+    "year": "2026",
+    "holiday": "Constitution Day"
+   },
+   "look": "Constitution Day"
+  },
+  "s": 2.64,
+  "chars": 2167,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d6ae4134712705b0\"}\nURL: https://www.officeholidays.com/countries/norway/2026\nTITLE: National Holidays in Norway in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[10] textbox \"q\"\n[16] link \"MORE\"\n[19] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[23] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/norway/international-new-years-day\n[24] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/norway/international-new-years-day\n[25] link \"Also Known as Holy Thursday, Maundy Thursday commemorates the last supper and es\" href=/holidays/norway/maundy-thursday\n[26] link \"Maundy Thursday Mar 25, is in 85 days. Also Known as Holy Thursday, Maundy Thurs\" href=/holidays/norway/maundy-thursday\n[86] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[87] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[88] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[89] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[93] link \"Holiday Definitions\" near \"There is a Day for That!\" href=/about/definitions\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Sunday, Date\": 2026-02-08\nPicture \"Thursday, Date\": 2026-04-02\nPicture \"Fr\n…\nLINES THAT SAY \"Constitution Day\":\nFriday\tMay 01\tLabour Day\tFørste mai\tNational Holiday\tInternational Workers' Day\nThursday\tMay 14\tAscension Day\tKristi himmelfartsdag\tNational Holiday\t39 days after Easter Sunday\nSunday\tMay 17\tConstitution Day\tSyttende Mai\tNational Holiday\tNational Day\nSunday\tMay 24\tPentecost Sunday\tFørste pinsedag\tNational Holiday\t50 Days after Easter\nMonday\tMay 25\tWhit Monday\tAndre pinsedag\tNational Holiday\t7th Monday after Easter\n(92 more elements/text omitted; use look or steps=[])"
+ }
+]

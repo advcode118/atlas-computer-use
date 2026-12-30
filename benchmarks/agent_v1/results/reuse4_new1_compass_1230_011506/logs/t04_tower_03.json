@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many storeys above ground does the Chrysler Building have, going by https://www.skyscrapercenter.com/?",
+   "start_url": "https://www.skyscrapercenter.com/building/chrysler-building/422",
+   "values": {
+    "building": "Chrysler Building"
+   },
+   "look": "Above Ground"
+  },
+  "s": 3.35,
+  "chars": 1321,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"fc5bd2ee86337f3b\"}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/422\nTITLE: Chrysler Building - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[4] link \"Buildings\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[12] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg'></a\" href=//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/ny004.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/ny004.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbuilding_ext-loo\" href=//images.skyscrapercenter.com/building/chryslerbuilding_ext-lookingup_(c)stevenhenry.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/425lexington_ext-overall\" href=//images.skyscrapercenter.com/building/425lexington_ext-overall_(c)rainerviertlbock.jpg\n[25] button \"1928 Construction Start 1930 Completed 2026 Retrofit Start\"\n[45] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\n173\nGLOBAL\nHEIGHT RANK\nChrysler Building\nNew York City\n METRICS\n HEIGHT\n1\nTo Tip:\n318.9 m / 1,046 ft\n2\nArchite\n…\nLINES THAT SAY \"Above Ground\":\n3\n   FLOORS\nAbove Ground\n77\nRankings\n(37 more elements/text omitted; use look or steps=[])"
+ }
+]

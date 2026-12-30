@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many kilograms are 212 pounds? Two decimals.",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "skill_id": "act_258ffdade7c2a73c",
+   "values": {
+    "amount": "212"
+   }
+  },
+  "s": 2.63,
+  "chars": 208,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"96.16\",\"evidence\":\"Box \\\"Kilograms (kg)\\\": 96.16\",\"url\":\"https://www.kylesconverter.com/mass/pounds-to-kilograms\",\"by\":\"saved route\",\"skill_id\":\"act_258ffdade7c2a73c\"}"
+ }
+]

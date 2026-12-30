@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up which day of the week Republic Day is in Italy in 2026",
+   "start_url": "https://www.officeholidays.com/countries/italy/2026",
+   "values": {
+    "country": "Italy",
+    "year": "2026",
+    "holiday": "Republic Day"
+   },
+   "look": "Republic Day"
+  },
+  "s": 2.82,
+  "chars": 2291,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"599edc30ce12ff1f\"}\nURL: https://www.officeholidays.com/countries/italy/2026\nTITLE: Public Holidays in Italy in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[10] textbox \"q\"\n[16] link \"MORE\"\n[19] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[20] combobox \"region\" near \"Change year\" value=\"Select a City\" options=[\"Select a City\", \"Bari\", \"Bologna\", \"Florence\", \"Genoa\", \"Milan\"] (13 in all)\n[24] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/italy/international-new-years-day\n[25] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/italy/international-new-years-day\n[27] link \"La Befana Jan 6, is in 7 days. On the night before Epiphany, Befana visits Itali\" href=/holidays/italy/la-befana\n[28] link \"Easter Sunday is the most important date in the Christian church. In the bible, \" href=/holidays/italy/easter-sunday\n[97] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[98] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[99] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[100] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[104] link \"Holiday Definitions\" near \"There is a Day for That!\" href=/about/definitions\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Tuesday, Date\": 2026-01-06\nPicture \"Thursday, Date\": 2026-03-19\nPicture \"S\n…\nLINES THAT SAY \"Republic Day\":\nFriday\tMay 01\tLabour Day\tLa Festa dei Lavoratori\tPublic Holiday\t\nSunday\tMay 10\tMother's Day\tfesta della mamma\tNot A Public Holiday\t2nd Sunday in May.\nTuesday\tJun 02\tRepublic Day\tFesta della Repubblica\tPublic Holiday\t\nWednesday\tJun 24\tFeast of St. John the Baptist\tJani\tRegional Holiday\tFlorence, Genoa, Turin Only\nMonday\tJun 29\tSaint Peter and Saint Paul\tLa Festa di San Pietro e Paolo\tRegional Holiday\tRome\n(102 more elements/text omitted; use look or steps=[])"
+ }
+]

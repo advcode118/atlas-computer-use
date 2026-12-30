@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many feet above sea level is Seattle-Tacoma (KSEA), by the survey that AirNav gives?",
+   "start_url": "https://www.airnav.com/airport/KSEA",
+   "values": {
+    "airport": "KSEA",
+    "name": "Seattle-Tacoma"
+   },
+   "look": "Elevation"
+  },
+  "s": 2.72,
+  "chars": 1548,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"aeb85861d6497eb0\"}\nURL: https://www.airnav.com/airport/KSEA\nTITLE: AirNav: KSEA - Seattle-Tacoma International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[9] link \"My AirNav\" href=/members/login?return=//my.airnav.com/my\n[16] link \"SEA\" near \"SEA at field\" href=/cgi-bin/navaid-info?id=SEA&type=VORTAC&name=SEATTLE\n[107] textbox \"distance_from\" near \"From to KSEA\"\n[108] button \"calculatedistance\" type=image near \"From to KSEA\"\n[134] link \"www.portseattle.org/...\" href=/airportlink?5YDF9\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KSEA (Seattle-Tacoma International Airport)\nAirp\n…\nLINES THAT SAY \"Elevation\":\n47.4498889,-122.3117778\n(estimated)\nElevation: \t432.3 ft. / 131.8 m (surveyed)\nVariation: \t16E (2020)\nFrom city: \t10 miles S of SEATTLE, WA\n…\nLatitude: \t47-27.827713N\t\t47-25.870337N\nLongitude: \t122-18.465013W\t\t122-18.482295W\nElevation: \t432.3 ft.\t\t346.7 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t164 magnetic, 180 true\t\t344 magnetic, 000 true\n…\nLatitude: \t47-27.828592N\t\t47-26.278277N\nLongitude: \t122-18.659025W\t\t122-18.672590W\nElevation: \t429.4 ft.\t\t362.9 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t164 magnetic, 180 true\t\t344 magnetic, 000 true\n…\nLatitude: \t47-27.830182N\t\t47-26.432028N\nLongitude: \t122-19.071410W\t\t122-19.083483W\nElevation: \t414.8 ft.\t\t356.2 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t164 magnetic, 180 true\t\t344 magnetic, 000 true\n(132 more elements/text omitted; use look or steps=[])"
+ }
+]

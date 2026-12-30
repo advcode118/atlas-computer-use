@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the color 8fbc8f: what is its red value in octal?",
+   "start_url": "https://www.color-hex.com/color/8fbc8f",
+   "values": {
+    "color": "8fbc8f"
+   },
+   "look": "Octal"
+  },
+  "s": 3.22,
+  "chars": 1699,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9910471f7a3c9c35\"}\nURL: https://www.color-hex.com/color/8fbc8f\nTITLE: #8fbc8f Color Hex DarkSeaGreen\nELEMENTS (use the number in `el`):\n[0] link \"Color Hex Logo\" href=/\n[1] textbox \"Color hex, name, RGB, HSL or HSV\" near \"Get Info\"\n[2] button \"▼\"\n[3] button \"Get Info\"\n[6] link \"Colors\" href=/popular-colors.php\n[8] link \"Color Hex\" near \"Color Hex »\" href=/\n[9] link \"Color Names\" near \"Color Names »\" href=/color-names.html\n[11] link \"#8fbc8f Color\"\n[14] link \"Color Schemes\" near \"#8fbc8f Color\"\n[15] link \"Color Preview\" near \"#8fbc8f Color\"\n[17] link \"Color Palettes\" near \"#8fbc8f Color\"\n[18] link \"Related Colors\" near \"#8fbc8f Color\"\n[22] link \"#8fbc8f\" near \"Shades of #8fbc8f\"\n[68] link \"Final Midterm Websafe Color Palette\" href=/color-palette/34402\n[75] link \"Credits\" near \"About Us | Blog | Help | Credits | Privacy Policy | Contact \" href=/credits.php\n[78] link \"Color Hex on Facebook\" near \"About Us | Blog | Help | Credits | Privacy Policy | Contact \" href=https://www.facebook.com/Colorhexcom\n[82] button \"DISABLE\" near \"We rely on ads to keep creating quality content for you to e\"\n[83] button \"Continue without supporting us\"\n[87] button \"Accept All\" in frame \"sp_message_iframe_1546513\"\n[88] button \"Reject All\" in frame \"sp_message_iframe_1546513\"\n[89] button \"Manage My Choices\" in frame \"sp_message_iframe_1546513\"\nPAGE TEXT:\n▼\n Get Info\nLatest Palettes\nPalettes \nColors \nLogin\nColor Hex » Color Names » DarkSeaGreen\n#8fbc8f Color Hex DarkSeaGree\n…\nLINES THAT SAY \"Octal\":\nBase\tRed\tGreen\tBlue\nBinary\t10001111\t10111100\t10001111\nOctal\t217\t274\t217\nDecimal\t143\t188\t143\nHex\t8F\tBC\t8F\n(69 more elements/text omitted; use look or steps=[])"
+ }
+]

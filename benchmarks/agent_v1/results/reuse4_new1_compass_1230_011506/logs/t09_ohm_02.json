@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is the resistance in ohms for a current of 4 A at a voltage of 230 V?",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "skill_id": "act_6c727c087415502d",
+   "values": {
+    "current": "4",
+    "voltage": "230"
+   }
+  },
+  "s": 3.34,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"57.5\",\"evidence\":\"Box \\\"m\\\": 57.5\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"saved route\",\"skill_id\":\"act_6c727c087415502d\"}"
+ }
+]

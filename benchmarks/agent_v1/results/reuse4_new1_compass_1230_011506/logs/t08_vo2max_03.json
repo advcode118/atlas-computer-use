@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator at https://www.brianmac.co.uk/vo2max.htm that takes HR max and HR rest: what is the VO2 max for an HR max of 200 and an HR rest of 50? Whole number.",
+   "skill_id": "act_cc126bdb23930d2e",
+   "values": {
+    "HR_max": "200",
+    "HR_rest": "50"
+   }
+  },
+  "s": 3.18,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"60\",\"evidence\":\"Box \\\"vo2\\\": 60\",\"url\":\"https://www.brianmac.co.uk/vo2max.htm\",\"by\":\"saved route\",\"skill_id\":\"act_cc126bdb23930d2e\"}"
+ }
+]

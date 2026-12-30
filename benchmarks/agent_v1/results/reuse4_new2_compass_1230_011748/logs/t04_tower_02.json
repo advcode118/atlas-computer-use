@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Willis Tower: how many floors does it have above ground?",
+   "start_url": "https://www.skyscrapercenter.com/building/willis-tower/169",
+   "values": {
+    "building": "Willis Tower"
+   },
+   "look": "Floors Above Ground"
+  },
+  "s": 3.11,
+  "chars": 2789,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"561205413ce00e88\"}\nURL: https://www.skyscrapercenter.com/building/willis-tower/169\nTITLE: Willis Tower - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Marshall Gerometta CTBUH\"\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/ch0014.jpg'></a></small>\"\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/pa210042a.jpg'></a></sma\"\n[15] link \"<small> </small>\" href=//images.skyscrapercenter.com/building/willis-tower_nathanie…\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/willistower_ext-top_(c)s\" href=//images.skyscrapercenter.com/building/willistower_ext-top_(c)stevenhenry.jpg\n[18] link \"<small> <a href='//images.skyscrapercenter.com/building/willis-tower_john-w-cahi\" href=//images.skyscrapercenter.com/building/willis-tower_john-w-cahill2.jpg\n[21] img \"Login\" near \"METRICS\"\n[22] img \"Willis Tower\" near \"HEIGHT\"\n[24] img \"Login\" near \"BY FUNCTION\"\n[25] img \"Login\" near \"BY MATERIAL\"\n[26] button \"Previous\" near \"1970\" disabled\n[27] button \"1970 Construction Start 1974 Completed 2016 Retrofit Start 2021 Retrofit End\"\n[28] button \"Next\" near \"Previous\"\n[48] link \"New Antenna Installed Atop Willis Tower\"\n[61] button \"Allow cookies\"\nPAGE TEXT:\n26\nGLOBAL\nHEIGHT RANK\nWillis Tower\nChicago\n METRICS\n HEIGHT\n1\nTo Tip:\n527 m / 1,729 ft\n2\nArchitectural:\n442.1 m / 1,451 ft\n3\nOccupied:\n412.7 m / 1,354 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n108\nBelow Ground\n3\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n26\nTallest in the World\n#\n3\nTallest in North America\n#\n3\nTallest in United States\n#\n1\nTallest in Chicago\nConstruction Schedule\nPrevious\n1970\nConstruction Start\n1974\nCompleted\n2016\nRetrofit Start\n2021\nRetrofit End\nNext\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nOriginal Companies Involved\nArchitect\nDesign \nSkidmore, Owings & Merrill LLP\nStructural Engineer\nDesign \nSkidmore, Owings & Merrill LLP\nMEP Engineer\nDesign \nJaros, Baum & Bolles\nOther Consultant \nFaçade \nEnclos Corp.\nFire\nSchirmer Engineering Corporation\nVertical Transportation\nJaros, Baum & Bolles; Van Deusen & Associates\nWind\nAlan G. Davenport Wind Engineering Group\nMaterial Supplier \nCladding\nCupples\nElevator\nSchindler\nSealants\nDow Corning Corporation\nRetrofit Companies In\n…(further down)\n26 September 2023\nNew Antenna Installed Atop Willis Tower\nABC7 Chicago successfully installed a brand new antenna on the Willis Tower on a Sunday morning. The process was captured by Chopper 7. A helicopter...\nSee more\nLearn more about the Council on Vertical Urbanism\n…(more text below)\n(No line says \"Floors Above Ground\".)\n(43 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On https://codepoints.net/ look up the character U+2603: what is its decimal number?",
+   "start_url": "https://codepoints.net/U+2603",
+   "values": {
+    "character": "U+2603"
+   },
+   "look": "decimal | 9731"
+  },
+  "s": 2.09,
+  "chars": 898,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"20ab28afcc1d862b\"}\nURL: https://codepoints.net/U+2603\nTITLE: U+2603 SNOWMAN: ☃ – Unicode – Codepoints\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"U2603\" rect=(157,170,162x202)\nELEMENTS (use the number in `el`):\n[8] button \"copy to clipboard\"\n[10] button \"embed this codepoint\"\n[18] button \"remove from favorites\" near \"Nº\"\n[21] button \"show more\"\n[123] button \"show definition\" near \"Noncharacter Code Point (NChar)\"\nPAGE TEXT:\nPicture \"Source: Noto Emoji\": Glyph for U+2603\nHome\n: go to the homepage\nUmbrella\nMiscellaneous Symbols\nComet\nSource: No\n…\nLINES THAT SAY \"decimal | 9731\":\nU+2603 Snowman\nNº\n9731\nGeneral Category\nOther Symbol\n…\nSystem\tRepresentation (click value to copy)\nNº \n\t9731\nUTF-8 \n\tE2 98 83\n(155 more elements/text omitted; use look or steps=[])"
+ }
+]
