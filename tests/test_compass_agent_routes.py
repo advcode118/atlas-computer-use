@@ -350,16 +350,34 @@ def test_the_row_is_the_one_that_names_the_thing_and_not_the_one_with_the_old_nu
     assert again["status"] == "verified" and again["answer"] == "Wednesday", again
 
 
-@pytest.mark.parametrize("head", ["", "<thead><tr><th>Day</th><th>Date</th><th>Holiday</th></tr></thead>"])
+@pytest.mark.parametrize("table", ["<table><tbody>{}</tbody></table>", "<table><thead><tr><th>Day</th><th>Date</th><th>Holiday</th></tr></thead><tbody>{}</tbody></table>",
+                                   "<div><div>Day Date Holiday</div><div>{}</div></div>"])
 @pytest.mark.parametrize("swiss", [["Friday|Apr 03|Good Friday", "Sunday|Apr 05|Easter", "Saturday|Aug 01|National Day"], ["Saturday|Aug 01|National Day", "Sunday|Nov 01|All Saints", "Friday|Dec 25|Christmas"]])
-def test_an_answer_that_stands_in_two_rows_is_not_read_by_its_row(tmp_path, shop, page, head, swiss):  # noqa: F811
+def test_an_answer_that_stands_in_two_rows_is_not_read_by_its_row(tmp_path, shop, page, table, swiss):  # noqa: F811
     lists = {"Canada": ["Wednesday|Jun 24|Quebec", "Wednesday|Jul 01|National Day", "Friday|Dec 25|Christmas"], "Switzerland": swiss}
-    for c, rows in lists.items():
-        body = "".join("<tr>" + "".join(f"<td>{x}</td>" for x in r.split("|")) + "</tr>" for r in rows)
-        page(f"/days/{c.lower()}", f"<title>{c}</title><h1>{c}</h1><table>{head}<tbody>{body}</tbody></table>")
-    acts = AgentActions(_eng(tmp_path, Actor([])))
-    ask = "What weekday does the holiday National Day fall on in {}?".format
-    got = acts.start(ask("Canada"), f"{shop.url}/days/canada", values={"country": "Canada"})
-    assert acts.done(got["session_id"], "Wednesday", "Wednesday Jul 01 National Day")["ok"]
-    out = acts.start(ask("Switzerland"), f"{shop.url}/days/switzerland", values={"country": "Switzerland"})
+    row, cell = ("<tr>{}</tr>", "<td>{}</td>") if "<table>" in table else ("<div style='display:table-row'>{}</div>", "<span style='display:table-cell'>{}</span>")
+    out = _first_and_other(tmp_path, page, shop, {c: table.format("".join(row.format("".join(cell.format(x) for x in r.split("|"))) for r in rows)) for c, rows in lists.items()},
+                           "What weekday does the holiday National Day fall on in {}?", "Wednesday", None)
     assert out.get("answer") in (None, "Saturday"), out
+
+
+def _first_and_other(tmp_path, page, shop, bodies, ask, answer, line):  # noqa: F811
+    for c, body in bodies.items():
+        page(f"/of/{c.lower()}", f"<title>{c}</title><h1>{c}</h1>{body}")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    got = acts.start(ask.format("Canada"), f"{shop.url}/of/canada", values={"country": "Canada"})
+    line = line or next(x for x in got["page"].split("\n") if x.startswith(answer) and "National Day" in x)
+    assert acts.done(got["session_id"], answer, line)["ok"]
+    return acts.start(ask.format("Switzerland"), f"{shop.url}/of/switzerland", values={"country": "Switzerland"})
+
+
+@pytest.mark.parametrize("canada, swiss, right", [
+    # the label tells the manager from the visitor of the same name
+    ("<p>Visitor</p><p class=visitor>Alice</p><section><h2>Managers</h2>{0}</section>", "<p>Visitor</p><p class=visitor>Bruno</p><section><h2>Managers</h2>{1}</section>", ("Clara",)),
+    ("<p>Visitor</p><p>Alice</p><section><h2>Managers</h2>{0}</section>", "<p>Visitor</p><p>Bruno</p><section><h2>Managers</h2>{1}</section>", ("Clara",)),
+    ("<section><h2>Managers</h2>{0}</section>", "<section><h2>Assistants</h2><table><tr><td>Bruno</td><td>Geneva</td><td>West</td></tr></table></section><section><h2>Managers</h2>{1}</section>", (None, "Clara")),
+])
+def test_a_label_that_only_one_of_the_places_has_still_tells_them_apart(tmp_path, shop, page, canada, swiss, right):  # noqa: F811
+    of = [f"<table><tr><td>{a}</td><td>{b}</td><td>{c}</td></tr></table>" for a, b, c in (("Alice", "London", "East"), ("Clara", "Zurich", "North"))]
+    out = _first_and_other(tmp_path, page, shop, {"Canada": canada.format(*of), "Switzerland": swiss.format(*of)}, "Who is the first of the managers listed for {}?", "Alice", "Alice London East")
+    assert out.get("answer") in right, out

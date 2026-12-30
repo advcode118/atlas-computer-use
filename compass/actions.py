@@ -573,9 +573,8 @@ _LABEL = r"""
       if (e.tagName === 'DD') { const d = e.previousElementSibling; return d && d.tagName === 'DT' ? [d, e] : null; }
       if (e.tagName === 'TD') { const c = [...e.parentElement.children]; return c.length === 2 && c[1] === e ? [c[0], e] : null; } }
     return null; };
-  // The same made of plain blocks: two side by side, the first a short name. Only for a name the task asks for. What is
-  // beside a row of several cells (the head of its table, another row) names none of them.
-  const blockOf = e => { for (let k = 0; e && e !== document.body && k < 5 && !(e.tagName === 'TR' && e.children.length > 1); k++, e = e.parentElement) {
+  // The same made of plain blocks: two side by side, the first a short name. Only for a name the task asks for.
+  const blockOf = e => { for (let k = 0; e && e !== document.body && k < 5; k++, e = e.parentElement) {
       const c = e.parentElement ? [...e.parentElement.children] : []; if (c.length !== 2 || c[1] !== e) continue;
       const t = word(c[0].innerText); if (t) return t.length <= 40 && /\p{L}{3}/u.test(t) && !/\d/.test(t) ? [c[0], e] : null; }
     return null; };
@@ -647,7 +646,8 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   // other has, a heading): what stands here on another page may be something else.
   const spots = cands.filter(([e, a]) => a === 'text' && !cands.some(([x]) => x !== e && e.contains(x)));
   const single = e => { const b = part(e, false); return b.includes('.') && document.querySelectorAll(b).length === 1; };
-  let own = !!out.short || !!out.label || !!out.lead || /^H[1-3]$/.test(el.tagName);
+  const named_ = e => { const p = factOf(e, block); return !!p && word(p[0].innerText) === out.label; };  // the head of a table is over all of its rows
+  let own = !!out.short || !!out.label && spots.filter(([e]) => named_(e)).length < 2 || !!out.lead || /^H[1-3]$/.test(el.tagName);
   for (let e = el, k = 0; !own && e && k < 4 && low(e.innerText) === want; k++, e = e.parentElement) own = !!(e.id && stable(e.id)) || single(e);
   if (attr === 'text' && spots.length > 1 && !own) out.many = spots.length;
   return out;
