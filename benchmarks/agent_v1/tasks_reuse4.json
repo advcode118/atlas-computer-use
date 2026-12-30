@@ -1,0 +1,484 @@
+{
+ "blind": [
+  {
+   "id": "t01_airport_01",
+   "family": "t01_airport",
+   "role": "learn",
+   "start_url": "https://www.airnav.com/airports/",
+   "task": "On https://www.airnav.com/airports/ look up the airport KBOS: what is its surveyed elevation in feet?",
+   "expected": "19.1"
+  },
+  {
+   "id": "t01_airport_02",
+   "family": "t01_airport",
+   "role": "sibling",
+   "start_url": "https://www.airnav.com/airports/",
+   "task": "On https://www.airnav.com/airports/ look up the airport KDEN: what is its surveyed elevation in feet?",
+   "expected": "5433.8"
+  },
+  {
+   "id": "t01_airport_03",
+   "family": "t01_airport",
+   "role": "reworded",
+   "start_url": "https://www.airnav.com/airports/",
+   "task": "How many feet above sea level is Seattle-Tacoma (KSEA), by the survey that https://www.airnav.com/airports/ gives?",
+   "expected": "432.3"
+  },
+  {
+   "id": "t01_airport_04",
+   "family": "t01_airport",
+   "role": "casual",
+   "start_url": "https://www.airnav.com/airports/",
+   "task": "KPDX field elevation ft? https://www.airnav.com/airports/",
+   "expected": "30.8"
+  },
+  {
+   "id": "t01_airport_05",
+   "family": "t01_airport",
+   "role": "other",
+   "start_url": "https://www.airnav.com/airports/",
+   "task": "On https://www.airnav.com/airports/ look up the airport KATL: what is its zip code?",
+   "expected": "30337"
+  },
+  {
+   "id": "t02_unicode_01",
+   "family": "t02_unicode",
+   "role": "learn",
+   "start_url": "https://codepoints.net/",
+   "task": "On https://codepoints.net/ look up the character U+20AC: in which Unicode version was it added?",
+   "expected": "2.1"
+  },
+  {
+   "id": "t02_unicode_02",
+   "family": "t02_unicode",
+   "role": "sibling",
+   "start_url": "https://codepoints.net/",
+   "task": "On https://codepoints.net/ look up the character U+20B9: in which Unicode version was it added?",
+   "expected": "6.0"
+  },
+  {
+   "id": "t02_unicode_03",
+   "family": "t02_unicode",
+   "role": "reworded",
+   "start_url": "https://codepoints.net/",
+   "task": "Since which version of Unicode do we have the capital sharp s, U+1E9E, going by https://codepoints.net/?",
+   "expected": "5.1"
+  },
+  {
+   "id": "t02_unicode_04",
+   "family": "t02_unicode",
+   "role": "casual",
+   "start_url": "https://codepoints.net/",
+   "task": "U+1F600 added in what unicode version? https://codepoints.net/",
+   "expected": "6.1"
+  },
+  {
+   "id": "t02_unicode_05",
+   "family": "t02_unicode",
+   "role": "other",
+   "start_url": "https://codepoints.net/",
+   "task": "On https://codepoints.net/ look up the character U+2603: what is its decimal number?",
+   "expected": "9731"
+  },
+  {
+   "id": "t03_element_01",
+   "family": "t03_element",
+   "role": "learn",
+   "start_url": "https://periodictable.com/",
+   "task": "On https://periodictable.com/ find the technical data of iron: what is its thermal conductivity in W/(m K)?",
+   "expected": "79"
+  },
+  {
+   "id": "t03_element_02",
+   "family": "t03_element",
+   "role": "sibling",
+   "start_url": "https://periodictable.com/",
+   "task": "On https://periodictable.com/ find the technical data of copper: what is its thermal conductivity in W/(m K)?",
+   "expected": "400"
+  },
+  {
+   "id": "t03_element_03",
+   "family": "t03_element",
+   "role": "reworded",
+   "start_url": "https://periodictable.com/",
+   "task": "How well does tungsten conduct heat, in W/(m K), according to its technical data on https://periodictable.com/?",
+   "expected": "170"
+  },
+  {
+   "id": "t03_element_04",
+   "family": "t03_element",
+   "role": "casual",
+   "start_url": "https://periodictable.com/",
+   "task": "silver thermal conductivity W/(m K)? https://periodictable.com/",
+   "expected": "430"
+  },
+  {
+   "id": "t03_element_05",
+   "family": "t03_element",
+   "role": "other",
+   "start_url": "https://periodictable.com/",
+   "task": "On https://periodictable.com/ find the technical data of gold: what is the speed of sound in it in m/s?",
+   "expected": "1740"
+  },
+  {
+   "id": "t04_tower_01",
+   "family": "t04_tower",
+   "role": "learn",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "task": "On https://www.skyscrapercenter.com/ look up the building The Shard: how many floors does it have above ground?",
+   "expected": "73"
+  },
+  {
+   "id": "t04_tower_02",
+   "family": "t04_tower",
+   "role": "sibling",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "task": "On https://www.skyscrapercenter.com/ look up the building Willis Tower: how many floors does it have above ground?",
+   "expected": "108"
+  },
+  {
+   "id": "t04_tower_03",
+   "family": "t04_tower",
+   "role": "reworded",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "task": "How many storeys above ground does the Chrysler Building have, going by https://www.skyscrapercenter.com/?",
+   "expected": "77"
+  },
+  {
+   "id": "t04_tower_04",
+   "family": "t04_tower",
+   "role": "casual",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "task": "Empire State Building floors above ground? https://www.skyscrapercenter.com/",
+   "expected": "102"
+  },
+  {
+   "id": "t04_tower_05",
+   "family": "t04_tower",
+   "role": "other",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "task": "On https://www.skyscrapercenter.com/ look up the building Taipei 101: how tall is it in metres to the architectural top?",
+   "expected": "508"
+  },
+  {
+   "id": "t05_holiday_01",
+   "family": "t05_holiday",
+   "role": "learn",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "task": "On https://www.officeholidays.com/countries/ look up the holidays of Norway in 2026: on which day of the week is Constitution Day?",
+   "expected": "Sunday"
+  },
+  {
+   "id": "t05_holiday_02",
+   "family": "t05_holiday",
+   "role": "sibling",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "task": "On https://www.officeholidays.com/countries/ look up the holidays of Italy in 2026: on which day of the week is Republic Day?",
+   "expected": "Tuesday"
+  },
+  {
+   "id": "t05_holiday_03",
+   "family": "t05_holiday",
+   "role": "reworded",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "task": "What weekday does Canada Day fall on in Canada in 2026, by https://www.officeholidays.com/countries/?",
+   "expected": "Wednesday"
+  },
+  {
+   "id": "t05_holiday_04",
+   "family": "t05_holiday",
+   "role": "casual",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "task": "switzerland 2026 National Day, which weekday? https://www.officeholidays.com/countries/",
+   "expected": "Saturday"
+  },
+  {
+   "id": "t05_holiday_05",
+   "family": "t05_holiday",
+   "role": "other",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "task": "On https://www.officeholidays.com/countries/ look up the holidays of Japan in 2026: which holiday is on 5 May?",
+   "expected": "Children's Day"
+  },
+  {
+   "id": "t06_colour_01",
+   "family": "t06_colour",
+   "role": "learn",
+   "start_url": "https://www.color-hex.com/",
+   "task": "On https://www.color-hex.com/ look up the color 2e8b57: which web safe color does it give for it?",
+   "expected": "339966"
+  },
+  {
+   "id": "t06_colour_02",
+   "family": "t06_colour",
+   "role": "sibling",
+   "start_url": "https://www.color-hex.com/",
+   "task": "On https://www.color-hex.com/ look up the color 4682b4: which web safe color does it give for it?",
+   "expected": "3399cc"
+  },
+  {
+   "id": "t06_colour_03",
+   "family": "t06_colour",
+   "role": "reworded",
+   "start_url": "https://www.color-hex.com/",
+   "task": "I want the nearest web safe color for c71585 from https://www.color-hex.com/. Which one is it?",
+   "expected": "cc0099"
+  },
+  {
+   "id": "t06_colour_04",
+   "family": "t06_colour",
+   "role": "casual",
+   "start_url": "https://www.color-hex.com/",
+   "task": "ff5733 web safe version? https://www.color-hex.com/",
+   "expected": "ff6633"
+  },
+  {
+   "id": "t06_colour_05",
+   "family": "t06_colour",
+   "role": "other",
+   "start_url": "https://www.color-hex.com/",
+   "task": "On https://www.color-hex.com/ look up the color 8fbc8f: what is its red value in octal?",
+   "expected": "217"
+  },
+  {
+   "id": "t07_onerep_01",
+   "family": "t07_onerep",
+   "role": "learn",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "task": "Use the calculator at https://exrx.net/Calculators/OneRepMax: what is the one-rep max for a weight of 185 lifted for 5 reps?",
+   "expected": "208"
+  },
+  {
+   "id": "t07_onerep_02",
+   "family": "t07_onerep",
+   "role": "sibling",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "task": "Use the calculator at https://exrx.net/Calculators/OneRepMax: what is the one-rep max for a weight of 225 lifted for 3 reps?",
+   "expected": "238"
+  },
+  {
+   "id": "t07_onerep_03",
+   "family": "t07_onerep",
+   "role": "reworded",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "task": "Yesterday I benched 140 eight times (8 reps). What could I lift once, going by https://exrx.net/Calculators/OneRepMax?",
+   "expected": "174"
+  },
+  {
+   "id": "t07_onerep_04",
+   "family": "t07_onerep",
+   "role": "casual",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "task": "315 x 4 reps, 1rm? https://exrx.net/Calculators/OneRepMax",
+   "expected": "344"
+  },
+  {
+   "id": "t07_onerep_05",
+   "family": "t07_onerep",
+   "role": "other",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "task": "Use the calculator at https://exrx.net/Calculators/OneRepMax: with a weight of 205 lifted for 6 reps, what is 50% of the one-rep max?",
+   "expected": "119"
+  },
+  {
+   "id": "t08_vo2max_01",
+   "family": "t08_vo2max",
+   "role": "learn",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "task": "Use the calculator at https://www.brianmac.co.uk/vo2max.htm that takes HR max and HR rest: what is the VO2 max for an HR max of 192 and an HR rest of 60? Whole number.",
+   "expected": "48"
+  },
+  {
+   "id": "t08_vo2max_02",
+   "family": "t08_vo2max",
+   "role": "sibling",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "task": "Use the calculator at https://www.brianmac.co.uk/vo2max.htm that takes HR max and HR rest: what is the VO2 max for an HR max of 184 and an HR rest of 69? Whole number.",
+   "expected": "40"
+  },
+  {
+   "id": "t08_vo2max_03",
+   "family": "t08_vo2max",
+   "role": "reworded",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "task": "My heart does 200 beats a minute at most and 50 at rest. What VO2 max do the two heart rates give on https://www.brianmac.co.uk/vo2max.htm? Whole number.",
+   "expected": "60"
+  },
+  {
+   "id": "t08_vo2max_04",
+   "family": "t08_vo2max",
+   "role": "casual",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "task": "hr max 176 hr rest 80, vo2 max from heart rates? https://www.brianmac.co.uk/vo2max.htm",
+   "expected": "33"
+  },
+  {
+   "id": "t08_vo2max_05",
+   "family": "t08_vo2max",
+   "role": "other",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "task": "Use the calculator at https://www.brianmac.co.uk/vo2max.htm that takes age, body mass and HR rest: what is the VO2 max in L/min for age 30, 70 kg and an HR rest of 60? One decimal.",
+   "expected": "3.5"
+  },
+  {
+   "id": "t09_ohm_01",
+   "family": "t09_ohm",
+   "role": "learn",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "task": "Use the calculator at https://www.endmemo.com/physics/ohmslaw.php: what is the resistance in ohms for a current of 0.5 A at a voltage of 12 V?",
+   "expected": "24"
+  },
+  {
+   "id": "t09_ohm_02",
+   "family": "t09_ohm",
+   "role": "sibling",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "task": "Use the calculator at https://www.endmemo.com/physics/ohmslaw.php: what is the resistance in ohms for a current of 4 A at a voltage of 230 V?",
+   "expected": "57.5"
+  },
+  {
+   "id": "t09_ohm_03",
+   "family": "t09_ohm",
+   "role": "reworded",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "task": "A heater draws 8 A from 110 V. How many ohms is it, according to https://www.endmemo.com/physics/ohmslaw.php?",
+   "expected": "13.75"
+  },
+  {
+   "id": "t09_ohm_04",
+   "family": "t09_ohm",
+   "role": "casual",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "task": "0.2 A, 9 V, how many ohm? https://www.endmemo.com/physics/ohmslaw.php",
+   "expected": "45"
+  },
+  {
+   "id": "t09_ohm_05",
+   "family": "t09_ohm",
+   "role": "other",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "task": "Use the calculator at https://www.endmemo.com/physics/ohmslaw.php: what is the voltage in volts for a current of 3 A through a resistance of 16 ohms?",
+   "expected": "48"
+  },
+  {
+   "id": "t10_celsius_01",
+   "family": "t10_celsius",
+   "role": "learn",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "task": "Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Celsius are 77 degrees Fahrenheit?",
+   "expected": "25"
+  },
+  {
+   "id": "t10_celsius_02",
+   "family": "t10_celsius",
+   "role": "sibling",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "task": "Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Celsius are 100 degrees Fahrenheit? Two decimals.",
+   "expected": "37.78"
+  },
+  {
+   "id": "t10_celsius_03",
+   "family": "t10_celsius",
+   "role": "reworded",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "task": "The recipe says to bake at 350 degrees Fahrenheit. What is that in Celsius, to two decimals, by https://www.albireo.ch/temperatureconverter/?",
+   "expected": "176.67"
+  },
+  {
+   "id": "t10_celsius_04",
+   "family": "t10_celsius",
+   "role": "casual",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "task": "64 F in C, 2 decimals? https://www.albireo.ch/temperatureconverter/",
+   "expected": "17.78"
+  },
+  {
+   "id": "t10_celsius_05",
+   "family": "t10_celsius",
+   "role": "other",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "task": "Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Fahrenheit are 61 degrees Celsius? One decimal.",
+   "expected": "141.8"
+  },
+  {
+   "id": "t11_mass_01",
+   "family": "t11_mass",
+   "role": "learn",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "task": "Use the converter at https://www.kylesconverter.com/mass/pounds-to-kilograms: how many kilograms are 150 pounds? Two decimals.",
+   "expected": "68.04"
+  },
+  {
+   "id": "t11_mass_02",
+   "family": "t11_mass",
+   "role": "sibling",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "task": "Use the converter at https://www.kylesconverter.com/mass/pounds-to-kilograms: how many kilograms are 212 pounds? Two decimals.",
+   "expected": "96.16"
+  },
+  {
+   "id": "t11_mass_03",
+   "family": "t11_mass",
+   "role": "reworded",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "task": "The parcel weighs 36 pounds. What does it weigh in kilograms, to two decimals, going by https://www.kylesconverter.com/mass/pounds-to-kilograms?",
+   "expected": "16.33"
+  },
+  {
+   "id": "t11_mass_04",
+   "family": "t11_mass",
+   "role": "casual",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "task": "95 lb in kg, 2 decimals? https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "expected": "43.09"
+  },
+  {
+   "id": "t11_mass_05",
+   "family": "t11_mass",
+   "role": "other",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "task": "Use the converter at https://www.kylesconverter.com/mass/pounds-to-kilograms: how many pounds are 80 kilograms? Two decimals.",
+   "expected": "176.37"
+  },
+  {
+   "id": "t12_length_01",
+   "family": "t12_length",
+   "role": "learn",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "task": "Use the converter at https://www.unitjuggler.com/convert-length-from-m-to-ft.html: how many feet are 25 metres? Two decimals.",
+   "expected": "82.02"
+  },
+  {
+   "id": "t12_length_02",
+   "family": "t12_length",
+   "role": "sibling",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "task": "Use the converter at https://www.unitjuggler.com/convert-length-from-m-to-ft.html: how many feet are 60 metres? Two decimals.",
+   "expected": "196.85"
+  },
+  {
+   "id": "t12_length_03",
+   "family": "t12_length",
+   "role": "reworded",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "task": "Our garden is 44 metres long. What is that in feet, to two decimals, by https://www.unitjuggler.com/convert-length-from-m-to-ft.html?",
+   "expected": "144.36"
+  },
+  {
+   "id": "t12_length_04",
+   "family": "t12_length",
+   "role": "casual",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "task": "17 m in ft, 2 decimals? https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "expected": "55.77"
+  },
+  {
+   "id": "t12_length_05",
+   "family": "t12_length",
+   "role": "other",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "task": "Use the converter at https://www.unitjuggler.com/convert-length-from-m-to-ft.html: how many inches are 3 metres? Two decimals.",
+   "expected": "118.11"
+  }
+ ]
+}

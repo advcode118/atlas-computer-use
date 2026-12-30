@@ -34,6 +34,7 @@ from compass.spend import SpendLedger, is_nebius  # noqa: E402
 LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-compass-v1.json"
 NEBIUS_LEDGER = Path.home() / ".cu-optimisation" / "nebius-spend.json"  # its own money: never counted against the OpenAI cap
 NEBIUS_CAP_USD = 10.0
+LEDGER_CAP = 141.45  # USD; Alex added $15 on 29 Dec 2026
 TASKS = Path(__file__).with_name("tasks.json")
 LOCK = threading.Lock()
 SPENT = [0.0]
@@ -190,7 +191,7 @@ if __name__ == "__main__":
     ap.add_argument("--cap", type=float, default=2.0, help="stop starting tasks once this run has spent this much (USD)")
     ap.add_argument("--tasks", default=str(TASKS), help="task file (tasks.json, or tasks_v2.json for the second blind set)")
     a = ap.parse_args()
-    ledger_path, ledger_cap = (NEBIUS_LEDGER, NEBIUS_CAP_USD) if is_nebius(a.model) else (LEDGER, 126.9)  # Alex added $30 on 25 Dec 2026
+    ledger_path, ledger_cap = (NEBIUS_LEDGER, NEBIUS_CAP_USD) if is_nebius(a.model) else (LEDGER, LEDGER_CAP)
     page_time.install()
     tasks = json.loads(Path(a.tasks).read_text(encoding="utf-8"))[a.set]
     by: dict[str, list[dict]] = {}
