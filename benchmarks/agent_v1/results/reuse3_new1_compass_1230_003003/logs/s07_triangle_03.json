@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find ladder length with legs 7 feet and 24 feet",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "values": {
+    "base": "7",
+    "height": "24"
+   }
+  },
+  "s": 2.7,
+  "chars": 3162,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d780dc5ce2409617\",\"saved_routes\":[{\"skill_id\":\"act_89c0cd09204f04fd\",\"task\":\"Use the calculator for a right triangle with sides a = {a} and b = {b} to find the hypotenuse.\",\"params\":[\"a\",\"b\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\nTITLE: Right Triangle Problem Solver: 11 Solving Modes | Geometry Calculator\nELEMENTS (use the number in `el`):\n[0] link \"New: AnalyzeMath is now a free iPhone app, with 1,200+ practice problems. Get it\" href=/app/?from=bar\n[1] button \"Close this message\" near \"New: AnalyzeMath is now a free iPhone app, with 1,200+ pract\"\n[3] button \"Lessons\" near \"Calculators\"\n[4] button \"Calculators\"\n[5] button \"Practice & Tests\"\n[7] link \"Right Triangle Problems: Step-by-Step Solutions for 9 Different Cases\" href=/Triangle/right-triangle-case-studies.html\n[8] img \"Right triangle diagram: sides a, b, hypotenuse h, and angles A, B, C\" near \"Notation\"\n[9] combobox \"Step 1: Choose Your Input Mode\" near \"Two sides (a and b)\" value=\"Two sides (a and b)\" options=[\"Two sides (a and b)\", \"Side (a) and hypotenuse (h)\", \"Side (a) and angle (A)\", \"Hypotenuse (h) and angle (A)\", \"Side (a) and area\", \"Hypotenuse (h) and area\"] (11 in all)\n[10] button \"Load Example\" near \"Step 2: Enter Your Known Values\"\n[11] textbox \"Side a\" type=number near \"Side b\"\n[12] textbox \"Side b\" type=number near \"Side a\"\n[13] textbox \"Decimal Places\" type=number near \"Step 2: Enter Your Known Values\" value=\"2\"\n[14] button \"🔍 Solve Triangle\"\n[15] button \"🔄 Reset All\"\n[16] link \"Solve Right Triangle Problems - Step by Step\" href=http://www.analyzemath.com/Trigonometry_problems/solve-right…\nPAGE TEXT:\nNew: AnalyzeMath is now a free iPhone app, with 1,200+ practice problems. Get it on the App Store\n×\nFree iPhone app\nRight Triangle Problem Calculator and Solver\nThis comprehensive problem solver helps students and teachers generate and solve various right triangle scenarios. With 11 different solving modes, you can:\n📐 Create, explore, and solve custom right triangle problems\n✓ Given two sides, find everything\n✓ Given side and angle, find the rest\n✓ Given side and area, solve the triangle\n✓ Given side and perimeter, find all\n✓ Given area and angle, determine sides\n✓ Given perimeter and angle, solve\n✓ Given hypotenuse and area\n✓ Given hypotenuse and perimeter\n✓ Given perimeter and area\n✓ And many more combinations...\nPerfect for homework help, exam preparation, or exploring geometric relationships!\nThe math behind the present solver is in Right Triangle Problems: Step-by-Step Solutions for 9 Different Cases\nright_triangle_calculator-1.gif ( GIF image data, version 89a, 469 x 324 )\nNotati\n…(further down)\nSides: a and b are the legs (forming the right angle). h is the hypotenuse.\nAngles: A is opposite side a, B is opposite side b, and C = 90°.\nRelations: a² + b² = h², A + B = 90°, Area = ½ab, Perimeter = a + b + h\n…(further down)\n✅ Step 3: Solution\nSide Lengths\nSide a\n--\n…(more text below)\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator for a right triangle with sides a = 7 and b = 24 to find the hypotenuse.",
+   "skill_id": "act_89c0cd09204f04fd",
+   "values": {
+    "a": "7",
+    "b": "24"
+   }
+  },
+  "s": 5.5,
+  "chars": 208,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"25.00\",\"evidence\":\"25.00\",\"url\":\"https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\",\"by\":\"saved route\",\"skill_id\":\"act_89c0cd09204f04fd\"}"
+ }
+]

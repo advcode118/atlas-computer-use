@@ -1,0 +1,63 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "temp 23 C dewpoint 9 C, RH? 1 decimal",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "values": {
+    "temp": "23",
+    "dewpoint": "9",
+    "unit": "C",
+    "decimals": "1"
+   }
+  },
+  "s": 1.75,
+  "chars": 2624,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"66127168f6eb7640\",\"saved_routes\":[{\"skill_id\":\"act_76c85b50196df038\",\"task\":\"Use calculator in {unit} for relative humidity at temperature {temperature} and dewpoint {dewpoint}, one decimal\",\"params\":[\"dewpoint\",\"temperature\",\"unit\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://bmcnoldy.earth.miami.edu/Humidity.html\nTITLE: Temperature, Dewpoint, and Relative Humidity Calculator\nELEMENTS (use the number in `el`):\n[0] link \"UNIVERSITY OF MIAMI\" href=http://www.miami.edu\n[1] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" checked\n[2] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" unchecked\n[3] textbox \"temp\" near \"Temperature T (°)\" value=\" \"\n[4] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[5] textbox \"dew\" near \"Temperature T (°)\" value=\" \"\n[6] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[7] textbox \"rh\" near \"Temperature T (°)\" value=\" \"\n[8] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[9] button \"Calculate\" near \"Temperature T (°)\" value=\"Calculate\"\n[10] button \"Clear All\" near \"Temperature T (°)\" value=\"Clear All\"\n[11] link \"August-Roche-Magnus approximation\" href=http://en.wikipedia.org/wiki/Clausius%E2%80%93Clapeyron_rela…\n[12] link \"Equations for each unknown written in terms of the two knowns\" href=humidity_conversions.pdf\n[16] link \"umiami\" href=http://www.miami.edu/\n[17] link \"Created & Maintained by Brian McNoldy\"\nPAGE TEXT:\nUNIVERSITY OF MIAMI\nCalculate Temperature, Dewpoint, or Relative Humidity\n1) Choose a temperature scale.\n2) Enter values in 2 of the 3 boxes.\n3) Press \"Calculate\" to find the missing value.\nFahrenheit       Celsius\nTemperature T (°)       \nDewpoint Td (°)      \nRelative Humidity RH (%)      \n* Values are calculated using the August-Roche-Magnus approximation.\n* Equations for each unknown written in terms of the two knowns.\n* Spreadsheet-ready equations for each unknown in terms of the two knowns:\n    RH: =100*(EXP((17.625*TD)/(243.04+TD))/EXP((17.625*T)/(243.04+T)))\n    TD: =243.04*(LN(RH/100)+((17.625*T)/(243.04+T)))/(17.625-LN(RH/100)-((17.625*T)/(243.04+T)))\n     T: =243.04*(((17.625*TD)/(243.04+TD))-LN(RH/100))/(17.625+LN(RH/100)-((17.625*TD)/(243.04+TD)))\n     (• replace \"T\", \"TD\", and \"RH\" with your actual cell references)\n     (• T and TD inputs/outputs to the equations are in °Celsius)\n     (• EXP and LN are the exponential and natural logarithm functions)\nReferences:\nAlduchov,\n…(more text below)\n(9 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "temp 23 C dewpoint 9 C, RH? 1 decimal",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "skill_id": "act_76c85b50196df038",
+   "values": {
+    "temperature": "23",
+    "dewpoint": "9",
+    "unit": "Celsius"
+   }
+  },
+  "s": 0.02,
+  "chars": 268,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"that route does not fit this task: every one of its params needs a value copied word for word from the task, and one that starts on the page of a thing needs that page as start_url (skill_id=\\\"new\\\" starts without a saved route)\"}"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "66127168f6eb7640",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 2
+    },
+    {
+     "verb": "fill",
+     "el": 3,
+     "value": "23"
+    },
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "9"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 0.0,
+  "chars": 109,
+  "text": "{\"ok\":false,\"status\":\"session_lost\",\"error\":\"no live session (it closed or timed out); call act_start again\"}"
+ }
+]

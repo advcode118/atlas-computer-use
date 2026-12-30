@@ -1,0 +1,58 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find RH to 1 decimal for temp 23 C dewpoint 9 C",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "values": {
+    "temp": "23",
+    "dewpoint": "9",
+    "unit": "C",
+    "decimals": "1"
+   }
+  },
+  "s": 1.18,
+  "chars": 2634,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1c9076d5c8606c8f\",\"saved_routes\":[{\"skill_id\":\"act_5a7b180d4cea41d1\",\"task\":\"Use calculator in {units} for relative humidity percent at temperature {temperature} and dewpoint {dewpoint}, one decimal\",\"params\":[\"dewpoint\",\"temperature\",\"units\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://bmcnoldy.earth.miami.edu/Humidity.html\nTITLE: Temperature, Dewpoint, and Relative Humidity Calculator\nELEMENTS (use the number in `el`):\n[0] link \"UNIVERSITY OF MIAMI\" href=http://www.miami.edu\n[1] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" checked\n[2] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" unchecked\n[3] textbox \"temp\" near \"Temperature T (°)\" value=\" \"\n[4] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[5] textbox \"dew\" near \"Temperature T (°)\" value=\" \"\n[6] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[7] textbox \"rh\" near \"Temperature T (°)\" value=\" \"\n[8] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[9] button \"Calculate\" near \"Temperature T (°)\" value=\"Calculate\"\n[10] button \"Clear All\" near \"Temperature T (°)\" value=\"Clear All\"\n[11] link \"August-Roche-Magnus approximation\" href=http://en.wikipedia.org/wiki/Clausius%E2%80%93Clapeyron_rela…\n[12] link \"Equations for each unknown written in terms of the two knowns\" href=humidity_conversions.pdf\n[16] link \"umiami\" href=http://www.miami.edu/\n[17] link \"Created & Maintained by Brian McNoldy\"\nPAGE TEXT:\nUNIVERSITY OF MIAMI\nCalculate Temperature, Dewpoint, or Relative Humidity\n1) Choose a temperature scale.\n2) Enter values in 2 of the 3 boxes.\n3) Press \"Calculate\" to find the missing value.\nFahrenheit       Celsius\nTemperature T (°)       \nDewpoint Td (°)      \nRelative Humidity RH (%)      \n* Values are calculated using the August-Roche-Magnus approximation.\n* Equations for each unknown written in terms of the two knowns.\n* Spreadsheet-ready equations for each unknown in terms of the two knowns:\n    RH: =100*(EXP((17.625*TD)/(243.04+TD))/EXP((17.625*T)/(243.04+T)))\n    TD: =243.04*(LN(RH/100)+((17.625*T)/(243.04+T)))/(17.625-LN(RH/100)-((17.625*T)/(243.04+T)))\n     T: =243.04*(((17.625*TD)/(243.04+TD))-LN(RH/100))/(17.625+LN(RH/100)-((17.625*TD)/(243.04+TD)))\n     (• replace \"T\", \"TD\", and \"RH\" with your actual cell references)\n     (• T and TD inputs/outputs to the equations are in °Celsius)\n     (• EXP and LN are the exponential and natural logarithm functions)\nReferences:\nAlduchov,\n…(more text below)\n(9 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1c9076d5c8606c8f",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 2
+    },
+    {
+     "verb": "fill",
+     "el": 3,
+     "value": "23"
+    },
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "9"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 1.34,
+  "chars": 1265,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1c9076d5c8606c8f\",\"did\":[\"- click radio \\\"choose\\\" -> ok\",\"- fill textbox \\\"temp\\\" = \\\"23\\\" -> ok\",\"- fill textbox \\\"dew\\\" = \\\"9\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://bmcnoldy.earth.miami.edu/Humidity.html\nTITLE: Temperature, Dewpoint, and Relative Humidity Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [0] link \"UNIVERSITY OF MIAMI\" href=http://www.miami.edu\n- [1] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" checked\n- [2] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" unchecked\n- [3] textbox \"temp\" near \"Temperature T (°)\" value=\" \"\n+ [1] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" unchecked\n+ [2] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" checked\n+ [3] textbox \"temp\" near \"Temperature T (°)\" value=\"23\"\nafter: [4] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n- [5] textbox \"dew\" near \"Temperature T (°)\" value=\" \"\n+ [5] textbox \"dew\" near \"Temperature T (°)\" value=\"9\"\nafter: [6] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n- [7] textbox \"rh\" near \"Temperature T (°)\" value=\" \"\n+ [7] textbox \"rh\" near \"Temperature T (°)\" value=\" 40.89\"\nNEW ON THE PAGE:\nBox \"rh\": 40.89"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1c9076d5c8606c8f",
+   "answer": "40.89",
+   "evidence": "Box \"rh\": 40.89"
+  },
+  "s": 0.14,
+  "chars": 158,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"40.89\",\"evidence\":\"Box \\\"rh\\\": 40.89\",\"url\":\"https://bmcnoldy.earth.miami.edu/Humidity.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

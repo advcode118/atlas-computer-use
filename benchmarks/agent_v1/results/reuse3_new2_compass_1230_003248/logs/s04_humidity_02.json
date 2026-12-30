@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator in Celsius to find relative humidity at temperature 30 and dewpoint 21, one decimal",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "values": {
+    "units": "Celsius",
+    "temperature": "30",
+    "dewpoint": "21",
+    "decimals": "1"
+   },
+   "allow_sends": true
+  },
+  "s": 2.98,
+  "chars": 2366,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"240134376f02b446\",\"saved_steps\":{\"for\":\"Use the calculator in {unit}: what is the relative humidity in percent at a temperature of {temperature} degrees and a dewpoint of {dewpoint} degrees? One decimal.\",\"done_with\":{\"dewpoint\":\"21\",\"temperature\":\"30\",\"unit\":\"Celsius\"},\"its_answer\":\"58.58\",\"on_the_line\":\"Box \\\"rh\\\": 58.58\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://bmcnoldy.earth.miami.edu/Humidity.html\nTITLE: Temperature, Dewpoint, and Relative Humidity Calculator\nELEMENTS (use the number in `el`):\n[1] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" unchecked\n[2] radio \"choose\" type=radio near \"Fahrenheit Celsius\" value=\"on\" checked\n[3] textbox \"temp\" near \"Temperature T (°)\" value=\"30\"\n[4] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[5] textbox \"dew\" near \"Temperature T (°)\" value=\"21\"\n[6] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[7] textbox \"rh\" near \"Temperature T (°)\" value=\" 58.58\"\n[8] button \"Clear\" near \"Temperature T (°)\" value=\"Clear\"\n[9] button \"Calculate\" near \"Temperature T (°)\" value=\"Calculate\"\n[10] button \"Clear All\" near \"Temperature T (°)\" value=\"Clear All\"\nPAGE TEXT:\nUNIVERSITY OF MIAMI\nCalculate Temperature, Dewpoint, or Relative Humidity\n1) Choose a temperature scale.\n2) Enter values in 2 of the 3 boxes.\n3) Press \"Calculate\" to find the missing value.\nFahrenheit       Celsius\nTemperature T (°)       \nDewpoint Td (°)      \nRelative Humidity RH (%)      \n* Values are calculated using the August-Roche-Magnus approximation.\n* Equations for each unknown written in terms of the two knowns.\n* Spreadsheet-ready equations for each unknown in terms of the two knowns:\n    RH: =100*(EXP((17.625*TD)/(243.04+TD))/EXP((17.625*T)/(243.04+T)))\n    TD: =243.04*(LN(RH/100)+((17.625*T)/(243.04+T)))/(17.625-LN(RH/100)-((17.625*T)/(243.04+T)))\n     T: =243.04*(((17.625*TD)/(243.04+TD))-LN(RH/100))/(17.625+LN(RH/100)-((17.625*TD)/(243.04+TD)))\n     (• replace \"T\", \"TD\", and \"RH\" with your actual cell references)\n     (• T and TD inputs/outputs to the equations are in °Celsius)\n     (• EXP and LN are the exponential and natural logarithm functions)\nReferences:\nAlduchov,\n…(more text below)\n(14 more elements/text omitted; use look or steps=[])"
+ }
+]

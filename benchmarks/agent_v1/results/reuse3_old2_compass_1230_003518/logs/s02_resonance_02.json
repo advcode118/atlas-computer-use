@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find resonant frequency in MHz for capacitance 47 pF and inductance 330 nH",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "capacitance": "47",
+    "capacitance unit": "pF",
+    "inductance": "330",
+    "inductance unit": "nH",
+    "frequency unit": "MHz"
+   }
+  },
+  "s": 4.19,
+  "chars": 1814,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de89f4b8c8d9196b\",\"saved_steps\":{\"for\":\"Use the calculator: what is the resonant frequency in {frequency_unit} of a capacitance of {capacitance} pF and an inductance of {inductance} nH?\",\"done_with\":{\"capacitance\":\"47\",\"frequency_unit\":\"MHz\",\"inductance\":\"330\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Daycounter - Engineering Resources\"\n[8] link \"Soil Moisture Sensor Probe\" href=https://www.vegetronix.com/soil-moisture-sensor\n[9] textbox \"F\" near \"(MHz)\" value=\"40.4\"\n[10] textbox \"C\" near \"(pF)\" value=\"47.0\"\n[11] textbox \"L\" near \"(nH)\" value=\"330\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\n[13] link \"Water Level Sensor\"\n[14] link \"Plant Database\" href=https://plants.vegeworx.com\n[15] link \"Soil Moisture Sensor\"\nPAGE TEXT:\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n[Plant Database], [Soil Moisture Sensor] [Water Level Sensor] [Soil Moisture Meter]\n© Copyright 2024 Daycounter, Inc. All rights Reserved. There is no guarantee for any information on this website. Use at your own risk.\n(9 more elements/text omitted; use look or steps=[])"
+ }
+]

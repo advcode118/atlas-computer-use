@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use cone calculator for volume with base radius 5 and height 11, two decimals",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "values": {
+    "radius": "5",
+    "height": "11",
+    "decimals": "2"
+   }
+  },
+  "s": 3.49,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"287.98\",\"evidence\":\"Box \\\"Volume (V):\\\": 287.98\",\"url\":\"https://rechneronline.de/pi/cone.php\",\"by\":\"saved route\",\"skill_id\":\"act_0a4d638a5df93508\"}"
+ }
+]

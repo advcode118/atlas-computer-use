@@ -1,0 +1,69 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "LC tank 15pF 100nH, freq in MHz?",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "capacitance": "15pF",
+    "inductance": "100nH",
+    "unit": "MHz"
+   },
+   "allow_sends": true
+  },
+  "s": 4.12,
+  "chars": 1790,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0a0e341144ca3e5c\",\"saved_steps\":{\"for\":\"Use the calculator: what is the resonant frequency in {unit} of a capacitance of {capacitance} and an inductance of {inductance}?\",\"done_with\":{\"capacitance\":\"15pF\",\"inductance\":\"100nH\",\"unit\":\"MHz\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Daycounter - Engineering Resources\"\n[8] link \"Soil Moisture Sensor Probe\" href=https://www.vegetronix.com/soil-moisture-sensor\n[9] textbox \"F\" near \"(MHz)\" value=\"NaN\"\n[10] textbox \"C\" near \"(pF)\" value=\"NaN\"\n[11] textbox \"L\" near \"(nH)\" value=\"NaN\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\n[13] link \"Water Level Sensor\"\n[14] link \"Plant Database\" href=https://plants.vegeworx.com\n[15] link \"Soil Moisture Sensor\"\nPAGE TEXT:\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n[Plant Database], [Soil Moisture Sensor] [Water Level Sensor] [Soil Moisture Meter]\n© Copyright 2024 Daycounter, Inc. All rights Reserved. There is no guarantee for any information on this website. Use at your own risk.\n(9 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "0a0e341144ca3e5c",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": ""
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "15"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "100"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.19,
+  "chars": 774,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0a0e341144ca3e5c\",\"did\":[\"- fill textbox \\\"F\\\" -> ok\",\"- fill textbox \\\"C\\\" = \\\"15\\\" -> ok\",\"- fill textbox \\\"L\\\" = \\\"100\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [8] link \"Soil Moisture Sensor Probe\" href=https://www.vegetronix.com/soil-moisture-sensor\n- [9] textbox \"F\" near \"(MHz)\" value=\"NaN\"\n- [10] textbox \"C\" near \"(pF)\" value=\"NaN\"\n- [11] textbox \"L\" near \"(nH)\" value=\"NaN\"\n+ [9] textbox \"F\" near \"(MHz)\" value=\"130\"\n+ [10] textbox \"C\" near \"(pF)\" value=\"15.0\"\n+ [11] textbox \"L\" near \"(nH)\" value=\"100\"\nNEW ON THE PAGE:\nBox \"F\": 130\nBox \"C\": 15.0"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0a0e341144ca3e5c",
+   "answer": "130",
+   "evidence": "Box \"F\": 130",
+   "params": [
+    {
+     "name": "capacitance",
+     "value": "15"
+    },
+    {
+     "name": "inductance",
+     "value": "100"
+    }
+   ]
+  },
+  "s": 0.26,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"130\",\"evidence\":\"Box \\\"F\\\": 130\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

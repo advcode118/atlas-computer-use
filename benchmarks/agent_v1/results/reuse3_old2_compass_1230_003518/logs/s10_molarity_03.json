@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use first calculator for 4 liters, 0.5 molar, formula weight 74.5, find grams",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "values": {
+    "volume": "4",
+    "molarity": "0.5",
+    "weight": "74.5"
+   },
+   "allow_sends": true
+  },
+  "s": 3.11,
+  "chars": 432,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"149 grams\",\"answers\":\"Use first calculator: grams for 4 liters of 0.5 molar solution with formula weight 74.5\",\"evidence\":\"Box \\\"Results\\\": 149 grams\",\"url\":\"https://www.graphpad.com/quickcalcs/molarityform/\",\"by\":\"saved route\",\"skill_id\":\"act_041c8a130ecc3c05\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

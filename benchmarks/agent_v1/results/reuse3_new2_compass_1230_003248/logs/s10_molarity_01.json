@@ -1,0 +1,69 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the first calculator to find grams for 2 liters of a 0.3 molar solution with a formula weight of 60",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "values": {
+    "liters": "2",
+    "molar": "0.3",
+    "formula weight": "60"
+   },
+   "allow_sends": true
+  },
+  "s": 3.17,
+  "chars": 3969,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d5be64220bd86d3e\"}\nURL: https://www.graphpad.com/quickcalcs/molarityform/\nTITLE: Molarity Calculator\nELEMENTS (use the number in `el`):\n[0] button \"Explore the Scientific R&D Platform\"\n[1] link \"GraphPad by Dotmatics\" href=/\n[3] link \"Enterprise\"\n[4] link \"Resources\"\n[5] link \"Support\"\n[6] link \"Pricing\" href=/how-to-buy/\n[7] link \"Cart\"\n[8] link \"Sign In\"\n[10] link \"Free Trial\"\n[11] link \"1. Select category\" near \"2. Choose calculator\"\n[12] link \"2. Choose calculator\" href=/quickcalcs/chemmenu/\n[13] textbox \"conc\" type=number near \"Concentration:\"\n[14] combobox \"units\" near \"femtomolar\" value=\"millimolar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[15] textbox \"MW\" type=number near \"Formula Weight (Grams/mole):\"\n[16] textbox \"volume\" type=number near \"Volume:\"\n[17] combobox \"Vunits\" near \"microliter\" value=\"milliliter\" options=[\"microliter\", \"milliliter\", \"liter\"]\n[18] button \"Mass =\" near \"1. Mass from volume & concentration\"\n[19] textbox \"Results\" near \"Mass =\"\n[20] textbox \"grams\" type=number near \"Mass:\"\n[21] combobox \"units\" near \"micrograms\" value=\"milligrams\" options=[\"micrograms\", \"milligrams\", \"grams\", \"kilograms\"]\n[22] textbox \"MW\" type=number near \"Formula Weight (Grams/mole):\"\n[23] textbox \"conc\" type=number near \"Concentration:\"\n[24] combobox \"Cunits\" near \"femtomolar\" value=\"millimolar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[25] button \"Volume =\" near \"2. Volume from mass & concentration\"\n[26] textbox \"Results\" near \"Volume =\"\n[27] textbox \"grams\" type=number near \"Mass:\"\n[28] combobox \"units\" near \"micrograms\" value=\"milligrams\" options=[\"micrograms\", \"milligrams\", \"grams\", \"kilograms\"]\n[29] textbox \"MW\" type=number near \"Formula Weight (Grams/mole):\"\n[30] textbox \"volume\" type=number near \"Volume:\"\n[31] combobox \"Vunits\" near \"microliter\" value=\"milliliter\" options=[\"microliter\", \"milliliter\", \"liter\"]\n[32] button \"Molarity =\" near \"3. Molarity from mass & volume\"\n[33] textbox \"Results\" near \"Molarity =\"\n[34] textbox \"StockConc\" type=number near \"Stock concentration:\"\n[35] combobox \"sunits\" near \"femtomolar\" value=\"millimolar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[36] textbox \"DesiredConc\" type=number near \"Desired concentration:\"\n[37] combobox \"dunits\" near \"femtomolar\" value=\"millimolar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[38] textbox \"volume\" type=number near \"Desired volume:\"\n[39] combobox \"Vunits\" near \"microliter\" value=\"milliliter\" options=[\"microliter\", \"milliliter\", \"liter\"]\n[40] button \"Required volume =\" near \"4. Dilute a stock solution\"\n[41] textbox \"Results\" near \"Required volume =\"\n[42] link \"Try for Free\"\n[59] link \"Prism User Guide\" href=/guides/prism/latest/user-guide/\nPAGE TEXT:\nExplore the Scientific R&D Platform \nCart\nFree Trial\n1. Select category\n2. Choose calculator\n3. Choices and results\nMolarity Calculator\nThe calculators on this page are independent and can be used in any order. The calculators are numbered because sometimes the results of one calculator are used as inputs to a later one.\n1. Mass from volume & concentration\nConcentration:\nFormula Weight (Grams/mole):\nVolume:\nmicroliter\nmilliliter\nliter\nMass =\n2. Volume from mass & concentration\nMass:\nmicrograms\nmilligrams\ngrams\nkilograms\nFormula Weight (Grams/mole):\nConcentration:\nVolume =\n3. Molarity from mass & volume\nMass:\nmicrograms\nmilligrams\ngrams\nkilograms\nFormula Weight (Grams/mole):\nVolume:\nmicroliter\nmilliliter\nliter\nMolarity =\n4. Dilute a stock solution\nStock concentration:\nDesired concentration:\nDesired volume:\nmicroliter\nmilliliter\nliter\nRequired volume =\nAnalyze, graph and present your scientific work easily with GraphPad Prism. No coding required.\nTry for Free\nPrism Free Trial\nPrism User \n…(more text below)\n(32 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d5be64220bd86d3e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 13,
+     "value": "0.3"
+    },
+    {
+     "verb": "choose",
+     "el": 14,
+     "value": "molar"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "60"
+    },
+    {
+     "verb": "fill",
+     "el": 16,
+     "value": "2"
+    },
+    {
+     "verb": "choose",
+     "el": 17,
+     "value": "liter"
+    },
+    {
+     "verb": "click",
+     "el": 18
+    }
+   ]
+  },
+  "s": 2.06,
+  "chars": 4550,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d5be64220bd86d3e\",\"did\":[\"- fill textbox \\\"conc\\\" = \\\"0.3\\\" -> ok\",\"- choose combobox \\\"units\\\" = \\\"molar\\\" -> ok\",\"- fill textbox \\\"MW\\\" = \\\"60\\\" -> ok\",\"- fill textbox \\\"volume\\\" = \\\"2\\\" -> ok\",\"- choose combobox \\\"Vunits\\\" = \\\"liter\\\" -> ok\",\"- click button \\\"Mass =\\\" -> ok\"]}\nURL: https://www.graphpad.com/quickcalcs/molarityform/\nTITLE: Molarity Calculator\nELEMENTS (use the number in `el`):\n[0] button \"Explore the Scientific R&D Platform\"\n[1] link \"GraphPad by Dotmatics\" href=/\n[3] link \"Enterprise\"\n[4] link \"Resources\"\n[5] link \"Support\"\n[6] link \"Pricing\" href=/how-to-buy/\n[7] link \"Cart\"\n[8] link \"Sign In\"\n[10] link \"Free Trial\"\n[11] link \"1. Select category\" near \"2. Choose calculator\"\n[12] link \"2. Choose calculator\" href=/quickcalcs/chemmenu/\n[13] textbox \"conc\" type=number near \"Concentration:\" value=\"0.3\" invalid=\"Please enter a valid value. The two nearest valid values are 0 and 1.\"\n[14] combobox \"units\" near \"femtomolar\" value=\"molar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[15] textbox \"MW\" type=number near \"Formula Weight (Grams/mole):\" value=\"60\"\n[16] textbox \"volume\" type=number near \"Volume:\" value=\"2\"\n[17] combobox \"Vunits\" near \"microliter\" value=\"liter\" options=[\"microliter\", \"milliliter\", \"liter\"]\n[18] button \"Mass =\" near \"1. Mass from volume & concentration\"\n[19] textbox \"Results\" near \"Mass =\" value=\"36 grams\"\n[20] textbox \"grams\" type=number near \"Mass:\" value=\"36\"\n[21] combobox \"units\" near \"micrograms\" value=\"grams\" options=[\"micrograms\", \"milligrams\", \"grams\", \"kilograms\"]\n[22] textbox \"MW\" type=number near \"Formula Weight (Grams/mole):\" value=\"60\"\n[23] textbox \"conc\" type=number near \"Concentration:\" value=\"0.3\" invalid=\"Please enter a valid value. The two nearest valid values are 0 and 1.\"\n[24] combobox \"Cunits\" near \"femtomolar\" value=\"molar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[25] button \"Volume =\" near \"2. Volume from mass & concentration\"\n[26] textbox \"Results\" near \"Volume =\"\n[27] textbox \"grams\" type=number near \"Mass:\" value=\"36\"\n[28] combobox \"units\" near \"micrograms\" value=\"grams\" options=[\"micrograms\", \"milligrams\", \"grams\", \"kilograms\"]\n[29] textbox \"MW\" type=number near \"Formula Weight (Grams/mole):\" value=\"60\"\n[30] textbox \"volume\" type=number near \"Volume:\" value=\"2\"\n[31] combobox \"Vunits\" near \"microliter\" value=\"liter\" options=[\"microliter\", \"milliliter\", \"liter\"]\n[32] button \"Molarity =\" near \"3. Molarity from mass & volume\"\n[33] textbox \"Results\" near \"Molarity =\"\n[34] textbox \"StockConc\" type=number near \"Stock concentration:\"\n[35] combobox \"sunits\" near \"femtomolar\" value=\"millimolar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[36] textbox \"DesiredConc\" type=number near \"Desired concentration:\"\n[37] combobox \"dunits\" near \"femtomolar\" value=\"millimolar\" options=[\"femtomolar\", \"picomolar\", \"nanomolar\", \"micromolar\", \"millimolar\", \"molar\"]\n[38] textbox \"volume\" type=number near \"Desired volume:\"\n[39] combobox \"Vunits\" near \"microliter\" value=\"milliliter\" options=[\"microliter\", \"milliliter\", \"liter\"]\n[40] button \"Required volume =\" near \"4. Dilute a stock solution\"\n[41] textbox \"Results\" near \"Required volume =\"\n[42] link \"Try for Free\"\n[59] link \"Prism User Guide\" href=/guides/prism/latest/user-guide/\nPAGE TEXT:\nExplore the Scientific R&D Platform \nCart\nFree Trial\n1. Select category\n2. Choose calculator\n3. Choices and results\nMolarity Calculator\nThe calculators on this page are independent and can be used in any order. The calculators are numbered because sometimes the results of one calculator are used as inputs to a later one.\n1. Mass from volume & concentration\nConcentration:\nFormula Weight (Grams/mole):\nVolume:\nmicroliter\nmilliliter\nliter\nMass =\n2. Volume from mass & concentration\nMass:\nmicrograms\nmilligrams\ngrams\nkilograms\nFormula Weight (Grams/mole):\nConcentration:\nVolume =\n3. Molarity from mass & volume\nMass:\nmicrograms\nmilligrams\ngrams\nkilograms\nFormula Weight (Grams/mole):\nVolume:\nmicroliter\nmilliliter\nliter\nMolarity =\n4. Dilute a stock solution\nStock concentration:\nDesired concentration:\nDesired volume:\nmicroliter\nmilliliter\nliter\nRequired volume =\nAnalyze, graph and present your scientific work easily with GraphPad Prism. No coding required.\nTry for Free\nPrism Free Trial\nPrism User \n…(more text below)\n(32 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Results\": 36 grams\nBox \"grams\": 36\nBox \"grams\": 36"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d5be64220bd86d3e",
+   "answer": "36 grams",
+   "evidence": "Box \"Results\": 36 grams"
+  },
+  "s": 0.34,
+  "chars": 172,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"36 grams\",\"evidence\":\"Box \\\"Results\\\": 36 grams\",\"url\":\"https://www.graphpad.com/quickcalcs/molarityform/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

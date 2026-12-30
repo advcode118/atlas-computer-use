@@ -1,0 +1,84 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator for side a = 12 and hypotenuse 37; find side b",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "values": {
+    "a": "12",
+    "hypotenuse": "37"
+   }
+  },
+  "s": 4.48,
+  "chars": 405,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"38.90\",\"answers\":\"Use calculator for a = 12 and b = 37 to find hypotenuse\",\"evidence\":\"38.90\",\"url\":\"https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\",\"by\":\"saved route\",\"skill_id\":\"act_c7ba2519732079ac\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find side b with a = 12 and hypotenuse c = 37",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "values": {
+    "a": "12",
+    "c": "37"
+   },
+   "skill_id": "new",
+   "allow_sends": true
+  },
+  "s": 2.73,
+  "chars": 3386,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7ad7250e07e35a37\"}\nURL: https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\nTITLE: Right Triangle Problem Solver: 11 Solving Modes | Geometry Calculator\nELEMENTS (use the number in `el`):\n[0] link \"New: AnalyzeMath is now a free iPhone app, with 1,200+ practice problems. Get it\" href=/app/?from=bar\n[1] button \"Close this message\" near \"New: AnalyzeMath is now a free iPhone app, with 1,200+ pract\"\n[3] button \"Lessons\" near \"Calculators\"\n[4] button \"Calculators\"\n[5] button \"Practice & Tests\"\n[7] link \"Right Triangle Problems: Step-by-Step Solutions for 9 Different Cases\" href=/Triangle/right-triangle-case-studies.html\n[8] img \"Right triangle diagram: sides a, b, hypotenuse h, and angles A, B, C\" near \"Notation\"\n[9] combobox \"Step 1: Choose Your Input Mode\" near \"Two sides (a and b)\" value=\"Two sides (a and b)\" options=[\"Two sides (a and b)\", \"Side (a) and hypotenuse (h)\", \"Side (a) and angle (A)\", \"Hypotenuse (h) and angle (A)\", \"Side (a) and area\", \"Hypotenuse (h) and area\"] (11 in all)\n[10] button \"Load Example\" near \"Step 2: Enter Your Known Values\"\n[11] textbox \"Side a\" type=number near \"Side b\"\n[12] textbox \"Side b\" type=number near \"Side a\"\n[13] textbox \"Decimal Places\" type=number near \"Step 2: Enter Your Known Values\" value=\"2\"\n[14] button \"🔍 Solve Triangle\"\n[15] button \"🔄 Reset All\"\n[16] link \"Solve Right Triangle Problems - Step by Step\" href=http://www.analyzemath.com/Trigonometry_problems/solve-right…\nPAGE TEXT:\nPicture \"Notation\": Right triangle diagram: sides a, b, hypotenuse h, and angles A, B, C\nNew: AnalyzeMath is now a free iPhone app, with 1,200+ practice problems. Get it on the App Store\n×\nFree iPhone app\nRight Triangle Problem Calculator and Solver\nThis comprehensive problem solver helps students and teachers generate and solve various right triangle scenarios. With 11 different solving modes, you can:\n📐 Create, explore, and solve custom right triangle problems\n✓ Given two sides, find everything\n✓ Given side and angle, find the rest\n✓ Given side and area, solve the triangle\n✓ Given side and perimeter, find all\n✓ Given area and angle, determine sides\n✓ Given perimeter and angle, solve\n✓ Given hypotenuse and area\n✓ Given hypotenuse and perimeter\n✓ Given perimeter and area\n✓ And many more combinations...\nPerfect for homework help, exam preparation, or exploring geometric relationships!\nThe math behind the present solver is in Right Triangle Problems: Step-by-Step Solutions for 9 Differen\n…(further down)\nNotation\nSides: a and b are the legs (forming the right angle). h is the hypotenuse.\nAngles: A is opposite side a, B is opposite side b, and C = 90°.\nRelations: a² + b² = h², A + B = 90°, Area = ½ab, Perimeter = a + b + h\n…(further down)\nStep 1: Choose Your Input Mode\nGiven two sides (a and b), find the hypotenuse, angles, area, and perimeter.\nStep 2: Enter Your Known Values\nLoad Example\n…(further down)\n--\nHypotenuse (h)\n--\nAngles\n…(further down)\nTwo sides a, b h, A, B, area, perimeter a=3, b=4\nSide & hypotenuse a, h b, A, B, area, perimeter a=3, h=5\nSide & angle a, A b, h, B, area, perimeter a=3, A=36.87°\nHypotenuse & angle h, A a, b, B, area, perimeter h=5, A=36.87°\nSide & area a, area b, h, A, B, perimeter a=3, area=6\nSide & perimeter a, p b, h, A, B, area a=3, p=12\n…(more text below)\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7ad7250e07e35a37",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 9,
+     "value": "Side (a) and hypotenuse (h)"
+    }
+   ]
+  },
+  "s": 0.42,
+  "chars": 1741,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7ad7250e07e35a37\",\"did\":[\"- choose combobox \\\"Step 1: Choose Your Input Mode\\\" = \\\"Side (a) and hypotenuse (h)\\\" -> ok\"]}\nURL: https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\nTITLE: Right Triangle Problem Solver: 11 Solving Modes | Geometry Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [8] img \"Right triangle diagram: sides a, b, hypotenuse h, and angles A, B, C\" near \"Notation\"\n- [9] combobox \"Step 1: Choose Your Input Mode\" near \"Two sides (a and b)\" value=\"Two sides (a and b)\" options=[\"Two sides (a and b)\", \"Side (a) and hypotenuse (h)\", \"Side (a) and angle (A)\", \"Hypotenuse (h) and angle (A)\", \"Side (a) and area\", \"Hypotenuse (h) and area\"] (11 in all)\n+ [9] combobox \"Step 1: Choose Your Input Mode\" near \"Two sides (a and b)\" value=\"Side (a) and hypotenuse (h)\" options=[\"Two sides (a and b)\", \"Side (a) and hypotenuse (h)\", \"Side (a) and angle (A)\", \"Hypotenuse (h) and angle (A)\", \"Side (a) and area\", \"Hypotenuse (h) and area\"] (11 in all)\nafter: [10] button \"Load Example\" near \"Step 2: Enter Your Known Values\"\n- [11] textbox \"Side a\" type=number near \"Side b\"\n- [12] textbox \"Side b\" type=number near \"Side a\"\n+ [11] textbox \"Side a\" type=number near \"Hypotenuse (h)\"\n+ [12] textbox \"Hypotenuse (h)\" type=number near \"Side a\"\nafter: Step 1: Choose Your Input Mode\n- Given two sides (a and b), find the hypotenuse, angles, area, and perimeter.\n+ Given one side (a) and the hypotenuse (h), find the other side and all angles.\nafter: Load Example\n+ Side a\n+ Hypotenuse (h)\n+ Decimal Places\n+ 🔍 Solve Triangle\nafter: Side & area a, area b, h, A, B, perimeter a=3, area=6\n- Side & perimeter a, p b, h, A, B, area a=3, p=12"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7ad7250e07e35a37",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "12"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "37"
+    },
+    {
+     "verb": "click",
+     "el": 14
+    }
+   ]
+  },
+  "s": 0.95,
+  "chars": 923,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7ad7250e07e35a37\",\"did\":[\"- fill textbox \\\"Side a\\\" = \\\"12\\\" -> ok\",\"- fill textbox \\\"Hypotenuse (h)\\\" = \\\"37\\\" -> ok\",\"- click button \\\"🔍 Solve Triangle\\\" -> ok\"]}\nURL: https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\nTITLE: Right Triangle Problem Solver: 11 Solving Modes | Geometry Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [10] button \"Load Example\" near \"Step 2: Enter Your Known Values\"\n- [11] textbox \"Side a\" type=number near \"Hypotenuse (h)\"\n- [12] textbox \"Hypotenuse (h)\" type=number near \"Side a\"\n+ [11] textbox \"Side a\" type=number near \"Hypotenuse (h)\" value=\"12\"\n+ [12] textbox \"Hypotenuse (h)\" type=number near \"Side a\" value=\"37\"\nafter: …(further down)\n- --\n+ 35.00\nafter: Hypotenuse (h)\n- --\n+ 37.00\nNEW ON THE PAGE:\nSide a\n12.00\nAngle A\n18.92\nAngle B\n71.08\nAngle C\n90.00\nArea\n210.00\nPerimeter\n84.00"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7ad7250e07e35a37",
+   "answer": "35.00",
+   "evidence": "35.00"
+  },
+  "s": 0.28,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"35.00\",\"evidence\":\"35.00\",\"url\":\"https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

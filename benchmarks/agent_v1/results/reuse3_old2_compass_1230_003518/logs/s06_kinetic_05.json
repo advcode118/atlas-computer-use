@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator to find mass in kg for kinetic energy 400 joules and velocity 5 m/s",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "values": {
+    "energy": "400",
+    "velocity": "5"
+   }
+  },
+  "s": 2.81,
+  "chars": 204,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5 kJ\",\"evidence\":\"Energy: 5 kJ\",\"url\":\"https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy\",\"by\":\"saved route\",\"skill_id\":\"act_1f2dd9f8978fbce2\"}"
+ }
+]

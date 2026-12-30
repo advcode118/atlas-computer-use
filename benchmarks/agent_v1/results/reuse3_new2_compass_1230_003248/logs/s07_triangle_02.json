@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator for right triangle with a = 20 and b = 21 to find hypotenuse",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "values": {
+    "a": "20",
+    "b": "21"
+   }
+  },
+  "s": 4.43,
+  "chars": 443,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"29.00\",\"answers\":\"Use the calculator: a right triangle has sides a = 20 and b = 21. How long is the hypotenuse?\",\"evidence\":\"29.00\",\"url\":\"https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\",\"by\":\"saved route\",\"skill_id\":\"act_a18fdbb3745aa72f\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

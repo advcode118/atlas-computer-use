@@ -1,0 +1,33 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "cone r 6 h 10, volume? 2 decimals",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "values": {
+    "r": "6",
+    "h": "10",
+    "decimals": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 2.6,
+  "chars": 5522,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3d753f744b30981a\",\"saved_routes\":[{\"skill_id\":\"act_e00c9f89716274d2\",\"task\":\"Use the calculator: volume of a cone with a base radius of {radius} and a height of {height}, two decimals\",\"params\":[\"height\",\"radius\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://rechneronline.de/pi/cone.php\nTITLE: Cone Calculator: Volume, Surface Area - Geometry\nELEMENTS (use the number in `el`):\n[0] link \"User Agreement\" in dialog\n[1] button \"Accept all settings and proceed\" in dialog\n[2] link \"Privacy Center.\" in dialog\n[3] button \"SUBSCRIBE NOW\" in dialog\n[4] link \"Login\" in dialog\n[5] link \"partners\" in dialog\n[6] link \"More about the data processed\" in dialog\n[7] link \"Privacy Center\" in dialog\n[8] button \"Use mandatory services\" in dialog\n[9] button \"Store and/or access information on a device\" in dialog\n[10] button \"Precise geolocation data, and identification through device scanning\" in dialog\n[11] button \"Personalised advertising and content, advertising and content measurement, audie\" in dialog\n[12] link \"POLICY\" href=/impressum.php?&cmp-silent=1 in dialog\n[13] link \"IMPRINT\" href=/impressum.php?&cmp-silent=1 in dialog\n[42] link \"Cone\" href=cone.php\n[48] link \"Bicone\" href=bicone.php\n[121] link \"general cone\" near \"Calculations at a right circular cone. The slant length is t\" href=general-cone.php\n[122] img \"Hypatia of Alexandria, by Alfred Seifert\" near \"Base radius (r):\"\n[123] textbox \"Base radius (r):\" type=number near \"Height (h):\"\n[124] button \"Clear Base radius (r)\" value=\" C \"\n[125] img \"Cone\" near \"Base radius (r):\"\n[126] textbox \"Height (h):\" type=number near \"Base radius (r):\"\n[127] button \"Clear Height (h)\" near \"Height (h):\" value=\" C \"\n[128] textbox \"Slant length (s):\" type=number near \"Base radius (r):\"\n[129] button \"Clear Slant length (s)\" near \"Slant length (s):\" value=\" C \"\n[130] textbox \"Lateral surface (L):\" type=number near \"Base radius (r):\"\n[131] button \"Clear Lateral surface (L)\" near \"Lateral surface (L):\" value=\" C \"\n[132] textbox \"Surface area (A):\" type=number near \"Base radius (r):\"\n[133] button \"Clear Surface area (A)\" near \"Surface area (A):\" value=\" C \"\n[134] textbox \"Volume (V):\" type=number near \"Base radius (r):\"\n[135] button \"Clear Volume (V)\" near \"Volume (V):\" value=\" C \"\n[136] textbox \"Opening angle α:\" type=number near \"Base radius (r):\"\n[137] button \"Clear Opening angle α\" near \"Opening angle α:\" value=\" C \"\n[138] textbox \"Base angle β:\" type=number near \"Base radius (r):\"\n[139] button \"Clear Base angle β\" near \"Base angle β:\" value=\" C \"\n[140] textbox \"Surface-to-volume ratio (A/V):\" near \"Base radius (r):\"\n[141] combobox \"Round to\" near \"10\" value=\"3\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"5\"] (16 in all)\n[142] button \"Calculate\" value=\"Calculate\"\n[143] button \"Delete\" value=\"Delete\"\n[145] link \"isosceles triangle\"\n[147] link \"truncated cone\" href=truncated-cone.php\n[148] link \"oblique circular cone\" href=oblique-circular-cone.php\n[149] link \"elliptical cone\" href=elliptic-cone.php\n[150] link \"general cone\" href=general-cone.php\n[154] button \"Share page\" near \"Calculation of volume and other dimensions: cone\" value=\"Share page\"\n[155] link \"Conical Sector Calculator: Volume, Surface Area - Geometry\" href=/pi/conical-sector.php\n[156] link \"Cylinder Calculator: Volume, Surface Area - Geometry\" href=/pi/cylinder.php\n[157] link \"Cylindrical Segment Calculator: Volume and More - Geometry\" href=/pi/cylindrical-segment.php\n[158] link \"Cylindrical Sector Calculator: Volume and More - Geometry\" href=/pi/cylindrical-sector.php\nPAGE TEXT:\nPicture \"Base radius (r):\": Cone\nSkip to content\nGeometry | Forms | Glossary | Contact & Privacy\tGeometric Calculators\tGerman: Geometrierechner, Formen\n1D\n2D\n3D\nSphere, Hemisphere, Quarter Sphere, Spherical Corner, Cylinder, Cut Cylinder, Oblique Cylinder, Bent Cylinder, Cylindrical Arc, Elliptic Cylinder, Generalized Cylinder, Cone, Truncated Cone, Oblique Circular Cone, Elliptic Cone, Truncated Elliptic Cone, General Cone, Bicone, Truncated Bicone, Pointed Pillar, Rounded Cone, Elongated Hemisphere, Drop, Ball Head, Spheroid, Spheroid Segment, Ellipsoid, Semi-Ellipsoid, Spherical Sector, Spherical Cap, Spherical Segment, Spherical Central Segment, Spherical Wedge, Spherical Triangle Sector, Double Calotte, Spindle, Rounded Disc, Double Sphere, Sphere Difference, Sphere Cone, Half Cylinder, Diagonally Halved Cylinder, Cylindrical Wedge, Cylindrical Sector, Cylindrical Segment, Flat End Cylinder, Half Cone, Conical Sector, Conical Wedge, Oblique Cone Section, Spherical Shell, Half Sphe\n…(further down)\nCalculations at a right circular cone. The slant length is the distance between tip and base edge. The lateral surface is the surface without the base. The opening angle is the angle at the tip. The base angle is the angle between slant line and base.\nEnter the radius and one further value. The results are rounded to the selected number of decimal places. Please enter angles in degrees. For conversion to other units, see the angle converter. For the calculation of general cones see general cone.\nBase radius (r):\nHeight (h):\n…(further down)\nRound to\ndecimal places.\nFormulas:\n𝑠=√ℎ2+𝑟2\n…(further down)\nTraffic cones have the shape of a truncated cone, as do funnels.\nCalculation of volume and other dimensions: cone\nLast updated on December 29, 2026. Author: Jürgen Kummer\n…(more text below)\n(111 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: volume of a cone with a base radius of 6 and a height of 10, two decimals",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "skill_id": "act_e00c9f89716274d2",
+   "values": {
+    "radius": "6",
+    "height": "10"
+   }
+  },
+  "s": 5.0,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"376.99\",\"evidence\":\"Box \\\"Volume (V):\\\": 376.99\",\"url\":\"https://rechneronline.de/pi/cone.php\",\"by\":\"saved route\",\"skill_id\":\"act_e00c9f89716274d2\"}"
+ }
+]

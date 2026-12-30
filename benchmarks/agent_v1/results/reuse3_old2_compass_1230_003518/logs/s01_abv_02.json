@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator with original gravity 1.072 and final gravity 1.016 to get easy method ABV in percent, two decimals",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "values": {
+    "original gravity": "1.072",
+    "final gravity": "1.016",
+    "method": "easy",
+    "decimals": "two"
+   },
+   "allow_sends": true
+  },
+  "s": 4.17,
+  "chars": 193,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"7.35%\",\"evidence\":\"ABV (easy method): 7.35%\",\"url\":\"https://www.brewunited.com/abv_calculator.php\",\"by\":\"saved route\",\"skill_id\":\"act_56c0a238cd7edd58\"}"
+ }
+]

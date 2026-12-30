@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use first calculator: grams for 3 liters of 0.2 molar solution with formula weight 180",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "values": {
+    "liters": "3",
+    "molar": "0.2",
+    "formula weight": "180"
+   },
+   "allow_sends": true
+  },
+  "s": 3.82,
+  "chars": 463,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"108 grams\",\"answers\":\"Use the first calculator: how many grams are needed for 3 liters of a 0.2 molar solution with a formula weight of 180?\",\"evidence\":\"Box \\\"Results\\\": 108 grams\",\"url\":\"https://www.graphpad.com/quickcalcs/molarityform/\",\"by\":\"saved route\",\"skill_id\":\"act_5a65d5eeb38f3dba\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

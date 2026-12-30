@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find body surface in square metres by Mosteller, two decimals, for 190 cm and 104 kilos",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "values": {
+    "height": "190",
+    "weight": "104",
+    "formula": "Mosteller",
+    "decimals": "2"
+   },
+   "allow_sends": true,
+   "look": "Mosteller"
+  },
+  "s": 2.42,
+  "chars": 3309,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"64a8224b66bef01e\",\"saved_routes\":[{\"skill_id\":\"act_232a9434ad55798b\",\"task\":\"Use the calculator: body surface area in square metres by the {formula} formula for {weight} {weight_unit} and {height} {height_unit}, two decimals\",\"params\":[\"formula\",\"height\",\"height_unit\",\"weight\",\"weight_unit\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.halls.md/body-surface-area-calculator.html\nTITLE: Body Surface Area (BSA) Calculator for Medication Doses\nELEMENTS (use the number in `el`):\n[0] button \"Test Dark Mode\"\n[1] textbox \"Weight\" near \"pounds\"\n[2] combobox \"Units\" near \"pounds\" value=\"pounds\" options=[\"pounds\", \"kilograms\"]\n[3] combobox \"feet\" near \"1'\" value=\"5'\" options=[\"1'\", \"2'\", \"3'\", \"4'\", \"5'\", \"6'\"] (7 in all)\n[4] combobox \"inches\" near \"1'\" value=\"6\\\"\" options=[\"0\\\"\", \"1\\\"\", \"2\\\"\", \"3\\\"\", \"4\\\"\", \"5\\\"\"] (12 in all)\n[5] textbox \"or total height\" near \"Weight\" value=\"66\"\n[6] combobox \"Units\" near \"inches\" value=\"inches\" options=[\"inches\", \"cm\"]\n[7] combobox \"Formula\" near \"Mosteller\" value=\"Mosteller\" options=[\"Mosteller\", \"DuBois\", \"Haycock\", \"Gehan & George\", \"Boyd\"]\n[8] button \"Calculate BSA\"\n[9] textbox \"Body surface area\" near \"Body Surface Area = m2\"\n[11] textbox \"Age\" near \"Age group\"\n[12] combobox \"Age group\" near \"70 + years\" value=\"Adult\" options=[\"70 + years\", \"60 - 69 yrs\", \"50 - 59 yrs\", \"40 - 49 yrs\", \"30 - 39 yrs\", \"20 - 29 yrs\"] (27 in all)\n[13] combobox \"I am a\" near \"Man\" value=\"Woman\" options=[\"Man\", \"Woman\"]\n[14] button \"Go\" near \"Age\"\n[15] textbox \"Body description\" near \"Body description:\"\n[16] textbox \"BSA (m2)\" near \"Dose (per m2)\"\n[17] textbox \"Dose (per m2)\" near \"BSA (m2)\"\n[18] button \"Calculate dose\" near \"BSA (m2)\"\n[19] textbox \"Dose\" near \"BSA (m2)\"\n[20] button \"Print results\"\n[24] textbox \"Body mass index\" near \"Body Mass Index: kg/m2\"\n[25] textbox \"Lean body weight\" near \"Lean body weight:\"\n[26] textbox \"Ideal body weight\" near \"Ideal body weight:\"\n[29] link \"Body Mass Index (BMI) calculator\" href=body-mass-index-calculator.html\n[39] button \"Search\"\nPAGE TEXT:\nTest Dark Mode\nBody Surface Area Calculator for Medication Doses\n Dr. Steven B Halls\n|\nOnline since 1999\nThe first calcu\n…\nLINES THAT SAY \"Mosteller\":\ncm\nFormula\nMosteller\nDuBois\nHaycock\n…\nSave my unit preferences\nHow and why BSA is used\nBody surface area is a measurement used in many medical tasks. Several BSA formulas have been developed over the years, beginning with Du Bois and Du Bois, followed by Gehan and George, Haycock, Boyd and Mosteller. These formulas all give slightly different results, so it is probably not worth the trouble to argue about which one is marginally better.\nA bigger issue is the lack of a single standard. The Mosteller formula is gaining support as a common standard because it is much simpler: it can be memorised and worked out on a hand-held calculator. That is why it is the default here.\nIf you entered a very large or very small weight or height, the calculator may show an error message or adjust a value. That was a deliberate safety check from 1999. It is one of the things I would tidy up if I rebuilt this page from scratch.\nA little history\n(20 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "64a8224b66bef01e",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 2,
+     "value": "kilograms"
+    },
+    {
+     "verb": "fill",
+     "el": 1,
+     "value": "104"
+    },
+    {
+     "verb": "choose",
+     "el": 6,
+     "value": "cm"
+    },
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "190"
+    },
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 1.62,
+  "chars": 3629,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"64a8224b66bef01e\",\"did\":[\"- choose combobox \\\"Formula\\\" = \\\"Mosteller\\\" -> ok\",\"- choose combobox \\\"Units\\\" = \\\"kilograms\\\" -> ok\",\"- fill textbox \\\"Weight\\\" = \\\"104\\\" -> ok\",\"- choose combobox \\\"Units\\\" = \\\"cm\\\" -> ok\",\"- fill textbox \\\"or total height\\\" = \\\"190\\\" -> ok\",\"- click button \\\"Calculate BSA\\\" -> ok\"]}\nURL: https://www.halls.md/body-surface-area-calculator.html\nTITLE: Body Surface Area (BSA) Calculator for Medication Doses\nELEMENTS (use the number in `el`):\n[0] button \"Test Dark Mode\"\n[1] textbox \"Weight\" near \"pounds\" value=\"104\"\n[2] combobox \"Units\" near \"pounds\" value=\"kilograms\" options=[\"pounds\", \"kilograms\"]\n[3] combobox \"feet\" near \"1'\" value=\"6'\" options=[\"1'\", \"2'\", \"3'\", \"4'\", \"5'\", \"6'\"] (7 in all)\n[4] combobox \"inches\" near \"1'\" value=\"3\\\"\" options=[\"0\\\"\", \"1\\\"\", \"2\\\"\", \"3\\\"\", \"4\\\"\", \"5\\\"\"] (12 in all)\n[5] textbox \"or total height\" near \"Weight\" value=\"190\"\n[6] combobox \"Units\" near \"inches\" value=\"cm\" options=[\"inches\", \"cm\"]\n[7] combobox \"Formula\" near \"Mosteller\" value=\"Mosteller\" options=[\"Mosteller\", \"DuBois\", \"Haycock\", \"Gehan & George\", \"Boyd\"]\n[8] button \"Calculate BSA\"\n[9] textbox \"Body surface area\" near \"Body Surface Area = m2\" value=\"2.34\"\n[11] textbox \"Age\" near \"Age group\" value=\"35\"\n[12] combobox \"Age group\" near \"70 + years\" value=\"30 - 39 yrs\" options=[\"70 + years\", \"60 - 69 yrs\", \"50 - 59 yrs\", \"40 - 49 yrs\", \"30 - 39 yrs\", \"20 - 29 yrs\"] (27 in all)\n[13] combobox \"I am a\" near \"Man\" value=\"Woman\" options=[\"Man\", \"Woman\"]\n[14] button \"Go\" near \"Age\"\n[15] textbox \"Body description\" near \"Body description:\" value=\"Overweight\"\n[16] textbox \"BSA (m2)\" near \"Dose (per m2)\" value=\"2.34\"\n[17] textbox \"Dose (per m2)\" near \"BSA (m2)\"\n[18] button \"Calculate dose\" near \"BSA (m2)\"\n[19] textbox \"Dose\" near \"BSA (m2)\"\n[20] button \"Print results\"\n[24] textbox \"Body mass index\" near \"Body Mass Index: kg/m2\" value=\"28.8\"\n[25] textbox \"Lean body weight\" near \"Lean body weight:\" value=\"70 kg\"\n[26] textbox \"Ideal body weight\" near \"Ideal body weight:\" value=\"74 kg\"\n[29] link \"Body Mass Index (BMI) calculator\" href=body-mass-index-calculator.html\n[39] button \"Search\"\nPAGE TEXT:\nBox \"Height percentile\": > 98th percentile\nBox \"Weight percentile by age\": > 98th percentile\nBox \"Weight percentile by h\n…\nLINES THAT SAY \"Mosteller\":\ncm\nFormula\nMosteller\nDuBois\nHaycock\n…\nSave my unit preferences\nHow and why BSA is used\nBody surface area is a measurement used in many medical tasks. Several BSA formulas have been developed over the years, beginning with Du Bois and Du Bois, followed by Gehan and George, Haycock, Boyd and Mosteller. These formulas all give slightly different results, so it is probably not worth the trouble to argue about which one is marginally better.\nA bigger issue is the lack of a single standard. The Mosteller formula is gaining support as a common standard because it is much simpler: it can be memorised and worked out on a hand-held calculator. That is why it is the default here.\nIf you entered a very large or very small weight or height, the calculator may show an error message or adjust a value. That was a deliberate safety check from 1999. It is one of the things I would tidy up if I rebuilt this page from scratch.\nA little history\n(20 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Body surface area\": 2.34\nBox \"Age\": 35\nBox \"Body description\": Overweight\nBox \"BSA (m2)\": 2.34\nBox \"Weight percentile by age\": > 98th percentile\nBox \"Weight percentile by height\": 77th percentile\nBox \"Body mass index\": 28.8\nBox \"Lean body weight\": 70 kg\nBox \"Ideal body weight\": 74 kg"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "64a8224b66bef01e",
+   "answer": "2.34",
+   "evidence": "Box \"Body surface area\": 2.34"
+  },
+  "s": 0.27,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2.34\",\"evidence\":\"Box \\\"Body surface area\\\": 2.34\",\"url\":\"https://www.halls.md/body-surface-area-calculator.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,55 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Which inductance in nH resonates at 50 MHz with a capacitance of 80 pF?",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "frequency": "50",
+    "frequency_unit": "MHz",
+    "capacitance": "80",
+    "capacitance_unit": "pF",
+    "inductance_unit": "nH"
+   }
+  },
+  "s": 1.32,
+  "chars": 1914,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a35e20a9db8651cd\",\"saved_routes\":[{\"skill_id\":\"act_586e6431eefca3fd\",\"task\":\"Use the calculator: what is the resonant frequency in {frequency_unit} of a capacitance of {capacitance} pF and an inductance of {inductance} nH?\",\"params\":[\"capacitance\",\"frequency_unit\",\"inductance\"]},{\"skill_id\":\"act_365bf3509f8d973a\",\"task\":\"LC tank 15pF 100nH, freq in {frequency_unit}?\",\"params\":[\"capacitance\",\"frequency_unit\",\"inductance\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Daycounter - Engineering Resources\"\n[8] link \"Soil Moisture Sensor Probe\" href=https://www.vegetronix.com/soil-moisture-sensor\n[9] textbox \"F\" near \"(MHz)\"\n[10] textbox \"C\" near \"(pF)\"\n[11] textbox \"L\" near \"(nH)\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\n[13] link \"Water Level Sensor\"\n[14] link \"Plant Database\" href=https://plants.vegeworx.com\n[15] link \"Soil Moisture Sensor\"\nPAGE TEXT:\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n[Plant Database], [Soil Moisture Sensor] [Water Level Sensor] [Soil Moisture Meter]\n© Copyright 2024 Daycounter, Inc. All rights Reserved. There is no guarantee for any information on this website. Use at your own risk.\n(9 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a35e20a9db8651cd",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "50"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "80"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 0.89,
+  "chars": 723,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a35e20a9db8651cd\",\"did\":[\"- fill textbox \\\"F\\\" = \\\"50\\\" -> ok\",\"- fill textbox \\\"C\\\" = \\\"80\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [8] link \"Soil Moisture Sensor Probe\" href=https://www.vegetronix.com/soil-moisture-sensor\n- [9] textbox \"F\" near \"(MHz)\"\n- [10] textbox \"C\" near \"(pF)\"\n- [11] textbox \"L\" near \"(nH)\"\n+ [9] textbox \"F\" near \"(MHz)\" value=\"50.0\"\n+ [10] textbox \"C\" near \"(pF)\" value=\"80.0\"\n+ [11] textbox \"L\" near \"(nH)\" value=\"127\"\nNEW ON THE PAGE:\nBox \"F\": 50.0\nBox \"C\": 80.0\nBox \"L\": 127"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a35e20a9db8651cd",
+   "answer": "127",
+   "evidence": "Box \"L\": 127"
+  },
+  "s": 0.14,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"127\",\"evidence\":\"Box \\\"L\\\": 127\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

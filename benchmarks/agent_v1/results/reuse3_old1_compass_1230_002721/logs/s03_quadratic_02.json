@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator to find the larger solution with a = 1, b = -12 and c = 27",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "values": {
+    "a": "1",
+    "b": "-12",
+    "c": "27"
+   },
+   "allow_sends": true
+  },
+  "s": 4.89,
+  "chars": 459,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"9\",\"answers\":\"Use the calculator: what is the larger solution of the quadratic equation with a = 1, b = -12 and c = 27?\",\"evidence\":\"Roots (9, 0), (3, 0)\",\"url\":\"https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php\",\"by\":\"saved route\",\"skill_id\":\"act_d108b6cbce4fda12\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

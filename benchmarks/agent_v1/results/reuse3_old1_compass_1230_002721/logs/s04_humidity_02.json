@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator in Celsius for relative humidity at temperature 30 and dewpoint 21, one decimal",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "values": {
+    "temperature": "30",
+    "dewpoint": "21",
+    "unit": "Celsius",
+    "decimals": "1"
+   }
+  },
+  "s": 2.8,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"58.58\",\"evidence\":\"Box \\\"rh\\\": 58.58\",\"url\":\"https://bmcnoldy.earth.miami.edu/Humidity.html\",\"by\":\"saved route\",\"skill_id\":\"act_76c85b50196df038\"}"
+ }
+]

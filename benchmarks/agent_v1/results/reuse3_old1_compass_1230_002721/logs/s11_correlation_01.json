@@ -1,0 +1,54 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find two-tailed p-value for correlation 0.35 and sample size 40, four decimals",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "allow_sends": true,
+   "values": {
+    "correlation": "0.35",
+    "sample size": "40"
+   },
+   "look": "two-tailed"
+  },
+  "s": 3.03,
+  "chars": 1202,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a9b0a54cbdd2f2a9\"}\nURL: https://www.danielsoper.com/statcalc/calculator.aspx?id=44\nTITLE: Free p-Value Calculator for Correlation Coefficients - Free Statistics Calculators\nELEMENTS (use the number in `el`):\n[14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.4\"\n[15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"30\"\n[16] button \"Calculate!\" near \"Correlation value (r):\" value=\"Calculate!\"\nPAGE TEXT:\nFree Statistics Calculators\nversion 4.0\nused more than 60 million times!\nHome\nFormulas\nReferences\nRelated Calculators\nCA\n…\nLINES THAT SAY \"two-tailed\":\nFree Statistics Calculators: Home > p-Value for Correlation Coefficients Calculator\n\tp-Value Calculator for Correlation Coefficients\nThis calculator will tell you the significance (both one-tailed and two-tailed probability values) of a Pearson correlation coefficient, given the correlation value r, and the sample size.\nPlease enter the necessary parameter values, and then click 'Calculate'.\nCorrelation value (r):\t \t\n(26 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a9b0a54cbdd2f2a9",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "0.35"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "40"
+    },
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 1.56,
+  "chars": 1610,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a9b0a54cbdd2f2a9\",\"did\":[\"- fill textbox \\\"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\\\" = \\\"0.35\\\" -> ok\",\"- fill textbox \\\"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\\\" = \\\"40\\\" -> ok\",\"- click button \\\"Calculate!\\\" -> ok\"]}\nURL: https://www.danielsoper.com/statcalc/calculator.aspx?id=44\nTITLE: Free p-Value Calculator for Correlation Coefficients - Free Statistics Calculators\nELEMENTS (use the number in `el`):\n[14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.35\"\n[15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"40\"\n[16] button \"Calculate!\" near \"Correlation value (r):\" value=\"Calculate!\"\nPAGE TEXT:\nFree Statistics Calculators\nversion 4.0\nused more than 60 million times!\nHome\nFormulas\nReferences\nRelated Calculators\nCA\n…\nLINES THAT SAY \"two-tailed\":\nFree Statistics Calculators: Home > p-Value for Correlation Coefficients Calculator\n\tp-Value Calculator for Correlation Coefficients\nThis calculator will tell you the significance (both one-tailed and two-tailed probability values) of a Pearson correlation coefficient, given the correlation value r, and the sample size.\nPlease enter the necessary parameter values, and then click 'Calculate'.\nCorrelation value (r):\t \t\nSample size:\t \t\nOne-tailed probability:\t0.01341604\nTwo-tailed probability:\t0.02683208\nRelated Resources\nFormulas References Related Calculators Search\n(26 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a9b0a54cbdd2f2a9",
+   "answer": "0.02683208",
+   "evidence": "Two-tailed probability:\t0.02683208"
+  },
+  "s": 0.24,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.02683208\",\"evidence\":\"Two-tailed probability: 0.02683208\",\"url\":\"https://www.danielsoper.com/statcalc/calculator.aspx?id=44\",\"by\":\"you\",\"saved\":true}"
+ }
+]

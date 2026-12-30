@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 95 kilograms to pounds",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "values": {
+    "kg": "95"
+   },
+   "allow_sends": true
+  },
+  "s": 2.17,
+  "chars": 389,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"209 lbs\",\"answers\":\"Use the calculator: how many pounds are 95 kilograms?\",\"evidence\":\"Box \\\"answer\\\": 95 kg = 209 lbs\",\"url\":\"https://www.manuelsweb.com/kg_lbs.htm\",\"by\":\"saved route\",\"skill_id\":\"act_cf969fbf87067313\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

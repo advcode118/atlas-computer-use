@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate two-tailed probability for correlation 0.28 in 50 people, four decimals",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "values": {
+    "correlation": "0.28",
+    "sample size": "50"
+   },
+   "allow_sends": true
+  },
+  "s": 1.33,
+  "chars": 3115,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f4452151026f1a0f\",\"saved_routes\":[{\"skill_id\":\"act_c130b34468b780c2\",\"task\":\"Find two-tailed p-value of correlation {correlation} with sample size {sample_size}, four decimals\",\"params\":[\"correlation\",\"sample_size\"],\"here\":false},{\"skill_id\":\"act_302dfa4d9bd7204e\",\"task\":\"Use calculator for two-tailed p-value of correlation {correlation} with sample size {sample_size}, four decimals\",\"params\":[\"correlation\",\"sample_size\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.danielsoper.com/statcalc/calculator.aspx?id=44\nTITLE: Free p-Value Calculator for Correlation Coefficients - Free Statistics Calculators\nELEMENTS (use the number in `el`):\n[0] link \"Free Statistics Calculators version 4.0\" href=default.aspx\n[1] link \"Home\"\n[2] link \"Formulas\" href=formulas.aspx?id=44\n[3] link \"References\" href=references.aspx?id=44\n[4] link \"Related Calculators\" href=related.aspx?id=44\n[5] link \"\" near \"Home\"\n[6] img \"facebook sharing button\" near \"Home\"\n[7] img \"twitter sharing button\" near \"Home\"\n[8] img \"linkedin sharing button\" near \"Home\"\n[9] img \"pinterest sharing button\" near \"Home\"\n[10] img \"email sharing button\" near \"Home\"\n[12] link \"Skip Navigation Links\" near \"Free Statistics Calculators: Home > p-Value for Correlation \"\n[14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.4\"\n[15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"30\"\n[16] button \"Calculate!\" near \"Correlation value (r):\" value=\"Calculate!\"\n[22] img \"facebook sharing button\" near \"Free Statistics Calculators\"\n[23] img \"twitter sharing button\" near \"Free Statistics Calculators\"\n[24] img \"linkedin sharing button\" near \"Free Statistics Calculators\"\n[25] img \"pinterest sharing button\" near \"Free Statistics Calculators\"\n[26] img \"email sharing button\" near \"Free Statistics Calculators\"\nPAGE TEXT:\nFree Statistics Calculators\nversion 4.0\nused by people in more than 220 countries!\nHome\nFormulas\nReferences\nRelated Calculators\nCALCULATOR: P-VALUE FOR CORRELATION COEFFICIENTS\nFree Statistics Calculators: Home > p-Value for Correlation Coefficients Calculator\n\tp-Value Calculator for Correlation Coefficients\nThis calculator will tell you the significance (both one-tailed and two-tailed probability values) of a Pearson correlation coefficient, given the correlation value r, and the sample size.\nPlease enter the necessary parameter values, and then click 'Calculate'.\nCorrelation value (r):\t \t\nSample size:\t \t\nRelated Resources\nFormulas References Related Calculators Search\nFree Statistics Calculators\nversion 4.0\nThe Free Statistics Calculators index now contains 106 free statistics calculators!\nCopyright © 2006 - 2026 by Dr. Daniel Soper. All rights reserved.\nPicture \"Free Statistics Calculators version 4.0\": facebook sharing button\nPicture \"Free Statistics Calculators version 4.0\": twitt\n…(more text below)\n(9 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f4452151026f1a0f",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "0.28"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "50"
+    },
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 1.53,
+  "chars": 1492,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f4452151026f1a0f\",\"did\":[\"- fill textbox \\\"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\\\" = \\\"0.28\\\" -> ok\",\"- fill textbox \\\"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\\\" = \\\"50\\\" -> ok\",\"- click button \\\"Calculate!\\\" -> ok\"]}\nURL: https://www.danielsoper.com/statcalc/calculator.aspx?id=44\nTITLE: Free p-Value Calculator for Correlation Coefficients - Free Statistics Calculators\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [12] link \"Skip Navigation Links\" near \"Free Statistics Calculators: Home > p-Value for Correlation \n- [14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.4\"\n- [15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"30\"\n+ [14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.28\"\n+ [15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"50\"\nafter: Sample size:\t \t\n+ One-tailed probability:\t0.02445292\n+ Two-tailed probability:\t0.04890585\nafter: Copyright © 2006 - 2026 by Dr. Daniel Soper. All rights reserved.\n- Picture \"Free Statistics Calculators version 4.0\": facebook sharing button\n- Picture \"Free Statistics Calculators version 4.0\": twitt\n+ Picture \"Free Statistics Calculators version 4.0\": facebook s"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f4452151026f1a0f",
+   "answer": "0.04890585",
+   "evidence": "Two-tailed probability:\t0.04890585"
+  },
+  "s": 0.18,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.04890585\",\"evidence\":\"Two-tailed probability: 0.04890585\",\"url\":\"https://www.danielsoper.com/statcalc/calculator.aspx?id=44\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator for heat index at 98 degrees Fahrenheit and 55 percent relative humidity, rounded to whole degree",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "values": {
+    "temperature": "98",
+    "humidity": "55"
+   }
+  },
+  "s": 1.85,
+  "chars": 498,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"117.4 F / 47.5 C\",\"answers\":\"Use calculator for air temperature 98 degrees Fahrenheit and relative humidity 55 percent; heat index Fahrenheit rounded to whole degree\",\"evidence\":\"Box \\\"heatindex\\\": 117.4 F / 47.5 C\",\"url\":\"https://www.wpc.ncep.noaa.gov/html/heatindex.shtml\",\"by\":\"saved route\",\"skill_id\":\"act_d0622298a9d4a108\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]
