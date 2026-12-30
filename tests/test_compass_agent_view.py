@@ -53,12 +53,19 @@ def test_named_values_find_the_route_in_other_words_and_at_the_things_own_addres
     assert other["status"] == "driving" and "80 cm" in other["page"] and "saved_routes" not in other, other  # reading is all that route does, and here is the page
     new = acts.start("Find the height of the Shih Tzu", f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, skill_id="new")
     assert new["status"] == "driving" and "80 cm" in new["page"], new
-    # chosen from those offered, it is followed, and these words are known from then on
-    task = "To which family of breeds does the Shih Tzu go?"
+    # chosen for another question, it claims nothing, nor when that is asked again: "how tall is it" is no "how many floors"
     offered = acts.eng.store.all_action_skills()[0]["skill_id"]
     for more in ({"skill_id": offered}, {}):
-        out = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, **more)
-        assert out["status"] == "verified" and out["answer"] == "Toy Group", out
+        tall = acts.start("How tall does the Shih Tzu get?", f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, **more)
+        assert tall["status"] == "driving" and "answer" not in tall and "80 cm" in tall["page"], tall
+        acts.close(tall["session_id"])
+    # chosen from those offered, it is followed, and these words are known once the client has confirmed the answer
+    task = "To which family of breeds does the Shih Tzu go?"
+    out = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, skill_id=offered)
+    assert out["status"] == "driving" and "answer" not in out and "Toy Group" in out["page"], out
+    assert acts.done(out["session_id"], "Toy Group", "Toy Group")["learned"]
+    out = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"})
+    assert out["status"] == "verified" and out["answer"] == "Toy Group", out
 
 
 def test_an_address_that_is_not_about_the_thing_gives_no_answer(tmp_path, shop, dogs):  # noqa: F811

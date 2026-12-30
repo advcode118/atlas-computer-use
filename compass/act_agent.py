@@ -717,6 +717,8 @@ class AgentActions:
                 if skill is None and ahead and not skill_id and not pieces and login is None and mutate_store:
                     out = self._replay(task, url, site, key, allow_sends, web, *ahead, "ahead", look, mutate_store=mutate_store)
                     return afresh() if out["status"] == "approval_required" else out
+            if how == "routed" and login is None and only_reads(skill):
+                how = "ahead"  # the client chose it, for a question in other words: "how tall is it" may be no "how many floors"
             if how == "ahead" and login is not None:
                 skill = None  # in someone's account a page may change something by being opened
             if not mutate_store and (skill is None or how not in ("exact", "template", "alias") or not only_reads(skill)):
@@ -1121,10 +1123,11 @@ class AgentActions:
         page they lead to. No answer is given, since it may be another question's, and what the route had no use for is named."""
         trace.mode = "ahead"
         s = self._open(task, url, site, key, allow_sends, web, tab, trace)
-        s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values), {**(skill.get("unused") or {}), **values}, look, True
+        s.prefix, s.values, s.given, s.look, s.offered = [dict(x) for x in skill["steps"]], dict(values) if skill["steps"] else {}, {**(skill.get("unused") or {}), **values}, look, True
         if look:
             tab.words = [*task_words(look), *tab.words]
         out = self._page(s, status="driving", look=look, result=found and not skill.get("unused"))
+        out["page"] += hide_in_addresses(told.fresh_lines({"url": tab.began, "text": tab.start_text}, s.obs, ""), trace.hide)  # what the steps brought about
         out["saved_steps"] = {"for": skill["summary"], "done_with": values, **({"not_used": skill["unused"]} if skill.get("unused") else {})}
         out["hint"] = ("Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording."
                        + (" Mind not_used: set it with act_step if it changes the answer." if skill.get("unused") else ""))
